@@ -49,7 +49,8 @@ Implemented:
 Planned, as this document describes: abilities and the ability bar, the combat
 triangle with armor and misses, elemental damage and resistances, threat,
 healing abilities, potions, food, and drinking, movement impairments,
-experience and talents, profession levels and crafting, the other gathering
+talents, gear stats with Gear Power and Mob Power, profession levels and
+crafting, the other gathering
 professions, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
@@ -278,31 +279,58 @@ Everything else in this section is planned.
   100. Every character can learn and level every profession, with no limit on
   how many.
 
+### Gear Stats
+
+Planned. Gear gives a character its strength through stats. Today only weapons
+carry combat values, and armor and shields carry none.
+
+- An item can carry any number of stats with free values, for example health,
+  health regeneration, mana, armor, or strength, and block on a shield. Which
+  stats an item carries is its author's choice: no slot has a fixed set, and
+  rarity multiplies nothing.
+- Stats are content. A stat catalog names every stat, says what it does, and
+  holds its value per point for [Gear Power](#gear-power). Putting a stat on
+  an item or changing a number needs no code change. A new kind of stat needs
+  its effect coded once and is content after that.
+- A character's stats are its base values plus the sum of the gear it wears.
+  Talents, potions, and food later add to the same stats. The server computes
+  them and is the authority, and the client only shows them.
+- The list of stats is not decided, and the system does not need it up front:
+  it starts with a few stats and grows. Which stats come first, and whether a
+  stat does one thing or feeds several, are [open questions](#open-questions).
+
 ### Gear Power
 
-Planned. Because strength sits in gear, a level says little about what a
-character can beat, so content recommends a Gear Power instead of a level.
+Planned, after [Gear Stats](#gear-stats). Because strength sits in gear, a
+level says little about what a character can beat, so content recommends a
+Gear Power instead of a level.
 
-- Gear Power is one number on the same scale as a Mob's level: a character with
-  Gear Power 87 is an even fight for a level 87 Mob.
-- It is measured from the values that the equipped gear actually has, never
-  authored and never derived from rarity. An auto attack fight is decided by
-  damage per second times the damage a character can take, so that product,
-  compared with the same product of a Mob of each level, gives the number. An
-  item shows the Gear Power of its own slot, measured the same way.
+- Gear Power is the value of the stats on gear. Every stat has a value per
+  point in the stat catalog. An item's Gear Power is the sum of its stats times
+  their values, and a weapon's own damage counts the same way. A character's
+  Gear Power is the sum of the gear it wears.
+- It is computed from the values that the gear actually has, never authored
+  and never derived from rarity. It is a scale of its own, not the scale of a
+  Mob's level.
 - Only gear counts. Talents and level points never change it, so nobody is
   pushed to spend points on raw strength for a better number.
-- A Mob's level is measured quickly from its auto attack values with the same
-  ruler, and its author has the last word. Abilities and mechanics on either
-  side are outside the number, so a fight can go differently from what it says.
-- It guides the player: on items, in the character window, as the recommended
-  Gear Power of a quest, and as a hint on a Mob's level. The server never
+- A stat counts whether or not the build can use it, such as strength while the
+  character holds a bow. That keeps the number simple and predictable.
+- The values per stat are a judgement that is tuned in content, so Gear Power
+  is a guide and not an exact measure. Abilities and mechanics are outside the
+  number, so a fight can go differently from what it says.
+- A Mob's strength is measured with the same values, as
+  [Mob Power](#mob-power) describes: a character whose Gear Power equals a
+  Mob's Power is roughly an even auto attack fight for it.
+- It guides the player: on items, in the character window, and as the
+  recommended Gear Power of a quest, which is the Power of the quest's
+  strongest Mob unless its author writes another number. The server never
   blocks or scales anything by it, and the experience rails use the character's
   level, because gear changes in a second.
-- An item's values may exceed what its required level allows only up to a
-  ceiling that the tools warn about. There is no floor: an item may be as weak
-  as its author likes.
-- Armor has no defensive values yet, so Gear Power arrives together with them.
+- An item's Gear Power may exceed what its required level allows only up to a
+  ceiling that the content tools warn about, so that a required level keeps
+  its meaning and a new character cannot wear the strength of the end game.
+  There is no floor: an item may be as weak as its author likes.
 
 ### Proposed
 
@@ -539,7 +567,7 @@ Shield carry no defensive values.
 
 - There is no active defensive mechanic for now: no protection prayers and no
   auras. This can be revisited later.
-- Defense comes from gear stats, such as armor.
+- Defense comes from [gear stats](#gear-stats), such as armor.
 
 #### Proposed
 
@@ -793,10 +821,11 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
 - An aggressive Mob, such as a wolf, attacks a living player it can see within
   its detection range. A defensive Mob fights only once it is damaged. Damage
   always starts a fight.
-- Every Mob has a level, which says how strong the Mob is: an even fight for a
-  character in ordinary gear for that level. The level changes no combat value;
-  the Mob's author sets both. The level decides the experience the Mob is worth,
-  as [Progression And Roles](#progression-and-roles) describes.
+- Every Mob has a level, which decides the experience the Mob is worth, as
+  [Progression And Roles](#progression-and-roles) describes. The level changes
+  no combat value; the Mob's author sets both. How strong a Mob is, is a
+  separate number, its [Mob Power](#mob-power), so two Mobs of one level may
+  differ in strength.
 - A nameplate over every living Mob near the player shows its name, its level,
   and its health as a bar with the numbers in it. The bar is red for an
   aggressive Mob and yellow for a defensive one, so players see which Mobs
@@ -834,8 +863,38 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
   duel between equally equipped characters inside the PvP time-to-kill target,
   and an ordinary Mob dies to a few attacks.
 
+### Mob Power
+
+Planned, together with [Gear Power](#gear-power). A Mob's level decides its
+experience, and its Power says how strong it is.
+
+- Mob Power is computed from the Mob's own combat values with the stat values
+  that Gear Power uses, so the two numbers compare: equal numbers mean roughly
+  an even auto attack fight. What a character has without gear, such as its
+  base health, is subtracted on the Mob's side.
+- Level and Power are separate. Two Mobs of one level may have different
+  Powers, and an elite has far more Power than an ordinary Mob of its level.
+- Mob Power is internal, a number for balancing in the content tools. Players
+  never see it, and the client does not receive it.
+- A Mob is authored in one of two ways. Its author sets a Power and divides it
+  between the Mob's stats with a share per stat, and the tools compute the
+  values. Damage is divided as damage per second, so the author still decides
+  how often the Mob attacks. Or its author sets the values, and the tools
+  compute the Power. A Mob uses one of the two, so its numbers never disagree.
+- Every Mob has a stat multiplier, 1 by default. It scales the Mob's values,
+  and with them its Power, and leaves its level: an elite may have 2.5, and a
+  Mob that proves too strong is set to 0.9.
+- A changed value of a stat gives a Mob that is authored from a Power new
+  values at the same Power, and a Mob with authored values a new Power.
+- Experience follows the level, so an elite is worth more only through its own
+  experience percent.
+- Nothing scales by Mob Power at run time: a Mob's values are the same for
+  every player.
+
 ### Proposed
 
+- An elite shows a marker on its nameplate, because its level does not tell
+  how strong it is.
 - Ordinary Mobs appear in small groups of about 3-5 that are a real threat,
   instead of large crowds that die instantly.
 - Mobs have jobs: casters that must be interrupted, healers that must be
@@ -1341,6 +1400,9 @@ These do not block the first playable MVP:
   technology?
 - What are the names and thresholds of the criminal reputation levels?
 - Does gathering get a success chance per cycle once profession levels exist?
+- Which gear stats exist first, and does every stat do one thing, such as
+  strength for melee damage, or are some of them base attributes that feed
+  several effects?
 - The item balance questions, such as Bank unlocks and Recovery Storage expiry,
   are in the
   [open questions of the inventory design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#open-questions).
