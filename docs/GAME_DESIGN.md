@@ -320,23 +320,26 @@ carry combat values, and armor and shields carry none.
   The damage stats follow the three [combat styles](#combat-styles), so a
   build commits to a style through its gear. The percentages are starting
   values in content.
+- Every stat has a highest value in the stat catalog, which a character's stat
+  never passes however much gear carries it. The highest Dodge Chance is 10 %,
+  so no character becomes one that is never hit.
+- Blocking needs no shield. Block Chance is a stat like the others and any
+  item may carry it; shields are the items that usually do.
+- An incoming attack is first dodged or not, then blocked or not, and then
+  reduced by Armor or Magic Defense.
+- Health regeneration and mana regeneration are not gear stats for now. Every
+  character keeps the same regeneration, as
+  [Health, Death, And Respawn](#health-death-and-respawn) describes.
+- Movement Speed arrives later than the other stats, with mounts and with
+  abilities that change how fast a character moves. No item carries it until
+  then.
 - The list grows. A later system brings its own stats, such as the elemental
   resistances and a threat multiplier.
 
 #### Proposed
 
-- Every stat has a highest value in the stat catalog, so that chances such as
-  Dodge Chance cannot reach a point where a character is never hit.
-- Blocking needs a shield in the off hand.
-- An incoming attack is first dodged or not, then blocked or not, and then
-  reduced by Armor or Magic Defense.
-- Health regeneration and mana regeneration, which every character already
-  has, are stats that gear can carry.
 - Armor and Magic Defense sit mostly on armor pieces and show as an item's
   base line, apart from its other stats.
-- Movement Speed has a low highest value, because it decides who escapes in
-  player versus player, and arrives after the other stats, because the client
-  predicts movement.
 
 ### Gear Power
 
@@ -741,7 +744,8 @@ Implemented: the first two steps.
 2. Ammunition adds its bonus for Ranged weapons.
 3. The attacker's Power stat of the weapon's combat style raises the damage,
    and a critical hit raises it further.
-4. The target may dodge the attack, which then deals nothing, or block it.
+4. The target may dodge the attack, which then deals nothing. An attack that
+   is not dodged may be blocked, which reduces it by 75 %.
 5. The target's Armor reduces physical damage and its Magic Defense reduces
    magic damage, regardless of element.
 6. A small elemental modifier is applied last: weakness increases damage,
