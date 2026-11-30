@@ -847,6 +847,31 @@ actors, and the compiled quest catalog carry no text, as
    text shows. Restore the files with
    `git restore content/quests src/Shared/WorldData/Generated/Text`.
 
+### Item Stats In The Item Catalog Window
+
+The stat catalog and the stats on items are content, as
+[Item Catalog Authoring](../content/items/README.md#authoring-contract)
+describes.
+
+1. Open `MMORPG > Tools > Item Catalog` and select the Leather Jerkin.
+   Expected result: the `Stats` section shows two rows, `Health` 10 and
+   `Armor` 4, and the problems panel is empty.
+2. Set the `Armor` value to 0. Expected result: the value turns red, the list
+   marks the Leather Jerkin, and the problem reads
+   `stats[1].value must not be 0 ...`. Press Ctrl+Z: the value is 4 again and
+   the problem is gone.
+3. Select `Add Stat`. Expected result: a third row `Mana` 1 appears. Choose
+   `Health` in its `Stat` choice: the problem
+   `stats contains duplicate stat 'health'` appears. Undo both edits with
+   Ctrl+Z twice.
+4. Change the `Armor` value to 5 and select `Save And Bake`. Expected result:
+   the save reports no structural change, `git diff` of
+   `src/Shared/WorldData/Generated/Items/core.item-catalog.json` shows the new
+   value and revision and no changed `structuralFingerprint`, and
+   `content/items/definitions/armor.leather_jerkin.json` lists `health` before
+   `armor`. Restore the files with
+   `git restore content/items src/Shared/WorldData/Generated`.
+
 ### Client Texts And The Pseudo-Locale
 
 The client's own labels come from the `ui` text table, as

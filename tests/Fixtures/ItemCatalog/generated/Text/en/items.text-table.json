@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "items",
   "locale": "en",
-  "revision": "02ab89c7ec46b879b03cd53194ccf01cdb2741eeba86173feda192a9bbe32fad",
+  "revision": "b74567fad137c464ae1f7a5b28c429af75f5456c3b31ff0071f102df46709316",
   "entries": [
     {
       "key": "ammunition-family/arrow/name",
@@ -147,6 +147,54 @@
     {
       "key": "item/fixture.tunic/name",
       "text": "Fixture Tunic"
+    },
+    {
+      "key": "stat/armor/name",
+      "text": "Armor"
+    },
+    {
+      "key": "stat/block_chance/name",
+      "text": "Block Chance"
+    },
+    {
+      "key": "stat/critical_chance/name",
+      "text": "Critical Chance"
+    },
+    {
+      "key": "stat/dodge_chance/name",
+      "text": "Dodge Chance"
+    },
+    {
+      "key": "stat/healing_power/name",
+      "text": "Healing Power"
+    },
+    {
+      "key": "stat/health/name",
+      "text": "Health"
+    },
+    {
+      "key": "stat/magic_defense/name",
+      "text": "Magic Defense"
+    },
+    {
+      "key": "stat/magic_power/name",
+      "text": "Magic Power"
+    },
+    {
+      "key": "stat/mana/name",
+      "text": "Mana"
+    },
+    {
+      "key": "stat/melee_power/name",
+      "text": "Melee Power"
+    },
+    {
+      "key": "stat/penetration/name",
+      "text": "Penetration"
+    },
+    {
+      "key": "stat/ranged_power/name",
+      "text": "Ranged Power"
     },
     {
       "key": "tool-kind/pickaxe/name",

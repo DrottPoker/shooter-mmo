@@ -10,6 +10,7 @@
   "maximumStackSize": 10,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [ ],
   "tags": [
     "potion"
   ],

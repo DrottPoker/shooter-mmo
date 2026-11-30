@@ -47,6 +47,11 @@ namespace Mmorpg.WorldData.Text
             return Join("ammunition-family", ammunitionFamilyId, "name");
         }
 
+        public static string StatName(string statId)
+        {
+            return Join("stat", statId, "name");
+        }
+
         public static string VendorName(string vendorId)
         {
             return Join("vendor", vendorId, "name");

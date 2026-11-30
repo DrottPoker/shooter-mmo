@@ -59,6 +59,12 @@ namespace Mmorpg.Client.Items
             get { return definitions.Values; }
         }
 
+        // The stat catalog in display order. Each definition lists its own stats in this order.
+        public IReadOnlyList<GearStatEntry> Stats
+        {
+            get { return Gameplay.Stats ?? Array.Empty<GearStatEntry>(); }
+        }
+
         // Loads the resolved gameplay catalog JSON with the bundled presentation. The texts are
         // the client's text catalog, which names every item, slot, category, vendor, and the
         // currency.
@@ -218,6 +224,13 @@ namespace Mmorpg.Client.Items
             return Contains(Gameplay.Tags, tagId)
                 ? texts.Get(TextKeys.ItemTagName(tagId))
                 : tagId ?? string.Empty;
+        }
+
+        public string GetStatName(string statId)
+        {
+            return Stats.Any(stat => stat != null && string.Equals(stat.Id, statId, StringComparison.Ordinal))
+                ? texts.Get(TextKeys.StatName(statId))
+                : statId ?? string.Empty;
         }
 
         public string GetVendorName(string vendorId)

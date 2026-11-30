@@ -54,6 +54,11 @@ namespace Mmorpg.WorldData.Text
                 Add(entries, TextKeys.AmmunitionFamilyName(family.Id), family.DisplayName);
             }
 
+            foreach (var stat in catalog.Stats ?? Array.Empty<GearStatEntry>())
+            {
+                Add(entries, TextKeys.StatName(stat.Id), stat.DisplayName);
+            }
+
             foreach (var vendor in catalog.Vendors ?? Array.Empty<VendorProfileAuthoringEntry>())
             {
                 Add(entries, TextKeys.VendorName(vendor.Id), vendor.DisplayName);

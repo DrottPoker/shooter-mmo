@@ -62,6 +62,7 @@ namespace Mmorpg.WorldData.Editor.Items
         public ItemCatalogJsonEquipmentSlot[] equipmentSlots;
         public ItemCatalogJsonWeaponFamily[] weaponFamilies;
         public ItemCatalogJsonIdentity[] ammunitionFamilies;
+        public ItemCatalogJsonStat[] stats;
         public ItemCatalogJsonRetired retired;
     }
 
@@ -151,6 +152,19 @@ namespace Mmorpg.WorldData.Editor.Items
                 ?? Array.Empty<ItemCatalogJsonWeaponFamily>();
             document.ammunitionFamilies = document.ammunitionFamilies
                 ?? Array.Empty<ItemCatalogJsonIdentity>();
+            // The stat catalog keeps its authored order: it is the display order. A definition
+            // lists its stats in that order, and a stat the catalog does not know comes last.
+            document.stats = document.stats ?? Array.Empty<ItemCatalogJsonStat>();
+            var statOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var index = 0; index < document.stats.Length; index++)
+            {
+                var statId = document.stats[index]?.id;
+                if (statId != null && !statOrder.ContainsKey(statId))
+                {
+                    statOrder.Add(statId, index);
+                }
+            }
+
             document.retired = document.retired ?? new ItemCatalogJsonRetired();
             document.retired.categories = SortStrings(document.retired.categories);
             document.retired.tags = SortStrings(document.retired.tags);
@@ -167,6 +181,12 @@ namespace Mmorpg.WorldData.Editor.Items
                 definition.equipmentSlots = SortStrings(definition.equipmentSlots);
                 definition.blockedEquipmentSlots = SortStrings(definition.blockedEquipmentSlots);
                 definition.defaultPolicies = SortStrings(definition.defaultPolicies);
+                definition.stats = (definition.stats ?? Array.Empty<ItemCatalogJsonStatValue>())
+                    .OrderBy(stat => stat?.statId != null && statOrder.TryGetValue(stat.statId, out var order)
+                        ? order
+                        : int.MaxValue)
+                    .ThenBy(stat => stat?.statId, StringComparer.Ordinal)
+                    .ToArray();
                 if (definition.bag == null)
                 {
                     continue;
@@ -274,6 +294,7 @@ namespace Mmorpg.WorldData.Editor.Items
                 equipmentSlots = header.equipmentSlots,
                 weaponFamilies = header.weaponFamilies,
                 ammunitionFamilies = header.ammunitionFamilies,
+                stats = header.stats,
                 definitions = definitions,
                 vendors = vendors,
                 retired = header.retired
@@ -305,6 +326,7 @@ namespace Mmorpg.WorldData.Editor.Items
                         equipmentSlots = normalized.equipmentSlots,
                         weaponFamilies = normalized.weaponFamilies,
                         ammunitionFamilies = normalized.ammunitionFamilies,
+                        stats = normalized.stats,
                         retired = normalized.retired
                     })
             };
@@ -551,6 +573,7 @@ namespace Mmorpg.WorldData.Editor.Items
             Authoring.equipmentSlots = authoring.equipmentSlots;
             Authoring.weaponFamilies = authoring.weaponFamilies;
             Authoring.ammunitionFamilies = authoring.ammunitionFamilies;
+            Authoring.stats = authoring.stats;
             Authoring.definitions = authoring.definitions ?? Array.Empty<ItemCatalogJsonDefinition>();
             Authoring.vendors = authoring.vendors ?? Array.Empty<ItemCatalogJsonVendor>();
             Presentation.formatVersion = presentation.formatVersion;
@@ -592,7 +615,8 @@ namespace Mmorpg.WorldData.Editor.Items
                 bag = null,
                 requiredCharacterLevel = 1,
                 weapon = null,
-                ammunition = null
+                ammunition = null,
+                stats = Array.Empty<ItemCatalogJsonStatValue>()
             };
             Authoring.definitions = Authoring.definitions.Concat(new[] { definition }).ToArray();
             AddPresentationEntry(definition);

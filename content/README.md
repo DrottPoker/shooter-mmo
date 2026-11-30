@@ -10,7 +10,7 @@ tools. Compiled data is generated from it and never edited directly.
 content/
   items/
     catalog.json                    character and economy settings, categories, tags, tool kinds,
-                                    equipment slots, families, tiers, retired ids
+                                    equipment slots, families, the stat catalog, tiers, retired ids
     definitions/<definition-id>.json one item definition per file
     vendors/<vendor-id>.json        one vendor profile per file
   combat/
@@ -432,7 +432,7 @@ describes, as a path whose segments are separated by `/`:
 | Text | Key |
 | --- | --- |
 | An item's name | `item/<definition-id>/name` |
-| A category, tag, tool kind, equipment slot, weapon family, or ammunition family name | `item-category/<id>/name`, `item-tag/<id>/name`, `tool-kind/<id>/name`, `equipment-slot/<id>/name`, `weapon-family/<id>/name`, `ammunition-family/<id>/name` |
+| A category, tag, tool kind, equipment slot, weapon family, ammunition family, or stat name | `item-category/<id>/name`, `item-tag/<id>/name`, `tool-kind/<id>/name`, `equipment-slot/<id>/name`, `weapon-family/<id>/name`, `ammunition-family/<id>/name`, `stat/<id>/name` |
 | A vendor's name and the currency's name | `vendor/<vendor-id>/name`, `currency/name` |
 | An actor's name and examine text | `actor/<actor-id>/name`, `actor/<actor-id>/examine` |
 | A capability's name and menu option | `actor/<actor-id>/capability/<capability-id>/name` and `.../menu` |
@@ -452,8 +452,8 @@ tables can sit beside it in `Text/<locale>/`.
 
 The compiled item catalog carries no text. A name is required in `items/` and
 goes only into the item text table, so renaming an item, a category, a tag, a
-tool kind, an equipment slot, a weapon or ammunition family, a vendor, or the
-currency changes the text table and nothing else: not the compiled catalog, not
+tool kind, an equipment slot, a weapon or ammunition family, a stat, a vendor,
+or the currency changes the text table and nothing else: not the compiled catalog, not
 its revision, and nothing that a server reads. A compiled item catalog that
 holds a name is refused.
 
