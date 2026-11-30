@@ -90,7 +90,10 @@ namespace Mmorpg.GameProtocol
             int damage,
             RealtimeCombatDamageType damageType,
             int healthAfter,
-            RealtimeCombatAttackStyle attackStyle)
+            RealtimeCombatAttackStyle attackStyle,
+            bool critical,
+            bool blocked,
+            bool dodged)
         {
             Kind = kind;
             SourceEntityId = sourceEntityId;
@@ -100,6 +103,9 @@ namespace Mmorpg.GameProtocol
             DamageType = damageType;
             HealthAfter = healthAfter;
             AttackStyle = attackStyle;
+            Critical = critical;
+            Blocked = blocked;
+            Dodged = dodged;
         }
 
         /// <summary>
@@ -141,6 +147,21 @@ namespace Mmorpg.GameProtocol
         /// For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise.
         /// </summary>
         public RealtimeCombatAttackStyle AttackStyle { get; }
+
+        /// <summary>
+        /// The attack was a critical hit.
+        /// </summary>
+        public bool Critical { get; }
+
+        /// <summary>
+        /// The target blocked the attack.
+        /// </summary>
+        public bool Blocked { get; }
+
+        /// <summary>
+        /// The target dodged the attack, which dealt nothing.
+        /// </summary>
+        public bool Dodged { get; }
     }
 
     /// <summary>
@@ -906,7 +927,7 @@ namespace Mmorpg.GameProtocol
         private static int SizeOfCombatEventBatch(RealtimeCombatEventBatch value)
         {
             var size = 4;
-            size += 1 + (value.Events.Length * 31);
+            size += 1 + (value.Events.Length * 32);
             return size;
         }
 
@@ -1139,6 +1160,7 @@ namespace Mmorpg.GameProtocol
             writer.WriteByte((byte)value.DamageType);
             writer.WriteInt32(value.HealthAfter);
             writer.WriteByte((byte)value.AttackStyle);
+            writer.WriteByte((byte)((value.Critical ? 1 : 0) | (value.Blocked ? 2 : 0) | (value.Dodged ? 4 : 0)));
         }
 
         private static bool TryReadCombatEvent(ref PacketReader reader, out RealtimeCombatEvent value, out string error)
@@ -1190,7 +1212,18 @@ namespace Mmorpg.GameProtocol
 
             var attackStyle = (RealtimeCombatAttackStyle)attackStyleByte;
 
-            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle);
+            if (!reader.TryReadByte(out var outcome, out error))
+            {
+                return false;
+            }
+
+            if ((outcome & ~0x07) != 0)
+            {
+                error = "Combat event outcome has unknown bits.";
+                return false;
+            }
+
+            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle, (outcome & 0x01) != 0, (outcome & 0x02) != 0, (outcome & 0x04) != 0);
             return true;
         }
 

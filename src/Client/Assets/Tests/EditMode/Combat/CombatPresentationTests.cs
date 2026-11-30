@@ -216,6 +216,62 @@ namespace Mmorpg.Client.Tests.EditMode
             return texts.Format("ui/combat/respawning-in", MessageArgument.Text("seconds", seconds));
         }
 
+        // A plain hit shows its number in the damage type's color; a critical hit adds an
+        // exclamation mark and is larger; a block adds its word; a dodge shows its word in grey.
+        [Test]
+        public void TheDamageNumberShowsHowTheHitWent()
+        {
+            var texts = FixtureTexts.Ui();
+
+            var plain = CombatHudPresentation.DamageNumber(Hit(12, critical: false, blocked: false, dodged: false), texts);
+            Assert.That(plain.Text, Is.EqualTo("12"));
+            Assert.That(plain.Color, Is.EqualTo(CombatHudPresentation.DamageColor(RealtimeCombatDamageType.Fire)));
+            Assert.That(plain.Scale, Is.EqualTo(CombatHudPresentation.NormalDamageScale));
+
+            var critical = CombatHudPresentation.DamageNumber(Hit(30, critical: true, blocked: false, dodged: false), texts);
+            Assert.That(critical.Text, Is.EqualTo("30!"));
+            Assert.That(critical.Scale, Is.EqualTo(CombatHudPresentation.CriticalDamageScale));
+            Assert.That(CombatHudPresentation.CriticalDamageScale, Is.GreaterThan(CombatHudPresentation.NormalDamageScale));
+
+            var blocked = CombatHudPresentation.DamageNumber(Hit(25, critical: false, blocked: true, dodged: false), texts);
+            Assert.That(blocked.Text, Is.EqualTo(Blocked(texts, "25")));
+            Assert.That(blocked.Text, Does.Contain("25"));
+            Assert.That(blocked.Scale, Is.EqualTo(CombatHudPresentation.NormalDamageScale));
+
+            var both = CombatHudPresentation.DamageNumber(Hit(50, critical: true, blocked: true, dodged: false), texts);
+            Assert.That(both.Text, Is.EqualTo(Blocked(texts, "50!")));
+            Assert.That(both.Scale, Is.EqualTo(CombatHudPresentation.CriticalDamageScale));
+
+            var dodged = CombatHudPresentation.DamageNumber(Hit(0, critical: false, blocked: false, dodged: true), texts);
+            Assert.That(dodged.Text, Is.EqualTo(texts.Get("ui/combat/hit-dodged")));
+            Assert.That(dodged.Text, Does.Not.Contain("0"));
+            Assert.That(dodged.Color, Is.EqualTo(CombatHudPresentation.DodgedColor));
+            Assert.That(dodged.Scale, Is.EqualTo(CombatHudPresentation.NormalDamageScale));
+
+            Assert.That(CombatHudPresentation.DamageNumber(null, texts).Text, Is.Empty);
+        }
+
+        private static RealtimeCombatEvent Hit(int damage, bool critical, bool blocked, bool dodged)
+        {
+            return new RealtimeCombatEvent(
+                RealtimeCombatEventKind.Hit,
+                5,
+                7,
+                0,
+                damage,
+                RealtimeCombatDamageType.Fire,
+                40,
+                RealtimeCombatAttackStyle.Melee,
+                critical,
+                blocked,
+                dodged);
+        }
+
+        private static string Blocked(TextCatalog texts, string damage)
+        {
+            return texts.Format("ui/combat/hit-blocked", MessageArgument.Text("damage", damage));
+        }
+
         [Test]
         public void OnlyReleasedAttacksThatLandLaterShowAProjectile()
         {
@@ -224,7 +280,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatProjectileRules.IsProjectile(Released(5), uint.MaxValue - 2), Is.True);
             Assert.That(
                 CombatProjectileRules.IsProjectile(
-                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee),
+                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, false, false, false),
                     100),
                 Is.False);
             Assert.That(CombatProjectileRules.IsProjectile(null, 100), Is.False);
@@ -350,7 +406,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Ranged);
+                RealtimeCombatAttackStyle.Ranged,
+                false,
+                false,
+                false);
         }
 
         private static RealtimeOwnerCombatState Owner(Guid ammunition, int quantity)

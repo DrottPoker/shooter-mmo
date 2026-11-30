@@ -199,6 +199,14 @@
       "text": "Arrows {count}"
     },
     {
+      "key": "ui/combat/hit-blocked",
+      "text": "{damage} (Blocked)"
+    },
+    {
+      "key": "ui/combat/hit-dodged",
+      "text": "Dodged"
+    },
+    {
       "key": "ui/combat/mana",
       "text": "Mana {mana} / {maximum}"
     },

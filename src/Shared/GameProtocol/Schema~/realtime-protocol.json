@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 47,
+    "version": 48,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -1243,6 +1243,16 @@
           "name": "AttackStyle",
           "type": "CombatAttackStyle",
           "description": "For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise."
+        },
+        {
+          "name": "Outcome",
+          "type": "bits8",
+          "description": "For a hit, how the attack went.",
+          "bits": [
+            { "name": "Critical", "description": "The attack was a critical hit." },
+            { "name": "Blocked", "description": "The target blocked the attack." },
+            { "name": "Dodged", "description": "The target dodged the attack, which dealt nothing." }
+          ]
         }
       ]
     },

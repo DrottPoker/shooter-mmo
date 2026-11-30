@@ -1,4 +1,5 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.WorldData.Combat;
 
@@ -74,10 +75,14 @@ internal sealed class CombatReplicator(
             0,
             RealtimeCombatDamageType.Normal,
             0,
-            ToAttackStyle(combatStyle)));
+            ToAttackStyle(combatStyle),
+            false,
+            false,
+            false));
     }
 
-    public void Hit(ulong attackerEntityId, ulong targetEntityId, int damage, string damageType, int healthAfter)
+    // A hit and how it went: a dodged one deals 0 and leaves the health as it was.
+    public void Hit(ulong attackerEntityId, ulong targetEntityId, int damage, string damageType, int healthAfter, CombatHitOutcome outcome)
     {
         events.Add(new RealtimeCombatEvent(
             RealtimeCombatEventKind.Hit,
@@ -87,7 +92,10 @@ internal sealed class CombatReplicator(
             damage,
             ToDamageType(damageType),
             healthAfter,
-            RealtimeCombatAttackStyle.Melee));
+            RealtimeCombatAttackStyle.Melee,
+            (outcome & CombatHitOutcome.Critical) != 0,
+            (outcome & CombatHitOutcome.Blocked) != 0,
+            (outcome & CombatHitOutcome.Dodged) != 0));
     }
 
     public void Died(ulong killerEntityId, ulong targetEntityId)
@@ -100,7 +108,10 @@ internal sealed class CombatReplicator(
             0,
             RealtimeCombatDamageType.Normal,
             0,
-            RealtimeCombatAttackStyle.Melee));
+            RealtimeCombatAttackStyle.Melee,
+            false,
+            false,
+            false));
     }
 
     // Sends everything that changed in this tick.

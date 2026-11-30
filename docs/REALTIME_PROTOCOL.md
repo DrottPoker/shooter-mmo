@@ -1100,7 +1100,7 @@ item-state revision that holds the yield.
   therefore get an attack's release or hit without its start, or a start
   without its release, when the attacker crosses the detail radius. Every
   `CombatEvent` has a kind, source, target, `Tick`, damage, damage type, health
-  afterwards, and attack style; unused fields are 0. More than
+  afterwards, attack style, and outcome; unused fields are 0. More than
   `MaximumCombatEventsPerBatch` (32) events split into several batches.
   - `AttackStarted` (4) names the attacker, the target, the attack style, and in
     `Tick` the server tick at which the attack releases. Every client that sees
@@ -1112,6 +1112,12 @@ item-state revision that holds the yield.
     an attack that ended in its windup, with `Tick` 0.
   - `Hit` (2) carries the damage, the damage type, and the health afterwards,
     and `Died` (3) the killer, or 0 when none is known.
+  - `Outcome` is a `bits8` of how a hit went: `Critical` (1), `Blocked` (2),
+    and `Dodged` (4); a decoder rejects any other bit. Only a `Hit` has an
+    outcome. A dodged hit has damage 0, the target's unchanged health, and no
+    other bit; any other hit has damage of at least 1 and may be critical,
+    blocked, or both. The hand-written `SatisfiesRules` overload enforces both
+    rules.
   - `AttackStyle` is a `CombatAttackStyle` of `Melee` (1), `Ranged` (2), or
     `Magic` (3): the combat style of a started, released, or cancelled attack,
     which selects how a client draws it, such as an arrow or a magic bolt, and

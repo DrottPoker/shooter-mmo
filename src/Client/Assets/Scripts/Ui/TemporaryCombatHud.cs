@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using Mmorpg.Client.Combat;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
@@ -15,8 +14,9 @@ namespace Mmorpg.Client.Ui
 {
     // Replaceable runtime uGUI combat presentation: the owner's health, live arrow count,
     // and attack status, a frame for the attack target, health bars over damaged
-    // players in view, floating damage numbers, and a death overlay with the respawn
-    // countdown. Mobs show their health on their nameplates instead, see WorldNameplates.
+    // players in view, floating damage numbers that show a critical hit, a block, or a dodge,
+    // and a death overlay with the respawn countdown. Mobs show their health on their
+    // nameplates instead, see WorldNameplates.
     // It reads the combat state and never decides range, damage, or death.
     // Nothing on it takes a raycast, so it never blocks a world click. It places health bars
     // and damage numbers after the camera moved, so they stay on the heads they belong to.
@@ -35,6 +35,7 @@ namespace Mmorpg.Client.Ui
         private const float HealthBarLift = 0.35f;
         private static readonly Vector2 HealthBarSize = new Vector2(72f, 9f);
         private const float DamageNumberSeconds = 1.1f;
+        private const float DamageNumberFontSize = 26f;
         private const float DamageNumberRise = 56f;
         private const float RejectionSeconds = 4f;
         private static readonly Color BarTrackColor = new Color(0f, 0f, 0f, 0.7f);
@@ -396,8 +397,7 @@ namespace Mmorpg.Client.Ui
                 ShowDamageNumber(
                     combatEvent.TargetEntityId,
                     view.Top,
-                    combatEvent.Damage,
-                    CombatHudPresentation.DamageColor(combatEvent.DamageType));
+                    CombatHudPresentation.DamageNumber(combatEvent, texts));
             }
         }
 
@@ -413,7 +413,7 @@ namespace Mmorpg.Client.Ui
         }
 
         // The oldest number makes room when too many fly at once.
-        private void ShowDamageNumber(ulong targetEntityId, Vector3 anchor, int damage, Color color)
+        private void ShowDamageNumber(ulong targetEntityId, Vector3 anchor, DamageNumberLook look)
         {
             if (damageNumbers.Count >= MaximumDamageNumbers)
             {
@@ -433,10 +433,11 @@ namespace Mmorpg.Client.Ui
                 text = CreateDamageText();
             }
 
-            text.text = damage.ToString(CultureInfo.InvariantCulture);
-            text.color = color;
+            text.text = look.Text;
+            text.color = look.Color;
+            text.fontSize = DamageNumberFontSize * look.Scale;
             text.gameObject.SetActive(false);
-            damageNumbers.Add(new DamageNumber(text, targetEntityId, anchor, color, Time.unscaledTime));
+            damageNumbers.Add(new DamageNumber(text, targetEntityId, anchor, look.Color, Time.unscaledTime));
         }
 
         private void ReleaseDamageText(TextMeshProUGUI text)
@@ -651,7 +652,7 @@ namespace Mmorpg.Client.Ui
             var text = WorldLabels.Create(
                 worldLayer,
                 "DamageNumber",
-                26f,
+                DamageNumberFontSize,
                 HorizontalAlignmentOptions.Center,
                 VerticalAlignmentOptions.Middle,
                 CombatHudPresentation.NormalDamageColor);

@@ -25,7 +25,8 @@ public sealed class SimulationBotWorldViewTests
         bot.Receive(RealtimeProtocol.EncodeOwnerCombatState(OwnCombat(4, health: 80, target: 100, status: RealtimeCombatAttackStatus.Attacking)));
         bot.Receive(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(3,
         [
-            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, OwnEntity, 100, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee)
+            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, OwnEntity, 100, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, false, false, false),
+            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 100, OwnEntity, 0, 0, RealtimeCombatDamageType.Normal, 80, RealtimeCombatAttackStyle.Melee, false, false, true)
         ])));
         bot.Receive(RealtimeProtocol.EncodeAdminStateChanged(new RealtimeAdminStateChanged(100, false)));
 
@@ -40,7 +41,10 @@ public sealed class SimulationBotWorldViewTests
         Assert.NotNull(view.AdminState);
         var events = new List<RealtimeCombatEvent>();
         view.DrainCombatEvents(events);
-        Assert.Equal(12, Assert.Single(events).Damage);
+        Assert.Equal(2, events.Count);
+        Assert.Equal((12, false), (events[0].Damage, events[0].Dodged));
+        // The wolf's dodged bite arrives as it was sent: no damage, and the health unchanged.
+        Assert.Equal((0, true, 80), (events[1].Damage, events[1].Dodged, events[1].HealthAfter));
         Assert.Equal(0, view.QueuedCombatEvents);
 
         bot.Receive(RealtimeProtocol.EncodeWorldActorDespawn(new RealtimeWorldActorDespawn(100, wolf.RuntimeActorId, "died")));

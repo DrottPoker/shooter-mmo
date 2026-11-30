@@ -95,6 +95,30 @@ namespace Mmorpg.SharedTests
                     Enumerable.Range(0, RealtimeProtocolLimits.MaximumCombatEventsPerBatch)
                         .Select(_ => HitModel())
                         .ToArray())));
+            r.Vector(
+                "Combat/CombatEventBatch/critical hit",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[] { HitModel(damage: 34, healthAfter: 16, critical: true) })));
+            r.Vector(
+                "Combat/CombatEventBatch/blocked hit",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[] { HitModel(damage: 4, healthAfter: 46, blocked: true) })));
+            r.Vector(
+                "Combat/CombatEventBatch/critical and blocked hit",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[] { HitModel(damage: 9, healthAfter: 41, critical: true, blocked: true) })));
+            r.Vector(
+                "Combat/CombatEventBatch/dodged hit",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[] { HitModel(damage: 0, healthAfter: 50, dodged: true) })));
             r.Vector("Combat/OwnerCombatState/attacking", owner, () => RealtimeProtocol.EncodeOwnerCombatState(OwnerCombatStateModel()));
             r.Vector(
                 "Combat/OwnerCombatState/not enough mana",
@@ -258,6 +282,54 @@ namespace Mmorpg.SharedTests
             r.Rejects("Combat/CombatEventBatch/release with damage", CombatEventBatchWire(AttackReleasedWire(damage: 3)));
             r.Rejects("Combat/CombatEventBatch/death with damage", CombatEventBatchWire(DiedWire(damage: 3)));
             r.Rejects("Combat/CombatEventBatch/death with a tick", CombatEventBatchWire(DiedWire(tick: 1)));
+
+            // A hit's outcome: critical 1, blocked 2, dodged 4. A dodged hit deals nothing and has
+            // no other bit, any other hit deals at least 1, and no other kind has an outcome.
+            r.Accepts("Combat/CombatEventBatch/critical hit", CombatEventBatchWire(HitWire(outcome: 1)));
+            r.Accepts("Combat/CombatEventBatch/blocked hit", CombatEventBatchWire(HitWire(outcome: 2)));
+            r.Accepts("Combat/CombatEventBatch/critical and blocked hit", CombatEventBatchWire(HitWire(outcome: 3)));
+            r.Accepts("Combat/CombatEventBatch/dodged hit", CombatEventBatchWire(HitWire(damage: 0, outcome: 4)));
+            r.Accepts("Combat/CombatEventBatch/hit of 1", CombatEventBatchWire(HitWire(damage: 1)));
+            r.Rejects("Combat/CombatEventBatch/hit of 0", CombatEventBatchWire(HitWire(damage: 0)));
+            r.Rejects("Combat/CombatEventBatch/critical hit of 0", CombatEventBatchWire(HitWire(damage: 0, outcome: 1)));
+            r.Rejects("Combat/CombatEventBatch/dodged hit with damage", CombatEventBatchWire(HitWire(damage: 1, outcome: 4)));
+            r.Rejects("Combat/CombatEventBatch/dodged and critical", CombatEventBatchWire(HitWire(damage: 0, outcome: 5)));
+            r.Rejects("Combat/CombatEventBatch/dodged and blocked", CombatEventBatchWire(HitWire(damage: 0, outcome: 6)));
+            r.Rejects("Combat/CombatEventBatch/outcome bit 8", CombatEventBatchWire(HitWire(outcome: 8)));
+            r.Rejects("Combat/CombatEventBatch/outcome bit 128", CombatEventBatchWire(HitWire(outcome: 0x80)));
+            r.Rejects("Combat/CombatEventBatch/start with an outcome", CombatEventBatchWire(AttackStartedWire(outcome: 1)));
+            r.Rejects("Combat/CombatEventBatch/release with an outcome", CombatEventBatchWire(AttackReleasedWire(outcome: 2)));
+            r.Rejects("Combat/CombatEventBatch/cancel with an outcome", CombatEventBatchWire(AttackCancelledWire(outcome: 4)));
+            r.Rejects("Combat/CombatEventBatch/death with an outcome", CombatEventBatchWire(DiedWire(outcome: 1)));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/dodged hit with damage",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[] { HitModel(damage: 3, dodged: true) })));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/hit of 0",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[] { HitModel(damage: 0) })));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/death with an outcome",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[]
+                    {
+                        new RealtimeCombatEvent(
+                            RealtimeCombatEventKind.Died,
+                            CombatAttackerEntityId,
+                            CombatTargetEntityId,
+                            0,
+                            0,
+                            RealtimeCombatDamageType.Normal,
+                            0,
+                            RealtimeCombatAttackStyle.Melee,
+                            true,
+                            false,
+                            false)
+                    })));
             r.RejectsEncode(
                 "Combat/CombatEventBatch/no events",
                 () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(1, new RealtimeCombatEvent[0])));
@@ -280,7 +352,10 @@ namespace Mmorpg.SharedTests
                             1,
                             RealtimeCombatDamageType.Normal,
                             0,
-                            RealtimeCombatAttackStyle.Magic)
+                            RealtimeCombatAttackStyle.Magic,
+                            false,
+                            false,
+                            false)
                     })));
         }
 
@@ -380,7 +455,10 @@ namespace Mmorpg.SharedTests
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Magic);
+                RealtimeCombatAttackStyle.Magic,
+                false,
+                false,
+                false);
         }
 
         private static RealtimeCombatEvent AttackModel(RealtimeCombatEventKind kind, uint tick)
@@ -393,20 +471,31 @@ namespace Mmorpg.SharedTests
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Ranged);
+                RealtimeCombatAttackStyle.Ranged,
+                false,
+                false,
+                false);
         }
 
-        private static RealtimeCombatEvent HitModel()
+        private static RealtimeCombatEvent HitModel(
+            int damage = 17,
+            int healthAfter = 33,
+            bool critical = false,
+            bool blocked = false,
+            bool dodged = false)
         {
             return new RealtimeCombatEvent(
                 RealtimeCombatEventKind.Hit,
                 CombatAttackerEntityId,
                 CombatTargetEntityId,
                 0,
-                17,
+                damage,
                 RealtimeCombatDamageType.Fire,
-                33,
-                RealtimeCombatAttackStyle.Melee);
+                healthAfter,
+                RealtimeCombatAttackStyle.Melee,
+                critical,
+                blocked,
+                dodged);
         }
 
         private static RealtimeCombatEvent DiedModel()
@@ -419,7 +508,10 @@ namespace Mmorpg.SharedTests
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Melee);
+                RealtimeCombatAttackStyle.Melee,
+                false,
+                false,
+                false);
         }
 
         private static RealtimeOwnerCombatState OwnerCombatStateModel(
@@ -521,7 +613,8 @@ namespace Mmorpg.SharedTests
             int damage = 0,
             byte damageType = 1,
             int healthAfter = 0,
-            byte attackStyle = 1)
+            byte attackStyle = 1,
+            byte outcome = 0)
         {
             return Wire.Fragment()
                 .U8(kind)
@@ -531,22 +624,23 @@ namespace Mmorpg.SharedTests
                 .I32(damage)
                 .U8(damageType)
                 .I32(healthAfter)
-                .U8(attackStyle);
+                .U8(attackStyle)
+                .U8(outcome);
         }
 
-        private static Wire AttackReleasedWire(ulong source = CombatAttackerEntityId, int damage = 0, byte attackStyle = 3)
+        private static Wire AttackReleasedWire(ulong source = CombatAttackerEntityId, int damage = 0, byte attackStyle = 3, byte outcome = 0)
         {
-            return CombatEventWire(1, source: source, tick: 0x01020310, damage: damage, attackStyle: attackStyle);
+            return CombatEventWire(1, source: source, tick: 0x01020310, damage: damage, attackStyle: attackStyle, outcome: outcome);
         }
 
-        private static Wire AttackStartedWire(ulong source = CombatAttackerEntityId, int damage = 0)
+        private static Wire AttackStartedWire(ulong source = CombatAttackerEntityId, int damage = 0, byte outcome = 0)
         {
-            return CombatEventWire(4, source: source, tick: 0x01020310, damage: damage, attackStyle: 2);
+            return CombatEventWire(4, source: source, tick: 0x01020310, damage: damage, attackStyle: 2, outcome: outcome);
         }
 
-        private static Wire AttackCancelledWire(ulong source = CombatAttackerEntityId, uint tick = 0)
+        private static Wire AttackCancelledWire(ulong source = CombatAttackerEntityId, uint tick = 0, byte outcome = 0)
         {
-            return CombatEventWire(5, source: source, tick: tick, attackStyle: 2);
+            return CombatEventWire(5, source: source, tick: tick, attackStyle: 2, outcome: outcome);
         }
 
         private static Wire HitWire(
@@ -556,14 +650,20 @@ namespace Mmorpg.SharedTests
             int damage = 17,
             byte damageType = 2,
             int healthAfter = 33,
-            byte attackStyle = 1)
+            byte attackStyle = 1,
+            byte outcome = 0)
         {
-            return CombatEventWire(2, source, target, tick, damage, damageType, healthAfter, attackStyle);
+            return CombatEventWire(2, source, target, tick, damage, damageType, healthAfter, attackStyle, outcome);
         }
 
-        private static Wire DiedWire(ulong source = CombatAttackerEntityId, int damage = 0, uint tick = 0, byte attackStyle = 1)
+        private static Wire DiedWire(
+            ulong source = CombatAttackerEntityId,
+            int damage = 0,
+            uint tick = 0,
+            byte attackStyle = 1,
+            byte outcome = 0)
         {
-            return CombatEventWire(3, source: source, tick: tick, damage: damage, attackStyle: attackStyle);
+            return CombatEventWire(3, source: source, tick: tick, damage: damage, attackStyle: attackStyle, outcome: outcome);
         }
 
         private static Wire OwnerCombatStateWire(

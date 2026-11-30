@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "392b6f9761276fa70e89de6cb0472b24a416009a41e76f8d13510ea94dba2544",
+  "revision": "9a74615b3c640ab05811e5166cf5e9a897ae49b5a1d04858aab925d0b8161012",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -199,6 +199,14 @@
     {
       "key": "ui/combat/arrows",
       "text": "Arrows {count}"
+    },
+    {
+      "key": "ui/combat/hit-blocked",
+      "text": "{damage} (Blocked)"
+    },
+    {
+      "key": "ui/combat/hit-dodged",
+      "text": "Dodged"
     },
     {
       "key": "ui/combat/mana",

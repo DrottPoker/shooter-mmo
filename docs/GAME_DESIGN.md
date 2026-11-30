@@ -282,16 +282,17 @@ Everything else in this section is planned.
 
 ### Gear Stats
 
-Implemented in part: the stat catalog and the stats on items exist in the
-item catalog, as
+Implemented, except Healing Power and Movement Speed, which arrive with healing
+abilities and with mounts, and the stats in the character window: the stat
+catalog and the stats on items exist in the item catalog, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes, today's items carry the first values below, and an item's tooltip
 lists its stats, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
 describes. The server gives every character the base values plus the stats of
-the gear it wears. Health and Mana work: they are the character's maximum
-health and mana. The other stats have no effect yet. Gear gives a character its
-strength through stats.
+the gear it wears, and every hit uses them, as
+[Combat](GAME_FEATURES.md#combat) describes with the values that hold. Gear
+gives a character its strength through stats.
 
 #### Decided
 
@@ -528,9 +529,10 @@ controls and their values are in
 ## Combat Model
 
 Implemented: [Auto Attack](#auto-attack),
-[Health, Death, And Respawn](#health-death-and-respawn), and
-[Equipment Changes](#equipment-changes), with Normal damage only. Everything
-else in this section is planned. The implemented behavior and its current
+[Health, Death, And Respawn](#health-death-and-respawn),
+[Equipment Changes](#equipment-changes), [Defense](#defense), and the first
+five steps of the [Damage Calculation Order](#damage-calculation-order), with
+Normal damage only. Everything else in this section is planned. The implemented behavior and its current
 values are in [Combat](GAME_FEATURES.md#combat).
 
 ### Auto Attack
@@ -555,9 +557,10 @@ values are in [Combat](GAME_FEATURES.md#combat).
   attack may start at once. A target that walks on during the windup stays in
   reach within a small margin beyond the weapon's range. A Mob's attack lands at
   once.
-- Every attack hits for now. Damage is a uniformly random whole number between
-  the weapon's minimum and maximum, plus the ammunition bonus. Dodged and
-  blocked attacks arrive with [gear stats](#gear-stats).
+- An attack hits unless the target dodges it, and a hit may be blocked, as
+  [Gear Stats](#gear-stats) describes. Damage starts as a uniformly random
+  whole number between the weapon's minimum and maximum, plus the ammunition
+  bonus, and follows the [Damage Calculation Order](#damage-calculation-order).
 - Arrows and bolts fly at their weapon family's speed and hit after their
   flight time. An arrow is spent even when its target dies before it arrives.
   Melee blows hit at once.
@@ -680,8 +683,9 @@ train and use every style. Players choose the style that fits the situation.
 
 ### Defense
 
-Implemented: nothing yet. Armor items such as the leather armor and the Heater
-Shield carry defensive [gear stats](#gear-stats), which have no effect yet.
+Implemented: the defensive [gear stats](#gear-stats), which armor items such as
+the leather armor and the Heater Shield carry, as
+[Combat](GAME_FEATURES.md#combat) describes.
 
 #### Decided
 
@@ -811,7 +815,8 @@ numbers, visual effects, ground telegraphs, and UI:
 
 ### Damage Calculation Order
 
-Implemented: the first two steps.
+Implemented: the first five steps, as [Combat](GAME_FEATURES.md#combat)
+describes. The elemental modifier of step 6 arrives with resistances.
 
 #### Proposed
 

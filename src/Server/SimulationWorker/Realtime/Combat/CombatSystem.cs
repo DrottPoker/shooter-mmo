@@ -226,6 +226,19 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         return false;
     }
 
+    // Any combatant, a player or a Mob, by its network entity.
+    public bool TryGetCombatant(ulong entityId, [NotNullWhen(true)] out Combatant? combatant)
+    {
+        if (combatants.TryGet(entityId, out var found))
+        {
+            combatant = found;
+            return true;
+        }
+
+        combatant = null;
+        return false;
+    }
+
     // Whether the player died and GameService has not committed the death yet, so that a saved
     // state must not say that the character respawned. A player whose combat session is gone has
     // no work left, so its death committed.
@@ -710,24 +723,28 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         uint serverTick)
     {
         metrics?.RecordAttack(attacker.Kind);
-        var damage = CombatDamageCalculator.Calculate(
-            attack.MinimumDamage,
-            attack.MaximumDamage,
-            attack.DamageType,
+
+        // The strike takes the attacker's stats at the release, and a projectile carries it, so
+        // gear the attacker changes in flight does not change it; the target's count at the impact.
+        var strike = CombatDamageCalculator.Strike(
+            attack,
             ammunitionBonusPercent,
+            attacker.Stats,
+            rules.Stats,
+            config.MovementSimulation.TickRateHz,
             random);
         var flightTicks = CombatTicks.FlightTicks(distance, attack.ProjectileSpeed, config.MovementSimulation.TickRateHz);
         if (flightTicks == 0)
         {
             replicator.AttackReleased(attacker.EntityId, target.EntityId, serverTick, attack.CombatStyle);
-            ApplyHit(attacker.EntityId, target, damage, serverTick);
+            ApplyHit(attacker.EntityId, target, strike, serverTick);
             return;
         }
 
         var impactTick = serverTick + flightTicks;
         replicator.AttackReleased(attacker.EntityId, target.EntityId, impactTick, attack.CombatStyle);
         projectiles.Enqueue(
-            new Projectile(attacker.EntityId, target.EntityId, damage),
+            new Projectile(attacker.EntityId, target.EntityId, strike),
             (impactTick, projectileSequence++));
     }
 
@@ -740,29 +757,43 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             // The arrow is spent even when its target died or left in the meantime.
             if (combatants.TryGet(projectile.TargetEntityId, out var target) && target.IsAlive)
             {
-                ApplyHit(projectile.AttackerEntityId, target, projectile.Damage, serverTick);
+                ApplyHit(projectile.AttackerEntityId, target, projectile.Strike, serverTick);
             }
         }
     }
 
-    private void ApplyHit(ulong attackerEntityId, Combatant target, CombatDamage damage, uint serverTick)
+    // A dead, evading, or admin-invulnerable target gets nothing and makes no roll. Otherwise the
+    // strike meets the target's stats as they are now. A dodged attack deals, tags, and credits
+    // nothing and is no damage, so it does not start a fight with a defensive Mob that was not
+    // fighting; only damage does. It still puts both sides in combat, refreshes a Mob's
+    // engagement, and keeps a lingering body.
+    private void ApplyHit(ulong attackerEntityId, Combatant target, CombatStrike strike, uint serverTick)
     {
         if (!target.IsAlive || IsInvulnerable(target))
         {
             return;
         }
 
-        metrics?.RecordHit(target.Kind);
-        target.Health = Math.Max(0, target.Health - damage.Amount);
-        target.LastAttackerEntityId = attackerEntityId;
+        var hit = CombatDamageCalculator.Resolve(strike, target.Stats, rules.Stats, random);
+        var dodged = (hit.Outcome & CombatHitOutcome.Dodged) != 0;
         var hasAttacker = combatants.TryGet(attackerEntityId, out var attacker);
+        if (!dodged)
+        {
+            metrics?.RecordHit(target.Kind);
+            target.Health = Math.Max(0, target.Health - hit.Damage);
+            target.LastAttackerEntityId = attackerEntityId;
+        }
+
         if (target.Kind == CombatantKind.Mob)
         {
-            target.DamageLedger[attackerEntityId] =
-                target.DamageLedger.GetValueOrDefault(attackerEntityId) + damage.Amount;
-            if (hasAttacker)
+            if (!dodged)
             {
-                MobKillCredits.RecordDamage(target, attacker);
+                target.DamageLedger[attackerEntityId] =
+                    target.DamageLedger.GetValueOrDefault(attackerEntityId) + hit.Damage;
+                if (hasAttacker)
+                {
+                    MobKillCredits.RecordDamage(target, attacker);
+                }
             }
 
             mobs.OnEngaged(target.EntityId, serverTick);
@@ -780,7 +811,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         target.MarkStateChanged();
-        replicator.Hit(attackerEntityId, target.EntityId, damage.Amount, damage.DamageType, target.Health);
+        replicator.Hit(attackerEntityId, target.EntityId, hit.Damage, strike.DamageType, target.Health, hit.Outcome);
         if (target.Health == 0)
         {
             // Dead at once, so a later impact or attack of this tick cannot hit or act.
@@ -1168,5 +1199,5 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         return false;
     }
 
-    private readonly record struct Projectile(ulong AttackerEntityId, ulong TargetEntityId, CombatDamage Damage);
+    private readonly record struct Projectile(ulong AttackerEntityId, ulong TargetEntityId, CombatStrike Strike);
 }
