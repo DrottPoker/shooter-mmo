@@ -66,6 +66,8 @@ $rules = @(
         Checks = @("full"); Reason = "shared build, format, or test settings" },
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
+    @{ Pattern = '^docs/GAME_SERVICE_MODULES\.md$'
+        Checks = @("test:Mmorpg.GameService.Tests"); Reason = "the migration history test reads its migration table" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
@@ -353,8 +355,22 @@ function Get-CiGate([string[]]$Files) {
     "skip"
 }
 
-# Every tracked file must match a rule, a rule that needs a containing project must find one, and
-# every project a rule or verifier names must exist.
+# The Markdown file names that code holds as a string, such as "MONITORING.md" in a test that
+# reads the document. A name in a string means that something may read the file, so CI must not
+# skip for it. This script is left out, because its examples name documents that nothing reads.
+function Get-MarkdownReferences {
+    $found = Get-NativeLines "git" @("grep", "-l", "-I", "-F", ".md", "--", "*.cs", "*.py", "*.ps1")
+    if ($found.ExitCode -gt 1) { throw "git grep for Markdown file names failed with exit code $($found.ExitCode)." }
+    foreach ($source in ($found.Lines | Where-Object { $_ -ne "tools/Test-Changes.ps1" })) {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $source)
+        foreach ($match in [regex]::Matches("$text", '[''"]([^''"\s]*\.md)[''"]')) {
+            [pscustomobject]@{ Source = $source; Name = $match.Groups[1].Value.Replace('\', '/') }
+        }
+    }
+}
+
+# Every tracked file must match a rule, a rule that needs a containing project must find one,
+# every project a rule or verifier names must exist, and the CI gate must answer as pinned.
 function Test-Rules($Projects) {
     $problems = New-Object System.Collections.Generic.List[string]
     # A wrong answer here would let a change past CI unchecked, so the answers are pinned.
@@ -363,6 +379,7 @@ function Test-Rules($Projects) {
         @{ Files = @("README.md", "content/items/README.md"); Expected = "skip" },
         @{ Files = @(); Expected = "run" },
         @{ Files = @("docs/MONITORING.md"); Expected = "run" },
+        @{ Files = @("docs/GAME_SERVICE_MODULES.md"); Expected = "run" },
         @{ Files = @("docs/GAME_DESIGN.md", "src/Server/GameService/Program.cs"); Expected = "run" },
         @{ Files = @(".github/workflows/ci.yml"); Expected = "run" },
         @{ Files = @("tools/Test-Changes.ps1"); Expected = "run" },
@@ -378,6 +395,21 @@ function Test-Rules($Projects) {
         }
     }
     $tracked = @(Get-GitLines @("ls-files"))
+    $trackedMarkdown = @($tracked | Where-Object { $_.EndsWith(".md", [StringComparison]::Ordinal) })
+    foreach ($reference in (Get-MarkdownReferences)) {
+        if ($reference.Name.Contains('*')) {
+            $problems.Add("$($reference.Source) reads Markdown files by the pattern $($reference.Name), so CI cannot skip for documentation; name the files it reads")
+            continue
+        }
+        # The name may be a whole path or only the file's own name, as in Path.Combine.
+        $ownName = $reference.Name.Substring($reference.Name.LastIndexOf('/') + 1)
+        foreach ($file in @($trackedMarkdown | Where-Object { $_ -ceq $ownName -or $_.EndsWith("/$ownName", [StringComparison]::Ordinal) })) {
+            $rule = Find-Rule $file
+            if ($rule -and $rule.SkipsCi) {
+                $problems.Add("$($reference.Source) names $($reference.Name), so a test or a check may read $file, and CI would skip for a change to it; give $file a rule of its own above the rule it matches now")
+            }
+        }
+    }
     foreach ($file in $tracked) {
         $rule = Find-Rule $file
         if (-not $rule) {

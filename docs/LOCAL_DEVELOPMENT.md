@@ -987,7 +987,7 @@ Options:
 | `-Base <ref>` | Compares with another branch than `origin/development` |
 | `-SkipIntegration` | Runs no integration test, so no containers are needed |
 | `-SkipUnity` | Leaves the Unity suites to CI |
-| `-VerifyRules` | Fails when a tracked file matches no rule, a .NET folder file belongs to no project, a rule names an unknown project, or the answer of `-CiGate` is wrong for a pinned example; CI runs it |
+| `-VerifyRules` | Fails when a tracked file matches no rule, a .NET folder file belongs to no project, a rule names an unknown project, the answer of `-CiGate` is wrong for a pinned example, or code names a Markdown file that CI would skip for; CI runs it |
 | `-CiGate` | For CI only: writes `skip` when no CI job reads any file that changed from `-Base` to `HEAD`, and `run` otherwise; [Documentation Changes](../tests/README.md#documentation-changes) describes it |
 
 Expected result: the script lists each changed file with its checks, then runs

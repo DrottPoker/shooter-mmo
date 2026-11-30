@@ -318,8 +318,9 @@ such files runs none of them. The first job, `Changed files`, compares the
 commit with its base: the base branch for a pull request and the previous
 commit of the branch for a push. It asks `tools/Test-Changes.ps1 -CiGate`,
 which answers `skip` when every changed file matches a rule that carries
-`SkipsCi` and `run` otherwise. Today only the Markdown rule carries it, and
-`docs/MONITORING.md` matches an earlier rule because a test reads it.
+`SkipsCi` and `run` otherwise. Today only the Markdown rule carries it. A
+document that a test reads has a rule of its own above the Markdown rule, so
+CI runs for it: `docs/MONITORING.md` and `docs/GAME_SERVICE_MODULES.md`.
 
 On `skip`, every other job is skipped, and the integration jobs skip each of
 their steps. The integration jobs skip their steps and not the job because a
@@ -329,9 +330,13 @@ pull request merge. The Codex review bot still reviews it.
 
 Every doubt runs the jobs. They skip only on the answer `skip`, so they also
 run when the first job fails, when nothing changed, when the base commit
-cannot be read, and for a manual run. `tools/Test-Changes.ps1 -VerifyRules`
-pins the answer for a list of example changes, because a wrong `skip` would
-let a change into `development` unchecked. Mark another rule with `SkipsCi`
+cannot be read, and for a manual run. A wrong `skip` would let a change into
+`development` unchecked, so `tools/Test-Changes.ps1 -VerifyRules` guards the
+answer in two ways. It pins the answer for a list of example changes. It also
+searches the C#, Python, and PowerShell code for Markdown file names in
+strings, and fails when such a file would be skipped or when code reads
+Markdown files by a pattern: a test that starts to read a document so fails
+until the document has a rule of its own. Mark another rule with `SkipsCi`
 only when no job reads any file that the rule matches.
 
 `.github/workflows/deploy-smoke.yml` is a second workflow. It runs every week
