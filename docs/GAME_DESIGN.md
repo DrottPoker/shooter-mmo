@@ -368,6 +368,13 @@ carry combat values, and armor and shields carry none.
 - Movement Speed arrives later than the other stats, with mounts and with
   abilities that change how fast a character moves. No item carries it until
   then.
+- Dodging and blocking work against every attack, also arrows and magic.
+- A hit that is not dodged deals at least 1 damage.
+- A Mob has the same stats as a character. Everything but its health and its
+  damage is 0 until its author sets it, so the Mobs of today fight as before.
+- The character window shows Armor and Magic Defense with an example, such as
+  the share they remove from a hit of a given size, because the share depends
+  on the hit.
 - The list grows. A later system brings its own stats, such as the elemental
   resistances and a threat multiplier.
 
@@ -375,13 +382,6 @@ carry combat values, and armor and shields carry none.
 
 - Armor and Magic Defense sit mostly on armor pieces and show as an item's
   base line, apart from its other stats.
-- The character window shows Armor and Magic Defense with an example, such as
-  the share they remove from a hit of a given size, because the share depends
-  on the hit.
-- Dodging and blocking work against every attack, also arrows and magic.
-- A Mob has the same stats as a character. Everything but its health and its
-  damage is 0 until its author sets it, so the Mobs of today fight as before.
-- A hit that is not dodged deals at least 1 damage.
 
 ### Gear Power
 
