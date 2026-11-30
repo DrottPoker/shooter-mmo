@@ -137,7 +137,7 @@ public sealed class EntryBurstTests
     {
         using var fixture = new CombatTickFixture(
             RealtimeCombatTests.TestRules(),
-            new ItemCatalogRuntimeDocument(),
+            GearStatTestData.EmptyCatalog(),
             snapshots: true,
             interestManager: manager);
         var limit = fixture.Config.Admission.MaxReliableQueuedPackets;

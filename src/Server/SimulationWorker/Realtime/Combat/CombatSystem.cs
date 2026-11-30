@@ -159,8 +159,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     }
 
     // A joining character becomes a combatant with full health, which persistence then sets to
-    // the saved vitals of a new entity; a reconnect keeps its state. A synthetic bot has no
-    // durable character to die, so it is never a combatant.
+    // the saved vitals of a new entity; a reconnect keeps its state. Its stats follow the items
+    // that the join registered, so saved vitals above the base maximums come back as they were.
+    // A synthetic bot has no durable character to die, so it is never a combatant.
     public void OnPlayerJoined(RealtimePeerContext context, PlayerSimulationEntity entity)
     {
         if (entity.Session.IsSyntheticBot)
@@ -171,7 +172,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         var combatSession = authority.Attach(context, entity.Session);
         if (!combatants.TryGet(entity.NetworkEntityId, out var combatant))
         {
-            combatant = Combatant.ForPlayer(entity, rules.PlayerMaximumHealth, rules.PlayerMaximumMana);
+            combatant = Combatant.ForPlayer(entity, ResolveStats(entity));
             combatants.Add(combatant);
             metrics?.SetActiveCombatants(combatants.Count);
         }
@@ -261,6 +262,20 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         return true;
+    }
+
+    // The health and mana a respawn gives the player now: the maximums of the stats of its
+    // committed items, without the gear that went to its corpse.
+    public (int Health, int Mana) RespawnVitals(Combatant combatant)
+    {
+        ArgumentNullException.ThrowIfNull(combatant);
+        if (combatant.Player is not { } player)
+        {
+            throw new ArgumentException("Only a player respawns.", nameof(combatant));
+        }
+
+        var stats = ResolveStats(player);
+        return (stats.MaximumHealth, stats.MaximumMana);
     }
 
     public bool IsMovementBlocked(PlayerSimulationEntity entity)
@@ -466,8 +481,15 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     private void UpdatePlayer(Combatant attacker, uint serverTick)
     {
         var player = attacker.Player!;
+        if (!TryGetItemState(player, out var itemState))
+        {
+            return;
+        }
+
+        // The stats follow the committed items also for a dead player, whose gear went to the
+        // corpse, so its maximums are what a respawn gives.
+        TrackStats(attacker, itemState);
         if (!attacker.IsAlive
-            || !TryGetItemState(player, out var itemState)
             || !authority.TryGet(player.Session.SimulationSessionId, out var combatSession))
         {
             return;
@@ -882,6 +904,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     {
         var player = combatant.Player!;
         authority.ClearDeath(combatSession);
+        // A dead player's equipment is not tracked and its gear went to the corpse, so the stats
+        // follow the committed items before the fill, never the gear it died in.
+        combatant.ApplyStats(ResolveStats(player));
         player.Movement.Teleport(PlayerMovementSimulation.CreateInitialState(
             config.MovementSimulation,
             collisionWorld,
@@ -951,6 +976,41 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         {
             attacker.LockoutEndTick = serverTick + lockoutTicks;
         }
+    }
+
+    // A new committed item state gives the stats of its equipment, once per revision.
+    private void TrackStats(Combatant combatant, CharacterItemState itemState)
+    {
+        if (itemState.ItemStateRevision == combatant.StatsItemStateRevision)
+        {
+            return;
+        }
+
+        combatant.StatsItemStateRevision = itemState.ItemStateRevision;
+        ApplyStats(combatant, itemCatalog.ResolveStats(itemState));
+    }
+
+    // New stats reach the viewers when the maximum health or the health changed, and the owner
+    // when only its mana did.
+    private static void ApplyStats(Combatant combatant, CombatStats stats)
+    {
+        switch (combatant.ApplyStats(stats))
+        {
+            case CombatantStatsChange.PublicState:
+                combatant.MarkStateChanged();
+                break;
+            case CombatantStatsChange.OwnerState:
+                combatant.MarkOwnerStateChanged();
+                break;
+        }
+    }
+
+    // The stats of the player's committed items, or the base stats before its items are known.
+    private CombatStats ResolveStats(PlayerSimulationEntity player)
+    {
+        return TryGetItemState(player, out var itemState)
+            ? itemCatalog.ResolveStats(itemState)
+            : itemCatalog.BaseStats;
     }
 
     private void SetAttackStatus(Combatant attacker, RealtimeCombatAttackStatus status)
@@ -1044,7 +1104,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
         var mob = Combatant.ForMob(
             actor,
-            profile.MaximumHealth,
+            CombatStats.ForMob(profile.MaximumHealth),
             new CombatAttackProfile(
                 profile.Id,
                 profile.AttackStyle,

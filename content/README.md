@@ -244,17 +244,20 @@ everything it needs.
 `combat/combat-rules.json` holds the combat values that belong to no item or
 actor. It has no compiler: the SimulationWorker build copies it to
 `WorldData/Combat/combat-rules.json` in its output, and the worker validates it
-strictly at startup. Edit it by hand and restart the worker.
+strictly at startup. Edit it by hand and restart the worker. A character's
+health and mana are not in this file: their base values are the `health` and
+`mana` entries of the stat catalog, as
+[Item Catalog Authoring](items/README.md#authoring-contract) describes, and the
+equipped gear adds to them. A file that still names `player.maximumHealth` or
+`player.maximumMana` is refused for the unknown property.
 
 | Field | Shipped value | Allowed |
 | --- | --- | --- |
 | `formatVersion` | The current format | `CombatRulesFormat.Version` in the WorldData runtime |
-| `player.maximumHealth` | 100 | 1 to 1,000,000 |
-| `player.maximumMana` | 100, the mana that magic attacks spend; 0 leaves characters without magic | 0 to 1,000,000 |
 | `player.respawnDelaySeconds` | 5 | 0 to 300 |
 | `player.combatTimeoutSeconds` | 5, the time after the last attack or hit until a combatant leaves combat and starts to regenerate | 0 to 600 |
-| `player.healthRegenerationPerSecond` | 1, the health a character out of combat regains every second | 0 to `maximumHealth` |
-| `player.manaRegenerationPerSecond` | 1, the mana a character out of combat regains every second | 0 to `maximumMana` |
+| `player.healthRegenerationPerSecond` | 1, the health a character out of combat regains every second | 0 to 1,000,000 |
+| `player.manaRegenerationPerSecond` | 1, the mana a character out of combat regains every second | 0 to 1,000,000 |
 | `player.equipmentLockoutSeconds` | 1 | 0 to 30 |
 | `ammunition.batchIntervalSeconds` | 5, the time after the first uncommitted shot until the worker commits the spent arrows | 0.5 to 60 |
 | `mobs.killCreditRangeMeters` | 100, the distance from a dying Mob within which its tagger gets the kill credit and the loot | 1 to 1,000 |

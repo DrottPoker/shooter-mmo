@@ -49,7 +49,8 @@ Implemented:
 Planned, as this document describes: abilities and the ability bar, armor,
 magic defense, block, and dodge, elemental damage and resistances, threat,
 healing abilities, potions, food, and drinking, movement impairments,
-talents, gear stats with Gear Power and Mob Power, profession levels and
+talents, the gear stats beyond Health and Mana, Gear Power and Mob Power,
+profession levels and
 crafting, the other gathering
 professions, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
@@ -281,13 +282,15 @@ Everything else in this section is planned.
 
 ### Gear Stats
 
-Implemented as content only: the stat catalog and the stats on items exist in
-the item catalog, as
+Implemented in part: the stat catalog and the stats on items exist in the
+item catalog, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes, today's items carry the first values below, and an item's tooltip
 lists its stats, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
-describes. No stat has an effect in the game yet. Gear gives a character its
+describes. The server gives every character the base values plus the stats of
+the gear it wears. Health and Mana work: they are the character's maximum
+health and mana. The other stats have no effect yet. Gear gives a character its
 strength through stats.
 
 #### Decided
@@ -569,8 +572,10 @@ values are in [Combat](GAME_FEATURES.md#combat).
 - Every character has health and mana. Both regenerate slowly and only out of
   combat, and a combatant leaves combat a few seconds after its last attack or
   hit. Mobs do not regenerate; a Mob heals fully when it walks home after a
-  fight. The starting values are content, listed in
-  [Combat Rules](../content/README.md#combat-rules).
+  fight. The maximum health and mana are the Health and Mana
+  [gear stats](#gear-stats): the base values of the stat catalog plus the gear
+  the character wears. The regeneration and the respawn timing are content,
+  listed in [Combat Rules](../content/README.md#combat-rules).
 - A character at 0 health dies. It stays dead for a few seconds and then
   respawns with full health and mana at the World spawn. Its items follow the
   [death partition](INVENTORY_AND_DEATH_LOOT_DESIGN.md#player-death-partition),

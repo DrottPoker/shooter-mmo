@@ -1,8 +1,6 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "player": {
-    "maximumHealth": 100,
-    "maximumMana": 100,
     "respawnDelaySeconds": 5,
     "combatTimeoutSeconds": 5,
     "healthRegenerationPerSecond": 1,

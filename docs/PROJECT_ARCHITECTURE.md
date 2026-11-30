@@ -1705,9 +1705,10 @@ GameSimulation and needs no cross-runtime float rules. The worker reuses the
 shared motor and route planner for Mob movement without changing them.
 
 1. A loop-confined combatant registry holds one combat state per player entity
-   and per Mob, keyed by network entity id: health, mana, life state, target,
-   attack timing, the equipment lockout, and the in-combat time that
-   regeneration reads.
+   and per Mob, keyed by network entity id: its stat set, which a player's
+   equipped items and the stat catalog give and the maximum health and mana
+   follow, health, mana, life state, target, attack timing, the equipment
+   lockout, and the in-combat time that regeneration reads.
 2. The combat phase of every tick first advances the durable combat work, then
    resolves due projectile impacts, then starts, releases, or cancels attacks
    for every combatant in entity id order, then resolves deaths, and then

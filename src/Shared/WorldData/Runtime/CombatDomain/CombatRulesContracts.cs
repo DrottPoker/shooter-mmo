@@ -5,12 +5,10 @@ namespace Mmorpg.WorldData.Combat
 {
     public static class CombatRulesFormat
     {
-        public const int Version = 3;
+        public const int Version = 4;
         public const string FileName = "combat-rules.json";
         public const string DirectoryName = "combat";
 
-        public const int MaximumPlayerHealth = CombatContentRules.MaximumHealth;
-        public const int MaximumPlayerMana = CombatContentRules.MaximumMana;
         public const float MaximumRespawnDelaySeconds = 300f;
         public const float MaximumCombatTimeoutSeconds = 600f;
         public const float MaximumEquipmentLockoutSeconds = 30f;
@@ -22,10 +20,10 @@ namespace Mmorpg.WorldData.Combat
         public const int MaximumRuleSetIdLength = 128;
     }
 
-    // The worker-side combat rules that are not item or actor data: the character's health,
-    // mana, and death timing, regeneration, the equipment lockout, ammunition batching, the
-    // range of a Mob's kill credit, and what each Shard rule set allows. The worker reads this
-    // file next to world.json.
+    // The worker-side combat rules that are not item or actor data: the character's death
+    // timing, regeneration, the equipment lockout, ammunition batching, the range of a Mob's
+    // kill credit, and what each Shard rule set allows. A character's health and mana are stats
+    // of the item catalog's stat catalog. The worker reads this file next to world.json.
     [Serializable]
     public sealed class CombatRulesDocument
     {
@@ -39,11 +37,6 @@ namespace Mmorpg.WorldData.Combat
     [Serializable]
     public sealed class PlayerCombatRulesDocument
     {
-        public int maximumHealth;
-
-        // The mana a character casts magic with; 0 leaves it without magic.
-        public int maximumMana;
-
         // A dead character respawns at the World spawn this long after it died.
         public float respawnDelaySeconds;
 
@@ -103,17 +96,12 @@ namespace Mmorpg.WorldData.Combat
 
             var player = document.player
                 ?? throw new CombatRulesValidationException("Player combat rules are required.");
-            if (player.maximumHealth < 1 || player.maximumHealth > CombatRulesFormat.MaximumPlayerHealth)
-            {
-                throw new CombatRulesValidationException(
-                    "Player.MaximumHealth must be between 1 and " + CombatRulesFormat.MaximumPlayerHealth + ".");
-            }
-
-            ValidateAmount(player.maximumMana, CombatRulesFormat.MaximumPlayerMana, "Player.MaximumMana");
             ValidateSeconds(player.respawnDelaySeconds, 0f, CombatRulesFormat.MaximumRespawnDelaySeconds, "Player.RespawnDelaySeconds");
             ValidateSeconds(player.combatTimeoutSeconds, 0f, CombatRulesFormat.MaximumCombatTimeoutSeconds, "Player.CombatTimeoutSeconds");
-            ValidateAmount(player.healthRegenerationPerSecond, player.maximumHealth, "Player.HealthRegenerationPerSecond");
-            ValidateAmount(player.manaRegenerationPerSecond, player.maximumMana, "Player.ManaRegenerationPerSecond");
+
+            // The maximums follow the gear, so a step is bounded by the largest maximum content allows.
+            ValidateAmount(player.healthRegenerationPerSecond, CombatContentRules.MaximumHealth, "Player.HealthRegenerationPerSecond");
+            ValidateAmount(player.manaRegenerationPerSecond, CombatContentRules.MaximumMana, "Player.ManaRegenerationPerSecond");
 
             ValidateSeconds(
                 player.equipmentLockoutSeconds,

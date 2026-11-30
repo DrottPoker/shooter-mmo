@@ -199,7 +199,7 @@ public sealed class RealtimeNetworkMetricsTests
     {
         using var listening = Listen(["simulation_worker.realtime.entity_ids.used"], out var measured, out var created);
         created.Value = true;
-        using var fixture = new CombatTickFixture(RealtimeCombatTests.TestRules(), new ItemCatalogRuntimeDocument());
+        using var fixture = new CombatTickFixture(RealtimeCombatTests.TestRules(), GearStatTestData.EmptyCatalog());
         created.Value = false;
         fixture.Join(1, "First Id");
         fixture.Join(2, "Second Id");

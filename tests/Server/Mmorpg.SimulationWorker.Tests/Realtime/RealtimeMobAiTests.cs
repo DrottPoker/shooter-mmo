@@ -1,7 +1,6 @@
 using Mmorpg.GameProtocol;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.WorldData.Actors;
-using Mmorpg.WorldData.Combat;
 using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
@@ -153,7 +152,7 @@ public sealed class RealtimeMobAiTests
             .ToArray();
         await using var harness = Create(
             WolvesAt(positions.Select(value => value.X).ToArray(), damage: 1, positionsZ: positions.Select(value => value.Z).ToArray()),
-            rules: RulesWithHealth(100_000));
+            catalog: TestCatalog(health: 100_000));
         var player = harness.AddCharacter("Crowd Magnet");
         await harness.StartAsync();
         var client = await harness.JoinAsync(player);
@@ -172,15 +171,14 @@ public sealed class RealtimeMobAiTests
 
     private static RealtimeServerHarness Create(
         WorldActorRuntime document,
-        ItemCatalogRuntimeDocument? catalog = null,
-        CombatRules? rules = null)
+        ItemCatalogRuntimeDocument? catalog = null)
     {
         return RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
         {
             EnableWorldActors = true,
             WorldActorDocument = document,
             ItemCatalog = catalog ?? TestCatalog(),
-            CombatRules = rules ?? TestRules(respawnSeconds: 30f),
+            CombatRules = TestRules(respawnSeconds: 30f),
             PlayerVersusPlayer = true,
             CombatRandom = new LowestRoll()
         });
@@ -225,27 +223,6 @@ public sealed class RealtimeMobAiTests
         brain.LeashRange = leashRange;
         brain.Aggression = aggression;
         return document;
-    }
-
-    private static CombatRules RulesWithHealth(int maximumHealth)
-    {
-        return CombatRules.FromDocument(new CombatRulesDocument
-        {
-            formatVersion = CombatRulesFormat.Version,
-            player = new PlayerCombatRulesDocument
-            {
-                maximumHealth = maximumHealth,
-                maximumMana = 100,
-                respawnDelaySeconds = 30f,
-                combatTimeoutSeconds = 10f,
-                healthRegenerationPerSecond = 0,
-                manaRegenerationPerSecond = 0,
-                equipmentLockoutSeconds = 0.5f
-            },
-            ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = 5f },
-            mobs = new MobRulesDocument { killCreditRangeMeters = 100f },
-            ruleSets = [new ShardRuleSetDocument { id = "test", playerVersusPlayer = true }]
-        });
     }
 
     private static IReadOnlyList<RealtimeWorldActorState> WolfStates(RealtimeRecordingClient client, ulong entityId)

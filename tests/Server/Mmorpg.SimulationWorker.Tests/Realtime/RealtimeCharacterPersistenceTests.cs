@@ -63,6 +63,40 @@ public sealed class RealtimeCharacterPersistenceTests
         }
     }
 
+    // Combat gives the joining character the stats of its gear before the saved vitals are
+    // restored, so health and mana saved above the base maximums come back as they were while the
+    // gear that gives them is on, and stop at the base maximums without it.
+    [Fact]
+    public async Task SavedVitalsAboveTheBaseMaximumsComeBackWithTheGearThatGivesThem()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            CombatRules = TestRules(),
+            ItemCatalog = TestCatalog()
+        });
+        var geared = harness.AddCharacter("Geared Hero") with
+        {
+            Equipment = [JerkinEquipped(), HoodEquipped()],
+            SavedState = Saved(harness, 3.5f, 2.25f, yaw: 90f, health: 110, mana: 105)
+        };
+        harness.GameService.AddCharacter(geared);
+        var bare = harness.AddCharacter("Bare Hero") with
+        {
+            SavedState = Saved(harness, 3.5f, 2.25f, yaw: 90f, health: 110, mana: 105)
+        };
+        harness.GameService.AddCharacter(bare);
+        await harness.StartAsync();
+
+        var gearedClient = await harness.JoinAsync(geared);
+        var bareClient = await harness.JoinAsync(bare);
+
+        await harness.PollUntilAsync(() => OwnerStates(gearedClient).Any() && OwnerStates(bareClient).Any(), "the owner combat states");
+        var gearedVitals = OwnerStates(gearedClient)[^1];
+        Assert.Equal((110, 110, 105, 105), (gearedVitals.Health, gearedVitals.MaximumHealth, gearedVitals.Mana, gearedVitals.MaximumMana));
+        var bareVitals = OwnerStates(bareClient)[^1];
+        Assert.Equal((100, 100, 100, 100), (bareVitals.Health, bareVitals.MaximumHealth, bareVitals.Mana, bareVitals.MaximumMana));
+    }
+
     [Fact]
     public async Task ACharacterWithoutASavedStateStartsAtTheSpawnWithFullVitals()
     {
@@ -150,6 +184,53 @@ public sealed class RealtimeCharacterPersistenceTests
         await harness.PollUntilAsync(
             () => Events(victimClient).Any(value => value.Kind == RealtimeCombatEventKind.Died && value.TargetEntityId == victimEntityId),
             "the victim to die");
+        victimClient.SendLeave(victim.SimulationSessionId.ToString("D"));
+
+        await harness.PollUntilAsync(
+            () => harness.GameService.Releases.Any(release => release.SimulationSessionId == victim.SimulationSessionId),
+            "the victim's release");
+        Assert.Single(harness.GameService.PlayerDeaths);
+        var release = harness.GameService.Releases.Single(value => value.SimulationSessionId == victim.SimulationSessionId);
+        AssertState(release.Request.FinalState, 0f, -1f, 0f, 100, 100, y: 0f);
+    }
+
+    // The jerkin went to the corpse with the death, so the dead player already has the base
+    // maximums and is saved with them, as its respawn would leave it.
+    [Fact]
+    public async Task APlayerThatDiedInItsGearIsSavedAtTheBaseMaximums()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            ItemCatalog = TestCatalog(minimumDamage: 500, maximumDamage: 500),
+            CombatRules = TestRules(respawnSeconds: 30f),
+            PlayerVersusPlayer = true,
+            CombatRandom = new LowestRoll()
+        });
+        var archer = harness.AddCharacter("Gear Taker") with { Equipment = ArcherEquipment(50) };
+        harness.GameService.AddCharacter(archer);
+        var victim = harness.AddCharacter("Geared Graveyard Victim") with
+        {
+            Equipment = [JerkinEquipped(), HoodEquipped()],
+            SavedState = Saved(harness, 1.5f, -1f, yaw: 30f, health: 110, mana: 105)
+        };
+        harness.GameService.AddCharacter(victim);
+        await harness.StartAsync();
+        var archerClient = await harness.JoinAsync(archer);
+        var victimClient = await harness.JoinAsync(victim);
+        var victimEntityId = victimClient.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(
+            () => States(archerClient).Any(value => value.EntityId == victimEntityId)
+                && OwnerStates(victimClient).Any(value => value.MaximumHealth == 110),
+            "the victim to appear in its jerkin");
+
+        archerClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), victimEntityId));
+        await harness.PollUntilAsync(
+            () => OwnerStates(victimClient).Any(value => value.LifeState == RealtimeCombatLifeState.Dead
+                && value.MaximumHealth == 100
+                && value.MaximumMana == 100),
+            "the dead victim to have the base maximums once its death committed");
+        var dead = OwnerStates(victimClient).Last(value => value.LifeState == RealtimeCombatLifeState.Dead);
+        Assert.Equal((0, 100), (dead.Health, dead.MaximumHealth));
         victimClient.SendLeave(victim.SimulationSessionId.ToString("D"));
 
         await harness.PollUntilAsync(
@@ -299,7 +380,7 @@ public sealed class RealtimeCharacterPersistenceTests
         using var host = SimulationWorkerStopOrderTests.BuildHost(
             harness,
             lease,
-            new ItemCatalogRuntimeDocument(),
+            GearStatTestData.EmptyCatalog(),
             harness.Options.CombatRules!);
         using var timeout = RealtimeServerHarness.CreateTimeout();
 
@@ -346,7 +427,7 @@ public sealed class RealtimeCharacterPersistenceTests
         using var host = SimulationWorkerStopOrderTests.BuildHost(
             harness,
             lease,
-            new ItemCatalogRuntimeDocument(),
+            GearStatTestData.EmptyCatalog(),
             harness.Options.CombatRules!);
         using var timeout = RealtimeServerHarness.CreateTimeout();
 
