@@ -29,9 +29,62 @@ env:
 # integration matrix runs the PostgreSQL and Redis tests, with the Items tests on their
 # own runner. Each job fails when any of its tests did not run or pass. A separate job
 # validates the monitoring stack in observability/ with its pinned images.
+#
+# The first job decides whether the others are needed. A change that touches only files that no
+# job reads, which today is documentation, skips them: a skipped job counts as passed for the
+# ruleset of development, so such a pull request merges without waiting for the gate. The rule
+# is SkipsCi in tools/Test-Changes.ps1. Every doubt runs the jobs: they skip only on the answer
+# "skip", so they also run when the first job fails. The integration matrix skips its steps and
+# not the job, because a skipped matrix job reports no check under the names of its suites,
+# which the ruleset waits for.
 jobs:
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gate: ${{ steps.decide.outputs.gate }}
+
+    steps:
+      # Depth 2 holds the parents of the checked out commit, which the decision compares with.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide whether the jobs are needed
+        id: decide
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          $base = $null
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            # The checkout is the merge of the pull request into its base, and the base is its
+            # first parent.
+            if (@("$(git rev-list --parents -n 1 HEAD)".Split(' ')).Count -eq 3) { $base = 'HEAD^1' }
+          }
+          elseif ($env:EVENT_NAME -eq 'push' -and $env:PUSH_BEFORE -match '^[0-9a-f]{40}$' -and $env:PUSH_BEFORE -notmatch '^0+$') {
+            git fetch --no-tags --depth=1 origin $env:PUSH_BEFORE
+            if ($LASTEXITCODE -eq 0) { $base = $env:PUSH_BEFORE }
+          }
+          $gate = 'run'
+          if ($base) {
+            $answer = @(./tools/Test-Changes.ps1 -CiGate -Base $base)
+            if ($answer.Count -gt 0 -and $answer[-1] -ceq 'skip') { $gate = 'skip' }
+          }
+          else {
+            Write-Host "No commit to compare with for a $($env:EVENT_NAME) event, so the jobs run."
+          }
+          Write-Host "gate=$gate"
+          "gate=$gate" >> $env:GITHUB_OUTPUT
+          exit 0
+
   backend:
     name: Backend checks and unit tests
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.gate != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -164,6 +217,8 @@ jobs:
 
   integration:
     name: Integration tests (${{ matrix.suite.name }})
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -207,11 +262,14 @@ jobs:
           --health-timeout 3s
           --health-retries 20
 
+    # Every step carries the condition of the other jobs, as the comment above jobs explains.
     steps:
       - name: Check out repository
+        if: needs.changes.outputs.gate != 'skip'
         uses: actions/checkout@v7
 
       - name: Set up .NET
+        if: needs.changes.outputs.gate != 'skip'
         uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -219,12 +277,15 @@ jobs:
           cache-dependency-path: "**/packages.lock.json"
 
       - name: Restore locked dependencies
+        if: needs.changes.outputs.gate != 'skip'
         run: dotnet restore Mmorpg.slnx --locked-mode
 
       - name: Build
+        if: needs.changes.outputs.gate != 'skip'
         run: dotnet build ${{ matrix.suite.project }} --configuration Release --no-restore
 
       - name: Test
+        if: needs.changes.outputs.gate != 'skip'
         run: >-
           dotnet test ${{ matrix.suite.project }}
           --configuration Release
@@ -234,11 +295,12 @@ jobs:
           --collect "XPlat Code Coverage"
 
       - name: Verify every test ran
+        if: needs.changes.outputs.gate != 'skip'
         shell: pwsh
         run: ./tools/Verify-TestResults.ps1
 
       - name: Upload test results
-        if: always()
+        if: always() && needs.changes.outputs.gate != 'skip'
         uses: actions/upload-artifact@v7
         with:
           name: backend-integration-${{ matrix.suite.name }}-test-results
@@ -248,6 +310,8 @@ jobs:
 
   observability:
     name: Observability configuration
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.gate != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -269,6 +333,8 @@ jobs:
   # them; docs/DEPLOYMENT.md describes them.
   images:
     name: Server images
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.gate != 'skip' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -311,7 +377,9 @@ jobs:
   # off the runner requirements; the backend job already verifies the dependency policy.
   unity:
     name: Unity quality gate
+    needs: changes
     if: >-
+      !cancelled() && needs.changes.outputs.gate != 'skip' &&
       vars.UNITY_CI_ENABLED == 'true' &&
       (github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository)

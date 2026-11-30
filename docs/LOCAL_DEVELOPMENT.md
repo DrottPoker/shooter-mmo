@@ -811,7 +811,9 @@ CI runs the full quality gate for every pull request, split into parallel jobs
 that [Backend Tests](../tests/README.md#continuous-integration) describes: the
 backend checks and unit tests, the PostgreSQL and Redis integration tests, the
 monitoring configuration, the build of the server images, and both Unity
-suites. Run the whole gate locally in one command:
+suites. A pull request that changes only documentation skips the gate, as
+[Documentation Changes](../tests/README.md#documentation-changes) describes.
+Run the whole gate locally in one command:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1 -All
@@ -985,7 +987,8 @@ Options:
 | `-Base <ref>` | Compares with another branch than `origin/development` |
 | `-SkipIntegration` | Runs no integration test, so no containers are needed |
 | `-SkipUnity` | Leaves the Unity suites to CI |
-| `-VerifyRules` | Fails when a tracked file matches no rule, a .NET folder file belongs to no project, or a rule names an unknown project; CI runs it |
+| `-VerifyRules` | Fails when a tracked file matches no rule, a .NET folder file belongs to no project, a rule names an unknown project, or the answer of `-CiGate` is wrong for a pinned example; CI runs it |
+| `-CiGate` | For CI only: writes `skip` when no CI job reads any file that changed from `-Base` to `HEAD`, and `run` otherwise; [Documentation Changes](../tests/README.md#documentation-changes) describes it |
 
 Expected result: the script lists each changed file with its checks, then runs
 them, and ends with `Result: every one of <n> selected checks passed` and exit

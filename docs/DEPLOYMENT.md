@@ -64,7 +64,8 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
 - Every image tag is pinned to a version, and Dependabot watches the Dockerfile and the Compose
   files in `deploy` and proposes the newer patch of each tag. Update the .NET runtime image by
   changing both runtime stages and the SDK stage together to the newest patch.
-- CI builds both images for every pull request without pushing them anywhere, with layer caching.
+- CI builds both images for every pull request that changes more than documentation, without
+  pushing them anywhere, with layer caching.
 
 On the reference machine a build with nothing cached, including the restore, takes about 45
 seconds, and the images are about 60 MB for GameService and 47 MB for the worker by
@@ -609,7 +610,7 @@ it in order, and checks the stop. Exit code 0 means every check held:
 
 The player path is `tools/DeploySmokeTest`, built on the bot client library, so it speaks the
 client's side of the protocol as the other bots do and changes with them. CI builds the images for
-every pull request, and `.github/workflows/deploy-smoke.yml` runs the whole test once a week and
+every pull request that changes more than documentation, and `.github/workflows/deploy-smoke.yml` runs the whole test once a week and
 on request on a GitHub-hosted Linux runner, keeping the logs of every service for two weeks.
 
 ## Not There Yet

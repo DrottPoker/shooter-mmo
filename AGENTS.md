@@ -35,9 +35,9 @@ Follow these rules for all future work in this repository.
   test project, narrowed with `--filter` when that is faster, or
   `tools/Run-UnityEditorTests.ps1 -Filter <fixture>`. Before every push, run
   `tools/Test-Changes.ps1`, which runs the checks that the changes of the branch
-  can affect. CI runs the full quality gate for every pull request, so run the
-  full gate locally, with `tools/Test-Changes.ps1 -All`, only when the user asks
-  for it.
+  can affect. CI runs the full quality gate for every pull request that changes
+  more than documentation, so run the full gate locally, with
+  `tools/Test-Changes.ps1 -All`, only when the user asks for it.
 - Never rerun the full gate or a whole suite after each small change.
 - When CI fails on something that `tools/Test-Changes.ps1` did not run, fix it
   and add the missing rule to that script in the same task.
@@ -64,7 +64,9 @@ Follow these rules for all future work in this repository.
 - CI runs for pull requests, not for pushes to task branches, so open the pull
   request to get CI. The ruleset `development CI gate` blocks the merge until
   every CI job passes, including the Unity quality gate on the self-hosted
-  runner; wait for it and never disable the ruleset to get a merge through.
+  runner; wait for it and never disable the ruleset to get a merge through. A
+  pull request that changes only documentation skips the jobs, which counts as
+  passed, so it is ready as soon as the review bot is done.
 - Wait with `tools/Wait-PullRequest.ps1` and merge with
   `tools/Complete-PullRequest.ps1`, as `docs/LOCAL_DEVELOPMENT.md` describes
   under Pull Request Workflow. Before the merge, every valid finding of the
