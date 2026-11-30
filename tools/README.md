@@ -9,7 +9,7 @@ its header comment. The C# tools are projects of `Mmorpg.slnx` and run with
 
 | Tool | Use |
 | --- | --- |
-| `Test-Changes.ps1` | Runs the checks that the changes of the branch can affect; run it before every push. `-Plan` shows what it would run, `-All` runs the full gate. See [Checks For A Change](../docs/LOCAL_DEVELOPMENT.md#checks-for-a-change) |
+| `Test-Changes.ps1` | Runs the checks that the changes of the branch can affect; run it before every push. `-Plan` shows what it would run, `-All` runs the full gate. See [Checks For A Change](../docs/LOCAL_DEVELOPMENT.md#checks-for-a-change). Its rules also tell CI, through `-CiGate`, when a change touches only files that no job reads, as [Documentation Changes](../tests/README.md#documentation-changes) describes |
 | `Run-UnityEditorTests.ps1` | Runs the Unity EditMode and PlayMode tests in the open Unity Editor of this checkout; `-Mode EditMode -Filter <Fixture>` runs one fixture |
 | `Run-UnityTests.ps1` | Runs both Unity suites headless when no Editor has the project open, without the `Graphics`, `LiveStack`, and `ClientCrowd` categories; CI uses it. `-Platform StandaloneWindows64` builds an IL2CPP test player that compiles like the build kind of `-PlayerBuild` and runs the `Player` category in it. See [Run The Unity Tests](../docs/LOCAL_DEVELOPMENT.md#run-the-unity-tests) |
 | `Build-Client.ps1` | Builds the Windows IL2CPP player of one environment of `src/Client/Environments` headless, `-Development` for a development build, prints and keeps the build summary, puts back the tracked files Unity rewrote, and with `-StartCheck` starts the player once and checks its log; `-Plan` shows what it would do. See [Build The Client](../docs/LOCAL_DEVELOPMENT.md#build-the-client) |
