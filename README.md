@@ -71,7 +71,8 @@ Before every push, run the checks that the changes of the branch can affect:
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1
 ```
 
-CI runs the full quality gate for every pull request. Its command list is in
+CI runs the full quality gate for every pull request that changes more than documentation. Its
+command list is in
 [Repository Quality Checks](docs/LOCAL_DEVELOPMENT.md#repository-quality-checks), next to the
 checks for a change and the pull request workflow, and the test projects are described in
 [Backend Tests](tests/README.md).

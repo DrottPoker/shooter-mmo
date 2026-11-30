@@ -80,7 +80,7 @@ forbids. This project adds:
   or with `--filter "Category!=Integration"` without containers.
 - The full gate is the command list in `docs/LOCAL_DEVELOPMENT.md` under
   Repository Quality Checks, or `tools/Test-Changes.ps1 -All` in one command. CI
-  runs it for every pull request.
+  runs it for every pull request that changes more than documentation.
 - New tests go into the test project of the module they test. The layout,
   traits, database rules, and internal access policy are in `tests/README.md`.
 - Local stack for manual or end-to-end tests: `docker compose up -d --wait`,

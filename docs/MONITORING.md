@@ -670,7 +670,8 @@ itself, is in [Deployment](DEPLOYMENT.md#after-a-crash).
 `tools/Verify-Observability.ps1` validates the collector and Prometheus
 configuration, runs those tests, and checks the dashboard JSON with the pinned
 images. CI runs it in the `Observability configuration` job on every pull
-request and on every push to `development` and `main`.
+request and on every push to `development` and `main` that changes more than
+documentation.
 
 ### Entity Ids
 

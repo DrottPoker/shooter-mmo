@@ -288,7 +288,8 @@ budgets assume it; those projects finish before the Items tests anyway.
 `.github/workflows/ci.yml` runs the checks of
 [Repository Quality Checks](../docs/LOCAL_DEVELOPMENT.md#repository-quality-checks)
 as parallel jobs for every pull request, every push to `development` and
-`main`, and manual runs:
+`main`, and manual runs. A change that touches only documentation skips them,
+as [Documentation Changes](#documentation-changes) describes:
 
 | Job | Runs |
 | --- | --- |
@@ -309,6 +310,34 @@ runs the pinned Collector and Prometheus images through the runner's Docker.
 The images job needs no .NET either: it checks the deploy files and builds the
 two images with the layer cache of the Actions cache, so a change that leaves
 the project and lock files alone only compiles and copies.
+
+### Documentation Changes
+
+No job reads the documentation, so a pull request or a push that changes only
+such files runs none of them. The first job, `Changed files`, compares the
+commit with its base: the base branch for a pull request and the previous
+commit of the branch for a push. It asks `tools/Test-Changes.ps1 -CiGate`,
+which answers `skip` when every changed file matches a rule that carries
+`SkipsCi` and `run` otherwise. Today only the Markdown rule carries it. A
+document that a test reads has a rule of its own above the Markdown rule, so
+CI runs for it: `docs/MONITORING.md` and `docs/GAME_SERVICE_MODULES.md`.
+
+On `skip`, every other job is skipped, and the integration jobs skip each of
+their steps. The integration jobs skip their steps and not the job because a
+skipped matrix job reports no check under the names of its suites. GitHub
+counts a skipped job as passed, so the ruleset `development CI gate` lets the
+pull request merge. The Codex review bot still reviews it.
+
+Every doubt runs the jobs. They skip only on the answer `skip`, so they also
+run when the first job fails, when nothing changed, when the base commit
+cannot be read, and for a manual run. A wrong `skip` would let a change into
+`development` unchecked, so `tools/Test-Changes.ps1 -VerifyRules` guards the
+answer in two ways. It pins the answer for a list of example changes. It also
+searches the C#, Python, and PowerShell code for Markdown file names in
+strings, and fails when such a file would be skipped or when code reads
+Markdown files by a pattern: a test that starts to read a document so fails
+until the document has a rule of its own. Mark another rule with `SkipsCi`
+only when no job reads any file that the rule matches.
 
 `.github/workflows/deploy-smoke.yml` is a second workflow. It runs every week
 and on request, on a GitHub-hosted Linux runner, `tools/Test-DeployStack.ps1`:

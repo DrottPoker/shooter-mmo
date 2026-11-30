@@ -26,7 +26,11 @@ param(
     [switch]$SkipUnity,
     # Fails when a tracked file matches no rule or a rule names an unknown project, and runs
     # nothing else.
-    [switch]$VerifyRules
+    [switch]$VerifyRules,
+    # For .github/workflows/ci.yml: answers whether CI must run its jobs for the changes from
+    # -Base to HEAD. Writes "skip" when every changed file is one that no CI job reads, and "run"
+    # otherwise, also when nothing changed or the changes cannot be read. Runs nothing else.
+    [switch]$CiGate
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,13 +58,18 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 #   verify-protocol  the realtime protocol verifier
 # A content compiler's verifier also runs whenever its tool project is selected, and every
 # changed PowerShell script gets a syntax check.
+#
+# SkipsCi marks a rule whose files no CI job reads either. CI skips its jobs for a change that
+# touches only such files, so mark a rule only when that holds for every file it matches.
 $rules = @(
     @{ Pattern = '^(Directory\.Build\.(props|targets)|global\.json|Mmorpg\.slnx|\.editorconfig|\.gitattributes|tests/Directory\.Build\.props|tests/TestOutput/.+|tools/Test-Changes\.ps1)$'
         Checks = @("full"); Reason = "shared build, format, or test settings" },
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
+    @{ Pattern = '^docs/GAME_SERVICE_MODULES\.md$'
+        Checks = @("test:Mmorpg.GameService.Tests"); Reason = "the migration history test reads its migration table" },
     @{ Pattern = '\.md$'
-        Checks = @("none"); Reason = "documentation" },
+        Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
     @{ Pattern = '^(\.github/.+|\.mcp\.json|\.env\.example|docker-compose\.yml|docker-compose\.stack-stress\.yml)$'
@@ -335,11 +344,72 @@ function Get-Selection($Projects, [string[]]$Files) {
     $selection
 }
 
-# Every tracked file must match a rule, a rule that needs a containing project must find one, and
-# every project a rule or verifier names must exist.
+# Whether CI must run its jobs for a change to these files: "skip" only when every file matches a
+# rule that SkipsCi marks. No file at all is "run", because it means the change could not be seen.
+function Get-CiGate([string[]]$Files) {
+    if ($Files.Count -eq 0) { return "run" }
+    foreach ($file in $Files) {
+        $rule = Find-Rule $file
+        if (-not $rule -or -not $rule.SkipsCi) { return "run" }
+    }
+    "skip"
+}
+
+# The Markdown file names that code holds as a string, such as "MONITORING.md" in a test that
+# reads the document. A name in a string means that something may read the file, so CI must not
+# skip for it. This script is left out, because its examples name documents that nothing reads.
+function Get-MarkdownReferences {
+    $found = Get-NativeLines "git" @("grep", "-l", "-I", "-F", ".md", "--", "*.cs", "*.py", "*.ps1")
+    if ($found.ExitCode -gt 1) { throw "git grep for Markdown file names failed with exit code $($found.ExitCode)." }
+    foreach ($source in ($found.Lines | Where-Object { $_ -ne "tools/Test-Changes.ps1" })) {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $source)
+        foreach ($match in [regex]::Matches("$text", '[''"]([^''"\s]*\.md)[''"]')) {
+            [pscustomobject]@{ Source = $source; Name = $match.Groups[1].Value.Replace('\', '/') }
+        }
+    }
+}
+
+# Every tracked file must match a rule, a rule that needs a containing project must find one,
+# every project a rule or verifier names must exist, and the CI gate must answer as pinned.
 function Test-Rules($Projects) {
     $problems = New-Object System.Collections.Generic.List[string]
+    # A wrong answer here would let a change past CI unchecked, so the answers are pinned.
+    $gateCases = @(
+        @{ Files = @("docs/GAME_DESIGN.md"); Expected = "skip" },
+        @{ Files = @("README.md", "content/items/README.md"); Expected = "skip" },
+        @{ Files = @(); Expected = "run" },
+        @{ Files = @("docs/MONITORING.md"); Expected = "run" },
+        @{ Files = @("docs/GAME_SERVICE_MODULES.md"); Expected = "run" },
+        @{ Files = @("docs/GAME_DESIGN.md", "src/Server/GameService/Program.cs"); Expected = "run" },
+        @{ Files = @(".github/workflows/ci.yml"); Expected = "run" },
+        @{ Files = @("tools/Test-Changes.ps1"); Expected = "run" },
+        @{ Files = @("tools/Wait-PullRequest.ps1"); Expected = "run" },
+        @{ Files = @("content/items/definitions/weapon.iron_sword.json"); Expected = "run" },
+        @{ Files = @("src/Client/Assets/Notes.md.meta"); Expected = "run" },
+        @{ Files = @("a-file-that-no-rule-matches"); Expected = "run" }
+    )
+    foreach ($case in $gateCases) {
+        $actual = Get-CiGate $case.Files
+        if ($actual -ne $case.Expected) {
+            $problems.Add("the CI gate answers $actual for [$($case.Files -join ', ')] and must answer $($case.Expected)")
+        }
+    }
     $tracked = @(Get-GitLines @("ls-files"))
+    $trackedMarkdown = @($tracked | Where-Object { $_.EndsWith(".md", [StringComparison]::Ordinal) })
+    foreach ($reference in (Get-MarkdownReferences)) {
+        if ($reference.Name.Contains('*')) {
+            $problems.Add("$($reference.Source) reads Markdown files by the pattern $($reference.Name), so CI cannot skip for documentation; name the files it reads")
+            continue
+        }
+        # The name may be a whole path or only the file's own name, as in Path.Combine.
+        $ownName = $reference.Name.Substring($reference.Name.LastIndexOf('/') + 1)
+        foreach ($file in @($trackedMarkdown | Where-Object { $_ -ceq $ownName -or $_.EndsWith("/$ownName", [StringComparison]::Ordinal) })) {
+            $rule = Find-Rule $file
+            if ($rule -and $rule.SkipsCi) {
+                $problems.Add("$($reference.Source) names $($reference.Name), so a test or a check may read $file, and CI would skip for a change to it; give $file a rule of its own above the rule it matches now")
+            }
+        }
+    }
     foreach ($file in $tracked) {
         $rule = Find-Rule $file
         if (-not $rule) {
@@ -498,6 +568,28 @@ try {
         }
         Write-Host "Result: fix the test selection rules in tools/Test-Changes.ps1"
         exit 1
+    }
+
+    if ($CiGate) {
+        # Every doubt answers "run": the cost of a wrong "skip" is an unchecked merge.
+        $gateFiles = @()
+        try {
+            $gateFiles = @(Get-GitLines @("diff", "--name-only", "--no-renames", $Base, "HEAD"))
+        }
+        catch {
+            Write-Host "The changes from $Base to HEAD could not be read: $($_.Exception.Message)"
+        }
+        $gate = Get-CiGate $gateFiles
+        Write-Host "Changes from $Base to HEAD: $($gateFiles.Count) files"
+        foreach ($file in ($gateFiles | Select-Object -First 50)) {
+            $rule = Find-Rule $file
+            $reason = if (-not $rule) { "no rule matches it" } elseif ($rule.SkipsCi) { "no CI job reads it" } else { "CI checks it" }
+            Write-Host "  $file ($reason)"
+        }
+        if ($gateFiles.Count -gt 50) { Write-Host "  ... and $($gateFiles.Count - 50) more" }
+        Write-Host "Result: CI must $gate its jobs for these changes"
+        Write-Output $gate
+        exit 0
     }
 
     $paths = @($Path | ForEach-Object { "$_".Split(",") } | ForEach-Object { $_.Trim().Replace('\', '/') -replace '^\./', '' } | Where-Object { $_ })
