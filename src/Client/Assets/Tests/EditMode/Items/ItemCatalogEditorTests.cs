@@ -68,6 +68,60 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // The stat catalog keeps its display order, and a definition's stats are saved in it
+        // whatever order they were edited in.
+        [Test]
+        public void StatCatalogAndDefinitionStatsRoundTripThroughTheEditorFiles()
+        {
+            var workspace = LoadCheckedInWorkspace();
+            Assert.That(workspace.Authoring.stats.Select(stat => stat.id), Is.EqualTo(GearStatIds.All));
+            var armor = workspace.Authoring.stats.Single(stat => stat.id == GearStatIds.Armor);
+            Assert.That(
+                (armor.displayName, armor.baseValue, armor.highestValue, armor.gearPowerValueHundredths),
+                Is.EqualTo(("Armor", 0, 0, 200)));
+            var jerkin = workspace.Authoring.definitions.Single(definition => definition.id == "armor.leather_jerkin");
+            jerkin.stats = Enumerable.Reverse(jerkin.stats).ToArray();
+            jerkin.stats[0].value = 6;
+            var sword = workspace.Authoring.definitions.Single(definition => definition.id == "weapon.iron_sword");
+            Assert.That(sword.stats, Is.Empty);
+            sword.stats = new[] { new ItemCatalogJsonStatValue { statId = GearStatIds.MeleePower, value = -2 } };
+            var expected = ItemCatalogCompiler.Compile(workspace.Authoring.ToAuthoringDocument());
+
+            var temporaryDirectory = CreateTemporaryDirectory();
+            ItemCatalogJsonDocument roundTripped;
+            Dictionary<string, string> files;
+            try
+            {
+                files = ItemCatalogEditorContent.CreateFiles(workspace.Authoring);
+                WriteFiles(temporaryDirectory, files);
+                roundTripped = ItemCatalogEditorContent.Load(temporaryDirectory);
+            }
+            finally
+            {
+                DeleteTemporaryDirectory(temporaryDirectory);
+            }
+
+            Assert.That(roundTripped.stats.Select(stat => stat.id), Is.EqualTo(GearStatIds.All));
+            Assert.That(
+                roundTripped.stats.Select(stat => (stat.id, stat.displayName, stat.baseValue, stat.highestValue, stat.gearPowerValueHundredths)),
+                Is.EqualTo(workspace.Authoring.stats.Select(stat => (stat.id, stat.displayName, stat.baseValue, stat.highestValue, stat.gearPowerValueHundredths))));
+            Assert.That(
+                roundTripped.definitions.Single(definition => definition.id == "armor.leather_jerkin").stats
+                    .Select(stat => (stat.statId, stat.value)),
+                Is.EqualTo(new[] { (GearStatIds.Health, 10), (GearStatIds.Armor, 6) }));
+            Assert.That(
+                roundTripped.definitions.Single(definition => definition.id == "weapon.iron_sword").stats
+                    .Select(stat => (stat.statId, stat.value)),
+                Is.EqualTo(new[] { (GearStatIds.MeleePower, -2) }));
+            Assert.That(files[ContentLayout.CatalogFileName], Does.Contain("\"gearPowerValueHundredths\": 200"));
+            Assert.That(
+                files[Path.Combine(ContentLayout.DefinitionsDirectoryName, ContentLayout.DefinitionFileName("material.iron_ore"))],
+                Does.Contain("\"stats\": [ ],"));
+            Assert.That(
+                ItemCatalogCompiler.Compile(roundTripped.ToAuthoringDocument()).Revision,
+                Is.EqualTo(expected.Revision));
+        }
+
         [Test]
         public void EditorCreatedBagItemPassesSharedCompiler()
         {

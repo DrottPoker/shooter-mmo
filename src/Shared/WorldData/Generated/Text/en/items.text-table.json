@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "items",
   "locale": "en",
-  "revision": "73ab933ec7ca4e9cb2457565f4101f9b85cb5631b6fd8a1acf50075a89cc02bd",
+  "revision": "dc016280c343d2063bcae3a08bf5d4c463f7d87000302c91d45d5bfc764b80b5",
   "entries": [
     {
       "key": "ammunition-family/arrow/name",
@@ -271,6 +271,54 @@
     {
       "key": "item/weapon.training_shortbow/name",
       "text": "Training Shortbow"
+    },
+    {
+      "key": "stat/armor/name",
+      "text": "Armor"
+    },
+    {
+      "key": "stat/block_chance/name",
+      "text": "Block Chance"
+    },
+    {
+      "key": "stat/critical_chance/name",
+      "text": "Critical Chance"
+    },
+    {
+      "key": "stat/dodge_chance/name",
+      "text": "Dodge Chance"
+    },
+    {
+      "key": "stat/healing_power/name",
+      "text": "Healing Power"
+    },
+    {
+      "key": "stat/health/name",
+      "text": "Health"
+    },
+    {
+      "key": "stat/magic_defense/name",
+      "text": "Magic Defense"
+    },
+    {
+      "key": "stat/magic_power/name",
+      "text": "Magic Power"
+    },
+    {
+      "key": "stat/mana/name",
+      "text": "Mana"
+    },
+    {
+      "key": "stat/melee_power/name",
+      "text": "Melee Power"
+    },
+    {
+      "key": "stat/penetration/name",
+      "text": "Penetration"
+    },
+    {
+      "key": "stat/ranged_power/name",
+      "text": "Ranged Power"
     },
     {
       "key": "tool-kind/pickaxe/name",

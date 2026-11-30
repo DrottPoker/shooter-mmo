@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 10;
+        public const int Version = 11;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -27,6 +27,56 @@ namespace Mmorpg.WorldData.Items
         public const int MaximumCurrencyDisplayNameLength = 32;
         public const int MaximumOffersPerVendor = 32;
         public const int MaximumToolKindsPerDefinition = 8;
+
+        // The largest stat value of the stat catalog and of an item, in either direction.
+        public const int MaximumStatValue = 1_000_000;
+
+        // The Gear Power value of one stat point is stored in hundredths: 100 is 1.
+        public const int MaximumGearPowerValueHundredths = 100_000;
+
+        // A chance counts whole percent points, so its highest value is at most 100.
+        public const int MaximumChancePercent = 100;
+    }
+
+    // The stats whose effect is coded. The stat catalog lists exactly these, in display order.
+    public static class GearStatIds
+    {
+        public const string Health = "health";
+        public const string Mana = "mana";
+        public const string MeleePower = "melee_power";
+        public const string RangedPower = "ranged_power";
+        public const string MagicPower = "magic_power";
+        public const string HealingPower = "healing_power";
+        public const string CriticalChance = "critical_chance";
+        public const string Armor = "armor";
+        public const string MagicDefense = "magic_defense";
+        public const string Penetration = "penetration";
+        public const string BlockChance = "block_chance";
+        public const string DodgeChance = "dodge_chance";
+
+        public static readonly string[] All =
+        {
+            Health,
+            Mana,
+            MeleePower,
+            RangedPower,
+            MagicPower,
+            HealingPower,
+            CriticalChance,
+            Armor,
+            MagicDefense,
+            Penetration,
+            BlockChance,
+            DodgeChance
+        };
+
+        // A chance is counted in whole percent points and always has a highest value.
+        public static bool IsChance(string statId)
+        {
+            return string.Equals(statId, CriticalChance, StringComparison.Ordinal)
+                || string.Equals(statId, BlockChance, StringComparison.Ordinal)
+                || string.Equals(statId, DodgeChance, StringComparison.Ordinal);
+        }
     }
 
     // Only the ids that rules give a meaning to. Every other category, tag, and
@@ -86,9 +136,30 @@ namespace Mmorpg.WorldData.Items
         public ItemEquipmentSlotEntry[] EquipmentSlots;
         public ItemWeaponFamilyEntry[] WeaponFamilies;
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
+        public GearStatEntry[] Stats;
         public ItemDefinitionAuthoringEntry[] Definitions;
         public VendorProfileAuthoringEntry[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;
+    }
+
+    // A stat of the stat catalog. Every character has the base value without gear. A highest
+    // value of 0 means none. The Gear Power value of one point is stored in hundredths.
+    [Serializable]
+    public sealed class GearStatEntry
+    {
+        public string Id;
+        public string DisplayName;
+        public int BaseValue = -1;
+        public int HighestValue = -1;
+        public int GearPowerValueHundredths = -1;
+    }
+
+    // One stat that an item gives while equipped. A chance counts whole percent points.
+    [Serializable]
+    public sealed class ItemStatValueEntry
+    {
+        public string StatId;
+        public int Value;
     }
 
     // Per-character item settings that every new character starts with.
@@ -195,6 +266,7 @@ namespace Mmorpg.WorldData.Items
         public int RequiredCharacterLevel;
         public ItemWeaponEntry Weapon;
         public ItemAmmunitionEntry Ammunition;
+        public ItemStatValueEntry[] Stats;
     }
 
     [Serializable]
@@ -249,6 +321,7 @@ namespace Mmorpg.WorldData.Items
         public ItemEquipmentSlotEntry[] EquipmentSlots;
         public ItemWeaponFamilyEntry[] WeaponFamilies;
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
+        public GearStatEntry[] Stats;
         public ItemDefinition[] Definitions;
         public VendorProfileDefinition[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;
@@ -272,6 +345,9 @@ namespace Mmorpg.WorldData.Items
         public int RequiredCharacterLevel;
         public ItemWeaponEntry Weapon;
         public ItemAmmunitionEntry Ammunition;
+
+        // In the order of the stat catalog.
+        public ItemStatValueEntry[] Stats;
         public string StructuralFingerprint;
     }
 

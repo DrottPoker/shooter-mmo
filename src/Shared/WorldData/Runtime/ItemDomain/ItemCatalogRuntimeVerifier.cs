@@ -106,6 +106,18 @@ namespace Mmorpg.WorldData.Items
                         })
                     .ToArray(),
                 AmmunitionFamilies = runtime.AmmunitionFamilies?.Select(CloneIdentity).ToArray(),
+                Stats = runtime.Stats?
+                    .Select(stat => stat == null
+                        ? null
+                        : new GearStatEntry
+                        {
+                            Id = stat.Id,
+                            DisplayName = stat.DisplayName,
+                            BaseValue = stat.BaseValue,
+                            HighestValue = stat.HighestValue,
+                            GearPowerValueHundredths = stat.GearPowerValueHundredths
+                        })
+                    .ToArray(),
                 Definitions = runtime.Definitions?.Select(ToAuthoringDefinition).ToArray(),
                 Vendors = runtime.Vendors?
                     .Select(vendor => vendor == null
@@ -204,7 +216,12 @@ namespace Mmorpg.WorldData.Items
                     {
                         AmmunitionFamily = definition.Ammunition.AmmunitionFamily,
                         DamageBonusPercent = definition.Ammunition.DamageBonusPercent
-                    }
+                    },
+                Stats = definition.Stats?
+                    .Select(stat => stat == null
+                        ? null
+                        : new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value })
+                    .ToArray()
             };
         }
     }

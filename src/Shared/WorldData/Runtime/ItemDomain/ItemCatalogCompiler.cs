@@ -84,6 +84,12 @@ namespace Mmorpg.WorldData.Items
 
             Validate(authoring, compiled);
 
+            var statOrder = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var index = 0; index < authoring.Stats.Length; index++)
+            {
+                statOrder.Add(authoring.Stats[index].Id, index);
+            }
+
             var catalog = new ItemCatalogRuntimeDocument
             {
                 FormatVersion = ItemCatalogFormat.Version,
@@ -121,8 +127,18 @@ namespace Mmorpg.WorldData.Items
                     .OrderBy(family => family.Id, StringComparer.Ordinal)
                     .ToArray(),
                 AmmunitionFamilies = CompileIdentities(authoring.AmmunitionFamilies),
+                // The stat catalog keeps its authored order: it is the display order.
+                Stats = authoring.Stats
+                    .Select(stat => new GearStatEntry
+                    {
+                        Id = stat.Id,
+                        BaseValue = stat.BaseValue,
+                        HighestValue = stat.HighestValue,
+                        GearPowerValueHundredths = stat.GearPowerValueHundredths
+                    })
+                    .ToArray(),
                 Definitions = authoring.Definitions
-                    .Select(CompileDefinition)
+                    .Select(definition => CompileDefinition(definition, statOrder))
                     .OrderBy(definition => definition.Id, StringComparer.Ordinal)
                     .ToArray(),
                 Vendors = authoring.Vendors
@@ -199,6 +215,7 @@ namespace Mmorpg.WorldData.Items
                 authoring.WeaponFamilies,
                 ammunitionFamilyIds,
                 errors);
+            var statIds = ValidateStats(authoring.Stats, errors);
 
             ValidateRequiredIds(categoryIds, RequiredCategories, "categories", errors);
             ValidateRequiredIds(
@@ -212,6 +229,7 @@ namespace Mmorpg.WorldData.Items
                 categoryIds,
                 tagIds,
                 toolKindIds,
+                statIds,
                 equipmentSlots,
                 new CombatReferences(
                     weaponFamilyIds,
@@ -368,6 +386,139 @@ namespace Mmorpg.WorldData.Items
             }
         }
 
+        // The stat catalog lists exactly the stats whose effect is coded, in any order: the
+        // order is the display order.
+        private static HashSet<string> ValidateStats(
+            GearStatEntry[] stats,
+            ICollection<string> errors)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (stats == null)
+            {
+                errors.Add("stats is required.");
+                return ids;
+            }
+
+            var maximum = ItemCatalogFormat.MaximumStatValue.ToString(CultureInfo.InvariantCulture);
+            for (var index = 0; index < stats.Length; index++)
+            {
+                var stat = stats[index];
+                var path = "stats[" + index + "]";
+                if (stat == null)
+                {
+                    errors.Add(path + " must not be null.");
+                    continue;
+                }
+
+                ValidateIdentifier(stat.Id, path + ".id", errors);
+                if (!string.IsNullOrWhiteSpace(stat.Id))
+                {
+                    if (!ids.Add(stat.Id))
+                    {
+                        errors.Add("stats contains duplicate id '" + stat.Id + "'.");
+                    }
+                    else if (!GearStatIds.All.Contains(stat.Id, StringComparer.Ordinal))
+                    {
+                        errors.Add(path + ".id references unknown stat '" + stat.Id + "'.");
+                    }
+                }
+
+                if (stat.BaseValue < 0 || stat.BaseValue > ItemCatalogFormat.MaximumStatValue)
+                {
+                    errors.Add(path + ".baseValue is required and must be between 0 and " + maximum + ".");
+                }
+                else if (stat.BaseValue < 1
+                    && string.Equals(stat.Id, GearStatIds.Health, StringComparison.Ordinal))
+                {
+                    // A character without gear still has health.
+                    errors.Add(path + ".baseValue must be at least 1 for health.");
+                }
+
+                if (stat.HighestValue < 0 || stat.HighestValue > ItemCatalogFormat.MaximumStatValue)
+                {
+                    errors.Add(path + ".highestValue is required and must be between 0 and " + maximum + ".");
+                }
+                else
+                {
+                    if (GearStatIds.IsChance(stat.Id)
+                        && (stat.HighestValue < 1 || stat.HighestValue > ItemCatalogFormat.MaximumChancePercent))
+                    {
+                        errors.Add(
+                            path + ".highestValue must be between 1 and "
+                            + ItemCatalogFormat.MaximumChancePercent.ToString(CultureInfo.InvariantCulture)
+                            + " for a chance.");
+                    }
+
+                    if (stat.HighestValue > 0 && stat.HighestValue < stat.BaseValue)
+                    {
+                        errors.Add(path + ".highestValue must be 0 for none or at least baseValue.");
+                    }
+                }
+
+                if (stat.GearPowerValueHundredths < 0
+                    || stat.GearPowerValueHundredths > ItemCatalogFormat.MaximumGearPowerValueHundredths)
+                {
+                    errors.Add(
+                        path + ".gearPowerValueHundredths is required and must be between 0 and "
+                        + ItemCatalogFormat.MaximumGearPowerValueHundredths.ToString(CultureInfo.InvariantCulture)
+                        + ".");
+                }
+            }
+
+            ValidateRequiredIds(ids, GearStatIds.All, "stats", errors);
+            return ids;
+        }
+
+        // An item gives its stats while equipped, each stat at most once.
+        private static void ValidateDefinitionStats(
+            ItemDefinitionAuthoringEntry definition,
+            ISet<string> statIds,
+            string path,
+            ICollection<string> errors)
+        {
+            var stats = definition.Stats;
+            if (stats == null)
+            {
+                errors.Add(path + ".stats is required.");
+                return;
+            }
+
+            var maximum = ItemCatalogFormat.MaximumStatValue.ToString(CultureInfo.InvariantCulture);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < stats.Length; index++)
+            {
+                var stat = stats[index];
+                var statPath = path + ".stats[" + index + "]";
+                if (stat == null)
+                {
+                    errors.Add(statPath + " must not be null.");
+                    continue;
+                }
+
+                ValidateIdentifier(stat.StatId, statPath + ".statId", errors);
+                ValidateReference(stat.StatId, statIds, statPath + ".statId", "stat", errors);
+                if (!string.IsNullOrWhiteSpace(stat.StatId) && !seen.Add(stat.StatId))
+                {
+                    errors.Add(path + ".stats contains duplicate stat '" + stat.StatId + "'.");
+                }
+
+                if (stat.Value == 0
+                    || stat.Value < -ItemCatalogFormat.MaximumStatValue
+                    || stat.Value > ItemCatalogFormat.MaximumStatValue)
+                {
+                    errors.Add(
+                        statPath + ".value must not be 0 and must be between -" + maximum
+                        + " and " + maximum + ".");
+                }
+            }
+
+            if (stats.Length > 0
+                && (definition.EquipmentSlots == null || definition.EquipmentSlots.Length == 0))
+            {
+                errors.Add(path + ".stats requires equipment compatibility.");
+            }
+        }
+
         private static void ValidateSlotCount(int value, string path, ICollection<string> errors)
         {
             if (value <= 0 || value > MaximumContainerSlotCapacity)
@@ -495,6 +646,7 @@ namespace Mmorpg.WorldData.Items
             ISet<string> categoryIds,
             ISet<string> tagIds,
             ISet<string> toolKindIds,
+            ISet<string> statIds,
             IReadOnlyDictionary<string, ItemEquipmentSlotEntry> equipmentSlots,
             CombatReferences combat,
             ICollection<string> errors)
@@ -611,6 +763,7 @@ namespace Mmorpg.WorldData.Items
                 ValidateRequiredCharacterLevel(definition, path, errors);
                 ValidateWeapon(definition, combat, path, errors);
                 ValidateAmmunition(definition, combat, path, errors);
+                ValidateDefinitionStats(definition, statIds, path, errors);
 
                 if (string.Equals(
                         definition.Category,
@@ -1362,6 +1515,7 @@ namespace Mmorpg.WorldData.Items
                 compiled,
                 errors);
             ValidateNames(authoring.WeaponFamilies, "weaponFamilies", entry => entry.DisplayName, compiled, errors);
+            ValidateNames(authoring.Stats, "stats", entry => entry.DisplayName, compiled, errors);
             ValidateNames(authoring.Definitions, "definitions", entry => entry.DisplayName, compiled, errors);
             ValidateNames(authoring.Vendors, "vendors", entry => entry.DisplayName, compiled, errors);
         }
@@ -1427,8 +1581,11 @@ namespace Mmorpg.WorldData.Items
                 .ToArray();
         }
 
+        // statOrder gives every stat id its place in the stat catalog, which orders the stats of
+        // the compiled definition whatever order its author wrote.
         private static ItemDefinition CompileDefinition(
-            ItemDefinitionAuthoringEntry authoring)
+            ItemDefinitionAuthoringEntry authoring,
+            IReadOnlyDictionary<string, int> statOrder)
         {
             var definition = new ItemDefinition
             {
@@ -1464,6 +1621,10 @@ namespace Mmorpg.WorldData.Items
                         AmmunitionFamily = authoring.Ammunition.AmmunitionFamily,
                         DamageBonusPercent = authoring.Ammunition.DamageBonusPercent
                     },
+                Stats = authoring.Stats
+                    .Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value })
+                    .OrderBy(stat => statOrder[stat.StatId])
+                    .ToArray(),
                 StructuralFingerprint = string.Empty
             };
             return definition;
@@ -1571,6 +1732,15 @@ namespace Mmorpg.WorldData.Items
                 }
 
                 WriteIdentities(writer, catalog.AmmunitionFamilies);
+                writer.Write(catalog.Stats.Length);
+                foreach (var stat in catalog.Stats)
+                {
+                    writer.Write(stat.Id);
+                    writer.Write(stat.BaseValue);
+                    writer.Write(stat.HighestValue);
+                    writer.Write(stat.GearPowerValueHundredths);
+                }
+
                 writer.Write(catalog.Definitions.Length);
                 foreach (var definition in catalog.Definitions)
                 {
@@ -1603,10 +1773,17 @@ namespace Mmorpg.WorldData.Items
             });
         }
 
-        // Combat data and level requirements change the catalog revision but never custody,
-        // so they stay out of the structural fingerprint.
+        // Combat data, stats, and level requirements change the catalog revision but never
+        // custody, so they stay out of the structural fingerprint.
         private static void WriteCombatData(BinaryWriter writer, ItemDefinition definition)
         {
+            writer.Write(definition.Stats.Length);
+            foreach (var stat in definition.Stats)
+            {
+                writer.Write(stat.StatId);
+                writer.Write(stat.Value);
+            }
+
             writer.Write(definition.RequiredCharacterLevel);
             writer.Write(definition.Weapon != null);
             if (definition.Weapon != null)

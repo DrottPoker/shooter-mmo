@@ -12,6 +12,16 @@
   "maximumStackSize": 1,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [
+    {
+      "statId": "magic_power",
+      "value": 4
+    },
+    {
+      "statId": "magic_defense",
+      "value": 4
+    }
+  ],
   "tags": [ ],
   "toolKinds": [ ],
   "unitWeight": 120,

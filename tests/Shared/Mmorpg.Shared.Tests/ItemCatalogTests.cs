@@ -216,6 +216,7 @@ public sealed class ItemCatalogTests
         authoring.EquipmentSlots[0].DisplayName = "Renamed Slot";
         authoring.WeaponFamilies[0].DisplayName = "Renamed Weapon Family";
         authoring.AmmunitionFamilies[0].DisplayName = "Renamed Ammunition Family";
+        authoring.Stats[0].DisplayName = "Renamed Stat";
         authoring.Vendors[0].DisplayName = "Renamed Vendor";
         authoring.Economy.CurrencyDisplayName = "Renamed Coin";
 
@@ -240,6 +241,7 @@ public sealed class ItemCatalogTests
         Assert.All(catalog.EquipmentSlots, entry => Assert.Null(entry.DisplayName));
         Assert.All(catalog.WeaponFamilies, entry => Assert.Null(entry.DisplayName));
         Assert.All(catalog.AmmunitionFamilies, entry => Assert.Null(entry.DisplayName));
+        Assert.All(catalog.Stats, entry => Assert.Null(entry.DisplayName));
         Assert.DoesNotContain("isplayName", ItemCatalogJson.SerializeRuntime(catalog), StringComparison.Ordinal);
     }
 
@@ -251,10 +253,12 @@ public sealed class ItemCatalogTests
 
         catalog.Categories[0].DisplayName = "Smuggled Name";
         catalog.Economy.CurrencyDisplayName = "Smuggled Coin";
+        catalog.Stats[0].DisplayName = "Smuggled Stat";
 
         var errors = Assert.Throws<ItemCatalogValidationException>(
             () => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog)).Errors;
         Assert.Contains(errors, error => error.StartsWith("categories[0].displayName must be absent", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.StartsWith("stats[0].displayName must be absent", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.StartsWith("economy.currencyDisplayName must be absent", StringComparison.Ordinal));
     }
 
@@ -265,8 +269,10 @@ public sealed class ItemCatalogTests
         authoring.Definitions[0].DisplayName = null;
         authoring.Vendors[0].DisplayName = " ";
         authoring.Economy.CurrencyDisplayName = new string('c', ItemCatalogFormat.MaximumCurrencyDisplayNameLength + 1);
+        authoring.Stats[2].DisplayName = null;
 
         var errors = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors;
+        Assert.Contains(errors, error => error.StartsWith("stats[2].displayName is required", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.StartsWith("definitions[0].displayName is required", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.StartsWith("vendors[0].displayName is required", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.StartsWith("economy.currencyDisplayName is required", StringComparison.Ordinal));
@@ -461,6 +467,256 @@ public sealed class ItemCatalogTests
         Assert.Contains(
             exception.Errors,
             error => error.Contains(expectedError, StringComparison.Ordinal));
+    }
+
+    // The first values of today's items, as Gear Stats in GAME_DESIGN.md lists them.
+    [Fact]
+    public void CheckedInCatalogHasEveryCodedStatAndTheFirstItemValues()
+    {
+        var catalog = ItemCatalogTestData.Compile();
+
+        Assert.Equal(GearStatIds.All, catalog.Stats.Select(stat => stat.Id));
+        var health = catalog.Stats.Single(stat => stat.Id == GearStatIds.Health);
+        Assert.Equal((100, 0, 100), (health.BaseValue, health.HighestValue, health.GearPowerValueHundredths));
+        var dodge = catalog.Stats.Single(stat => stat.Id == GearStatIds.DodgeChance);
+        Assert.Equal((0, 10, 300), (dodge.BaseValue, dodge.HighestValue, dodge.GearPowerValueHundredths));
+        Assert.Equal(
+            [(GearStatIds.Health, 10), (GearStatIds.Armor, 4)],
+            Definition(catalog, "armor.leather_jerkin").Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal(
+            [(GearStatIds.Armor, 3), (GearStatIds.BlockChance, 10)],
+            Definition(catalog, "armor.heater_shield").Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Empty(Definition(catalog, "weapon.iron_sword").Stats);
+        Assert.Contains(
+            ContentText.FromItemCatalog(ItemCatalogTestData.LoadAuthoring()).Entries,
+            entry => entry.Key == "stat/armor/name" && entry.Text == "Armor");
+    }
+
+    [Theory]
+    [InlineData("missing-stats", "stats is required.")]
+    [InlineData("invalid-stat-id", "stats[{armor}].id must be a canonical lowercase identifier.")]
+    [InlineData("duplicate-stat", "stats contains duplicate id 'armor'.")]
+    [InlineData("unknown-stat", "stats[12].id references unknown stat 'luck'.")]
+    [InlineData("missing-coded-stat", "stats is missing required id 'dodge_chance'.")]
+    [InlineData("negative-base", "stats[{armor}].baseValue is required and must be between 0 and 1000000.")]
+    [InlineData("base-too-high", "stats[{armor}].baseValue is required and must be between 0 and 1000000.")]
+    [InlineData("health-base-zero", "stats[{health}].baseValue must be at least 1 for health.")]
+    [InlineData("negative-highest", "stats[{armor}].highestValue is required and must be between 0 and 1000000.")]
+    [InlineData("highest-too-high", "stats[{armor}].highestValue is required and must be between 0 and 1000000.")]
+    [InlineData("highest-below-base", "stats[{mana}].highestValue must be 0 for none or at least baseValue.")]
+    [InlineData("chance-without-highest", "stats[{critical_chance}].highestValue must be between 1 and 100 for a chance.")]
+    [InlineData("chance-above-hundred", "stats[{critical_chance}].highestValue must be between 1 and 100 for a chance.")]
+    [InlineData("negative-gear-power-value", "stats[{armor}].gearPowerValueHundredths is required and must be between 0 and 100000.")]
+    [InlineData("gear-power-value-too-high", "stats[{armor}].gearPowerValueHundredths is required and must be between 0 and 100000.")]
+    [InlineData("missing-item-stats", "definitions[{tunic}].stats is required.")]
+    [InlineData("unknown-item-stat", "definitions[{tunic}].stats[1].statId references unknown stat 'luck'.")]
+    [InlineData("duplicate-item-stat", "definitions[{tunic}].stats contains duplicate stat 'health'.")]
+    [InlineData("zero-item-stat", "definitions[{tunic}].stats[1].value must not be 0 and must be between -1000000 and 1000000.")]
+    [InlineData("item-stat-too-high", "definitions[{tunic}].stats[1].value must not be 0 and must be between -1000000 and 1000000.")]
+    [InlineData("item-stat-too-low", "definitions[{tunic}].stats[1].value must not be 0 and must be between -1000000 and 1000000.")]
+    [InlineData("stats-without-equipment", "definitions[{ore}].stats requires equipment compatibility.")]
+    public void InvalidStatsFailValidation(string mutation, string expectedError)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        var ore = AuthoringDefinition(authoring, "fixture.ore");
+        GearStatEntry Stat(string id) => authoring.Stats.Single(stat => stat.Id == id);
+        expectedError = expectedError
+            .Replace("{tunic}", Array.IndexOf(authoring.Definitions, tunic).ToString(), StringComparison.Ordinal)
+            .Replace("{ore}", Array.IndexOf(authoring.Definitions, ore).ToString(), StringComparison.Ordinal);
+        foreach (var id in GearStatIds.All)
+        {
+            expectedError = expectedError.Replace(
+                "{" + id + "}",
+                Array.IndexOf(authoring.Stats, Stat(id)).ToString(),
+                StringComparison.Ordinal);
+        }
+
+        // The tunic gives health, then armor.
+        Assert.Equal([GearStatIds.Health, GearStatIds.Armor], tunic.Stats.Select(stat => stat.StatId));
+        switch (mutation)
+        {
+            case "missing-stats":
+                authoring.Stats = null!;
+                break;
+            case "invalid-stat-id":
+                Stat(GearStatIds.Armor).Id = "Armor";
+                break;
+            case "duplicate-stat":
+                authoring.Stats = [.. authoring.Stats, Stat(GearStatIds.Armor)];
+                break;
+            case "unknown-stat":
+                authoring.Stats =
+                [
+                    .. authoring.Stats,
+                    new GearStatEntry
+                    {
+                        Id = "luck",
+                        DisplayName = "Luck",
+                        BaseValue = 0,
+                        HighestValue = 0,
+                        GearPowerValueHundredths = 100
+                    }
+                ];
+                break;
+            case "missing-coded-stat":
+                authoring.Stats = authoring.Stats.Where(stat => stat.Id != GearStatIds.DodgeChance).ToArray();
+                break;
+            case "negative-base":
+                Stat(GearStatIds.Armor).BaseValue = -1;
+                break;
+            case "base-too-high":
+                Stat(GearStatIds.Armor).BaseValue = ItemCatalogFormat.MaximumStatValue + 1;
+                break;
+            case "health-base-zero":
+                Stat(GearStatIds.Health).BaseValue = 0;
+                break;
+            case "negative-highest":
+                Stat(GearStatIds.Armor).HighestValue = -1;
+                break;
+            case "highest-too-high":
+                Stat(GearStatIds.Armor).HighestValue = ItemCatalogFormat.MaximumStatValue + 1;
+                break;
+            case "highest-below-base":
+                Stat(GearStatIds.Mana).HighestValue = 50;
+                break;
+            case "chance-without-highest":
+                Stat(GearStatIds.CriticalChance).HighestValue = 0;
+                break;
+            case "chance-above-hundred":
+                Stat(GearStatIds.CriticalChance).HighestValue = 101;
+                break;
+            case "negative-gear-power-value":
+                Stat(GearStatIds.Armor).GearPowerValueHundredths = -1;
+                break;
+            case "gear-power-value-too-high":
+                Stat(GearStatIds.Armor).GearPowerValueHundredths = ItemCatalogFormat.MaximumGearPowerValueHundredths + 1;
+                break;
+            case "missing-item-stats":
+                tunic.Stats = null!;
+                break;
+            case "unknown-item-stat":
+                tunic.Stats[1].StatId = "luck";
+                break;
+            case "duplicate-item-stat":
+                tunic.Stats[1].StatId = GearStatIds.Health;
+                break;
+            case "zero-item-stat":
+                tunic.Stats[1].Value = 0;
+                break;
+            case "item-stat-too-high":
+                tunic.Stats[1].Value = ItemCatalogFormat.MaximumStatValue + 1;
+                break;
+            case "item-stat-too-low":
+                tunic.Stats[1].Value = -ItemCatalogFormat.MaximumStatValue - 1;
+                break;
+            case "stats-without-equipment":
+                ore.Stats = [new ItemStatValueEntry { StatId = GearStatIds.Armor, Value = 1 }];
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mutation));
+        }
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(
+            () => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Contains(expectedError, exception.Errors);
+    }
+
+    // A stat may lower what a character has, and a stat catalog may list its stats in any
+    // order, which is the display order.
+    [Fact]
+    public void NegativeItemStatsAndAnyStatCatalogOrderAreValid()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        AuthoringDefinition(authoring, "fixture.tunic").Stats[0].Value = -ItemCatalogFormat.MaximumStatValue;
+        Array.Reverse(authoring.Stats);
+
+        var catalog = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(Enumerable.Reverse(GearStatIds.All), catalog.Stats.Select(stat => stat.Id));
+        Assert.Equal(
+            [(GearStatIds.Armor, 2), (GearStatIds.Health, -ItemCatalogFormat.MaximumStatValue)],
+            Definition(catalog, "fixture.tunic").Stats.Select(stat => (stat.StatId, stat.Value)));
+    }
+
+    // The compiled definition lists its stats in the order of the stat catalog, so the
+    // compiled catalog is canonical whatever order its author wrote.
+    [Fact]
+    public void CompiledStatsFollowTheStatCatalogOrder()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var original = ItemCatalogCompiler.Compile(authoring);
+        Array.Reverse(AuthoringDefinition(authoring, "fixture.tunic").Stats);
+
+        var reordered = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(original.Revision, reordered.Revision);
+        Assert.Equal(
+            [(GearStatIds.Health, 5), (GearStatIds.Armor, 2)],
+            Definition(reordered, "fixture.tunic").Stats.Select(stat => (stat.StatId, stat.Value)));
+        // A definition without stats compiles to an empty list, never to none.
+        Assert.NotNull(Definition(reordered, "fixture.ore").Stats);
+        Assert.Empty(Definition(reordered, "fixture.ore").Stats);
+    }
+
+    [Theory]
+    [InlineData("base-value")]
+    [InlineData("highest-value")]
+    [InlineData("gear-power-value")]
+    [InlineData("item-stat-value")]
+    [InlineData("item-stat-added")]
+    public void StatsChangeTheRevisionButNoStructuralFingerprint(string change)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var original = ItemCatalogCompiler.Compile(authoring);
+        var armor = authoring.Stats.Single(stat => stat.Id == GearStatIds.Armor);
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        switch (change)
+        {
+            case "base-value":
+                armor.BaseValue++;
+                break;
+            case "highest-value":
+                armor.HighestValue = 500;
+                break;
+            case "gear-power-value":
+                armor.GearPowerValueHundredths++;
+                break;
+            case "item-stat-value":
+                tunic.Stats[1].Value++;
+                break;
+            case "item-stat-added":
+                tunic.Stats = [.. tunic.Stats, new ItemStatValueEntry { StatId = GearStatIds.DodgeChance, Value = 1 }];
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change));
+        }
+
+        var changed = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.NotEqual(original.Revision, changed.Revision);
+        Assert.Equal(
+            original.Definitions.Select(definition => definition.StructuralFingerprint),
+            changed.Definitions.Select(definition => definition.StructuralFingerprint));
+    }
+
+    [Fact]
+    public void TheRuntimeVerifierTrustsCompiledStatsOnlyAsCompiled()
+    {
+        var catalog = ItemCatalogTestData.CompileFixture();
+        Assert.Equal(
+            [(GearStatIds.Health, 5), (GearStatIds.Armor, 2)],
+            Definition(ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog), "fixture.tunic").Stats
+                .Select(stat => (stat.StatId, stat.Value)));
+
+        var editedItem = ItemCatalogTestData.CompileFixture();
+        Definition(editedItem, "fixture.tunic").Stats[1].Value = 200;
+        var editedCatalog = ItemCatalogTestData.CompileFixture();
+        editedCatalog.Stats.Single(stat => stat.Id == GearStatIds.Armor).GearPowerValueHundredths = 1;
+
+        Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(editedItem));
+        Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(editedCatalog));
     }
 
     [Fact]

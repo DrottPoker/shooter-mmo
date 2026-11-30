@@ -4,7 +4,7 @@ This directory is the neutral source of truth for the shared item catalog:
 
 - `catalog.json` holds the catalog id, the character item settings, the economy
   settings, the progression limits, categories, tags, tool kinds, equipment
-  slots, weapon and ammunition families, and the retired ids.
+  slots, weapon and ammunition families, the stat catalog, and the retired ids.
 - `definitions/<definition-id>.json` holds exactly one item definition. The file
   name must equal the `id` inside the file.
 - `vendors/<vendor-id>.json` holds exactly one vendor profile. The file name
@@ -95,6 +95,29 @@ together. The format contains these separate concepts:
   kinds. Only a definition compatible with the `tool` equipment slot may have
   tool kinds, because gathering requires an item with the required tool kind
   equipped in that slot, such as the Starter Pickaxe for `pickaxe`.
+- **The stat catalog** in `stats` names every [gear stat](../../docs/GAME_DESIGN.md#gear-stats)
+  in display order. Each entry has an `id`, a `displayName`, the `baseValue`
+  that every character has without gear, a `highestValue` that a character's
+  stat never passes, or `0` for none, and its `gearPowerValueHundredths`, the
+  Gear Power value of one point in hundredths, so `200` is 2. The ids are
+  exactly the stats whose effect is coded in `GearStatIds` in the WorldData
+  runtime: `health`, `mana`, `melee_power`, `ranged_power`, `magic_power`,
+  `healing_power`, `critical_chance`, `armor`, `magic_defense`, `penetration`,
+  `block_chance`, and `dodge_chance`. An unknown id and a missing id both fail
+  compilation, and only the order is free. The base and highest values are from
+  0 to 1,000,000, a highest value above 0 is at least the base, the base of
+  `health` is at least 1, and the Gear Power value is from 0 to 100,000. A
+  chance (`critical_chance`, `block_chance`, and `dodge_chance`) counts whole
+  percent points and has a highest value from 1 to 100. Every number is a whole
+  number.
+- **Definition stats** in a definition's `stats` list what the item gives while
+  equipped, as `{ "statId": ..., "value": ... }` entries. The list is required
+  and may be empty. Each `statId` names a stat of the stat catalog at most once,
+  and each `value` is a whole number from -1,000,000 to 1,000,000 that is not
+  0, so a stat may also lower what a character has. Only a definition with an
+  equipment slot may have stats. The compiled definition lists its stats in the
+  order of the stat catalog, whatever order its author wrote, and the Item
+  Catalog window saves them in that order.
 - **Vendor profiles** in `vendors/` describe what an NPC vendor sells and buys.
   They are described in [Vendor Profiles](#vendor-profiles).
 - **Retired ids** in `retired` list every category, tag, equipment slot, and
@@ -104,9 +127,9 @@ together. The format contains these separate concepts:
 Code requires only the ids that rules give a meaning to: the `weapon`,
 `ammunition`, `bag`, and `quest_item` categories and the `bag` equipment slot.
 The `tool` equipment slot is optional, but only a definition compatible with it
-can carry tool kinds. The combat styles and damage types are a closed set in
-code, because the combat rules and the damage colors give each of them a
-meaning. Every other category, tag, slot, family, tool kind, and vendor is
+can carry tool kinds. The combat styles, damage types, and stats are a closed
+set in code, because the combat rules and the damage colors give each of them a
+meaning, and a new stat needs its effect coded once. Every other category, tag, slot, family, tool kind, and vendor is
 content.
 
 Unit weight, carry capacity, and the Bag carry-capacity bonus use unitless,
@@ -120,7 +143,7 @@ than one unit, and one equipment slot holds at most the smaller of its own
 maximum quantity and the definition's stack size.
 
 Catalog ids, definition ids, tag ids, category ids, equipment slot ids, tool
-kind ids, vendor ids, and policy ids use canonical lowercase identifiers. They must not be reused for a different meaning.
+kind ids, stat ids, vendor ids, and policy ids use canonical lowercase identifiers. They must not be reused for a different meaning.
 
 Every authoring field is validated. Unknown JSON properties, duplicate JSON
 properties, missing required values, unknown references, duplicate ids, reused
@@ -176,31 +199,34 @@ except quest items at `4000`, so selling three Iron Ore of value 10 there pays
 ## Revisions And Structural Changes
 
 The compiler sorts all unordered content before hashing it. Authoring order does
-not affect the result, except for equipment slots and vendor offers, whose order
-is their display order.
+not affect the result, except for equipment slots, the stat catalog, and vendor
+offers, whose order is their display order.
 
 - The complete runtime catalog has one deterministic `revision`. It covers the
   format version, the character and economy settings, the progression limits,
   every identity including the tool kinds, the slot quantities and order, the
-  weapon and ammunition families, every definition fingerprint, every
-  definition's value, tool kinds, combat data, and level requirement, every
-  vendor profile including its offer order, and the retired ids.
+  weapon and ammunition families, the stat catalog with its order and numbers,
+  every definition fingerprint, every definition's value, tool kinds, combat
+  data, stats, and level requirement, every vendor profile including its offer
+  order, and the retired ids.
 - Every item definition has a deterministic `structuralFingerprint` covering
   rule-affecting fields: category, tags, weight, stack limit, equipment
   compatibility, blocked equipment slots, player destroyability, default
   policies, and Bag layout.
-- Combat data, level requirements, values, tool kinds, vendor profiles, economy
-  settings, and equipment slot reordering alter the catalog revision but do not
-  alter an item's structural fingerprint, because none of them changes custody.
-- A name alters neither. Every `displayName` and the `currencyDisplayName` are
-  required here, but the compiler writes them only into the item text table, as
+- Combat data, stats, the stat catalog, level requirements, values, tool kinds,
+  vendor profiles, economy settings, and equipment slot reordering alter the
+  catalog revision but do not alter an item's structural fingerprint, because
+  none of them changes custody.
+- A name alters neither. Every `displayName`, also of a stat, and the
+  `currencyDisplayName` are required here, but the compiler writes them only
+  into the item text table, as
   [Text Tables](../README.md#text-tables) describes, so a rename leaves the
   compiled catalog and its revision as they are.
 - Structural fingerprints hash their own version,
   `ItemCatalogFormat.StructuralFingerprintVersion`, instead of the catalog format
   version. A new format that only adds non-structural fields, such as values,
-  tool kinds, vendor profiles, the economy settings, mana costs, or family
-  windups, therefore keeps every persisted definition compatible and needs no
+  tool kinds, vendor profiles, the economy settings, mana costs, family
+  windups, or stats, therefore keeps every persisted definition compatible and needs no
   item migration or development database reset. Change that version only when
   the meaning of a structural field changes, together with the migration that
   [Changing A Content Format](../README.md#changing-a-content-format) describes.
@@ -232,6 +258,8 @@ stable id:
 - Values, tool kinds, and vendor profiles hold no item state, so they may change
   at any time. A tool kind or vendor profile that leaves the catalog turns
   inactive in the database, and an inactive vendor profile cannot trade.
+- The stat catalog and the stats of definitions are not stored in the database,
+  so they may change at any time.
 - A category, tag, equipment slot, or definition id that exists in the database
   must stay in the catalog or be listed as retired. GameService retires the row
   of a retired definition only when no item instance uses it, and of a retired
@@ -264,9 +292,13 @@ there once.
 2. Edit the gameplay fields of this contract and the separate client
    presentation fields in the same window. With several definitions selected,
    every field applies to all of them, and a field whose values differ shows a
-   dash. Id, display name, Bag layout, combat data, and presentation are edited
-   one definition at a time. A definition's `Value` field and its `Tool Kinds`
-   flags, which list the catalog tool kinds, edit its economy fields.
+   dash. Id, display name, stats, Bag layout, combat data, and presentation are
+   edited one definition at a time. A definition's `Value` field and its `Tool
+   Kinds` flags, which list the catalog tool kinds, edit its economy fields. The
+   `Stats` section has one row per stat the item gives, with a `Stat` choice
+   labelled by the display names of the stat catalog, a whole-number `Value`,
+   and `Remove`. `Add Stat` adds the first stat of the catalog that the item
+   does not give yet, with the value 1.
 3. Fix what the live check finds. A field with a problem turns red, the list
    marks its definition, and choosing a problem in the panel below selects the
    definition and its field.
@@ -316,8 +348,8 @@ is updated in Actor Studio.
   deleted or reused. Retired ids can never be taken by a new definition. A new
   id remains editable until its first successful bake.
 - The character and economy settings, the progression limits, categories, tags,
-  tool kind identities, equipment slots, weapon and ammunition families, and
-  retired ids are edited by hand in `catalog.json`. The window keeps them
+  tool kind identities, equipment slots, weapon and ammunition families, the
+  stat catalog, and retired ids are edited by hand in `catalog.json`. The window keeps them
   unchanged when it saves. To retire a released definition, move its id to
   `retired.definitions` and delete its definition file.
 - The window loads only authoring files that the compiler accepts, so fix a
@@ -388,7 +420,9 @@ the game content: the currency is named `Fixture Coins` and new characters start
 with a balance of 0. Its only vendor profile, `vendor.fixture_store`, offers
 `fixture.arrow`, `fixture.potion`, `fixture.pickaxe`, and `fixture.pack`, sells
 at `10000`, and buys every fixture category except quest items at `4000`.
-`fixture.pickaxe` provides the `pickaxe` tool kind. Recompile it after an
+`fixture.pickaxe` provides the `pickaxe` tool kind, and `fixture.tunic` gives
+5 Health and 2 Armor; its stat catalog has the same numbers as the game
+content. Recompile it after an
 intentional change:
 
 ```powershell

@@ -281,8 +281,11 @@ Everything else in this section is planned.
 
 ### Gear Stats
 
-Planned. Gear gives a character its strength through stats. Today only weapons
-carry combat values, and armor and shields carry none.
+Implemented as content only: the stat catalog and the stats on items exist in
+the item catalog, as
+[Item Catalog Authoring](../content/items/README.md#authoring-contract)
+describes, and today's items carry the first values below. No stat has an
+effect in the game yet, and the client shows none. Gear gives a character its strength through stats.
 
 #### Decided
 
@@ -670,7 +673,7 @@ train and use every style. Players choose the style that fits the situation.
 ### Defense
 
 Implemented: nothing yet. Armor items such as the leather armor and the Heater
-Shield carry no defensive values.
+Shield carry defensive [gear stats](#gear-stats), which have no effect yet.
 
 #### Decided
 

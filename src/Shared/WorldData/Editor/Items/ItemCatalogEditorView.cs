@@ -425,6 +425,7 @@ namespace Mmorpg.WorldData.Editor.Items
             var definition = selection[0];
             var slots = definition.bag?.slots ?? Array.Empty<ItemCatalogJsonBagSlot>();
             return "one:" + definition.id
+                + ":stats" + (definition.stats?.Length ?? 0)
                 + ":" + (definition.bag == null ? "no-bag" : string.Join(",", slots.Select(slot => slot.kind)))
                 + ":" + (definition.weapon == null ? "no-weapon" : "weapon")
                 + ":" + (definition.ammunition == null ? "no-ammunition" : "ammunition");
@@ -452,7 +453,7 @@ namespace Mmorpg.WorldData.Editor.Items
             {
                 identity.Add(ContentToolStyles.CreateHint(
                     selection.Count + " definitions selected. Changes apply to every selected definition. "
-                        + "Id, display name, bag layout, combat data, and presentation are edited one definition at a time."));
+                        + "Id, display name, stats, bag layout, combat data, and presentation are edited one definition at a time."));
             }
 
             identity.Add(form.Choice("Category", "category", CategoryOptions, definition => definition.category, (definition, value) => definition.category = value));
@@ -520,6 +521,7 @@ namespace Mmorpg.WorldData.Editor.Items
 
             if (single)
             {
+                toolLayout.Detail.Add(BuildStatsSection(selection[0]));
                 toolLayout.Detail.Add(BuildBagSection(selection[0]));
                 toolLayout.Detail.Add(BuildCombatSection(selection[0]));
                 toolLayout.Detail.Add(BuildPresentationSection());
@@ -650,6 +652,111 @@ namespace Mmorpg.WorldData.Editor.Items
             }
 
             return box;
+        }
+
+        // One row per stat the item gives while equipped. The stat catalog is edited in
+        // catalog.json, and its display names label the choices.
+        private VisualElement BuildStatsSection(ItemCatalogJsonDefinition definition)
+        {
+            var section = ContentToolStyles.CreateSection("Stats");
+            var hint = ContentToolStyles.CreateHint(
+                "The stats the item gives while equipped, in whole numbers; a chance counts percent points. "
+                    + "A value may be negative but not 0.");
+            form.Register("stats", hint);
+            section.Add(hint);
+            var stats = definition.stats ?? Array.Empty<ItemCatalogJsonStatValue>();
+            for (var position = 0; position < stats.Length; position++)
+            {
+                section.Add(BuildStatRow(position));
+            }
+
+            var add = new Button(AddStat) { text = "Add Stat", tooltip = "Add a stat that the item does not give yet." };
+            add.SetEnabled(StatOptions().Any(option => !stats.Any(stat =>
+                string.Equals(stat?.statId, option.Value, StringComparison.Ordinal))));
+            section.Add(add);
+            return section;
+        }
+
+        private VisualElement BuildStatRow(int position)
+        {
+            var row = new VisualElement();
+            row.AddToClassList(ContentToolStyles.Row);
+            var path = "stats[" + position + "]";
+            var stat = form.Choice(
+                "Stat",
+                path + ".statId",
+                StatOptions,
+                entry => StatAt(entry, position)?.statId,
+                (entry, value) =>
+                {
+                    var target = StatAt(entry, position);
+                    if (target != null)
+                    {
+                        target.statId = value;
+                    }
+                });
+            stat.style.flexGrow = 1f;
+            row.Add(stat);
+            var value = form.Integer(
+                "Value",
+                path + ".value",
+                entry => StatAt(entry, position)?.value ?? 0,
+                (entry, newValue) =>
+                {
+                    var target = StatAt(entry, position);
+                    if (target != null)
+                    {
+                        target.value = newValue;
+                    }
+                });
+            value.style.flexGrow = 1f;
+            row.Add(value);
+            row.Add(new Button(() => RemoveStat(position)) { text = "Remove" });
+            return row;
+        }
+
+        // Adds the first stat of the catalog that the selected definition does not give yet.
+        public void AddStat()
+        {
+            var definition = form?.Targets.Count == 1 ? form.Targets[0] : null;
+            if (definition == null)
+            {
+                return;
+            }
+
+            var stats = definition.stats ?? Array.Empty<ItemCatalogJsonStatValue>();
+            var statId = StatOptions()
+                .Select(option => option.Value)
+                .FirstOrDefault(id => !stats.Any(stat => string.Equals(stat?.statId, id, StringComparison.Ordinal)));
+            if (statId == null)
+            {
+                return;
+            }
+
+            session.Change("Stat added", () =>
+            {
+                definition.stats = (definition.stats ?? Array.Empty<ItemCatalogJsonStatValue>())
+                    .Concat(new[] { new ItemCatalogJsonStatValue { statId = statId, value = 1 } })
+                    .ToArray();
+            });
+        }
+
+        public void RemoveStat(int position)
+        {
+            var definition = form?.Targets.Count == 1 ? form.Targets[0] : null;
+            if (definition?.stats == null || position < 0 || position >= definition.stats.Length)
+            {
+                return;
+            }
+
+            session.Change("Stat removed", () =>
+                definition.stats = definition.stats.Where((_, index) => index != position).ToArray());
+        }
+
+        private static ItemCatalogJsonStatValue StatAt(ItemCatalogJsonDefinition definition, int position)
+        {
+            var stats = definition.stats;
+            return stats != null && position < stats.Length ? stats[position] : null;
         }
 
         // Weapons carry weapon data and ammunition carries ammunition data; the families and
@@ -987,6 +1094,14 @@ namespace Mmorpg.WorldData.Editor.Items
         private IEnumerable<(string Value, string Label)> AmmunitionFamilyOptions()
         {
             return IdentityOptions(workspace?.Authoring.ammunitionFamilies);
+        }
+
+        // The stat catalog in its display order, labelled by its display names.
+        private IEnumerable<(string Value, string Label)> StatOptions()
+        {
+            return (workspace?.Authoring.stats ?? Array.Empty<ItemCatalogJsonStat>())
+                .Where(stat => stat != null)
+                .Select(stat => (stat.id, stat.displayName));
         }
 
         private static IEnumerable<(string Value, string Label)> DamageTypeOptions()

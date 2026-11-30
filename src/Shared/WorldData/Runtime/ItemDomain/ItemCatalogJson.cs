@@ -66,6 +66,25 @@ namespace Mmorpg.WorldData.Items
         public int damageBonusPercent;
     }
 
+    // A stat of the stat catalog. A missing number reads as -1, which validation refuses.
+    [Serializable]
+    public sealed class ItemCatalogJsonStat
+    {
+        public string id;
+        public string displayName;
+        public int baseValue = -1;
+        public int highestValue = -1;
+        public int gearPowerValueHundredths = -1;
+    }
+
+    // One stat that an item gives while equipped.
+    [Serializable]
+    public sealed class ItemCatalogJsonStatValue
+    {
+        public string statId;
+        public int value;
+    }
+
     // Released ids that left the catalog. They stay locked so they are never reused.
     [Serializable]
     public sealed class ItemCatalogJsonRetired
@@ -110,6 +129,7 @@ namespace Mmorpg.WorldData.Items
         public int requiredCharacterLevel;
         public ItemCatalogJsonWeapon weapon;
         public ItemCatalogJsonAmmunition ammunition;
+        public ItemCatalogJsonStatValue[] stats;
 
         // JsonUtility materializes an empty nested class for a missing nested field, so a
         // non-Bag definition with a slotless Bag has no Bag, and a weapon or ammunition
@@ -187,7 +207,11 @@ namespace Mmorpg.WorldData.Items
                     {
                         AmmunitionFamily = ammunition.ammunitionFamily,
                         DamageBonusPercent = ammunition.damageBonusPercent
-                    }
+                    },
+                // JsonUtility reads a missing list as null or empty; both mean no stats.
+                Stats = (stats ?? Array.Empty<ItemCatalogJsonStatValue>())
+                    .Select(stat => new ItemStatValueEntry { StatId = stat.statId, Value = stat.value })
+                    .ToArray()
             };
         }
     }
@@ -239,6 +263,7 @@ namespace Mmorpg.WorldData.Items
         public ItemCatalogJsonEquipmentSlot[] equipmentSlots;
         public ItemCatalogJsonWeaponFamily[] weaponFamilies;
         public ItemCatalogJsonIdentity[] ammunitionFamilies;
+        public ItemCatalogJsonStat[] stats;
         public ItemCatalogJsonDefinition[] definitions;
         public ItemCatalogJsonVendor[] vendors;
         public ItemCatalogJsonRetired retired;
@@ -287,6 +312,16 @@ namespace Mmorpg.WorldData.Items
                     })
                     .ToArray(),
                 AmmunitionFamilies = ConvertIdentities(ammunitionFamilies),
+                Stats = (stats ?? Array.Empty<ItemCatalogJsonStat>())
+                    .Select(stat => new GearStatEntry
+                    {
+                        Id = stat.id,
+                        DisplayName = stat.displayName,
+                        BaseValue = stat.baseValue,
+                        HighestValue = stat.highestValue,
+                        GearPowerValueHundredths = stat.gearPowerValueHundredths
+                    })
+                    .ToArray(),
                 Definitions = (definitions ?? Array.Empty<ItemCatalogJsonDefinition>())
                     .Select(definition => definition.ToAuthoringEntry())
                     .ToArray(),

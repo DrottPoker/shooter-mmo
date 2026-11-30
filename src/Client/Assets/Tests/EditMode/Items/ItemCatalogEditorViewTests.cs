@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using Mmorpg.WorldData.Editor.ContentTools;
 using Mmorpg.WorldData.Editor.Items;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Items.Presentation;
 using NUnit.Framework;
 using UnityEditor;
@@ -162,6 +163,63 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(view.Workspace.Authoring.definitions.Single(value => value.id == "tool.starter_pickaxe").toolKinds, Is.Empty);
                 Undo.PerformUndo();
                 Assert.That(view.ValidateLive(), Is.Empty);
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        [Test]
+        public void StatsSectionEditsRowsAndMapsFindingsToThem()
+        {
+            var view = new ItemCatalogEditorView(
+                new ItemCatalogEditorService(ItemCatalogEditorPaths.CreateDefault()),
+                undoState,
+                LoadCheckedInWorkspace);
+            try
+            {
+                view.Load(false);
+                view.List.Select(new[] { "armor.leather_jerkin" });
+                ItemCatalogJsonStatValue[] Stats() =>
+                    view.Workspace.Authoring.definitions.Single(value => value.id == "armor.leather_jerkin").stats;
+                Assert.That(Stats().Select(stat => stat.statId), Is.EqualTo(new[] { GearStatIds.Health, GearStatIds.Armor }));
+
+                Assert.That(view.Form.TrySetValue("stats[1].value", 0), Is.True);
+                var finding = view.ValidateLive().Single();
+                Assert.That((finding.EntityKey, finding.Field), Is.EqualTo(("armor.leather_jerkin", "stats[1].value")));
+                Assert.That(view.Form.FindField(finding.Field), Is.Not.Null);
+                Undo.PerformUndo();
+                Assert.That(Stats()[1].value, Is.EqualTo(4));
+
+                Assert.That(view.Form.TrySetValue("stats[1].statId", GearStatIds.Health), Is.True);
+                Assert.That(
+                    view.ValidateLive().Select(issue => (issue.EntityKey, issue.Field)),
+                    Is.EqualTo(new[] { ("armor.leather_jerkin", "stats") }));
+                Undo.PerformUndo();
+
+                // A new row takes the first stat of the catalog that the item does not give yet.
+                view.AddStat();
+                Assert.That(Stats().Select(stat => (stat.statId, stat.value)), Is.EqualTo(new[]
+                {
+                    (GearStatIds.Health, 10),
+                    (GearStatIds.Armor, 4),
+                    (GearStatIds.Mana, 1)
+                }));
+                Assert.That(view.Form.TrySetValue("stats[2].value", -3), Is.True);
+                Assert.That(view.ValidateLive(), Is.Empty);
+                view.RemoveStat(0);
+                Assert.That(Stats().Select(stat => stat.statId), Is.EqualTo(new[] { GearStatIds.Armor, GearStatIds.Mana }));
+
+                Undo.PerformUndo();
+                Undo.PerformUndo();
+                Undo.PerformUndo();
+                Assert.That(Stats().Select(stat => (stat.statId, stat.value)), Is.EqualTo(new[]
+                {
+                    (GearStatIds.Health, 10),
+                    (GearStatIds.Armor, 4)
+                }));
+                Assert.That(view.HasUnsavedChanges, Is.False);
             }
             finally
             {

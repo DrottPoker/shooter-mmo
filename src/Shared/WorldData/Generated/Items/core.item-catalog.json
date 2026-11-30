@@ -1,7 +1,7 @@
 {
-  "formatVersion": 10,
+  "formatVersion": 11,
   "catalogId": "core",
-  "revision": "324c75b0ffa0b7a79add9cb9bfc835c466d7fffab43da538000af52af6b66048",
+  "revision": "43f331d59588e742cafc41cb5567b52e4b2be1e27eaf0d84dd31a5483c3de101",
   "character": {
     "baseCarryCapacity": 2000,
     "inventorySlotCount": 20,
@@ -164,6 +164,80 @@
       "id": "arrow"
     }
   ],
+  "stats": [
+    {
+      "id": "health",
+      "baseValue": 100,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 100
+    },
+    {
+      "id": "mana",
+      "baseValue": 100,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 50
+    },
+    {
+      "id": "melee_power",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "ranged_power",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "magic_power",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "healing_power",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "critical_chance",
+      "baseValue": 0,
+      "highestValue": 40,
+      "gearPowerValueHundredths": 300
+    },
+    {
+      "id": "armor",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "magic_defense",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "penetration",
+      "baseValue": 0,
+      "highestValue": 0,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "block_chance",
+      "baseValue": 0,
+      "highestValue": 30,
+      "gearPowerValueHundredths": 200
+    },
+    {
+      "id": "dodge_chance",
+      "baseValue": 0,
+      "highestValue": 10,
+      "gearPowerValueHundredths": 300
+    }
+  ],
   "definitions": [
     {
       "id": "ammunition.bronze_arrow",
@@ -186,6 +260,7 @@
         "ammunitionFamily": "arrow",
         "damageBonusPercent": 5
       },
+      "stats": [],
       "structuralFingerprint": "5f1991cc3bd1f460883f242d5f71e28770688475c3ea44085947d28827cae0a1"
     },
     {
@@ -203,6 +278,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "armor",
+          "value": 3
+        },
+        {
+          "statId": "block_chance",
+          "value": 10
+        }
+      ],
       "structuralFingerprint": "049672274bd86f08846006a191daf29cca19270cdf5c727428ce61e60621422b"
     },
     {
@@ -220,6 +305,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "armor",
+          "value": 2
+        },
+        {
+          "statId": "dodge_chance",
+          "value": 1
+        }
+      ],
       "structuralFingerprint": "6e2928df8fa2e172a921aecc72b7f11caed008862f96b9e2d28194749780fcd1"
     },
     {
@@ -237,6 +332,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "critical_chance",
+          "value": 1
+        },
+        {
+          "statId": "armor",
+          "value": 2
+        }
+      ],
       "structuralFingerprint": "ef72212e9cea15bbba2ab3434a95236e74a620a9ced29d2f175007bdc71ef471"
     },
     {
@@ -254,6 +359,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "health",
+          "value": 10
+        },
+        {
+          "statId": "armor",
+          "value": 4
+        }
+      ],
       "structuralFingerprint": "d19d8044813f3687211a6008d9ead441a0b96f3629f8c1fe891fc66af92607dd"
     },
     {
@@ -271,6 +386,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "health",
+          "value": 5
+        },
+        {
+          "statId": "armor",
+          "value": 3
+        }
+      ],
       "structuralFingerprint": "74f8190c2e4c8752b41cac3856bc21f8f3edb228d250f64717a6786241290ee2"
     },
     {
@@ -335,6 +460,7 @@
         ]
       },
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "2fd9ca7df93f61dc9c960e556ca0481aa4bf1da2da385869b46d83c0d43f775c"
     },
     {
@@ -350,6 +476,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "deec133dcdd08ddb4ae43354b1f70b9f69ffd68956fa871750f6ef695cc4ee4f"
     },
     {
@@ -367,6 +494,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "mana",
+          "value": 5
+        },
+        {
+          "statId": "magic_defense",
+          "value": 2
+        }
+      ],
       "structuralFingerprint": "dac9f7042c7caf5d353e5e422f0520ee67e3ea17a4fbbf2f049c446b4f7f8cc1"
     },
     {
@@ -384,6 +521,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "magic_power",
+          "value": 4
+        },
+        {
+          "statId": "magic_defense",
+          "value": 4
+        }
+      ],
       "structuralFingerprint": "fe9d5302df2b55c2b62213b879e3fddafc0c93332d7e6b9d353cabf1a8b08c7f"
     },
     {
@@ -401,6 +548,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "b1bb22a8f9ec0c4ce2472814322bdba4b19bc22a0f34e282fb38eabb118683f4"
     },
     {
@@ -418,6 +566,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "326699d60c6ad2aa80f866eb6adca8eca83e7042bcc1c034e0ba2528d4d32b04"
     },
     {
@@ -435,6 +584,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "4a01c4d7a380cf777750ed06e742575f295887f104f2fa7464ae1ced37a40b2d"
     },
     {
@@ -450,6 +600,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "62d0ee09b90ab03740d7a61a500df719fb77d0654061cfb51346de12b23bd6ec"
     },
     {
@@ -467,6 +618,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "mana",
+          "value": 5
+        },
+        {
+          "statId": "magic_defense",
+          "value": 2
+        }
+      ],
       "structuralFingerprint": "cbaf71b93349cea2ead97ca99a13ce413d01ac16aab08ab19e0bfd8c0659c895"
     },
     {
@@ -484,6 +645,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "magic_power",
+          "value": 4
+        },
+        {
+          "statId": "magic_defense",
+          "value": 4
+        }
+      ],
       "structuralFingerprint": "ca361973f000e5199ab11decdbcdbba4012b036c80ce7de8e7b975cdc651cba3"
     },
     {
@@ -499,6 +670,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "be1df35f526ffd50e01ea2d8d20202284b54a1df3904bf5a5a5300feef6e6a72"
     },
     {
@@ -516,6 +688,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "mana",
+          "value": 5
+        },
+        {
+          "statId": "magic_defense",
+          "value": 2
+        }
+      ],
       "structuralFingerprint": "8fa3506052f11e1887cf5abc7a4b99c0d0fc9dee7a7c6aa3ea148ad0ca2305c1"
     },
     {
@@ -533,6 +715,16 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "magic_power",
+          "value": 4
+        },
+        {
+          "statId": "magic_defense",
+          "value": 4
+        }
+      ],
       "structuralFingerprint": "33a66113908df36f97e338063335e645f9a77da2bf0874f15f0dc8eb970ed32d"
     },
     {
@@ -550,6 +742,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "8450c3b2044ff44ad40b369e088c450569987be1d2a2bdfc8606618627660a5a"
     },
     {
@@ -567,6 +760,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "2693c55f6e87bdd709fdd799e12f366b1b6c21f07c0171a31fa4dbc066417d86"
     },
     {
@@ -585,6 +779,12 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [
+        {
+          "statId": "health",
+          "value": 5
+        }
+      ],
       "structuralFingerprint": "9c7e92db14a727e2a24a42eefa59b3daff5d2e26fc6fc478c3ef6ff7527c0895"
     },
     {
@@ -602,6 +802,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "9053eaca4c9c2ccbb95b88858a4da7761db8cbbc9b7fad283561f1383050ddd6"
     },
     {
@@ -619,6 +820,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "eec750ca8e35084b05175fda6c9f917cf504b636c9269e64ee82706bad822402"
     },
     {
@@ -636,6 +838,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "1f1967f98ea08eba2af80f6da565da9cec8e4373eacd9ea1c11e5cb39750050b"
     },
     {
@@ -653,6 +856,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "18e8cf6b700e269bdf5c485fa5e2d60623be81928cc02c4928b590989e519863"
     },
     {
@@ -670,6 +874,7 @@
         "protected_on_death"
       ],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "aea612748bdcd03bb9070070c45a4a9286cfca201ee83d1feacf7931a1d6e3fd"
     },
     {
@@ -687,6 +892,7 @@
         "protected_on_death"
       ],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "822d9e7fa96830059a71513c833d663bdc0f8d9de361bea762aff418bb11b444"
     },
     {
@@ -704,6 +910,7 @@
         "protected_on_death"
       ],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "3e385b5482bca51a4d61872fcb5a60df8cd124fb125b0542ccadf99b5446218b"
     },
     {
@@ -723,6 +930,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "30832499d8f3bbb2bd2a827da4b3a895645fee662fb378f8bd5d2aa0db63efd5"
     },
     {
@@ -742,6 +950,7 @@
       "playerDestroyable": true,
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
+      "stats": [],
       "structuralFingerprint": "a80f60279a332e58634cf4169e014f13875747d192929ef33e7f0593d8b15015"
     },
     {
@@ -770,6 +979,7 @@
         "range": 2.5,
         "manaCost": 0
       },
+      "stats": [],
       "structuralFingerprint": "1f73a7c7871ea5e431a0f29b3b21f46bd31f93742fc276a4f3796d74b1501ae7"
     },
     {
@@ -796,6 +1006,7 @@
         "range": 2.5,
         "manaCost": 0
       },
+      "stats": [],
       "structuralFingerprint": "5ef67777a6bf9e234523ec5548fcc519ab9c225e15ae2fdf6e708dbc74d0c12e"
     },
     {
@@ -824,6 +1035,7 @@
         "range": 10,
         "manaCost": 5
       },
+      "stats": [],
       "structuralFingerprint": "0f5c6ca9c3780a5ac40993490bd3e3358015756aaa13a4154fd38fe91c282087"
     },
     {
@@ -852,6 +1064,7 @@
         "range": 10,
         "manaCost": 0
       },
+      "stats": [],
       "structuralFingerprint": "1b88be65bb0f83ee0d89743e20df4dcda649cd6ef76e53d05d088c9d0893b708"
     }
   ],

@@ -12,6 +12,16 @@
   "maximumStackSize": 1,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [
+    {
+      "statId": "health",
+      "value": 5
+    },
+    {
+      "statId": "armor",
+      "value": 2
+    }
+  ],
   "tags": [ ],
   "toolKinds": [ ],
   "unitWeight": 20,

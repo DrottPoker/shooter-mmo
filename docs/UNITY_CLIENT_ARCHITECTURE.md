@@ -665,9 +665,9 @@ and to the look link, the combat HUD, the login and character panels, and the
 F2 Debug menu, which show messages.
 
 - `ClientItemCatalog` answers every name from it: `GetDisplayName`,
-  `GetEquipmentSlotName`, `GetCategoryName`, `GetTagName`, `GetVendorName`, and
-  `CurrencyName`. An id that the gameplay catalog does not know is shown as it
-  is.
+  `GetEquipmentSlotName`, `GetCategoryName`, `GetTagName`, `GetStatName`,
+  `GetVendorName`, and `CurrencyName`. An id that the gameplay catalog does not
+  know is shown as it is.
 - `ClientQuestCatalog` owns its copy of the compiled quest catalog, which
   carries no text. Once the copy validates, it fills every title, offer,
   progress, and completion text, objective text, and line in it from the text
@@ -2244,7 +2244,9 @@ safely.
 `ClientItemCatalog` compiles and revision-checks the gameplay catalog JSON that
 the [content check](#content-resolution-at-start) resolved through the shared `ItemCatalogJsonDocument` shape that the Item Catalog editor
 also uses, loads the presentation catalog once through Addressables and caches
-it, and indexes definitions and equipment slots by stable id. The presentation
+it, and indexes definitions and equipment slots by stable id. `Stats` exposes
+the stat catalog in display order, and each definition carries its own `Stats`
+in that order. The presentation
 catalog is valid with any gameplay catalog: the client checks only its format
 version and that its stored revision matches its entries. An item without a
 presentation entry shows the placeholder icon and no garment, attachment, or

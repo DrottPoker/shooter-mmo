@@ -10,6 +10,7 @@
   "maximumStackSize": 100,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [ ],
   "tags": [
     "material"
   ],

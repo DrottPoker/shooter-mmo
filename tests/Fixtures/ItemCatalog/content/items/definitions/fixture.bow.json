@@ -14,6 +14,7 @@
   "maximumStackSize": 1,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [ ],
   "tags": [ ],
   "toolKinds": [ ],
   "unitWeight": 25,

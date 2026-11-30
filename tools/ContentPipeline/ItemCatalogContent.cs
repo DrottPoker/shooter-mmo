@@ -16,6 +16,7 @@ public sealed class ItemCatalogHeaderDocument
     public ItemEquipmentSlotEntry[]? EquipmentSlots;
     public ItemWeaponFamilyEntry[]? WeaponFamilies;
     public ItemCatalogIdentityEntry[]? AmmunitionFamilies;
+    public GearStatEntry[]? Stats;
     public ItemCatalogRetiredIdsEntry? Retired;
 }
 
@@ -47,6 +48,7 @@ public static class ItemCatalogContent
             EquipmentSlots = header.EquipmentSlots,
             WeaponFamilies = header.WeaponFamilies,
             AmmunitionFamilies = header.AmmunitionFamilies,
+            Stats = header.Stats,
             Definitions = definitions,
             Vendors = vendors,
             Retired = header.Retired

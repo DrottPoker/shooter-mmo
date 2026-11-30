@@ -28,6 +28,7 @@ public sealed class ContentHashCoverageTests
                 ["EquipmentSlots[].DisplayName"] = AuthoringText,
                 ["WeaponFamilies[].DisplayName"] = AuthoringText,
                 ["AmmunitionFamilies[].DisplayName"] = AuthoringText,
+                ["Stats[].DisplayName"] = AuthoringText,
                 ["Economy.CurrencyDisplayName"] = AuthoringText
             },
             ItemOptionalPaths);

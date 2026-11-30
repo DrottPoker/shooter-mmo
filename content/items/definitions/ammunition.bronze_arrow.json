@@ -15,6 +15,7 @@
   "maximumStackSize": 1000,
   "playerDestroyable": true,
   "requiredCharacterLevel": 1,
+  "stats": [ ],
   "tags": [
     "ammunition"
   ],

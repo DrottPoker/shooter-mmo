@@ -138,7 +138,7 @@
       "maximumQuantity": 1
     }
   ],
-  "formatVersion": 10,
+  "formatVersion": 11,
   "retired": {
     "categories": [
       "medical"
@@ -161,6 +161,92 @@
       "medical"
     ]
   },
+  "stats": [
+    {
+      "baseValue": 100,
+      "displayName": "Health",
+      "gearPowerValueHundredths": 100,
+      "highestValue": 0,
+      "id": "health"
+    },
+    {
+      "baseValue": 100,
+      "displayName": "Mana",
+      "gearPowerValueHundredths": 50,
+      "highestValue": 0,
+      "id": "mana"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Melee Power",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "melee_power"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Ranged Power",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "ranged_power"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Magic Power",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "magic_power"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Healing Power",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "healing_power"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Critical Chance",
+      "gearPowerValueHundredths": 300,
+      "highestValue": 40,
+      "id": "critical_chance"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Armor",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "armor"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Magic Defense",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "magic_defense"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Penetration",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 0,
+      "id": "penetration"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Block Chance",
+      "gearPowerValueHundredths": 200,
+      "highestValue": 30,
+      "id": "block_chance"
+    },
+    {
+      "baseValue": 0,
+      "displayName": "Dodge Chance",
+      "gearPowerValueHundredths": 300,
+      "highestValue": 10,
+      "id": "dodge_chance"
+    }
+  ],
   "tags": [
     {
       "displayName": "Potion",
