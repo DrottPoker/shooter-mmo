@@ -13,6 +13,11 @@ namespace Mmorpg.Client.Ui
         public static readonly Color NormalDamageColor = Color.white;
         public static readonly Color ManaColor = new Color(0.27f, 0.55f, 1f, 1f);
 
+        // A dodge shows its word in a neutral light grey, and a critical hit's number is larger.
+        public static readonly Color DodgedColor = new Color(0.78f, 0.78f, 0.78f, 1f);
+        public const float NormalDamageScale = 1f;
+        public const float CriticalDamageScale = 1.4f;
+
         // A short label for every attack status the worker reports.
         public static string AttackStatusLabel(RealtimeCombatAttackStatus status, TextCatalog texts)
         {
@@ -112,6 +117,32 @@ namespace Mmorpg.Client.Ui
                 : texts.Get("ui/combat/respawning");
         }
 
+        // How the damage number of a hit reads: a dodge shows its word in grey instead of a number;
+        // a critical hit shows the number with an exclamation mark and larger; a blocked hit adds
+        // the word for blocked; a critical and blocked hit shows both. Otherwise the plain number in
+        // the damage type's color.
+        public static DamageNumberLook DamageNumber(RealtimeCombatEvent hit, TextCatalog texts)
+        {
+            if (hit == null)
+            {
+                return new DamageNumberLook(string.Empty, NormalDamageColor, NormalDamageScale);
+            }
+
+            if (hit.Dodged)
+            {
+                return new DamageNumberLook(texts.Get("ui/combat/hit-dodged"), DodgedColor, NormalDamageScale);
+            }
+
+            var number = hit.Damage.ToString(CultureInfo.InvariantCulture) + (hit.Critical ? "!" : string.Empty);
+            var text = hit.Blocked
+                ? texts.Format("ui/combat/hit-blocked", MessageArgument.Text("damage", number))
+                : number;
+            return new DamageNumberLook(
+                text,
+                DamageColor(hit.DamageType),
+                hit.Critical ? CriticalDamageScale : NormalDamageScale);
+        }
+
         // Normal damage is white; the elements have their own tint until final art.
         public static Color DamageColor(RealtimeCombatDamageType damageType)
         {
@@ -129,5 +160,22 @@ namespace Mmorpg.Client.Ui
                     return NormalDamageColor;
             }
         }
+    }
+
+    // The text, color, and size of one damage number; the scale multiplies the number's font size.
+    public readonly struct DamageNumberLook
+    {
+        public DamageNumberLook(string text, Color color, float scale)
+        {
+            Text = text;
+            Color = color;
+            Scale = scale;
+        }
+
+        public string Text { get; }
+
+        public Color Color { get; }
+
+        public float Scale { get; }
     }
 }

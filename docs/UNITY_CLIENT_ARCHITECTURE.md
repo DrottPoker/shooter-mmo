@@ -4561,7 +4561,11 @@ blocks a world click. It draws:
   `WorldLabels` text rising and fading over 1.1 seconds. On a Mob it starts above
   the nameplate, at `WorldNameplates.AnchorLift` over the head plus
   `WorldNameplates.Height` at the nameplate's scale, so it never covers the
-  health numbers.
+  health numbers. `CombatHudPresentation.DamageNumber` turns the event's outcome
+  into the text, color, and scale of the number: a dodge shows the
+  `ui/combat/hit-dodged` text in `DodgedColor`, a critical hit adds `!` and draws
+  at `CriticalDamageScale`, and a block wraps the number in
+  `ui/combat/hit-blocked`.
 - The death overlay while the owner state says dead, with a countdown from
   `RespawnTick` and `CombatServerClock` that rounds up to whole seconds. The
   overlay is a nested canvas in the `DeathOverlay` layer, above every window and

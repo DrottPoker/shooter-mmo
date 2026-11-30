@@ -558,9 +558,8 @@ stack limit, weight, equipment slots and blocked slots, one line for every
 `+1 % Dodge Chance`, or `-3 Magic Power`, in the order of the stat catalog,
 active policies with their source, such as `Insurance NPC`, `Quest grant`, or
 `Catalog rule`, the destruction restriction, and the slot location; tooltips
-never show during a drag. Health and Mana on equipped gear raise the
-character's maximum health and mana, as [Combat](#combat) describes; the other
-stats have no effect in the game yet.
+never show during a drag. The stats of equipped gear count in combat, as
+[Combat](#combat) describes; Healing Power has no effect yet.
 
 The search field dims every item whose name or category does not contain what
 you type, ignoring case, in all three windows. While it has focus, keys are
@@ -985,8 +984,8 @@ Combat is target based and server authoritative:
   attack turns the archer into a stance with the right foot back, draws the
   string to the jaw with an arrow on it while the bow bends, and looses that
   arrow at the release. A melee weapon in one hand without an attack of its own
-  strikes with a step into a blow. The Heater Shield goes in the off hand and has
-  no armor values yet. Weapons and shields show in the hands of their wearer, and
+  strikes with a step into a blow. The Heater Shield goes in the off hand.
+  Weapons and shields show in the hands of their wearer, and
   everyone who sees an attacker sees its attack.
 - The Oak Staff deals Normal damage like every weapon. A character without
   gear has 100 mana, and every bolt costs 5 mana when it leaves the staff. Without enough mana the
@@ -1019,7 +1018,10 @@ Combat is target based and server authoritative:
   damaged living character in view within 60 m have a small health bar, green,
   amber below half, and red below a quarter. Every hit shows a white damage
   number that rises and fades over 1.1 seconds, above the nameplate on a Mob, and
-  arrows and bolts fly to their target.
+  arrows and bolts fly to their target. A critical hit shows its number with an
+  exclamation mark and larger, such as `30!`; a blocked hit adds `(Blocked)`,
+  such as `25 (Blocked)` or `50! (Blocked)`; and a dodged attack shows `Dodged`
+  in light grey instead of a number.
 - A character is in combat until 5 seconds after its last attack or hit. Out of
   combat it regains 1 health and 1 mana every second. A respawn starts with full
   health and mana, and a login with the health and mana the character had when
@@ -1032,6 +1034,39 @@ Combat is target based and server authoritative:
   lowers the health and mana to the new maximums. A login with the gear on brings
   back health and mana above 100 as they were, and a respawn after a death, whose
   gear stays on the corpse, fills to the base maximums.
+- The other [gear stats](GAME_DESIGN.md#gear-stats) of the attacker and the
+  target change every hit. The damage stays a whole number: every step rounds
+  to the nearest whole number, and the block and the share of Armor or Magic
+  Defense are taken together in one step:
+  - Melee, Ranged, and Magic Power add damage per second to attacks of their
+    style: 10 points add 1 damage per second, spread over the weapon's
+    interval, so 20 Melee Power turns the Iron Sword's 11 to 19 into 16 to 24.
+    The Power is added after the arrow's bonus.
+  - Critical Chance is the chance in percent, at most 40, that an attack is a
+    critical hit, which deals twice the damage.
+  - Dodge Chance, at most 10 percent, lets the target dodge an attack, arrows and
+    magic too, which then deals nothing. A dodged attack deals, tags, and
+    credits nothing and is no damage, so it does not start a fight with a
+    defensive Mob that was not fighting; only damage does. It still puts both
+    sides in combat.
+  - Block Chance, at most 30 percent, lets a target that did not dodge block the
+    attack, which takes 75 percent off it. No shield is needed.
+  - Armor reduces the physical damage of Melee and Ranged attacks, and Magic
+    Defense the damage of Magic attacks, by the share defense / (defense + 4 x
+    the hit). Defense equal to the hit removes 20 percent, so Armor 100 turns a
+    hit of 100 into 80, and four times the hit removes half. The hit measured
+    is the damage after Power and a critical hit and before a block, so a hit of
+    100 that is blocked against Armor 100 deals 20.
+  - The attacker's Penetration takes its points off the target's Armor or Magic
+    Defense first, never below 0.
+  - A hit that is not dodged deals at least 1.
+  - An arrow or a bolt keeps the strike it left with, so gear that the attacker
+    changes while it flies changes nothing, and it meets the target's stats as
+    they are when it lands.
+  - A Mob has none of these stats yet, so a Mob's bite is never critical and a
+    Mob never dodges, blocks, or reduces damage with Armor. With the Leather
+    Jerkin, Nasal Helm, Leather Boots, and Leather Gloves, 11 Armor, a Feral
+    Wolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8

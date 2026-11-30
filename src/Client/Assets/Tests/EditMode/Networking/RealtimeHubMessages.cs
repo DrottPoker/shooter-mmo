@@ -395,7 +395,10 @@ namespace Mmorpg.Client.Tests.EditMode
                         17,
                         RealtimeCombatDamageType.Fire,
                         33,
-                        RealtimeCombatAttackStyle.Melee)
+                        RealtimeCombatAttackStyle.Melee,
+                        false,
+                        false,
+                        false)
                 });
         }
 

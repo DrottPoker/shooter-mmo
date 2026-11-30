@@ -806,7 +806,9 @@ public sealed class PlayingBotBody : IPlayingBotBody
                         firstHitTarget = 0;
                     }
 
+                    // A dodged bite deals nothing.
                     if (combatEvent.TargetEntityId == own
+                        && !combatEvent.Dodged
                         && View.Actors.TryGetValue(combatEvent.SourceEntityId, out var attacker)
                         && attacker.Kind == RealtimeWorldActorKind.Mob)
                     {

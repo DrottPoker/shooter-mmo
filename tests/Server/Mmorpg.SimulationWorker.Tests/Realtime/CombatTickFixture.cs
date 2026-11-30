@@ -29,6 +29,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // place and vitals take part too: a peer joins through the join handshake against the scripted
 // GameService, and the test decides when the loop processes the completed operations. With
 // quests, the combat authority credits kills through the quest executor of the fixture catalog.
+// Every roll of combat takes its lowest value unless the test gives its own random source.
 internal sealed class CombatTickFixture : IDisposable
 {
     private readonly HttpClient httpClient;
@@ -51,7 +52,8 @@ internal sealed class CombatTickFixture : IDisposable
         TimeSpan? checkpointInterval = null,
         bool snapshots = false,
         SimulationInterestManager? interestManager = null,
-        bool quests = false)
+        bool quests = false,
+        ICombatRandom? random = null)
     {
         SessionStore = new ActiveSimulationSessionStore(metrics: Presence);
         Config = RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions
@@ -128,7 +130,7 @@ internal sealed class CombatTickFixture : IDisposable
             client,
             null,
             null,
-            new RealtimeCombatTests.LowestRoll());
+            random ?? new RealtimeCombatTests.LowestRoll());
         var appearance = new AppearanceFeature(Core, AppearanceDependencies.CreateDefault());
         var questDependencies = QuestDependencies.CreateDefault();
         if (quests)

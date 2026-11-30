@@ -6,9 +6,11 @@ namespace Mmorpg.GameProtocol
     public static partial class RealtimeProtocol
     {
         // Each event kind carries only its own fields. A cancelled attack ended before its release
-        // and names no tick.
+        // and names no tick. Only a hit has an outcome: a dodged hit deals nothing and is neither
+        // critical nor blocked, and any other hit deals at least 1.
         private static bool SatisfiesRules(RealtimeCombatEvent value)
         {
+            var hasOutcome = value.Critical || value.Blocked || value.Dodged;
             switch (value.Kind)
             {
                 case RealtimeCombatEventKind.AttackStarted:
@@ -19,16 +21,21 @@ namespace Mmorpg.GameProtocol
                         && (value.Kind != RealtimeCombatEventKind.AttackCancelled || value.Tick == 0)
                         && value.Damage == 0
                         && value.DamageType == RealtimeCombatDamageType.Normal
-                        && value.HealthAfter == 0;
+                        && value.HealthAfter == 0
+                        && !hasOutcome;
                 case RealtimeCombatEventKind.Hit:
                     return value.Tick == 0
-                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee;
+                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && (value.Dodged
+                            ? value.Damage == 0 && !value.Critical && !value.Blocked
+                            : value.Damage >= 1);
                 case RealtimeCombatEventKind.Died:
                     return value.Tick == 0
                         && value.Damage == 0
                         && value.DamageType == RealtimeCombatDamageType.Normal
                         && value.HealthAfter == 0
-                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee;
+                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && !hasOutcome;
                 default:
                     return false;
             }

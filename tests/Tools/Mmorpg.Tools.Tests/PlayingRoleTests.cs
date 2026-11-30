@@ -469,7 +469,10 @@ public sealed class PlayingRoleTests
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Melee));
+                RealtimeCombatAttackStyle.Melee,
+                false,
+                false,
+                false));
             Body.View.ApplyCombatantState(Combatant(Wolf, 9, 0, RealtimeCombatLifeState.Dead, taggedBy: OwnEntity));
             Body.View.ApplyWorldActorDespawn(new RealtimeWorldActorDespawn(Wolf, Guid.NewGuid(), "died"));
         }

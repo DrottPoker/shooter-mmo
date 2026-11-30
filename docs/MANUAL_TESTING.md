@@ -2287,6 +2287,35 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    worker again and log in. Expected result: the inventory shows the arrow count
    that the frame showed before the stop.
 
+### Gear Stats In A Fight
+
+Needs a character with the Equipment Test Pack and the Leather Boots and Leather
+Gloves, such as from the Outfits Test Pack, near the Feral Wolves.
+
+1. Without armor, let a Feral Wolf bite the character a dozen times and note the
+   damage numbers above the character. Expected result: plain white numbers from
+   4 to 9.
+2. Equip the Leather Jerkin, the Leather Boots, and the Leather Gloves, and let
+   the wolf bite again. Expected result: with 8 Armor the numbers are lower, 3
+   to 7, so the wolf bites for less than before; now and then, about one bite in a
+   hundred, `Dodged` rises in light grey instead of a number, and the health
+   stays.
+3. Equip the Heater Shield in the off hand and let the wolf bite a few dozen
+   times. Expected result: about one bite in ten shows its number followed by
+   `(Blocked)`, such as `2 (Blocked)`, about a quarter of the damage, never 0.
+4. To see critical hits and dodges quickly, raise a chance for a local test:
+   stop GameService and SimulationWorker, set the `critical_chance` value in
+   `content/items/definitions/armor.leather_gloves.json` and the
+   `dodge_chance` value in `content/items/definitions/armor.leather_boots.json`
+   to `40`, run `dotnet run --project tools/ItemCatalogCompiler`, and start
+   both services again. Equip the gloves and attack a wolf with the Iron Sword.
+   Expected result: the gloves give at most 40 percent, and about 4 hits in 10
+   show a larger number with an exclamation mark, such as `24!`, about twice a
+   normal hit. With the boots on, about 1 bite in 10 shows `Dodged`, since Dodge
+   Chance stops at 10 percent. Undo the change with
+   `git restore content/items src/Shared/WorldData/Generated/Items`, run the
+   compiler again, and restart both services.
+
 ### Weapons And Their Attacks
 
 1. With the shortbow and arrows equipped, attack a wolf from about 9 m and

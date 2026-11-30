@@ -30,6 +30,9 @@ public sealed class CombatRulesTests
         Assert.Equal(5f, content.AmmunitionBatchIntervalSeconds);
         Assert.Equal(100f, content.KillCreditRangeMeters);
         Assert.Equal(content.KillCreditRangeMeters, output.KillCreditRangeMeters);
+        Assert.Equal(new CombatStatRules(10, 100, 75, 4), content.Stats);
+        Assert.Equal(content.Stats, output.Stats);
+        Assert.Equal(CombatRules.Default.Stats, content.Stats);
         Assert.True(content.TryGetRuleSet("mvp-open-risk", out var openRisk));
         Assert.True(openRisk.PlayerVersusPlayer);
         Assert.Equal(content.RuleSets, output.RuleSets);
@@ -62,26 +65,26 @@ public sealed class CombatRulesTests
     [Theory]
     [InlineData("""{"formatVersion":3,"player":{"maximumHealth":100,"maximumMana":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
     [InlineData("""{"formatVersion":3,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"maximumHealth":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"maximumMana":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":-1,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1000001,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":-1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1000001,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":-1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1,"regenerationPercentPerSecond":2},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":0.1},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"b","playerVersusPlayer":true},{"id":"a","playerVersusPlayer":false}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true},{"id":"a","playerVersusPlayer":false}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"Open Risk","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}],"extra":1}""")]
-    [InlineData("""{"formatVersion":4,"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1,},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":0},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
-    [InlineData("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":1001},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":6,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"maximumHealth":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"maximumMana":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":-1,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1000001,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":-1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1000001,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":-1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1,"regenerationPercentPerSecond":2},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":0.1},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"b","playerVersusPlayer":true},{"id":"a","playerVersusPlayer":false}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true},{"id":"a","playerVersusPlayer":false}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"Open Risk","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}],"extra":1}""")]
+    [InlineData("""{"formatVersion":5,"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1,},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":0},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
+    [InlineData("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":1001},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""")]
     public void InvalidRulesAreRejected(string json)
     {
         Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(json));
@@ -93,16 +96,104 @@ public sealed class CombatRulesTests
     public void AFileThatStillHasTheMaximumHealthIsRefusedForTheUnknownProperty()
     {
         var exception = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(
-            """{"formatVersion":4,"player":{"maximumHealth":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}"""));
+            """{"formatVersion":5,"player":{"maximumHealth":100,"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1,"manaRegenerationPerSecond":1,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}"""));
 
         Assert.Contains("maximumHealth", exception.Message, StringComparison.Ordinal);
+    }
+
+    // Format 5 adds the stat rules; a file without them, also one of format 4, is refused, never
+    // read with stats that count for nothing.
+    [Fact]
+    public void AFileWithoutTheStatRulesIsRefused()
+    {
+        var withoutStats = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(RulesJson(stats: null)));
+        var formatFour = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(
+            RulesJson(stats: null).Replace("\"formatVersion\":5", "\"formatVersion\":4", StringComparison.Ordinal)));
+
+        Assert.Contains("Stat rules are required", withoutStats.Message, StringComparison.Ordinal);
+        Assert.Contains("format version", formatFour.Message, StringComparison.Ordinal);
+    }
+
+    // Every stat rule is accepted at both of its bounds.
+    [Theory]
+    [InlineData(1, 0, 0, 1)]
+    [InlineData(1000, 1000, 100, 100)]
+    public void TheStatRulesMayReachTheirBounds(int power, int critical, int block, int armor)
+    {
+        var rules = CombatRulesLoader.Parse(RulesJson(StatsJson(power, critical, block, armor)));
+
+        Assert.Equal(new CombatStatRules(power, critical, block, armor), rules.Stats);
+    }
+
+    // Each stat rule just outside its bounds is refused with its name.
+    [Theory]
+    [InlineData(0, 100, 75, 4, "Stats.PowerPerDamagePerSecond")]
+    [InlineData(1001, 100, 75, 4, "Stats.PowerPerDamagePerSecond")]
+    [InlineData(10, -1, 75, 4, "Stats.CriticalDamageBonusPercent")]
+    [InlineData(10, 1001, 75, 4, "Stats.CriticalDamageBonusPercent")]
+    [InlineData(10, 100, -1, 4, "Stats.BlockReductionPercent")]
+    [InlineData(10, 100, 101, 4, "Stats.BlockReductionPercent")]
+    [InlineData(10, 100, 75, 0, "Stats.ArmorHitFactor")]
+    [InlineData(10, 100, 75, 101, "Stats.ArmorHitFactor")]
+    public void AStatRuleOutsideItsBoundsIsRefused(int power, int critical, int block, int armor, string name)
+    {
+        var exception = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(
+            RulesJson(StatsJson(power, critical, block, armor))));
+
+        Assert.Contains(name, exception.Message, StringComparison.Ordinal);
+    }
+
+    // A stat rule that the file leaves out is refused with its name, never read as 0, which the
+    // critical bonus and the block reduction would accept.
+    [Theory]
+    [InlineData("powerPerDamagePerSecond", "Stats.PowerPerDamagePerSecond")]
+    [InlineData("criticalDamageBonusPercent", "Stats.CriticalDamageBonusPercent")]
+    [InlineData("blockReductionPercent", "Stats.BlockReductionPercent")]
+    [InlineData("armorHitFactor", "Stats.ArmorHitFactor")]
+    public void AMissingStatRuleIsRefused(string field, string name)
+    {
+        var fields = new[]
+            {
+                "\"powerPerDamagePerSecond\":10",
+                "\"criticalDamageBonusPercent\":100",
+                "\"blockReductionPercent\":75",
+                "\"armorHitFactor\":4"
+            }
+            .Where(value => !value.StartsWith("\"" + field + "\"", StringComparison.Ordinal));
+
+        var exception = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(
+            RulesJson("{" + string.Join(",", fields) + "}")));
+
+        Assert.Contains(name, exception.Message, StringComparison.Ordinal);
+    }
+
+    // A player rule that the file leaves out is refused, also one for which 0 is a valid value.
+    [Fact]
+    public void AMissingRespawnDelayIsRefused()
+    {
+        var json = RulesJson(StatsJson(10, 100, 75, 4)).Replace("\"respawnDelaySeconds\":5,", string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("respawnDelaySeconds", json, StringComparison.Ordinal);
+
+        var exception = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(json));
+
+        Assert.Contains("Player.RespawnDelaySeconds", exception.Message, StringComparison.Ordinal);
+    }
+
+    // An unknown property in the stat rules is a typo, never a default.
+    [Fact]
+    public void AnUnknownStatRuleIsRefused()
+    {
+        var exception = Assert.Throws<InvalidDataException>(() => CombatRulesLoader.Parse(RulesJson(
+            """{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4,"dodgeReductionPercent":100}""")));
+
+        Assert.Contains("dodgeReductionPercent", exception.Message, StringComparison.Ordinal);
     }
 
     // Nothing regenerates when the rates are 0.
     [Fact]
     public void RegenerationMayBeZero()
     {
-        var rules = CombatRulesLoader.Parse("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":0,"manaRegenerationPerSecond":0,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""");
+        var rules = CombatRulesLoader.Parse("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":0,"manaRegenerationPerSecond":0,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""");
 
         Assert.Equal(0, rules.HealthRegenerationPerSecond);
         Assert.Equal(0, rules.ManaRegenerationPerSecond);
@@ -113,7 +204,7 @@ public sealed class CombatRulesTests
     [Fact]
     public void RegenerationMayReachTheLargestMaximumOfContent()
     {
-        var rules = CombatRulesLoader.Parse("""{"formatVersion":4,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1000000,"manaRegenerationPerSecond":1000000,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""");
+        var rules = CombatRulesLoader.Parse("""{"formatVersion":5,"player":{"respawnDelaySeconds":5,"combatTimeoutSeconds":5,"healthRegenerationPerSecond":1000000,"manaRegenerationPerSecond":1000000,"equipmentLockoutSeconds":1},"ammunition":{"batchIntervalSeconds":5},"mobs":{"killCreditRangeMeters":100},"stats":{"powerPerDamagePerSecond":10,"criticalDamageBonusPercent":100,"blockReductionPercent":75,"armorHitFactor":4},"ruleSets":[{"id":"a","playerVersusPlayer":true}]}""");
 
         Assert.Equal(CombatContentRules.MaximumHealth, rules.HealthRegenerationPerSecond);
         Assert.Equal(CombatContentRules.MaximumMana, rules.ManaRegenerationPerSecond);
@@ -130,6 +221,25 @@ public sealed class CombatRulesTests
         Assert.True(shardRules.IsKnown);
         Assert.True(shardRules.Current.PlayerVersusPlayer);
     }
+
+    // A valid file of format 5 with the given stat rules, or without them when null.
+    private static string RulesJson(string? stats)
+    {
+        var statsSection = stats is null ? string.Empty : "\"stats\":" + stats + ",";
+        return "{\"formatVersion\":5,\"player\":{\"respawnDelaySeconds\":5,\"combatTimeoutSeconds\":5,"
+            + "\"healthRegenerationPerSecond\":1,\"manaRegenerationPerSecond\":1,\"equipmentLockoutSeconds\":1},"
+            + "\"ammunition\":{\"batchIntervalSeconds\":5},\"mobs\":{\"killCreditRangeMeters\":100},"
+            + statsSection
+            + "\"ruleSets\":[{\"id\":\"a\",\"playerVersusPlayer\":true}]}";
+    }
+
+    private static string StatsJson(int power, int critical, int block, int armor)
+    {
+        return "{\"powerPerDamagePerSecond\":" + power
+            + ",\"criticalDamageBonusPercent\":" + critical
+            + ",\"blockReductionPercent\":" + block
+            + ",\"armorHitFactor\":" + armor + "}";
+    }
 }
 
 public sealed class CombatMathTests
@@ -143,10 +253,16 @@ public sealed class CombatMathTests
     [InlineData(100, 1000, 1100)]
     public void AmmunitionAddsItsBonusRoundedHalfUp(int roll, int bonusPercent, int expected)
     {
-        var damage = CombatDamageCalculator.Calculate(roll, roll, "normal", bonusPercent, new FixedRoll());
+        var strike = CombatDamageCalculator.Strike(
+            Attack(roll, roll, "normal"),
+            bonusPercent,
+            CombatStats.ForMob(100),
+            CombatRules.Default.Stats,
+            30,
+            new FixedRoll());
 
-        Assert.Equal(expected, damage.Amount);
-        Assert.Equal("normal", damage.DamageType);
+        Assert.Equal(expected, strike.Amount);
+        Assert.Equal("normal", strike.DamageType);
     }
 
     [Fact]
@@ -154,7 +270,13 @@ public sealed class CombatMathTests
     {
         var random = new SeededCombatRandom(42);
         var rolls = Enumerable.Range(0, 2000)
-            .Select(_ => CombatDamageCalculator.Calculate(10, 18, "fire", 0, random).Amount)
+            .Select(_ => CombatDamageCalculator.Strike(
+                Attack(10, 18, "fire"),
+                0,
+                CombatStats.ForMob(100),
+                CombatRules.Default.Stats,
+                30,
+                random).Amount)
             .ToArray();
 
         Assert.Equal(10, rolls.Min());
@@ -169,12 +291,18 @@ public sealed class CombatMathTests
     [InlineData(1, 5, "normal", 1001)]
     public void InvalidDamageDataIsRejected(int minimum, int maximum, string damageType, int bonus)
     {
-        Assert.Throws<ArgumentException>(() => CombatDamageCalculator.Calculate(
-            minimum,
-            maximum,
-            damageType,
+        Assert.Throws<ArgumentException>(() => CombatDamageCalculator.Strike(
+            Attack(minimum, maximum, damageType),
             bonus,
+            CombatStats.ForMob(100),
+            CombatRules.Default.Stats,
+            30,
             new FixedRoll()));
+    }
+
+    private static CombatAttackProfile Attack(int minimum, int maximum, string damageType)
+    {
+        return new CombatAttackProfile("test.bow", "ranged", damageType, minimum, maximum, 15, 10f, 30f, "arrow", 0);
     }
 
     [Theory]

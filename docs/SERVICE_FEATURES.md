@@ -1845,8 +1845,8 @@ The loader rejects unknown and duplicate properties, another format version,
 values out of range, and rule set ids that are not sorted, lowercase, and
 unique. The rules, described in [Combat Rules](../content/README.md#combat-rules),
 hold the respawn delay, the combat timeout, health and mana regeneration, the
-equipment lockout, the arrow batch interval, the kill credit range of Mobs, and
-the Shard rule sets. Weapon values, weapon family windups and projectile
+equipment lockout, the arrow batch interval, the kill credit range of Mobs, the
+stat rules of a hit, and the Shard rule sets. Weapon values, weapon family windups and projectile
 speeds, ammunition bonuses, and the stat catalog come from the item catalog, and
 Mob values from the actor catalog. The combat model is in
 [Game Design](GAME_DESIGN.md#combat-model).
@@ -1866,8 +1866,8 @@ Mob values from the actor catalog. The combat model is in
   equipping never heals, and a dead character keeps health 0; a change of the
   maximum health or the health reaches every viewer, and a change of only the
   mana or its maximum reaches the owner. A Mob's set is the maximum health of
-  its combat profile and 0 for every other stat. Only the maximum health and
-  mana have an effect yet.
+  its combat profile and 0 for every other stat. Every hit uses the set, as the
+  damage item below describes; Healing Power has no effect yet.
 
 - The Shard rule set `mvp-open-risk` allows attacks on other characters.
   `JoinAccepted` carries the rule as `ShardRules`.
@@ -1898,12 +1898,42 @@ Mob values from the actor catalog. The combat model is in
   target that walks on within a quarter more than the weapon's range,
   `CombatSystem.WindupRangeLeeway`, so a patrolling wolf does not cancel a
   shot, and is cancelled only beyond that. A Mob's bite releases at once.
-- An attack rolls damage between the weapon's minimum and maximum and adds the
-  arrow's bonus percent, rounded half up. An arrow or bolt flies at its weapon
-  family's projectile speed and hits at its impact tick, at least one tick after
-  the release, when the target is still alive. An arrow is spent when it looses,
-  and a magic attack spends the weapon's mana cost when its bolt leaves, whether
-  or not it hits. Every `AttackStarted` and `AttackReleased` event names the
+- Damage is whole-number math in `CombatDamageCalculator`, every division
+  rounded to the nearest whole number with halves away from zero. At the release
+  the attack builds its strike from the attacker's stats as they are then: a
+  roll between the weapon's or the Mob attack's minimum and maximum, plus the
+  arrow's bonus percent of it, plus the attacker's Power of the attack's combat
+  style times the attack interval in ticks divided by the stat rules'
+  `powerPerDamagePerSecond` times the tick rate, kept between 0 and
+  `CombatDamageCalculator.MaximumStrike` (10,000,000). An attacker with a
+  Critical Chance then rolls 1 to 100, and a roll at or below the chance makes
+  a critical hit, which adds `criticalDamageBonusPercent` of the strike. The
+  strike carries the damage type, whether it is magic, and the attacker's
+  Penetration, at least 0. A blow or a bite resolves at once; an arrow or a bolt
+  carries its strike, so gear the attacker changes in flight changes nothing,
+  and resolves at its impact against the target's stats as they are then.
+- A strike resolves against a living target that is not evading or
+  admin-invulnerable; any other target gets nothing and no roll is made. A
+  target with a Dodge Chance rolls 1 to 100 and dodges at or below it; one with
+  a Block Chance that did not dodge rolls again and blocks at or below it. The
+  defense is the target's Magic Defense against a magic strike and its Armor
+  otherwise, less the strike's Penetration and at least 0. The damage is the
+  strike times `100 - blockReductionPercent` percent when blocked, times the
+  share `armorHitFactor x strike / (defense + armorHitFactor x strike)`, in one
+  rounded division, and at least 1. An attack between combatants without
+  chances therefore makes exactly one roll, the damage roll. A dodged attack
+  deals 0 and changes neither the target's health nor its last attacker, a
+  Mob's damage ledger, tag, or contributors, and records no hit metric. A
+  dodged attack deals, tags, and credits nothing and is no damage, so it does
+  not start a fight with a defensive Mob that was not fighting; only damage
+  does. It still puts both sides in combat, refreshes the engagement of a Mob
+  that fights, and keeps a lingering body in the world. The `Hit` event carries
+  the damage, the target's health afterwards, and whether the hit was critical,
+  blocked, or dodged.
+- An arrow or bolt flies at its weapon family's projectile speed and hits at its
+  impact tick, at least one tick after the release, when the target is still
+  alive. An arrow is spent when it looses, and a magic attack spends the
+  weapon's mana cost when its bolt leaves, whether or not it hits. Every `AttackStarted` and `AttackReleased` event names the
   attack's combat style, so clients draw an arrow or a bolt.
 - A different item in any equipment slot holds attacks for the equipment
   lockout, and an item or corpse operation that may change equipment holds them
@@ -1972,9 +2002,10 @@ Mob values from the actor catalog. The combat model is in
   respawn profile's delay with a new runtime and entity id. Respawn timers reset
   on a worker restart.
 - A Mob whose content gives `tag` kill credit, every Mob today, is tagged by the
-  first character whose hit damages it; a later hit by someone else never takes
-  the tag over. `CombatantState.TaggedByEntityId` names the tagger to every
-  viewer, and a tagger that rejoins keeps the tag under its new entity. The tag
+  first character whose hit damages it, never by a dodged attack; a later hit
+  by someone else never takes the tag over. `CombatantState.TaggedByEntityId`
+  names the tagger to every viewer, and a tagger that rejoins keeps the tag
+  under its new entity. The tag
   clears when the Mob gives up the fight and evades. When the Mob dies, it
   credits its tagger only while the tagger is in the world within the combat
   rules' kill credit range, 100 m, of the Mob, dead or alive; otherwise it
@@ -2048,7 +2079,9 @@ in `content/actors/catalog.json`:
 - An aggressive brain detects the nearest living player within its detection
   range, 8 m for the Feral Wolves and 10 m for the Feral Alpha, with line of
   sight. The defensive brain `mob.defensive` of the Grey Wolf detects no one.
-  Damage starts a fight for every brain. Every spawn of a Mob carries its
+  Damage starts a fight for every brain; a dodged attack deals, tags, and
+  credits nothing and is no damage, so it does not start a fight with a
+  defensive Mob that was not fighting. Every spawn of a Mob carries its
   brain's aggression, so clients can color its nameplate. When the target dies or becomes
   invalid, the Mob takes the attacker with the most damage that is still alive,
   then the nearest detected player, and evades otherwise.

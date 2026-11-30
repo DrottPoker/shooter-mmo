@@ -411,7 +411,10 @@ namespace Mmorpg.Client.Tests.EditMode
                         0,
                         RealtimeCombatDamageType.Normal,
                         0,
-                        RealtimeCombatAttackStyle.Ranged),
+                        RealtimeCombatAttackStyle.Ranged,
+                        false,
+                        false,
+                        false),
                     new RealtimeCombatEvent(
                         RealtimeCombatEventKind.Hit,
                         5,
@@ -420,7 +423,10 @@ namespace Mmorpg.Client.Tests.EditMode
                         12,
                         RealtimeCombatDamageType.Normal,
                         0,
-                        RealtimeCombatAttackStyle.Melee),
+                        RealtimeCombatAttackStyle.Melee,
+                        true,
+                        true,
+                        false),
                     new RealtimeCombatEvent(
                         RealtimeCombatEventKind.Died,
                         5,
@@ -429,7 +435,10 @@ namespace Mmorpg.Client.Tests.EditMode
                         0,
                         RealtimeCombatDamageType.Normal,
                         0,
-                        RealtimeCombatAttackStyle.Melee)
+                        RealtimeCombatAttackStyle.Melee,
+                        false,
+                        false,
+                        false)
                 });
 
             state.ApplyEvents(batch);
@@ -445,6 +454,10 @@ namespace Mmorpg.Client.Tests.EditMode
                     RealtimeCombatEventKind.Hit,
                     RealtimeCombatEventKind.Died
                 }));
+
+            // The hit's outcome reaches the presentation as the worker sent it.
+            var hit = received[0].Events[1];
+            Assert.That((hit.Critical, hit.Blocked, hit.Dodged), Is.EqualTo((true, true, false)));
         }
 
         [Test]

@@ -327,7 +327,9 @@ internal sealed class MobSystem : IMobSnapshotSource
 
     // The attacker that dealt the most damage and is still valid, then the nearest player
     // an aggressive brain detects in range with line of sight. Damage always starts a
-    // fight, whatever the brain's aggression.
+    // fight, whatever the brain's aggression. A dodged attack deals, tags, and credits nothing
+    // and is no damage, so it does not start a fight with a defensive Mob that was not
+    // fighting; only damage does.
     private bool TrySelectTarget(MobAgent agent, PlayerSpatialGrid players, out ulong target)
     {
         target = 0;
