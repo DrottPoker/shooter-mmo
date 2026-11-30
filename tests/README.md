@@ -328,6 +328,11 @@ skipped matrix job reports no check under the names of its suites. GitHub
 counts a skipped job as passed, so the ruleset `development CI gate` lets the
 pull request merge. The Codex review bot still reviews it.
 
+A newer commit of a pull request cancels the run of the older one. A push to
+`development` or `main` is never cancelled by a later push: each push run
+looks only at its own changes, so a documentation push that cancelled the run
+of a code push before it would leave that code unchecked on the branch.
+
 Every doubt runs the jobs. They skip only on the answer `skip`, so they also
 run when the first job fails, when nothing changed, when the base commit
 cannot be read, and for a manual run. A wrong `skip` would let a change into

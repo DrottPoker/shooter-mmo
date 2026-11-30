@@ -13,8 +13,13 @@ on:
 permissions:
   contents: read
 
+# A newer commit of a pull request cancels the run of the older one, because the newer run
+# checks the whole pull request. A push to a long-lived branch gets a group of its own, so no
+# later push cancels its run: each push run decides from its own changes whether its jobs are
+# needed, so a push that touches only documentation must not cancel, and then skip, the checks
+# of the push before it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
