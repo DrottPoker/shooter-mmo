@@ -313,9 +313,9 @@ carry combat values, and armor and shields carry none.
   | Magic Power | 0.1 damage per second with Magic weapons | 0 | none | 2 |
   | Healing Power | Stronger healing, as [Healing](#healing) describes; arrives with healing abilities | 0 | none | 2 |
   | Critical Chance | 1 % chance that an attack is a critical hit, which deals 100 % more damage | 0 % | 40 % | 3 |
-  | Armor | Less physical damage, which Melee and Ranged deal | 0 | none | 0.5 |
-  | Magic Defense | Less magic damage | 0 | none | 0.5 |
-  | Penetration | 1 of the target's Armor or Magic Defense does not count | 0 | none | 0.5 |
+  | Armor | Less physical damage, which Melee and Ranged deal | 0 | none | 2 |
+  | Magic Defense | Less magic damage | 0 | none | 2 |
+  | Penetration | 1 of the target's Armor or Magic Defense does not count | 0 | none | 2 |
   | Block Chance | 1 % chance to block an incoming attack, which reduces it by 75 % | 0 % | 30 % | 2 |
   | Dodge Chance | 1 % chance to dodge an incoming attack, which then deals nothing | 0 % | 10 % | 3 |
   | Movement Speed | Faster walking; arrives later | | | |
@@ -375,6 +375,26 @@ carry combat values, and armor and shields carry none.
 - The character window shows Armor and Magic Defense with an example, such as
   the share they remove from a hit of a given size, because the share depends
   on the hit.
+- The first values of the items that exist today, with the Gear Power they
+  give:
+
+  | Item | Stats | Gear Power |
+  | --- | --- | --- |
+  | Leather Jerkin | +4 Armor, +10 Health | 18 |
+  | Nasal Helm | +3 Armor, +5 Health | 11 |
+  | Leather Boots | +2 Armor, +1 % Dodge Chance | 7 |
+  | Leather Gloves | +2 Armor, +1 % Critical Chance | 7 |
+  | Heater Shield | +3 Armor, +10 % Block Chance | 26 |
+  | Copper Ring | +5 Health | 5 |
+  | Wool Robe, every color | +4 Magic Defense, +4 Magic Power | 16 |
+  | Wool Hood, every color | +2 Magic Defense, +5 Mana | 6.5 |
+
+  The shirts, the trousers, and the cloaks carry no stats. The weapons keep
+  their damage, and the Mobs of today keep their values. Armor on gear is a
+  small number, on the scale of a hit and not of health, which is why a point
+  of it is worth more than a point of Health. With the leather pieces and the
+  helm, 11 Armor, a Feral Wolf deals about 30 % less, the Feral Alpha about
+  22 % less, and an Iron Sword about 16 % less.
 - The list grows. A later system brings its own stats, such as the elemental
   resistances and a threat multiplier.
 
@@ -1499,8 +1519,8 @@ These do not block the first playable MVP:
   technology?
 - What are the names and thresholds of the criminal reputation levels?
 - Does gathering get a success chance per cycle once profession levels exist?
-- Which gear stats and values do the first items and Mobs carry, and how do
-  abilities use the Power stats, Healing Power, Armor, and Magic Defense?
+- How do abilities use the Power stats, Healing Power, Armor, and Magic
+  Defense?
 - The item balance questions, such as Bank unlocks and Recovery Storage expiry,
   are in the
   [open questions of the inventory design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#open-questions).
