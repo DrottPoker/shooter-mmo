@@ -11,33 +11,48 @@ internal enum CombatantKind
     Mob
 }
 
+// Which state of a combatant new stats changed, so its replication follows.
+internal enum CombatantStatsChange
+{
+    None,
+
+    // Only the mana or the maximum mana, which the owner alone sees.
+    OwnerState,
+
+    // The maximum health or the health, which every viewer sees.
+    PublicState
+}
+
 // The combat state of one player entity or Mob actor. Loop-confined; only the combat
 // system and the Mob brains change it, and every change that clients see advances a
 // revision.
 internal sealed class Combatant
 {
-    private Combatant(ulong entityId, CombatantKind kind, int maximumHealth, int maximumMana)
+    private Combatant(ulong entityId, CombatantKind kind, CombatStats stats)
     {
+        ArgumentNullException.ThrowIfNull(stats);
         EntityId = entityId;
         Kind = kind;
-        MaximumHealth = maximumHealth;
-        Health = maximumHealth;
-        MaximumMana = maximumMana;
-        Mana = maximumMana;
+        Stats = stats;
+        Health = stats.MaximumHealth;
+        Mana = stats.MaximumMana;
     }
 
     public ulong EntityId { get; }
 
     public CombatantKind Kind { get; }
 
+    // The stats the maximum health and mana follow; a player's change with its equipped items.
+    public CombatStats Stats { get; private set; }
+
     public int Health { get; set; }
 
-    public int MaximumHealth { get; }
+    public int MaximumHealth => Stats.MaximumHealth;
 
     // The mana a player's magic attacks spend. Only the owner sees it; a Mob has none.
     public int Mana { get; set; }
 
-    public int MaximumMana { get; }
+    public int MaximumMana => Stats.MaximumMana;
 
     public RealtimeCombatLifeState LifeState { get; set; } = RealtimeCombatLifeState.Alive;
 
@@ -106,6 +121,9 @@ internal sealed class Combatant
     // The item-state revision the owner state and the equipment signature last reflected.
     public long ObservedItemStateRevision { get; set; } = -1;
 
+    // The item-state revision the stats were last resolved from, also while the player is dead.
+    public long StatsItemStateRevision { get; set; } = -1;
+
     public uint LifeSequence { get; set; }
 
     public uint RespawnTick { get; set; }
@@ -124,24 +142,52 @@ internal sealed class Combatant
     // A development admin made the player's hits leave its health as it is.
     public bool AdminInvulnerable { get; set; }
 
-    public static Combatant ForPlayer(PlayerSimulationEntity player, int maximumHealth, int maximumMana)
+    public static Combatant ForPlayer(PlayerSimulationEntity player, CombatStats stats)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return new Combatant(player.NetworkEntityId, CombatantKind.Player, maximumHealth, maximumMana)
+        return new Combatant(player.NetworkEntityId, CombatantKind.Player, stats)
         {
             Player = player
         };
     }
 
-    public static Combatant ForMob(WorldActorRuntimeState actor, int maximumHealth, CombatAttackProfile attack)
+    public static Combatant ForMob(WorldActorRuntimeState actor, CombatStats stats, CombatAttackProfile attack)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(attack);
-        return new Combatant(actor.NetworkEntityId, CombatantKind.Mob, maximumHealth, 0)
+        return new Combatant(actor.NetworkEntityId, CombatantKind.Mob, stats)
         {
             Actor = actor,
             MobAttack = attack
         };
+    }
+
+    // Takes new stats and lowers the health and mana to the new maximums, never raises them, so
+    // equipping never heals and a swap of gear gives nothing; a dead combatant keeps health 0.
+    // Says which state changed: the public one for the maximum health or the health, which
+    // viewers see, otherwise the owner's for the mana or its maximum.
+    public CombatantStatsChange ApplyStats(CombatStats stats)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+        if (stats == Stats)
+        {
+            return CombatantStatsChange.None;
+        }
+
+        var previous = Stats;
+        var previousHealth = Health;
+        var previousMana = Mana;
+        Stats = stats;
+        Health = Math.Min(Health, stats.MaximumHealth);
+        Mana = Math.Min(Mana, stats.MaximumMana);
+        if (previous.MaximumHealth != stats.MaximumHealth || previousHealth != Health)
+        {
+            return CombatantStatsChange.PublicState;
+        }
+
+        return previous.MaximumMana != stats.MaximumMana || previousMana != Mana
+            ? CombatantStatsChange.OwnerState
+            : CombatantStatsChange.None;
     }
 
     public void MarkStateChanged()

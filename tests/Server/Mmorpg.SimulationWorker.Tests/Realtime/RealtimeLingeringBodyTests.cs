@@ -384,7 +384,7 @@ public sealed class RealtimeLingeringBodyTests
         using var host = SimulationWorkerStopOrderTests.BuildHost(
             harness,
             lease,
-            new ItemCatalogRuntimeDocument(),
+            GearStatTestData.EmptyCatalog(),
             harness.Options.CombatRules!);
         using var timeout = RealtimeServerHarness.CreateTimeout();
 

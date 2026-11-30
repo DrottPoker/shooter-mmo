@@ -939,7 +939,9 @@ SimulationWorker restores the state when it creates a joining character's
 entity. The position and yaw count only when the saved World is the Shard's
 World and the saved collision revision is the one the worker runs; otherwise the
 character starts at the World spawn. Health and mana count in any World, within
-1 to the maximum health and 0 to the maximum mana of the combat rules. A
+1 to the character's maximum health and 0 to its maximum mana, which the stats
+of the gear it joins with set before the state is restored, as
+[Target-Based Combat](#target-based-combat) describes. A
 reconnect to an entity that still exists, such as a lingering body, keeps that
 entity as it is.
 
@@ -1842,12 +1844,30 @@ worker output, which the build copies from `content/combat/combat-rules.json`.
 The loader rejects unknown and duplicate properties, another format version,
 values out of range, and rule set ids that are not sorted, lowercase, and
 unique. The rules, described in [Combat Rules](../content/README.md#combat-rules),
-hold the player maximum health and mana, the respawn delay, the combat timeout,
-health and mana regeneration, the equipment lockout, the arrow batch interval,
-the kill credit range of Mobs, and the Shard rule sets. Weapon values, weapon family windups and projectile
-speeds, and ammunition bonuses come from the item catalog, and Mob values from
-the actor catalog. The combat model is in
+hold the respawn delay, the combat timeout, health and mana regeneration, the
+equipment lockout, the arrow batch interval, the kill credit range of Mobs, and
+the Shard rule sets. Weapon values, weapon family windups and projectile
+speeds, ammunition bonuses, and the stat catalog come from the item catalog, and
+Mob values from the actor catalog. The combat model is in
 [Game Design](GAME_DESIGN.md#combat-model).
+
+- Every combatant has a stat set of whole numbers. A character's is the base
+  value of every stat of the stat catalog plus the stats of the items it has
+  equipped, each item once whatever its quantity, so an arrow stack counts once.
+  A stat never passes a highest value above 0, a chance never falls below 0, the
+  maximum health stays between 1 and 1,000,000, and the maximum mana between 0
+  and 1,000,000. The worker refuses an item catalog whose stat catalog lacks a
+  stat. It resolves the set when the character joins, from the items the join
+  registered and before the saved health and mana are restored, for every new
+  committed item state, also while the character is dead, so a death whose gear
+  went to the corpse has the base maximums at once, and at the respawn before
+  the fill. The maximum health and mana are the set's Health and Mana. New
+  stats lower the health and mana to the new maximums and never raise them, so
+  equipping never heals, and a dead character keeps health 0; a change of the
+  maximum health or the health reaches every viewer, and a change of only the
+  mana or its maximum reaches the owner. A Mob's set is the maximum health of
+  its combat profile and 0 for every other stat. Only the maximum health and
+  mana have an effect yet.
 
 - The Shard rule set `mvp-open-risk` allows attacks on other characters.
   `JoinAccepted` carries the rule as `ShardRules`.

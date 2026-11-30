@@ -198,6 +198,7 @@ public sealed class CombatRegenerationReplicationTests
     {
         return new ItemCatalogRuntimeDocument
         {
+            Stats = GearStatTestData.Stats(),
             WeaponFamilies =
             [
                 new ItemWeaponFamilyEntry

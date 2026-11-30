@@ -16,6 +16,8 @@ public sealed class RealtimeCombatTests
     private const string Bow = "test.bow";
     private const string Arrow = "test.arrow";
     private const string Staff = "test.staff";
+    internal const string Jerkin = "test.jerkin";
+    internal const string Hood = "test.hood";
 
     [Fact]
     public async Task AnArcherKillsAWolfThatLeavesACorpseAndRespawns()
@@ -766,8 +768,8 @@ public sealed class RealtimeCombatTests
     {
         await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
         {
-            ItemCatalog = TestCatalog(minimumDamage: 1, maximumDamage: 1, manaCost: 5),
-            CombatRules = TestRules(maximumMana: 12),
+            ItemCatalog = TestCatalog(minimumDamage: 1, maximumDamage: 1, manaCost: 5, mana: 12),
+            CombatRules = TestRules(),
             PlayerVersusPlayer = true,
             CombatRandom = new LowestRoll()
         });
@@ -808,8 +810,8 @@ public sealed class RealtimeCombatTests
     {
         await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
         {
-            ItemCatalog = TestCatalog(minimumDamage: 3, maximumDamage: 3, manaCost: 5),
-            CombatRules = TestRules(maximumMana: 5, combatTimeoutSeconds: 0.5f, healthRegenerationPerSecond: 1, manaRegenerationPerSecond: 5),
+            ItemCatalog = TestCatalog(minimumDamage: 3, maximumDamage: 3, manaCost: 5, mana: 5),
+            CombatRules = TestRules(combatTimeoutSeconds: 0.5f, healthRegenerationPerSecond: 1, manaRegenerationPerSecond: 5),
             PlayerVersusPlayer = true,
             CombatRandom = new LowestRoll()
         });
@@ -1033,6 +1035,8 @@ public sealed class RealtimeCombatTests
     private static readonly Guid BowItemId = Guid.Parse("b0b0b0b0-0000-4000-8000-000000000001");
     private static readonly Guid ArrowItemId = Guid.Parse("a0a0a0a0-0000-4000-8000-000000000002");
     private static readonly Guid StaffItemId = Guid.Parse("5a5a5a5a-0000-4000-8000-000000000003");
+    private static readonly Guid JerkinItemId = Guid.Parse("1e1e1e1e-0000-4000-8000-000000000005");
+    private static readonly Guid HoodItemId = Guid.Parse("40404040-0000-4000-8000-000000000006");
 
     internal static IReadOnlyList<SimulationEquippedItem> ArcherEquipment(int arrows)
     {
@@ -1048,18 +1052,34 @@ public sealed class RealtimeCombatTests
         return [new SimulationEquippedItem("main_hand", StaffItemId, Staff, 1, 1)];
     }
 
+    // The jerkin of TestCatalog on the body: 10 health and 4 armor.
+    internal static SimulationEquippedItem JerkinEquipped()
+    {
+        return new SimulationEquippedItem("body", JerkinItemId, Jerkin, 1, 1);
+    }
+
+    // The hood of TestCatalog on the head: 5 mana.
+    internal static SimulationEquippedItem HoodEquipped()
+    {
+        return new SimulationEquippedItem("head", HoodItemId, Hood, 1, 1);
+    }
+
     // The fastest bow and staff content allows: an attack every 0.5 s, released at once unless
-    // the bow is given a windup.
+    // the bow is given a windup. The jerkin gives 10 health and 4 armor and the hood 5 mana; a
+    // character without gear has the given health and mana.
     internal static ItemCatalogRuntimeDocument TestCatalog(
         int minimumDamage = 10,
         int maximumDamage = 18,
         float range = 10f,
         int manaCost = 5,
         float attackIntervalSeconds = 0.5f,
-        float bowWindupSeconds = 0f)
+        float bowWindupSeconds = 0f,
+        int health = 100,
+        int mana = 100)
     {
         return new ItemCatalogRuntimeDocument
         {
+            Stats = GearStatTestData.Stats(health, mana),
             WeaponFamilies =
             [
                 new ItemWeaponFamilyEntry
@@ -1116,6 +1136,22 @@ public sealed class RealtimeCombatTests
                     Id = Arrow,
                     Category = ItemCategoryIds.Ammunition,
                     Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "arrow", DamageBonusPercent = 0 }
+                },
+                new ItemDefinition
+                {
+                    Id = Jerkin,
+                    Category = "armor",
+                    Stats =
+                    [
+                        new ItemStatValueEntry { StatId = GearStatIds.Health, Value = 10 },
+                        new ItemStatValueEntry { StatId = GearStatIds.Armor, Value = 4 }
+                    ]
+                },
+                new ItemDefinition
+                {
+                    Id = Hood,
+                    Category = "armor",
+                    Stats = [new ItemStatValueEntry { StatId = GearStatIds.Mana, Value = 5 }]
                 }
             ]
         };
@@ -1124,7 +1160,6 @@ public sealed class RealtimeCombatTests
     internal static CombatRules TestRules(
         float respawnSeconds = 0.5f,
         float batchIntervalSeconds = 5f,
-        int maximumMana = 100,
         float combatTimeoutSeconds = 10f,
         int healthRegenerationPerSecond = 0,
         int manaRegenerationPerSecond = 0,
@@ -1135,8 +1170,6 @@ public sealed class RealtimeCombatTests
             formatVersion = CombatRulesFormat.Version,
             player = new PlayerCombatRulesDocument
             {
-                maximumHealth = 100,
-                maximumMana = maximumMana,
                 respawnDelaySeconds = respawnSeconds,
                 combatTimeoutSeconds = combatTimeoutSeconds,
                 healthRegenerationPerSecond = healthRegenerationPerSecond,

@@ -292,7 +292,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                 WorldActorMetrics),
             new CombatDependencies(
                 options.CombatRules ?? CombatRules.Default,
-                options.ItemCatalog ?? new ItemCatalogRuntimeDocument(),
+                options.ItemCatalog ?? GearStatTestData.EmptyCatalog(),
                 WorldActorDocument,
                 GameServiceClient,
                 mobCorpses,

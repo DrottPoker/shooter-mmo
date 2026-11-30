@@ -1946,6 +1946,24 @@ Admin menu (F3) opens them on its `Storage` tab.
    Expected result: the glow ends with the drop, and no equipment slot glows for
    the ore.
 
+### Gear Raises The Maximum Health
+
+Needs the stack and a character in `Local Shard 1` with the
+[Equipment Test Pack](#test-packages), out of combat and at full health, with
+nothing on its body.
+
+1. Read the top-left frame. Expected result: `Health 100 / 100`.
+2. Equip the Leather Jerkin, which gives +10 Health. Expected result: the frame
+   shows `Health 100 / 110` at once; equipping does not heal.
+3. Wait about 10 seconds. Expected result: the health climbs by 1 every second
+   to `Health 110 / 110`.
+4. Unequip the jerkin into Permanent Inventory. Expected result:
+   `Health 100 / 100` at once.
+5. Equip the jerkin again and wait for `Health 110 / 110`. Press F2, click
+   `Leave Shard`, wait at least 25 seconds, and click `Enter World`. Expected
+   result: the character comes back with the jerkin on at `Health 110 / 110`,
+   not at 100.
+
 ### Character Preview
 
 1. Press C. Expected result: your character stands on the pedestal facing you

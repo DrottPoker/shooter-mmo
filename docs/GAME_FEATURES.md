@@ -558,7 +558,9 @@ stack limit, weight, equipment slots and blocked slots, one line for every
 `+1 % Dodge Chance`, or `-3 Magic Power`, in the order of the stat catalog,
 active policies with their source, such as `Insurance NPC`, `Quest grant`, or
 `Catalog rule`, the destruction restriction, and the slot location; tooltips
-never show during a drag. The stats have no effect in the game yet.
+never show during a drag. Health and Mana on equipped gear raise the
+character's maximum health and mana, as [Combat](#combat) describes; the other
+stats have no effect in the game yet.
 
 The search field dims every item whose name or category does not contain what
 you type, ignoring case, in all three windows. While it has focus, keys are
@@ -986,8 +988,8 @@ Combat is target based and server authoritative:
   strikes with a step into a blow. The Heater Shield goes in the off hand and has
   no armor values yet. Weapons and shields show in the hands of their wearer, and
   everyone who sees an attacker sees its attack.
-- The Oak Staff deals Normal damage like every weapon. A character has 100 mana,
-  and every bolt costs 5 mana when it leaves the staff. Without enough mana the
+- The Oak Staff deals Normal damage like every weapon. A character without
+  gear has 100 mana, and every bolt costs 5 mana when it leaves the staff. Without enough mana the
   attack status shows `Not enough mana`, the target stays selected, and the
   character casts again by itself once its mana is back. A character holds the
   staff upright beside its right hip, also while it walks, and every cast thrusts
@@ -1021,7 +1023,15 @@ Combat is target based and server authoritative:
 - A character is in combat until 5 seconds after its last attack or hit. Out of
   combat it regains 1 health and 1 mana every second. A respawn starts with full
   health and mana, and a login with the health and mana the character had when
-  it left. A character has 100 health.
+  it left.
+- A character without gear has 100 health and 100 mana, the base values of the
+  stat catalog. The Health and Mana that its equipped gear carries raise the
+  maximums, so the Leather Jerkin, with +10 Health, gives 110 maximum health.
+  Equipping never heals: the maximum rises and the health stays, so the frame
+  shows `Health 100 / 110` until the regeneration fills it. Taking the gear off
+  lowers the health and mana to the new maximums. A login with the gear on brings
+  back health and mana above 100 as they were, and a respawn after a death, whose
+  gear stays on the corpse, fills to the base maximums.
 - Dying is described in [Death](#death).
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8

@@ -329,14 +329,16 @@ internal sealed class CharacterStatePersistence(
         }
         else
         {
+            // What the respawn gives now, from the committed items, whose gear the death took.
             var spawn = config.MovementSpawn;
+            var (health, mana) = combat.RespawnVitals(combatant);
             snapshot = new CharacterStateSnapshot(
                 spawn.X,
                 spawn.Y,
                 spawn.Z,
                 spawn.YawDegrees,
-                combatant.MaximumHealth,
-                combatant.MaximumMana);
+                health,
+                mana);
         }
 
         if (IsCoordinate(snapshot.PositionX)

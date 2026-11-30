@@ -48,13 +48,15 @@ public sealed record PlayerCombatLoadout(
     CombatAttackProfile? Attack,
     EquippedAmmunition? Ammunition);
 
-// Reads a character's attack from its committed equipment and the item catalog the
+// Reads a character's attack and stats from its committed equipment and the item catalog the
 // worker loaded. Unknown definitions count as missing; the catalog lockstep with
 // GameService makes them impossible in practice.
 public sealed class CombatItemCatalog
 {
     private readonly Dictionary<string, ItemDefinition> definitions;
     private readonly Dictionary<string, ItemWeaponFamilyEntry> weaponFamilies;
+    private readonly Dictionary<string, int> statIndexes;
+    private readonly GearStatEntry[] stats;
     private readonly int tickRateHz;
 
     public CombatItemCatalog(ItemCatalogRuntimeDocument catalog, int tickRateHz)
@@ -69,7 +71,51 @@ public sealed class CombatItemCatalog
             .ToDictionary(definition => definition.Id, StringComparer.Ordinal);
         weaponFamilies = (catalog.WeaponFamilies ?? Array.Empty<ItemWeaponFamilyEntry>())
             .ToDictionary(family => family.Id, StringComparer.Ordinal);
+
+        // Every stat whose effect is coded comes from the stat catalog; a catalog without one is
+        // broken, never a reason to guess a base value.
+        var catalogStats = catalog.Stats ?? Array.Empty<GearStatEntry>();
+        stats = new GearStatEntry[GearStatIds.All.Length];
+        statIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < GearStatIds.All.Length; index++)
+        {
+            var id = GearStatIds.All[index];
+            stats[index] = catalogStats.FirstOrDefault(stat => stat is not null && string.Equals(stat.Id, id, StringComparison.Ordinal))
+                ?? throw new ArgumentException($"The item catalog's stat catalog has no stat '{id}'.", nameof(catalog));
+            statIndexes.Add(id, index);
+        }
+
         this.tickRateHz = tickRateHz;
+        BaseStats = Build(stats.Select(stat => (long)stat.BaseValue).ToArray());
+    }
+
+    // The stats of a character without gear.
+    public CombatStats BaseStats { get; }
+
+    // The base values plus the stats of every equipped item, once per item whatever its quantity.
+    // A stat with a highest value never passes it, a chance never falls below 0, the maximum
+    // health stays at least 1 and the maximum mana at least 0, and both stay within content.
+    public CombatStats ResolveStats(CharacterItemState itemState)
+    {
+        ArgumentNullException.ThrowIfNull(itemState);
+        var sums = stats.Select(stat => (long)stat.BaseValue).ToArray();
+        foreach (var item in itemState.Equipment)
+        {
+            if (!definitions.TryGetValue(item.DefinitionId, out var definition) || definition.Stats is null)
+            {
+                continue;
+            }
+
+            foreach (var stat in definition.Stats)
+            {
+                if (stat is not null && stat.StatId is not null && statIndexes.TryGetValue(stat.StatId, out var index))
+                {
+                    sums[index] += stat.Value;
+                }
+            }
+        }
+
+        return Build(sums);
     }
 
     public PlayerCombatLoadout Resolve(CharacterItemState itemState)
@@ -131,5 +177,41 @@ public sealed class CombatItemCatalog
             Math.Max(0, definition.Ammunition.DamageBonusPercent),
             item.Quantity,
             item.Revision);
+    }
+
+    private CombatStats Build(long[] sums)
+    {
+        return new CombatStats(
+            (int)Math.Clamp(Value(GearStatIds.Health), 1, CombatContentRules.MaximumHealth),
+            (int)Math.Clamp(Value(GearStatIds.Mana), 0, CombatContentRules.MaximumMana),
+            (int)Value(GearStatIds.MeleePower),
+            (int)Value(GearStatIds.RangedPower),
+            (int)Value(GearStatIds.MagicPower),
+            (int)Value(GearStatIds.HealingPower),
+            (int)Value(GearStatIds.CriticalChance),
+            (int)Value(GearStatIds.Armor),
+            (int)Value(GearStatIds.MagicDefense),
+            (int)Value(GearStatIds.Penetration),
+            (int)Value(GearStatIds.BlockChance),
+            (int)Value(GearStatIds.DodgeChance));
+
+        // The sum of one stat within its highest value, a chance at least 0, and within an int.
+        long Value(string id)
+        {
+            var index = statIndexes[id];
+            var value = sums[index];
+            var highest = stats[index].HighestValue;
+            if (highest > 0)
+            {
+                value = Math.Min(value, highest);
+            }
+
+            if (GearStatIds.IsChance(id))
+            {
+                value = Math.Max(value, 0);
+            }
+
+            return Math.Clamp(value, int.MinValue, int.MaxValue);
+        }
     }
 }

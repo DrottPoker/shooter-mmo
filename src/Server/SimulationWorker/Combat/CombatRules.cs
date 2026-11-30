@@ -8,15 +8,14 @@ namespace Mmorpg.SimulationWorker.Combat;
 // combat rules give it its meaning.
 public sealed record ShardRuleSet(string Id, bool PlayerVersusPlayer);
 
-// The validated player combat rules and Shard rule sets the worker enforces.
+// The validated player combat rules and Shard rule sets the worker enforces. A character's
+// maximum health and mana are stats of the stat catalog in the item catalog.
 public sealed class CombatRules
 {
     private readonly Dictionary<string, ShardRuleSet> ruleSets;
 
     private CombatRules(CombatRulesDocument document)
     {
-        PlayerMaximumHealth = document.player.maximumHealth;
-        PlayerMaximumMana = document.player.maximumMana;
         RespawnDelaySeconds = document.player.respawnDelaySeconds;
         CombatTimeoutSeconds = document.player.combatTimeoutSeconds;
         HealthRegenerationPerSecond = document.player.healthRegenerationPerSecond;
@@ -29,10 +28,6 @@ public sealed class CombatRules
             ruleSet => new ShardRuleSet(ruleSet.id, ruleSet.playerVersusPlayer),
             StringComparer.Ordinal);
     }
-
-    public int PlayerMaximumHealth { get; }
-
-    public int PlayerMaximumMana { get; }
 
     public float RespawnDelaySeconds { get; }
 
@@ -62,8 +57,6 @@ public sealed class CombatRules
         formatVersion = CombatRulesFormat.Version,
         player = new PlayerCombatRulesDocument
         {
-            maximumHealth = 100,
-            maximumMana = 100,
             respawnDelaySeconds = 5f,
             combatTimeoutSeconds = 5f,
             healthRegenerationPerSecond = 1,

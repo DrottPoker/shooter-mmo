@@ -64,7 +64,7 @@ public sealed class RealtimeEntityLifecycleTests
             new ItemDependencies(new SimulationItemInteractionService(authClient)),
             new CorpseDependencies(new SimulationCorpseInteractionService(authClient)),
             new WorldActorDependencies(),
-            CombatDependencies.CreateDefault(),
+            CombatDependencies.CreateDefault(GearStatTestData.EmptyCatalog()),
             AppearanceDependencies.CreateDefault(),
             QuestDependencies.CreateDefault(),
             PersistenceDependencies.CreateDefault(),

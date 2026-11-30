@@ -49,6 +49,24 @@ public sealed class SimulationCharacterStateIntegrationTests
             Bits(saved.PositionX, saved.PositionY, saved.PositionZ, saved.YawDegrees));
     }
 
+    // Gear raises the maximum health and mana above the base values of the stat catalog, so a
+    // character saved at 110 health and 105 mana comes back with them.
+    [PostgresIntegrationFact]
+    public async Task VitalsAboveTheBaseMaximumsComeBackAsTheyWereSaved()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var first = await JoinAsync(context, player);
+
+        var released = await ReleaseAsync(context, first, new SimulationCharacterStateRequest(1, 0f, 0f, 0f, 0f, 110, 105));
+
+        Assert.True(released.Succeeded, released.Error?.Message);
+        Assert.True(released.Value!.FinalStateSaved);
+        var saved = (await JoinAsync(context, player)).SavedState;
+        Assert.NotNull(saved);
+        Assert.Equal((110, 105), (saved.Health, saved.Mana));
+    }
+
     [PostgresIntegrationFact]
     public async Task ACheckpointSavesTheActiveSessionsAndSkipsEveryOtherEntry()
     {

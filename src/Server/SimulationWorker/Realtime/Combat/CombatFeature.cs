@@ -8,8 +8,8 @@ using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// What combat needs beyond the realtime services. Without it the worker runs combat with
-// the default rules, an empty item catalog, and Mobs that leave no corpse.
+// What combat needs beyond the realtime services. The item catalog always carries its stat
+// catalog, which gives every character its stats.
 internal sealed record CombatDependencies(
     CombatRules Rules,
     ItemCatalogRuntimeDocument ItemCatalog,
@@ -19,10 +19,10 @@ internal sealed record CombatDependencies(
     CombatMetrics? Metrics,
     ICombatRandom? Random = null)
 {
-    // Combat with the default rules, an empty item catalog, no Mobs, and no GameService.
-    public static CombatDependencies CreateDefault()
+    // Combat with the default rules, the given item catalog, no Mobs, and no GameService.
+    public static CombatDependencies CreateDefault(ItemCatalogRuntimeDocument itemCatalog)
     {
-        return new CombatDependencies(CombatRules.Default, new ItemCatalogRuntimeDocument(), null, null, null, null);
+        return new CombatDependencies(CombatRules.Default, itemCatalog, null, null, null, null);
     }
 
     // Combat draws from a random source seeded per worker runtime unless the host provides one.
