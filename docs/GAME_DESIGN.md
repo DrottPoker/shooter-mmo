@@ -300,29 +300,64 @@ carry combat values, and armor and shields carry none.
   carries it. A character's stats are its base values plus the sum of the gear
   it wears. Talents, potions, and food later add to the same stats. The server
   computes them and is the authority, and the client only shows them.
-- The first stats:
+- The first stats, with the numbers the stat catalog starts with. The base is
+  what a character has without gear, and the value is what one point counts
+  for in [Gear Power](#gear-power):
 
-  | Stat | Effect |
-  | --- | --- |
-  | Health | Maximum health |
-  | Mana | Maximum mana |
-  | Melee Power | More damage with Melee weapons |
-  | Ranged Power | More damage with Ranged weapons |
-  | Magic Power | More damage with Magic weapons |
-  | Healing Power | Stronger healing, as [Healing](#healing) describes; arrives with healing abilities |
-  | Critical Chance | The chance that an attack is a critical hit, which deals 100 % more damage |
-  | Armor | Reduces physical damage, which Melee and Ranged deal |
-  | Magic Defense | Reduces magic damage |
-  | Block Chance | The chance to block an incoming attack, which reduces it by 75 % |
-  | Dodge Chance | The chance to dodge an incoming attack, which then deals nothing |
-  | Movement Speed | Faster walking |
+  | Stat | One point gives | Base | Highest | Value |
+  | --- | --- | --- | --- | --- |
+  | Health | 1 maximum health | 100 | none | 1 |
+  | Mana | 1 maximum mana | 100 | none | 0.5 |
+  | Melee Power | 0.1 damage per second with Melee weapons | 0 | none | 2 |
+  | Ranged Power | 0.1 damage per second with Ranged weapons | 0 | none | 2 |
+  | Magic Power | 0.1 damage per second with Magic weapons | 0 | none | 2 |
+  | Healing Power | Stronger healing, as [Healing](#healing) describes; arrives with healing abilities | 0 | none | 2 |
+  | Critical Chance | 1 % chance that an attack is a critical hit, which deals 100 % more damage | 0 % | 40 % | 3 |
+  | Armor | Less physical damage, which Melee and Ranged deal | 0 | none | 0.5 |
+  | Magic Defense | Less magic damage | 0 | none | 0.5 |
+  | Penetration | 1 of the target's Armor or Magic Defense does not count | 0 | none | 0.5 |
+  | Block Chance | 1 % chance to block an incoming attack, which reduces it by 75 % | 0 % | 30 % | 2 |
+  | Dodge Chance | 1 % chance to dodge an incoming attack, which then deals nothing | 0 % | 10 % | 3 |
+  | Movement Speed | Faster walking; arrives later | | | |
 
   The damage stats follow the three [combat styles](#combat-styles), so a
-  build commits to a style through its gear. The percentages are starting
-  values in content.
-- Every stat has a highest value in the stat catalog, which a character's stat
-  never passes however much gear carries it. The highest Dodge Chance is 10 %,
-  so no character becomes one that is never hit.
+  build commits to a style through its gear. Every number is a starting value
+  in content.
+- A Power stat adds damage per second, not a percentage. Ten points give 1
+  damage per second with weapons of that style, spread over the weapon's attack
+  interval, so a slow and a fast weapon gain the same from the same Power. With
+  20 Melee Power, an Iron Sword that hits for 11-19 every 2.4 seconds hits for
+  16-24. A point is then worth the same on every weapon, which a percentage
+  would not give and which Gear Power as a sum needs.
+- Armor is measured against the size of the hit. A physical hit loses the share
+  Armor / (Armor + 4 x the hit), so Armor equal to the hit removes 20 % and
+  Armor of four times the hit removes half. A hit of 100:
+
+  | Armor | Removed | The hit becomes |
+  | --- | --- | --- |
+  | 50 | 11 % | 89 |
+  | 100 | 20 % | 80 |
+  | 200 | 33 % | 67 |
+  | 400 | 50 % | 50 |
+  | 800 | 67 % | 33 |
+
+  So Armor protects well against attacks of its own class and little against a
+  far stronger attacker, and it needs no highest value: a hit is never reduced
+  to nothing. The hit that is measured is the damage after the attacker's Power
+  and critical hit and before a block. A few heavy hits therefore pass Armor
+  better than many light ones, and so does a critical hit. The factor 4 is one
+  number in content that makes all Armor in the game weaker or stronger.
+- Magic Defense works against magic damage as Armor works against physical
+  damage.
+- Penetration is one stat for both: it lowers the target's Armor when the
+  attack is physical and its Magic Defense when the attack is magic, point for
+  point and never below zero. A Mob can carry it too. The first items carry
+  none.
+- Only the chances have a highest value in the stat catalog, which a
+  character's stat never passes however much gear carries it: Dodge Chance
+  10 %, Block Chance 30 %, and Critical Chance 40 %, so no character becomes one
+  that is never hit. Health, Mana, the Power stats, Armor, Magic Defense, and
+  Penetration have none.
 - Blocking needs no shield. Block Chance is a stat like the others and any
   item may carry it; shields are the items that usually do.
 - An incoming attack is first dodged or not, then blocked or not, and then
@@ -340,6 +375,13 @@ carry combat values, and armor and shields carry none.
 
 - Armor and Magic Defense sit mostly on armor pieces and show as an item's
   base line, apart from its other stats.
+- The character window shows Armor and Magic Defense with an example, such as
+  the share they remove from a hit of a given size, because the share depends
+  on the hit.
+- Dodging and blocking work against every attack, also arrows and magic.
+- A Mob has the same stats as a character. Everything but its health and its
+  damage is 0 until its author sets it, so the Mobs of today fight as before.
+- A hit that is not dodged deals at least 1 damage.
 
 ### Gear Power
 
@@ -349,8 +391,10 @@ Gear Power instead of a level.
 
 - Gear Power is the value of the stats on gear. Every stat has a value per
   point in the stat catalog. An item's Gear Power is the sum of its stats times
-  their values, and a weapon's own damage counts the same way. A character's
-  Gear Power is the sum of the gear it wears.
+  their values, as the table in [Gear Stats](#gear-stats) lists them. A
+  weapon's own damage counts as the Power that would give it, 20 per point of
+  damage per second, so an Iron Sword with 6.25 damage per second has Gear
+  Power 125. A character's Gear Power is the sum of the gear it wears.
 - It is computed from the values that the gear actually has, never authored
   and never derived from rarity. It is a scale of its own, not the scale of a
   Mob's level.
@@ -742,12 +786,14 @@ Implemented: the first two steps.
 
 1. The weapon provides base damage and the damage type.
 2. Ammunition adds its bonus for Ranged weapons.
-3. The attacker's Power stat of the weapon's combat style raises the damage,
-   and a critical hit raises it further.
+3. The attacker's Power stat of the weapon's combat style adds damage, and a
+   critical hit doubles the hit.
 4. The target may dodge the attack, which then deals nothing. An attack that
    is not dodged may be blocked, which reduces it by 75 %.
 5. The target's Armor reduces physical damage and its Magic Defense reduces
-   magic damage, regardless of element.
+   magic damage, regardless of element. The attacker's Penetration is taken
+   off first, and the share is measured against the hit before a block, as
+   [Gear Stats](#gear-stats) describes.
 6. A small elemental modifier is applied last: weakness increases damage,
    resistance reduces it, and otherwise nothing changes.
 
@@ -1453,8 +1499,8 @@ These do not block the first playable MVP:
   technology?
 - What are the names and thresholds of the criminal reputation levels?
 - Does gathering get a success chance per cycle once profession levels exist?
-- How do the Power stats, Armor, and Magic Defense turn into damage, and what
-  are the first values and the highest value of every gear stat?
+- Which gear stats and values do the first items and Mobs carry, and how do
+  abilities use the Power stats, Healing Power, Armor, and Magic Defense?
 - The item balance questions, such as Bank unlocks and Recovery Storage expiry,
   are in the
   [open questions of the inventory design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#open-questions).
