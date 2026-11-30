@@ -3216,7 +3216,8 @@ content fail before UDP admission.
   prices, buyback, and player trading.
 - The dialogue, crafting, and trainer capability business operations.
 - A threat table, Mob abilities beyond one attack, Mob groups that assist each
-  other, armor, defense, resistances, and the combat triangle.
+  other, and the gear stats in combat: the Power stats, critical hits, armor,
+  magic defense, block, dodge, and resistances.
 - Durable unique actor state.
 - A production scheduler or fleet autoscaler.
 - Alert notifications to a chat or paging service, and a shared or staging
