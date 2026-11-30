@@ -960,8 +960,8 @@ these invariants, and names what it cannot answer.
 These rules are decided and wait for later work, mostly the combat work in
 [Game Design](GAME_DESIGN.md#combat-model):
 
-- Combat item data on definitions: armor type and stats, elemental
-  resistances, and healing multipliers.
+- Combat item data on definitions: the stats of
+  [Gear Stats](GAME_DESIGN.md#gear-stats), and later elemental resistances.
 - Consume and use intents for potions, food, and other consumables, with the
   consumable cooldowns from the combat design.
 - Saved equipment loadouts, proposed in

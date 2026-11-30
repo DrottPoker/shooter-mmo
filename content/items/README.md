@@ -105,7 +105,7 @@ Code requires only the ids that rules give a meaning to: the `weapon`,
 `ammunition`, `bag`, and `quest_item` categories and the `bag` equipment slot.
 The `tool` equipment slot is optional, but only a definition compatible with it
 can carry tool kinds. The combat styles and damage types are a closed set in
-code, because the combat triangle and the damage colors give each of them a
+code, because the combat rules and the damage colors give each of them a
 meaning. Every other category, tag, slot, family, tool kind, and vendor is
 content.
 

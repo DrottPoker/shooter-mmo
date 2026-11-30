@@ -46,8 +46,8 @@ Implemented:
   coming back in time, as
   [Logout And Disconnect Rules](#logout-and-disconnect-rules) describes.
 
-Planned, as this document describes: abilities and the ability bar, the combat
-triangle with armor and misses, elemental damage and resistances, threat,
+Planned, as this document describes: abilities and the ability bar, armor,
+magic defense, block, and dodge, elemental damage and resistances, threat,
 healing abilities, potions, food, and drinking, movement impairments,
 talents, gear stats with Gear Power and Mob Power, profession levels and
 crafting, the other gathering
@@ -72,7 +72,7 @@ questions. Numbers are starting values for tuning, not final balance.
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
 | Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
-| Combat styles | Melee beats Ranged, Ranged beats Magic, Magic beats Melee, through armor types |
+| Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
 | Damage types | Normal by default; Fire, Cold, Nature, and Shadow are situational and come from the weapon |
 | Roles | Tank, damage, and healer come from the build and the threat system |
@@ -284,20 +284,59 @@ Everything else in this section is planned.
 Planned. Gear gives a character its strength through stats. Today only weapons
 carry combat values, and armor and shields carry none.
 
-- An item can carry any number of stats with free values, for example health,
-  health regeneration, mana, armor, or strength, and block on a shield. Which
-  stats an item carries is its author's choice: no slot has a fixed set, and
-  rarity multiplies nothing.
+#### Decided
+
+- Stats are raw. An item says what it gives, such as +32 Health, and every stat
+  does one thing. No base attribute, such as a stamina that becomes health, is
+  converted into several effects behind the number.
+- An item can carry any number of stats with free values. Which stats an item
+  carries is its author's choice: no slot or material has a fixed set, and
+  rarity multiplies nothing. A value may be negative.
 - Stats are content. A stat catalog names every stat, says what it does, and
   holds its value per point for [Gear Power](#gear-power). Putting a stat on
   an item or changing a number needs no code change. A new kind of stat needs
   its effect coded once and is content after that.
-- A character's stats are its base values plus the sum of the gear it wears.
-  Talents, potions, and food later add to the same stats. The server computes
-  them and is the authority, and the client only shows them.
-- The list of stats is not decided, and the system does not need it up front:
-  it starts with a few stats and grows. Which stats come first, and whether a
-  stat does one thing or feeds several, are [open questions](#open-questions).
+- Every stat exists on every character with a base value, also when no gear
+  carries it. A character's stats are its base values plus the sum of the gear
+  it wears. Talents, potions, and food later add to the same stats. The server
+  computes them and is the authority, and the client only shows them.
+- The first stats:
+
+  | Stat | Effect |
+  | --- | --- |
+  | Health | Maximum health |
+  | Mana | Maximum mana |
+  | Melee Power | More damage with Melee weapons |
+  | Ranged Power | More damage with Ranged weapons |
+  | Magic Power | More damage with Magic weapons |
+  | Healing Power | Stronger healing, as [Healing](#healing) describes; arrives with healing abilities |
+  | Critical Chance | The chance that an attack is a critical hit, which deals 100 % more damage |
+  | Armor | Reduces physical damage, which Melee and Ranged deal |
+  | Magic Defense | Reduces magic damage |
+  | Block Chance | The chance to block an incoming attack, which reduces it by 75 % |
+  | Dodge Chance | The chance to dodge an incoming attack, which then deals nothing |
+  | Movement Speed | Faster walking |
+
+  The damage stats follow the three [combat styles](#combat-styles), so a
+  build commits to a style through its gear. The percentages are starting
+  values in content.
+- The list grows. A later system brings its own stats, such as the elemental
+  resistances and a threat multiplier.
+
+#### Proposed
+
+- Every stat has a highest value in the stat catalog, so that chances such as
+  Dodge Chance cannot reach a point where a character is never hit.
+- Blocking needs a shield in the off hand.
+- An incoming attack is first dodged or not, then blocked or not, and then
+  reduced by Armor or Magic Defense.
+- Health regeneration and mana regeneration, which every character already
+  has, are stats that gear can carry.
+- Armor and Magic Defense sit mostly on armor pieces and show as an item's
+  base line, apart from its other stats.
+- Movement Speed has a low highest value, because it decides who escapes in
+  player versus player, and arrives after the other stats, because the client
+  predicts movement.
 
 ### Gear Power
 
@@ -394,8 +433,8 @@ controls and their values are in
 - A small number of abilities are explicitly usable while moving, for example a
   dash or blink, defensive abilities, and selected short instant abilities. This
   creates a constant choice between dealing damage and staying safe, gives
-  telegraphed boss attacks real counterplay, and limits kiting so the combat
-  triangle holds.
+  telegraphed boss attacks real counterplay, and limits kiting, so that Ranged
+  does not beat Melee for free.
 
 ### Proposed
 
@@ -441,8 +480,8 @@ values are in [Combat](GAME_FEATURES.md#combat).
   reach within a small margin beyond the weapon's range. A Mob's attack lands at
   once.
 - Every attack hits for now. Damage is a uniformly random whole number between
-  the weapon's minimum and maximum, plus the ammunition bonus. Misses and
-  accuracy arrive with armor and defense.
+  the weapon's minimum and maximum, plus the ammunition bonus. Dodged and
+  blocked attacks arrive with [gear stats](#gear-stats).
 - Arrows and bolts fly at their weapon family's speed and hit after their
   flight time. An arrow is spent even when its target dies before it arrives.
   Melee blows hit at once.
@@ -497,22 +536,25 @@ values are in [Combat](GAME_FEATURES.md#combat).
 
 #### Decided
 
-There are three combat styles that form a triangle:
+There are three combat styles: Melee, Ranged, and Magic. Every character can
+train and use every style. Players choose the style that fits the situation.
 
-- **Melee beats Ranged.**
-- **Ranged beats Magic.**
-- **Magic beats Melee.**
-
-The triangle works through armor types, as in RuneScape:
-
-| Style | Armor | Strong against | Weak against |
-| --- | --- | --- | --- |
-| Melee | Heavy armor | Ranged | Magic |
-| Ranged | Light armor | Magic | Melee |
-| Magic | Cloth | Melee | Ranged |
-
-Every character can train and use every style. Players choose the style that
-fits the situation.
+- No rule ties a style to a kind of armor. Heavy, light, and cloth are not
+  armor types with rules of their own: what an item is made of decides its look
+  and the profession that crafts it, and its stats decide everything in combat.
+  A rule per type would bring classes in through the back door and punish
+  hybrid builds.
+- What a character is strong and weak against follows from its
+  [gear stats](#gear-stats). Armor reduces physical damage, which Melee and
+  Ranged deal, and Magic Defense reduces magic damage, so a character that
+  invests in one is open to the other.
+- Melee and Ranged differ through range, ammunition, and having to reach the
+  target, not through armor.
+- Gear favors a style through the stats it carries, and an item may carry a
+  negative stat, such as a metal chest piece that lowers Magic Power. That is
+  set per item and shows on the item. The first items carry no negative stats;
+  they are added in content if playtests show that every build wears the same
+  gear or that player versus player lacks counters.
 
 ### Attacks And Abilities
 
@@ -567,14 +609,15 @@ Shield carry no defensive values.
 
 - There is no active defensive mechanic for now: no protection prayers and no
   auras. This can be revisited later.
-- Defense comes from [gear stats](#gear-stats), such as armor.
+- Defense comes from [gear stats](#gear-stats): Armor, Magic Defense, Block
+  Chance, and Dodge Chance.
 
 #### Proposed
 
 - Telegraphed attacks are countered through movement, positioning, and the few
   abilities that are usable while moving, not through a defensive toggle.
 - Both elements and combat styles are handled through preparation before a
-  fight: gear, potions, and the choice of armor type.
+  fight: the gear a character wears and the potions it brings.
 
 ### Threat
 
@@ -612,14 +655,17 @@ Implemented: only regeneration out of combat. No healing abilities exist yet.
 #### Decided
 
 - Every character can use every ability, including healing abilities.
-- Healing effectiveness comes from healing multipliers on gear and talents. A
-  character without them can heal, but too weakly to fill the healer role.
+- Healing effectiveness comes from Healing Power, a
+  [gear stat](#gear-stats) of its own that talents also raise. A character
+  without it can heal, but too weakly to fill the healer role.
+- Healing does not follow Magic Power. A healer can therefore fight in any
+  combat style, and a Magic build is not a healer for free.
 - A healer is therefore a build commitment, not an unlocked ability.
 
 #### Proposed
 
-- Healing multipliers use the same gear and talent budget as damage and
-  defense, so a dedicated healer gives up some damage or defense.
+- Healing Power uses the same gear and talent budget as damage and defense, so
+  a dedicated healer gives up some damage or defense.
 - Swapping into healing gear during a fight works like any other equipment
   change, at the cost of the attack lockout and the carried weight of the extra
   gear.
@@ -693,9 +739,12 @@ Implemented: the first two steps.
 
 1. The weapon provides base damage and the damage type.
 2. Ammunition adds its bonus for Ranged weapons.
-3. The combat triangle and target armor affect all damage, regardless of
-   element.
-4. A small elemental modifier is applied last: weakness increases damage,
+3. The attacker's Power stat of the weapon's combat style raises the damage,
+   and a critical hit raises it further.
+4. The target may dodge the attack, which then deals nothing, or block it.
+5. The target's Armor reduces physical damage and its Magic Defense reduces
+   magic damage, regardless of element.
+6. A small elemental modifier is applied last: weakness increases damage,
    resistance reduces it, and otherwise nothing changes.
 
 This keeps Normal damage a safe default and prevents elemental weapons from
@@ -1186,9 +1235,9 @@ Crafting professions:
 
 | Profession | Produces |
 | --- | --- |
-| Smithing | Metal weapons, heavy armor for Melee, and arrowheads |
-| Leatherworking | Light armor for Ranged |
-| Tailoring | Cloth armor for Magic |
+| Smithing | Metal weapons, metal armor, and arrowheads |
+| Leatherworking | Leather armor |
+| Tailoring | Cloth armor |
 | Fletching | Bows, crossbows, arrows, and bolts |
 | Tinkering | Fantasy firearms, shot and powder, and gadgets such as bombs |
 | Artificing | Staffs, other magic weapons, and relics |
@@ -1197,9 +1246,9 @@ Crafting professions:
 
 - Profession levels and experience are defined in
   [Progression And Roles](#progression-and-roles).
-- Each armor type in the combat triangle has its own crafting profession:
-  Smithing for heavy armor, Leatherworking for light armor, and Tailoring for
-  cloth.
+- Each armor material has its own crafting profession: Smithing for metal,
+  Leatherworking for leather, and Tailoring for cloth. The material decides no
+  combat rule; an item's [gear stats](#gear-stats) do.
 - Elemental weapons are crafted in the normal weapon profession and require
   rare elemental materials, for example fire essence from fire Mobs.
 - Tinkering belongs to the technology cultures, such as goblins, dwarves, and
@@ -1388,7 +1437,7 @@ These do not block the first playable MVP:
 - Crafting and professions beyond the first gathering loop.
 - Advanced Mobs and bosses beyond the first boss.
 - Insured stack quantities.
-- Armor types and armor stats.
+- Gear stats, Gear Power, and Mob Power.
 
 ## Open Questions
 
@@ -1400,9 +1449,8 @@ These do not block the first playable MVP:
   technology?
 - What are the names and thresholds of the criminal reputation levels?
 - Does gathering get a success chance per cycle once profession levels exist?
-- Which gear stats exist first, and does every stat do one thing, such as
-  strength for melee damage, or are some of them base attributes that feed
-  several effects?
+- How do the Power stats, Armor, and Magic Defense turn into damage, and what
+  are the first values and the highest value of every gear stat?
 - The item balance questions, such as Bank unlocks and Recovery Storage expiry,
   are in the
   [open questions of the inventory design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#open-questions).
