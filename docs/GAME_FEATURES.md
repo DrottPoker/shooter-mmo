@@ -553,10 +553,12 @@ such as a helmet or a ring, and an empty specialized Bag slot a picture of its
 type, such as a potion or arrows. An empty equipment slot that an equipped item
 blocks, such as the off hand next to the two-handed Training Shortbow, shows a
 lock. Hovering a slot shows a tooltip with the item name, category, quantity and
-stack limit, weight, equipment slots and blocked slots, active policies with
-their source, such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the
-destruction restriction, and the slot location; tooltips never show during a
-drag.
+stack limit, weight, equipment slots and blocked slots, one line for every
+[gear stat](GAME_DESIGN.md#gear-stats) the item gives, such as `+4 Armor`,
+`+1 % Dodge Chance`, or `-3 Magic Power`, in the order of the stat catalog,
+active policies with their source, such as `Insurance NPC`, `Quest grant`, or
+`Catalog rule`, the destruction restriction, and the slot location; tooltips
+never show during a drag. The stats have no effect in the game yet.
 
 The search field dims every item whose name or category does not contain what
 you type, ignoring case, in all three windows. While it has focus, keys are

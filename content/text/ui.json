@@ -911,6 +911,14 @@
       "text": "Quantity {quantity}"
     },
     {
+      "key": "ui/inventory/tooltip-stat",
+      "text": "{sign}{value} {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-stat-percent",
+      "text": "{sign}{value} % {stat}"
+    },
+    {
       "key": "ui/inventory/tooltip-weight",
       "text": "Weight {weight}"
     },

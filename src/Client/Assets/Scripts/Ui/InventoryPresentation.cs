@@ -533,6 +533,11 @@ namespace Mmorpg.Client.Ui
                         : texts.Format("ui/inventory/tooltip-equips", slots));
             }
 
+            foreach (var stat in definition.Stats ?? Array.Empty<ItemStatValueEntry>())
+            {
+                AppendLine(text, StatLine(catalog, stat));
+            }
+
             foreach (var policy in item.Policies.Where(IsActive))
             {
                 AppendLine(
@@ -550,6 +555,21 @@ namespace Mmorpg.Client.Ui
 
             AppendSlot(text, slotDescription);
             return text.ToString();
+        }
+
+        // What an item's stat gives, such as "+4 Armor", "+1 % Dodge Chance", or "-3 Magic Power".
+        public static string StatLine(ClientItemCatalog catalog, ItemStatValueEntry stat)
+        {
+            if (catalog == null || stat == null)
+            {
+                return string.Empty;
+            }
+
+            return catalog.Texts.Format(
+                GearStatIds.IsChance(stat.StatId) ? "ui/inventory/tooltip-stat-percent" : "ui/inventory/tooltip-stat",
+                MessageArgument.Text("sign", stat.Value < 0 ? "-" : "+"),
+                Number("value", Math.Abs((long)stat.Value)),
+                MessageArgument.Text("stat", catalog.GetStatName(stat.StatId)));
         }
 
         public static string ProtectionSourceName(TextCatalog texts, string source)
