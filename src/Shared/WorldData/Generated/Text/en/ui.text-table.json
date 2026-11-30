@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "72c878419a5ee091fea450ccf3462e81317f2c75ce2ddc60b4ce79d88acf435c",
+  "revision": "392b6f9761276fa70e89de6cb0472b24a416009a41e76f8d13510ea94dba2544",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -911,6 +911,14 @@
     {
       "key": "ui/inventory/tooltip-quantity",
       "text": "Quantity {quantity}"
+    },
+    {
+      "key": "ui/inventory/tooltip-stat",
+      "text": "{sign}{value} {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-stat-percent",
+      "text": "{sign}{value} % {stat}"
     },
     {
       "key": "ui/inventory/tooltip-weight",

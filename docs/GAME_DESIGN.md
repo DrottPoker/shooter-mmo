@@ -284,8 +284,11 @@ Everything else in this section is planned.
 Implemented as content only: the stat catalog and the stats on items exist in
 the item catalog, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
-describes, and today's items carry the first values below. No stat has an
-effect in the game yet, and the client shows none. Gear gives a character its strength through stats.
+describes, today's items carry the first values below, and an item's tooltip
+lists its stats, as
+[Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
+describes. No stat has an effect in the game yet. Gear gives a character its
+strength through stats.
 
 #### Decided
 

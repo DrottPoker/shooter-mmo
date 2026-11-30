@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 using NUnit.Framework;
 
@@ -251,6 +252,50 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(
                 InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.missing", 2), "Bank slot 1"),
                 Is.EqualTo("<b>fixture.missing</b>\n" + Ui("ui/inventory/tooltip-quantity", ("quantity", "2")) + "\nBank slot 1"));
+        }
+
+        [Test]
+        public void ItemTooltipListsTheStatsBetweenTheSlotsAndThePolicies()
+        {
+            var tunic = new InventoryItem(
+                Guid.NewGuid(),
+                "fixture.tunic",
+                1,
+                1,
+                new[] { new InventoryPolicy("protected_on_death", "active", "catalog_default") });
+            var tooltip = InventorySlotPresentation.BuildItemTooltip(catalog, tunic, "Equipped in Body");
+
+            var equips = Ui("ui/inventory/tooltip-equips", ("slots", "Body"));
+            var health = Ui("ui/inventory/tooltip-stat", ("sign", "+"), ("value", "5"), ("stat", "Health"));
+            var armor = Ui("ui/inventory/tooltip-stat", ("sign", "+"), ("value", "2"), ("stat", "Armor"));
+            var policy = Ui(
+                "ui/inventory/tooltip-policy",
+                ("policy", Ui("ui/inventory/policy-protected-on-death")),
+                ("source", Ui("ui/inventory/protection-catalog-rule")));
+            Assert.That(health, Is.EqualTo("+5 Health"));
+            Assert.That(
+                tooltip,
+                Does.Contain(equips + "\n" + health + "\n" + armor + "\n" + policy + "\nEquipped in Body"));
+
+            // An item without stats, such as the arrows, gets no stat line.
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.arrow", 30), null),
+                Does.Not.Contain("+"));
+        }
+
+        [Test]
+        public void StatLineShowsAChanceInPercentAndALossWithAMinus()
+        {
+            Assert.That(
+                InventorySlotPresentation.StatLine(catalog, new ItemStatValueEntry { StatId = "dodge_chance", Value = 1 }),
+                Is.EqualTo("+1 % Dodge Chance"));
+            Assert.That(
+                InventorySlotPresentation.StatLine(catalog, new ItemStatValueEntry { StatId = "magic_power", Value = -3 }),
+                Is.EqualTo("-3 Magic Power"));
+            Assert.That(
+                InventorySlotPresentation.StatLine(catalog, new ItemStatValueEntry { StatId = "block_chance", Value = -2 }),
+                Is.EqualTo("-2 % Block Chance"));
+            Assert.That(InventorySlotPresentation.StatLine(catalog, null), Is.Empty);
         }
 
         // A text of the checked-in ui table with its named values, as the player reads it.
