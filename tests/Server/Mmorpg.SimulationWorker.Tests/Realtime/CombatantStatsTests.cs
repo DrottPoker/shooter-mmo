@@ -4,6 +4,9 @@ using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Realtime;
+using Mmorpg.Testing.Content;
+using Mmorpg.WorldData.Actors;
+using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
@@ -156,6 +159,35 @@ public sealed class CombatantStatsTests
     public void AMobsStatsAreItsHealthAlone()
     {
         Assert.Equal(new CombatStats(240, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), CombatStats.ForMob(240));
+    }
+
+    // A compiled profile without stats gives the health alone, so the Mobs of today fight as
+    // before; one with stats gives each of them and still 0 for mana and the Power stats.
+    [Fact]
+    public void AMobsStatsComeFromItsCompiledProfile()
+    {
+        foreach (var profile in WorldActorTestData.CompileCatalog().CombatProfiles)
+        {
+            Assert.Empty(profile.Stats);
+            Assert.Equal(CombatStats.ForMob(profile.MaximumHealth), CombatStats.ForMob(profile));
+        }
+
+        var elite = new WorldActorCombatProfileDefinition
+        {
+            Id = "mob.test",
+            MaximumHealth = 125,
+            Stats =
+            [
+                new ItemStatValueEntry { StatId = GearStatIds.CriticalChance, Value = 1 },
+                new ItemStatValueEntry { StatId = GearStatIds.Armor, Value = 2 },
+                new ItemStatValueEntry { StatId = GearStatIds.MagicDefense, Value = 3 },
+                new ItemStatValueEntry { StatId = GearStatIds.Penetration, Value = 4 },
+                new ItemStatValueEntry { StatId = GearStatIds.BlockChance, Value = 5 },
+                new ItemStatValueEntry { StatId = GearStatIds.DodgeChance, Value = 6 }
+            ]
+        };
+
+        Assert.Equal(new CombatStats(125, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6), CombatStats.ForMob(elite));
     }
 
     // GameService commits a new item state for the player, as an equip or unequip answer does.

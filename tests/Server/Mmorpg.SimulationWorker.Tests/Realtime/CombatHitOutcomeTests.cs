@@ -204,6 +204,117 @@ public sealed class CombatHitOutcomeTests
         chances.AssertConsumed();
     }
 
+    // The stats of a Mob's combat profile reach its combatant: an arrow of 20 against the wolf's
+    // Armor 20 hits for 16.
+    [Fact]
+    public void AMobWithArmorFromItsProfileTakesLessFromAHit()
+    {
+        using var fixture = Fixture(
+            new ScriptedChances(),
+            damage: 20,
+            worldActors: WithWolfStats(
+                RealtimeMobAiTests.WolvesAt([6f], damage: 1, aggression: WorldActorAggressionIds.Defensive),
+                (GearStatIds.Armor, 20)));
+        var archer = fixture.Join(1, "Armor Piercer", [.. ArcherEquipment(50)]);
+        fixture.ShowEveryoneToEveryone();
+        var wolf = Wolf(fixture);
+        Assert.True(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out var mob));
+        Assert.Equal(CombatStats.ForMob(50) with { Armor = 20 }, mob.Stats);
+
+        fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.NetworkEntityId));
+        RunUntil(fixture, () => WolfHits(archer, wolf.NetworkEntityId).Count >= 1, "the arrow on the wolf");
+        fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
+
+        Assert.Equal((16, 34, false, false, false), Outcome(WolfHits(archer, wolf.NetworkEntityId)[0]));
+        Assert.Equal(34, mob.Health);
+    }
+
+    // A wolf with Dodge Chance 10 from its profile dodges the arrow on a roll of 10. The dodge
+    // deals, tags, and credits nothing, so the idle defensive wolf takes no target.
+    [Fact]
+    public void AMobWithDodgeChanceFromItsProfileDodges()
+    {
+        var chances = new ScriptedChances(10);
+        using var fixture = Fixture(
+            chances,
+            damage: 20,
+            worldActors: WithWolfStats(
+                RealtimeMobAiTests.WolvesAt([6f], damage: 1, aggression: WorldActorAggressionIds.Defensive),
+                (GearStatIds.DodgeChance, 10)));
+        var archer = fixture.Join(1, "Dodged Archer", [.. ArcherEquipment(50)]);
+        fixture.ShowEveryoneToEveryone();
+        var wolf = Wolf(fixture);
+        Assert.True(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out var mob));
+        Assert.Equal(10, mob.Stats.DodgeChance);
+
+        fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.NetworkEntityId));
+        RunUntil(fixture, () => WolfHits(archer, wolf.NetworkEntityId).Count >= 1, "the arrow on the wolf");
+        fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
+        RunTicks(fixture, fixture.TickRateHz);
+
+        Assert.Equal((0, 50, false, false, true), Outcome(WolfHits(archer, wolf.NetworkEntityId)[0]));
+        Assert.Equal(50, mob.Health);
+        Assert.Empty(mob.DamageLedger);
+        Assert.Equal((0ul, 0ul, 0ul), (mob.TagEntityId, mob.LastAttackerEntityId, mob.TargetEntityId));
+        chances.AssertConsumed();
+    }
+
+    // A wolf with Critical Chance 40 from its profile bites critically on a roll of 40: 20 becomes 40.
+    [Fact]
+    public void AMobWithCriticalChanceFromItsProfileBitesCritically()
+    {
+        var chances = new ScriptedChances(40);
+        using var fixture = Fixture(
+            chances,
+            damage: 100,
+            worldActors: WithWolfStats(WolfThatBites(20), (GearStatIds.CriticalChance, 40)));
+        var player = fixture.Join(1, "Bitten Hiker");
+        fixture.ShowEveryoneToEveryone();
+        var wolf = Wolf(fixture);
+
+        RunUntil(
+            fixture,
+            () => Events(player, RealtimeCombatEventKind.Hit).Any(value => value.SourceEntityId == wolf.NetworkEntityId),
+            "the wolf's bite",
+            maximumTicks: 20 * fixture.TickRateHz);
+
+        var bite = Events(player, RealtimeCombatEventKind.Hit).First(value => value.SourceEntityId == wolf.NetworkEntityId);
+        Assert.Equal((40, 60, true, false, false), Outcome(bite));
+        chances.AssertConsumed();
+    }
+
+    // A wolf with Penetration 20 from its profile ignores the player's Armor 20: the bite of 20
+    // hits for 20, where it would hit for 16 without.
+    [Fact]
+    public void AMobWithPenetrationFromItsProfileIgnoresThatMuchArmor()
+    {
+        using var fixture = Fixture(
+            new ScriptedChances(),
+            damage: 100,
+            worldActors: WithWolfStats(WolfThatBites(20), (GearStatIds.Penetration, 20)));
+        var player = fixture.Join(1, "Pierced Hiker", Worn("body", LightPlate));
+        fixture.ShowEveryoneToEveryone();
+        var wolf = Wolf(fixture);
+
+        RunUntil(
+            fixture,
+            () => Events(player, RealtimeCombatEventKind.Hit).Any(value => value.SourceEntityId == wolf.NetworkEntityId),
+            "the wolf's bite",
+            maximumTicks: 20 * fixture.TickRateHz);
+
+        var bite = Events(player, RealtimeCombatEventKind.Hit).First(value => value.SourceEntityId == wolf.NetworkEntityId);
+        Assert.Equal((20, 80, false, false, false), Outcome(bite));
+    }
+
+    // The wolf's combat profile with these stats, as the compiler writes them.
+    private static WorldActorRuntime WithWolfStats(WorldActorRuntime document, params (string StatId, int Value)[] stats)
+    {
+        var definition = document.Catalog.Actors.Single(actor => actor.Id == "mob.feral_wolf");
+        var profile = document.Catalog.CombatProfiles.Single(value => value.Id == definition.CombatProfileId);
+        profile.Stats = stats.Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value }).ToArray();
+        return document;
+    }
+
     private static IReadOnlyList<RealtimeCombatEvent> WolfHits(CombatTickPlayer archer, ulong wolfEntityId)
     {
         return Events(archer, RealtimeCombatEventKind.Hit).Where(value => value.TargetEntityId == wolfEntityId).ToArray();

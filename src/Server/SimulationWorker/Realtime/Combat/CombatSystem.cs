@@ -1165,7 +1165,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
         var mob = Combatant.ForMob(
             actor,
-            CombatStats.ForMob(profile.MaximumHealth),
+            CombatStats.ForMob(profile),
             new CombatAttackProfile(
                 profile.Id,
                 profile.AttackStyle,

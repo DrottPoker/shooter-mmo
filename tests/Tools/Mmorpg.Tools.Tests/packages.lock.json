@@ -319,6 +319,14 @@
           "Mmorpg.WorldData": "[1.0.0, )"
         }
       },
+      "mmorpg.tools.mobtable": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.Tools.ContentPipeline": "[1.0.0, )",
+          "Mmorpg.Tools.WorldActorCompiler": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )"
+        }
+      },
       "mmorpg.tools.networkimpairmentproxy": {
         "type": "Project"
       },

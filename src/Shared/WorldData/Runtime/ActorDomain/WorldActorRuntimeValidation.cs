@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Progression;
 
 namespace Mmorpg.WorldData.Actors
@@ -558,6 +559,7 @@ namespace Mmorpg.WorldData.Actors
                         value.AttackRange),
                     path,
                     errors);
+                AddRuntimeProblem(CompiledStatsProblem(value.Stats), path, errors);
                 CheckRuntimeFingerprint(
                     value.StructuralFingerprint,
                     CombatProfileFingerprint(value),
@@ -632,6 +634,40 @@ namespace Mmorpg.WorldData.Actors
                     path,
                     errors);
             }
+        }
+
+        // A compiled profile's stats: Mob stats in the order of GearStatIds.All, each once, with a
+        // valid value. Null when they are valid.
+        private static string CompiledStatsProblem(ItemStatValueEntry[] stats)
+        {
+            if (stats == null)
+            {
+                return "stats are required.";
+            }
+
+            var previousIndex = -1;
+            foreach (var stat in stats)
+            {
+                if (stat == null || !IsMobStat(stat.StatId))
+                {
+                    return "stats may only name " + string.Join(", ", GearStatIds.MobStats) + ".";
+                }
+
+                var index = Array.IndexOf(GearStatIds.All, stat.StatId);
+                if (index <= previousIndex)
+                {
+                    return "stats must name each stat once, in the order of the stat catalog.";
+                }
+
+                previousIndex = index;
+                var problem = StatValueProblem(stat.StatId, stat.Value);
+                if (problem != null)
+                {
+                    return "stat " + stat.StatId + " " + problem;
+                }
+            }
+
+            return null;
         }
 
         private static void AddRuntimeProblem(

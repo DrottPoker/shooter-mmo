@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Actors
 {
     public static class WorldActorDataFormat
     {
-        public const int Version = 11;
+        public const int Version = 12;
     }
 
     // Collision bounds block character movement. Only resource nodes have them: they never move,
@@ -80,6 +80,10 @@ namespace Mmorpg.WorldData.Actors
         public const float MaximumCollisionHeight = 16f;
         public const int MaximumLootQuantity = 1_000_000;
         public const int MaximumLootChanceBasisPoints = 10_000;
+
+        // A combat profile's stat multiplier in percent: 100 leaves its values as written.
+        public const int MinimumStatMultiplierPercent = 1;
+        public const int MaximumStatMultiplierPercent = 10_000;
     }
 
     public static class WorldActorCorpseRules
@@ -298,7 +302,9 @@ namespace Mmorpg.WorldData.Actors
         public float RespawnSeconds;
     }
 
-    // A Mob's health and its one attack.
+    // A Mob's health, its one attack, and its stats of GearStatIds.MobStats. The stat multiplier
+    // in percent scales the health, the damage, Armor, Magic Defense, and Penetration when the
+    // catalog compiles; the chances, the attack interval, and the range stay as written.
     [Serializable]
     public sealed class WorldActorCombatProfileAuthoringEntry
     {
@@ -310,6 +316,8 @@ namespace Mmorpg.WorldData.Actors
         public int MaximumDamage = -1;
         public float AttackIntervalSeconds;
         public float AttackRange;
+        public Items.ItemStatValueEntry[] Stats;
+        public int StatMultiplierPercent;
     }
 
     // How a Mob picks a fight and when it gives up and walks home.
@@ -564,6 +572,8 @@ namespace Mmorpg.WorldData.Actors
         public string StructuralFingerprint;
     }
 
+    // The compiled values are final: the stat multiplier is applied and not kept. The stats are
+    // in the order of GearStatIds.All, and a stat the profile does not list is 0.
     [Serializable]
     public sealed class WorldActorCombatProfileDefinition
     {
@@ -575,6 +585,7 @@ namespace Mmorpg.WorldData.Actors
         public int MaximumDamage;
         public float AttackIntervalSeconds;
         public float AttackRange;
+        public Items.ItemStatValueEntry[] Stats;
         public string StructuralFingerprint;
     }
 

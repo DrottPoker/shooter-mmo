@@ -558,6 +558,285 @@ public sealed class WorldActorCompilerTests
         Assert.Empty(runtime.Catalog.Actors.Single(value => value.Id == "mob.feral_wolf").LootProfileId);
     }
 
+    // The combat profile at index 0 is the Feral Alpha's: 240 health, 7-12 damage.
+    [Theory]
+    [InlineData("stat-health", "combatProfiles[0].stats[0].statId must be one of critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("stat-mana", "combatProfiles[0].stats[0].statId must be one of critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("stat-power", "combatProfiles[0].stats[0].statId must be one of critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("stat-unknown", "combatProfiles[0].stats[0].statId must be one of critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("stat-duplicate", "combatProfiles[0].stats contains duplicate stat 'armor'.")]
+    [InlineData("stat-null", "combatProfiles[0].stats[0] must not be null.")]
+    [InlineData("stat-zero", "combatProfiles[0].stats[1].value must be between 1 and 1000000.")]
+    [InlineData("stat-negative", "combatProfiles[0].stats[0].value must be between 1 and 1000000.")]
+    [InlineData("stat-too-large", "combatProfiles[0].stats[0].value must be between 1 and 1000000.")]
+    [InlineData("chance-above-100", "combatProfiles[0].stats[0].value must be at most 100 for a chance.")]
+    [InlineData("stats-missing", "combatProfiles[0].stats is required.")]
+    [InlineData("multiplier-missing", "combatProfiles[0].statMultiplierPercent must be between 1 and 10000.")]
+    [InlineData("multiplier-too-large", "combatProfiles[0].statMultiplierPercent must be between 1 and 10000.")]
+    [InlineData("product-health", "combatProfiles[0].maximumHealth times statMultiplierPercent must be at most 1000000.")]
+    [InlineData("product-damage", "combatProfiles[0].maximumDamage times statMultiplierPercent must be between 1 and 100000.")]
+    [InlineData("product-damage-zero", "combatProfiles[0].maximumDamage times statMultiplierPercent must be between 1 and 100000.")]
+    [InlineData("product-stat", "combatProfiles[0].stats[1].value times statMultiplierPercent must be between 1 and 1000000.")]
+    [InlineData("product-stat-zero", "combatProfiles[0].stats[0].value times statMultiplierPercent must be between 1 and 1000000.")]
+    public void InvalidCombatProfileStatsFailValidation(string mutation, string expectedError)
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var combat = actors.CombatProfiles[0];
+        Assert.Equal("mob.feral_alpha", combat.Id);
+        switch (mutation)
+        {
+            case "stat-health":
+                combat.Stats = Stats((GearStatIds.Health, 5));
+                break;
+            case "stat-mana":
+                combat.Stats = Stats((GearStatIds.Mana, 5));
+                break;
+            case "stat-power":
+                combat.Stats = Stats((GearStatIds.MeleePower, 5));
+                break;
+            case "stat-unknown":
+                combat.Stats = Stats(("strength", 5));
+                break;
+            case "stat-duplicate":
+                combat.Stats = Stats((GearStatIds.Armor, 1), (GearStatIds.Armor, 2));
+                break;
+            case "stat-null":
+                combat.Stats = [null!];
+                break;
+            case "stat-zero":
+                combat.Stats = Stats((GearStatIds.Armor, 1), (GearStatIds.Penetration, 0));
+                break;
+            case "stat-negative":
+                combat.Stats = Stats((GearStatIds.Armor, -1));
+                break;
+            case "stat-too-large":
+                combat.Stats = Stats((GearStatIds.MagicDefense, 1_000_001));
+                break;
+            case "chance-above-100":
+                combat.Stats = Stats((GearStatIds.DodgeChance, 101));
+                break;
+            case "stats-missing":
+                combat.Stats = null;
+                break;
+            case "multiplier-missing":
+                combat.StatMultiplierPercent = 0;
+                break;
+            case "multiplier-too-large":
+                combat.StatMultiplierPercent = 10_001;
+                break;
+            case "product-health":
+                combat.MaximumHealth = 1_000_000;
+                combat.StatMultiplierPercent = 101;
+                break;
+            case "product-damage":
+                combat.MaximumDamage = 100_000;
+                combat.StatMultiplierPercent = 101;
+                break;
+            case "product-damage-zero":
+                combat.MinimumDamage = 0;
+                combat.MaximumDamage = 1;
+                combat.StatMultiplierPercent = 49;
+                break;
+            case "product-stat":
+                combat.Stats = Stats((GearStatIds.DodgeChance, 100), (GearStatIds.Armor, 1_000_000));
+                combat.StatMultiplierPercent = 101;
+                break;
+            case "product-stat-zero":
+                combat.Stats = Stats((GearStatIds.Penetration, 1));
+                combat.StatMultiplierPercent = 49;
+                combat.MaximumDamage = 100;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mutation));
+        }
+
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorCompiler.CompileCatalog(actors));
+
+        Assert.Contains(expectedError, exception.Errors);
+    }
+
+    // A combat profile in content/actors/catalog.json without the two fields reads as no stats
+    // and multiplier 0, which validation refuses.
+    [Fact]
+    public void ACombatProfileWithoutStatsOrMultiplierIsRefused()
+    {
+        var json = NormalizeLineEndings(WorldActorTestData.ActorCatalogJson);
+        const string Fields = ",\n            \"stats\": [],\n            \"statMultiplierPercent\": 100";
+        Assert.Contains(Fields, json, StringComparison.Ordinal);
+        var header = WorldActorJson.DeserializeCatalog(json.Replace(Fields, string.Empty, StringComparison.Ordinal));
+        var actors = WorldActorTestData.LoadActors();
+        actors.CombatProfiles = header.CombatProfiles;
+
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorCompiler.CompileCatalog(actors));
+
+        Assert.Contains("combatProfiles[0].stats is required.", exception.Errors);
+        Assert.Contains("combatProfiles[0].statMultiplierPercent must be between 1 and 10000.", exception.Errors);
+        Assert.Contains("combatProfiles[1].stats is required.", exception.Errors);
+    }
+
+    // The highest values pass: a chance of 100 and every stat at the largest value.
+    [Fact]
+    public void ACombatProfileWithEveryStatAtItsHighestValueCompiles()
+    {
+        var actors = WorldActorTestData.LoadActors();
+        actors.CombatProfiles[0].Stats = Stats(
+            (GearStatIds.DodgeChance, 100),
+            (GearStatIds.Armor, 1_000_000),
+            (GearStatIds.CriticalChance, 100),
+            (GearStatIds.Penetration, 1),
+            (GearStatIds.BlockChance, 1),
+            (GearStatIds.MagicDefense, 1));
+        actors.CombatProfiles[0].StatMultiplierPercent = 100;
+
+        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_alpha");
+
+        Assert.Equal(6, profile.Stats.Length);
+    }
+
+    // 250 % makes the Feral Wolf's 50 health 125 and its 4-9 damage 10-23 (22.5 rounds away from
+    // zero); Armor, Magic Defense, and Penetration scale the same way, the chances, the attack
+    // interval, and the range stay. The compiled stats follow the order of the stat catalog.
+    [Fact]
+    public void TheStatMultiplierScalesTheValuesWhenTheCatalogCompiles()
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var authored = actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        authored.StatMultiplierPercent = 250;
+        authored.Stats = Stats(
+            (GearStatIds.DodgeChance, 5),
+            (GearStatIds.BlockChance, 4),
+            (GearStatIds.Penetration, 1),
+            (GearStatIds.MagicDefense, 2),
+            (GearStatIds.Armor, 3),
+            (GearStatIds.CriticalChance, 7));
+
+        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+
+        Assert.Equal(
+            (125, 10, 23, 1.8f, 1.5f),
+            (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage, profile.AttackIntervalSeconds, profile.AttackRange));
+        Assert.Equal(
+            [
+                (GearStatIds.CriticalChance, 7),
+                (GearStatIds.Armor, 8),
+                (GearStatIds.MagicDefense, 5),
+                (GearStatIds.Penetration, 3),
+                (GearStatIds.BlockChance, 4),
+                (GearStatIds.DodgeChance, 5)
+            ],
+            profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+    }
+
+    // 90 % weakens the wolf: 45 health and 4-8 damage (3.6 and 8.1 round to the nearest), and 1 %
+    // still leaves a health of 1.
+    [Theory]
+    [InlineData(90, 50, 4, 9, 45, 4, 8)]
+    [InlineData(150, 50, 3, 7, 75, 5, 11)]
+    [InlineData(1, 1, 0, 100, 1, 0, 1)]
+    [InlineData(1, 149, 0, 150, 1, 0, 2)]
+    [InlineData(100, 50, 4, 9, 50, 4, 9)]
+    [InlineData(10_000, 100, 100, 1000, 10_000, 10_000, 100_000)]
+    public void TheMultiplierRoundsHalvesAwayFromZeroAndKeepsOneHealth(
+        int percent,
+        int health,
+        int minimumDamage,
+        int maximumDamage,
+        int expectedHealth,
+        int expectedMinimum,
+        int expectedMaximum)
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var authored = actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        (authored.StatMultiplierPercent, authored.MaximumHealth, authored.MinimumDamage, authored.MaximumDamage) =
+            (percent, health, minimumDamage, maximumDamage);
+
+        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+
+        Assert.Equal(
+            (expectedHealth, expectedMinimum, expectedMaximum),
+            (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+    }
+
+    // Each compiled stat's id and value is part of the profile's fingerprint and of the catalog
+    // revision, and so is every value that the multiplier changes.
+    [Theory]
+    [InlineData("add-stat")]
+    [InlineData("stat-value")]
+    [InlineData("stat-id")]
+    [InlineData("multiplier")]
+    public void TheStatsAndTheMultiplierChangeTheFingerprintAndTheRevision(string mutation)
+    {
+        var before = CompileWolfStats(100, (GearStatIds.Armor, 4));
+        var after = mutation switch
+        {
+            "add-stat" => CompileWolfStats(100, (GearStatIds.Armor, 4), (GearStatIds.DodgeChance, 1)),
+            "stat-value" => CompileWolfStats(100, (GearStatIds.Armor, 5)),
+            "stat-id" => CompileWolfStats(100, (GearStatIds.MagicDefense, 4)),
+            "multiplier" => CompileWolfStats(110, (GearStatIds.Armor, 4)),
+            _ => throw new ArgumentOutOfRangeException(nameof(mutation))
+        };
+
+        Assert.NotEqual(Wolf(before).StructuralFingerprint, Wolf(after).StructuralFingerprint);
+        Assert.NotEqual(before.Revision, after.Revision);
+    }
+
+    [Fact]
+    public void RuntimeValidationRejectsTamperedCombatProfileStats()
+    {
+        var unordered = CompileWolfStats(100, (GearStatIds.Armor, 4), (GearStatIds.DodgeChance, 1));
+        Array.Reverse(Wolf(unordered).Stats);
+        WorldActorCompiler.StampCatalog(unordered);
+        var health = CompileWolfStats(100, (GearStatIds.Armor, 4));
+        Wolf(health).Stats[0].StatId = GearStatIds.Health;
+        WorldActorCompiler.StampCatalog(health);
+        var chance = CompileWolfStats(100, (GearStatIds.DodgeChance, 4));
+        Wolf(chance).Stats[0].Value = 101;
+        WorldActorCompiler.StampCatalog(chance);
+        var unstamped = CompileWolfStats(100, (GearStatIds.Armor, 4));
+        Wolf(unstamped).Stats[0].Value++;
+
+        Assert.Contains(
+            "runtime combat profile mob.feral_wolf is invalid: stats must name each stat once, in the order of the stat catalog.",
+            Assert.Throws<WorldActorValidationException>(() => WorldActorCompiler.ValidateRuntime(unordered)).Errors);
+        Assert.Contains(
+            "runtime combat profile mob.feral_wolf is invalid: stats may only name critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.",
+            Assert.Throws<WorldActorValidationException>(() => WorldActorCompiler.ValidateRuntime(health)).Errors);
+        Assert.Contains(
+            "runtime combat profile mob.feral_wolf is invalid: stat dodge_chance value must be at most 100 for a chance.",
+            Assert.Throws<WorldActorValidationException>(() => WorldActorCompiler.ValidateRuntime(chance)).Errors);
+        Assert.Contains(
+            Assert.Throws<WorldActorValidationException>(() => WorldActorCompiler.ValidateRuntime(unstamped)).Errors,
+            value => value.Contains("runtime combat profile mob.feral_wolf", StringComparison.Ordinal));
+    }
+
+    // A chance stays within the highest value of the stat catalog: Critical Chance 40, Block
+    // Chance 30, and Dodge Chance 10. The highest value itself passes.
+    [Theory]
+    [InlineData(GearStatIds.CriticalChance, 40, null)]
+    [InlineData(GearStatIds.CriticalChance, 41, "combat profile mob.feral_wolf stat 'critical_chance' is 41, above the highest value 40 of the stat catalog.")]
+    [InlineData(GearStatIds.BlockChance, 30, null)]
+    [InlineData(GearStatIds.BlockChance, 31, "combat profile mob.feral_wolf stat 'block_chance' is 31, above the highest value 30 of the stat catalog.")]
+    [InlineData(GearStatIds.DodgeChance, 10, null)]
+    [InlineData(GearStatIds.DodgeChance, 11, "combat profile mob.feral_wolf stat 'dodge_chance' is 11, above the highest value 10 of the stat catalog.")]
+    [InlineData(GearStatIds.Armor, 1_000_000, null)]
+    public void AMobsChanceStaysWithinTheHighestValueOfTheStatCatalog(string statId, int value, string? expectedError)
+    {
+        var catalog = CompileWolfStats(100, (statId, value));
+        var items = ItemCatalogTestData.Compile();
+
+        if (expectedError == null)
+        {
+            WorldActorItemReferences.Validate(catalog, items);
+            return;
+        }
+
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorItemReferences.Validate(catalog, items));
+        Assert.Equal([expectedError], exception.Errors);
+    }
+
     [Fact]
     public void CommittedLootReferencesFitTheCompiledItemCatalog()
     {
@@ -845,5 +1124,27 @@ public sealed class WorldActorCompilerTests
     {
         return value.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("\r", "\n", StringComparison.Ordinal);
+    }
+
+    private static ItemStatValueEntry[] Stats(params (string StatId, int Value)[] stats)
+    {
+        return stats.Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value }).ToArray();
+    }
+
+    // The checked-in catalog with the Feral Wolf's profile given these stats and multiplier.
+    private static WorldActorCatalogRuntimeDocument CompileWolfStats(
+        int statMultiplierPercent,
+        params (string StatId, int Value)[] stats)
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var wolf = actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        wolf.Stats = Stats(stats);
+        wolf.StatMultiplierPercent = statMultiplierPercent;
+        return WorldActorCompiler.CompileCatalog(actors);
+    }
+
+    private static WorldActorCombatProfileDefinition Wolf(WorldActorCatalogRuntimeDocument catalog)
+    {
+        return catalog.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
     }
 }

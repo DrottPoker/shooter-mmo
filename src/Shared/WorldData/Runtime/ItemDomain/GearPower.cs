@@ -49,30 +49,49 @@ namespace Mmorpg.WorldData.Items
                 return RoundedDivide(statsHundredths, 10);
             }
 
-            // Damage per second is the middle of the damage range over the attack interval. The one
-            // conversion of the stored float to milliseconds is a single double multiplication, so
-            // Mono and .NET agree.
-            var intervalMilliseconds = (long)Math.Round(
-                (double)weapon.AttackIntervalSeconds * 1000d,
-                MidpointRounding.AwayFromZero);
+            var intervalMilliseconds = IntervalMilliseconds(weapon.AttackIntervalSeconds);
             if (intervalMilliseconds <= 0)
             {
                 throw new ArgumentException("A weapon needs a positive attack interval.", nameof(definition));
             }
 
-            var powerValueHundredths = ValueHundredths(
+            var weaponNumerator = DamageValueNumerator(
+                weapon.MinimumDamage,
+                weapon.MaximumDamage,
+                CombatStyleOf(weaponFamilies, weapon.WeaponFamily),
                 statCatalog,
-                PowerStatOf(CombatStyleOf(weaponFamilies, weapon.WeaponFamily)));
+                statRules);
 
-            // The weapon's part in hundredths is
-            // (minimum + maximum) x powerPerDamagePerSecond x value x 1000 / (2 x interval ms),
-            // so both parts in tenths over the common denominator 20 x interval ms are:
-            long weaponNumerator = ((long)weapon.MinimumDamage + weapon.MaximumDamage)
-                * statRules.PowerPerDamagePerSecond
-                * powerValueHundredths
-                * 1000L;
+            // Both parts in tenths over the common denominator 20 x interval ms.
             var denominator = 20L * intervalMilliseconds;
             return RoundedDivide((statsHundredths * 2L * intervalMilliseconds) + weaponNumerator, denominator);
+        }
+
+        // An attack interval in whole milliseconds. The one conversion of the stored float is a
+        // single double multiplication, so Mono and .NET agree.
+        internal static long IntervalMilliseconds(float attackIntervalSeconds)
+        {
+            return (long)Math.Round(
+                (double)attackIntervalSeconds * 1000d,
+                MidpointRounding.AwayFromZero);
+        }
+
+        // A damage range as the Power of its combat style that would give its damage per second,
+        // in hundredths of Gear Power times 2 x interval ms. Damage per second is the middle of
+        // the range over the interval, so the value in hundredths is
+        // (minimum + maximum) x powerPerDamagePerSecond x value x 1000 / (2 x interval ms).
+        // A weapon's part of its Gear Power and a Mob's offensive side of its Power share it.
+        internal static long DamageValueNumerator(
+            int minimumDamage,
+            int maximumDamage,
+            string combatStyle,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules)
+        {
+            return ((long)minimumDamage + maximumDamage)
+                * statRules.PowerPerDamagePerSecond
+                * ValueHundredths(statCatalog, PowerStatOf(combatStyle))
+                * 1000L;
         }
 
         // The Gear Power ceiling of a required level in tenths: AtLevelOne at level 1 and PerLevel
@@ -128,7 +147,7 @@ namespace Mmorpg.WorldData.Items
             throw new ArgumentException("Unknown weapon family '" + familyId + "'.", nameof(weaponFamilies));
         }
 
-        private static long ValueHundredths(IReadOnlyList<GearStatEntry> statCatalog, string statId)
+        internal static long ValueHundredths(IReadOnlyList<GearStatEntry> statCatalog, string statId)
         {
             foreach (var stat in statCatalog)
             {
@@ -142,7 +161,7 @@ namespace Mmorpg.WorldData.Items
         }
 
         // Rounds to the nearest whole number, halves away from zero. The denominator is positive.
-        private static long RoundedDivide(long numerator, long denominator)
+        internal static long RoundedDivide(long numerator, long denominator)
         {
             var quotient = numerator / denominator;
             var rest = numerator % denominator;

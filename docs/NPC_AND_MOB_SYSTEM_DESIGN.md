@@ -201,13 +201,39 @@ Every Mob references a combat, brain, and locomotion profile in
 
 | Profile | Fields | Rule |
 | --- | --- | --- |
-| Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model) |
+| Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range, stats, stat multiplier | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model); the stats and the multiplier follow the rules below |
 | Brain | aggression (`aggressive` or `defensive`), detection range, leash range, give-up time | An aggressive brain needs a detection range, and the leash range exceeds it |
 | Locomotion | walk speed, patrol speed, collision radius and height | The patrol speed is above 0 and at most the walk speed, and the capsule height exceeds twice its radius |
 | Loot | ordered entries of item definition, quantity range, and chance in basis points | Every entry names a non-quest item definition whose stack holds the largest quantity |
 
 A Mob without a loot profile drops nothing. Loot rolls follow the authored entry
 order, which also orders the corpse slots.
+
+A Mob has the same stats as a character, as
+[Gear Stats](GAME_DESIGN.md#gear-stats) decides. Its health and its damage are
+fields of the combat profile, and the profile's `stats` add the others:
+
+- The stats are Critical Chance, Armor, Magic Defense, Penetration, Block
+  Chance, and Dodge Chance. A stat the profile does not list is 0, so a profile
+  without stats fights with its health and damage alone, as every shipped Mob
+  does. Health, Mana, and the Power stats are not Mob stats: the health and the
+  damage are the profile's own fields, and a Power stat would only be a second
+  way to write the damage.
+- The stat multiplier scales the Mob's strength and never its level: 100 %
+  leaves the values as written, 250 % makes an elite, and 90 % weakens a Mob
+  that proved too strong. The actor compiler applies it, so the compiled
+  profile holds the values that the Mob fights with and no multiplier. It
+  scales the health, the damage, and the stats without a highest value; the
+  chances, the attack interval, and the range stay as written.
+
+The SimulationWorker gives a Mob's combatant the stat set of its compiled
+profile, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
+describes. The content tools compute the Mob's
+[Mob Power](GAME_DESIGN.md#mob-power) from the compiled profile with
+`MobPower.OfProfile` in the WorldData runtime, the stat catalog, and the stat
+rules. Mob Power is never stored in compiled data or sent to a client;
+`tools/MobTable` prints it for every Mob. The fields, their limits, and the
+rounding are in [Mob Combat Profiles](../content/README.md#mob-combat-profiles).
 
 The actor spawn carries a Mob's level and its brain's aggression, so the client
 shows them on the Mob's nameplate before any fight. The level changes no combat
@@ -716,8 +742,8 @@ class or a database row per actor. It stops before the following:
   profession progression, including Mining and Woodcutting experience.
 - Threat tables, Mob abilities beyond one attack, Mob groups that assist each
   other, and an `Investigate` brain state.
-- Mob combat data for defense, elemental weaknesses, and movement impairment
-  resistance.
+- Writing a Mob from a Power with a share per stat, Mob elemental weaknesses,
+  and movement impairment resistance.
 - Durable unique actor state, such as a boss that survives a restart, and an
   opt-in for durable resource node state.
 - An explicit damage policy for non-city NPCs.

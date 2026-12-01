@@ -1,5 +1,5 @@
 {
-    "formatVersion": 11,
+    "formatVersion": 12,
     "catalogId": "core",
     "factions": [
         {
@@ -80,7 +80,9 @@
             "minimumDamage": 7,
             "maximumDamage": 12,
             "attackIntervalSeconds": 2.4,
-            "attackRange": 2.0
+            "attackRange": 2.0,
+            "stats": [],
+            "statMultiplierPercent": 100
         },
         {
             "id": "mob.feral_wolf",
@@ -90,7 +92,9 @@
             "minimumDamage": 4,
             "maximumDamage": 9,
             "attackIntervalSeconds": 1.8,
-            "attackRange": 1.5
+            "attackRange": 1.5,
+            "stats": [],
+            "statMultiplierPercent": 100
         }
     ],
     "brainProfiles": [
