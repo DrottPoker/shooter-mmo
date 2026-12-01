@@ -565,9 +565,11 @@ such as a helmet or a ring, and an empty specialized Bag slot a picture of its
 type, such as a potion or arrows. An empty equipment slot that an equipped item
 blocks, such as the off hand next to the two-handed Training Shortbow, shows a
 lock. Hovering a slot shows a tooltip with the item name, category, quantity and
-stack limit, weight, equipment slots and blocked slots, a weapon's own damage,
-such as `11-19 damage every 2.4 s`, and for a staff its cost, `5 mana per
-attack`, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
+stack limit, weight, equipment slots and blocked slots, a weapon's own damage
+in three lines, its range, its speed in seconds between two attacks with two
+decimals, and the damage per second that the two give with one decimal, such
+as `11-19 Damage`, `Speed 2.40`, and `6.3 damage per second`, and for a staff
+its cost, `5 mana per attack`, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
 order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power)
 as a whole number, such as `Gear Power 125`, or `Gear Power 117` for the

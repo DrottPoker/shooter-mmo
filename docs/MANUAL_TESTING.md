@@ -1937,8 +1937,8 @@ Admin menu (F3) opens them on its `Storage` tab.
    The tooltip of the Leather Jerkin shows `+10 Health` and `+4 Armor` below
    `Equips to Body`, then `Gear Power 18`, and the tooltip of the Copper Ring
    shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
-   stats, shows `10-18 damage every 2.4 s` and `Gear Power 117`, a whole number
-   for its 116.7, and an item
+   stats, shows `10-18 Damage`, `Speed 2.40`, `5.8 damage per second`, and
+   `Gear Power 117`, a whole number for its 116.7, and an item
    with neither damage nor stats, such as the Iron Ore, shows no such line.
    With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.

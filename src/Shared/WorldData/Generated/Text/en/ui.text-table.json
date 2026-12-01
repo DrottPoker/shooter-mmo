@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "495ed6b61b039ee79b2d220f34c0f3d9a8f30833dc24429d48cba86f4a089b02",
+  "revision": "1319593b0d947fdb588d2ca11005a8dc7b31d73a13d02c945ca4d9dd3d7d5dd0",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -945,12 +945,20 @@
       "text": "{sign}{value} % {stat}"
     },
     {
-      "key": "ui/inventory/tooltip-weapon",
-      "text": "{minimum}-{maximum} damage every {seconds} s"
+      "key": "ui/inventory/tooltip-weapon-damage",
+      "text": "{minimum}-{maximum} Damage"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon-dps",
+      "text": "{dps} damage per second"
     },
     {
       "key": "ui/inventory/tooltip-weapon-mana",
       "text": "{mana} mana per attack"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon-speed",
+      "text": "Speed {speed}"
     },
     {
       "key": "ui/inventory/tooltip-weight",

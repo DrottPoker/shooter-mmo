@@ -536,7 +536,9 @@ namespace Mmorpg.Client.Ui
             var weapon = definition.Weapon;
             if (weapon != null && !string.IsNullOrEmpty(weapon.WeaponFamily))
             {
-                AppendLine(text, WeaponLine(texts, weapon));
+                AppendLine(text, WeaponDamageLine(texts, weapon));
+                AppendLine(text, WeaponSpeedLine(texts, weapon));
+                AppendLine(text, WeaponDamagePerSecondLine(texts, weapon));
                 if (weapon.ManaCost > 0)
                 {
                     AppendLine(text, texts.Format("ui/inventory/tooltip-weapon-mana", Number("mana", weapon.ManaCost)));
@@ -577,8 +579,8 @@ namespace Mmorpg.Client.Ui
             return text.ToString();
         }
 
-        // A weapon's own damage, such as "11-19 damage every 2.4 s".
-        public static string WeaponLine(TextCatalog texts, ItemWeaponEntry weapon)
+        // A weapon's damage range, such as "11-19 Damage".
+        public static string WeaponDamageLine(TextCatalog texts, ItemWeaponEntry weapon)
         {
             if (texts == null || weapon == null)
             {
@@ -586,12 +588,39 @@ namespace Mmorpg.Client.Ui
             }
 
             return texts.Format(
-                "ui/inventory/tooltip-weapon",
+                "ui/inventory/tooltip-weapon-damage",
                 Number("minimum", weapon.MinimumDamage),
-                Number("maximum", weapon.MaximumDamage),
-                MessageArgument.Text(
-                    "seconds",
-                    weapon.AttackIntervalSeconds.ToString("0.##", CultureInfo.InvariantCulture)));
+                Number("maximum", weapon.MaximumDamage));
+        }
+
+        // A weapon's speed, the seconds between two auto attacks, such as "Speed 2.40".
+        public static string WeaponSpeedLine(TextCatalog texts, ItemWeaponEntry weapon)
+        {
+            if (texts == null || weapon == null)
+            {
+                return string.Empty;
+            }
+
+            return texts.Format(
+                "ui/inventory/tooltip-weapon-speed",
+                MessageArgument.Text("speed", WeaponDamage.FormatSpeed(weapon.AttackIntervalSeconds)));
+        }
+
+        // What the range and the speed give together, such as "6.3 damage per second".
+        public static string WeaponDamagePerSecondLine(TextCatalog texts, ItemWeaponEntry weapon)
+        {
+            if (texts == null || weapon == null)
+            {
+                return string.Empty;
+            }
+
+            var tenths = WeaponDamage.DamagePerSecondTenths(
+                weapon.MinimumDamage,
+                weapon.MaximumDamage,
+                weapon.AttackIntervalSeconds);
+            return texts.Format(
+                "ui/inventory/tooltip-weapon-dps",
+                MessageArgument.Text("dps", WeaponDamage.FormatDamagePerSecond(tenths)));
         }
 
         // What an item's stat gives, such as "+4 Armor", "+1 % Dodge Chance", or "-3 Magic Power".

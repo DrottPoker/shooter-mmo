@@ -1323,6 +1323,34 @@ public sealed class ItemCatalogTests
         Assert.Equal(117, GearPower.Whole(1167));
     }
 
+    // A weapon's damage per second is the middle of its range over its speed, in tenths with
+    // half away from zero, and its speed shows two decimals.
+    [Theory]
+    [InlineData(11, 19, 2.4f, 63, "6.3", "2.40")]
+    [InlineData(10, 16, 2.2f, 59, "5.9", "2.20")]
+    [InlineData(6, 12, 1.8f, 50, "5.0", "1.80")]
+    [InlineData(16, 27, 3f, 72, "7.2", "3.00")]
+    [InlineData(0, 0, 2f, 0, "0.0", "2.00")]
+    public void AWeaponsDamagePerSecondComesFromItsRangeAndItsSpeed(
+        int minimum,
+        int maximum,
+        float interval,
+        long tenths,
+        string perSecond,
+        string speed)
+    {
+        Assert.Equal(tenths, WeaponDamage.DamagePerSecondTenths(minimum, maximum, interval));
+        Assert.Equal(perSecond, WeaponDamage.FormatDamagePerSecond(tenths));
+        Assert.Equal(speed, WeaponDamage.FormatSpeed(interval));
+    }
+
+    [Fact]
+    public void AWeaponWithoutAPositiveSpeedHasNoDamagePerSecond()
+    {
+        Assert.Equal(0, WeaponDamage.DamagePerSecondTenths(10, 16, 0f));
+        Assert.Equal(0, WeaponDamage.DamagePerSecondTenths(10, 16, -1f));
+    }
+
     [Fact]
     public void MissingDamageValueFailsValidation()
     {
