@@ -768,9 +768,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
     // A dead, evading, or admin-invulnerable target gets nothing and makes no roll. Otherwise the
     // strike meets the target's stats as they are now. A dodged attack deals, tags, and credits
-    // nothing and is no damage, so it does not start a fight with a defensive Mob that was not
-    // fighting; only damage does. It still puts both sides in combat, refreshes a Mob's
-    // engagement, and keeps a lingering body.
+    // nothing, but it is still an attack: a Mob notes its attacker with no damage, so it fights
+    // back, also a defensive one that was not fighting. It puts both sides in combat, refreshes
+    // a Mob's engagement, and keeps a lingering body.
     private void ApplyHit(ulong attackerEntityId, Combatant target, CombatStrike strike, uint serverTick)
     {
         if (!target.IsAlive || IsInvulnerable(target))
@@ -790,14 +790,12 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
         if (target.Kind == CombatantKind.Mob)
         {
-            if (!dodged)
+            // A dodge adds 0, which is enough for the Mob to take the attacker as its target.
+            target.DamageLedger[attackerEntityId] =
+                target.DamageLedger.GetValueOrDefault(attackerEntityId) + hit.Damage;
+            if (!dodged && hasAttacker)
             {
-                target.DamageLedger[attackerEntityId] =
-                    target.DamageLedger.GetValueOrDefault(attackerEntityId) + hit.Damage;
-                if (hasAttacker)
-                {
-                    MobKillCredits.RecordDamage(target, attacker);
-                }
+                MobKillCredits.RecordDamage(target, attacker);
             }
 
             mobs.OnEngaged(target.EntityId, serverTick);

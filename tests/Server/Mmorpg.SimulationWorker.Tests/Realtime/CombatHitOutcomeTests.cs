@@ -148,13 +148,12 @@ public sealed class CombatHitOutcomeTests
         Assert.Equal((16, 84, false, false, false), Outcome(bite));
     }
 
-    // A dodged attack deals, tags, and credits nothing and is no damage, so an idle defensive wolf
-    // that dodges the first arrow does not fight, though both sides enter combat. Only damage starts
-    // the fight: the next arrow that lands tags the wolf, which takes the archer as its target, and
-    // a dodge after it changes nothing. No Mob has a Dodge Chance in content yet, so the test gives
-    // the wolf one.
+    // A dodged attack deals, tags, and credits nothing, but it is an attack: an idle defensive wolf
+    // that dodges the first arrow takes the archer as its target and fights back, untagged. The
+    // next arrow that lands tags the wolf, and a dodge after it changes nothing. No Mob has a Dodge
+    // Chance in content yet, so the test gives the wolf one.
     [Fact]
-    public void ADodgedAttackDoesNotStartAFightWithADefensiveMob()
+    public void ADodgedAttackStartsAFightWithADefensiveMob()
     {
         var chances = new ScriptedChances(10, 11, 10);
         using var fixture = Fixture(
@@ -176,20 +175,19 @@ public sealed class CombatHitOutcomeTests
 
         Assert.Equal((0, mob.MaximumHealth, false, false, true), Outcome(WolfHits(archer, wolf.NetworkEntityId)[0]));
         Assert.Equal(mob.MaximumHealth, mob.Health);
-        Assert.Empty(mob.DamageLedger);
+        Assert.Equal(new[] { new KeyValuePair<ulong, long>(archer.EntityId, 0) }, mob.DamageLedger);
         Assert.Empty(mob.Contributors);
         Assert.Equal((0ul, 0ul), (mob.TagEntityId, mob.LastAttackerEntityId));
         Assert.True(mob.InCombat);
         Assert.True(fixture.CombatantOf(archer).InCombat);
+
+        // The wolf fights back before the next arrow lands, with no damage taken and no tag.
+        RunUntil(fixture, () => mob.TargetEntityId == archer.EntityId, "the wolf to fight back after its dodge");
+        Assert.Single(WolfHits(archer, wolf.NetworkEntityId));
+        Assert.Equal(0ul, mob.TagEntityId);
         Assert.Equal(0ul, archer.StatesOf(wolf.NetworkEntityId)[^1].TaggedByEntityId);
 
-        // The wolf thinks many times before the next arrow lands and still takes no target.
-        RunTicks(fixture, fixture.TickRateHz);
-        Assert.Single(WolfHits(archer, wolf.NetworkEntityId));
-        Assert.Equal(0ul, mob.TargetEntityId);
-
         RunUntil(fixture, () => WolfHits(archer, wolf.NetworkEntityId).Count >= 2, "the second arrow on the wolf");
-        RunUntil(fixture, () => mob.TargetEntityId == archer.EntityId, "the wolf to fight back once damaged");
         RunUntil(
             fixture,
             () => WolfHits(archer, wolf.NetworkEntityId).Count >= 3,
@@ -230,7 +228,7 @@ public sealed class CombatHitOutcomeTests
     }
 
     // A wolf with Dodge Chance 10 from its profile dodges the arrow on a roll of 10. The dodge
-    // deals, tags, and credits nothing, so the idle defensive wolf takes no target.
+    // deals, tags, and credits nothing, and the idle defensive wolf takes the archer as its target.
     [Fact]
     public void AMobWithDodgeChanceFromItsProfileDodges()
     {
@@ -254,8 +252,8 @@ public sealed class CombatHitOutcomeTests
 
         Assert.Equal((0, 50, false, false, true), Outcome(WolfHits(archer, wolf.NetworkEntityId)[0]));
         Assert.Equal(50, mob.Health);
-        Assert.Empty(mob.DamageLedger);
-        Assert.Equal((0ul, 0ul, 0ul), (mob.TagEntityId, mob.LastAttackerEntityId, mob.TargetEntityId));
+        Assert.Equal(new[] { new KeyValuePair<ulong, long>(archer.EntityId, 0) }, mob.DamageLedger);
+        Assert.Equal((0ul, 0ul, archer.EntityId), (mob.TagEntityId, mob.LastAttackerEntityId, mob.TargetEntityId));
         chances.AssertConsumed();
     }
 

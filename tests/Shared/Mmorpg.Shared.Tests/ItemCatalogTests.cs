@@ -1312,6 +1312,15 @@ public sealed class ItemCatalogTests
         Assert.Equal("150", GearPower.Format(1500));
         Assert.Equal("163.3", GearPower.Format(1633));
         Assert.Equal("0", GearPower.Format(0));
+
+        // A player sees the whole number, half away from zero.
+        Assert.Equal("-6", GearPower.FormatWhole(-55));
+        Assert.Equal("150", GearPower.FormatWhole(1500));
+        Assert.Equal("163", GearPower.FormatWhole(1633));
+        Assert.Equal("164", GearPower.FormatWhole(1635));
+        Assert.Equal("0", GearPower.FormatWhole(4));
+        Assert.Equal("0", GearPower.FormatWhole(-4));
+        Assert.Equal(117, GearPower.Whole(1167));
     }
 
     [Fact]

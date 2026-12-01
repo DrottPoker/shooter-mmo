@@ -2579,8 +2579,10 @@ sheet and raises `Changed` once with it; a join and a session end forget it and
 raise `Changed` with null.
 
 `CharacterStatsPresentation` in `Scripts/Ui` holds the texts as pure
-functions: `GearPowerText` words the Gear Power with `GearPower.Format`, one
-decimal only when it has one, such as `Gear Power 44` or `Gear Power 143.3`;
+functions: `GearPowerText` words the Gear Power with `GearPower.FormatWhole`,
+the whole number that a player sees everywhere, such as `Gear Power 44`, or
+`Gear Power 143` for 143.3, where `GearPower.Format` keeps the decimal for the
+content tools;
 `Lines` lists the stats of the sheet in the order of the stat catalog of
 `ClientItemCatalog`, with the name from `GetStatName`, the value, and a
 chance with a percent sign, such as `10 %`, and leaves out a stat that the

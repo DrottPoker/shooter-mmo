@@ -297,6 +297,11 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(sword, Does.Contain(equips + "\n" + damage + "\n" + power + "\nEquipped in Main Hand"));
             Assert.That(sword, Does.Not.Contain("mana"));
 
+            // A player sees a whole number: the bow's 116.7 shows as 117.
+            var bow = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.bow", 1), null);
+            Assert.That(bow, Does.Contain("\n" + Ui("ui/inventory/tooltip-gear-power", ("power", "117"))));
+            Assert.That(bow, Does.Not.Contain("116"));
+
             // The stats come between the damage and the Gear Power, and an item without stats or
             // damage, such as the arrows, has no Gear Power line.
             var tunic = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.tunic", 1), null);

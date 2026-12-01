@@ -93,7 +93,8 @@ internal sealed class Combatant
 
     public CombatAttackProfile? MobAttack { get; private init; }
 
-    // Damage dealt to a Mob by attacker, which a threat table replaces later.
+    // Damage dealt to a Mob by attacker, which a threat table replaces later. An attacker whose
+    // attacks the Mob only dodged stands in it with 0.
     public Dictionary<ulong, long> DamageLedger { get; } = [];
 
     // The player whose damage tagged the Mob in this fight, or 0. Only the tagger gets the

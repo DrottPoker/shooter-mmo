@@ -548,13 +548,14 @@ namespace Mmorpg.Client.Ui
                 AppendLine(text, StatLine(catalog, stat));
             }
 
-            if (definition.GearPowerTenths != 0)
+            // A player sees Gear Power as a whole number, so an item that rounds to 0 has no line.
+            if (GearPower.Whole(definition.GearPowerTenths) != 0)
             {
                 AppendLine(
                     text,
                     texts.Format(
                         "ui/inventory/tooltip-gear-power",
-                        MessageArgument.Text("power", GearPower.Format(definition.GearPowerTenths))));
+                        MessageArgument.Text("power", GearPower.FormatWhole(definition.GearPowerTenths))));
             }
 
             foreach (var policy in item.Policies.Where(IsActive))

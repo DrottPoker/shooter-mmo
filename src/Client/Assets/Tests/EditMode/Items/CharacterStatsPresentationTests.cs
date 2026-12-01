@@ -6,8 +6,8 @@ using NUnit.Framework;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The Equipment window's stats block words the worker's stat sheet: the Gear Power with a
-    // decimal only when it has one, every stat in the order of the stat catalog with a chance in
+    // The Equipment window's stats block words the worker's stat sheet: the Gear Power as a
+    // whole number, every stat in the order of the stat catalog with a chance in
     // percent, Armor and Magic Defense with the share they take off an example hit, and nothing for
     // a stat the catalog does not know.
     public sealed class CharacterStatsPresentationTests
@@ -69,13 +69,16 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void TheGearPowerShowsADecimalOnlyWhenItHasOne()
+        public void TheGearPowerShowsAsAWholeNumber()
         {
             var texts = FixtureTexts.Ui();
 
+            // Half rounds away from zero.
             Assert.That(CharacterStatsPresentation.GearPowerText(texts, 440), Is.EqualTo("Gear Power 44"));
-            Assert.That(CharacterStatsPresentation.GearPowerText(texts, 1433), Is.EqualTo("Gear Power 143.3"));
-            Assert.That(CharacterStatsPresentation.GearPowerText(texts, -55), Is.EqualTo("Gear Power -5.5"));
+            Assert.That(CharacterStatsPresentation.GearPowerText(texts, 1433), Is.EqualTo("Gear Power 143"));
+            Assert.That(CharacterStatsPresentation.GearPowerText(texts, 1435), Is.EqualTo("Gear Power 144"));
+            Assert.That(CharacterStatsPresentation.GearPowerText(texts, -55), Is.EqualTo("Gear Power -6"));
+            Assert.That(CharacterStatsPresentation.GearPowerText(texts, 4), Is.EqualTo("Gear Power 0"));
             Assert.That(CharacterStatsPresentation.GearPowerText(texts, 0), Is.EqualTo("Gear Power 0"));
         }
 

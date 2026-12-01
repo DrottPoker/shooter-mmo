@@ -40,14 +40,15 @@ namespace Mmorpg.Client.Ui
         // Tune it as hits grow, so the share stays telling.
         public const int ExampleHit = 10;
 
-        // The first line of the block, such as "Gear Power 204" or "Gear Power 143.3".
+        // The first line of the block, such as "Gear Power 204". The sum of the worn gear is
+        // rounded once to the whole number a player sees, so 143.3 shows as 143.
         public static string GearPowerText(TextCatalog texts, int gearPowerTenths)
         {
             return texts == null
                 ? string.Empty
                 : texts.Format(
                     "ui/inventory/stats-gear-power",
-                    MessageArgument.Text("power", GearPower.Format(gearPowerTenths)));
+                    MessageArgument.Text("power", GearPower.FormatWhole(gearPowerTenths)));
         }
 
         // A stat's value, such as "110", "-6", or "10 %" for a chance.

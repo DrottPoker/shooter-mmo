@@ -440,6 +440,11 @@ content recommends a Gear Power instead of a level.
   weapon's own damage counts as the Power that would give it, 20 per point of
   damage per second, so an Iron Sword with 6.25 damage per second has Gear
   Power 125. A character's Gear Power is the sum of the gear it wears.
+- A player always sees Gear Power as a whole number, on an item and for the
+  character: a Training Shortbow worth 116.7 shows Gear Power 117. The
+  character's number is the exact sum of its gear, rounded once, so it may
+  differ by a point from the numbers on its items added together. The content
+  tools show the exact value with its decimal.
 - It is computed from the values that the gear actually has, never authored
   and never derived from rarity. It is a scale of its own, not the scale of a
   Mob's level.
@@ -969,8 +974,9 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
 - A Mob spawns, idles or patrols, detects nearby players, moves toward its
   target, attacks, takes damage, dies, drops loot, and respawns after a delay.
 - An aggressive Mob, such as a wolf, attacks a living player it can see within
-  its detection range. A defensive Mob fights only once it is damaged. Damage
-  always starts a fight.
+  its detection range. A defensive Mob fights only once it is attacked. An
+  attack always starts a fight, also one that the Mob dodges and that deals no
+  damage.
 - Every Mob has a level, which decides the experience the Mob is worth, as
   [Progression And Roles](#progression-and-roles) describes. The level changes
   no combat value; the Mob's author sets both. How strong a Mob is, is a

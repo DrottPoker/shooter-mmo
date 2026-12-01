@@ -1940,11 +1940,11 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   rounded division, and at least 1. An attack between combatants without
   chances therefore makes exactly one roll, the damage roll. A dodged attack
   deals 0 and changes neither the target's health nor its last attacker, a
-  Mob's damage ledger, tag, or contributors, and records no hit metric. A
-  dodged attack deals, tags, and credits nothing and is no damage, so it does
-  not start a fight with a defensive Mob that was not fighting; only damage
-  does. It still puts both sides in combat, refreshes the engagement of a Mob
-  that fights, and keeps a lingering body in the world. The `Hit` event carries
+  Mob's tag, or its contributors, and records no hit metric. It is still an
+  attack: a Mob that dodges it notes the attacker in its damage ledger with 0
+  damage, so it takes the attacker as its target and fights back, also a
+  defensive Mob that was not fighting. It puts both sides in combat, refreshes
+  the engagement of a Mob, and keeps a lingering body in the world. The `Hit` event carries
   the damage, the target's health afterwards, and whether the hit was critical,
   blocked, or dodged.
 - An arrow or bolt flies at its weapon family's projectile speed and hits at its
@@ -2096,9 +2096,9 @@ in `content/actors/catalog.json`:
 - An aggressive brain detects the nearest living player within its detection
   range, 8 m for the Feral Wolves and 10 m for the Feral Alpha, with line of
   sight. The defensive brain `mob.defensive` of the Grey Wolf detects no one.
-  Damage starts a fight for every brain; a dodged attack deals, tags, and
-  credits nothing and is no damage, so it does not start a fight with a
-  defensive Mob that was not fighting. Every spawn of a Mob carries its
+  An attack starts a fight for every brain, also one that the Mob dodges and
+  that deals, tags, and credits nothing: its attacker stands in the damage
+  ledger with 0 damage. Every spawn of a Mob carries its
   brain's aggression, so clients can color its nameplate. When the target dies or becomes
   invalid, the Mob takes the attacker with the most damage that is still alive,
   then the nearest detected player, and evades otherwise.

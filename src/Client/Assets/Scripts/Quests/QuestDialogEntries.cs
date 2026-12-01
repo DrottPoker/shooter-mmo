@@ -148,7 +148,7 @@ namespace Mmorpg.Client.Quests
 
             return texts.Format(
                 "ui/quests/recommended-gear-power",
-                MessageArgument.Text("power", GearPower.Format(quest.RecommendedGearPower * 10L)));
+                MessageArgument.Text("power", GearPower.FormatWhole(quest.RecommendedGearPower * 10L)));
         }
 
         // A delivery hands over what the objective still lacks at once, so the player must carry

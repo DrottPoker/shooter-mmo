@@ -108,11 +108,24 @@ namespace Mmorpg.WorldData.Items
             return ((long)ceiling.AtLevelOne + ((long)ceiling.PerLevel * levelsAboveOne)) * 10L;
         }
 
-        // Gear Power in tenths as a person reads it: whole without a decimal, otherwise with
-        // its one decimal, such as 150 or 163.3.
+        // Gear Power in tenths as an author reads it in the content tools: whole without a
+        // decimal, otherwise with its one decimal, such as 150 or 163.3.
         public static string Format(long tenths)
         {
             return (tenths / 10m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // Gear Power in tenths as the whole number a player sees: half rounds away from zero,
+        // so 1167 is 117 and 1433 is 143.
+        public static long Whole(long tenths)
+        {
+            return RoundedDivide(tenths, 10);
+        }
+
+        // The whole number a player sees, as text.
+        public static string FormatWhole(long tenths)
+        {
+            return Whole(tenths).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         // The Power stat that adds damage to attacks of a combat style.
