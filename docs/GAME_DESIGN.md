@@ -444,8 +444,11 @@ content recommends a Gear Power instead of a level.
   that fires it: its damage range as damage per second at that weapon's speed,
   valued like the weapon's own damage. Arrows that add 1-3 on a bow of speed
   2.40 are 2 / 2.4, about 0.83 damage per second, so about 17 Gear Power.
-  Arrows without a bow in hand count nothing, and an arrow's own tooltip shows
-  no Gear Power, because the number depends on the bow.
+  Arrows without a bow in hand count nothing. An arrow has no Gear Power of its
+  own, because the number depends on the bow: its tooltip shows what it gives
+  with the bow the character holds, such as Gear Power 17 with Training
+  Shortbow, and no Gear Power otherwise. The bow's own number never changes
+  with the arrows, so two bows always compare.
 - A player always sees Gear Power as a whole number, on an item and for the
   character: a Training Shortbow worth 116.7 shows Gear Power 117. The
   character's number is the exact sum of its gear, rounded once, so it may

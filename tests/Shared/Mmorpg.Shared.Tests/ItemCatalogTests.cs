@@ -1118,6 +1118,33 @@ public sealed class ItemCatalogTests
         Assert.Equal(0, GearPower.OfAmmunition(new ItemAmmunitionEntry { MinimumDamage = 3, MaximumDamage = 1 }, bow, CombatStyleIds.Ranged, stats, rules));
     }
 
+    // Equipped ammunition counts only with a Ranged weapon in the main hand whose family fires
+    // its family: the fixture's arrows with its bow, never with its sword, another family's
+    // ammunition, or an empty hand. The worker and the client's tooltip share this rule.
+    [Fact]
+    public void EquippedAmmunitionCountsOnlyWithTheWeaponThatFiresIt()
+    {
+        var catalog = ItemCatalogCompiler.Compile(ItemCatalogTestData.LoadFixtureAuthoring());
+        var arrow = Definition(catalog, "fixture.arrow");
+        var bow = Definition(catalog, "fixture.bow");
+        var sword = Definition(catalog, "fixture.sword");
+        var bolt = new ItemDefinition
+        {
+            Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "bolt", MinimumDamage = 1, MaximumDamage = 3 }
+        };
+        long With(ItemDefinition? ammunition, ItemDefinition? mainHand) =>
+            GearPower.OfEquippedAmmunition(ammunition, mainHand, catalog.WeaponFamilies, catalog.Stats, catalog.StatRules);
+
+        Assert.Equal(167, With(arrow, bow));
+        Assert.Equal(0, With(arrow, sword));
+        Assert.Equal(0, With(bolt, bow));
+        Assert.Equal(0, With(arrow, null));
+        Assert.Equal(0, With(null, bow));
+        Assert.Equal(0, With(bow, bow));
+        Assert.Equal(0, With(arrow, arrow));
+        Assert.Equal(0, GearPower.OfEquippedAmmunition(arrow, bow, null, catalog.Stats, catalog.StatRules));
+    }
+
     // Half a tenth rounds away from zero, once, after both parts are added.
     [Fact]
     public void GearPowerRoundsOnceAtTheEndHalvesAwayFromZero()

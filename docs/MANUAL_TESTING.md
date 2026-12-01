@@ -1962,8 +1962,11 @@ Admin menu (F3) opens them on its `Storage` tab.
    shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
    stats, shows `10-18 Damage`, `Speed 2.40`, `5.8 damage per second`, and
    `Gear Power 117`, a whole number for its 116.7. The Bronze Arrows show
-   `Adds 1-3 Damage` right below `Equips to Ammunition` and no Gear Power line,
-   and an item with neither damage nor stats, such as the Iron Ore, shows no
+   `Adds 1-3 Damage` right below `Equips to Ammunition` and no Gear Power line
+   while the main hand is empty or holds the Iron Sword. With the Training
+   Shortbow equipped they show `Gear Power 17 with Training Shortbow` below it,
+   in the inventory and in the Ammunition slot alike, and the bow's own tooltip
+   still shows `Gear Power 117`. An item with neither damage nor stats, such as the Iron Ore, shows no
    such line.
    With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.

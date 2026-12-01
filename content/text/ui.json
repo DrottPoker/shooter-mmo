@@ -927,6 +927,10 @@
       "text": "Gear Power {power}"
     },
     {
+      "key": "ui/inventory/tooltip-gear-power-with",
+      "text": "Gear Power {power} with {weapon}"
+    },
+    {
       "key": "ui/inventory/tooltip-indestructible",
       "text": "Cannot be destroyed"
     },

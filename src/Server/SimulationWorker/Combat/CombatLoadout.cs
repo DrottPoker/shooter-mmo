@@ -57,6 +57,7 @@ public sealed class CombatItemCatalog
 {
     private readonly Dictionary<string, ItemDefinition> definitions;
     private readonly Dictionary<string, ItemWeaponFamilyEntry> weaponFamilies;
+    private readonly ItemWeaponFamilyEntry[] weaponFamilyList;
     private readonly Dictionary<string, int> statIndexes;
     private readonly GearStatEntry[] stats;
     private readonly GearStatRulesEntry gearStatRules;
@@ -72,8 +73,8 @@ public sealed class CombatItemCatalog
 
         definitions = (catalog.Definitions ?? Array.Empty<ItemDefinition>())
             .ToDictionary(definition => definition.Id, StringComparer.Ordinal);
-        weaponFamilies = (catalog.WeaponFamilies ?? Array.Empty<ItemWeaponFamilyEntry>())
-            .ToDictionary(family => family.Id, StringComparer.Ordinal);
+        weaponFamilyList = catalog.WeaponFamilies ?? Array.Empty<ItemWeaponFamilyEntry>();
+        weaponFamilies = weaponFamilyList.ToDictionary(family => family.Id, StringComparer.Ordinal);
 
         // Every stat whose effect is coded comes from the stat catalog; a catalog without one is
         // broken, never a reason to guess a base value.
@@ -159,21 +160,12 @@ public sealed class CombatItemCatalog
     {
         var ammunitionItem = itemState.FindEquipped(ItemEquipmentSlotIds.Ammunition);
         var weaponItem = itemState.FindEquipped(ItemEquipmentSlotIds.MainHand);
-        if (ammunitionItem is null
-            || weaponItem is null
-            || !definitions.TryGetValue(ammunitionItem.DefinitionId, out var ammunition)
-            || ammunition.Ammunition is null
-            || !definitions.TryGetValue(weaponItem.DefinitionId, out var weapon)
-            || weapon.Weapon is null
-            || !weaponFamilies.TryGetValue(weapon.Weapon.WeaponFamily, out var family)
-            || !string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal)
-            || string.IsNullOrEmpty(family.AmmunitionFamily)
-            || !string.Equals(family.AmmunitionFamily, ammunition.Ammunition.AmmunitionFamily, StringComparison.Ordinal))
-        {
-            return 0;
-        }
-
-        return GearPower.OfAmmunition(ammunition.Ammunition, weapon.Weapon, family.CombatStyle, stats, gearStatRules);
+        return ammunitionItem is not null
+            && weaponItem is not null
+            && definitions.TryGetValue(ammunitionItem.DefinitionId, out var ammunition)
+            && definitions.TryGetValue(weaponItem.DefinitionId, out var weapon)
+            ? GearPower.OfEquippedAmmunition(ammunition, weapon, weaponFamilyList, stats, gearStatRules)
+            : 0;
     }
 
     public PlayerCombatLoadout Resolve(CharacterItemState itemState)

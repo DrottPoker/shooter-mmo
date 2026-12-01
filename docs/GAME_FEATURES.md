@@ -577,7 +577,10 @@ ammunition that adds nothing, one line for every [gear stat](GAME_DESIGN.md#gear
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
 order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power)
 as a whole number, such as `Gear Power 125`, or `Gear Power 117` for the
-Training Shortbow's 116.7, unless it rounds to 0, active policies with their source,
+Training Shortbow's 116.7, unless it rounds to 0, for ammunition instead what
+it gives with the weapon in the character's main hand that fires it, such as
+`Gear Power 17 with Training Shortbow`, and no such line with any other weapon
+or none, active policies with their source,
 such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the destruction
 restriction, and the slot location; tooltips never show during a drag. The stats of equipped gear count in combat, as
 [Combat](#combat) describes; Healing Power has no effect yet.

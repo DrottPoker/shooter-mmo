@@ -360,6 +360,44 @@ namespace Mmorpg.Client.Tests.EditMode
                 Does.Not.Contain("Adds"));
         }
 
+        // Arrows have no Gear Power of their own: their tooltip shows what they give with the bow
+        // in the main hand, 1-3 at the fixture bow's speed of 2.4 s, and nothing with a sword in
+        // hand or with an empty hand.
+        [Test]
+        public void AmmunitionTooltipShowsItsGearPowerWithTheBowInTheMainHand()
+        {
+            var arrow = CreateItem("fixture.arrow", 30);
+            var bow = CreateItem("fixture.bow", 1);
+            var withBow = Ui(
+                "ui/inventory/tooltip-gear-power-with",
+                ("power", "17"),
+                ("weapon", catalog.GetDisplayName("fixture.bow")));
+            var adds = Ui("ui/inventory/tooltip-ammunition-damage", ("minimum", "1"), ("maximum", "3"));
+
+            Assert.That(withBow, Does.StartWith("Gear Power 17 with "));
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, arrow, "Equipped in Ammunition", bow),
+                Does.Contain(adds + "\n" + withBow + "\nEquipped in Ammunition"));
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, arrow, null, CreateItem("fixture.sword", 1)),
+                Does.Not.Contain("Gear Power"));
+            Assert.That(InventorySlotPresentation.BuildItemTooltip(catalog, arrow, null), Does.Not.Contain("Gear Power"));
+
+            // The bow keeps its own number, whatever arrows there are.
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, bow, null, bow),
+                Does.Contain(Ui("ui/inventory/tooltip-gear-power", ("power", "117"))).And.Not.Contain(" with "));
+        }
+
+        // Without a snapshot there is no main hand, and without its parts the line is empty.
+        [Test]
+        public void TheAmmunitionGearPowerLineIsEmptyWithoutItsParts()
+        {
+            Assert.That(InventorySlotPresentation.MainHandItem(null), Is.Null);
+            Assert.That(InventorySlotPresentation.AmmunitionGearPowerLine(catalog, null, CreateItem("fixture.bow", 1)), Is.Empty);
+            Assert.That(InventorySlotPresentation.AmmunitionGearPowerLine(null, null, null), Is.Empty);
+        }
+
         [Test]
         public void AmmunitionLineShowsTheRangeAndNothingForAmmunitionThatAddsNothing()
         {
