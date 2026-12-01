@@ -1082,6 +1082,42 @@ public sealed class ItemCatalogTests
         Assert.Equal(2333, GearPowerOf([], Weapon("staff", 10, 18, 2.4f), stats));
     }
 
+    // Ammunition counts with the weapon that fires it: 1 to 3 every 2.4 s is 0.83 damage per
+    // second, 8.33 Ranged Power at 2 each, so 16.7. A faster weapon makes the same arrow worth
+    // more, and the value of the style's Power stat scales it.
+    [Fact]
+    public void AmmunitionCountsAsDamagePerSecondAtTheSpeedOfItsWeapon()
+    {
+        var stats = StatCatalog();
+        var rules = StatRules(10, 100, 75, 4);
+        var arrow = new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 1, MaximumDamage = 3 };
+        ItemWeaponEntry Bow(float interval) => new() { WeaponFamily = "bow", MinimumDamage = 10, MaximumDamage = 18, AttackIntervalSeconds = interval };
+
+        Assert.Equal(167, GearPower.OfAmmunition(arrow, Bow(2.4f), CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(400, GearPower.OfAmmunition(arrow, Bow(1f), CombatStyleIds.Ranged, stats, rules));
+
+        stats.Single(stat => stat.Id == GearStatIds.RangedPower).GearPowerValueHundredths = 300;
+        Assert.Equal(250, GearPower.OfAmmunition(arrow, Bow(2.4f), CombatStyleIds.Ranged, stats, rules));
+    }
+
+    // Ammunition that adds nothing, a missing part, a weapon without a speed, and an invalid
+    // range count nothing.
+    [Fact]
+    public void AmmunitionWithoutDamageOrWithoutAWeaponCountsNothing()
+    {
+        var stats = StatCatalog();
+        var rules = StatRules(10, 100, 75, 4);
+        var bow = new ItemWeaponEntry { WeaponFamily = "bow", MinimumDamage = 10, MaximumDamage = 18, AttackIntervalSeconds = 2.4f };
+        var arrow = new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 1, MaximumDamage = 3 };
+
+        Assert.Equal(0, GearPower.OfAmmunition(new ItemAmmunitionEntry { MinimumDamage = 0, MaximumDamage = 0 }, bow, CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(0, GearPower.OfAmmunition(null, bow, CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(0, GearPower.OfAmmunition(arrow, null, CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(0, GearPower.OfAmmunition(arrow, new ItemWeaponEntry { AttackIntervalSeconds = 0f }, CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(0, GearPower.OfAmmunition(new ItemAmmunitionEntry { MinimumDamage = -1, MaximumDamage = 3 }, bow, CombatStyleIds.Ranged, stats, rules));
+        Assert.Equal(0, GearPower.OfAmmunition(new ItemAmmunitionEntry { MinimumDamage = 3, MaximumDamage = 1 }, bow, CombatStyleIds.Ranged, stats, rules));
+    }
+
     // Half a tenth rounds away from zero, once, after both parts are added.
     [Fact]
     public void GearPowerRoundsOnceAtTheEndHalvesAwayFromZero()

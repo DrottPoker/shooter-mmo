@@ -440,6 +440,12 @@ content recommends a Gear Power instead of a level.
   weapon's own damage counts as the Power that would give it, 20 per point of
   damage per second, so an Iron Sword with 6.25 damage per second has Gear
   Power 125. A character's Gear Power is the sum of the gear it wears.
+- Ammunition counts in the character's Gear Power together with the weapon
+  that fires it: its damage range as damage per second at that weapon's speed,
+  valued like the weapon's own damage. Arrows that add 1-3 on a bow of speed
+  2.40 are 2 / 2.4, about 0.83 damage per second, so about 17 Gear Power.
+  Arrows without a bow in hand count nothing, and an arrow's own tooltip shows
+  no Gear Power, because the number depends on the bow.
 - A player always sees Gear Power as a whole number, on an item and for the
   character: a Training Shortbow worth 116.7 shows Gear Power 117. The
   character's number is the exact sum of its gear, rounded once, so it may

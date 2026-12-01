@@ -1877,7 +1877,12 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   set, as the damage item below describes; Healing Power has no effect yet.
 - A character's Gear Power, in tenths, is the sum of the compiled Gear Power of
   its equipped items, each item once whatever its quantity, kept within an i32;
-  an item whose definition the worker does not know adds nothing. The worker
+  an item whose definition the worker does not know adds nothing. Equipped
+  ammunition adds `GearPower.OfAmmunition` when the weapon in the main hand is
+  a Ranged weapon whose family fires the ammunition's family: the ammunition's
+  damage range as damage per second at that weapon's interval, valued like a
+  weapon's own damage, so Bronze Arrows add 16.7 to a Training Shortbow. With
+  any other weapon, or none, the ammunition adds nothing. The worker
   resolves it with the stat set, from the same committed item state. The owner
   gets both as its stat sheet, `OwnerCharacterStats`, after every join, also a
   reconnect, and whenever a new committed item state changed the set or the Gear
