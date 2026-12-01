@@ -1308,7 +1308,10 @@ public sealed class ItemCatalogTests
         var warnings = ItemCatalogWarnings.Find(authoring, compiled);
         Assert.Contains(warnings, warning => warning.DefinitionId == "fixture.bow");
         Assert.DoesNotContain(warnings, warning => warning.DefinitionId == "fixture.tunic");
-        Assert.Equal("-5.5", ItemCatalogWarning.FormatTenths(-55));
+        Assert.Equal("-5.5", GearPower.Format(-55));
+        Assert.Equal("150", GearPower.Format(1500));
+        Assert.Equal("163.3", GearPower.Format(1633));
+        Assert.Equal("0", GearPower.Format(0));
     }
 
     [Fact]

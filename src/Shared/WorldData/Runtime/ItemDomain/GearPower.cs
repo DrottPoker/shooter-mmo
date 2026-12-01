@@ -89,6 +89,13 @@ namespace Mmorpg.WorldData.Items
             return ((long)ceiling.AtLevelOne + ((long)ceiling.PerLevel * levelsAboveOne)) * 10L;
         }
 
+        // Gear Power in tenths as a person reads it: whole without a decimal, otherwise with
+        // its one decimal, such as 150 or 163.3.
+        public static string Format(long tenths)
+        {
+            return (tenths / 10m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         // The Power stat that adds damage to attacks of a combat style.
         public static string PowerStatOf(string combatStyle)
         {

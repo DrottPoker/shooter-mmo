@@ -533,9 +533,28 @@ namespace Mmorpg.Client.Ui
                         : texts.Format("ui/inventory/tooltip-equips", slots));
             }
 
+            var weapon = definition.Weapon;
+            if (weapon != null && !string.IsNullOrEmpty(weapon.WeaponFamily))
+            {
+                AppendLine(text, WeaponLine(texts, weapon));
+                if (weapon.ManaCost > 0)
+                {
+                    AppendLine(text, texts.Format("ui/inventory/tooltip-weapon-mana", Number("mana", weapon.ManaCost)));
+                }
+            }
+
             foreach (var stat in definition.Stats ?? Array.Empty<ItemStatValueEntry>())
             {
                 AppendLine(text, StatLine(catalog, stat));
+            }
+
+            if (definition.GearPowerTenths != 0)
+            {
+                AppendLine(
+                    text,
+                    texts.Format(
+                        "ui/inventory/tooltip-gear-power",
+                        MessageArgument.Text("power", GearPower.Format(definition.GearPowerTenths))));
             }
 
             foreach (var policy in item.Policies.Where(IsActive))
@@ -555,6 +574,23 @@ namespace Mmorpg.Client.Ui
 
             AppendSlot(text, slotDescription);
             return text.ToString();
+        }
+
+        // A weapon's own damage, such as "11-19 damage every 2.4 s".
+        public static string WeaponLine(TextCatalog texts, ItemWeaponEntry weapon)
+        {
+            if (texts == null || weapon == null)
+            {
+                return string.Empty;
+            }
+
+            return texts.Format(
+                "ui/inventory/tooltip-weapon",
+                Number("minimum", weapon.MinimumDamage),
+                Number("maximum", weapon.MaximumDamage),
+                MessageArgument.Text(
+                    "seconds",
+                    weapon.AttackIntervalSeconds.ToString("0.##", CultureInfo.InvariantCulture)));
         }
 
         // What an item's stat gives, such as "+4 Armor", "+1 % Dodge Chance", or "-3 Magic Power".

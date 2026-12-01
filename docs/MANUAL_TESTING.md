@@ -1923,9 +1923,11 @@ Admin menu (F3) opens them on its `Storage` tab.
    shows the item's name, category, quantity, weight, equipment slots,
    policies, and slot, for an occupied specialized slot also its accepted types.
    The tooltip of the Leather Jerkin shows `+10 Health` and `+4 Armor` below
-   `Equips to Body`, and the tooltip of the Copper Ring shows `+5 Health`. An
-   item without stats, such as the Training Shortbow, shows no such line. With
-   the Outfits Test Pack, the Leather Boots show `+2 Armor` and
+   `Equips to Body`, then `Gear Power 18`, and the tooltip of the Copper Ring
+   shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
+   stats, shows `10-18 damage every 2.4 s` and `Gear Power 116.7`, and an item
+   with neither damage nor stats, such as the Iron Ore, shows no such line.
+   With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.
 6. Type `ore` into the search field, then `MATERIAL`, then clear it. Expected
    result: every item whose name or category does not contain the text dims, in
