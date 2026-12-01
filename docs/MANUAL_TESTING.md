@@ -871,6 +871,21 @@ describes.
    `content/items/definitions/armor.leather_jerkin.json` lists `health` before
    `armor`. Restore the files with
    `git restore content/items src/Shared/WorldData/Generated`.
+5. Select the Leather Jerkin again and set its `Armor` value to 71, which
+   raises its Gear Power from 18 to 152, above the 150 that required level 1
+   allows. Expected result: no field turns red; the `Required Character Level`
+   field shows the warning style, the list marks the Leather Jerkin as a
+   warning, and the problems panel lists
+   `requiredCharacterLevel 1 allows Gear Power 150, and the item has 152.`.
+   Set `Required Character Level` to 2: the warning is gone, because level 2
+   allows 165. Press Ctrl+Z to bring it back, then select `Save And Bake`.
+   Expected result: the save succeeds, and the status shows the compiler
+   output with the line
+   `Warning: armor.leather_jerkin: required level 1 allows Gear Power 150, and the item has 152.`.
+   From the repository root, `dotnet run --project tools/ItemCatalogCompiler -- --verify`
+   prints the same line after its summary and exits with 0. Restore the files
+   with `git restore content/items src/Shared/WorldData/Generated` and select
+   `Reload` in the window.
 
 ### Client Texts And The Pseudo-Locale
 

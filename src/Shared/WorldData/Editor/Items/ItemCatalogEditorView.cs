@@ -185,7 +185,9 @@ namespace Mmorpg.WorldData.Editor.Items
         }
 
         // Checks the catalog with the shared compiler inside Unity and maps every finding to
-        // the definition and field it concerns.
+        // the definition and field it concerns. A catalog that compiles may still have warnings,
+        // such as an item above the Gear Power ceiling of its required level, which never block
+        // a save.
         public IReadOnlyList<ContentIssue> ValidateLive()
         {
             if (workspace == null)
@@ -195,18 +197,22 @@ namespace Mmorpg.WorldData.Editor.Items
 
             var found = new List<ContentIssue>();
             var definitions = workspace.Authoring.definitions;
+            Func<int, string> definitionKeyAt = index => index < definitions.Length ? definitions[index].id : null;
             try
             {
-                ItemCatalogCompiler.Compile(workspace.Authoring.ToAuthoringDocument());
+                var authoring = workspace.Authoring.ToAuthoringDocument();
+                var compiled = ItemCatalogCompiler.Compile(authoring);
+                found.AddRange(ItemCatalogWarnings.Find(authoring, compiled).Select(warning => ContentIssuePath.ToIssue(
+                    warning.Message,
+                    "definitions",
+                    definitionKeyAt,
+                    severity: ContentIssueSeverity.Warning)));
             }
             catch (ItemCatalogValidationException exception)
             {
                 found.AddRange(exception.Errors.Select(error => error.StartsWith("vendors", StringComparison.Ordinal)
                     ? ToVendorIssue(error)
-                    : ContentIssuePath.ToIssue(
-                        error,
-                        "definitions",
-                        index => index < definitions.Length ? definitions[index].id : null)));
+                    : ContentIssuePath.ToIssue(error, "definitions", definitionKeyAt)));
             }
             catch (Exception exception)
             {

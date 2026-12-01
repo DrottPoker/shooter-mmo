@@ -108,14 +108,15 @@ namespace Mmorpg.WorldData.Editor.ContentTools
             return true;
         }
 
-        // Turns a compiler error into a finding about the entry and field it names. KeyAt maps
-        // the index in the collection to the entry key; an error that names no known entry
-        // becomes a finding about the whole content.
+        // Turns a compiler error, or a compiler warning with the same path form, into a finding
+        // about the entry and field it names. KeyAt maps the index in the collection to the entry
+        // key; an error that names no known entry becomes a finding about the whole content.
         public static ContentIssue ToIssue(
             string error,
             string collection,
             Func<int, string> keyAt,
-            string fieldPrefix = "")
+            string fieldPrefix = "",
+            ContentIssueSeverity severity = ContentIssueSeverity.Error)
         {
             if (TryParse(error, out var parsedCollection, out var index, out var field, out var detail)
                 && string.Equals(parsedCollection, collection, StringComparison.Ordinal))
@@ -123,7 +124,7 @@ namespace Mmorpg.WorldData.Editor.ContentTools
                 var key = index >= 0 ? keyAt(index) : null;
                 if (!string.IsNullOrEmpty(key))
                 {
-                    return new ContentIssue(key, field.Length == 0 ? string.Empty : fieldPrefix + field, detail);
+                    return new ContentIssue(key, field.Length == 0 ? string.Empty : fieldPrefix + field, detail, severity);
                 }
             }
 
@@ -131,10 +132,10 @@ namespace Mmorpg.WorldData.Editor.ContentTools
                 && string.Equals(duplicateCollection, collection, StringComparison.Ordinal)
                 && id.Length > 0)
             {
-                return new ContentIssue(id, "id", "id '" + id + "' is used by more than one entry.");
+                return new ContentIssue(id, "id", "id '" + id + "' is used by more than one entry.", severity);
             }
 
-            return new ContentIssue(string.Empty, string.Empty, error);
+            return new ContentIssue(string.Empty, string.Empty, error, severity);
         }
     }
 }

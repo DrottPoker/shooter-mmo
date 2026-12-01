@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 12;
+        public const int Version = 13;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -47,6 +47,10 @@ namespace Mmorpg.WorldData.Items
 
         // A definition's Gear Power, in tenths, stays within this in either direction.
         public const long MaximumGearPowerTenths = 1_000_000_000L;
+
+        // The bounds of the Gear Power ceiling, in whole Gear Power.
+        public const int MaximumGearPowerCeilingAtLevelOne = 10_000_000;
+        public const int MaximumGearPowerCeilingPerLevel = 10_000;
     }
 
     // The stats whose effect is coded. The stat catalog lists exactly these, in display order.
@@ -149,6 +153,7 @@ namespace Mmorpg.WorldData.Items
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
         public GearStatEntry[] Stats;
         public GearStatRulesEntry StatRules;
+        public GearPowerCeilingEntry GearPowerCeiling;
         public ItemDefinitionAuthoringEntry[] Definitions;
         public VendorProfileAuthoringEntry[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;
@@ -176,6 +181,15 @@ namespace Mmorpg.WorldData.Items
         public int CriticalDamageBonusPercent = -1;
         public int BlockReductionPercent = -1;
         public int ArmorHitFactor = -1;
+    }
+
+    // The most Gear Power an item of a required level should have before the content tools warn:
+    // AtLevelOne for level 1 and PerLevel more for every level above it, in whole Gear Power.
+    [Serializable]
+    public sealed class GearPowerCeilingEntry
+    {
+        public int AtLevelOne = -1;
+        public int PerLevel = -1;
     }
 
     // One stat that an item gives while equipped. A chance counts whole percent points.
@@ -347,6 +361,7 @@ namespace Mmorpg.WorldData.Items
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
         public GearStatEntry[] Stats;
         public GearStatRulesEntry StatRules;
+        public GearPowerCeilingEntry GearPowerCeiling;
         public ItemDefinition[] Definitions;
         public VendorProfileDefinition[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;

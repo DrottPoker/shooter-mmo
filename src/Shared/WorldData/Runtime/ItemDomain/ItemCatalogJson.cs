@@ -87,6 +87,15 @@ namespace Mmorpg.WorldData.Items
         public int powerPerDamagePerSecond = -1;
     }
 
+    // The Gear Power ceiling of a required level. A missing number reads as -1, which validation
+    // refuses.
+    [Serializable]
+    public sealed class ItemCatalogJsonGearPowerCeiling
+    {
+        public int atLevelOne = -1;
+        public int perLevel = -1;
+    }
+
     // One stat that an item gives while equipped.
     [Serializable]
     public sealed class ItemCatalogJsonStatValue
@@ -275,6 +284,7 @@ namespace Mmorpg.WorldData.Items
         public ItemCatalogJsonIdentity[] ammunitionFamilies;
         public ItemCatalogJsonStat[] stats;
         public ItemCatalogJsonStatRules statRules;
+        public ItemCatalogJsonGearPowerCeiling gearPowerCeiling;
         public ItemCatalogJsonDefinition[] definitions;
         public ItemCatalogJsonVendor[] vendors;
         public ItemCatalogJsonRetired retired;
@@ -341,6 +351,13 @@ namespace Mmorpg.WorldData.Items
                         CriticalDamageBonusPercent = statRules.criticalDamageBonusPercent,
                         BlockReductionPercent = statRules.blockReductionPercent,
                         ArmorHitFactor = statRules.armorHitFactor
+                    },
+                GearPowerCeiling = gearPowerCeiling == null
+                    ? null
+                    : new GearPowerCeilingEntry
+                    {
+                        AtLevelOne = gearPowerCeiling.atLevelOne,
+                        PerLevel = gearPowerCeiling.perLevel
                     },
                 Definitions = (definitions ?? Array.Empty<ItemCatalogJsonDefinition>())
                     .Select(definition => definition.ToAuthoringEntry())

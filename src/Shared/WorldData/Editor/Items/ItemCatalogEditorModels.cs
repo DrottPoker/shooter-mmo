@@ -64,6 +64,7 @@ namespace Mmorpg.WorldData.Editor.Items
         public ItemCatalogJsonIdentity[] ammunitionFamilies;
         public ItemCatalogJsonStat[] stats;
         public ItemCatalogJsonStatRules statRules;
+        public ItemCatalogJsonGearPowerCeiling gearPowerCeiling;
         public ItemCatalogJsonRetired retired;
     }
 
@@ -297,6 +298,7 @@ namespace Mmorpg.WorldData.Editor.Items
                 ammunitionFamilies = header.ammunitionFamilies,
                 stats = header.stats,
                 statRules = header.statRules,
+                gearPowerCeiling = header.gearPowerCeiling,
                 definitions = definitions,
                 vendors = vendors,
                 retired = header.retired
@@ -330,6 +332,7 @@ namespace Mmorpg.WorldData.Editor.Items
                         ammunitionFamilies = normalized.ammunitionFamilies,
                         stats = normalized.stats,
                         statRules = normalized.statRules,
+                        gearPowerCeiling = normalized.gearPowerCeiling,
                         retired = normalized.retired
                     })
             };
@@ -578,6 +581,7 @@ namespace Mmorpg.WorldData.Editor.Items
             Authoring.ammunitionFamilies = authoring.ammunitionFamilies;
             Authoring.stats = authoring.stats;
             Authoring.statRules = authoring.statRules;
+            Authoring.gearPowerCeiling = authoring.gearPowerCeiling;
             Authoring.definitions = authoring.definitions ?? Array.Empty<ItemCatalogJsonDefinition>();
             Authoring.vendors = authoring.vendors ?? Array.Empty<ItemCatalogJsonVendor>();
             Presentation.formatVersion = presentation.formatVersion;

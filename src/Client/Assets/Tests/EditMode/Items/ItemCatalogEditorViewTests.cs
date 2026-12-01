@@ -1,5 +1,8 @@
+using System;
 using System.IO;
 using System.Linq;
+using Mmorpg.WorldData.Content;
+using Mmorpg.WorldData.Editor;
 using Mmorpg.WorldData.Editor.ContentTools;
 using Mmorpg.WorldData.Editor.Items;
 using Mmorpg.WorldData.Items;
@@ -224,6 +227,94 @@ namespace Mmorpg.Client.Tests.EditMode
             finally
             {
                 view.Dispose();
+            }
+        }
+
+        // An item above the Gear Power ceiling of its required level gets one warning on its
+        // Required Level field, which never blocks the compiler's validation or the save.
+        [Test]
+        public void AnItemAboveItsGearPowerCeilingIsWarnedAboutAndStillSaves()
+        {
+            var repositoryRoot = ItemCatalogEditorPaths.CreateDefault().RepositoryRoot;
+            var temporaryDirectory = Path.Combine(
+                Path.GetTempPath(),
+                "MmorpgItemCatalogViewTests",
+                Guid.NewGuid().ToString("N"));
+            var paths = new ItemCatalogEditorPaths(
+                temporaryDirectory,
+                Path.Combine(temporaryDirectory, "content"),
+                Path.Combine(temporaryDirectory, "generated"),
+                Path.Combine(temporaryDirectory, "presentation.json"));
+            foreach (var file in ItemCatalogEditorContent.CreateFiles(LoadCheckedInWorkspace().Authoring))
+            {
+                var path = Path.Combine(paths.ItemsDirectory, file.Key);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, file.Value);
+            }
+
+            var view = new ItemCatalogEditorView(
+                new ItemCatalogEditorService(
+                    paths,
+                    new ContentCompilerProcessRunner(repositoryRoot, ItemCatalogEditorService.CompilerToolName)),
+                undoState,
+                LoadCheckedInWorkspace);
+            try
+            {
+                view.Load(false);
+                view.List.Select(new[] { "armor.leather_jerkin" });
+                Assert.That(view.ValidateLive(), Is.Empty);
+
+                // 10 Health at 1 and 70 Armor at 2 are exactly the 150 of required level 1.
+                Assert.That(view.Form.TrySetValue("stats[1].value", 70), Is.True);
+                Assert.That(view.ValidateLive(), Is.Empty);
+
+                // 71 Armor make 152.
+                Assert.That(view.Form.TrySetValue("stats[1].value", 71), Is.True);
+                var warning = view.ValidateLive().Single();
+                Assert.That(
+                    (warning.EntityKey, warning.Field, warning.Severity),
+                    Is.EqualTo(("armor.leather_jerkin", "requiredCharacterLevel", ContentIssueSeverity.Warning)));
+                Assert.That(
+                    warning.Message,
+                    Is.EqualTo("requiredCharacterLevel 1 allows Gear Power 150, and the item has 152."));
+
+                // The compiler process validates it, prints the warning, and the save writes it.
+                Assert.That(view.ValidateWithCompiler(), Is.True, view.StatusText);
+                Assert.That(
+                    view.StatusText,
+                    Does.Contain("Warning: armor.leather_jerkin: required level 1 allows Gear Power 150, and the item has 152."));
+                Assert.That(view.Save(false, (changes, bake) => true), Is.True, view.StatusText);
+                Assert.That(
+                    File.ReadAllText(ContentLayout.DefinitionPath(paths.ItemsDirectory, "armor.leather_jerkin")),
+                    Does.Contain("\"value\": 71"));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+
+                // The problems panel lists it, and the field shows the warning style, not the error style.
+                Assert.That(
+                    view.Issues.Select(issue => (issue.EntityKey, issue.Severity)),
+                    Is.EqualTo(new[] { ("armor.leather_jerkin", ContentIssueSeverity.Warning) }));
+                var field = view.Form.FindField("requiredCharacterLevel");
+                Assert.That(field, Is.Not.Null);
+                Assert.That(field.ClassListContains(ContentToolStyles.FieldWarning), Is.True);
+                Assert.That(field.ClassListContains(ContentToolStyles.FieldError), Is.False);
+
+                // Required level 2 allows 165.
+                Assert.That(view.Form.TrySetValue("requiredCharacterLevel", 2), Is.True);
+                Assert.That(view.ValidateLive(), Is.Empty);
+                Undo.PerformUndo();
+                Assert.That(view.ValidateLive().Single().Severity, Is.EqualTo(ContentIssueSeverity.Warning));
+
+                // Lowering the stat removes it.
+                Assert.That(view.Form.TrySetValue("stats[1].value", 70), Is.True);
+                Assert.That(view.ValidateLive(), Is.Empty);
+            }
+            finally
+            {
+                view.Dispose();
+                if (Directory.Exists(temporaryDirectory))
+                {
+                    Directory.Delete(temporaryDirectory, true);
+                }
             }
         }
 

@@ -144,6 +144,11 @@ namespace Mmorpg.WorldData.Items
                     BlockReductionPercent = authoring.StatRules.BlockReductionPercent,
                     ArmorHitFactor = authoring.StatRules.ArmorHitFactor
                 },
+                GearPowerCeiling = new GearPowerCeilingEntry
+                {
+                    AtLevelOne = authoring.GearPowerCeiling.AtLevelOne,
+                    PerLevel = authoring.GearPowerCeiling.PerLevel
+                },
                 Definitions = CompileDefinitions(authoring, statOrder),
                 Vendors = authoring.Vendors
                     .Select(CompileVendor)
@@ -221,6 +226,7 @@ namespace Mmorpg.WorldData.Items
                 errors);
             var statIds = ValidateStats(authoring.Stats, errors);
             ValidateStatRules(authoring.StatRules, errors);
+            ValidateGearPowerCeiling(authoring.GearPowerCeiling, errors);
 
             ValidateRequiredIds(categoryIds, RequiredCategories, "categories", errors);
             ValidateRequiredIds(
@@ -483,25 +489,25 @@ namespace Mmorpg.WorldData.Items
                 return;
             }
 
-            ValidateStatRule(
+            ValidateRequiredNumber(
                 rules.PowerPerDamagePerSecond,
                 ItemCatalogFormat.MinimumPowerPerDamagePerSecond,
                 ItemCatalogFormat.MaximumPowerPerDamagePerSecond,
                 "statRules.powerPerDamagePerSecond",
                 errors);
-            ValidateStatRule(
+            ValidateRequiredNumber(
                 rules.CriticalDamageBonusPercent,
                 0,
                 ItemCatalogFormat.MaximumCriticalDamageBonusPercent,
                 "statRules.criticalDamageBonusPercent",
                 errors);
-            ValidateStatRule(
+            ValidateRequiredNumber(
                 rules.BlockReductionPercent,
                 0,
                 ItemCatalogFormat.MaximumBlockReductionPercent,
                 "statRules.blockReductionPercent",
                 errors);
-            ValidateStatRule(
+            ValidateRequiredNumber(
                 rules.ArmorHitFactor,
                 ItemCatalogFormat.MinimumArmorHitFactor,
                 ItemCatalogFormat.MaximumArmorHitFactor,
@@ -509,7 +515,32 @@ namespace Mmorpg.WorldData.Items
                 errors);
         }
 
-        private static void ValidateStatRule(
+        // The two numbers of the Gear Power ceiling. A missing number reads as -1, outside every
+        // bound.
+        private static void ValidateGearPowerCeiling(GearPowerCeilingEntry ceiling, ICollection<string> errors)
+        {
+            if (ceiling == null)
+            {
+                errors.Add("gearPowerCeiling is required.");
+                return;
+            }
+
+            ValidateRequiredNumber(
+                ceiling.AtLevelOne,
+                0,
+                ItemCatalogFormat.MaximumGearPowerCeilingAtLevelOne,
+                "gearPowerCeiling.atLevelOne",
+                errors);
+            ValidateRequiredNumber(
+                ceiling.PerLevel,
+                0,
+                ItemCatalogFormat.MaximumGearPowerCeilingPerLevel,
+                "gearPowerCeiling.perLevel",
+                errors);
+        }
+
+        // A whole number that content must give, between its bounds.
+        private static void ValidateRequiredNumber(
             int value,
             int minimum,
             int maximum,
@@ -1844,6 +1875,8 @@ namespace Mmorpg.WorldData.Items
                 writer.Write(catalog.StatRules.CriticalDamageBonusPercent);
                 writer.Write(catalog.StatRules.BlockReductionPercent);
                 writer.Write(catalog.StatRules.ArmorHitFactor);
+                writer.Write(catalog.GearPowerCeiling.AtLevelOne);
+                writer.Write(catalog.GearPowerCeiling.PerLevel);
 
                 // A definition's Gear Power is derived from the hashed stats, weapon data, stat
                 // catalog, and stat rules, so it is not hashed again.

@@ -1046,6 +1046,272 @@ public sealed class ItemCatalogTests
     }
 
     [Fact]
+    public void CheckedInCatalogHasTheGearPowerCeiling()
+    {
+        var ceiling = ItemCatalogTestData.Compile().GearPowerCeiling;
+
+        Assert.Equal((150, 15), (ceiling.AtLevelOne, ceiling.PerLevel));
+    }
+
+    // Both numbers of the Gear Power ceiling are accepted at both of their bounds.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(10_000_000, 10_000)]
+    public void TheGearPowerCeilingMayReachItsBounds(int atLevelOne, int perLevel)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        authoring.GearPowerCeiling = Ceiling(atLevelOne, perLevel);
+
+        var ceiling = ItemCatalogCompiler.Compile(authoring).GearPowerCeiling;
+
+        Assert.Equal((atLevelOne, perLevel), (ceiling.AtLevelOne, ceiling.PerLevel));
+    }
+
+    // Each number of the Gear Power ceiling just outside its bounds is refused with its field path.
+    [Theory]
+    [InlineData(-1, 15, "gearPowerCeiling.atLevelOne is required and must be between 0 and 10000000.")]
+    [InlineData(10_000_001, 15, "gearPowerCeiling.atLevelOne is required and must be between 0 and 10000000.")]
+    [InlineData(150, -1, "gearPowerCeiling.perLevel is required and must be between 0 and 10000.")]
+    [InlineData(150, 10_001, "gearPowerCeiling.perLevel is required and must be between 0 and 10000.")]
+    public void AGearPowerCeilingNumberOutsideItsBoundsIsRefused(int atLevelOne, int perLevel, string expectedError)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        authoring.GearPowerCeiling = Ceiling(atLevelOne, perLevel);
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Equal([expectedError], exception.Errors);
+    }
+
+    // A number of the Gear Power ceiling that catalog.json leaves out reads as -1 and is refused
+    // with its field path, never read as 0, which both bounds would accept.
+    [Theory]
+    [InlineData("atLevelOne", "gearPowerCeiling.atLevelOne is required and must be between 0 and 10000000.")]
+    [InlineData("perLevel", "gearPowerCeiling.perLevel is required and must be between 0 and 10000.")]
+    public void AMissingGearPowerCeilingNumberIsRefused(string field, string expectedError)
+    {
+        var json = ItemCatalogTestData.CatalogJson;
+        var line = json.Split('\n').Single(value => value.StartsWith("    \"" + field + "\": ", StringComparison.Ordinal));
+        var header = ItemCatalogJson.DeserializeCatalog(
+            json.Replace(line + "\n", string.Empty, StringComparison.Ordinal)
+                .Replace(",\n  },\n  \"retired\"", "\n  },\n  \"retired\"", StringComparison.Ordinal));
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        authoring.GearPowerCeiling = header.GearPowerCeiling;
+
+        // The JsonUtility shape of the Item Catalog window and the client keeps -1 for a number
+        // the file leaves out as well.
+        var unityCeiling = new ItemCatalogJsonGearPowerCeiling();
+        Assert.Equal((-1, -1), (unityCeiling.atLevelOne, unityCeiling.perLevel));
+        unityCeiling.atLevelOne = field == "atLevelOne" ? -1 : 150;
+        unityCeiling.perLevel = field == "perLevel" ? -1 : 15;
+        var fromUnityShape = ItemCatalogTestData.LoadAuthoring();
+        fromUnityShape.GearPowerCeiling =
+            new ItemCatalogJsonDocument { gearPowerCeiling = unityCeiling }.ToAuthoringDocument().GearPowerCeiling;
+
+        Assert.Equal([expectedError], Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors);
+        Assert.Equal([expectedError], Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(fromUnityShape)).Errors);
+    }
+
+    [Fact]
+    public void ACatalogWithoutAGearPowerCeilingIsRefused()
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        authoring.GearPowerCeiling = null!;
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Equal(["gearPowerCeiling is required."], exception.Errors);
+        Assert.Null(new ItemCatalogJsonDocument().ToAuthoringDocument().GearPowerCeiling);
+    }
+
+    // An unknown property in the Gear Power ceiling is a typo, never a default.
+    [Fact]
+    public void AnUnknownGearPowerCeilingFieldIsRefused()
+    {
+        var malformed = ItemCatalogTestData.CatalogJson.Replace(
+            "    \"atLevelOne\": 150,",
+            "    \"atLevelOne\": 150,\n    \"atLevelTwo\": 165,",
+            StringComparison.Ordinal);
+        Assert.NotEqual(ItemCatalogTestData.CatalogJson, malformed);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ItemCatalogJson.DeserializeCatalog(malformed));
+
+        Assert.Contains("atLevelTwo", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("at-level-one")]
+    [InlineData("per-level")]
+    public void AGearPowerCeilingNumberChangesTheRevisionButNoStructuralFingerprint(string change)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var original = ItemCatalogCompiler.Compile(authoring);
+        switch (change)
+        {
+            case "at-level-one":
+                authoring.GearPowerCeiling.AtLevelOne++;
+                break;
+            case "per-level":
+                authoring.GearPowerCeiling.PerLevel++;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change));
+        }
+
+        var changed = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.NotEqual(original.Revision, changed.Revision);
+        Assert.Equal(
+            original.Definitions.Select(definition => definition.StructuralFingerprint),
+            changed.Definitions.Select(definition => definition.StructuralFingerprint));
+    }
+
+    [Fact]
+    public void TheRuntimeVerifierCarriesTheGearPowerCeilingAndTrustsItOnlyAsCompiled()
+    {
+        var catalog = ItemCatalogTestData.CompileFixture();
+
+        var verified = ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog);
+        var authoring = ItemCatalogRuntimeVerifier.ToAuthoring(catalog);
+        Assert.Equal((150, 15), (verified.GearPowerCeiling.AtLevelOne, verified.GearPowerCeiling.PerLevel));
+        Assert.Equal((150, 15), (authoring.GearPowerCeiling.AtLevelOne, authoring.GearPowerCeiling.PerLevel));
+
+        var edited = ItemCatalogTestData.CompileFixture();
+        edited.GearPowerCeiling.PerLevel = 16;
+        Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(edited));
+    }
+
+    // 150 at level 1 and 15 more for every level above it, in tenths; a level below 1 counts as 1.
+    [Theory]
+    [InlineData(1, 1500)]
+    [InlineData(2, 1650)]
+    [InlineData(10, 2850)]
+    [InlineData(0, 1500)]
+    [InlineData(-5, 1500)]
+    public void TheGearPowerCeilingGrowsWithTheRequiredLevel(int requiredCharacterLevel, long ceilingTenths)
+    {
+        Assert.Equal(ceilingTenths, GearPower.CeilingTenths(requiredCharacterLevel, Ceiling(150, 15)));
+    }
+
+    [Fact]
+    public void TheLargestGearPowerCeilingNeedsNoMoreThanALong()
+    {
+        Assert.Equal(
+            (10_000_000L + (10_000L * (CombatContentRules.MaximumCharacterLevel - 1))) * 10L,
+            GearPower.CeilingTenths(CombatContentRules.MaximumCharacterLevel, Ceiling(10_000_000, 10_000)));
+        Assert.Throws<ArgumentNullException>(() => GearPower.CeilingTenths(1, null!));
+    }
+
+    // The fixture's tunic has 9 and its bow 116.7, both under 150.
+    [Fact]
+    public void AnItemBelowOrAtItsCeilingHasNoWarning()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        Assert.Empty(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring)));
+
+        // 146 Health at 1 and 2 Armor at 2 are exactly 150.
+        AuthoringDefinition(authoring, "fixture.tunic").Stats = Stats((GearStatIds.Health, 146), (GearStatIds.Armor, 2));
+        var compiled = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(1500, Definition(compiled, "fixture.tunic").GearPowerTenths);
+        Assert.Empty(ItemCatalogWarnings.Find(authoring, compiled));
+    }
+
+    // One Mana at 0.5 more is 150.5: one warning on the required level, with its field path, and
+    // the catalog still compiles.
+    [Fact]
+    public void AnItemAboveItsCeilingHasOneWarningOnItsRequiredLevel()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        tunic.Stats = Stats((GearStatIds.Health, 146), (GearStatIds.Armor, 2), (GearStatIds.Mana, 1));
+        var index = Array.IndexOf(authoring.Definitions, tunic);
+
+        var warning = Assert.Single(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring)));
+
+        Assert.Equal(
+            "definitions[" + index + "].requiredCharacterLevel 1 allows Gear Power 150, and the item has 150.5.",
+            warning.Message);
+        Assert.Equal(
+            "fixture.tunic: required level 1 allows Gear Power 150, and the item has 150.5.",
+            warning.ReadableMessage);
+        Assert.Equal((index, "fixture.tunic", 1, 1500L, 1505L), (warning.DefinitionIndex, warning.DefinitionId,
+            warning.RequiredCharacterLevel, warning.CeilingTenths, warning.GearPowerTenths));
+    }
+
+    // 10 to 27 every 2.4 s is 7.7 damage per second, 77.1 Ranged Power at 2 each, so 154.2.
+    [Fact]
+    public void AWeaponsDamageAloneCanPutItAboveItsCeiling()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var bow = AuthoringDefinition(authoring, "fixture.bow");
+        Assert.Empty(bow.Stats);
+        bow.Weapon.MaximumDamage = 27;
+
+        var warning = Assert.Single(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring)));
+
+        Assert.Equal(
+            "fixture.bow: required level 1 allows Gear Power 150, and the item has 154.2.",
+            warning.ReadableMessage);
+    }
+
+    // The same 150.5 is under the 165 of required level 2.
+    [Fact]
+    public void AHigherRequiredLevelLiftsTheSameItemUnderItsCeiling()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        tunic.Stats = Stats((GearStatIds.Health, 146), (GearStatIds.Armor, 2), (GearStatIds.Mana, 1));
+        Assert.Single(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring)));
+
+        tunic.RequiredCharacterLevel = 2;
+
+        Assert.Empty(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring)));
+    }
+
+    // The compiled catalog sorts its definitions by id, but the warnings follow the authoring
+    // order, so each index names its own definition.
+    [Fact]
+    public void WarningsFollowTheAuthoringOrderOfTheDefinitions()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        authoring.Definitions = Enumerable.Reverse(authoring.Definitions).ToArray();
+        AuthoringDefinition(authoring, "fixture.bow").Weapon.MaximumDamage = 27;
+        AuthoringDefinition(authoring, "fixture.tunic").Stats = Stats((GearStatIds.Health, 200));
+
+        var warnings = ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Equal(["fixture.tunic", "fixture.bow"], warnings.Select(warning => warning.DefinitionId));
+        Assert.All(
+            warnings,
+            warning => Assert.Equal(warning.DefinitionId, authoring.Definitions[warning.DefinitionIndex].Id));
+        Assert.True(warnings[0].DefinitionIndex < warnings[1].DefinitionIndex);
+    }
+
+    // A negative stat lowers Gear Power, and an item below zero is not above a ceiling of 0, which
+    // the bow is.
+    [Fact]
+    public void AnItemWithNegativeStatsIsMeasuredByItsSum()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        tunic.Stats = Stats((GearStatIds.Health, 160), (GearStatIds.Armor, -2), (GearStatIds.Mana, -1));
+        Assert.Equal(
+            "fixture.tunic: required level 1 allows Gear Power 150, and the item has 155.5.",
+            Assert.Single(ItemCatalogWarnings.Find(authoring, ItemCatalogCompiler.Compile(authoring))).ReadableMessage);
+
+        tunic.Stats = Stats((GearStatIds.Health, -5), (GearStatIds.Mana, -1));
+        authoring.GearPowerCeiling = Ceiling(0, 0);
+        var compiled = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(-55, Definition(compiled, "fixture.tunic").GearPowerTenths);
+        var warnings = ItemCatalogWarnings.Find(authoring, compiled);
+        Assert.Contains(warnings, warning => warning.DefinitionId == "fixture.bow");
+        Assert.DoesNotContain(warnings, warning => warning.DefinitionId == "fixture.tunic");
+        Assert.Equal("-5.5", ItemCatalogWarning.FormatTenths(-55));
+    }
+
+    [Fact]
     public void MissingDamageValueFailsValidation()
     {
         const string definitionId = "weapon.training_shortbow";
@@ -1207,6 +1473,16 @@ public sealed class ItemCatalogTests
             BlockReductionPercent = block,
             ArmorHitFactor = armor
         };
+    }
+
+    private static GearPowerCeilingEntry Ceiling(int atLevelOne, int perLevel)
+    {
+        return new GearPowerCeilingEntry { AtLevelOne = atLevelOne, PerLevel = perLevel };
+    }
+
+    private static ItemStatValueEntry[] Stats(params (string StatId, int Value)[] stats)
+    {
+        return stats.Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value }).ToArray();
     }
 
     // The stat catalog of the fixture catalog, with its Gear Power values.
