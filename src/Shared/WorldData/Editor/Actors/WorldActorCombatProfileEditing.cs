@@ -303,7 +303,11 @@ namespace Mmorpg.WorldData.Editor.Actors
             authored.Power = power.ToDomain();
             try
             {
-                return MobPowerAuthoring.ToValues(authored, itemCatalog.Stats, itemCatalog.StatRules, new List<string>());
+                var values = MobPowerAuthoring.ToValues(authored, itemCatalog.Stats, itemCatalog.StatRules, new List<string>());
+
+                // The multiplier scales the computed values toward the content limits, so a
+                // candidate also has to pass the compiler with the profile's own multiplier.
+                return values != null && TryCompile(authored, itemCatalog, out _) != null ? values : null;
             }
             catch (OverflowException)
             {

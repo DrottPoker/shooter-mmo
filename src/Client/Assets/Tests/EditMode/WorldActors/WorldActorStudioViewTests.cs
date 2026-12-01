@@ -513,6 +513,63 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A multiplier can push the values that a Power gives over a content limit although the
+        // written values stay under it. A switch to Power then either finds weights that still
+        // compile or refuses and leaves the profile as it was; it never writes an invalid one.
+        [Test]
+        public void SwitchingToPowerNeverWritesAProfileThatItsMultiplierMakesInvalid()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                var itemCatalog = view.Workspace.ItemCatalog;
+                foreach (var health in new[] { 10_000, 9_990, 9_950, 9_000 })
+                {
+                    var profile = new WorldActorEditorCombatProfile
+                    {
+                        id = "mob.near_the_limit",
+                        attackStyle = "melee",
+                        attackDamageType = "normal",
+                        attackIntervalSeconds = 2f,
+                        attackRange = 2f,
+                        statMultiplierPercent = 10_000,
+                        maximumHealth = health,
+                        minimumDamage = 1,
+                        maximumDamage = 21,
+                        stats = Array.Empty<WorldActorEditorStatValue>()
+                    };
+                    Assert.That(
+                        WorldActorCombatProfileEditing.Compile(profile, itemCatalog),
+                        Is.Not.Null,
+                        "written with values, health " + health);
+
+                    var switched = WorldActorCombatProfileEditing.TryWriteFromPower(profile, itemCatalog, out var error);
+
+                    if (switched)
+                    {
+                        Assert.That(profile.IsWrittenFromPower, Is.True);
+                        Assert.That(
+                            WorldActorCombatProfileEditing.Compile(profile, itemCatalog),
+                            Is.Not.Null,
+                            "written from a Power, health " + health);
+                    }
+                    else
+                    {
+                        Assert.That(error, Is.Not.Empty);
+                        Assert.That(profile.IsWrittenFromPower, Is.False);
+                        Assert.That(
+                            (profile.maximumHealth, profile.minimumDamage, profile.maximumDamage),
+                            Is.EqualTo((health, 1, 21)));
+                    }
+                }
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
         // A handle changes its part's weight, the share and the Result follow at about the same
         // Power, a drag is one undo step, health and damage stop at 1, and a stat at 0 leaves
         // the file.
