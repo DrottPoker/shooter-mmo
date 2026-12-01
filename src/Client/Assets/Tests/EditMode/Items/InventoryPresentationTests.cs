@@ -272,15 +272,52 @@ namespace Mmorpg.Client.Tests.EditMode
                 "ui/inventory/tooltip-policy",
                 ("policy", Ui("ui/inventory/policy-protected-on-death")),
                 ("source", Ui("ui/inventory/protection-catalog-rule")));
+            var gearPower = Ui("ui/inventory/tooltip-gear-power", ("power", "9"));
             Assert.That(health, Is.EqualTo("+5 Health"));
             Assert.That(
                 tooltip,
-                Does.Contain(equips + "\n" + health + "\n" + armor + "\n" + policy + "\nEquipped in Body"));
+                Does.Contain(
+                    equips + "\n" + health + "\n" + armor + "\n" + gearPower + "\n" + policy + "\nEquipped in Body"));
 
             // An item without stats, such as the arrows, gets no stat line.
             Assert.That(
                 InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.arrow", 30), null),
                 Does.Not.Contain("+"));
+        }
+
+        [Test]
+        public void ItemTooltipShowsAWeaponsDamageAndTheGearPower()
+        {
+            var sword = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.sword", 1), "Equipped in Main Hand");
+            var equips = Ui("ui/inventory/tooltip-equips", ("slots", "Main Hand or Off Hand"));
+            var damage = Ui("ui/inventory/tooltip-weapon", ("minimum", "6"), ("maximum", "12"), ("seconds", "1.8"));
+            var power = Ui("ui/inventory/tooltip-gear-power", ("power", "100"));
+            Assert.That(damage, Is.EqualTo("6-12 damage every 1.8 s"));
+            Assert.That(power, Is.EqualTo("Gear Power 100"));
+            Assert.That(sword, Does.Contain(equips + "\n" + damage + "\n" + power + "\nEquipped in Main Hand"));
+            Assert.That(sword, Does.Not.Contain("mana"));
+
+            // The stats come between the damage and the Gear Power, and an item without stats or
+            // damage, such as the arrows, has no Gear Power line.
+            var tunic = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.tunic", 1), null);
+            Assert.That(
+                tunic,
+                Does.Contain(
+                    Ui("ui/inventory/tooltip-stat", ("sign", "+"), ("value", "2"), ("stat", "Armor"))
+                    + "\n" + Ui("ui/inventory/tooltip-gear-power", ("power", "9"))));
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.arrow", 30), null),
+                Does.Not.Contain("Gear Power"));
+        }
+
+        [Test]
+        public void WeaponLineShowsAWholeIntervalWithoutADecimal()
+        {
+            var weapon = new ItemWeaponEntry { WeaponFamily = "blade", MinimumDamage = 16, MaximumDamage = 27, AttackIntervalSeconds = 3f };
+            Assert.That(
+                InventorySlotPresentation.WeaponLine(FixtureTexts.Ui(), weapon),
+                Is.EqualTo("16-27 damage every 3 s"));
+            Assert.That(InventorySlotPresentation.WeaponLine(FixtureTexts.Ui(), null), Is.Empty);
         }
 
         [Test]

@@ -51,14 +51,8 @@ namespace Mmorpg.WorldData.Items
             + Consequence;
 
         private string Consequence =>
-            " allows Gear Power " + FormatTenths(CeilingTenths)
-            + ", and the item has " + FormatTenths(GearPowerTenths) + ".";
-
-        // Whole Gear Power without a decimal, otherwise with its one decimal: 150 or 163.3.
-        public static string FormatTenths(long tenths)
-        {
-            return (tenths / 10m).ToString("0.#", CultureInfo.InvariantCulture);
-        }
+            " allows Gear Power " + GearPower.Format(CeilingTenths)
+            + ", and the item has " + GearPower.Format(GearPowerTenths) + ".";
     }
 
     // The warnings of a valid catalog. Compile never fails for them.

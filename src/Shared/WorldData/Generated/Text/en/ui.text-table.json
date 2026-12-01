@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "9a74615b3c640ab05811e5166cf5e9a897ae49b5a1d04858aab925d0b8161012",
+  "revision": "ec513ddf765eb9b621b85e2fa0b6c4be2129b8e560eaa0e43697032fa9fba34f",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -909,6 +909,10 @@
       "text": "Equips to {slots}, blocks {blocked}"
     },
     {
+      "key": "ui/inventory/tooltip-gear-power",
+      "text": "Gear Power {power}"
+    },
+    {
       "key": "ui/inventory/tooltip-indestructible",
       "text": "Cannot be destroyed"
     },
@@ -927,6 +931,14 @@
     {
       "key": "ui/inventory/tooltip-stat-percent",
       "text": "{sign}{value} % {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon",
+      "text": "{minimum}-{maximum} damage every {seconds} s"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon-mana",
+      "text": "{mana} mana per attack"
     },
     {
       "key": "ui/inventory/tooltip-weight",

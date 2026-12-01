@@ -907,6 +907,10 @@
       "text": "Equips to {slots}, blocks {blocked}"
     },
     {
+      "key": "ui/inventory/tooltip-gear-power",
+      "text": "Gear Power {power}"
+    },
+    {
       "key": "ui/inventory/tooltip-indestructible",
       "text": "Cannot be destroyed"
     },
@@ -925,6 +929,14 @@
     {
       "key": "ui/inventory/tooltip-stat-percent",
       "text": "{sign}{value} % {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon",
+      "text": "{minimum}-{maximum} damage every {seconds} s"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon-mana",
+      "text": "{mana} mana per attack"
     },
     {
       "key": "ui/inventory/tooltip-weight",

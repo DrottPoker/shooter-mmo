@@ -419,8 +419,10 @@ Partly implemented: the item compiler computes the Gear Power of every item
 and stores it in the compiled item catalog, and the content tools warn about an
 item above the ceiling of its required level, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
-describes, but nothing shows Gear Power to players yet. A character's Gear
-Power and [Mob Power](#mob-power) are planned. Because
+describes. An item's tooltip shows its Gear Power, as
+[Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
+describes. A character's Gear Power and [Mob Power](#mob-power) are planned.
+Because
 strength sits in gear, a level says little about what a character can beat, so
 content recommends a Gear Power instead of a level.
 
