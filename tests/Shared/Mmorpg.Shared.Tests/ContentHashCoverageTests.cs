@@ -29,7 +29,8 @@ public sealed class ContentHashCoverageTests
                 ["WeaponFamilies[].DisplayName"] = AuthoringText,
                 ["AmmunitionFamilies[].DisplayName"] = AuthoringText,
                 ["Stats[].DisplayName"] = AuthoringText,
-                ["Economy.CurrencyDisplayName"] = AuthoringText
+                ["Economy.CurrencyDisplayName"] = AuthoringText,
+                ["Definitions[].GearPowerTenths"] = "derived: the compiler computes it from the hashed stats, weapon data, stat catalog, and stat rules, and the runtime verifier recomputes it"
             },
             ItemOptionalPaths);
 

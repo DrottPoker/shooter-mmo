@@ -1,7 +1,7 @@
 {
-  "formatVersion": 11,
+  "formatVersion": 12,
   "catalogId": "core",
-  "revision": "ca092cbdfe20eae255663f270109d925b09d053c1d663f81c49f4e07f3377408",
+  "revision": "4279bc183505e8445d4622a2da101c45e4dac21cba3ed5527ba89e52714b7c21",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -188,6 +188,12 @@
       "gearPowerValueHundredths": 300
     }
   ],
+  "statRules": {
+    "powerPerDamagePerSecond": 10,
+    "criticalDamageBonusPercent": 100,
+    "blockReductionPercent": 75,
+    "armorHitFactor": 4
+  },
   "definitions": [
     {
       "id": "fixture.arrow",
@@ -211,6 +217,7 @@
         "damageBonusPercent": 5
       },
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "186285a95ddc7f27653a29031a62c0b3af856a4302d7462475e96f759397af65"
     },
     {
@@ -240,6 +247,7 @@
         "manaCost": 0
       },
       "stats": [],
+      "gearPowerTenths": 1167,
       "structuralFingerprint": "35afee87bfbd4b0d9b4b4489e569af4630da2ae970b4f794da2bc275504a4067"
     },
     {
@@ -258,6 +266,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 3,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "23e313fdf073247241d7bfa1602cdaa029bd762de1063d38544f11b1353490cd"
     },
     {
@@ -276,6 +285,7 @@
       ],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "9326ea2b009c9159065f232b7c3f19ce6b3702295c7cb12755accf8988233355"
     },
     {
@@ -294,6 +304,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "227f2b8b6200b494e17fe222b6c65424a49ac02f4df7f850474503888a18a2aa"
     },
     {
@@ -358,6 +369,7 @@
       },
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "a984949d462e1c2ced83c1b1b5994e9be9735d68e37ca36f8ba56691ed540694"
     },
     {
@@ -378,6 +390,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "935c557dfc428a0948d6fe81371d840279bfe800b48057a5fe99afe671c4b481"
     },
     {
@@ -396,6 +409,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "0d4c1c502efdaab7f6c62c750023a80cc55bce35424d018098ae6e55b0fb4c2c"
     },
     {
@@ -415,6 +429,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "be4137d0588376c1770a4c9ab5d7a15b739cdaa902073dd6f492a4df8a412c74"
     },
     {
@@ -433,6 +448,7 @@
       "defaultPolicies": [],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "5c724dc4ae02c7850203e4b0083ceb6c376e6985b13f75264103b509f01683ec"
     },
     {
@@ -461,6 +477,7 @@
         "manaCost": 0
       },
       "stats": [],
+      "gearPowerTenths": 1000,
       "structuralFingerprint": "7a91cfb5bbbefa82d3410c7400fc5eb0cb116dd0c8a17c22b56a0ece509c107c"
     },
     {
@@ -479,6 +496,7 @@
       ],
       "requiredCharacterLevel": 1,
       "stats": [],
+      "gearPowerTenths": 0,
       "structuralFingerprint": "fb32d336c0aecd4176b7a9923925526ed6e82af0a9c523ce4cd4ad59e2945874"
     },
     {
@@ -506,6 +524,7 @@
           "value": 2
         }
       ],
+      "gearPowerTenths": 90,
       "structuralFingerprint": "128fa4a5785fa448446a3081faabb49f9b5959b58b0dc3d34df80d6f993627be"
     }
   ],

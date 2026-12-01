@@ -1845,10 +1845,10 @@ The loader rejects unknown and duplicate properties, another format version,
 values out of range, and rule set ids that are not sorted, lowercase, and
 unique. The rules, described in [Combat Rules](../content/README.md#combat-rules),
 hold the respawn delay, the combat timeout, health and mana regeneration, the
-equipment lockout, the arrow batch interval, the kill credit range of Mobs, the
-stat rules of a hit, and the Shard rule sets. Weapon values, weapon family windups and projectile
-speeds, ammunition bonuses, and the stat catalog come from the item catalog, and
-Mob values from the actor catalog. The combat model is in
+equipment lockout, the arrow batch interval, the kill credit range of Mobs, and
+the Shard rule sets. Weapon values, weapon family windups and projectile
+speeds, ammunition bonuses, the stat catalog, and the stat rules of a hit come
+from the item catalog, and Mob values from the actor catalog. The combat model is in
 [Game Design](GAME_DESIGN.md#combat-model).
 
 - Every combatant has a stat set of whole numbers. A character's is the base
@@ -1857,8 +1857,9 @@ Mob values from the actor catalog. The combat model is in
   A stat never passes a highest value above 0, a chance never falls below 0, the
   maximum health stays between 1 and 1,000,000, and the maximum mana between 0
   and 1,000,000. The worker refuses an item catalog whose stat catalog lacks a
-  stat. It resolves the set when the character joins, from the items the join
-  registered and before the saved health and mana are restored, for every new
+  stat or that has no stat rules. It resolves the set when the character joins,
+  from the items the join registered and before the saved health and mana are
+  restored, for every new
   committed item state, also while the character is dead, so a death whose gear
   went to the corpse has the base maximums at once, and at the respawn before
   the fill. The maximum health and mana are the set's Health and Mana. New
@@ -1903,8 +1904,8 @@ Mob values from the actor catalog. The combat model is in
   the attack builds its strike from the attacker's stats as they are then: a
   roll between the weapon's or the Mob attack's minimum and maximum, plus the
   arrow's bonus percent of it, plus the attacker's Power of the attack's combat
-  style times the attack interval in ticks divided by the stat rules'
-  `powerPerDamagePerSecond` times the tick rate, kept between 0 and
+  style times the attack interval in ticks divided by the item catalog's stat
+  rules' `powerPerDamagePerSecond` times the tick rate, kept between 0 and
   `CombatDamageCalculator.MaximumStrike` (10,000,000). An attacker with a
   Critical Chance then rolls 1 to 100, and a roll at or below the chance makes
   a critical hit, which adds `criticalDamageBonusPercent` of the strike. The

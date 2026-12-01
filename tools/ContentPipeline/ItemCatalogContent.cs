@@ -3,7 +3,8 @@ using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.Tools.ContentPipeline;
 
-// content/items/catalog.json: the catalog-wide vocabulary shared by every definition.
+// content/items/catalog.json: the catalog-wide vocabulary shared by every definition, and the
+// stat rules.
 public sealed class ItemCatalogHeaderDocument
 {
     public int FormatVersion;
@@ -17,6 +18,7 @@ public sealed class ItemCatalogHeaderDocument
     public ItemWeaponFamilyEntry[]? WeaponFamilies;
     public ItemCatalogIdentityEntry[]? AmmunitionFamilies;
     public GearStatEntry[]? Stats;
+    public GearStatRulesEntry? StatRules;
     public ItemCatalogRetiredIdsEntry? Retired;
 }
 
@@ -49,6 +51,7 @@ public static class ItemCatalogContent
             WeaponFamilies = header.WeaponFamilies,
             AmmunitionFamilies = header.AmmunitionFamilies,
             Stats = header.Stats,
+            StatRules = header.StatRules,
             Definitions = definitions,
             Vendors = vendors,
             Retired = header.Retired

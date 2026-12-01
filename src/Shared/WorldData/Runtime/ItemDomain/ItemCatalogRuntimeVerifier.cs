@@ -6,7 +6,8 @@ using System.Linq;
 namespace Mmorpg.WorldData.Items
 {
     // Recompiles a loaded runtime catalog from its own gameplay content, so a reader can
-    // trust its revision and fingerprints instead of the file. GameService and Unity both
+    // trust its revision and fingerprints instead of the file, and gets every derived value,
+    // such as a definition's Gear Power, as the compiler computes it. GameService and Unity both
     // load the compiled catalog through this one conversion.
     public static class ItemCatalogRuntimeVerifier
     {
@@ -118,6 +119,15 @@ namespace Mmorpg.WorldData.Items
                             GearPowerValueHundredths = stat.GearPowerValueHundredths
                         })
                     .ToArray(),
+                StatRules = runtime.StatRules == null
+                    ? null
+                    : new GearStatRulesEntry
+                    {
+                        PowerPerDamagePerSecond = runtime.StatRules.PowerPerDamagePerSecond,
+                        CriticalDamageBonusPercent = runtime.StatRules.CriticalDamageBonusPercent,
+                        BlockReductionPercent = runtime.StatRules.BlockReductionPercent,
+                        ArmorHitFactor = runtime.StatRules.ArmorHitFactor
+                    },
                 Definitions = runtime.Definitions?.Select(ToAuthoringDefinition).ToArray(),
                 Vendors = runtime.Vendors?
                     .Select(vendor => vendor == null

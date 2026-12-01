@@ -138,7 +138,7 @@
       "maximumQuantity": 1
     }
   ],
-  "formatVersion": 11,
+  "formatVersion": 12,
   "retired": {
     "categories": [
       "medical"
@@ -160,6 +160,12 @@
     "tags": [
       "medical"
     ]
+  },
+  "statRules": {
+    "armorHitFactor": 4,
+    "blockReductionPercent": 75,
+    "criticalDamageBonusPercent": 100,
+    "powerPerDamagePerSecond": 10
   },
   "stats": [
     {

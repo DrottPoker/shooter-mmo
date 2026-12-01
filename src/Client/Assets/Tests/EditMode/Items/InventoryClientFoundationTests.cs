@@ -151,6 +151,26 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(error, Does.Contain("format version"));
         }
 
+        // The client reads compiled definitions through the shared JsonUtility shape and compiles
+        // them again, so every definition carries the Gear Power the shared compiler computes and
+        // the catalog carries its stat rules.
+        [Test]
+        public void TheFixtureCatalogCarriesTheGearPowerOfEveryDefinitionAndTheStatRules()
+        {
+            Assert.That(catalog.TryGetDefinition("fixture.tunic", out var tunic), Is.True);
+            Assert.That(catalog.TryGetDefinition("fixture.bow", out var bow), Is.True);
+            Assert.That(catalog.TryGetDefinition("fixture.ore", out var ore), Is.True);
+            Assert.That(tunic.GearPowerTenths, Is.EqualTo(90));
+            Assert.That(bow.GearPowerTenths, Is.EqualTo(1167));
+            Assert.That(ore.GearPowerTenths, Is.EqualTo(0));
+
+            var rules = catalog.Gameplay.StatRules;
+            Assert.That(rules, Is.Not.Null);
+            Assert.That(
+                new[] { rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor },
+                Is.EqualTo(new[] { 10, 100, 75, 4 }));
+        }
+
         private const string UnknownDefinitionId = "test.retired_item";
         private const string OwnPrefabKey = "OwnPrefab";
 

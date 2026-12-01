@@ -730,7 +730,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             attack,
             ammunitionBonusPercent,
             attacker.Stats,
-            rules.Stats,
+            itemCatalog.StatRules,
             config.MovementSimulation.TickRateHz,
             random);
         var flightTicks = CombatTicks.FlightTicks(distance, attack.ProjectileSpeed, config.MovementSimulation.TickRateHz);
@@ -774,7 +774,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             return;
         }
 
-        var hit = CombatDamageCalculator.Resolve(strike, target.Stats, rules.Stats, random);
+        var hit = CombatDamageCalculator.Resolve(strike, target.Stats, itemCatalog.StatRules, random);
         var dodged = (hit.Outcome & CombatHitOutcome.Dodged) != 0;
         var hasAttacker = combatants.TryGet(attackerEntityId, out var attacker);
         if (!dodged)

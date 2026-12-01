@@ -27,9 +27,9 @@ public sealed class SeededCombatRandom(int seed) : ICombatRandom
     }
 }
 
-// The tunables of the stats in combat, from the combat rules: how much Power gives one damage per
-// second, how much a critical hit adds, how much a block takes off, and how strongly the size of
-// a hit counts against Armor and Magic Defense.
+// The tunables of the stats in combat, from the item catalog's stat rules: how much Power gives
+// one damage per second, how much a critical hit adds, how much a block takes off, and how
+// strongly the size of a hit counts against Armor and Magic Defense.
 public sealed record CombatStatRules(
     int PowerPerDamagePerSecond,
     int CriticalDamageBonusPercent,

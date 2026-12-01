@@ -10,11 +10,12 @@ tools. Compiled data is generated from it and never edited directly.
 content/
   items/
     catalog.json                    character and economy settings, categories, tags, tool kinds,
-                                    equipment slots, families, the stat catalog, tiers, retired ids
+                                    equipment slots, families, the stat catalog, the stat rules,
+                                    tiers, retired ids
     definitions/<definition-id>.json one item definition per file
     vendors/<vendor-id>.json        one vendor profile per file
   combat/
-    combat-rules.json               player combat rules, arrow batching, stat rules, and Shard rule sets
+    combat-rules.json               player combat rules, arrow batching, and Shard rule sets
   characters/
     appearance.json                 the kinds of a character's look, the body models with their
                                     options, and the equipment slots other players see
@@ -249,10 +250,12 @@ health and mana are not in this file: their base values are the `health` and
 `mana` entries of the stat catalog, as
 [Item Catalog Authoring](items/README.md#authoring-contract) describes, and the
 equipped gear adds to them. A file that still names `player.maximumHealth` or
-`player.maximumMana` is refused for the unknown property. The `stats` section
-holds the four numbers that decide how the gear stats count in a hit, as
-[Gear Stats](../docs/GAME_DESIGN.md#gear-stats) describes; the file is refused
-without it.
+`player.maximumMana` is refused for the unknown property. The four numbers that
+decide how the gear stats count in a hit are not in this file either: they are
+the `statRules` of the item catalog, as
+[Item Catalog Authoring](items/README.md#authoring-contract) describes, because
+the item compiler needs them for Gear Power. A file that still has a `stats`
+section is refused for the unknown property.
 
 | Field | Shipped value | Allowed |
 | --- | --- | --- |
@@ -264,10 +267,6 @@ without it.
 | `player.equipmentLockoutSeconds` | 1 | 0 to 30 |
 | `ammunition.batchIntervalSeconds` | 5, the time after the first uncommitted shot until the worker commits the spent arrows | 0.5 to 60 |
 | `mobs.killCreditRangeMeters` | 100, the distance from a dying Mob within which its tagger gets the kill credit and the loot | 1 to 1,000 |
-| `stats.powerPerDamagePerSecond` | 10, the Power of an attack's combat style that adds 1 damage per second, spread over the attack's interval, so 20 Melee Power adds 5 to an Iron Sword that hits every 2.4 seconds | 1 to 1,000 |
-| `stats.criticalDamageBonusPercent` | 100, how much more a critical hit deals, so 100 doubles it | 0 to 1,000 |
-| `stats.blockReductionPercent` | 75, the share of a blocked hit that the block takes off | 0 to 100 |
-| `stats.armorHitFactor` | 4, how strongly the size of a hit counts against Armor and Magic Defense: a hit loses the share defense / (defense + 4 x the hit), so a defense equal to the hit removes 20 percent; a higher factor makes all defense in the game weaker | 1 to 100 |
 | `ruleSets` | `mvp-open-risk` with `playerVersusPlayer` `true` | 1 to 64 rule sets with unique, lowercase, sorted ids |
 
 Every Shard in the GameService topology names a rule set, and the worker stops

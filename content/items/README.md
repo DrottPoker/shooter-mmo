@@ -4,7 +4,8 @@ This directory is the neutral source of truth for the shared item catalog:
 
 - `catalog.json` holds the catalog id, the character item settings, the economy
   settings, the progression limits, categories, tags, tool kinds, equipment
-  slots, weapon and ammunition families, the stat catalog, and the retired ids.
+  slots, weapon and ammunition families, the stat catalog, the stat rules, and
+  the retired ids.
 - `definitions/<definition-id>.json` holds exactly one item definition. The file
   name must equal the `id` inside the file.
 - `vendors/<vendor-id>.json` holds exactly one vendor profile. The file name
@@ -110,6 +111,20 @@ together. The format contains these separate concepts:
   chance (`critical_chance`, `block_chance`, and `dodge_chance`) counts whole
   percent points and has a highest value from 1 to 100. Every number is a whole
   number.
+- **The stat rules** in `statRules` are the four tunables of the stat formulas,
+  as [Gear Stats](../../docs/GAME_DESIGN.md#gear-stats) describes. They sit next
+  to the stat catalog because the compiler needs `powerPerDamagePerSecond` for
+  a weapon's Gear Power, and SimulationWorker reads all four from the compiled
+  catalog for every hit. The section is required, every number is a whole
+  number, and a number the file leaves out is refused with its field path, such
+  as `statRules.armorHitFactor`:
+
+  | Field | Shipped value | Allowed |
+  | --- | --- | --- |
+  | `powerPerDamagePerSecond` | 10, the Power of an attack's combat style that adds 1 damage per second, spread over the attack's interval, so 20 Melee Power adds 5 to an Iron Sword that hits every 2.4 seconds | 1 to 1,000 |
+  | `criticalDamageBonusPercent` | 100, how much more a critical hit deals, so 100 doubles it | 0 to 1,000 |
+  | `blockReductionPercent` | 75, the share of a blocked hit that the block takes off | 0 to 100 |
+  | `armorHitFactor` | 4, how strongly the size of a hit counts against Armor and Magic Defense: a hit loses the share defense / (defense + 4 x the hit), so a defense equal to the hit removes 20 percent; a higher factor makes all defense in the game weaker | 1 to 100 |
 - **Definition stats** in a definition's `stats` list what the item gives while
   equipped, as `{ "statId": ..., "value": ... }` entries. The list is required
   and may be empty. Each `statId` names a stat of the stat catalog at most once,
@@ -118,6 +133,23 @@ together. The format contains these separate concepts:
   equipment slot may have stats. The compiled definition lists its stats in the
   order of the stat catalog, whatever order its author wrote, and the Item
   Catalog window saves them in that order.
+- **Gear Power** of a definition is never authored. The compiler computes it
+  and writes it into the compiled definition as `gearPowerTenths`, in tenths,
+  so `1250` is a [Gear Power](../../docs/GAME_DESIGN.md#gear-power) of 125.
+  It is the sum over the item's stats of `value x gearPowerValueHundredths`
+  of that stat, and for a definition with a `weapon` block its damage as the
+  Power that would give it: damage per second, the middle of the damage range
+  over `attackIntervalSeconds`, times `powerPerDamagePerSecond` times the Gear
+  Power value of the Power stat of the weapon family's combat style
+  (`melee_power`, `ranged_power`, or `magic_power`). In hundredths the weapon
+  adds `(minimumDamage + maximumDamage) x powerPerDamagePerSecond x value x
+  1000 / (2 x interval in milliseconds)`, where the interval is rounded to
+  whole milliseconds once. Both parts are added in whole numbers and rounded
+  once to tenths, halves away from zero, so a negative stat lowers it and an
+  Iron Sword, 11 to 19 every 2.4 seconds, has 1250. Ammunition, mana cost, and
+  range add nothing. A definition whose Gear Power would pass 100,000,000 in
+  either direction fails compilation. `GearPower.OfDefinition` in the WorldData
+  runtime is the one computation.
 - **Vendor profiles** in `vendors/` describe what an NPC vendor sells and buys.
   They are described in [Vendor Profiles](#vendor-profiles).
 - **Retired ids** in `retired` list every category, tag, equipment slot, and
@@ -206,17 +238,20 @@ offers, whose order is their display order.
   format version, the character and economy settings, the progression limits,
   every identity including the tool kinds, the slot quantities and order, the
   weapon and ammunition families, the stat catalog with its order and numbers,
-  every definition fingerprint, every definition's value, tool kinds, combat
-  data, stats, and level requirement, every vendor profile including its offer
-  order, and the retired ids.
+  the stat rules, every definition fingerprint, every definition's value, tool
+  kinds, combat data, stats, and level requirement, every vendor profile
+  including its offer order, and the retired ids. A definition's computed
+  `gearPowerTenths` is not hashed, because it follows from hashed content; the
+  runtime verifier recompiles the catalog, so a reader always gets the computed
+  value whatever the file says.
 - Every item definition has a deterministic `structuralFingerprint` covering
   rule-affecting fields: category, tags, weight, stack limit, equipment
   compatibility, blocked equipment slots, player destroyability, default
   policies, and Bag layout.
-- Combat data, stats, the stat catalog, level requirements, values, tool kinds,
-  vendor profiles, economy settings, and equipment slot reordering alter the
-  catalog revision but do not alter an item's structural fingerprint, because
-  none of them changes custody.
+- Combat data, stats, the stat catalog, the stat rules, level requirements,
+  values, tool kinds, vendor profiles, economy settings, and equipment slot
+  reordering alter the catalog revision but do not alter an item's structural
+  fingerprint, because none of them changes custody.
 - A name alters neither. Every `displayName`, also of a stat, and the
   `currencyDisplayName` are required here, but the compiler writes them only
   into the item text table, as
@@ -226,8 +261,9 @@ offers, whose order is their display order.
   `ItemCatalogFormat.StructuralFingerprintVersion`, instead of the catalog format
   version. A new format that only adds non-structural fields, such as values,
   tool kinds, vendor profiles, the economy settings, mana costs, family
-  windups, or stats, therefore keeps every persisted definition compatible and needs no
-  item migration or development database reset. Change that version only when
+  windups, stats, the stat rules, or Gear Power, therefore keeps every
+  persisted definition compatible and needs no item migration or development
+  database reset. Change that version only when
   the meaning of a structural field changes, together with the migration that
   [Changing A Content Format](../README.md#changing-a-content-format) describes.
 - The client presentation file has its own `presentationRevision`, which covers
@@ -258,8 +294,8 @@ stable id:
 - Values, tool kinds, and vendor profiles hold no item state, so they may change
   at any time. A tool kind or vendor profile that leaves the catalog turns
   inactive in the database, and an inactive vendor profile cannot trade.
-- The stat catalog and the stats of definitions are not stored in the database,
-  so they may change at any time.
+- The stat catalog, the stat rules, the stats of definitions, and their Gear
+  Power are not stored in the database, so they may change at any time.
 - A category, tag, equipment slot, or definition id that exists in the database
   must stay in the catalog or be listed as retired. GameService retires the row
   of a retired definition only when no item instance uses it, and of a retired
@@ -349,7 +385,8 @@ is updated in Actor Studio.
   id remains editable until its first successful bake.
 - The character and economy settings, the progression limits, categories, tags,
   tool kind identities, equipment slots, weapon and ammunition families, the
-  stat catalog, and retired ids are edited by hand in `catalog.json`. The window keeps them
+  stat catalog, the stat rules, and retired ids are edited by hand in
+  `catalog.json`. The window keeps them
   unchanged when it saves. To retire a released definition, move its id to
   `retired.definitions` and delete its definition file.
 - The window loads only authoring files that the compiler accepts, so fix a
@@ -421,8 +458,8 @@ with a balance of 0. Its only vendor profile, `vendor.fixture_store`, offers
 `fixture.arrow`, `fixture.potion`, `fixture.pickaxe`, and `fixture.pack`, sells
 at `10000`, and buys every fixture category except quest items at `4000`.
 `fixture.pickaxe` provides the `pickaxe` tool kind, and `fixture.tunic` gives
-5 Health and 2 Armor; its stat catalog has the same numbers as the game
-content. Recompile it after an
+5 Health and 2 Armor; its stat catalog and stat rules have the same numbers
+as the game content. Recompile it after an
 intentional change:
 
 ```powershell

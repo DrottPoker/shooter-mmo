@@ -77,6 +77,16 @@ namespace Mmorpg.WorldData.Items
         public int gearPowerValueHundredths = -1;
     }
 
+    // The tunables of the stat formulas. A missing number reads as -1, which validation refuses.
+    [Serializable]
+    public sealed class ItemCatalogJsonStatRules
+    {
+        public int armorHitFactor = -1;
+        public int blockReductionPercent = -1;
+        public int criticalDamageBonusPercent = -1;
+        public int powerPerDamagePerSecond = -1;
+    }
+
     // One stat that an item gives while equipped.
     [Serializable]
     public sealed class ItemCatalogJsonStatValue
@@ -264,6 +274,7 @@ namespace Mmorpg.WorldData.Items
         public ItemCatalogJsonWeaponFamily[] weaponFamilies;
         public ItemCatalogJsonIdentity[] ammunitionFamilies;
         public ItemCatalogJsonStat[] stats;
+        public ItemCatalogJsonStatRules statRules;
         public ItemCatalogJsonDefinition[] definitions;
         public ItemCatalogJsonVendor[] vendors;
         public ItemCatalogJsonRetired retired;
@@ -322,6 +333,15 @@ namespace Mmorpg.WorldData.Items
                         GearPowerValueHundredths = stat.gearPowerValueHundredths
                     })
                     .ToArray(),
+                StatRules = statRules == null
+                    ? null
+                    : new GearStatRulesEntry
+                    {
+                        PowerPerDamagePerSecond = statRules.powerPerDamagePerSecond,
+                        CriticalDamageBonusPercent = statRules.criticalDamageBonusPercent,
+                        BlockReductionPercent = statRules.blockReductionPercent,
+                        ArmorHitFactor = statRules.armorHitFactor
+                    },
                 Definitions = (definitions ?? Array.Empty<ItemCatalogJsonDefinition>())
                     .Select(definition => definition.ToAuthoringEntry())
                     .ToArray(),

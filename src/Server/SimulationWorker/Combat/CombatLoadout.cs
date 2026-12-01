@@ -85,12 +85,24 @@ public sealed class CombatItemCatalog
             statIndexes.Add(id, index);
         }
 
+        // How the stats count in a hit; a catalog without its stat rules is broken as well.
+        var statRules = catalog.StatRules
+            ?? throw new ArgumentException("The item catalog has no stat rules.", nameof(catalog));
+        StatRules = new CombatStatRules(
+            statRules.PowerPerDamagePerSecond,
+            statRules.CriticalDamageBonusPercent,
+            statRules.BlockReductionPercent,
+            statRules.ArmorHitFactor);
+
         this.tickRateHz = tickRateHz;
         BaseStats = Build(stats.Select(stat => (long)stat.BaseValue).ToArray());
     }
 
     // The stats of a character without gear.
     public CombatStats BaseStats { get; }
+
+    // How the stats of attacker and target count in a hit, from the item catalog's stat rules.
+    public CombatStatRules StatRules { get; }
 
     // The base values plus the stats of every equipped item, once per item whatever its quantity.
     // A stat with a highest value never passes it, a chance never falls below 0, the maximum

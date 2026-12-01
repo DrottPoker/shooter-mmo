@@ -306,6 +306,7 @@ public sealed class DetailReplicationTests
         return new ItemCatalogRuntimeDocument
         {
             Stats = GearStatTestData.Stats(),
+            StatRules = GearStatTestData.StatRules(),
             WeaponFamilies =
             [
                 new ItemWeaponFamilyEntry

@@ -2246,7 +2246,9 @@ the [content check](#content-resolution-at-start) resolved through the shared `I
 also uses, loads the presentation catalog once through Addressables and caches
 it, and indexes definitions and equipment slots by stable id. `Stats` exposes
 the stat catalog in display order, and each definition carries its own `Stats`
-in that order. The presentation
+in that order and its `GearPowerTenths`, which the shared compiler computes
+again from the catalog's content when the client loads it; nothing shows it
+yet. The presentation
 catalog is valid with any gameplay catalog: the client checks only its format
 version and that its stored revision matches its entries. An item without a
 presentation entry shows the placeholder icon and no garment, attachment, or
