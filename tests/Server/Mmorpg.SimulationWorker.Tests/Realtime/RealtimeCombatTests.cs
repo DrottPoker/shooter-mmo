@@ -1080,6 +1080,7 @@ public sealed class RealtimeCombatTests
         return new ItemCatalogRuntimeDocument
         {
             Stats = GearStatTestData.Stats(health, mana),
+            StatRules = GearStatTestData.StatRules(),
             WeaponFamilies =
             [
                 new ItemWeaponFamilyEntry
@@ -1178,13 +1179,6 @@ public sealed class RealtimeCombatTests
             },
             ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = batchIntervalSeconds },
             mobs = new MobRulesDocument { killCreditRangeMeters = killCreditRangeMeters },
-            stats = new CombatStatRulesDocument
-            {
-                powerPerDamagePerSecond = 10,
-                criticalDamageBonusPercent = 100,
-                blockReductionPercent = 75,
-                armorHitFactor = 4
-            },
             ruleSets = [new ShardRuleSetDocument { id = "test", playerVersusPlayer = true }]
         });
     }

@@ -8,8 +8,9 @@ namespace Mmorpg.SimulationWorker.Combat;
 // combat rules give it its meaning.
 public sealed record ShardRuleSet(string Id, bool PlayerVersusPlayer);
 
-// The validated player combat rules, stat rules, and Shard rule sets the worker enforces. A
-// character's maximum health and mana are stats of the stat catalog in the item catalog.
+// The validated player combat rules and Shard rule sets the worker enforces. A character's
+// maximum health and mana are stats of the stat catalog in the item catalog, and how the stats
+// count in a hit are the item catalog's stat rules, which CombatItemCatalog gives.
 public sealed class CombatRules
 {
     private readonly Dictionary<string, ShardRuleSet> ruleSets;
@@ -23,11 +24,6 @@ public sealed class CombatRules
         EquipmentLockoutSeconds = document.player.equipmentLockoutSeconds;
         AmmunitionBatchIntervalSeconds = document.ammunition.batchIntervalSeconds;
         KillCreditRangeMeters = document.mobs.killCreditRangeMeters;
-        Stats = new CombatStatRules(
-            document.stats.powerPerDamagePerSecond,
-            document.stats.criticalDamageBonusPercent,
-            document.stats.blockReductionPercent,
-            document.stats.armorHitFactor);
         ruleSets = document.ruleSets.ToDictionary(
             ruleSet => ruleSet.id,
             ruleSet => new ShardRuleSet(ruleSet.id, ruleSet.playerVersusPlayer),
@@ -48,9 +44,6 @@ public sealed class CombatRules
 
     // A dying Mob credits its tagger or contributors only within this distance of it.
     public float KillCreditRangeMeters { get; }
-
-    // How the stats of attacker and target count in a hit.
-    public CombatStatRules Stats { get; }
 
     public IReadOnlyCollection<ShardRuleSet> RuleSets => ruleSets.Values;
 
@@ -73,13 +66,6 @@ public sealed class CombatRules
         },
         ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = 5f },
         mobs = new MobRulesDocument { killCreditRangeMeters = 100f },
-        stats = new CombatStatRulesDocument
-        {
-            powerPerDamagePerSecond = 10,
-            criticalDamageBonusPercent = 100,
-            blockReductionPercent = 75,
-            armorHitFactor = 4
-        },
         ruleSets = [new ShardRuleSetDocument { id = "default", playerVersusPlayer = false }]
     });
 

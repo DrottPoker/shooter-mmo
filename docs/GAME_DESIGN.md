@@ -415,9 +415,13 @@ gives a character its strength through stats.
 
 ### Gear Power
 
-Planned, after [Gear Stats](#gear-stats). Because strength sits in gear, a
-level says little about what a character can beat, so content recommends a
-Gear Power instead of a level.
+Partly implemented: the item compiler computes the Gear Power of every item
+and stores it in the compiled item catalog, as
+[Item Catalog Authoring](../content/items/README.md#authoring-contract)
+describes, but nothing shows it yet. A character's Gear Power, the ceiling
+warning of the content tools, and [Mob Power](#mob-power) are planned. Because
+strength sits in gear, a level says little about what a character can beat, so
+content recommends a Gear Power instead of a level.
 
 - Gear Power is the value of the stats on gear. Every stat has a value per
   point in the stat catalog. An item's Gear Power is the sum of its stats times

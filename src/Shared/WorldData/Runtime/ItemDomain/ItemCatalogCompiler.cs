@@ -137,10 +137,14 @@ namespace Mmorpg.WorldData.Items
                         GearPowerValueHundredths = stat.GearPowerValueHundredths
                     })
                     .ToArray(),
-                Definitions = authoring.Definitions
-                    .Select(definition => CompileDefinition(definition, statOrder))
-                    .OrderBy(definition => definition.Id, StringComparer.Ordinal)
-                    .ToArray(),
+                StatRules = new GearStatRulesEntry
+                {
+                    PowerPerDamagePerSecond = authoring.StatRules.PowerPerDamagePerSecond,
+                    CriticalDamageBonusPercent = authoring.StatRules.CriticalDamageBonusPercent,
+                    BlockReductionPercent = authoring.StatRules.BlockReductionPercent,
+                    ArmorHitFactor = authoring.StatRules.ArmorHitFactor
+                },
+                Definitions = CompileDefinitions(authoring, statOrder),
                 Vendors = authoring.Vendors
                     .Select(CompileVendor)
                     .OrderBy(vendor => vendor.Id, StringComparer.Ordinal)
@@ -216,6 +220,7 @@ namespace Mmorpg.WorldData.Items
                 ammunitionFamilyIds,
                 errors);
             var statIds = ValidateStats(authoring.Stats, errors);
+            ValidateStatRules(authoring.StatRules, errors);
 
             ValidateRequiredIds(categoryIds, RequiredCategories, "categories", errors);
             ValidateRequiredIds(
@@ -467,6 +472,59 @@ namespace Mmorpg.WorldData.Items
 
             ValidateRequiredIds(ids, GearStatIds.All, "stats", errors);
             return ids;
+        }
+
+        // The four tunables of the stat formulas. A missing number reads as -1, outside every bound.
+        private static void ValidateStatRules(GearStatRulesEntry rules, ICollection<string> errors)
+        {
+            if (rules == null)
+            {
+                errors.Add("statRules is required.");
+                return;
+            }
+
+            ValidateStatRule(
+                rules.PowerPerDamagePerSecond,
+                ItemCatalogFormat.MinimumPowerPerDamagePerSecond,
+                ItemCatalogFormat.MaximumPowerPerDamagePerSecond,
+                "statRules.powerPerDamagePerSecond",
+                errors);
+            ValidateStatRule(
+                rules.CriticalDamageBonusPercent,
+                0,
+                ItemCatalogFormat.MaximumCriticalDamageBonusPercent,
+                "statRules.criticalDamageBonusPercent",
+                errors);
+            ValidateStatRule(
+                rules.BlockReductionPercent,
+                0,
+                ItemCatalogFormat.MaximumBlockReductionPercent,
+                "statRules.blockReductionPercent",
+                errors);
+            ValidateStatRule(
+                rules.ArmorHitFactor,
+                ItemCatalogFormat.MinimumArmorHitFactor,
+                ItemCatalogFormat.MaximumArmorHitFactor,
+                "statRules.armorHitFactor",
+                errors);
+        }
+
+        private static void ValidateStatRule(
+            int value,
+            int minimum,
+            int maximum,
+            string path,
+            ICollection<string> errors)
+        {
+            if (value < minimum || value > maximum)
+            {
+                errors.Add(
+                    path + " is required and must be between "
+                    + minimum.ToString(CultureInfo.InvariantCulture)
+                    + " and "
+                    + maximum.ToString(CultureInfo.InvariantCulture)
+                    + ".");
+            }
         }
 
         // An item gives its stats while equipped, each stat at most once.
@@ -1581,6 +1639,47 @@ namespace Mmorpg.WorldData.Items
                 .ToArray();
         }
 
+        // Compiles every definition with its Gear Power, sorted by id. A Gear Power beyond the
+        // largest a compiled definition holds fails compilation with the definition's path.
+        private static ItemDefinition[] CompileDefinitions(
+            ItemCatalogAuthoringDocument authoring,
+            IReadOnlyDictionary<string, int> statOrder)
+        {
+            var errors = new List<string>();
+            var definitions = new ItemDefinition[authoring.Definitions.Length];
+            for (var index = 0; index < definitions.Length; index++)
+            {
+                var definition = CompileDefinition(authoring.Definitions[index], statOrder);
+                var gearPowerTenths = GearPower.OfDefinition(
+                    definition,
+                    authoring.Stats,
+                    authoring.WeaponFamilies,
+                    authoring.StatRules);
+                if (gearPowerTenths < -ItemCatalogFormat.MaximumGearPowerTenths
+                    || gearPowerTenths > ItemCatalogFormat.MaximumGearPowerTenths)
+                {
+                    errors.Add(
+                        "definitions[" + index.ToString(CultureInfo.InvariantCulture)
+                        + "] has a Gear Power beyond "
+                        + (ItemCatalogFormat.MaximumGearPowerTenths / 10).ToString(CultureInfo.InvariantCulture)
+                        + " in either direction.");
+                    continue;
+                }
+
+                definition.GearPowerTenths = (int)gearPowerTenths;
+                definitions[index] = definition;
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new ItemCatalogValidationException(errors);
+            }
+
+            return definitions
+                .OrderBy(definition => definition.Id, StringComparer.Ordinal)
+                .ToArray();
+        }
+
         // statOrder gives every stat id its place in the stat catalog, which orders the stats of
         // the compiled definition whatever order its author wrote.
         private static ItemDefinition CompileDefinition(
@@ -1741,6 +1840,13 @@ namespace Mmorpg.WorldData.Items
                     writer.Write(stat.GearPowerValueHundredths);
                 }
 
+                writer.Write(catalog.StatRules.PowerPerDamagePerSecond);
+                writer.Write(catalog.StatRules.CriticalDamageBonusPercent);
+                writer.Write(catalog.StatRules.BlockReductionPercent);
+                writer.Write(catalog.StatRules.ArmorHitFactor);
+
+                // A definition's Gear Power is derived from the hashed stats, weapon data, stat
+                // catalog, and stat rules, so it is not hashed again.
                 writer.Write(catalog.Definitions.Length);
                 foreach (var definition in catalog.Definitions)
                 {

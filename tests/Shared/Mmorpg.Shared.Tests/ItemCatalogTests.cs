@@ -720,6 +720,332 @@ public sealed class ItemCatalogTests
     }
 
     [Fact]
+    public void CheckedInCatalogHasTheStatRules()
+    {
+        var rules = ItemCatalogTestData.Compile().StatRules;
+
+        Assert.Equal(
+            (10, 100, 75, 4),
+            (rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor));
+    }
+
+    // Every stat rule is accepted at both of its bounds.
+    [Theory]
+    [InlineData(1, 0, 0, 1)]
+    [InlineData(1000, 1000, 100, 100)]
+    public void TheStatRulesMayReachTheirBounds(int power, int critical, int block, int armor)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        authoring.StatRules = StatRules(power, critical, block, armor);
+
+        var rules = ItemCatalogCompiler.Compile(authoring).StatRules;
+
+        Assert.Equal(
+            (power, critical, block, armor),
+            (rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor));
+    }
+
+    // Each stat rule just outside its bounds is refused with its field path.
+    [Theory]
+    [InlineData(0, 100, 75, 4, "statRules.powerPerDamagePerSecond is required and must be between 1 and 1000.")]
+    [InlineData(1001, 100, 75, 4, "statRules.powerPerDamagePerSecond is required and must be between 1 and 1000.")]
+    [InlineData(10, -1, 75, 4, "statRules.criticalDamageBonusPercent is required and must be between 0 and 1000.")]
+    [InlineData(10, 1001, 75, 4, "statRules.criticalDamageBonusPercent is required and must be between 0 and 1000.")]
+    [InlineData(10, 100, -1, 4, "statRules.blockReductionPercent is required and must be between 0 and 100.")]
+    [InlineData(10, 100, 101, 4, "statRules.blockReductionPercent is required and must be between 0 and 100.")]
+    [InlineData(10, 100, 75, 0, "statRules.armorHitFactor is required and must be between 1 and 100.")]
+    [InlineData(10, 100, 75, 101, "statRules.armorHitFactor is required and must be between 1 and 100.")]
+    public void AStatRuleOutsideItsBoundsIsRefused(int power, int critical, int block, int armor, string expectedError)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        authoring.StatRules = StatRules(power, critical, block, armor);
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Contains(expectedError, exception.Errors);
+    }
+
+    // A stat rule that catalog.json leaves out reads as -1 and is refused with its field path,
+    // never read as 0, which the critical bonus and the block reduction would accept.
+    [Theory]
+    [InlineData("powerPerDamagePerSecond", "statRules.powerPerDamagePerSecond is required and must be between 1 and 1000.")]
+    [InlineData("criticalDamageBonusPercent", "statRules.criticalDamageBonusPercent is required and must be between 0 and 1000.")]
+    [InlineData("blockReductionPercent", "statRules.blockReductionPercent is required and must be between 0 and 100.")]
+    [InlineData("armorHitFactor", "statRules.armorHitFactor is required and must be between 1 and 100.")]
+    public void AMissingStatRuleIsRefused(string field, string expectedError)
+    {
+        var json = ItemCatalogTestData.CatalogJson;
+        var line = json.Split('\n').Single(value => value.StartsWith("    \"" + field + "\": ", StringComparison.Ordinal));
+        var header = ItemCatalogJson.DeserializeCatalog(
+            json.Replace(line + "\n", string.Empty, StringComparison.Ordinal)
+                .Replace(",\n  },\n  \"stats\"", "\n  },\n  \"stats\"", StringComparison.Ordinal));
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        authoring.StatRules = header.StatRules;
+
+        // The JsonUtility shape of the Item Catalog window and the client keeps -1 for a number
+        // the file leaves out as well.
+        var unityRules = new ItemCatalogJsonStatRules();
+        Assert.Equal(
+            (-1, -1, -1, -1),
+            (unityRules.armorHitFactor, unityRules.blockReductionPercent, unityRules.criticalDamageBonusPercent,
+                unityRules.powerPerDamagePerSecond));
+        unityRules.armorHitFactor = field == "armorHitFactor" ? -1 : 4;
+        unityRules.blockReductionPercent = field == "blockReductionPercent" ? -1 : 75;
+        unityRules.criticalDamageBonusPercent = field == "criticalDamageBonusPercent" ? -1 : 100;
+        unityRules.powerPerDamagePerSecond = field == "powerPerDamagePerSecond" ? -1 : 10;
+        var fromUnityShape = ItemCatalogTestData.LoadAuthoring();
+        fromUnityShape.StatRules = new ItemCatalogJsonDocument { statRules = unityRules }.ToAuthoringDocument().StatRules;
+
+        Assert.Contains(expectedError, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors);
+        Assert.Contains(expectedError, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(fromUnityShape)).Errors);
+    }
+
+    [Fact]
+    public void ACatalogWithoutStatRulesIsRefused()
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        authoring.StatRules = null!;
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Contains("statRules is required.", exception.Errors);
+        Assert.Null(new ItemCatalogJsonDocument().ToAuthoringDocument().StatRules);
+    }
+
+    // An unknown property in the stat rules is a typo, never a default.
+    [Fact]
+    public void AnUnknownStatRuleIsRefused()
+    {
+        var malformed = ItemCatalogTestData.CatalogJson.Replace(
+            "    \"armorHitFactor\": 4,",
+            "    \"armorHitFactor\": 4,\n    \"dodgeReductionPercent\": 100,",
+            StringComparison.Ordinal);
+        Assert.NotEqual(ItemCatalogTestData.CatalogJson, malformed);
+
+        var exception = Assert.Throws<InvalidDataException>(() => ItemCatalogJson.DeserializeCatalog(malformed));
+
+        Assert.Contains("dodgeReductionPercent", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("power")]
+    [InlineData("critical")]
+    [InlineData("block")]
+    [InlineData("armor")]
+    public void AStatRuleChangesTheRevisionButNoStructuralFingerprint(string change)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var original = ItemCatalogCompiler.Compile(authoring);
+        var rules = authoring.StatRules;
+        switch (change)
+        {
+            case "power":
+                rules.PowerPerDamagePerSecond++;
+                break;
+            case "critical":
+                rules.CriticalDamageBonusPercent++;
+                break;
+            case "block":
+                rules.BlockReductionPercent++;
+                break;
+            case "armor":
+                rules.ArmorHitFactor++;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change));
+        }
+
+        var changed = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.NotEqual(original.Revision, changed.Revision);
+        Assert.Equal(
+            original.Definitions.Select(definition => definition.StructuralFingerprint),
+            changed.Definitions.Select(definition => definition.StructuralFingerprint));
+    }
+
+    [Fact]
+    public void TheRuntimeVerifierCarriesTheStatRulesAndTrustsThemOnlyAsCompiled()
+    {
+        var catalog = ItemCatalogTestData.CompileFixture();
+
+        var verified = ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog);
+        var authoring = ItemCatalogRuntimeVerifier.ToAuthoring(catalog);
+        Assert.Equal(
+            (10, 100, 75, 4),
+            (verified.StatRules.PowerPerDamagePerSecond, verified.StatRules.CriticalDamageBonusPercent,
+                verified.StatRules.BlockReductionPercent, verified.StatRules.ArmorHitFactor));
+        Assert.Equal(
+            (10, 100, 75, 4),
+            (authoring.StatRules.PowerPerDamagePerSecond, authoring.StatRules.CriticalDamageBonusPercent,
+                authoring.StatRules.BlockReductionPercent, authoring.StatRules.ArmorHitFactor));
+
+        var edited = ItemCatalogTestData.CompileFixture();
+        edited.StatRules.ArmorHitFactor = 5;
+        Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(edited));
+    }
+
+    // The Gear Power of today's items, as Gear Stats and Gear Power in GAME_DESIGN.md list them.
+    [Theory]
+    [InlineData("armor.leather_jerkin", 180)]
+    [InlineData("armor.nasal_helm", 110)]
+    [InlineData("armor.leather_boots", 70)]
+    [InlineData("armor.leather_gloves", 70)]
+    [InlineData("armor.heater_shield", 260)]
+    [InlineData("jewelry.copper_ring", 50)]
+    [InlineData("clothing.wool_robe", 160)]
+    [InlineData("clothing.blue_wool_robe", 160)]
+    [InlineData("clothing.red_wool_robe", 160)]
+    [InlineData("clothing.wool_hood", 65)]
+    [InlineData("clothing.blue_wool_hood", 65)]
+    [InlineData("clothing.red_wool_hood", 65)]
+    [InlineData("weapon.iron_sword", 1250)]
+    [InlineData("weapon.iron_greataxe", 1433)]
+    [InlineData("weapon.oak_staff", 1167)]
+    [InlineData("weapon.training_shortbow", 1167)]
+    [InlineData("clothing.linen_shirt", 0)]
+    [InlineData("ammunition.bronze_arrow", 0)]
+    public void CheckedInItemsHaveTheirGearPower(string definitionId, int gearPowerTenths)
+    {
+        var catalog = ItemCatalogTestData.Compile();
+
+        Assert.Equal(gearPowerTenths, Definition(catalog, definitionId).GearPowerTenths);
+        Assert.Equal(
+            gearPowerTenths,
+            Definition(ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog), definitionId).GearPowerTenths);
+    }
+
+    // The stats alone: 5 Health at 1 and 2 Armor at 2 are 9, and a negative stat lowers it.
+    [Fact]
+    public void TheStatsOfAnItemGiveItsGearPower()
+    {
+        Assert.Equal(90, GearPowerOf([(GearStatIds.Health, 5), (GearStatIds.Armor, 2)]));
+        Assert.Equal(-50, GearPowerOf([(GearStatIds.Health, 5), (GearStatIds.Armor, -5)]));
+        Assert.Equal(0, GearPowerOf([]));
+    }
+
+    // A weapon's own damage counts as the Power of its combat style that would give it: 11 to 19
+    // every 2.4 s is 6.25 damage per second, 62.5 Melee Power at 2 each, so 125.
+    [Fact]
+    public void AWeaponsDamageGivesItsGearPower()
+    {
+        Assert.Equal(1250, GearPowerOf([], Weapon("blade", 11, 19, 2.4f)));
+        Assert.Equal(1433, GearPowerOf([], Weapon("blade", 16, 27, 3f)));
+
+        // Ammunition, mana cost, and range add nothing.
+        var staff = Weapon("staff", 10, 18, 2.4f);
+        staff.Weapon.ManaCost = 500;
+        staff.Weapon.Range = 50f;
+        Assert.Equal(GearPowerOf([], Weapon("staff", 10, 18, 2.4f)), GearPowerOf([], staff));
+    }
+
+    // A weapon with stats adds both parts.
+    [Fact]
+    public void AWeaponsStatsAndDamageAddUp()
+    {
+        Assert.Equal(1250 + 90, GearPowerOf([(GearStatIds.Health, 5), (GearStatIds.Armor, 2)], Weapon("blade", 11, 19, 2.4f)));
+        Assert.Equal(1250 - 20, GearPowerOf([(GearStatIds.MeleePower, -1)], Weapon("blade", 11, 19, 2.4f)));
+    }
+
+    // Each weapon uses the Gear Power value of its own style's Power stat: here Melee Power is
+    // worth 2, Ranged Power 3, and Magic Power 4.
+    [Fact]
+    public void EachCombatStyleUsesTheValueOfItsOwnPowerStat()
+    {
+        var stats = StatCatalog();
+        stats.Single(stat => stat.Id == GearStatIds.RangedPower).GearPowerValueHundredths = 300;
+        stats.Single(stat => stat.Id == GearStatIds.MagicPower).GearPowerValueHundredths = 400;
+
+        // 10 to 18 every 2.4 s is 5.83 damage per second, 58.3 Power.
+        Assert.Equal(1167, GearPowerOf([], Weapon("blade", 10, 18, 2.4f), stats));
+        Assert.Equal(1750, GearPowerOf([], Weapon("bow", 10, 18, 2.4f), stats));
+        Assert.Equal(2333, GearPowerOf([], Weapon("staff", 10, 18, 2.4f), stats));
+    }
+
+    // Half a tenth rounds away from zero, once, after both parts are added.
+    [Fact]
+    public void GearPowerRoundsOnceAtTheEndHalvesAwayFromZero()
+    {
+        var stats = StatCatalog();
+        stats.Single(stat => stat.Id == GearStatIds.Mana).GearPowerValueHundredths = 5;
+        stats.Single(stat => stat.Id == GearStatIds.Health).GearPowerValueHundredths = 3;
+        stats.Single(stat => stat.Id == GearStatIds.MeleePower).GearPowerValueHundredths = 1;
+        var rules = StatRules(1, 100, 75, 4);
+
+        // 0.05 rounds up to 0.1 and -0.05 down to -0.1; 0.03 rounds to 0.
+        Assert.Equal(1, GearPowerOf([(GearStatIds.Mana, 1)], null, stats, rules));
+        Assert.Equal(-1, GearPowerOf([(GearStatIds.Mana, -1)], null, stats, rules));
+        Assert.Equal(0, GearPowerOf([(GearStatIds.Health, 1)], null, stats, rules));
+
+        // 0 to 10 every second is 5 damage per second, 5 Power worth 0.01 each: 0.05 rounds up.
+        Assert.Equal(1, GearPowerOf([], Weapon("blade", 0, 10, 1f), stats, rules));
+
+        // 0.03 from the stats and 0.02 from the weapon would each round to 0, together to 0.1.
+        Assert.Equal(1, GearPowerOf([(GearStatIds.Health, 1)], Weapon("blade", 0, 4, 1f), stats, rules));
+    }
+
+    [Theory]
+    [InlineData("gear-power-value")]
+    [InlineData("power-per-damage-per-second")]
+    public void GearPowerFollowsTheValuesAndTheStatRules(string change)
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var original = ItemCatalogCompiler.Compile(authoring);
+        Assert.Equal((90, 1167), (Definition(original, "fixture.tunic").GearPowerTenths, Definition(original, "fixture.bow").GearPowerTenths));
+        switch (change)
+        {
+            case "gear-power-value":
+                authoring.Stats.Single(stat => stat.Id == GearStatIds.Armor).GearPowerValueHundredths = 300;
+                authoring.Stats.Single(stat => stat.Id == GearStatIds.RangedPower).GearPowerValueHundredths = 300;
+                break;
+            case "power-per-damage-per-second":
+                authoring.StatRules.PowerPerDamagePerSecond = 20;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(change));
+        }
+
+        var changed = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(
+            change == "gear-power-value" ? (110, 1750) : (90, 2333),
+            (Definition(changed, "fixture.tunic").GearPowerTenths, Definition(changed, "fixture.bow").GearPowerTenths));
+    }
+
+    // Gear Power is derived from hashed content, so it is not hashed; a compiled file with an
+    // edited Gear Power keeps its revision, and the verified catalog carries the computed value.
+    [Fact]
+    public void TheVerifiedCatalogCarriesTheComputedGearPowerWhateverTheFileSaid()
+    {
+        var catalog = ItemCatalogTestData.CompileFixture();
+        var revision = catalog.Revision;
+        Definition(catalog, "fixture.tunic").GearPowerTenths = 99_999;
+        Definition(catalog, "fixture.bow").GearPowerTenths = -1;
+
+        var verified = ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog);
+
+        Assert.Equal(revision, verified.Revision);
+        Assert.Equal(90, Definition(verified, "fixture.tunic").GearPowerTenths);
+        Assert.Equal(1167, Definition(verified, "fixture.bow").GearPowerTenths);
+    }
+
+    // A Gear Power too large for a compiled definition fails compilation with the definition's path.
+    [Fact]
+    public void AGearPowerBeyondTheLimitFailsCompilation()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        var tunic = AuthoringDefinition(authoring, "fixture.tunic");
+        tunic.Stats[0].Value = ItemCatalogFormat.MaximumStatValue;
+        authoring.Stats.Single(stat => stat.Id == GearStatIds.Health).GearPowerValueHundredths =
+            ItemCatalogFormat.MaximumGearPowerValueHundredths;
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Equal(
+            ["definitions[" + Array.IndexOf(authoring.Definitions, tunic) + "] has a Gear Power beyond 100000000 in either direction."],
+            exception.Errors);
+    }
+
+    [Fact]
     public void MissingDamageValueFailsValidation()
     {
         const string definitionId = "weapon.training_shortbow";
@@ -870,6 +1196,64 @@ public sealed class ItemCatalogTests
     private static ItemDefinition Definition(ItemCatalogRuntimeDocument catalog, string id)
     {
         return catalog.Definitions.Single(definition => definition.Id == id);
+    }
+
+    private static GearStatRulesEntry StatRules(int power, int critical, int block, int armor)
+    {
+        return new GearStatRulesEntry
+        {
+            PowerPerDamagePerSecond = power,
+            CriticalDamageBonusPercent = critical,
+            BlockReductionPercent = block,
+            ArmorHitFactor = armor
+        };
+    }
+
+    // The stat catalog of the fixture catalog, with its Gear Power values.
+    private static GearStatEntry[] StatCatalog()
+    {
+        return ItemCatalogTestData.LoadFixtureAuthoring().Stats;
+    }
+
+    // A melee, a ranged, and a magic family.
+    private static readonly ItemWeaponFamilyEntry[] WeaponFamilies =
+    [
+        new ItemWeaponFamilyEntry { Id = "blade", CombatStyle = CombatStyleIds.Melee },
+        new ItemWeaponFamilyEntry { Id = "bow", CombatStyle = CombatStyleIds.Ranged },
+        new ItemWeaponFamilyEntry { Id = "staff", CombatStyle = CombatStyleIds.Magic }
+    ];
+
+    private static ItemDefinition Weapon(string family, int minimum, int maximum, float intervalSeconds)
+    {
+        return new ItemDefinition
+        {
+            Weapon = new ItemWeaponEntry
+            {
+                WeaponFamily = family,
+                DamageType = DamageTypeIds.Normal,
+                MinimumDamage = minimum,
+                MaximumDamage = maximum,
+                AttackIntervalSeconds = intervalSeconds,
+                Range = 2.5f
+            }
+        };
+    }
+
+    // The Gear Power in tenths of an item with the given stats and, when given, a weapon's data,
+    // with the fixture's stat catalog and stat rules unless others are given.
+    private static int GearPowerOf(
+        (string StatId, int Value)[] stats,
+        ItemDefinition? weapon = null,
+        GearStatEntry[]? statCatalog = null,
+        GearStatRulesEntry? statRules = null)
+    {
+        var definition = weapon ?? new ItemDefinition();
+        definition.Stats = stats.Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value }).ToArray();
+        return checked((int)GearPower.OfDefinition(
+            definition,
+            statCatalog ?? StatCatalog(),
+            WeaponFamilies,
+            statRules ?? StatRules(10, 100, 75, 4)));
     }
 
     private static string NormalizeLineEndings(string value)

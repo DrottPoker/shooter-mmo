@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 11;
+        public const int Version = 12;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -36,6 +36,17 @@ namespace Mmorpg.WorldData.Items
 
         // A chance counts whole percent points, so its highest value is at most 100.
         public const int MaximumChancePercent = 100;
+
+        // The bounds of the stat rules.
+        public const int MinimumPowerPerDamagePerSecond = 1;
+        public const int MaximumPowerPerDamagePerSecond = 1000;
+        public const int MaximumCriticalDamageBonusPercent = 1000;
+        public const int MaximumBlockReductionPercent = 100;
+        public const int MinimumArmorHitFactor = 1;
+        public const int MaximumArmorHitFactor = 100;
+
+        // A definition's Gear Power, in tenths, stays within this in either direction.
+        public const long MaximumGearPowerTenths = 1_000_000_000L;
     }
 
     // The stats whose effect is coded. The stat catalog lists exactly these, in display order.
@@ -137,6 +148,7 @@ namespace Mmorpg.WorldData.Items
         public ItemWeaponFamilyEntry[] WeaponFamilies;
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
         public GearStatEntry[] Stats;
+        public GearStatRulesEntry StatRules;
         public ItemDefinitionAuthoringEntry[] Definitions;
         public VendorProfileAuthoringEntry[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;
@@ -152,6 +164,18 @@ namespace Mmorpg.WorldData.Items
         public int BaseValue = -1;
         public int HighestValue = -1;
         public int GearPowerValueHundredths = -1;
+    }
+
+    // The tunables of the stat formulas: how much Power gives one damage per second, how much a
+    // critical hit adds, how much a block takes off, and how strongly the size of a hit counts
+    // against Armor and Magic Defense.
+    [Serializable]
+    public sealed class GearStatRulesEntry
+    {
+        public int PowerPerDamagePerSecond = -1;
+        public int CriticalDamageBonusPercent = -1;
+        public int BlockReductionPercent = -1;
+        public int ArmorHitFactor = -1;
     }
 
     // One stat that an item gives while equipped. A chance counts whole percent points.
@@ -322,6 +346,7 @@ namespace Mmorpg.WorldData.Items
         public ItemWeaponFamilyEntry[] WeaponFamilies;
         public ItemCatalogIdentityEntry[] AmmunitionFamilies;
         public GearStatEntry[] Stats;
+        public GearStatRulesEntry StatRules;
         public ItemDefinition[] Definitions;
         public VendorProfileDefinition[] Vendors;
         public ItemCatalogRetiredIdsEntry Retired;
@@ -348,6 +373,10 @@ namespace Mmorpg.WorldData.Items
 
         // In the order of the stat catalog.
         public ItemStatValueEntry[] Stats;
+
+        // Computed by the compiler from the stats and, for a weapon, its damage; never authored.
+        // In tenths, so 1250 is a Gear Power of 125.
+        public int GearPowerTenths;
         public string StructuralFingerprint;
     }
 

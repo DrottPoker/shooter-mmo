@@ -1,5 +1,5 @@
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "player": {
     "respawnDelaySeconds": 5,
     "combatTimeoutSeconds": 5,
@@ -12,12 +12,6 @@
   },
   "mobs": {
     "killCreditRangeMeters": 100
-  },
-  "stats": {
-    "powerPerDamagePerSecond": 10,
-    "criticalDamageBonusPercent": 100,
-    "blockReductionPercent": 75,
-    "armorHitFactor": 4
   },
   "ruleSets": [
     {
