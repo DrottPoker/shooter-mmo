@@ -132,6 +132,11 @@ namespace Mmorpg.WorldData.Editor.Actors
             Catalog.presentationArchetypes = catalog.presentationArchetypes;
             Catalog.activityProfiles = catalog.activityProfiles;
             Catalog.respawnProfiles = catalog.respawnProfiles;
+            Catalog.combatProfiles = catalog.combatProfiles;
+            Catalog.brainProfiles = catalog.brainProfiles;
+            Catalog.locomotionProfiles = catalog.locomotionProfiles;
+            Catalog.lootProfiles = catalog.lootProfiles;
+            Catalog.resourceProfiles = catalog.resourceProfiles;
             Catalog.actors = catalog.actors;
             Spawns.formatVersion = spawns.formatVersion;
             Spawns.worldId = spawns.worldId;

@@ -14,8 +14,9 @@ namespace Mmorpg.WorldData.Editor.Actors
     // The Actor Studio tool: a filterable list of actor definitions beside an editor for the
     // selected ones, live validation with the shared compiler, and the preview and save
     // actions. Several selected actors are edited together; the id, display name, and
-    // capabilities of one actor are edited on their own.
-    public sealed class WorldActorStudioView : VisualElement, IDisposable
+    // capabilities of one actor are edited on their own. The Combat Profiles mode edits the
+    // catalog's combat profiles in the same session.
+    public sealed partial class WorldActorStudioView : VisualElement, IDisposable
     {
         public const long LiveValidationDelayMilliseconds = 300;
         public const int MaximumCapabilities = 16;
@@ -75,6 +76,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         private readonly Func<WorldActorEditorWorkspace> loadWorkspace;
         private readonly ContentToolLayout toolLayout;
         private readonly ContentListPane<WorldActorEditorDefinition> list;
+        private readonly VisualElement actorActions;
         private readonly Button duplicateButton;
         private readonly Button deleteButton;
         private readonly IVisualElementScheduledItem liveValidation;
@@ -113,16 +115,17 @@ namespace Mmorpg.WorldData.Editor.Actors
             list.AddToggleFilter("Problems", actor => IssueState(actor) != null);
             list.SelectionChanged += OnSelectionChanged;
             toolLayout.ListSlot.Add(list);
-            var listActions = new VisualElement();
-            listActions.AddToClassList(ContentToolStyles.Row);
-            listActions.Add(new Button(() => AddActor(WorldActorKindIds.Npc)) { text = "New NPC" });
-            listActions.Add(new Button(() => AddActor(WorldActorKindIds.Mob)) { text = "New Mob" });
-            listActions.Add(new Button(() => AddActor(WorldActorKindIds.ResourceNode)) { text = "New Resource Node", tooltip = "An ore vein or another node that players gather from." });
+            actorActions = new VisualElement();
+            actorActions.AddToClassList(ContentToolStyles.Row);
+            actorActions.Add(new Button(() => AddActor(WorldActorKindIds.Npc)) { text = "New NPC" });
+            actorActions.Add(new Button(() => AddActor(WorldActorKindIds.Mob)) { text = "New Mob" });
+            actorActions.Add(new Button(() => AddActor(WorldActorKindIds.ResourceNode)) { text = "New Resource Node", tooltip = "An ore vein or another node that players gather from." });
             duplicateButton = new Button(DuplicateSelected) { text = "Duplicate", tooltip = "Copy every selected actor." };
             deleteButton = new Button(() => DeleteSelected()) { text = "Delete", tooltip = "Delete the selected actors that no spawn places." };
-            listActions.Add(duplicateButton);
-            listActions.Add(deleteButton);
-            toolLayout.ListSlot.Add(listActions);
+            actorActions.Add(duplicateButton);
+            actorActions.Add(deleteButton);
+            toolLayout.ListSlot.Add(actorActions);
+            CreateCombatProfileMode();
 
             toolLayout.Actions.Add(new Button(PreviewChanges) { text = "Preview Changes", tooltip = "Compile with the content compiler and show the canonical files." });
             toolLayout.Actions.Add(new Button(() => Save()) { text = "Save + Compile", tooltip = "Write the authoring files and the canonical runtime of every World." });
@@ -174,6 +177,7 @@ namespace Mmorpg.WorldData.Editor.Actors
                     snapshot => workspace.RestoreContent(snapshot.catalog, snapshot.spawns));
                 form = new ContentForm<WorldActorEditorDefinition>(session, Key);
                 detailShape = string.Empty;
+                CreateCombatProfileForm();
                 session.Changed += OnContentChanged;
                 session.Load(keepPendingEdits);
                 var actors = workspace.Catalog.actors ?? Array.Empty<WorldActorEditorDefinition>();
@@ -181,6 +185,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                 {
                     list.Select(new[] { Key(actors[0]) });
                 }
+
+                SelectFirstCombatProfile();
 
                 toolLayout.SetStatus(
                     "Loaded " + actors.Length + " actor definitions and the spawns of World '" + service.Paths.WorldId + "'."
@@ -194,6 +200,7 @@ namespace Mmorpg.WorldData.Editor.Actors
                 session?.Dispose();
                 session = null;
                 list.SetItems(Array.Empty<WorldActorEditorDefinition>());
+                combatProfileList.SetItems(Array.Empty<WorldActorEditorCombatProfile>());
                 ShowDetailHint("Actor content could not be loaded.");
                 toolLayout.SetStatus(exception.Message, HelpBoxMessageType.Error);
             }
@@ -446,6 +453,13 @@ namespace Mmorpg.WorldData.Editor.Actors
             });
         }
 
+        // Runs the live validation now instead of after the edit delay, and returns its findings.
+        public IReadOnlyList<ContentIssue> ValidateLive()
+        {
+            RunLiveValidation();
+            return issues;
+        }
+
         public void Dispose()
         {
             liveValidation.Pause();
@@ -478,6 +492,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         private void OnContentChanged()
         {
             list.SetItems(workspace.Catalog.actors ?? Array.Empty<WorldActorEditorDefinition>());
+            combatProfileList.SetItems(workspace.Catalog.combatProfiles ?? Array.Empty<WorldActorEditorCombatProfile>());
             UnsavedChangesChanged?.Invoke();
             liveValidation.ExecuteLater(LiveValidationDelayMilliseconds);
         }
@@ -486,13 +501,15 @@ namespace Mmorpg.WorldData.Editor.Actors
         {
             issues = WorldActorEditorIssues.Collect(workspace);
             list.SetIssueState(IssueState);
+            combatProfileList.SetIssueState(CombatProfileIssueState);
             toolLayout.Issues.SetIssues(issues, DescribeIssue);
             form?.ApplyIssues(issues);
+            combatProfileForm?.ApplyIssues(CombatProfileIssues());
         }
 
         private void OnSelectionChanged()
         {
-            if (workspace == null || form == null)
+            if (workspace == null || form == null || showCombatProfiles)
             {
                 return;
             }
@@ -535,6 +552,8 @@ namespace Mmorpg.WorldData.Editor.Actors
         private void BuildDetail(IReadOnlyList<WorldActorEditorDefinition> selection)
         {
             form.Clear();
+            combatProfileForm?.Clear();
+            combatProfileDetailShape = string.Empty;
             toolLayout.Detail.Clear();
             if (selection.Count == 0)
             {
@@ -1203,6 +1222,11 @@ namespace Mmorpg.WorldData.Editor.Actors
 
         private void ShowIssue(ContentIssue issue)
         {
+            if (TryShowCombatProfileIssue(issue))
+            {
+                return;
+            }
+
             if (!issue.EntityKey.StartsWith(WorldActorEditorIssues.Actors + "/", StringComparison.Ordinal))
             {
                 if (WorldActorEditorIssues.TrySplitKey(issue.EntityKey, out var collection, out _)
@@ -1212,6 +1236,11 @@ namespace Mmorpg.WorldData.Editor.Actors
                 }
 
                 return;
+            }
+
+            if (showCombatProfiles)
+            {
+                ShowCombatProfiles(false);
             }
 
             list.Select(new[] { issue.EntityKey });
@@ -1287,7 +1316,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         private IEnumerable<(string Value, string Label)> CombatProfileOptions()
         {
             return (workspace?.Catalog.combatProfiles ?? Array.Empty<WorldActorEditorCombatProfile>())
-                .Select(profile => (profile.id, profile.id + " (" + profile.maximumHealth + " health)"));
+                .Select(profile => (profile.id, profile.id + " (Mob Power " + CombatProfilePowerText(profile) + ")"));
         }
 
         private IEnumerable<(string Value, string Label)> BrainProfileOptions()

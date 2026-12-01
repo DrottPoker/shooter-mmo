@@ -936,6 +936,35 @@ public sealed class WorldActorCompilerTests
         Assert.Equal(6000, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
+    // The content tools compile one profile on its own: the values the catalog compiles it to,
+    // written with values or from a Power, and its problems named as the first profile.
+    [Fact]
+    public void OneCombatProfileCompilesOnItsOwnAsTheCatalogCompilesIt()
+    {
+        var actors = WorldActorTestData.LoadActors();
+        WritePower(Wolf(actors), 180, 40, 2f, ("health", 50), ("damage", 50), (GearStatIds.Armor, 10));
+        Wolf(actors).StatMultiplierPercent = 250;
+        var catalog = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog);
+
+        foreach (var authored in actors.CombatProfiles)
+        {
+            var single = WorldActorCompiler.CompileSingleCombatProfile(authored, WorldActorTestData.ItemCatalog);
+            var compiled = catalog.CombatProfiles.Single(value => value.Id == authored.Id);
+            Assert.Equal(
+                (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage, compiled.AttackIntervalSeconds, compiled.AttackRange),
+                (single.MaximumHealth, single.MinimumDamage, single.MaximumDamage, single.AttackIntervalSeconds, single.AttackRange));
+            Assert.Equal(
+                compiled.Stats.Select(stat => (stat.StatId, stat.Value)),
+                single.Stats.Select(stat => (stat.StatId, stat.Value)));
+            Assert.Equal(PowerOf(compiled, WorldActorTestData.ItemCatalog), PowerOf(single, WorldActorTestData.ItemCatalog));
+        }
+
+        Wolf(actors).StatMultiplierPercent = 0;
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorCompiler.CompileSingleCombatProfile(Wolf(actors), WorldActorTestData.ItemCatalog));
+        Assert.Contains("combatProfiles[0].statMultiplierPercent must be between 1 and 10000.", exception.Errors);
+    }
+
     // The compiled profile holds the values alone: the same as the profile written with them,
     // with the same fingerprint and catalog revision, and no power in the compiled catalog.
     [Fact]

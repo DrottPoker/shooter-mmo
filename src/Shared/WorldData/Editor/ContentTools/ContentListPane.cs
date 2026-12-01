@@ -193,8 +193,12 @@ namespace Mmorpg.WorldData.Editor.ContentTools
             shown.AddRange(source.Where(entry =>
                 filters.All(filter => filter.Matches(entry))
                 && MatchesSearch(entry, text)));
+            // A refresh drops the list's own selection of rows that no longer exist and reports
+            // it, which must not clear the keys that are selected on purpose.
+            suppressSelectionEvents = true;
             list.itemsSource = shown;
             list.RefreshItems();
+            suppressSelectionEvents = false;
 
             var indices = new List<int>();
             for (var index = 0; index < shown.Count; index++)

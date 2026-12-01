@@ -262,8 +262,10 @@ With 250, the Feral Wolf's 50 health and 4-9 damage become 125 and 10-23. The
 shipped profiles `mob.feral_alpha` and `mob.feral_wolf` are written with
 values, have no stats, and have the multiplier 100.
 
-To see the [Mob Power](../docs/GAME_DESIGN.md#mob-power) of every Mob before
-the game uses a change, print the Mob table:
+Actor Studio edits combat profiles in both ways and shows each profile's Mob
+Power live, as [Actor Studio](#actor-studio) describes. To see the
+[Mob Power](../docs/GAME_DESIGN.md#mob-power) of every Mob before the game uses
+a change, print the Mob table:
 
 ```powershell
 dotnet run --project tools/MobTable --configuration Release
@@ -806,13 +808,14 @@ source and generated files in one transaction that is rolled back on failure.
 The tools need `dotnet` on the path, because they run the compilers with
 `dotnet run`. The Item Catalog window edits item definitions and vendor profiles,
 as [Item Catalog Authoring](items/README.md#unity-editor-workflow) describes.
-Actor Studio edits NPCs, Mobs, and resource nodes, Spawn Authoring places
-them in a World, and Quest Studio edits the quests and the quest catalog.
+Actor Studio edits NPCs, Mobs, resource nodes, and combat profiles, Spawn
+Authoring places them in a World, and Quest Studio edits the quests and the quest catalog.
 
 Everything else is edited by hand in its `catalog.json`: the item catalog
 settings and identities, and the actor catalog's factions, presentation
-archetypes, and profiles. The one exception is a respawn profile's population
-limit and respawn delay, which Spawn Authoring edits.
+archetypes, and the other profiles. Two kinds are edited in the tools: Actor
+Studio edits the combat profiles, and Spawn Authoring a respawn profile's
+population limit and respawn delay.
 
 `MMORPG > Tools > World Collision > Bake Open Scene` bakes collision from the
 open World scene into `worlds/<world-id>/collision.json` and the generated
@@ -926,6 +929,50 @@ fallback, with one warning, until one is assigned. `Create Presentation
 Registry` appears only when the registry asset is missing. How the client shows
 actors is described in
 [Unity Client Architecture](../docs/UNITY_CLIENT_ARCHITECTURE.md).
+
+#### Combat Profiles
+
+The `Combat Profiles` button in the toolbar switches the list to the combat
+profiles of the catalog, and `Actors` switches back. Each row shows the profile
+id, how it is written, `values` or the Power it is written from, such as
+`power 180`, and its Mob Power, such as `values | Mob Power 175.7`. A Mob's
+`Combat Profile` choice in the actor form shows the same Mob Power. Every edit
+shares the actors' undo, live validation, preview, and save, and a save writes
+`catalog.json` with every profile it did not change byte for byte the same.
+
+1. Select a profile, or click `New`, which copies the selected profile, or
+   creates a valid profile written with values when none is selected, with a
+   new id such as `mob.feral_alpha.copy`. `Remove` removes the selected
+   profiles that no actor uses and names the actors of the others.
+2. Edit the `Stable Profile Id`: a rename also renames the profile in every
+   actor that uses it, in one undo step. `Used by` names those actors.
+3. Under `Attack`, set `Attack Style`, `Damage Type`,
+   `Attack Interval Seconds`, `Attack Range`, and `Stat Multiplier %`.
+4. Under `Written With`, choose `Values` or `Power`. With `Values`, set
+   `Maximum Health`, `Minimum Damage`, `Maximum Damage`, and the stat rows,
+   which `Add Stat` and `Remove` change. With `Power`, set the `Power`, the
+   `Damage Spread %`, and drag the handle of each part, health, damage, and the
+   six Mob stats, from 0 to 100; the number beside it takes any weight up to
+   1,000,000. Each row shows the part's share of the Power and the final value
+   it gives, such as `Health 50 50 % 140`. Health and damage stop at 1, and a
+   stat at 0 is left out of the file. One drag is one undo step.
+5. Switching converts the profile in one undo step, so no work is lost and its
+   numbers never disagree. From values, the Power is the Mob Power of the
+   values before the multiplier, rounded to a whole number, the spread follows
+   the damage range, and the weights follow each part's value in Gear Power, at
+   most 100, scaled so that the values come back as close as whole numbers
+   allow. From a Power, the values are the ones the Power gives. A profile with
+   a problem stays as it is, and the status says why.
+6. The `Result` section shows, after every edit, the final health, the damage
+   range and interval, the damage per second with two decimals, each stat after
+   the multiplier, and the Mob Power with one decimal. It compiles the one
+   profile with the shared actor compiler against the compiled item catalog
+   and computes the Power with `MobPower`, as the Mob table does. While the
+   profile has a problem it shows `-`, and the problems panel names the field,
+   such as `statMultiplierPercent`, or the part, such as
+   `power.weights[0] (health)`, whose handle turns red.
+
+Mob Power appears only in the content tools; nothing of it reaches the game.
 
 ### Spawn Authoring
 

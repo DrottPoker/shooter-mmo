@@ -1015,12 +1015,12 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
 
 ### Mob Power
 
-Partly implemented: Mob stats, the stat multiplier, Mob Power in the tools, and
-both ways to write a Mob in content, with values or from a Power with shares,
-are implemented, as
+Implemented: Mob stats, the stat multiplier, Mob Power in the tools, and both
+ways to write a Mob, with values or from a Power with shares, in content and in
+Actor Studio, as
 [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles)
-describes; an editor for them in Actor Studio is planned. A Mob's level
-decides its experience, and its Power says how strong it is.
+describes. A Mob's level decides its experience, and its Power says how strong
+it is.
 
 - Mob Power is computed from the Mob's own combat values with the stat values
   that Gear Power uses, so the two numbers compare: equal numbers mean roughly
