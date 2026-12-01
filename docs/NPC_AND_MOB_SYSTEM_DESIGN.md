@@ -648,9 +648,13 @@ design rules are:
 - The tools validate every change with the shared compiler, generate stable ids,
   and write deterministic canonical content, with a preview of the exact
   canonical change.
+- Actor Studio also edits the combat profiles, written with values or from a
+  Power, and shows each profile's final values and Mob Power, computed by the
+  shared compiler and `MobPower`, so the tool and the game never disagree.
 - Edits never break references. Renaming an actor updates the spawns of the
   edited World, actors that other Worlds place keep their id, and placed actors
-  cannot be deleted. Renaming a patrol path updates the spawns that follow it,
+  cannot be deleted. Renaming a combat profile updates the actors that use it,
+  and a used combat profile cannot be removed. Renaming a patrol path updates the spawns that follow it,
   and a followed patrol path cannot be deleted.
 
 ## Faction, Disposition, And Invulnerability
@@ -761,8 +765,8 @@ class or a database row per actor. It stops before the following:
   profession progression, including Mining and Woodcutting experience.
 - Threat tables, Mob abilities beyond one attack, Mob groups that assist each
   other, and an `Investigate` brain state.
-- Editing combat profiles in Actor Studio, also those written from a Power,
-  Mob elemental weaknesses, and movement impairment resistance.
+- Mob elemental weaknesses and movement impairment resistance, and editors for
+  the brain, locomotion, loot, activity, and resource profiles.
 - Durable unique actor state, such as a boss that survives a restart, and an
   opt-in for durable resource node state.
 - An explicit damage policy for non-city NPCs.

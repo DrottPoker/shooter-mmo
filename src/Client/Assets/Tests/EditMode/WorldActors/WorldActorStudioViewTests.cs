@@ -1,12 +1,17 @@
 using System;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using Mmorpg.WorldData.Actors;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Editor.Actors;
 using Mmorpg.WorldData.Editor.ContentTools;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Progression;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
@@ -293,6 +298,318 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 view.Dispose();
             }
+        }
+
+        // The mode switch lists the combat profiles and shows the selected one, and the Result
+        // shows the Mob Power that MobPower computes for every compiled profile.
+        [Test]
+        public void CombatProfilesModeListsTheProfilesAndShowsTheirMobPower()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+
+                Assert.That(view.IsShowingCombatProfiles, Is.True);
+                Assert.That(view.CombatProfileList.Shown.Select(profile => profile.id), Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf" }));
+                Assert.That(view.CombatProfileList.Selection.Single().id, Is.EqualTo("mob.feral_alpha"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("175.7"));
+                Assert.That(view.CombatProfileResultText, Does.Contain("Health 240").And.Contain("Damage 7-12 every 2.4 s").And.Contain("Damage Per Second 3.96"));
+
+                var items = view.Workspace.ItemCatalog;
+                foreach (var compiled in view.Workspace.Compile().Catalog.CombatProfiles)
+                {
+                    view.CombatProfileList.Select(new[] { WorldActorEditorIssues.Key(WorldActorEditorIssues.CombatProfiles, compiled.Id) });
+                    Assert.That(view.CombatProfileForm.Targets.Single().id, Is.EqualTo(compiled.Id));
+                    Assert.That(
+                        view.CombatProfileMobPowerText,
+                        Is.EqualTo((MobPower.OfProfile(compiled, items.Stats, items.StatRules) / 10m).ToString("0.0", CultureInfo.InvariantCulture)),
+                        compiled.Id);
+                }
+
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("20.2"));
+                view.ShowCombatProfiles(false);
+                Assert.That(view.IsShowingCombatProfiles, Is.False);
+                Assert.That(view.Form.Targets, Is.Not.Empty);
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // An edited value changes the Result at once and the file after a save, undo restores
+        // it, and a profile that was not edited keeps its exact text in catalog.json.
+        [Test]
+        public void EditingACombatProfileChangesTheResultAndOnlyItsTextInTheFile()
+        {
+            var view = new WorldActorStudioView(new WorldActorEditorService(content.Paths), undoState);
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+                SelectCombatProfile(view, "mob.feral_alpha");
+                var catalogPath = ContentLayout.CatalogPath(content.Paths.ActorsDirectory);
+                var before = File.ReadAllText(catalogPath);
+
+                Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
+                Assert.That(view.CombatProfileResultText, Does.Contain("Health 300"));
+                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("175.7"));
+                Undo.PerformUndo();
+                Assert.That(view.CombatProfileList.Selection.Single().maximumHealth, Is.EqualTo(240));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("175.7"));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+
+                Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
+                Assert.That(view.Save(_ => true), Is.True, view.StatusText);
+                var after = File.ReadAllText(catalogPath);
+                Assert.That(ProfileText(after, "mob.feral_alpha"), Does.Contain("\"maximumHealth\": 300,"));
+                Assert.That(ProfileText(after, "mob.feral_wolf"), Is.EqualTo(ProfileText(before, "mob.feral_wolf")));
+                Assert.That(after.Replace("\"maximumHealth\": 300,", "\"maximumHealth\": 240,"), Is.EqualTo(before));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // New copies the selected profile or makes a valid default; Remove refuses a profile that
+        // an actor uses, and a rename takes the actors along in one undo step.
+        [Test]
+        public void CombatProfilesAreCreatedRemovedAndRenamedWithoutBreakingActors()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+                SelectCombatProfile(view, "mob.feral_alpha");
+
+                view.CreateCombatProfile();
+                var copy = view.CombatProfileList.Selection.Single();
+                Assert.That(copy.id, Is.EqualTo("mob.feral_alpha.copy"));
+                Assert.That((copy.maximumHealth, copy.minimumDamage, copy.maximumDamage), Is.EqualTo((240, 7, 12)));
+                view.CombatProfileList.Select(Array.Empty<string>());
+                view.CreateCombatProfile();
+                var created = view.CombatProfileList.Selection.Single();
+                Assert.That(created.id, Is.EqualTo("mob.new_profile"));
+                Assert.That(view.ValidateLive(), Is.Empty, string.Join("\n", view.Issues.Select(issue => issue.Message)));
+                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("-"));
+
+                view.RemoveSelectedCombatProfiles();
+                Assert.That(view.Workspace.Catalog.combatProfiles.Select(profile => profile.id), Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf", "mob.feral_alpha.copy" }));
+
+                SelectCombatProfile(view, "mob.feral_alpha");
+                view.RemoveSelectedCombatProfiles();
+                Assert.That(view.Workspace.Catalog.combatProfiles.Select(profile => profile.id), Does.Contain("mob.feral_alpha"));
+                Assert.That(view.StatusType, Is.EqualTo(UnityEngine.UIElements.HelpBoxMessageType.Warning));
+                Assert.That(view.StatusText, Does.Contain("Feral Alpha (mob.feral_alpha)"));
+
+                Assert.That(view.RenameCombatProfile("mob.feral_wolf", "mob.wolf"), Is.True);
+                Assert.That(WolfProfileIds(view), Is.EqualTo(new[] { "mob.wolf", "mob.wolf" }));
+                Assert.That(view.CombatProfileList.Selection.Single().id, Is.EqualTo("mob.wolf"));
+                Assert.That(view.ValidateLive(), Is.Empty);
+                Undo.PerformUndo();
+                Assert.That(WolfProfileIds(view), Is.EqualTo(new[] { "mob.feral_wolf", "mob.feral_wolf" }));
+                Assert.That(view.Workspace.Catalog.combatProfiles.Select(profile => profile.id), Does.Contain("mob.feral_wolf"));
+                Assert.That(view.RenameCombatProfile("mob.feral_wolf", "mob.feral_alpha"), Is.False);
+                Assert.That(view.StatusType, Is.EqualTo(UnityEngine.UIElements.HelpBoxMessageType.Error));
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // A finding of the compiler marks the profile and its field, also the part of a profile
+        // written from a Power, and the Result shows a dash.
+        [Test]
+        public void CompilerFindingsMarkTheCombatProfileAndItsField()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+                SelectCombatProfile(view, "mob.feral_wolf");
+                var key = WorldActorEditorIssues.Key(WorldActorEditorIssues.CombatProfiles, "mob.feral_wolf");
+
+                Assert.That(view.CombatProfileForm.TrySetValue("statMultiplierPercent", 0), Is.True);
+                var finding = view.ValidateLive().Single();
+                Assert.That((finding.EntityKey, finding.Field), Is.EqualTo((key, "statMultiplierPercent")));
+                Assert.That(view.CombatProfileForm.FindField("statMultiplierPercent").ClassListContains(ContentToolStyles.FieldError), Is.True);
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("-"));
+                Assert.That(WorldActorEditorIssues.Describe(finding, view.Workspace), Does.StartWith("Combat profile 'mob.feral_wolf': "));
+                Undo.PerformUndo();
+                Assert.That(view.ValidateLive(), Is.Empty);
+
+                // 10,000,000 split evenly gives far more health than a Mob may have.
+                Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True, view.StatusText);
+                Assert.That(view.CombatProfileForm.TrySetValue("power.value", WorldActorCombatRules.MaximumPower), Is.True);
+                var healthFinding = view.ValidateLive().First(issue => issue.Message.Contains("(health)"));
+                Assert.That(healthFinding.EntityKey, Is.EqualTo(key));
+                Assert.That(healthFinding.Field, Does.StartWith("power.weights["));
+                Assert.That(view.CombatProfileForm.FindField("power.weights.health").ClassListContains(ContentToolStyles.FieldError), Is.True);
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("-"));
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // Switching from values to a Power keeps the values within rounding, and back gives the
+        // values that the Power gave; each switch is one undo step.
+        [Test]
+        public void SwitchingBetweenValuesAndPowerKeepsTheValuesAsOneUndoStepEach()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+                foreach (var id in new[] { "mob.feral_alpha", "mob.feral_wolf" })
+                {
+                    SelectCombatProfile(view, id);
+                    var written = Compiled(view, id);
+
+                    Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True, view.StatusText);
+                    var profile = view.CombatProfileList.Selection.Single();
+                    Assert.That(profile.IsWrittenFromPower, Is.True);
+                    Assert.That((profile.maximumHealth, profile.minimumDamage, profile.maximumDamage, profile.stats.Length), Is.EqualTo((0, 0, 0, 0)));
+                    var fromPower = Compiled(view, id);
+                    Assert.That(fromPower.MaximumHealth, Is.EqualTo(written.MaximumHealth).Within(Math.Max(1, written.MaximumHealth / 50)), id);
+                    Assert.That(fromPower.MinimumDamage, Is.EqualTo(written.MinimumDamage).Within(1), id);
+                    Assert.That(fromPower.MaximumDamage, Is.EqualTo(written.MaximumDamage).Within(1), id);
+                    Assert.That(view.ValidateLive(), Is.Empty);
+
+                    Undo.PerformUndo();
+                    profile = view.CombatProfileList.Selection.Single();
+                    Assert.That(profile.IsWrittenFromPower, Is.False);
+                    Assert.That(Compiled(view, id).MaximumHealth, Is.EqualTo(written.MaximumHealth));
+                    Assert.That(view.HasUnsavedChanges, Is.False);
+
+                    Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True);
+                    var power = view.CombatProfileList.Selection.Single().power.value;
+                    Assert.That(view.SetCombatProfileWrittenFromPower(false), Is.True, view.StatusText);
+                    profile = view.CombatProfileList.Selection.Single();
+                    Assert.That(profile.IsWrittenFromPower, Is.False);
+                    var back = Compiled(view, id);
+                    Assert.That(
+                        (back.MaximumHealth, back.MinimumDamage, back.MaximumDamage),
+                        Is.EqualTo((fromPower.MaximumHealth, fromPower.MinimumDamage, fromPower.MaximumDamage)));
+                    Undo.PerformUndo();
+                    Assert.That(view.CombatProfileList.Selection.Single().power.value, Is.EqualTo(power));
+                    Undo.PerformUndo();
+                    Assert.That(view.CombatProfileList.Selection.Single().IsWrittenFromPower, Is.False);
+                    Assert.That(view.HasUnsavedChanges, Is.False);
+                }
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // A handle changes its part's weight, the share and the Result follow at about the same
+        // Power, a drag is one undo step, health and damage stop at 1, and a stat at 0 leaves
+        // the file.
+        [Test]
+        public void WeightHandlesDivideThePowerAndADragIsOneUndoStep()
+        {
+            var view = CreateView();
+            try
+            {
+                view.Load(false);
+                view.ShowCombatProfiles(true);
+                SelectCombatProfile(view, "mob.feral_alpha");
+                Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True, view.StatusText);
+                var power = decimal.Parse(view.CombatProfileMobPowerText, CultureInfo.InvariantCulture);
+                var weightsBefore = WeightsText(view);
+                var healthBefore = Compiled(view, "mob.feral_alpha").MaximumHealth;
+
+                view.SetPowerWeight(WorldActorPowerPartIds.Health, 20);
+                view.SetPowerWeight(WorldActorPowerPartIds.Health, 25, true);
+                view.SetPowerWeight(WorldActorPowerPartIds.Health, 30, true);
+                Assert.That(WorldActorCombatProfileEditing.WeightOf(view.CombatProfileList.Selection.Single(), WorldActorPowerPartIds.Health), Is.EqualTo(30));
+                var damageWeight = WorldActorCombatProfileEditing.WeightOf(view.CombatProfileList.Selection.Single(), WorldActorPowerPartIds.Damage);
+                Assert.That(ShareText(view, WorldActorPowerPartIds.Health), Is.EqualTo((30m * 100m / (30 + damageWeight)).ToString("0.#", CultureInfo.InvariantCulture) + " %"));
+                Assert.That(Compiled(view, "mob.feral_alpha").MaximumHealth, Is.LessThan(healthBefore));
+                Assert.That(decimal.Parse(view.CombatProfileMobPowerText, CultureInfo.InvariantCulture), Is.EqualTo(power).Within(power / 50m));
+                Undo.PerformUndo();
+                Assert.That(WeightsText(view), Is.EqualTo(weightsBefore));
+                Assert.That(Compiled(view, "mob.feral_alpha").MaximumHealth, Is.EqualTo(healthBefore));
+
+                view.SetPowerWeight(WorldActorPowerPartIds.Health, 0);
+                view.SetPowerWeight(WorldActorPowerPartIds.Damage, 0);
+                var profile = view.CombatProfileList.Selection.Single();
+                Assert.That(WorldActorCombatProfileEditing.WeightOf(profile, WorldActorPowerPartIds.Health), Is.EqualTo(1));
+                Assert.That(WorldActorCombatProfileEditing.WeightOf(profile, WorldActorPowerPartIds.Damage), Is.EqualTo(1));
+
+                view.SetPowerWeight(GearStatIds.Armor, 10);
+                Assert.That(CatalogText(view), Does.Contain("\"part\": \"armor\""));
+                Assert.That(view.CombatProfileResultText, Does.Contain("Armor"));
+                view.SetPowerWeight(GearStatIds.Armor, 0);
+                Assert.That(view.CombatProfileList.Selection.Single().power.weights.Select(weight => weight.part), Is.EqualTo(new[] { "health", "damage" }));
+                Assert.That(CatalogText(view), Does.Not.Contain("\"part\": \"armor\""));
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        private static void SelectCombatProfile(WorldActorStudioView view, string id)
+        {
+            view.CombatProfileList.Select(new[] { WorldActorEditorIssues.Key(WorldActorEditorIssues.CombatProfiles, id) });
+            Assert.That(view.CombatProfileForm.Targets.Single().id, Is.EqualTo(id));
+        }
+
+        private static WorldActorCombatProfileDefinition Compiled(WorldActorStudioView view, string id)
+        {
+            var profile = view.Workspace.Catalog.combatProfiles.Single(value => value.id == id);
+            var compiled = WorldActorCombatProfileEditing.Compile(profile, view.Workspace.ItemCatalog);
+            Assert.That(compiled, Is.Not.Null, id);
+            return compiled;
+        }
+
+        private static string[] WolfProfileIds(WorldActorStudioView view)
+        {
+            return view.Workspace.Catalog.actors
+                .Where(actor => actor.id == "mob.feral_wolf" || actor.id == "mob.grey_wolf")
+                .Select(actor => actor.combatProfileId)
+                .ToArray();
+        }
+
+        private static string WeightsText(WorldActorStudioView view)
+        {
+            return string.Join(", ", view.CombatProfileList.Selection.Single().power.weights.Select(weight => weight.part + " " + weight.weight));
+        }
+
+        private static string ShareText(WorldActorStudioView view, string part)
+        {
+            var row = view.CombatProfileForm.FindField("power.weights." + part);
+            return row.Query<Label>().ToList()
+                .Single(label => label.tooltip == "The part's share of the Power.")
+                .text;
+        }
+
+        private static string CatalogText(WorldActorStudioView view)
+        {
+            return WorldActorEditorContent.CreateFiles(view.Workspace.Catalog)[ContentLayout.CatalogFileName];
+        }
+
+        // One combat profile's object in catalog.json, from its opening brace to its closing one.
+        private static string ProfileText(string catalog, string id)
+        {
+            var profiles = catalog.IndexOf("\"combatProfiles\"", StringComparison.Ordinal);
+            var idIndex = catalog.IndexOf("\"id\": \"" + id + "\"", profiles, StringComparison.Ordinal);
+            Assert.That(idIndex, Is.GreaterThan(0), id);
+            var start = catalog.LastIndexOf('{', idIndex);
+            var end = catalog.IndexOf("\n        }", idIndex, StringComparison.Ordinal);
+            return catalog.Substring(start, end - start + 10);
         }
 
         private WorldActorStudioView CreateView()

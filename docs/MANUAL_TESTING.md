@@ -2420,6 +2420,45 @@ its Mob Power shows only in the Mob table.
    `git restore content/actors src/Shared/WorldData/Generated` and run the
    compiler again.
 
+### Combat Profiles In Actor Studio
+
+Actor Studio edits combat profiles with values or from a Power and shows their
+final values and Mob Power, as
+[Actor Studio](../content/README.md#combat-profiles) describes. No service needs
+to run.
+
+1. Open `MMORPG > Tools > Content > Actor Studio` and click `Combat Profiles` in
+   the toolbar. Expected result: the list shows `mob.feral_alpha` with
+   `values | Mob Power 175.7` and `mob.feral_wolf` with
+   `values | Mob Power 20.2`, and the problems panel shows `No problems found.`.
+2. Select `mob.feral_alpha`. Expected result: `Used by` names the Feral Alpha,
+   and the `Result` section shows `Health 240`, `Damage 7-12 every 2.4 s`,
+   `Damage Per Second 3.96`, `Stats none`, and `Mob Power 175.7`.
+3. Set `Written With` to `Power`. Expected result: `Power` 176,
+   `Damage Spread %` 26, the `Health` handle at 100 with `75.2 %` and `240`,
+   the `Damage` handle at 33 with `24.8 %` and `7-12`, the six stats at 0, and
+   the same `Result` as before.
+4. Drag the `Health` handle to 50. Expected result: the shares, the values, and
+   the `Result` follow the handle while it moves; at 50 the row shows
+   `60.2 %` and `170`, the `Result` shows `Health 170` and
+   `Damage 10-17 every 2.4 s`, and `Mob Power 176.6`, about the same Power.
+   Drag the `Damage` handle to the left end: it stops at 1.
+5. Press Ctrl+Z once. Expected result: the whole drag of the `Damage` handle is
+   undone in one step; press Ctrl+Z again and the `Health` handle is back at
+   100 with `Health 240`. Press Ctrl+Z once more: `Written With` is `Values`
+   and the profile has its values again.
+6. Click `New`. Expected result: `mob.feral_alpha.copy` appears, written with
+   the same values, and is selected; `Used by no actor.`. Click
+   `Preview Changes`, then `Save + Compile` and confirm `Write files`.
+   Expected result: `git diff` shows the new profile added to
+   `content/actors/catalog.json` and to
+   `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json`, and every
+   other profile's text unchanged. Select `mob.feral_alpha` and click `Remove`:
+   nothing is removed, and the status names the Feral Alpha that uses it.
+7. Restore the files with
+   `git restore content/actors src/Shared/WorldData/Generated` and click
+   `Reload` in the window.
+
 ### Weapons And Their Attacks
 
 1. With the shortbow and arrows equipped, attack a wolf from about 9 m and

@@ -17,6 +17,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         public const string PresentationArchetypes = "presentationArchetypes";
         public const string ActivityProfiles = "activityProfiles";
         public const string RespawnProfiles = "respawnProfiles";
+        public const string CombatProfiles = "combatProfiles";
         public const string SpawnPoints = "spawnPoints";
         public const string SpawnGroups = "spawnGroups";
         public const string SpawnAreas = "spawnAreas";
@@ -28,6 +29,7 @@ namespace Mmorpg.WorldData.Editor.Actors
             [PresentationArchetypes] = "Presentation archetype",
             [ActivityProfiles] = "Activity profile",
             [RespawnProfiles] = "Respawn profile",
+            [CombatProfiles] = "Combat profile",
             [SpawnPoints] = "Spawn point",
             [SpawnGroups] = "Spawn group",
             [SpawnAreas] = "Spawn area",
@@ -139,6 +141,7 @@ namespace Mmorpg.WorldData.Editor.Actors
                 [PresentationArchetypes] = (catalog.presentationArchetypes ?? Array.Empty<WorldActorEditorPresentation>()).Select(entry => entry?.id).ToArray(),
                 [ActivityProfiles] = (catalog.activityProfiles ?? Array.Empty<WorldActorEditorActivityProfile>()).Select(entry => entry?.id).ToArray(),
                 [RespawnProfiles] = (catalog.respawnProfiles ?? Array.Empty<WorldActorEditorRespawnProfile>()).Select(entry => entry?.id).ToArray(),
+                [CombatProfiles] = (catalog.combatProfiles ?? Array.Empty<WorldActorEditorCombatProfile>()).Select(entry => entry?.id).ToArray(),
                 [SpawnPoints] = (spawns.spawnPoints ?? Array.Empty<WorldActorEditorSpawnPoint>()).Select(entry => entry?.id).ToArray(),
                 [SpawnGroups] = (spawns.spawnGroups ?? Array.Empty<WorldActorEditorSpawnGroup>()).Select(entry => entry?.id).ToArray(),
                 [SpawnAreas] = (spawns.spawnAreas ?? Array.Empty<WorldActorEditorSpawnArea>()).Select(entry => entry?.id).ToArray(),

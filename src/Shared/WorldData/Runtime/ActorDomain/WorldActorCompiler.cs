@@ -257,6 +257,36 @@ namespace Mmorpg.WorldData.Actors
             return new WorldActorRuntime(catalog, CompileSpawns(catalog, spawnAuthoring));
         }
 
+        // Compiles one combat profile as CompileCatalog compiles it, without the rest of the
+        // catalog, for the content tools that show a profile's final values while it is edited.
+        // Its problems name it as the first profile, "combatProfiles[0]...", and throw.
+        public static WorldActorCombatProfileDefinition CompileSingleCombatProfile(
+            WorldActorCombatProfileAuthoringEntry profile,
+            ItemCatalogRuntimeDocument itemCatalog)
+        {
+            if (profile == null)
+            {
+                throw new ArgumentNullException(nameof(profile));
+            }
+
+            if (itemCatalog?.Stats == null || itemCatalog.StatRules == null)
+            {
+                throw new ArgumentException(
+                    "The item catalog needs its stat catalog and stat rules.",
+                    nameof(itemCatalog));
+            }
+
+            var errors = new List<string>();
+            var resolved = new WorldActorCombatProfileAuthoringEntry[1];
+            ValidateCombatProfiles(new[] { profile }, itemCatalog, resolved, errors);
+            if (errors.Count > 0)
+            {
+                throw new WorldActorValidationException(errors);
+            }
+
+            return CompileCombatProfile(resolved[0]);
+        }
+
         public static string ComputeSha256Hex(byte[] bytes)
         {
             if (bytes == null)
