@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "1319593b0d947fdb588d2ca11005a8dc7b31d73a13d02c945ca4d9dd3d7d5dd0",
+  "revision": "2dd23548d72fea06ef6fd7d8cd9e4cf528c80e0825c37adbb799c6788acd3577",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -907,6 +907,10 @@
     {
       "key": "ui/inventory/too-many-pending",
       "text": "Too many item moves are waiting for the server."
+    },
+    {
+      "key": "ui/inventory/tooltip-ammunition-damage",
+      "text": "Adds {minimum}-{maximum} Damage"
     },
     {
       "key": "ui/inventory/tooltip-category-quantity",

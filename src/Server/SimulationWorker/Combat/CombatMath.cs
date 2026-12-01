@@ -46,29 +46,33 @@ public enum CombatHitOutcome
     Dodged = 4
 }
 
-// A hit as it leaves the attacker: the roll, the ammunition bonus, the Power of the attack's style,
-// and a critical hit. A projectile carries it to the impact, so gear the attacker changes in flight
-// does not change it.
+// The damage range of the ammunition an attack spends, rolled and added to the weapon's roll.
+public readonly record struct AmmunitionDamage(int Minimum, int Maximum);
+
+// A hit as it leaves the attacker: the weapon's roll, the ammunition's roll, the Power of the
+// attack's style, and a critical hit. A projectile carries it to the impact, so gear the attacker
+// changes in flight does not change it.
 public readonly record struct CombatStrike(int Amount, string DamageType, bool Critical, bool Magic, int Penetration);
 
 // The damage a strike deals to its target, and how it went.
 public readonly record struct CombatHit(int Damage, CombatHitOutcome Outcome);
 
 // Damage in the combat design's order, in whole numbers only. Strike takes the first three steps
-// when the attack releases: the base roll of the weapon or Mob attack, the ammunition bonus, the
-// attacker's Power, and a critical hit. Resolve takes steps 4 and 5 at the impact: a dodge, a
-// block, and Armor or Magic Defense less the attacker's Penetration. Elemental modifiers add their
-// step to Resolve without touching timing or replication.
+// when the attack releases: the base roll of the weapon or Mob attack plus the roll of the
+// ammunition it spends, the attacker's Power, and a critical hit. Resolve takes steps 4 and 5 at
+// the impact: a dodge, a block, and Armor or Magic Defense less the attacker's Penetration.
+// Elemental modifiers add their step to Resolve without touching timing or replication.
 public static class CombatDamageCalculator
 {
     // No strike is larger, which keeps every product of Resolve inside a long.
     public const int MaximumStrike = 10_000_000;
 
-    // Steps 1 to 3 of the damage order, at the release of the attack. The damage roll comes
-    // first, then the critical roll, which only an attacker with a Critical Chance makes.
+    // Steps 1 to 3 of the damage order, at the release of the attack. The weapon's damage roll
+    // comes first, then the ammunition's roll for an attack that spends ammunition, also for a
+    // 0-0 range, then the critical roll, which only an attacker with a Critical Chance makes.
     public static CombatStrike Strike(
         CombatAttackProfile attack,
-        int ammunitionBonusPercent,
+        AmmunitionDamage? ammunition,
         CombatStats attacker,
         CombatStatRules rules,
         int tickRateHz,
@@ -79,8 +83,7 @@ public static class CombatDamageCalculator
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(random);
         if (!CombatContentRules.IsValidDamageRange(attack.MinimumDamage, attack.MaximumDamage)
-            || ammunitionBonusPercent < 0
-            || ammunitionBonusPercent > CombatContentRules.MaximumAmmunitionDamageBonusPercent
+            || (ammunition is { } range && !CombatContentRules.IsValidDamageRange(range.Minimum, range.Maximum))
             || !DamageTypeIds.IsKnown(attack.DamageType))
         {
             throw new ArgumentException("The attack has invalid damage data.");
@@ -96,8 +99,11 @@ public static class CombatDamageCalculator
             throw new ArgumentException("Power per damage per second must be positive.", nameof(rules));
         }
 
-        var roll = random.NextInclusive(attack.MinimumDamage, attack.MaximumDamage);
-        long amount = roll + RoundedDivide((long)roll * ammunitionBonusPercent, 100);
+        long amount = random.NextInclusive(attack.MinimumDamage, attack.MaximumDamage);
+        if (ammunition is { } spent)
+        {
+            amount += random.NextInclusive(spent.Minimum, spent.Maximum);
+        }
 
         // Power is damage per second, spread over the attack's interval: Power x interval ticks /
         // (Power per damage per second x ticks per second).

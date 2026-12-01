@@ -34,12 +34,14 @@ public sealed record CombatAttackProfile(
     public bool CostsMana => ManaCost > 0;
 }
 
-// The equipped ammunition stack as GameService last committed it.
+// The equipped ammunition stack as GameService last committed it, with the damage range every
+// shot rolls and adds to the weapon's roll.
 public sealed record EquippedAmmunition(
     Guid ItemInstanceId,
     string DefinitionId,
     string AmmunitionFamily,
-    int DamageBonusPercent,
+    int MinimumDamage,
+    int MaximumDamage,
     int Quantity,
     long Revision);
 
@@ -204,7 +206,8 @@ public sealed class CombatItemCatalog
             item.ItemInstanceId,
             item.DefinitionId,
             definition.Ammunition.AmmunitionFamily,
-            Math.Max(0, definition.Ammunition.DamageBonusPercent),
+            definition.Ammunition.MinimumDamage,
+            definition.Ammunition.MaximumDamage,
             item.Quantity,
             item.Revision);
     }

@@ -232,7 +232,8 @@ namespace Mmorpg.WorldData.Items
                     : new ItemAmmunitionEntry
                     {
                         AmmunitionFamily = definition.Ammunition.AmmunitionFamily,
-                        DamageBonusPercent = definition.Ammunition.DamageBonusPercent
+                        MinimumDamage = definition.Ammunition.MinimumDamage,
+                        MaximumDamage = definition.Ammunition.MaximumDamage
                     },
                 Stats = definition.Stats?
                     .Select(stat => stat == null

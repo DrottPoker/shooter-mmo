@@ -887,6 +887,29 @@ describes.
    with `git restore content/items src/Shared/WorldData/Generated` and select
    `Reload` in the window.
 
+### Ammunition Damage In The Item Catalog Window
+
+Ammunition carries a damage range of its own, as
+[Item Catalog Authoring](../content/items/README.md#authoring-contract)
+describes.
+
+1. Open `MMORPG > Tools > Item Catalog` and select the Bronze Arrow. Expected
+   result: the `Combat` section shows `Has Ammunition Data` on, `Ammunition
+   Family` `Arrow (arrow)`, `Minimum Damage` 1, and `Maximum Damage` 3, and the problems
+   panel is empty.
+2. Set `Minimum Damage` to 4. Expected result: `Maximum Damage` turns red, the
+   list marks the Bronze Arrow, and the problem reads
+   `ammunition.maximumDamage must satisfy 0 <= minimum <= maximum <= 100000.`.
+   Press Ctrl+Z: the value is 1 again and the problem is gone. Set
+   `Minimum Damage` to -1: `Minimum Damage` turns red with the same rule for
+   `ammunition.minimumDamage`. Press Ctrl+Z.
+3. Set both fields to 0. Expected result: no problem, because ammunition that
+   adds nothing is valid. Press Ctrl+Z twice.
+4. Select the Iron Ore and turn on `Has Ammunition Data`. Expected result: the
+   new fields show `Minimum Damage` 0 and `Maximum Damage` 0. Press Ctrl+Z.
+   Expected result: the Iron Ore has no ammunition data again and the window
+   has no unsaved changes.
+
 ### Client Texts And The Pseudo-Locale
 
 The client's own labels come from the `ui` text table, as
@@ -1938,8 +1961,10 @@ Admin menu (F3) opens them on its `Storage` tab.
    `Equips to Body`, then `Gear Power 18`, and the tooltip of the Copper Ring
    shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
    stats, shows `10-18 Damage`, `Speed 2.40`, `5.8 damage per second`, and
-   `Gear Power 117`, a whole number for its 116.7, and an item
-   with neither damage nor stats, such as the Iron Ore, shows no such line.
+   `Gear Power 117`, a whole number for its 116.7. The Bronze Arrows show
+   `Adds 1-3 Damage` right below `Equips to Ammunition` and no Gear Power line,
+   and an item with neither damage nor stats, such as the Iron Ore, shows no
+   such line.
    With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.
 6. Type `ore` into the search field, then `MATERIAL`, then clear it. Expected
@@ -2313,8 +2338,9 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    further options.
 4. Left-click a wolf from more than 10 m away. Expected result: the target frame
    shows `Feral Wolf` with `50 / 50`, the character walks to about 9 m and
-   stops, the status reads `Attacking`, arrows fly, white damage numbers rise
-   above the wolf's nameplate, its health bar slides down, and the arrow count
+   stops, the status reads `Attacking`, arrows fly, white damage numbers from 11
+   to 21, the bow's 10 to 18 plus the arrow's 1 to 3, rise above the wolf's
+   nameplate, its health bar slides down, and the arrow count
    drops by one per shot in the frame and in the inventory's `Ammunition` slot.
 5. Click the ground, or press Escape with no window open, while it fights.
    Expected result: the target frame closes, the status reads `No target`, the

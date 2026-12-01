@@ -798,9 +798,12 @@ namespace Mmorpg.WorldData.Editor.Items
             if (definition.ammunition != null)
             {
                 section.Add(form.Choice("Ammunition Family", "ammunition.ammunitionFamily", AmmunitionFamilyOptions, entry => entry.ammunition?.ammunitionFamily, (entry, value) => EditAmmunition(entry, ammunition => ammunition.ammunitionFamily = value)));
-                var bonus = form.Integer("Damage Bonus Percent", "ammunition.damageBonusPercent", entry => entry.ammunition?.damageBonusPercent ?? 0, (entry, value) => EditAmmunition(entry, ammunition => ammunition.damageBonusPercent = value));
-                bonus.tooltip = "The bonus in percent of the weapon's damage roll.";
-                section.Add(bonus);
+                var minimum = form.Integer("Minimum Damage", "ammunition.minimumDamage", entry => entry.ammunition?.minimumDamage ?? 0, (entry, value) => EditAmmunition(entry, ammunition => ammunition.minimumDamage = value));
+                minimum.tooltip = "Every shot rolls the ammunition's damage range and adds it to the weapon's roll.";
+                section.Add(minimum);
+                var maximum = form.Integer("Maximum Damage", "ammunition.maximumDamage", entry => entry.ammunition?.maximumDamage ?? 0, (entry, value) => EditAmmunition(entry, ammunition => ammunition.maximumDamage = value));
+                maximum.tooltip = "Every shot rolls the ammunition's damage range and adds it to the weapon's roll.";
+                section.Add(maximum);
             }
 
             return section;
@@ -825,7 +828,8 @@ namespace Mmorpg.WorldData.Editor.Items
             return new ItemCatalogJsonAmmunition
             {
                 ammunitionFamily = workspace?.Authoring.ammunitionFamilies?.FirstOrDefault()?.id ?? string.Empty,
-                damageBonusPercent = 0
+                minimumDamage = 0,
+                maximumDamage = 0
             };
         }
 

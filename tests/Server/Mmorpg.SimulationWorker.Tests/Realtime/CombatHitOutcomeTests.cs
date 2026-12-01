@@ -5,6 +5,7 @@ using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.WorldActors;
 using Mmorpg.WorldData.Actors;
+using Mmorpg.WorldData.Combat;
 using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.LingeringBodyReconnectOrderTests;
 using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
@@ -25,6 +26,7 @@ public sealed class CombatHitOutcomeTests
     private const string Boots = "test.boots";
     private const string Gloves = "test.gloves";
     private const string Bracer = "test.bracer";
+    private const string Sword = "test.sword";
 
     // A bow arrow of 100 against Armor 100 hits for 80.
     [Fact]
@@ -57,6 +59,71 @@ public sealed class CombatHitOutcomeTests
         Assert.Equal((60, 40, true, false, false), Outcome(hit));
         Assert.Equal(40, fixture.CombatantOf(target).Health);
         chances.AssertConsumed();
+    }
+
+    // Arrows of 2 to 4 roll after the bow and before the critical roll, which misses on 41: the
+    // bow's 30 plus the arrow's lowest roll of 2 hits for 32.
+    [Fact]
+    public void AnArrowRollsItsOwnDamageBetweenTheBowAndTheCriticalRoll()
+    {
+        var chances = new ScriptedChances(41);
+        using var fixture = Fixture(chances, damage: 30, arrowMinimum: 2, arrowMaximum: 4);
+        var archer = fixture.Join(1, "Arrow Archer", [.. ArcherEquipment(50), Worn("hands", Gloves)]);
+        var target = fixture.Join(2, "Arrow Target");
+        fixture.ShowEveryoneToEveryone();
+
+        var hit = FirstHit(fixture, archer, target);
+
+        Assert.Equal((32, 68, false, false, false), Outcome(hit));
+        Assert.Equal(new[] { (30, 30), (2, 4), (1, 100) }, chances.Calls);
+        chances.AssertConsumed();
+    }
+
+    // A sword or a staff spends no arrow, so it makes no ammunition roll even with arrows of 2 to 4
+    // equipped: every roll is the weapon's own.
+    [Theory]
+    [InlineData(CombatStyleIds.Melee)]
+    [InlineData(CombatStyleIds.Magic)]
+    public void AMeleeOrMagicAttackMakesNoAmmunitionRoll(string combatStyle)
+    {
+        var chances = new ScriptedChances();
+        using var fixture = Fixture(chances, damage: 30, arrowMinimum: 2, arrowMaximum: 4);
+        var arrows = ArcherEquipment(50)[1];
+        SimulationEquippedItem[] equipment = combatStyle == CombatStyleIds.Melee
+            ? [new SimulationEquippedItem("main_hand", Guid.NewGuid(), Sword, 1, 1), arrows]
+            : [.. CasterEquipment(), arrows];
+        var attacker = fixture.Join(1, "Arrowless Attacker", equipment);
+        var target = fixture.Join(2, "Plain Target");
+        fixture.ShowEveryoneToEveryone();
+
+        var hit = FirstHit(fixture, attacker, target);
+
+        Assert.Equal((30, 70, false, false, false), Outcome(hit));
+        Assert.NotEmpty(chances.Calls);
+        Assert.All(chances.Calls, call => Assert.Equal((30, 30), call));
+    }
+
+    // A Mob's bite spends no ammunition and makes no ammunition roll, also against a player who
+    // carries arrows.
+    [Fact]
+    public void AMobsBiteMakesNoAmmunitionRoll()
+    {
+        var chances = new ScriptedChances();
+        using var fixture = Fixture(chances, damage: 30, worldActors: WolfThatBites(20), arrowMinimum: 2, arrowMaximum: 4);
+        var player = fixture.Join(1, "Quiver Hiker", [.. ArcherEquipment(50)]);
+        fixture.ShowEveryoneToEveryone();
+        var wolf = Wolf(fixture);
+
+        RunUntil(
+            fixture,
+            () => Events(player, RealtimeCombatEventKind.Hit).Any(value => value.SourceEntityId == wolf.NetworkEntityId),
+            "the wolf's bite",
+            maximumTicks: 20 * fixture.TickRateHz);
+
+        var bite = Events(player, RealtimeCombatEventKind.Hit).First(value => value.SourceEntityId == wolf.NetworkEntityId);
+        Assert.Equal((20, 80, false, false, false), Outcome(bite));
+        Assert.Contains((20, 20), chances.Calls);
+        Assert.DoesNotContain((2, 4), chances.Calls);
     }
 
     // Block Chance 30 and a block roll of 30: the arrow of 100 loses three quarters.
@@ -318,12 +385,48 @@ public sealed class CombatHitOutcomeTests
         return Events(archer, RealtimeCombatEventKind.Hit).Where(value => value.TargetEntityId == wolfEntityId).ToArray();
     }
 
-    private static CombatTickFixture Fixture(ScriptedChances chances, int damage, WorldActorRuntime? worldActors = null)
+    // The bow, the staff, and the sword hit for the damage, and the arrows add 0 to 0 unless the
+    // test gives them a range.
+    private static CombatTickFixture Fixture(
+        ScriptedChances chances,
+        int damage,
+        WorldActorRuntime? worldActors = null,
+        int arrowMinimum = 0,
+        int arrowMaximum = 0)
     {
         var catalog = TestCatalog(minimumDamage: damage, maximumDamage: damage, attackIntervalSeconds: 2f);
+        var arrow = catalog.Definitions.Single(definition => definition.Category == ItemCategoryIds.Ammunition).Ammunition;
+        (arrow.MinimumDamage, arrow.MaximumDamage) = (arrowMinimum, arrowMaximum);
+        catalog.WeaponFamilies =
+        [
+            .. catalog.WeaponFamilies,
+            new ItemWeaponFamilyEntry
+            {
+                Id = "sword",
+                CombatStyle = CombatStyleIds.Melee,
+                AmmunitionFamily = string.Empty,
+                ProjectileSpeed = 0f,
+                WindupSeconds = 0f
+            }
+        ];
         catalog.Definitions =
         [
             .. catalog.Definitions,
+            new ItemDefinition
+            {
+                Id = Sword,
+                Category = ItemCategoryIds.Weapon,
+                Weapon = new ItemWeaponEntry
+                {
+                    WeaponFamily = "sword",
+                    DamageType = DamageTypeIds.Normal,
+                    MinimumDamage = damage,
+                    MaximumDamage = damage,
+                    AttackIntervalSeconds = 2f,
+                    Range = 2f,
+                    ManaCost = 0
+                }
+            },
             Armor(Plate, (GearStatIds.Armor, 100)),
             Armor(ThinPlate, (GearStatIds.Armor, 40)),
             Armor(LightPlate, (GearStatIds.Armor, 20)),
@@ -405,15 +508,18 @@ public sealed class CombatHitOutcomeTests
     }
 
     // The chance rolls, 1 to 100, take the scripted values in order; every other roll, such as a
-    // damage roll, takes its lowest value.
+    // damage roll, takes its lowest value. Calls records the bounds of every roll in order.
     private sealed class ScriptedChances(params int[] chances) : ICombatRandom
     {
         private int index;
 
         public List<(int Minimum, int Maximum)> ChanceCalls { get; } = [];
 
+        public List<(int Minimum, int Maximum)> Calls { get; } = [];
+
         public int NextInclusive(int minimum, int maximum)
         {
+            Calls.Add((minimum, maximum));
             if (minimum != 1 || maximum != 100)
             {
                 return minimum;

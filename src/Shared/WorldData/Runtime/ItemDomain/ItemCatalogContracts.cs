@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 13;
+        public const int Version = 14;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -276,12 +276,14 @@ namespace Mmorpg.WorldData.Items
         public int ManaCost = -1;
     }
 
-    // Ammunition combat data: its family and its bonus in percent of the weapon roll.
+    // Ammunition combat data: its family and the damage range every shot rolls and adds to the
+    // weapon's roll.
     [Serializable]
     public sealed class ItemAmmunitionEntry
     {
         public string AmmunitionFamily;
-        public int DamageBonusPercent = -1;
+        public int MinimumDamage = -1;
+        public int MaximumDamage = -1;
     }
 
     // Ids that were released and removed. A retired id can never return with another

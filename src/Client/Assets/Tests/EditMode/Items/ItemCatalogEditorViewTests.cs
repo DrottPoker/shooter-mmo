@@ -9,6 +9,7 @@ using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Items.Presentation;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEngine.UIElements;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
@@ -222,6 +223,73 @@ namespace Mmorpg.Client.Tests.EditMode
                     (GearStatIds.Health, 10),
                     (GearStatIds.Armor, 4)
                 }));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+            }
+            finally
+            {
+                view.Dispose();
+            }
+        }
+
+        // Ammunition carries a damage range in two integer fields, and a finding about either number
+        // marks the field that breaks the range. New ammunition data adds nothing.
+        [Test]
+        public void AmmunitionDamageFieldsEditTheRangeAndShowTheirFindings()
+        {
+            var view = new ItemCatalogEditorView(
+                new ItemCatalogEditorService(ItemCatalogEditorPaths.CreateDefault()),
+                undoState,
+                LoadCheckedInWorkspace);
+            try
+            {
+                view.Load(false);
+                view.List.Select(new[] { "ammunition.bronze_arrow" });
+                ItemCatalogJsonAmmunition Arrow() =>
+                    view.Workspace.Authoring.definitions.Single(value => value.id == "ammunition.bronze_arrow").ammunition;
+                Assert.That((Arrow().minimumDamage, Arrow().maximumDamage), Is.EqualTo((1, 3)));
+                var minimumField = view.Form.FindField("ammunition.minimumDamage") as IntegerField;
+                var maximumField = view.Form.FindField("ammunition.maximumDamage") as IntegerField;
+                Assert.That(minimumField, Is.Not.Null);
+                Assert.That(maximumField, Is.Not.Null);
+                Assert.That((minimumField.label, minimumField.value), Is.EqualTo(("Minimum Damage", 1)));
+                Assert.That((maximumField.label, maximumField.value), Is.EqualTo(("Maximum Damage", 3)));
+
+                // A minimum below 0 is the minimum's finding.
+                Assert.That(view.Form.TrySetValue("ammunition.minimumDamage", -1), Is.True);
+                var minimumFinding = view.ValidateLive().Single();
+                Assert.That(
+                    (minimumFinding.EntityKey, minimumFinding.Field),
+                    Is.EqualTo(("ammunition.bronze_arrow", "ammunition.minimumDamage")));
+                view.Form.ApplyIssues(view.ValidateLive());
+                Assert.That(minimumField.ClassListContains(ContentToolStyles.FieldError), Is.True);
+                Assert.That(maximumField.ClassListContains(ContentToolStyles.FieldError), Is.False);
+                Undo.PerformUndo();
+
+                // A minimum above the maximum is the maximum's finding.
+                Assert.That(view.Form.TrySetValue("ammunition.minimumDamage", 4), Is.True);
+                var maximumFinding = view.ValidateLive().Single();
+                Assert.That(
+                    (maximumFinding.EntityKey, maximumFinding.Field),
+                    Is.EqualTo(("ammunition.bronze_arrow", "ammunition.maximumDamage")));
+                Assert.That(view.Form.FindField(maximumFinding.Field), Is.SameAs(maximumField));
+                Undo.PerformUndo();
+
+                // 0 to 0 adds nothing and is valid.
+                Assert.That(view.Form.TrySetValue("ammunition.minimumDamage", 0), Is.True);
+                Assert.That(view.Form.TrySetValue("ammunition.maximumDamage", 0), Is.True);
+                Assert.That(view.ValidateLive(), Is.Empty);
+                Assert.That((Arrow().minimumDamage, Arrow().maximumDamage), Is.EqualTo((0, 0)));
+                Undo.PerformUndo();
+                Undo.PerformUndo();
+                Assert.That((Arrow().minimumDamage, Arrow().maximumDamage), Is.EqualTo((1, 3)));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+
+                // New ammunition data starts at 0 to 0.
+                view.List.Select(new[] { "material.iron_ore" });
+                Assert.That(view.Form.TrySetValue("ammunition", true), Is.True);
+                var created = view.Workspace.Authoring.definitions.Single(value => value.id == "material.iron_ore").ammunition;
+                Assert.That((created.minimumDamage, created.maximumDamage), Is.EqualTo((0, 0)));
+                Undo.PerformUndo();
                 Assert.That(view.HasUnsavedChanges, Is.False);
             }
             finally

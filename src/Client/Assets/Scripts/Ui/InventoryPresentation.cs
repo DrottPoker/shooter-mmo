@@ -545,6 +545,12 @@ namespace Mmorpg.Client.Ui
                 }
             }
 
+            var ammunitionDamage = AmmunitionDamageLine(texts, definition.Ammunition);
+            if (ammunitionDamage.Length > 0)
+            {
+                AppendLine(text, ammunitionDamage);
+            }
+
             foreach (var stat in definition.Stats ?? Array.Empty<ItemStatValueEntry>())
             {
                 AppendLine(text, StatLine(catalog, stat));
@@ -621,6 +627,21 @@ namespace Mmorpg.Client.Ui
             return texts.Format(
                 "ui/inventory/tooltip-weapon-dps",
                 MessageArgument.Text("dps", WeaponDamage.FormatDamagePerSecond(tenths)));
+        }
+
+        // What ammunition adds to every shot, such as "Adds 1-3 Damage", or nothing for ammunition
+        // that adds no damage.
+        public static string AmmunitionDamageLine(TextCatalog texts, ItemAmmunitionEntry ammunition)
+        {
+            if (texts == null || ammunition == null || ammunition.MaximumDamage <= 0)
+            {
+                return string.Empty;
+            }
+
+            return texts.Format(
+                "ui/inventory/tooltip-ammunition-damage",
+                Number("minimum", ammunition.MinimumDamage),
+                Number("maximum", ammunition.MaximumDamage));
         }
 
         // What an item's stat gives, such as "+4 Armor", "+1 % Dodge Chance", or "-3 Magic Power".

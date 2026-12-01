@@ -1,7 +1,7 @@
 {
-  "formatVersion": 13,
+  "formatVersion": 14,
   "catalogId": "core",
-  "revision": "3c68d9b83b1cfccdf0ce5f488e38f21066fbb026bac2b5ca0159e7a3615308df",
+  "revision": "78cf105fe8f267f8ae09c6436c4d8a4765dd474a925b38d2b08bc756211dc283",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -218,7 +218,8 @@
       "requiredCharacterLevel": 1,
       "ammunition": {
         "ammunitionFamily": "arrow",
-        "damageBonusPercent": 5
+        "minimumDamage": 1,
+        "maximumDamage": 3
       },
       "stats": [],
       "gearPowerTenths": 0,

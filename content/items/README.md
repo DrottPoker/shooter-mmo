@@ -24,7 +24,9 @@ that this content feeds, such as Bags, policies, and vendor trades, are in
 `ItemCatalogFormat.Version` in the WorldData runtime, and the compiler rejects
 any other version, so a format change updates the compiler, the Item Catalog
 window, this content, and the [test fixture catalog](#test-fixture-catalog)
-together. The format contains these separate concepts:
+together. The current format is 14, which replaced the ammunition's percentage
+of the weapon roll with a damage range of its own; no reader accepts format 13
+or older. The format contains these separate concepts:
 
 - **Character settings** in `character` set the base carry capacity and the
   slot counts of the permanent inventory and the bank that every new character
@@ -75,7 +77,14 @@ together. The format contains these separate concepts:
   this block, and no other definition has it. The shipped weapons and their
   numbers are listed in [Combat](../../docs/GAME_FEATURES.md#combat).
 - **Ammunition data** in a definition's `ammunition` block names its ammunition
-  family and its `damageBonusPercent` of the weapon roll. Every `ammunition`
+  family and the integer damage range from `minimumDamage` to `maximumDamage`
+  that every shot rolls and adds to the weapon's roll, as
+  [Damage Calculation Order](../../docs/GAME_DESIGN.md#damage-calculation-order)
+  describes. Both numbers are required, and a number the block leaves out is
+  refused with its field path, such as
+  `definitions[0].ammunition.maximumDamage`. The range must satisfy
+  `0 <= minimumDamage <= maximumDamage <= 100,000`, so `0` to `0` is ammunition
+  that adds nothing. The Bronze Arrow adds 1 to 3. Every `ammunition`
   definition has exactly this block, and no other definition has it.
 - **Level requirements** in `requiredCharacterLevel` are at least 1 on every
   definition. GameService refuses to equip an item into any equipment slot while

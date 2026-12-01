@@ -569,7 +569,9 @@ stack limit, weight, equipment slots and blocked slots, a weapon's own damage
 in three lines, its range, its speed in seconds between two attacks with two
 decimals, and the damage per second that the two give with one decimal, such
 as `11-19 Damage`, `Speed 2.40`, and `6.3 damage per second`, and for a staff
-its cost, `5 mana per attack`, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
+its cost, `5 mana per attack`, at the same place for ammunition what it adds to
+every shot, such as `Adds 1-3 Damage` for the Bronze Arrow, or no line for
+ammunition that adds nothing, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
 order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power)
 as a whole number, such as `Gear Power 125`, or `Gear Power 117` for the
@@ -985,7 +987,10 @@ Combat is target based and server authoritative:
 - When the worker reports the target out of range, the character walks closer
   by itself, at most once a second, and 2 m closer each time the line of sight is
   blocked.
-- A bow needs arrows of its family in the Ammunition slot. Every shot spends one
+- A bow needs arrows of its family in the Ammunition slot. Every shot rolls the
+  arrow's own damage range and adds it to the bow's roll, whatever the bow, as
+  [Damage Calculation Order](GAME_DESIGN.md#damage-calculation-order)
+  describes. Every shot spends one
   arrow, even when it flies at a target that died, and the inventory's
   ammunition slot shows the live arrow count, also 0 or 1, without redrawing the
   panel. An equipment change holds attacks for 1 second.
@@ -993,7 +998,7 @@ Combat is target based and server authoritative:
 
 | Weapon | Hands | Range | Damage | Every | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Training Shortbow | Both | 10 m | 10 to 18 | 2.4 s | Needs arrows, which fly at 30 m/s; a Bronze Arrow adds 5 percent |
+| Training Shortbow | Both | 10 m | 10 to 18 | 2.4 s | Needs arrows, which fly at 30 m/s; a Bronze Arrow adds 1 to 3, so a shot hits for 11 to 21 |
 | Iron Sword | Main hand | 2.5 m | 11 to 19 | 2.4 s | A cut with a step in |
 | Iron Greataxe | Both | 2.5 m | 16 to 27 | 3 s | Rests on the right shoulder; a two-handed swing |
 | Oak Staff | Both | 10 m | 10 to 18 | 2.4 s | 5 mana per bolt; the bolt flies at 20 m/s |
@@ -1062,7 +1067,7 @@ Combat is target based and server authoritative:
   - Melee, Ranged, and Magic Power add damage per second to attacks of their
     style: 10 points add 1 damage per second, spread over the weapon's
     interval, so 20 Melee Power turns the Iron Sword's 11 to 19 into 16 to 24.
-    The Power is added after the arrow's bonus.
+    The Power is added after the arrow's damage.
   - Critical Chance is the chance in percent, at most 40, that an attack is a
     critical hit, which deals twice the damage.
   - Dodge Chance, at most 10 percent, lets the target dodge an attack, arrows and

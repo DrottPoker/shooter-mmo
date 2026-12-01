@@ -343,6 +343,40 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(InventorySlotPresentation.WeaponDamagePerSecondLine(texts, null), Is.Empty);
         }
 
+        // The arrows show what they add to every shot where a weapon shows its damage: after the
+        // equips line.
+        [Test]
+        public void ItemTooltipShowsWhatAmmunitionAddsToEveryShot()
+        {
+            var arrows = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.arrow", 30), "Equipped in Ammunition");
+            var equips = Ui("ui/inventory/tooltip-equips", ("slots", "Ammunition"));
+            var adds = Ui("ui/inventory/tooltip-ammunition-damage", ("minimum", "1"), ("maximum", "3"));
+            Assert.That(adds, Is.EqualTo("Adds 1-3 Damage"));
+            Assert.That(arrows, Does.Contain(equips + "\n" + adds + "\nEquipped in Ammunition"));
+
+            // A weapon has no ammunition line.
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.bow", 1), null),
+                Does.Not.Contain("Adds"));
+        }
+
+        [Test]
+        public void AmmunitionLineShowsTheRangeAndNothingForAmmunitionThatAddsNothing()
+        {
+            var texts = FixtureTexts.Ui();
+
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 2, MaximumDamage = 5 }),
+                Is.EqualTo("Adds 2-5 Damage"));
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 0, MaximumDamage = 1 }),
+                Is.EqualTo("Adds 0-1 Damage"));
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 0, MaximumDamage = 0 }),
+                Is.Empty);
+            Assert.That(InventorySlotPresentation.AmmunitionDamageLine(texts, null), Is.Empty);
+        }
+
         [Test]
         public void StatLineShowsAChanceInPercentAndALossWithAMinus()
         {

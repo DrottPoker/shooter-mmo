@@ -579,8 +579,8 @@ values are in [Combat](GAME_FEATURES.md#combat).
   once.
 - An attack hits unless the target dodges it, and a hit may be blocked, as
   [Gear Stats](#gear-stats) describes. Damage starts as a uniformly random
-  whole number between the weapon's minimum and maximum, plus the ammunition
-  bonus, and follows the [Damage Calculation Order](#damage-calculation-order).
+  whole number between the weapon's minimum and maximum, plus a roll of the
+  ammunition's own range, and follows the [Damage Calculation Order](#damage-calculation-order).
 - Arrows and bolts fly at their weapon family's speed and hit after their
   flight time. An arrow is spent even when its target dies before it arrives.
   Melee blows hit at once.
@@ -841,7 +841,7 @@ describes. The elemental modifier of step 6 arrives with resistances.
 #### Proposed
 
 1. The weapon provides base damage and the damage type.
-2. Ammunition adds its bonus for Ranged weapons.
+2. Ammunition adds its own damage roll for Ranged weapons.
 3. The attacker's Power stat of the weapon's combat style adds damage, and a
    critical hit doubles the hit.
 4. The target may dodge the attack, which then deals nothing. An attack that
@@ -888,11 +888,16 @@ weapons are planned. The weapons and their values are in
   bows.
 - There is no tier restriction between weapon and ammunition. Any ammunition of
   the correct family works with any weapon of that family.
-- The weapon provides the main damage. Ammunition gives a small bonus that is
-  large enough to make better ammunition worth using. The bonus is a percentage
-  of the weapon's damage roll, not a flat value: a flat bonus would make
-  expensive ammunition a huge upgrade on a weak weapon, while a percentage keeps
-  it proportional, so top-tier ammunition only pays off with a good weapon.
+- A weapon has a damage range and a speed. The speed is the seconds between two
+  auto attacks, so a higher number is a slower weapon, and the two give the
+  weapon's damage per second: 10-16 at speed 2.20 is 13 / 2.2, about 5.9. The
+  tooltip shows all three.
+- The weapon provides the main damage. Ammunition has a damage range of its
+  own, such as 1-3, which every shot rolls and adds to the weapon's roll. It is
+  a flat range and not a percentage, so an arrow reads as plainly as a weapon
+  and is worth the same on every bow. Better ammunition is held back by its
+  required level, so strong arrows do not reach a new character with a weak
+  bow.
 - The lowest ammunition tier is very cheap. Ranged is the only style that costs
   money per attack, and new players must not be priced out of it.
 - A dedicated equipment slot holds the ammunition as one weightless stack, like
@@ -910,7 +915,7 @@ Weapon families and their feel:
 | Crossbow | Bolts | Slower, stronger, piercing |
 | Fantasy firearm | Shot and powder | Slow reload, high damage, loud |
 
-- Ammunition bonuses grow with the tier, for example from 5% to 15%.
+- Ammunition damage grows with the tier, for example from 1-3 to 6-10.
 - Gear or perks may later grant a chance to save ammunition on a shot. A saved
   unit is simply not consumed. It never becomes a ground item.
 - Weapon tiers can be expressed through the culture and craftsmanship behind

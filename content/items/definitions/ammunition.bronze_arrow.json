@@ -1,7 +1,8 @@
 {
   "ammunition": {
     "ammunitionFamily": "arrow",
-    "damageBonusPercent": 5
+    "maximumDamage": 3,
+    "minimumDamage": 1
   },
   "bag": null,
   "blockedEquipmentSlots": [ ],

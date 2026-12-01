@@ -907,6 +907,10 @@
       "text": "Too many item moves are waiting for the server."
     },
     {
+      "key": "ui/inventory/tooltip-ammunition-damage",
+      "text": "Adds {minimum}-{maximum} Damage"
+    },
+    {
       "key": "ui/inventory/tooltip-category-quantity",
       "text": "{category}  ·  Quantity {quantity} / {maximum}"
     },
