@@ -532,8 +532,8 @@ or scroll on a window never reaches the world.
   yet. A slot the catalog adds later appears in a row below. While a hood that
   can be lowered is worn, a small hood button beside the head slot lowers or
   raises it. Below the slots, under a line, the stats block shows the
-  character's [Gear Power](GAME_DESIGN.md#gear-power), such as Gear Power 44
-  or Gear Power 143.3 with one decimal only when it has one, and then every
+  character's [Gear Power](GAME_DESIGN.md#gear-power) as a whole number, such
+  as Gear Power 44, or Gear Power 143 for gear worth 143.3, and then every
   [gear stat](GAME_DESIGN.md#gear-stats) in the order of the stat catalog, in
   two columns of six: the stat's name at the left and its value at the right,
   such as Health 110, a chance with a percent sign, such as
@@ -569,8 +569,9 @@ stack limit, weight, equipment slots and blocked slots, a weapon's own damage,
 such as `11-19 damage every 2.4 s`, and for a staff its cost, `5 mana per
 attack`, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
-order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power),
-such as `Gear Power 125`, unless it is 0, active policies with their source,
+order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power)
+as a whole number, such as `Gear Power 125`, or `Gear Power 117` for the
+Training Shortbow's 116.7, unless it rounds to 0, active policies with their source,
 such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the destruction
 restriction, and the slot location; tooltips never show during a drag. The stats of equipped gear count in combat, as
 [Combat](#combat) describes; Healing Power has no effect yet.
@@ -1064,9 +1065,9 @@ Combat is target based and server authoritative:
     critical hit, which deals twice the damage.
   - Dodge Chance, at most 10 percent, lets the target dodge an attack, arrows and
     magic too, which then deals nothing. A dodged attack deals, tags, and
-    credits nothing and is no damage, so it does not start a fight with a
-    defensive Mob that was not fighting; only damage does. It still puts both
-    sides in combat.
+    credits nothing, but it is still an attack: it puts both sides in combat,
+    and a Mob that dodges it fights back, also a defensive Mob that was not
+    fighting.
   - Block Chance, at most 30 percent, lets a target that did not dodge block the
     attack, which takes 75 percent off it. No shield is needed.
   - Armor reduces the physical damage of Melee and Ranged attacks, and Magic

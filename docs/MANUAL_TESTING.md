@@ -1937,7 +1937,8 @@ Admin menu (F3) opens them on its `Storage` tab.
    The tooltip of the Leather Jerkin shows `+10 Health` and `+4 Armor` below
    `Equips to Body`, then `Gear Power 18`, and the tooltip of the Copper Ring
    shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
-   stats, shows `10-18 damage every 2.4 s` and `Gear Power 116.7`, and an item
+   stats, shows `10-18 damage every 2.4 s` and `Gear Power 117`, a whole number
+   for its 116.7, and an item
    with neither damage nor stats, such as the Iron Ore, shows no such line.
    With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.
@@ -2392,7 +2393,12 @@ its Mob Power shows only in the Mob table.
    Power `86.2`, and the Feral Alpha keeps `175.7`.
 3. Start both services, and attack a Feral Wolf with the Iron Sword. Expected
    result: the damage numbers are 8 to 15 instead of 11 to 19, and about one hit
-   in ten shows `Dodged`.
+   in ten shows `Dodged`. To see that a dodge starts a fight, raise
+   `dodge_chance` to 100 in the profile and its `highestValue` in
+   `content/items/catalog.json` for this test, compile both, and shoot an idle
+   Grey Wolf, which shares the profile, with the Training Shortbow. Expected
+   result: the first arrow shows `Dodged`, the wolf keeps its full health and
+   its nameplate stays untagged, and it runs to the character and bites.
 4. Set `statMultiplierPercent` of the same profile to `250` and remove the
    stats, then compile and print the table. Expected result: both wolves show
    125 health, `10-23`, `250 %`, and Mob Power `202.8`, now above the Feral
