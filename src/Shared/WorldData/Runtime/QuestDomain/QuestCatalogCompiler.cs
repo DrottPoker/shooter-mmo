@@ -247,6 +247,11 @@ namespace Mmorpg.WorldData.Quests
                 errors.Add(path + " has an experience reward out of range.");
             }
 
+            if (quest.RecommendedGearPower < 0 || quest.RecommendedGearPower > QuestContentRules.MaximumRecommendedGearPower)
+            {
+                errors.Add(path + " has a recommended Gear Power out of range.");
+            }
+
             if (quest.StartItems.Length > QuestContentRules.MaximumStartItems
                 || quest.RewardItems.Length > QuestContentRules.MaximumRewardItems
                 || quest.RewardChoiceItems.Length > QuestContentRules.MaximumRewardChoices
@@ -449,6 +454,15 @@ namespace Mmorpg.WorldData.Quests
                 errors.Add(
                     path + ".minimumLevel must be between 1 and "
                     + CombatContentRules.MaximumCharacterLevel.ToString(CultureInfo.InvariantCulture)
+                    + ".");
+            }
+
+            // A hint that the author writes by hand; 0, or a missing field, means none.
+            if (quest.RecommendedGearPower < 0 || quest.RecommendedGearPower > QuestContentRules.MaximumRecommendedGearPower)
+            {
+                errors.Add(
+                    path + ".recommendedGearPower must be between 0 and "
+                    + QuestContentRules.MaximumRecommendedGearPower.ToString(CultureInfo.InvariantCulture)
                     + ".");
             }
 
@@ -1115,6 +1129,7 @@ namespace Mmorpg.WorldData.Quests
                 GiverActorId = quest.GiverActorId,
                 TurnInActorId = quest.TurnInActorId,
                 MinimumLevel = quest.MinimumLevel,
+                RecommendedGearPower = quest.RecommendedGearPower,
                 RequiredQuestIds = Sorted(quest.RequiredQuestIds),
                 Repeatable = quest.Repeatable,
                 Tags = Sorted(quest.Tags),
@@ -1200,6 +1215,7 @@ namespace Mmorpg.WorldData.Quests
                 values.Add(quest.GiverActorId);
                 values.Add(quest.TurnInActorId);
                 values.Add(quest.MinimumLevel.ToString(CultureInfo.InvariantCulture));
+                values.Add(quest.RecommendedGearPower.ToString(CultureInfo.InvariantCulture));
                 values.Add(string.Join(",", quest.RequiredQuestIds));
                 values.Add(quest.Repeatable ? "repeatable" : "once");
                 values.Add(string.Join(",", quest.Tags));

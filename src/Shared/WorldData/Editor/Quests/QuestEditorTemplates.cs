@@ -64,6 +64,7 @@ namespace Mmorpg.WorldData.Editor.Quests
                 giverActorId = giver,
                 turnInActorId = giver,
                 minimumLevel = 1,
+                recommendedGearPower = 0,
                 requiredQuestIds = Array.Empty<string>(),
                 repeatable = false,
                 tags = Array.Empty<string>(),

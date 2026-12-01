@@ -4,6 +4,7 @@
     "giverActorId": "npc.outpost_sergeant",
     "turnInActorId": "npc.outpost_sergeant",
     "minimumLevel": 1,
+    "recommendedGearPower": 0,
     "requiredQuestIds": [
         "quest.letter_for_the_outpost"
     ],

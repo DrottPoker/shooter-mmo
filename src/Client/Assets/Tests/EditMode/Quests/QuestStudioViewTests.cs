@@ -95,6 +95,41 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EquivalentTo(new[] { Alpha }));
         }
 
+        // The recommended Gear Power is edited beside the minimum level, written right after it,
+        // and checked live; 0 means none.
+        [Test]
+        public void RecommendedGearPowerRoundTripsAndOutOfRangeValuesAreFindings()
+        {
+            Assert.That(Quest(Alpha).recommendedGearPower, Is.Zero);
+            Select(Alpha);
+
+            Assert.That(view.Form.TrySetValue("recommendedGearPower", 120), Is.True);
+            Assert.That(Quest(Alpha).recommendedGearPower, Is.EqualTo(120));
+            Assert.That(Problems(), Is.Empty);
+            Assert.That(
+                QuestEditorJson.Serialize(Quest(Alpha)),
+                Does.Contain("\"minimumLevel\": 1,\n    \"recommendedGearPower\": 120,\n"));
+            Assert.That(view.Save(_ => true), Is.True, view.StatusText);
+            var saved = QuestEditorContent.Load(content.Paths.QuestsDirectory).quests.Single(quest => quest.id == Alpha);
+            Assert.That(saved.recommendedGearPower, Is.EqualTo(120));
+            Assert.That(saved.ToDomain().RecommendedGearPower, Is.EqualTo(120));
+
+            Assert.That(view.Form.TrySetValue("recommendedGearPower", -1), Is.True);
+            Assert.That(
+                Problems().Where(issue => issue.Field == "recommendedGearPower").Select(issue => issue.EntityKey),
+                Is.EquivalentTo(new[] { Alpha }));
+            Assert.That(view.Form.TrySetValue("recommendedGearPower", QuestContentRules.MaximumRecommendedGearPower + 1), Is.True);
+            Assert.That(
+                Problems().Where(issue => issue.Field == "recommendedGearPower").Select(issue => issue.EntityKey),
+                Is.EquivalentTo(new[] { Alpha }));
+            Assert.That(view.Form.FindField("recommendedGearPower"), Is.Not.Null);
+
+            Undo.PerformUndo();
+            Undo.PerformUndo();
+            Assert.That(Quest(Alpha).recommendedGearPower, Is.EqualTo(120));
+            Assert.That(Problems(), Is.Empty);
+        }
+
         [Test]
         public void EveryTemplateCreatesAValidQuestWithAUniqueId()
         {

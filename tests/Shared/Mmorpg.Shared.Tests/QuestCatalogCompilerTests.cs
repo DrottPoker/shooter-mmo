@@ -1,6 +1,7 @@
 using Mmorpg.Testing.Content;
 using Mmorpg.Tools.QuestCatalogCompiler;
 using Mmorpg.WorldData.Actors;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Quests;
 using Mmorpg.WorldData.Text;
@@ -48,6 +49,66 @@ public sealed class QuestCatalogCompilerTests
         Assert.NotEqual(Compile(KillQuest()).Revision, rewardedCatalog.Revision);
         Assert.Equal(baseline.StructuralFingerprint, Assert.Single(rewardedCatalog.Quests).StructuralFingerprint);
         Assert.NotEqual(baseline.StructuralFingerprint, Assert.Single(Compile(restructured).Quests).StructuralFingerprint);
+    }
+
+    // The quest's author writes the recommended Gear Power by hand. 0, or a field that the file
+    // leaves out, means none; the number changes the revision but never the structure.
+    [Fact]
+    public void TheRecommendedGearPowerIsCompiledWithinItsBoundsAndChangesTheRevision()
+    {
+        var baseline = Compile(KillQuest());
+        Assert.Equal(0, Assert.Single(baseline.Quests).RecommendedGearPower);
+
+        var recommended = KillQuest();
+        recommended.RecommendedGearPower = 250;
+        var recommendedCatalog = Compile(recommended);
+        var highest = KillQuest();
+        highest.RecommendedGearPower = QuestContentRules.MaximumRecommendedGearPower;
+        var negative = KillQuest();
+        negative.RecommendedGearPower = -1;
+        var tooHigh = KillQuest();
+        tooHigh.RecommendedGearPower = QuestContentRules.MaximumRecommendedGearPower + 1;
+
+        Assert.Equal(250, Assert.Single(recommendedCatalog.Quests).RecommendedGearPower);
+        Assert.NotEqual(baseline.Revision, recommendedCatalog.Revision);
+        Assert.Equal(
+            Assert.Single(baseline.Quests).StructuralFingerprint,
+            Assert.Single(recommendedCatalog.Quests).StructuralFingerprint);
+        Assert.Equal(1_000_000, Assert.Single(Compile(highest).Quests).RecommendedGearPower);
+        Assert.Contains(Errors(negative), error => error == "quests[0].recommendedGearPower must be between 0 and 1000000.");
+        Assert.Contains(Errors(tooHigh), error => error == "quests[0].recommendedGearPower must be between 0 and 1000000.");
+        QuestCatalogCompiler.ValidateRuntime(recommendedCatalog);
+
+        var changed = Compile(recommended);
+        changed.Quests[0].RecommendedGearPower = 300;
+        Assert.Contains(
+            Assert.Throws<QuestValidationException>(() => QuestCatalogCompiler.ValidateRuntime(changed)).Errors,
+            error => error.Contains("revision does not match", StringComparison.Ordinal));
+        var outOfRange = Compile(recommended);
+        outOfRange.Quests[0].RecommendedGearPower = -1;
+        Assert.Contains(
+            Assert.Throws<QuestValidationException>(() => QuestCatalogCompiler.ValidateRuntime(outOfRange)).Errors,
+            error => error.Contains("a recommended Gear Power out of range", StringComparison.Ordinal));
+    }
+
+    // A quest file without the field reads it as 0, which is none, exactly as the strict loader
+    // reads every other number that a file leaves out.
+    [Fact]
+    public void AQuestFileWithoutARecommendedGearPowerCompilesToNone()
+    {
+        var json = File.ReadAllText(ContentLayout.DefinitionPath(QuestCatalogTestData.QuestsDirectory, "quest.wolves_at_the_gate"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        const string field = "    \"recommendedGearPower\": 0,\n";
+        Assert.Contains(field, json, StringComparison.Ordinal);
+
+        var quest = QuestJson.DeserializeDefinition(json.Replace(field, string.Empty, StringComparison.Ordinal));
+
+        Assert.DoesNotContain("recommendedGearPower", json.Replace(field, string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(0, quest.RecommendedGearPower);
+        var authoring = QuestCatalogTestData.LoadAuthoring();
+        authoring.Quests = authoring.Quests.Select(entry => entry.Id == quest.Id ? quest : entry).ToArray();
+        var compiled = QuestCatalogTestData.Compile(authoring);
+        Assert.Equal(0, compiled.Quests.Single(entry => entry.Id == quest.Id).RecommendedGearPower);
     }
 
     // GameService stores every quest's structural fingerprint (QuestCatalogSeeder) and refuses to

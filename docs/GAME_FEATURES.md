@@ -819,8 +819,9 @@ personal, and its progress survives death, leaving, and Shard switches.
   of a quest the NPC gave, and `? <quest> (in progress)` for a quest the NPC
   completes later. A quest that needs another quest first, or a higher level,
   is not offered.
-- Choosing an entry shows the quest's text, the current objectives with their
-  progress, such as `Feral Wolves slain 3/5`, and the rewards: Gold, items, and
+- Choosing an entry shows the quest's text, below it
+  `Recommended Gear Power 250` when the quest's author recommends one, the
+  current objectives with their progress, such as `Feral Wolves slain 3/5`, and the rewards: Gold, items, and
   the items to choose one of. An offer already counts the carried items of a
   collect objective, such as `Wolf Pelts 1/3`. `Accept` takes the quest and gives its start items,
   `Complete` turns it in once a reward is chosen and the rewards fit, which the

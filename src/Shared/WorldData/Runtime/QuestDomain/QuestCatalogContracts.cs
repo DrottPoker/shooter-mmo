@@ -5,7 +5,7 @@ namespace Mmorpg.WorldData.Quests
 {
     public static class QuestCatalogFormat
     {
-        public const int Version = 3;
+        public const int Version = 4;
         public const string QuestsDirectoryName = "quests";
         public const string CatalogFileName = "core.quest-catalog.json";
     }
@@ -30,6 +30,7 @@ namespace Mmorpg.WorldData.Quests
         public const int MaximumRewardChoices = 6;
         public const long MaximumRewardGold = 1_000_000L;
         public const long MaximumRewardExperience = 1_000_000_000L;
+        public const int MaximumRecommendedGearPower = 1_000_000;
         public const int MaximumRequiredQuests = 8;
         public const int MaximumTags = 16;
         public const int MaximumObjectiveTargets = 8;
@@ -79,6 +80,10 @@ namespace Mmorpg.WorldData.Quests
         public string GiverActorId;
         public string TurnInActorId;
         public int MinimumLevel;
+
+        // The whole Gear Power that the quest's author recommends, a hint for the player only;
+        // 0 means none.
+        public int RecommendedGearPower;
         public string[] RequiredQuestIds;
         public bool Repeatable;
         public string[] Tags;
@@ -166,6 +171,9 @@ namespace Mmorpg.WorldData.Quests
         public string GiverActorId;
         public string TurnInActorId;
         public int MinimumLevel;
+
+        // Shown in the quest dialog when above 0; no server reads it.
+        public int RecommendedGearPower;
         public string[] RequiredQuestIds;
         public bool Repeatable;
         public string[] Tags;

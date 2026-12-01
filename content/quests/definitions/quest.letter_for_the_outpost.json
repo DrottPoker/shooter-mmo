@@ -4,6 +4,7 @@
     "giverActorId": "npc.city_services",
     "turnInActorId": "npc.outpost_sergeant",
     "minimumLevel": 1,
+    "recommendedGearPower": 0,
     "requiredQuestIds": [],
     "repeatable": false,
     "tags": [

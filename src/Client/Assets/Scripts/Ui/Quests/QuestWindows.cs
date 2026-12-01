@@ -415,6 +415,10 @@ namespace Mmorpg.Client.Ui
             UiFactory.SectionHeading(theme, dialog.Body, quest.Title, null, out _);
             AddParagraph(TextOf(entry, carried), theme.TextColor);
 
+            // Read before the objectives, so a player sees it before accepting; AddParagraph
+            // adds nothing for a quest without a recommendation.
+            AddParagraph(QuestDialogEntries.RecommendedGearPowerText(quest, texts), theme.MutedTextColor);
+
             var objectives = entry.Kind == QuestDialogEntryKind.Offer
                 ? QuestProgress.OfferedObjectives(quest, carried)
                 : QuestProgress.CurrentObjectives(quest, entry.Active, carried);

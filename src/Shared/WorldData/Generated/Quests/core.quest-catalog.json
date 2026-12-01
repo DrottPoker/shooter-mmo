@@ -1,7 +1,7 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "catalogId": "core",
-  "revision": "cb3019385e0f78a358b2aaf590c5116d248b69dddf2725a4334569435b439204",
+  "revision": "6dd2dcb2becc21f274eb8e7e4ecebb7e88e9b74d4ba6bb5c58f8f371ecd912c2",
   "maximumActiveQuests": 25,
   "retiredQuestIds": [],
   "quests": [
@@ -10,6 +10,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.outpost_sergeant",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [],
       "repeatable": false,
       "tags": [
@@ -49,6 +50,7 @@
       "giverActorId": "npc.outpost_sergeant",
       "turnInActorId": "npc.outpost_sergeant",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [
         "quest.sergeants_request"
       ],
@@ -85,6 +87,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [
         "quest.wolves_at_the_gate"
       ],
@@ -146,6 +149,7 @@
       "giverActorId": "npc.outpost_sergeant",
       "turnInActorId": "npc.outpost_sergeant",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [
         "quest.letter_for_the_outpost"
       ],
@@ -199,6 +203,7 @@
       "giverActorId": "npc.outpost_sergeant",
       "turnInActorId": "npc.outpost_sergeant",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [
         "quest.sergeants_request",
         "quest.wolves_at_the_gate"
@@ -271,6 +276,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [],
       "repeatable": false,
       "tags": [

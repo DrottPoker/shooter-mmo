@@ -239,6 +239,7 @@ edits them, as [Quest Studio](#quest-studio) describes:
 | `id`, `title` | The permanent quest id and the title |
 | `giverActorId`, `turnInActorId` | The NPC definitions that offer and complete the quest, which may be the same |
 | `minimumLevel`, `requiredQuestIds` | The character level and the quests completed first that the quest needs |
+| `recommendedGearPower` | The whole Gear Power that the quest dialog recommends, 0 to 1,000,000, written by hand by the quest's author. 0, or leaving the field out, means none and shows no line. Every checked-in quest writes it, after `minimumLevel`, and has 0. No server reads it |
 | `repeatable` | Whether the quest can be accepted again after its turn-in |
 | `tags` | Content tags for authoring and filters |
 | `offerText`, `progressText`, `completionText` | What the giver says to offer the quest, what the turn-in NPC says while it is not ready, and what it says at the turn-in |
@@ -924,8 +925,9 @@ How to check the result in the running game is in
 Quest Studio edits the files in `quests` and writes the compiled quest catalog,
 `src/Shared/WorldData/Generated/Quests/core.quest-catalog.json`. Its list
 filters by giver, turn-in NPC, objective kind, tag, and problems. With several
-quests selected, giver, turn-in NPC, minimum level, repeatable, tags, reward
-Gold, and reward experience edit every selected quest at once; id, title, texts, requirements, items,
+quests selected, giver, turn-in NPC, minimum level, recommended Gear Power,
+repeatable, tags, reward Gold, and reward experience edit every selected quest
+at once; id, title, texts, requirements, items,
 and steps are edited one quest at a time. With no quest selected, the editor
 shows the quest catalog's `Maximum Active Quests` and its retired ids.
 
@@ -957,7 +959,8 @@ like the Unity tests, besides the compiler's verify mode.
    quest that needs its own start item gets a new quest item from the Item
    Catalog window.
 2. Under `Quest`, set the `Stable Quest Id`, `Title`, `Giver`, `Turn-In NPC`,
-   `Minimum Level`, and `Repeatable`. Under `Dialog`, write the `Offer Text`,
+   `Minimum Level`, `Recommended Gear Power`, which 0 leaves out of the quest
+   dialog, and `Repeatable`. Under `Dialog`, write the `Offer Text`,
    `Progress Text`, and `Completion Text`; a line break typed into a text becomes
    a space, because every quest text is one line.
 3. Under `Required Quests`, use `Add Requirement` and choose the quests that must

@@ -421,7 +421,7 @@ describes. Gear gives a character its strength through stats.
 
 ### Gear Power
 
-Implemented, except a quest's recommended Gear Power: the item compiler
+Implemented: the item compiler
 computes the Gear Power of every item and stores it in the compiled item
 catalog, and the content tools warn about an item above the ceiling of its
 required level, as
@@ -453,10 +453,10 @@ content recommends a Gear Power instead of a level.
   [Mob Power](#mob-power) describes: a character whose Gear Power equals a
   Mob's Power is roughly an even auto attack fight for it.
 - It guides the player: on items, in the character window, and as the
-  recommended Gear Power of a quest, which is the Power of the quest's
-  strongest Mob unless its author writes another number. The server never
-  blocks or scales anything by it, and the experience rails use the character's
-  level, because gear changes in a second.
+  recommended Gear Power of a quest, which the quest's author writes by hand. A
+  quest may have none, and nothing computes it from the quest's Mobs. The
+  server never blocks or scales anything by it, and the experience rails use
+  the character's level, because gear changes in a second.
 - The content tools warn when an item's Gear Power is above a ceiling for its
   required level. The ceiling is a safety net against authoring mistakes and
   internal to the tools: nothing in the game enforces it, players never see
