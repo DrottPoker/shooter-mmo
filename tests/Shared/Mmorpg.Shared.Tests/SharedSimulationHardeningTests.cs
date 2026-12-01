@@ -323,6 +323,10 @@ public sealed class SharedSimulationHardeningTests
             ItemCatalogFormat.MaximumEquipmentSlotIdLength
             <= RealtimeProtocolLimits.MaximumEquipmentSlotIdLength);
 
+        // A character's stat sheet carries every stat of the stat catalog by its id.
+        Assert.True(GearStatIds.All.Length <= RealtimeProtocolLimits.MaximumCharacterStats);
+        Assert.All(GearStatIds.All, statId => Assert.True(statId.Length <= RealtimeProtocolLimits.MaximumIdentifierLength));
+
         // The committed catalog compiles under these limits.
         Assert.NotEmpty(ItemCatalogTestData.Compile().Definitions);
     }

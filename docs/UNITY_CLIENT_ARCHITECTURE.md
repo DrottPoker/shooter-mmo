@@ -273,11 +273,12 @@ ClientBootstrap (Mmorpg.Client.App, the composition root, survives scene changes
   |   +-- RealtimeMessageTable, one entry per server message type
   |   +-- RealtimePresenceRegistry (spawned players, looks, world actors)
   |   +-- channels: movement, players, looks, items, corpses, world actors,
-  |   |   world interactions, combat, quests, progression, admin
+  |   |   world interactions, combat, quests, progression, character stats, admin
   |   +-- RealtimeDiagnostics (IRealtimeDiagnostics) and RealtimeSender
   +-- ClientContentReport, the content set that ClientContentResolver resolved at start
   +-- created once the content is resolved:
   +-- ProgressionClientState (the controlled character's level and experience)
+  +-- CharacterStatsClientState (the controlled character's stat sheet and Gear Power)
   +-- InventoryClientController
   |   +-- ClientItemCatalog
   |   +-- InventoryClientState (confirmed and shown state, pending operations)
@@ -393,7 +394,8 @@ Combat (World scene, created at runtime by ClientBootstrap)
 `ClientBootstrap` creates itself after the first scene loads, through
 `RuntimeInitializeOnLoadMethod` with `AfterSceneLoad`, on an object that
 survives every scene change. It owns the `ClientSession`, one
-`RealtimeSimulationClient`, the `ProgressionClientState`, one
+`RealtimeSimulationClient`, the `ProgressionClientState`, the
+`CharacterStatsClientState`, one
 `InventoryClientController`, and the quest,
 corpse, world actor, world interaction, and combat controllers, observes scene
 transitions, and has `WorldExit` release the World when an active World scene is
@@ -1101,6 +1103,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel` and `GrantExperience` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
+| `IRealtimeCharacterStatsChannel` | `OwnerCharacterStats` | `CharacterStatsChanged`, `CharacterStats`: the controlled character's latest stat sheet as the worker sent it, null until the first one of a joined session and cleared with the session. `CharacterStatsClientState` follows it, see [Equipment Window Stats](#equipment-window-stats) | none |
 
 The session owns an explicit connection state:
 
@@ -2562,6 +2565,44 @@ World loot keeps a reserved context, `WorldLootPrepared`, without inventing
 snapshots or operations. The corpse context is described in
 [Corpse Client State And Presentation](#corpse-client-state-and-presentation).
 
+### Equipment Window Stats
+
+The Equipment window shows the character's stats and Gear Power below the
+paper doll, as the worker's `OwnerCharacterStats` carries them, and never
+computes a stat or a Gear Power itself, as
+[Combat](REALTIME_PROTOCOL.md#combat) describes.
+`CharacterStatsClientState` in `Mmorpg.Client.Networking` holds the latest
+sheet for the World session. The bootstrap creates it with the character stats
+channel and the realtime session, beside the `ProgressionClientState`, and
+passes it to the inventory windows. Every `CharacterStatsChanged` replaces the
+sheet and raises `Changed` once with it; a join and a session end forget it and
+raise `Changed` with null.
+
+`CharacterStatsPresentation` in `Scripts/Ui` holds the texts as pure
+functions: `GearPowerText` words the Gear Power with `GearPower.Format`, one
+decimal only when it has one, such as `Gear Power 44` or `Gear Power 143.3`;
+`Lines` lists the stats of the sheet in the order of the stat catalog of
+`ClientItemCatalog`, with the name from `GetStatName`, the value, and a
+chance with a percent sign, such as `10 %`, and leaves out a stat that the
+catalog does not know; Armor and Magic Defense add the share they take off a hit
+of `ExampleHit` (10), such as `15 % off a hit of 10`, from the shared
+`GearStatFormulas.DefenseSharePercent` with the catalog's
+`StatRules.ArmorHitFactor`, the same whole-number formula the server's damage
+uses. `ExampleHit` is tuned as hits grow, so the share stays telling.
+
+`EquipmentWindow` lays the block out below the paper doll and its bottom row,
+the width of the paper doll: a separator line of the theme, the Gear Power line
+in `TitleColor` at `BodySize`, 22 px high with 6 px above and below, and then
+the stats in two columns 16 px apart, down the left column first, each name at
+the left and its value at the right of its column in `TextColor` at
+`LabelSize` on a 20 px line, and an example on a 16 px line below its value in
+`MutedTextColor` at `SmallSize`. Today's twelve stats fill six rows a column,
+and the block is about 190 px high, so the window's body needs about 605 px of
+the 626 px that `InventoryWindows` allows each window at 1920x1080. Before the
+first sheet the block shows only its separator. A new sheet changes the block in
+place, so it never redraws the paper doll or cancels a drag.
+`CharacterStatsPresentationTests` in `Tests/EditMode/Items` pins the texts and
+`CharacterStatsClientStateTests` in `Tests/EditMode/Networking` the state.
 ### UI Kit And Theme
 
 `Scripts/Ui/Kit` holds the widgets the permanent windows are built from, and

@@ -1869,6 +1869,16 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   mana or its maximum reaches the owner. A Mob's set is the maximum health of
   its combat profile and 0 for every other stat. Every hit uses the set, as the
   damage item below describes; Healing Power has no effect yet.
+- A character's Gear Power, in tenths, is the sum of the compiled Gear Power of
+  its equipped items, each item once whatever its quantity, kept within an i32;
+  an item whose definition the worker does not know adds nothing. The worker
+  resolves it with the stat set, from the same committed item state. The owner
+  gets both as its stat sheet, `OwnerCharacterStats`, after every join, also a
+  reconnect, and whenever a new committed item state changed the set or the Gear
+  Power, also while the character is dead, at the end of the combat phase with
+  the owner state of the same tick, as [Combat](REALTIME_PROTOCOL.md#combat)
+  describes. A development bot, a lingering body without a peer, and every
+  viewer get none.
 
 - The Shard rule set `mvp-open-risk` allows attacks on other characters.
   `JoinAccepted` carries the rule as `ShardRules`.
@@ -2034,8 +2044,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   tick, every viewer when its life state changed, and the others once a second.
   Combat events reach whoever controls the source or the target and the peers
   that see either in detail, and a death every peer that sees either, as
-  [Detail Radius](#detail-radius) describes. `OwnerCombatState` reaches the
-  owner.
+  [Detail Radius](#detail-radius) describes. `OwnerCombatState` and the stat
+  sheet `OwnerCharacterStats` reach the owner.
 - Health regeneration travels as a rule, not as a state per step. The state of
   a living player out of combat below its maximum health names the
   regeneration amount of the combat rules and the server tick of the next

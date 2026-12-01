@@ -580,6 +580,9 @@ public sealed class SimulationBotSession
             case RealtimeMessageType.EntityLeveledUp:
                 Decode<RealtimeEntityLeveledUp>(packet, "invalid_entity_leveled_up", RealtimeProtocol.TryDecodeEntityLeveledUp, out _);
                 break;
+            case RealtimeMessageType.OwnerCharacterStats:
+                Decode<RealtimeOwnerCharacterStats>(packet, "invalid_owner_character_stats", RealtimeProtocol.TryDecodeOwnerCharacterStats, out _);
+                break;
             case RealtimeMessageType.GameServiceAvailabilityChanged:
                 if (Decode<bool>(packet, "invalid_game_service_availability", RealtimeProtocol.TryDecodeGameServiceAvailabilityChanged, out var available))
                 {

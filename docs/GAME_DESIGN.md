@@ -30,6 +30,11 @@ Implemented:
   weapon family, equipment changes hold attacks briefly, health and mana
   regenerate out of combat, dead characters respawn, and player versus player
   follows the Shard's rule set. All damage is Normal.
+- [Gear stats](#gear-stats): items carry stats, a character's stats are its
+  base values plus its gear, and they decide every hit through Power, critical
+  hits, dodging, blocking, Armor, Magic Defense, and Penetration. Items show
+  their stats and their [Gear Power](#gear-power), and the Equipment window
+  shows the character's.
 - Mobs that patrol, detect players, chase, attack, and walk home past their
   leash, with loot, corpses, and respawn: the Feral Wolf and the Feral Alpha
   boss. The first player who damages a Mob tags it and alone may loot it,
@@ -46,13 +51,11 @@ Implemented:
   coming back in time, as
   [Logout And Disconnect Rules](#logout-and-disconnect-rules) describes.
 
-Planned, as this document describes: abilities and the ability bar, armor,
-magic defense, block, and dodge, elemental damage and resistances, threat,
-healing abilities, potions, food, and drinking, movement impairments,
-talents, the gear stats beyond Health and Mana, Gear Power and Mob Power,
-profession levels and
-crafting, the other gathering
-professions, gameplay rule areas with their own body times, the hostile flag
+Planned, as this document describes: abilities and the ability bar,
+elemental damage and resistances, threat, healing abilities with Healing
+Power, potions, food, and drinking, movement impairments, Movement Speed,
+talents, Mob stats and Mob Power, profession levels and crafting, the other
+gathering professions, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
 [Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status. The status
@@ -283,7 +286,7 @@ Everything else in this section is planned.
 ### Gear Stats
 
 Implemented, except Healing Power and Movement Speed, which arrive with healing
-abilities and with mounts, and the stats in the character window: the stat
+abilities and with mounts: the stat
 catalog and the stats on items exist in the item catalog, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes, today's items carry the first values below, and an item's tooltip
@@ -291,8 +294,11 @@ lists its stats, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
 describes. The server gives every character the base values plus the stats of
 the gear it wears, and every hit uses them, as
-[Combat](GAME_FEATURES.md#combat) describes with the values that hold. Gear
-gives a character its strength through stats.
+[Combat](GAME_FEATURES.md#combat) describes with the values that hold. The
+character window, the Equipment window, shows the character's stats with the
+Armor and Magic Defense example, as
+[Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
+describes. Gear gives a character its strength through stats.
 
 #### Decided
 
@@ -421,7 +427,9 @@ item above the ceiling of its required level, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes. An item's tooltip shows its Gear Power, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
-describes. A character's Gear Power and [Mob Power](#mob-power) are planned.
+describes. A character's Gear Power shows in the character window, the
+Equipment window, as the same section describes. [Mob Power](#mob-power) is
+planned.
 Because
 strength sits in gear, a level says little about what a character can beat, so
 content recommends a Gear Power instead of a level.

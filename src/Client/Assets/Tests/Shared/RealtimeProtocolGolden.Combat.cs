@@ -5,7 +5,8 @@ using Mmorpg.GameProtocol;
 
 namespace Mmorpg.SharedTests
 {
-    // Combat intents, combatant state, combat events, and the owner combat state.
+    // Combat intents, combatant state, combat events, and the owner combat state; the owner's stat
+    // sheet is in RealtimeProtocolGolden.CharacterStats.cs.
     public static partial class RealtimeProtocolGolden
     {
         private const ulong CombatAttackerEntityId = 0x3132333435363738;
@@ -18,6 +19,7 @@ namespace Mmorpg.SharedTests
             RegisterCombatStateCases(r);
             RegisterCombatEventCases(r);
             RegisterOwnerCombatStateCases(r);
+            RegisterCharacterStats(r);
         }
 
         private static void RegisterCombatVectors(Registry r)

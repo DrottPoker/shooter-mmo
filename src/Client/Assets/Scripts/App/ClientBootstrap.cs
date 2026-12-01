@@ -57,6 +57,8 @@ namespace Mmorpg.Client.App
         private CombatClientController combatController;
         // The controlled character's level and experience, which the quest, item, and UI parts read.
         private ProgressionClientState progression;
+        // The controlled character's stat sheet, which the Equipment window shows.
+        private CharacterStatsClientState characterStats;
         private Material runtimePrimitiveMaterial;
         private Material debugLineMaterial;
         private GameObject arrowModel;
@@ -331,6 +333,7 @@ namespace Mmorpg.Client.App
             texts = LoadTexts(report);
             var session = simulationClient.Session;
             progression = new ProgressionClientState(simulationClient.Progression, session, clientSession);
+            characterStats = new CharacterStatsClientState(simulationClient.CharacterStats, session);
             lookLink = new PlayerLookLink(
                 simulationClient.Looks,
                 simulationClient.Movement,
@@ -443,6 +446,8 @@ namespace Mmorpg.Client.App
             lookLink = null;
             progression?.Dispose();
             progression = null;
+            characterStats?.Dispose();
+            characterStats = null;
             contentTransport?.Dispose();
             contentTransport = null;
 
@@ -672,7 +677,8 @@ namespace Mmorpg.Client.App
                     bodyLook,
                     sceneContext != null ? sceneContext.Preview : null,
                     inputFocus,
-                    progression));
+                    progression,
+                    characterStats));
             AddSceneComponentIfMissing<QuestWindows>(
                 windows => windows.Initialize(
                     uiTheme,

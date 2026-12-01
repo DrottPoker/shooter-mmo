@@ -161,6 +161,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     // A joining character becomes a combatant with full health, which persistence then sets to
     // the saved vitals of a new entity; a reconnect keeps its state. Its stats follow the items
     // that the join registered, so saved vitals above the base maximums come back as they were.
+    // The owner gets its stat sheet after every join, also a reconnect, with the owner state.
     // A synthetic bot has no durable character to die, so it is never a combatant.
     public void OnPlayerJoined(RealtimePeerContext context, PlayerSimulationEntity entity)
     {
@@ -173,6 +174,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         if (!combatants.TryGet(entity.NetworkEntityId, out var combatant))
         {
             combatant = Combatant.ForPlayer(entity, ResolveStats(entity));
+            combatant.ApplyGearPower(ResolveGearPowerTenths(entity));
             combatants.Add(combatant);
             metrics?.SetActiveCombatants(combatants.Count);
         }
@@ -183,8 +185,10 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             MarkDead(combatant, 0);
         }
 
-        // The owner state follows at the end of the next combat phase, after the baseline.
+        // The owner state and the stat sheet follow at the end of the next combat phase, after
+        // the baseline.
         combatant.MarkOwnerStateChanged();
+        combatant.MarkCharacterStatsChanged();
         RetagMobsOf(entity);
     }
 
@@ -937,7 +941,15 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         authority.ClearDeath(combatSession);
         // A dead player's equipment is not tracked and its gear went to the corpse, so the stats
         // follow the committed items before the fill, never the gear it died in.
-        combatant.ApplyStats(ResolveStats(player));
+        var stats = ResolveStats(player);
+        var sheetChanged = stats != combatant.Stats;
+        sheetChanged |= combatant.ApplyGearPower(ResolveGearPowerTenths(player));
+        if (sheetChanged)
+        {
+            combatant.MarkCharacterStatsChanged();
+        }
+
+        combatant.ApplyStats(stats);
         player.Movement.Teleport(PlayerMovementSimulation.CreateInitialState(
             config.MovementSimulation,
             collisionWorld,
@@ -1009,7 +1021,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
     }
 
-    // A new committed item state gives the stats of its equipment, once per revision.
+    // A new committed item state gives the stats and the Gear Power of its equipment, once per
+    // revision. The owner's stat sheet is due when either changed, so it leaves with the owner
+    // state that shows the new maximums.
     private void TrackStats(Combatant combatant, CharacterItemState itemState)
     {
         if (itemState.ItemStateRevision == combatant.StatsItemStateRevision)
@@ -1018,7 +1032,15 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         combatant.StatsItemStateRevision = itemState.ItemStateRevision;
-        ApplyStats(combatant, itemCatalog.ResolveStats(itemState));
+        var stats = itemCatalog.ResolveStats(itemState);
+        var sheetChanged = stats != combatant.Stats;
+        sheetChanged |= combatant.ApplyGearPower(itemCatalog.ResolveGearPowerTenths(itemState));
+        if (sheetChanged)
+        {
+            combatant.MarkCharacterStatsChanged();
+        }
+
+        ApplyStats(combatant, stats);
     }
 
     // New stats reach the viewers when the maximum health or the health changed, and the owner
@@ -1042,6 +1064,14 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         return TryGetItemState(player, out var itemState)
             ? itemCatalog.ResolveStats(itemState)
             : itemCatalog.BaseStats;
+    }
+
+    // The Gear Power of the player's committed items, or none before its items are known.
+    private int ResolveGearPowerTenths(PlayerSimulationEntity player)
+    {
+        return TryGetItemState(player, out var itemState)
+            ? itemCatalog.ResolveGearPowerTenths(itemState)
+            : 0;
     }
 
     private void SetAttackStatus(Combatant attacker, RealtimeCombatAttackStatus status)

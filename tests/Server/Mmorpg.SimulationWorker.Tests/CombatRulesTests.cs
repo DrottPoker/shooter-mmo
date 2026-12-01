@@ -526,6 +526,92 @@ public sealed class CombatStatsTests
         Assert.Equal((110, 100, 4), (stats.MaximumHealth, stats.MaximumMana, stats.Armor));
     }
 
+    // A character without gear has Gear Power 0.
+    [Fact]
+    public void WithoutGearTheGearPowerIsZero()
+    {
+        Assert.Equal(0, PoweredCatalog().ResolveGearPowerTenths(State()));
+    }
+
+    // The Gear Power of every equipped item adds up, a negative one too.
+    [Fact]
+    public void TheGearPowerOfTwoEquippedItemsAddsUp()
+    {
+        var catalog = PoweredCatalog();
+
+        Assert.Equal(253, catalog.ResolveGearPowerTenths(State(Equipped("body", Jerkin), Equipped("head", Helm))));
+        Assert.Equal(-27, catalog.ResolveGearPowerTenths(State(Equipped("body", Jerkin), Equipped("neck", Cursed))));
+    }
+
+    [Fact]
+    public void AnArrowStackCountsItsGearPowerOnceWhateverItsQuantity()
+    {
+        Assert.Equal(60, PoweredCatalog().ResolveGearPowerTenths(State(Equipped("ammunition", Arrows, quantity: 50))));
+    }
+
+    [Fact]
+    public void AnUnknownDefinitionAddsNoGearPower()
+    {
+        Assert.Equal(180, PoweredCatalog().ResolveGearPowerTenths(State(Equipped("body", Jerkin), Equipped("head", "test.unknown"))));
+    }
+
+    // The sum stays within an int, however much gear carries.
+    [Fact]
+    public void TheGearPowerStaysWithinAnInt()
+    {
+        var catalog = Catalog(
+            PoweredDefinition("test.mighty_one", int.MaxValue),
+            PoweredDefinition("test.mighty_two", int.MaxValue));
+
+        Assert.Equal(
+            int.MaxValue,
+            catalog.ResolveGearPowerTenths(State(Equipped("neck", "test.mighty_one"), Equipped("ring_1", "test.mighty_two"))));
+    }
+
+    // The checked-in content: the Leather Jerkin gives Gear Power 18 and the Heater Shield 26.
+    [Fact]
+    public void TheJerkinAndTheShieldOfTheContentGiveGearPowerFortyFour()
+    {
+        var catalog = new CombatItemCatalog(ItemCatalogTestData.Compile(), 30);
+
+        Assert.Equal(
+            440,
+            catalog.ResolveGearPowerTenths(State(Equipped("body", "armor.leather_jerkin"), Equipped("off_hand", "armor.heater_shield"))));
+    }
+
+    // The test definitions with the Gear Power the compiler would store.
+    private static CombatItemCatalog PoweredCatalog()
+    {
+        var definitions = Definitions();
+        foreach (var definition in definitions)
+        {
+            definition.GearPowerTenths = definition.Id switch
+            {
+                Jerkin => 180,
+                Helm => 73,
+                Arrows => 60,
+                Cursed => -207,
+                _ => 0
+            };
+        }
+
+        return new CombatItemCatalog(
+            new ItemCatalogRuntimeDocument
+            {
+                Stats = GearStatTestData.Stats(),
+                StatRules = GearStatTestData.StatRules(),
+                Definitions = definitions
+            },
+            30);
+    }
+
+    private static ItemDefinition PoweredDefinition(string id, int gearPowerTenths)
+    {
+        var definition = Definition(id);
+        definition.GearPowerTenths = gearPowerTenths;
+        return definition;
+    }
+
     private static CombatItemCatalog Catalog(params ItemDefinition[] extra)
     {
         return new CombatItemCatalog(
@@ -567,6 +653,72 @@ public sealed class CombatStatsTests
     private static SimulationEquippedItem Equipped(string slot, string definitionId, int quantity = 1)
     {
         return new SimulationEquippedItem(slot, Guid.NewGuid(), definitionId, quantity, 1);
+    }
+}
+
+// The share of a hit that Armor or Magic Defense takes off, which the character window shows, is
+// the share the damage calculator takes off.
+public sealed class DefenseShareTests
+{
+    private static readonly CombatStatRules Rules = new(10, 100, 75, 4);
+
+    // The table of the game design: a strike of 100 against Armor 50, 100, 200, 400, and 800.
+    [Theory]
+    [InlineData(50, 89, 11)]
+    [InlineData(100, 80, 20)]
+    [InlineData(200, 67, 33)]
+    [InlineData(400, 50, 50)]
+    [InlineData(800, 33, 67)]
+    public void TheShareIsWhatTheDamageCalculatorTakesOff(int armor, int damage, int share)
+    {
+        var target = CombatStats.ForMob(1000) with { Armor = armor, MagicDefense = armor };
+
+        var physical = CombatDamageCalculator.Resolve(new CombatStrike(100, DamageTypeIds.Normal, false, false, 0), target, Rules, new NoRoll());
+        var magic = CombatDamageCalculator.Resolve(new CombatStrike(100, DamageTypeIds.Normal, false, true, 0), target, Rules, new NoRoll());
+
+        Assert.Equal((damage, damage), (physical.Damage, magic.Damage));
+        Assert.Equal(share, GearStatFormulas.DefenseSharePercent(armor, 100, Rules.ArmorHitFactor));
+        Assert.Equal(100, physical.Damage + GearStatFormulas.DefenseSharePercent(armor, 100, Rules.ArmorHitFactor));
+    }
+
+    // Seven Armor, the Leather Jerkin and the Heater Shield, against a hit of 10 takes 15 % off.
+    [Fact]
+    public void SevenArmorTakesFifteenPercentOffAHitOfTen()
+    {
+        Assert.Equal(15, GearStatFormulas.DefenseSharePercent(7, 10, 4));
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(-5, 10)]
+    [InlineData(7, 0)]
+    [InlineData(7, -10)]
+    public void NoDefenseOrNoHitTakesNothingOff(long defense, long hit)
+    {
+        Assert.Equal(0, GearStatFormulas.DefenseSharePercent(defense, hit, 4));
+    }
+
+    // Half a percent rounds away from zero: one point of defense against a hit of 199 at factor 1
+    // is 1 / 200, half a percent, and against a hit of 201 a little less.
+    [Fact]
+    public void HalfAPercentRoundsUp()
+    {
+        Assert.Equal(1, GearStatFormulas.DefenseSharePercent(1, 199, 1));
+        Assert.Equal(0, GearStatFormulas.DefenseSharePercent(1, 201, 1));
+    }
+
+    [Fact]
+    public void AnArmorHitFactorBelowOneIsRefused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GearStatFormulas.DefenseSharePercent(7, 10, 0));
+    }
+
+    private sealed class NoRoll : ICombatRandom
+    {
+        public int NextInclusive(int minimum, int maximum)
+        {
+            throw new InvalidOperationException("A target without chances rolls nothing.");
+        }
     }
 }
 

@@ -487,6 +487,20 @@ namespace Mmorpg.Client.Tests.EditMode
             return new RealtimeEntityLeveledUp(entityId, level);
         }
 
+        // The stat sheet of a character in the Leather Jerkin and the Heater Shield.
+        public static RealtimeOwnerCharacterStats CharacterStats(int gearPowerTenths = 440)
+        {
+            return new RealtimeOwnerCharacterStats(
+                new[]
+                {
+                    new RealtimeCharacterStat("health", 110),
+                    new RealtimeCharacterStat("mana", 100),
+                    new RealtimeCharacterStat("armor", 7),
+                    new RealtimeCharacterStat("block_chance", 10)
+                },
+                gearPowerTenths);
+        }
+
         public static RealtimeOwnerSimulationSnapshot OwnerSnapshot(uint snapshotSequence, uint serverTick)
         {
             return new RealtimeOwnerSimulationSnapshot(

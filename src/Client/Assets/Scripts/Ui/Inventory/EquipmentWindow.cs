@@ -15,11 +15,23 @@ namespace Mmorpg.Client.Ui
     // column on each side, as far from the window's edge on both sides, and the hand,
     // ammunition, and tool slots close together in a row below, under the character's level. A
     // slot shows no name; its tooltip names it. EquipmentPaperDollLayout decides where each slot
-    // goes.
+    // goes. Below the paper doll, the stats block shows the character's Gear Power and every stat
+    // of the worker's stat sheet in two columns, as CharacterStatsPresentation words them.
     internal sealed class EquipmentWindow
     {
         // Between two slots in a column or a row.
         private const float SlotGap = 8f;
+
+        // Between the two columns of the stats block.
+        private const float StatsColumnGap = 16f;
+
+        // A stat's line, and the line of its example below it.
+        private const float StatsRowHeight = 20f;
+        private const float StatsExampleHeight = 16f;
+
+        // The Gear Power line, and the space around it below the block's separator.
+        private const float GearPowerHeight = 22f;
+        private const float StatsGap = 6f;
 
         // Between a slot column and the character.
         private const float ColumnGap = 12f;
@@ -42,6 +54,10 @@ namespace Mmorpg.Client.Ui
         private readonly Button headwearToggle;
         private readonly InventoryTooltipTrigger headwearTooltip;
         private readonly CharacterPreviewDrag previewDrag;
+        private readonly RectTransform statsBlock;
+        private readonly LayoutElement statsLayout;
+        private readonly TextMeshProUGUI gearPowerText;
+        private readonly List<StatRow> statRows = new List<StatRow>();
         private string arrangementKey = string.Empty;
 
         public EquipmentWindow(InventoryWindows owner, RectTransform parent)
@@ -81,6 +97,19 @@ namespace Mmorpg.Client.Ui
             headwearToggle = UiFactory.IconButton(theme, doll, "HeadwearToggle", theme.HoodToggleIcon, HeadwearToggleSize, ToggleHeadwear);
             headwearTooltip = headwearToggle.gameObject.AddComponent<InventoryTooltipTrigger>();
             headwearToggle.gameObject.SetActive(false);
+
+            // The stats block below the paper doll, framed by a separator line on top.
+            statsBlock = UiFactory.Create("Stats", Window.Body);
+            statsLayout = UiFactory.Layout(statsBlock, InnerWidth);
+            var separator = UiFactory.Image(statsBlock, "Separator", theme.Separator, theme.SeparatorColor);
+            separator.type = Image.Type.Simple;
+            separator.preserveAspect = false;
+            UiFactory.Place(separator.rectTransform, Vector2.zero, new Vector2(InnerWidth, UiWindow.SeparatorHeight(theme)));
+            gearPowerText = UiFactory.BodyText(theme, statsBlock, "GearPower", theme.BodySize, theme.TitleColor, TextAlignmentOptions.MidlineLeft);
+            UiFactory.Place(
+                gearPowerText.rectTransform,
+                new Vector2(0f, UiWindow.SeparatorHeight(theme) + StatsGap),
+                new Vector2(InnerWidth, GearPowerHeight));
         }
 
         public UiWindow Window { get; }
@@ -123,6 +152,38 @@ namespace Mmorpg.Client.Ui
             UiFactory.SetHeading(levelHeading, ExperienceBarPresentation.LevelText(owner.Texts, owner.CharacterLevel));
         }
 
+        // The Gear Power line of the stats block, empty before the first stat sheet.
+        public string GearPowerText
+        {
+            get { return gearPowerText.text; }
+        }
+
+        // The shown lines of the stats block as "name|value|example", in the order they read.
+        public IReadOnlyList<string> StatLineTexts
+        {
+            get
+            {
+                return statRows
+                    .Where(row => row.Name.gameObject.activeSelf)
+                    .Select(row => row.Name.text + "|" + row.Value.text + "|"
+                    + (row.Example.gameObject.activeSelf ? row.Example.text : string.Empty))
+                    .ToArray();
+            }
+        }
+
+        // The stats block follows every stat sheet at once, in place, so a sheet never redraws the
+        // paper doll or cancels a drag.
+        public void UpdateStats()
+        {
+            if (!Window.IsOpen || !statsBlock.gameObject.activeSelf)
+            {
+                return;
+            }
+
+            RefreshStats();
+            Window.FitBody();
+        }
+
         private float InnerWidth
         {
             get { return 2f * (theme.SlotSize + ColumnGap) + theme.EquipmentCenterWidth; }
@@ -138,6 +199,7 @@ namespace Mmorpg.Client.Ui
                 message.text = state?.Error?.ToDisplayMessage(owner.Texts) ?? CharacterInventoryWindow.StatusText(owner.Texts, state);
                 levelHeading.transform.parent.gameObject.SetActive(false);
                 doll.gameObject.SetActive(false);
+                statsBlock.gameObject.SetActive(false);
                 Window.FitBody();
                 return;
             }
@@ -178,6 +240,8 @@ namespace Mmorpg.Client.Ui
             }
 
             RefreshHeadwearToggle(state);
+            statsBlock.gameObject.SetActive(true);
+            RefreshStats();
             Window.FitBody();
         }
 
@@ -335,6 +399,116 @@ namespace Mmorpg.Client.Ui
             if (bodyLook != null && bodyLook.Received)
             {
                 bodyLook.RequestHeadwear(!bodyLook.HeadwearLowered);
+            }
+        }
+
+        // Lays out the stats block: the Gear Power line, then the stats in the order of the stat
+        // catalog, down the left column first and then the right, each name at the left and its
+        // value at the right of its column, an example in a quieter line below its value. Before
+        // the first sheet only the separator shows.
+        private void RefreshStats()
+        {
+            var sheet = owner.CharacterStats;
+            var lines = CharacterStatsPresentation.Lines(owner.State?.Catalog, sheet);
+            var separatorHeight = UiWindow.SeparatorHeight(theme);
+            gearPowerText.gameObject.SetActive(sheet != null);
+            gearPowerText.text = sheet != null
+                ? CharacterStatsPresentation.GearPowerText(owner.Texts, sheet.GearPowerTenths)
+                : string.Empty;
+
+            while (statRows.Count < lines.Count)
+            {
+                statRows.Add(StatRow.Create(theme, statsBlock, statRows.Count));
+            }
+
+            var columnWidth = (InnerWidth - StatsColumnGap) / 2f;
+            var rowsTop = separatorHeight + StatsGap + GearPowerHeight + StatsGap;
+            var leftCount = (lines.Count + 1) / 2;
+            var leftBottom = rowsTop;
+            var rightBottom = rowsTop;
+            for (var index = 0; index < statRows.Count; index++)
+            {
+                var row = statRows[index];
+                if (index >= lines.Count)
+                {
+                    row.Show(false);
+                    continue;
+                }
+
+                var left = index < leftCount;
+                var x = left ? 0f : columnWidth + StatsColumnGap;
+                var y = left ? leftBottom : rightBottom;
+                var bottom = row.Place(lines[index], x, y, columnWidth);
+                if (left)
+                {
+                    leftBottom = bottom;
+                }
+                else
+                {
+                    rightBottom = bottom;
+                }
+            }
+
+            var height = lines.Count > 0
+                ? Mathf.Max(leftBottom, rightBottom)
+                : sheet != null ? separatorHeight + StatsGap + GearPowerHeight : separatorHeight;
+            statsLayout.preferredHeight = height;
+            statsLayout.minHeight = height;
+        }
+
+        // One stat of the stats block: its name, its value, and the line of its example.
+        private sealed class StatRow
+        {
+            private StatRow(TextMeshProUGUI name, TextMeshProUGUI value, TextMeshProUGUI example)
+            {
+                Name = name;
+                Value = value;
+                Example = example;
+            }
+
+            public TextMeshProUGUI Name { get; }
+
+            public TextMeshProUGUI Value { get; }
+
+            public TextMeshProUGUI Example { get; }
+
+            public static StatRow Create(UiTheme theme, RectTransform parent, int index)
+            {
+                var name = UiFactory.BodyText(theme, parent, "StatName " + index, theme.LabelSize, theme.TextColor, TextAlignmentOptions.MidlineLeft);
+                var value = UiFactory.BodyText(theme, parent, "StatValue " + index, theme.LabelSize, theme.TextColor, TextAlignmentOptions.MidlineRight);
+                var example = UiFactory.BodyText(theme, parent, "StatExample " + index, theme.SmallSize, theme.MutedTextColor, TextAlignmentOptions.MidlineRight);
+                name.overflowMode = TextOverflowModes.Ellipsis;
+                example.overflowMode = TextOverflowModes.Ellipsis;
+                return new StatRow(name, value, example);
+            }
+
+            public void Show(bool shown)
+            {
+                Name.gameObject.SetActive(shown);
+                Value.gameObject.SetActive(shown);
+                Example.gameObject.SetActive(shown);
+            }
+
+            // Places the row at the top of its column and returns where the next row starts.
+            public float Place(CharacterStatLine line, float x, float y, float width)
+            {
+                Name.gameObject.SetActive(true);
+                Value.gameObject.SetActive(true);
+                Name.text = line.Name;
+                Value.text = line.Value;
+                UiFactory.Place(Name.rectTransform, new Vector2(x, y), new Vector2(width, StatsRowHeight));
+                UiFactory.Place(Value.rectTransform, new Vector2(x, y), new Vector2(width, StatsRowHeight));
+                var bottom = y + StatsRowHeight;
+                var hasExample = line.Example.Length > 0;
+                Example.gameObject.SetActive(hasExample);
+                Example.text = line.Example;
+                if (hasExample)
+                {
+                    UiFactory.Place(Example.rectTransform, new Vector2(x, bottom), new Vector2(width, StatsExampleHeight));
+                    bottom += StatsExampleHeight;
+                }
+
+                return bottom;
             }
         }
     }

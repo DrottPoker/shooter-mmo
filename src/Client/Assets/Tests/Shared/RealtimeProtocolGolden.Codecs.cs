@@ -157,7 +157,10 @@ namespace Mmorpg.SharedTests
                     RealtimeProtocol.EncodeOwnerProgressionChanged),
                 [RealtimeMessageType.EntityLeveledUp] = Typed<RealtimeEntityLeveledUp>(
                     RealtimeProtocol.TryDecodeEntityLeveledUp,
-                    RealtimeProtocol.EncodeEntityLeveledUp)
+                    RealtimeProtocol.EncodeEntityLeveledUp),
+                [RealtimeMessageType.OwnerCharacterStats] = Typed<RealtimeOwnerCharacterStats>(
+                    RealtimeProtocol.TryDecodeOwnerCharacterStats,
+                    RealtimeProtocol.EncodeOwnerCharacterStats)
             };
         }
 

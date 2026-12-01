@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 48,
+    "version": 49,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -310,6 +310,12 @@
       "value": 1000,
       "visibility": "public",
       "description": "The highest count an objective asks for, as the quest catalog allows."
+    },
+    {
+      "name": "MaximumCharacterStats",
+      "value": 32,
+      "visibility": "public",
+      "description": "Stats of one character's stat sheet, every stat of the item catalog's stat catalog at most once."
     }
   ],
   "enums": [
@@ -1253,6 +1259,24 @@
             { "name": "Blocked", "description": "The target blocked the attack." },
             { "name": "Dodged", "description": "The target dodged the attack, which dealt nothing." }
           ]
+        }
+      ]
+    },
+    {
+      "name": "CharacterStat",
+      "family": "Combat",
+      "description": "One stat of a character's stat sheet: a stat of the stat catalog and the value the server gives the character.",
+      "fields": [
+        {
+          "name": "StatId",
+          "type": "string",
+          "maxLength": "MaximumIdentifierLength",
+          "description": "The stat, by its id in the stat catalog."
+        },
+        {
+          "name": "Value",
+          "type": "i32",
+          "description": "The character's value: its maximum for Health and Mana, a chance in whole percent points; it may be negative."
         }
       ]
     },
@@ -3479,6 +3503,33 @@
       "fields": [
         { "name": "EntityId", "type": "u64", "minimum": 1, "description": "The network entity of the character." },
         { "name": "Level", "type": "u16", "minimum": 1, "description": "The level it reached." }
+      ]
+    },
+    {
+      "name": "OwnerCharacterStats",
+      "id": 49,
+      "family": "Combat",
+      "direction": "serverToClient",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "The stat sheet of the recipient's character: every stat and its Gear Power, as the server computed them. The worker sends it after every JoinAccepted and whenever the stats or the Gear Power changed, with the owner combat state of the same tick, so the client never computes a stat or a Gear Power itself.",
+      "parameter": "sheet",
+      "runtimeSizeCheck": true,
+      "fields": [
+        {
+          "name": "Stats",
+          "type": "array",
+          "items": "CharacterStat",
+          "minCount": 1,
+          "maxCount": "MaximumCharacterStats",
+          "distinctBy": "StatId",
+          "description": "Every stat of the stat catalog, in its order, each at most once."
+        },
+        {
+          "name": "GearPowerTenths",
+          "type": "i32",
+          "description": "The character's Gear Power in tenths: the sum of the Gear Power of its equipped items, each once whatever its quantity. It may be negative."
+        }
       ]
     }
   ]

@@ -531,7 +531,19 @@ or scroll on a window never reaches the world.
   `9 / 14`. The back slot is hidden, and no item equips to the shoulders slot
   yet. A slot the catalog adds later appears in a row below. While a hood that
   can be lowered is worn, a small hood button beside the head slot lowers or
-  raises it.
+  raises it. Below the slots, under a line, the stats block shows the
+  character's [Gear Power](GAME_DESIGN.md#gear-power), such as Gear Power 44
+  or Gear Power 143.3 with one decimal only when it has one, and then every
+  [gear stat](GAME_DESIGN.md#gear-stats) in the order of the stat catalog, in
+  two columns of six: the stat's name at the left and its value at the right,
+  such as Health 110, a chance with a percent sign, such as
+  Block Chance 10 %. Armor and Magic Defense add below their value, in a
+  quieter grey, the share they take off a hit of 10, such as
+  15 % off a hit of 10, because the share depends on the size of the hit; a
+  defense of 0 shows no such line. The
+  server computes every number, the block follows every equip at once, together
+  with the health frame's new maximum, and while the character waits for its
+  first numbers the block shows only its line.
 - **Inventory** has a search field, the carry meter, the 20 Permanent Inventory
   slots in four rows of five without a heading, the equipped Bag's slots below
   them in the same columns under the Bag's name, such as
@@ -1036,6 +1048,9 @@ Combat is target based and server authoritative:
   lowers the health and mana to the new maximums. A login with the gear on brings
   back health and mana above 100 as they were, and a respawn after a death, whose
   gear stays on the corpse, fills to the base maximums.
+- The Equipment window shows the character's stats and Gear Power below the
+  slots, as [Player Inventory Foundation](#player-inventory-foundation)
+  describes.
 - The other [gear stats](GAME_DESIGN.md#gear-stats) of the attacker and the
   target change every hit. The damage stays a whole number: every step rounds
   to the nearest whole number, and the block and the share of Armor or Magic

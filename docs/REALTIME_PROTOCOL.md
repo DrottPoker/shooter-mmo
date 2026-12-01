@@ -481,6 +481,7 @@ of every message type, generated from the schema:
 | 46 | `GameServiceAvailabilityChanged` | Session | Server to client | Owner | Reliable ordered |
 | 47 | `OwnerProgressionChanged` | Progression | Server to client | Owner | Reliable ordered |
 | 48 | `EntityLeveledUp` | Progression | Server to client | World | Reliable ordered |
+| 49 | `OwnerCharacterStats` | Combat | Server to client | Owner | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 and the owner channel 3, as [Channels](#channels) describes, and the client
@@ -504,7 +505,7 @@ a lost packet of one stream never holds back the others:
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
-| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
+| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -522,6 +523,7 @@ between them go on different channels. The dependencies are:
 | `WorldInteractionResult`, `GatheringState` | The `OwnerItemStateChanged` of the item-state revision they name, for the same reason, and the `WorldInteractionOpened` of their interaction |
 | `WorldInteractionClosed` | The `WorldInteractionOpened` of its interaction, or the client would keep an interaction open that the worker closed |
 | `OwnerProgressionChanged` | The `OwnerItemStateChanged` of the same operation; the `QuestLogChanged` and the result of that operation need it in turn, so the client knows the level and experience a reward or a kill brought when it shows them |
+| `OwnerCharacterStats` | Nothing: every sheet is whole and replaces the one before. It leaves in the same tick as the `OwnerCombatState` with the new maximum health, which the world channel carries, so a lost packet can delay one of the two a little |
 | `QuestLogChanged`, `QuestIntentResult` | The `OwnerItemStateChanged` and the `OwnerProgressionChanged` of the same operation, and the earlier quest log changes by revision |
 | `EntityLeveledUp` | The `EntitySpawn` of the player it names, so the client knows whom it shows the level-up on |
 | `CorpseViewStateChunk`, `CorpseViewClosed` | The `CorpseInteractionResult` that opened or changed the view, and the earlier chunks of the view |
@@ -1132,6 +1134,26 @@ item-state revision that holds the yield.
   `OutOfRange`, `LineOfSightBlocked`, `EquipmentLockout`, `WeaponMissing`,
   `AmmunitionMissing`, `AmmunitionIncompatible`, `Dead`, and `NotEnoughMana`),
   not errors. Only the owner learns its mana.
+- `OwnerCharacterStats` (49) sends the owner its stat sheet: `Stats`, 1 to
+  `MaximumCharacterStats` (32) `CharacterStat` structs, each a `StatId` of the
+  stat catalog of up to `MaximumIdentifierLength` (128) characters, at most once
+  per id, and a `Value` (i32) that may be negative: the maximum health and mana
+  for Health and Mana, a chance in whole percent points within its highest value;
+  and `GearPowerTenths` (i32), the character's Gear Power in tenths, the sum of
+  the Gear Power of its equipped items, each once whatever its quantity, which
+  may be negative. The worker lists every stat of the stat catalog in its order
+  and sends the sheet after every `JoinAccepted`, also of a reconnect, and
+  whenever a new committed item state changed the stats or the Gear Power, also
+  of a dead character, whose gear went to its corpse. It leaves at the end of the
+  combat phase together with the `OwnerCombatState` of the same tick, so an
+  equip shows its new maximum health and its new stats together. A development
+  bot, which is no combatant, and a player without a peer, such as a lingering
+  body, get none; the next join sends it. The message can exceed the packet
+  limit with every text at its limit, so it sets `runtimeSizeCheck`; the stat
+  ids of the stat catalog are short and always fit. The client shows the sheet
+  as it comes and computes no stat or Gear Power itself, as
+  [Equipment Window Stats](UNITY_CLIENT_ARCHITECTURE.md#equipment-window-stats)
+  describes.
 
 ## Quest Messages
 

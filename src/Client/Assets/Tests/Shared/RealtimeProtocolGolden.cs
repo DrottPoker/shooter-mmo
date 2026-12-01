@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 48;
+        public const ushort PinnedVersion = 49;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -301,6 +301,7 @@ namespace Mmorpg.SharedTests
             Expect(failures, "Limits.MaximumQuestLogChanges", RealtimeProtocolLimits.MaximumQuestLogChanges, 8);
             Expect(failures, "Limits.MaximumQuestObjectives", RealtimeProtocolLimits.MaximumQuestObjectives, 8);
             Expect(failures, "Limits.MaximumQuestObjectiveProgress", RealtimeProtocolLimits.MaximumQuestObjectiveProgress, 1000);
+            Expect(failures, "Limits.MaximumCharacterStats", RealtimeProtocolLimits.MaximumCharacterStats, 32);
 
             ExpectEnum<RealtimeMessageType>(
                 failures,
@@ -314,7 +315,7 @@ namespace Mmorpg.SharedTests
                 + "OwnerCombatState=33 OwnerItemQuantityChanged=34 OwnerItemStateChanged=35 EntityAppearanceChanged=36 "
                 + "AppearanceIntent=37 AppearanceIntentResult=38 AdminIntent=39 AdminIntentResult=40 AdminStateChanged=41 "
                 + "QuestIntent=42 QuestIntentResult=43 QuestLogChanged=44 QuestDropInCorpse=45 "
-                + "GameServiceAvailabilityChanged=46 OwnerProgressionChanged=47 EntityLeveledUp=48");
+                + "GameServiceAvailabilityChanged=46 OwnerProgressionChanged=47 EntityLeveledUp=48 OwnerCharacterStats=49");
             ExpectEnum<RealtimeEntityKind>(failures, "Player=1");
             ExpectEnum<RealtimeItemOperationKind>(
                 failures,
@@ -359,12 +360,13 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 30 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 31 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);
             ExpectTypeReader(failures, "type 0", Wire.Header(0).ToArray(), false, default);
-            ExpectTypeReader(failures, "type 49", Wire.Header(49).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 50", Wire.Header(50).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 49", Wire.Header(49).ToArray(), true, RealtimeMessageType.OwnerCharacterStats);
             ExpectTypeReader(failures, "type 48", Wire.Header(48).ToArray(), true, RealtimeMessageType.EntityLeveledUp);
             ExpectTypeReader(failures, "type 47", Wire.Header(47).ToArray(), true, RealtimeMessageType.OwnerProgressionChanged);
             ExpectTypeReader(failures, "type 46", Wire.Header(46).ToArray(), true, RealtimeMessageType.GameServiceAvailabilityChanged);
