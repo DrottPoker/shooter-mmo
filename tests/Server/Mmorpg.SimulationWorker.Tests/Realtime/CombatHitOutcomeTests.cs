@@ -248,7 +248,7 @@ public sealed class CombatHitOutcomeTests
         fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.NetworkEntityId));
         RunUntil(fixture, () => WolfHits(archer, wolf.NetworkEntityId).Count >= 1, "the arrow on the wolf");
         fixture.SendCombatIntent(archer, RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
-        RunTicks(fixture, fixture.TickRateHz);
+        RunUntil(fixture, () => mob.TargetEntityId == archer.EntityId, "the wolf to fight back after its dodge");
 
         Assert.Equal((0, 50, false, false, true), Outcome(WolfHits(archer, wolf.NetworkEntityId)[0]));
         Assert.Equal(50, mob.Health);
