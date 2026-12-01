@@ -179,6 +179,52 @@ compiled item catalog:
   provides it.
 - Every yield exists, is not a quest item, a Bag, or an item with default
   policies, and its quantity fits one stack.
+- Every chance of a Mob's combat profile is at most the highest value of its
+  stat in the stat catalog, which no character passes either.
+
+## Mob Combat Profiles
+
+Every entry of `combatProfiles` in `actors/catalog.json` is a Mob's health, its
+one attack, and its stats, as
+[Mob Profiles](../docs/NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles) describes:
+
+| Field | Allowed |
+| --- | --- |
+| `id` | A unique id |
+| `maximumHealth` | 1 to 1,000,000 |
+| `attackStyle`, `attackDamageType` | `melee`, `ranged`, or `magic`, and `normal`, `fire`, `cold`, `nature`, or `shadow` |
+| `minimumDamage`, `maximumDamage` | 0 to 100,000, the minimum at most the maximum, and the maximum at least 1 |
+| `attackIntervalSeconds` | 0.5 to 60 |
+| `attackRange` | Above 0 to 64 |
+| `stats` | Required and may be empty: each a `statId` of `critical_chance`, `armor`, `magic_defense`, `penetration`, `block_chance`, or `dodge_chance`, at most once, and a `value` of 1 to 1,000,000; a chance at most 100 and at most its highest value in the stat catalog |
+| `statMultiplierPercent` | Required, 1 to 10,000; 100 leaves the values as written |
+
+The actor compiler applies `statMultiplierPercent`: it multiplies
+`maximumHealth`, `minimumDamage`, `maximumDamage`, and the values of `armor`,
+`magic_defense`, and `penetration` by the percent and rounds each to the
+nearest whole number, halves away from zero, with the health at least 1. The
+chances, the attack interval, and the range stay as written. A product outside
+the limits above, such as a `maximumDamage` or a stat that rounds to 0, fails
+validation at the profile's field. The compiled profile holds the final values
+and no multiplier, and lists its stats in the order of the stat catalog. With
+250, the Feral Wolf's 50 health and 4-9 damage become 125 and 10-23. The
+shipped profiles `mob.feral_alpha` and `mob.feral_wolf` have no stats and the
+multiplier 100.
+
+To see the [Mob Power](../docs/GAME_DESIGN.md#mob-power) of every Mob before
+the game uses a change, print the Mob table:
+
+```powershell
+dotnet run --project tools/MobTable --configuration Release
+```
+
+It compiles the authored actors in memory against the compiled item catalog,
+as the actor compiler does, so run the item compiler first after a change of
+the stat catalog. It prints one row per Mob definition, sorted by Mob Power:
+the actor id, its level, the combat profile, the final health, damage, and
+attack interval, the damage per second, the stats, the multiplier, and the Mob
+Power with one decimal. It writes nothing, and the Power is in no compiled
+file.
 
 ## Quests
 

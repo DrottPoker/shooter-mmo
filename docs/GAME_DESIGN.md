@@ -54,7 +54,7 @@ Implemented:
 Planned, as this document describes: abilities and the ability bar,
 elemental damage and resistances, threat, healing abilities with Healing
 Power, potions, food, and drinking, movement impairments, Movement Speed,
-talents, Mob stats and Mob Power, profession levels and crafting, the other
+talents, writing a Mob from a Power, profession levels and crafting, the other
 gathering professions, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
@@ -421,17 +421,16 @@ describes. Gear gives a character its strength through stats.
 
 ### Gear Power
 
-Partly implemented: the item compiler computes the Gear Power of every item
-and stores it in the compiled item catalog, and the content tools warn about an
-item above the ceiling of its required level, as
+Implemented, except a quest's recommended Gear Power: the item compiler
+computes the Gear Power of every item and stores it in the compiled item
+catalog, and the content tools warn about an item above the ceiling of its
+required level, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes. An item's tooltip shows its Gear Power, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
 describes. A character's Gear Power shows in the character window, the
-Equipment window, as the same section describes. [Mob Power](#mob-power) is
-planned.
-Because
-strength sits in gear, a level says little about what a character can beat, so
+Equipment window, as the same section describes. Because strength sits in
+gear, a level says little about what a character can beat, so
 content recommends a Gear Power instead of a level.
 
 - Gear Power is the value of the stats on gear. Every stat has a value per
@@ -458,10 +457,10 @@ content recommends a Gear Power instead of a level.
   strongest Mob unless its author writes another number. The server never
   blocks or scales anything by it, and the experience rails use the character's
   level, because gear changes in a second.
-- An item's Gear Power may exceed what its required level allows only up to a
-  ceiling that the content tools warn about, so that a required level keeps
-  its meaning and a new character cannot wear the strength of the end game.
-  There is no floor: an item may be as weak as its author likes.
+- The content tools warn when an item's Gear Power is above a ceiling for its
+  required level. The ceiling is a safety net against authoring mistakes and
+  internal to the tools: nothing in the game enforces it, players never see
+  it, and an author may keep an item above it. There is no floor.
 
 ### Proposed
 
@@ -1015,13 +1014,26 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
 
 ### Mob Power
 
-Planned, together with [Gear Power](#gear-power). A Mob's level decides its
-experience, and its Power says how strong it is.
+Partly implemented: Mob stats, the stat multiplier, and Mob Power in the tools
+are implemented, as
+[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles)
+describes; writing a Mob from a Power with shares is planned. A Mob's level
+decides its experience, and its Power says how strong it is.
 
 - Mob Power is computed from the Mob's own combat values with the stat values
   that Gear Power uses, so the two numbers compare: equal numbers mean roughly
   an even auto attack fight. What a character has without gear, such as its
   base health, is subtracted on the Mob's side.
+- Mob Power is the Gear Power that a balanced character would need for an even
+  fight. The Mob has a defensive side, its health, Armor, Magic Defense, Block
+  Chance, and Dodge Chance at their values, and an offensive side, its damage
+  per second counted as a weapon's damage is, with its Critical Chance and
+  Penetration at their values. Its Power is twice the square root of the two
+  sides multiplied, less the base health of a character. A Mob with much
+  health and little damage thereby fights weaker than the sum of its values
+  says. The Feral Alpha, with 240 health and 7-12 damage every 2.4 seconds, has
+  a defensive side of 240 and an offensive side of about 79, so its Power is
+  2 x sqrt(240 x 79) - 100, about 176, where a plain sum would say 219.
 - Level and Power are separate. Two Mobs of one level may have different
   Powers, and an elite has far more Power than an ordinary Mob of its level.
 - Mob Power is internal, a number for balancing in the content tools. Players
@@ -1538,7 +1550,6 @@ These do not block the first playable MVP:
 - Crafting and professions beyond the first gathering loop.
 - Advanced Mobs and bosses beyond the first boss.
 - Insured stack quantities.
-- Gear stats, Gear Power, and Mob Power.
 
 ## Open Questions
 

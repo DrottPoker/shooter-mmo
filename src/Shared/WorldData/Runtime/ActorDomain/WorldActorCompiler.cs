@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Progression;
 
 namespace Mmorpg.WorldData.Actors
@@ -694,20 +695,147 @@ namespace Mmorpg.WorldData.Actors
                 }
 
                 AddIdentifier(ids, value.Id, path + ".id", errors);
-                AddProblem(
-                    CombatProfileProblem(
-                        value.MaximumHealth,
-                        value.AttackStyle,
-                        value.AttackDamageType,
-                        value.MinimumDamage,
-                        value.MaximumDamage,
-                        value.AttackIntervalSeconds,
-                        value.AttackRange),
-                    path,
-                    errors);
+                var problem = CombatProfileProblem(
+                    value.MaximumHealth,
+                    value.AttackStyle,
+                    value.AttackDamageType,
+                    value.MinimumDamage,
+                    value.MaximumDamage,
+                    value.AttackIntervalSeconds,
+                    value.AttackRange);
+                AddProblem(problem, path, errors);
+                var statsValid = ValidateCombatProfileStats(value.Stats, path, errors);
+                var multiplierValid = value.StatMultiplierPercent >= WorldActorCombatRules.MinimumStatMultiplierPercent
+                    && value.StatMultiplierPercent <= WorldActorCombatRules.MaximumStatMultiplierPercent;
+                if (!multiplierValid)
+                {
+                    errors.Add(path + ".statMultiplierPercent must be between "
+                        + WorldActorCombatRules.MinimumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
+                        + " and "
+                        + WorldActorCombatRules.MaximumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
+                        + ".");
+                }
+
+                // The products are checked only on valid values, so one mistake gives one error.
+                if (problem == null && statsValid && multiplierValid)
+                {
+                    ValidateScaledCombatProfile(value, path, errors);
+                }
             }
 
             return ids;
+        }
+
+        // A profile's stats: each a stat of GearStatIds.MobStats at most once, with a value from 1
+        // to the largest stat value, and a chance at most 100. Returns whether they are valid.
+        private static bool ValidateCombatProfileStats(
+            ItemStatValueEntry[] stats,
+            string path,
+            ICollection<string> errors)
+        {
+            if (stats == null)
+            {
+                errors.Add(path + ".stats is required.");
+                return false;
+            }
+
+            var errorCount = errors.Count;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < stats.Length; index++)
+            {
+                var stat = stats[index];
+                var statPath = path + ".stats[" + index + "]";
+                if (stat == null)
+                {
+                    errors.Add(statPath + " must not be null.");
+                    continue;
+                }
+
+                if (!IsMobStat(stat.StatId))
+                {
+                    errors.Add(statPath + ".statId must be one of "
+                        + string.Join(", ", GearStatIds.MobStats) + ".");
+                }
+                else if (!seen.Add(stat.StatId))
+                {
+                    errors.Add(path + ".stats contains duplicate stat '" + stat.StatId + "'.");
+                }
+
+                AddProblem(StatValueProblem(stat.StatId, stat.Value), statPath, errors);
+            }
+
+            return errors.Count == errorCount;
+        }
+
+        // The multiplied values must stay within the content limits.
+        private static void ValidateScaledCombatProfile(
+            WorldActorCombatProfileAuthoringEntry value,
+            string path,
+            ICollection<string> errors)
+        {
+            var percent = value.StatMultiplierPercent;
+            if (Scale(value.MaximumHealth, percent) > CombatContentRules.MaximumHealth)
+            {
+                errors.Add(path + ".maximumHealth times statMultiplierPercent must be at most "
+                    + CombatContentRules.MaximumHealth.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+
+            var maximumDamage = Scale(value.MaximumDamage, percent);
+            if (maximumDamage < 1 || maximumDamage > CombatContentRules.MaximumDamage)
+            {
+                errors.Add(path + ".maximumDamage times statMultiplierPercent must be between 1 and "
+                    + CombatContentRules.MaximumDamage.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+
+            for (var index = 0; index < value.Stats.Length; index++)
+            {
+                var stat = value.Stats[index];
+                if (!IsScaledStat(stat.StatId))
+                {
+                    continue;
+                }
+
+                var scaled = Scale(stat.Value, percent);
+                if (scaled < 1 || scaled > ItemCatalogFormat.MaximumStatValue)
+                {
+                    errors.Add(path + ".stats[" + index + "].value times statMultiplierPercent must be between 1 and "
+                        + ItemCatalogFormat.MaximumStatValue.ToString(CultureInfo.InvariantCulture) + ".");
+                }
+            }
+        }
+
+        private static bool IsMobStat(string statId)
+        {
+            return statId != null && Array.IndexOf(GearStatIds.MobStats, statId) >= 0;
+        }
+
+        // The chances are percents with a highest value, so the multiplier leaves them.
+        private static bool IsScaledStat(string statId)
+        {
+            return IsMobStat(statId) && !GearStatIds.IsChance(statId);
+        }
+
+        // value x percent / 100, rounded to the nearest whole number, halves away from zero. Neither
+        // is negative here.
+        private static long Scale(int value, int percent)
+        {
+            return (((long)value * percent) + 50L) / 100L;
+        }
+
+        // The field and reason of a stat value's problem, or null when it is valid.
+        private static string StatValueProblem(string statId, int value)
+        {
+            if (value < 1 || value > ItemCatalogFormat.MaximumStatValue)
+            {
+                return "value must be between 1 and "
+                    + ItemCatalogFormat.MaximumStatValue.ToString(CultureInfo.InvariantCulture) + ".";
+            }
+
+            return GearStatIds.IsChance(statId) && value > ItemCatalogFormat.MaximumChancePercent
+                ? "value must be at most "
+                    + ItemCatalogFormat.MaximumChancePercent.ToString(CultureInfo.InvariantCulture)
+                    + " for a chance."
+                : null;
         }
 
         private static HashSet<string> ValidateBrainProfiles(
@@ -1710,19 +1838,30 @@ namespace Mmorpg.WorldData.Actors
             return Fingerprint(value.Id, value.Kind, value.ProfileId);
         }
 
+        // Applies the stat multiplier, so the compiled profile holds the values a Mob fights with.
+        // Validation has checked that every product fits the content limits.
         private static WorldActorCombatProfileDefinition CompileCombatProfile(
             WorldActorCombatProfileAuthoringEntry value)
         {
+            var percent = value.StatMultiplierPercent;
             return new WorldActorCombatProfileDefinition
             {
                 Id = value.Id,
-                MaximumHealth = value.MaximumHealth,
+                MaximumHealth = (int)Math.Max(1L, Scale(value.MaximumHealth, percent)),
                 AttackStyle = value.AttackStyle,
                 AttackDamageType = value.AttackDamageType,
-                MinimumDamage = value.MinimumDamage,
-                MaximumDamage = value.MaximumDamage,
+                MinimumDamage = (int)Scale(value.MinimumDamage, percent),
+                MaximumDamage = (int)Scale(value.MaximumDamage, percent),
                 AttackIntervalSeconds = value.AttackIntervalSeconds,
-                AttackRange = value.AttackRange
+                AttackRange = value.AttackRange,
+                Stats = value.Stats
+                    .OrderBy(stat => Array.IndexOf(GearStatIds.All, stat.StatId))
+                    .Select(stat => new ItemStatValueEntry
+                    {
+                        StatId = stat.StatId,
+                        Value = IsScaledStat(stat.StatId) ? (int)Scale(stat.Value, percent) : stat.Value
+                    })
+                    .ToArray()
             };
         }
 
@@ -1782,7 +1921,10 @@ namespace Mmorpg.WorldData.Actors
                 value.MinimumDamage.ToString(CultureInfo.InvariantCulture),
                 value.MaximumDamage.ToString(CultureInfo.InvariantCulture),
                 Float(value.AttackIntervalSeconds),
-                Float(value.AttackRange));
+                Float(value.AttackRange),
+                string.Join(",", (value.Stats ?? Array.Empty<ItemStatValueEntry>()).Select(stat => stat == null
+                    ? string.Empty
+                    : stat.StatId + ":" + stat.Value.ToString(CultureInfo.InvariantCulture))));
         }
 
         private static string BrainProfileFingerprint(WorldActorBrainProfileDefinition value)

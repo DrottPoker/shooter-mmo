@@ -1866,9 +1866,15 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   stats lower the health and mana to the new maximums and never raise them, so
   equipping never heals, and a dead character keeps health 0; a change of the
   maximum health or the health reaches every viewer, and a change of only the
-  mana or its maximum reaches the owner. A Mob's set is the maximum health of
-  its combat profile and 0 for every other stat. Every hit uses the set, as the
-  damage item below describes; Healing Power has no effect yet.
+  mana or its maximum reaches the owner. A Mob's set comes from its compiled
+  combat profile when the Mob registers as a combatant, at its spawn and each
+  respawn: the maximum health, and Critical Chance, Armor, Magic Defense,
+  Penetration, Block Chance, and Dodge Chance from the profile's stats, whose
+  values already carry its stat multiplier, as
+  [Mob Profiles](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles) describes. A stat
+  the profile does not list is 0, and mana and the Power stats are always 0, so
+  a profile without stats gives the maximum health alone. Every hit uses the
+  set, as the damage item below describes; Healing Power has no effect yet.
 - A character's Gear Power, in tenths, is the sum of the compiled Gear Power of
   its equipped items, each item once whatever its quantity, kept within an i32;
   an item whose definition the worker does not know adds nothing. The worker

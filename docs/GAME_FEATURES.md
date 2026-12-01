@@ -1080,10 +1080,13 @@ Combat is target based and server authoritative:
   - An arrow or a bolt keeps the strike it left with, so gear that the attacker
     changes while it flies changes nothing, and it meets the target's stats as
     they are when it lands.
-  - A Mob has none of these stats yet, so a Mob's bite is never critical and a
-    Mob never dodges, blocks, or reduces damage with Armor. With the Leather
-    Jerkin, Nasal Helm, Leather Boots, and Leather Gloves, 11 Armor, a Feral
-    Wolf's bites deal about 30 percent less.
+  - A Mob can have Critical Chance, Armor, Magic Defense, Penetration, Block
+    Chance, and Dodge Chance, which work for it as for a character: its bite
+    can be critical and pass Armor with Penetration, and it can dodge, block,
+    and reduce damage with Armor or Magic Defense. Today's Mobs have none of
+    them, so their bites are never critical and they never dodge, block, or
+    reduce damage. With the Leather Jerkin, Nasal Helm, Leather Boots, and
+    Leather Gloves, 11 Armor, a Feral Wolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8

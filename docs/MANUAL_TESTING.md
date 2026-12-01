@@ -2356,6 +2356,39 @@ Gloves, such as from the Outfits Test Pack, near the Feral Wolves.
    `git restore content/items src/Shared/WorldData/Generated/Items`, run the
    compiler again, and restart both services.
 
+### Mob Stats And Mob Power
+
+A Mob's stats and stat multiplier are in its combat profile, as
+[Mob Combat Profiles](../content/README.md#mob-combat-profiles) describes, and
+its Mob Power shows only in the Mob table.
+
+1. Print the Mob table:
+   `dotnet run --project tools/MobTable --configuration Release`. Expected
+   result: three rows sorted by Mob Power, each with the multiplier `100 %` and
+   no stats (`-`): `mob.feral_wolf`, level 2, 50 health, `4-9` every `1.8 s`,
+   DPS `3.61`, Mob Power `20.2`; `mob.grey_wolf`, level 1, with the same
+   profile and the same values; and `mob.feral_alpha`, level 5, 240 health,
+   `7-12` every `2.4 s`, DPS `3.96`, Mob Power `175.7`.
+2. For a local test, stop GameService and SimulationWorker, and in
+   `content/actors/catalog.json` give the `mob.feral_wolf` combat profile the
+   stats `{ "statId": "armor", "value": 20 }` and
+   `{ "statId": "dodge_chance", "value": 10 }`. Run
+   `dotnet run --project tools/WorldActorCompiler` and print the Mob table
+   again. Expected result: both wolves show `armor 20, dodge_chance 10` and Mob
+   Power `86.2`, and the Feral Alpha keeps `175.7`.
+3. Start both services, and attack a Feral Wolf with the Iron Sword. Expected
+   result: the damage numbers are 8 to 15 instead of 11 to 19, and about one hit
+   in ten shows `Dodged`.
+4. Set `statMultiplierPercent` of the same profile to `250` and remove the
+   stats, then compile and print the table. Expected result: both wolves show
+   125 health, `10-23`, `250 %`, and Mob Power `202.8`, now above the Feral
+   Alpha. A value of `0` or a stat such as `health` stops the compiler with an
+   error that names the field, such as
+   `combatProfiles[1].statMultiplierPercent must be between 1 and 10000.`.
+   Undo the change with
+   `git restore content/actors src/Shared/WorldData/Generated`, run the
+   compiler again, and restart both services.
+
 ### Weapons And Their Attacks
 
 1. With the shortbow and arrows equipped, attack a wolf from about 9 m and

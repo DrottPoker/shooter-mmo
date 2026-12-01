@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Content;
+using Mmorpg.WorldData.Items;
 using UnityEngine;
 
 namespace Mmorpg.WorldData.Editor.Actors
@@ -150,6 +151,10 @@ namespace Mmorpg.WorldData.Editor.Actors
         public float attackIntervalSeconds;
         public float attackRange;
 
+        // The Mob's stats beyond health and damage, and the percent that scales its values.
+        public WorldActorEditorStatValue[] stats;
+        public int statMultiplierPercent;
+
         public WorldActorCombatProfileAuthoringEntry ToDomain()
         {
             return new WorldActorCombatProfileAuthoringEntry
@@ -161,7 +166,26 @@ namespace Mmorpg.WorldData.Editor.Actors
                 MinimumDamage = minimumDamage,
                 MaximumDamage = maximumDamage,
                 AttackIntervalSeconds = attackIntervalSeconds,
-                AttackRange = attackRange
+                AttackRange = attackRange,
+                Stats = (stats ?? Array.Empty<WorldActorEditorStatValue>())
+                    .Select(value => value.ToDomain()).ToArray(),
+                StatMultiplierPercent = statMultiplierPercent
+            };
+        }
+    }
+
+    [Serializable]
+    public sealed class WorldActorEditorStatValue
+    {
+        public string statId;
+        public int value;
+
+        public ItemStatValueEntry ToDomain()
+        {
+            return new ItemStatValueEntry
+            {
+                StatId = statId,
+                Value = value
             };
         }
     }

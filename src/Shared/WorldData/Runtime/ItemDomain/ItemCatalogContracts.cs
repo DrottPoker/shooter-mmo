@@ -85,6 +85,18 @@ namespace Mmorpg.WorldData.Items
             DodgeChance
         };
 
+        // The stats a Mob's combat profile may carry, in display order. A Mob's health and damage
+        // are fields of their own, and a Power stat would only be a second way to write its damage.
+        public static readonly string[] MobStats =
+        {
+            CriticalChance,
+            Armor,
+            MagicDefense,
+            Penetration,
+            BlockChance,
+            DodgeChance
+        };
+
         // A chance is counted in whole percent points and always has a highest value.
         public static bool IsChance(string statId)
         {

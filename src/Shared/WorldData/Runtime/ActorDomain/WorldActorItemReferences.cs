@@ -6,8 +6,9 @@ using Mmorpg.WorldData.Items;
 namespace Mmorpg.WorldData.Actors
 {
     // Actor content refers to the separately compiled item catalog: Mob loot names item
-    // definitions, a vendor capability names a vendor profile, and a resource profile names a
-    // tool kind and the definition it yields. The actor compiler checks the shapes; this checks
+    // definitions, a vendor capability names a vendor profile, a resource profile names a tool
+    // kind and the definition it yields, and a Mob's chances stay within the highest values of
+    // the stat catalog. The actor compiler checks the shapes; this checks
     // every reference of the actor catalog against one item catalog. Only the actor catalog
     // refers to items, so it runs once per catalog, not per World: the actor compiler runs it
     // against the compiled item catalog, and SimulationWorker at startup against the item
@@ -35,6 +36,7 @@ namespace Mmorpg.WorldData.Actors
             ValidateLoot(catalog, definitions, errors);
             ValidateVendors(catalog, itemCatalog, errors);
             ValidateResourceProfiles(catalog, itemCatalog, definitions, errors);
+            ValidateCombatProfileStats(catalog, itemCatalog, errors);
             if (errors.Count > 0)
             {
                 throw new WorldActorValidationException(errors);
@@ -135,6 +137,34 @@ namespace Mmorpg.WorldData.Actors
                 if (profile.YieldQuantity > yield.MaximumStackSize)
                 {
                     errors.Add(path + " yields more than one stack of '" + yield.Id + "'.");
+                }
+            }
+        }
+
+        // The stat catalog belongs to the item catalog, so a Mob's chance is checked here against
+        // the stat's highest value, which no character passes either. A highest value of 0 is none.
+        private static void ValidateCombatProfileStats(
+            WorldActorCatalogRuntimeDocument catalog,
+            ItemCatalogRuntimeDocument itemCatalog,
+            ICollection<string> errors)
+        {
+            var statCatalog = (itemCatalog.Stats ?? Array.Empty<GearStatEntry>())
+                .Where(stat => stat?.Id != null)
+                .ToDictionary(stat => stat.Id, StringComparer.Ordinal);
+            foreach (var profile in catalog.CombatProfiles ?? Array.Empty<WorldActorCombatProfileDefinition>())
+            {
+                foreach (var stat in (profile.Stats ?? Array.Empty<ItemStatValueEntry>()).Where(stat => stat != null))
+                {
+                    var path = "combat profile " + profile.Id + " stat '" + stat.StatId + "'";
+                    if (!statCatalog.TryGetValue(stat.StatId ?? string.Empty, out var entry))
+                    {
+                        errors.Add(path + " references an unknown stat.");
+                    }
+                    else if (entry.HighestValue > 0 && stat.Value > entry.HighestValue)
+                    {
+                        errors.Add(path + " is " + stat.Value + ", above the highest value "
+                            + entry.HighestValue + " of the stat catalog.");
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 {
-  "formatVersion": 11,
+  "formatVersion": 12,
   "catalogId": "core",
-  "revision": "a5dd1a8a090fc3d80fa37ab28eab6edd81b8a3a9b6989661fffef7be71f6d025",
+  "revision": "6d877a918d3f51036ec43dba98fdeee3dab4b54a3099c847fa61b5a65c20f199",
   "factions": [
     {
       "id": "city",
@@ -107,7 +107,8 @@
       "maximumDamage": 12,
       "attackIntervalSeconds": 2.4,
       "attackRange": 2,
-      "structuralFingerprint": "1c3360e7daefa6af5c8249fe599c030bd887846c13a39701efd55eed1ee3910c"
+      "stats": [],
+      "structuralFingerprint": "f6027d3829121fb13de37a92bfea525cb2bb15a039f2407d79e097e416aff012"
     },
     {
       "id": "mob.feral_wolf",
@@ -118,7 +119,8 @@
       "maximumDamage": 9,
       "attackIntervalSeconds": 1.8,
       "attackRange": 1.5,
-      "structuralFingerprint": "9c253dc08afc5fd8b2ce2dcc17486ccbf17d90946c2c7cf1b9759c814c4d4fc5"
+      "stats": [],
+      "structuralFingerprint": "fc2df39ab34c7b835474922759ad7922c636df18fbc1029882a5cc64eb4b229b"
     }
   ],
   "brainProfiles": [
