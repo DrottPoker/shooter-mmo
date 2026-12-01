@@ -155,8 +155,10 @@ or older. The format contains these separate concepts:
   1000 / (2 x interval in milliseconds)`, where the interval is rounded to
   whole milliseconds once. Both parts are added in whole numbers and rounded
   once to tenths, halves away from zero, so a negative stat lowers it and an
-  Iron Sword, 11 to 19 every 2.4 seconds, has 1250. Ammunition, mana cost, and
-  range add nothing. A definition whose Gear Power would pass 100,000,000 in
+  Iron Sword, 11 to 19 every 2.4 seconds, has 1250. Mana cost and range add nothing, and an
+  ammunition definition has no Gear Power of its own: its damage counts in the
+  character's Gear Power with the weapon that fires it, through
+  `GearPower.OfAmmunition`. A definition whose Gear Power would pass 100,000,000 in
   either direction fails compilation. `GearPower.OfDefinition` in the WorldData
   runtime is the one computation.
 - **The Gear Power ceiling** in `gearPowerCeiling` is the most Gear Power an

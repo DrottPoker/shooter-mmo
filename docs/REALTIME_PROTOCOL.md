@@ -1140,8 +1140,8 @@ item-state revision that holds the yield.
   per id, and a `Value` (i32) that may be negative: the maximum health and mana
   for Health and Mana, a chance in whole percent points within its highest value;
   and `GearPowerTenths` (i32), the character's Gear Power in tenths, the sum of
-  the Gear Power of its equipped items, each once whatever its quantity, which
-  may be negative. The worker lists every stat of the stat catalog in its order
+  the Gear Power of its equipped items, each once whatever its quantity, plus
+  its ammunition with the weapon that fires it, which may be negative. The worker lists every stat of the stat catalog in its order
   and sends the sheet after every `JoinAccepted`, also of a reconnect, and
   whenever a new committed item state changed the stats or the Gear Power, also
   of a dead character, whose gear went to its corpse. It leaves at the end of the

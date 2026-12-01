@@ -67,6 +67,51 @@ namespace Mmorpg.WorldData.Items
             return RoundedDivide((statsHundredths * 2L * intervalMilliseconds) + weaponNumerator, denominator);
         }
 
+        // Ammunition's Gear Power in tenths with the weapon that fires it: its damage range as
+        // damage per second at the weapon's speed, valued like the weapon's own damage, so 1-3
+        // on a bow of speed 2.4 is 16.7. It depends on the weapon, so no item carries it and the
+        // character's Gear Power adds it for the equipped pair. Anything invalid gives 0.
+        public static long OfAmmunition(
+            ItemAmmunitionEntry ammunition,
+            ItemWeaponEntry weapon,
+            string combatStyle,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules)
+        {
+            if (statCatalog == null)
+            {
+                throw new ArgumentNullException(nameof(statCatalog));
+            }
+
+            if (statRules == null)
+            {
+                throw new ArgumentNullException(nameof(statRules));
+            }
+
+            if (ammunition == null
+                || weapon == null
+                || ammunition.MinimumDamage < 0
+                || ammunition.MaximumDamage < ammunition.MinimumDamage)
+            {
+                return 0;
+            }
+
+            var intervalMilliseconds = IntervalMilliseconds(weapon.AttackIntervalSeconds);
+            if (intervalMilliseconds <= 0)
+            {
+                return 0;
+            }
+
+            return RoundedDivide(
+                DamageValueNumerator(
+                    ammunition.MinimumDamage,
+                    ammunition.MaximumDamage,
+                    combatStyle,
+                    statCatalog,
+                    statRules),
+                20L * intervalMilliseconds);
+        }
+
         // An attack interval in whole milliseconds. The one conversion of the stored float is a
         // single double multiplication, so Mono and .NET agree.
         internal static long IntervalMilliseconds(float attackIntervalSeconds)

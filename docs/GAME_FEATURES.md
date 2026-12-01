@@ -533,7 +533,9 @@ or scroll on a window never reaches the world.
   can be lowered is worn, a small hood button beside the head slot lowers or
   raises it. Below the slots, under a line, the stats block shows the
   character's [Gear Power](GAME_DESIGN.md#gear-power) as a whole number, such
-  as Gear Power 44, or Gear Power 143 for gear worth 143.3, and then every
+  as Gear Power 44, or Gear Power 143 for gear worth 143.3, with equipped
+  arrows counted while a bow that fires them is in hand, such as Gear Power 133
+  for the Training Shortbow with Bronze Arrows, and then every
   [gear stat](GAME_DESIGN.md#gear-stats) in the order of the stat catalog, in
   two columns of six: the stat's name at the left and its value at the right,
   such as Health 110, a chance with a percent sign, such as

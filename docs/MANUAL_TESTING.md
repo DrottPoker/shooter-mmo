@@ -2037,7 +2037,10 @@ equipped; shirts and trousers carry no stats.
    `Gear Power 44`, `Health 110`, `Armor 7` with `15 % off a hit of 10` below
    it, and `Block Chance 10 %`; nothing else changes.
 3. Unequip both into Permanent Inventory. Expected result: the block shows the
-   values of step 1 again.
+   values of step 1 again. Equip the Bronze Arrows alone: still `Gear Power 0`.
+   Equip the Training Shortbow as well: `Gear Power 133`, the bow's 116.7 plus
+   16.7 for arrows of 1-3 at the bow's speed of 2.40. Swap the bow for the Iron
+   Sword: `Gear Power 125`, because a sword fires no arrows. Unequip all three.
 4. Equip both again, press F2, click `Leave Shard`, wait at least 25 seconds,
    and click `Enter World`. Expected result: the block shows the values of
    step 2 as soon as the Equipment window opens.

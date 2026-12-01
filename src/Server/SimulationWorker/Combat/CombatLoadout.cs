@@ -59,6 +59,7 @@ public sealed class CombatItemCatalog
     private readonly Dictionary<string, ItemWeaponFamilyEntry> weaponFamilies;
     private readonly Dictionary<string, int> statIndexes;
     private readonly GearStatEntry[] stats;
+    private readonly GearStatRulesEntry gearStatRules;
     private readonly int tickRateHz;
 
     public CombatItemCatalog(ItemCatalogRuntimeDocument catalog, int tickRateHz)
@@ -90,6 +91,7 @@ public sealed class CombatItemCatalog
         // How the stats count in a hit; a catalog without its stat rules is broken as well.
         var statRules = catalog.StatRules
             ?? throw new ArgumentException("The item catalog has no stat rules.", nameof(catalog));
+        gearStatRules = statRules;
         StatRules = new CombatStatRules(
             statRules.PowerPerDamagePerSecond,
             statRules.CriticalDamageBonusPercent,
@@ -133,8 +135,8 @@ public sealed class CombatItemCatalog
     }
 
     // The character's Gear Power in tenths: the sum of the compiled Gear Power of every equipped
-    // item, once per item whatever its quantity, kept within an int. An unknown definition adds
-    // nothing, as it adds no stat.
+    // item, once per item whatever its quantity, plus the equipped ammunition with the weapon
+    // that fires it, kept within an int. An unknown definition adds nothing, as it adds no stat.
     public int ResolveGearPowerTenths(CharacterItemState itemState)
     {
         ArgumentNullException.ThrowIfNull(itemState);
@@ -147,7 +149,31 @@ public sealed class CombatItemCatalog
             }
         }
 
+        sum += AmmunitionGearPowerTenths(itemState);
         return (int)Math.Clamp(sum, int.MinValue, int.MaxValue);
+    }
+
+    // Ammunition counts with the Ranged weapon in the main hand that fires its family, as damage
+    // per second at that weapon's speed. With any other weapon, or none, it counts nothing.
+    private long AmmunitionGearPowerTenths(CharacterItemState itemState)
+    {
+        var ammunitionItem = itemState.FindEquipped(ItemEquipmentSlotIds.Ammunition);
+        var weaponItem = itemState.FindEquipped(ItemEquipmentSlotIds.MainHand);
+        if (ammunitionItem is null
+            || weaponItem is null
+            || !definitions.TryGetValue(ammunitionItem.DefinitionId, out var ammunition)
+            || ammunition.Ammunition is null
+            || !definitions.TryGetValue(weaponItem.DefinitionId, out var weapon)
+            || weapon.Weapon is null
+            || !weaponFamilies.TryGetValue(weapon.Weapon.WeaponFamily, out var family)
+            || !string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal)
+            || string.IsNullOrEmpty(family.AmmunitionFamily)
+            || !string.Equals(family.AmmunitionFamily, ammunition.Ammunition.AmmunitionFamily, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        return GearPower.OfAmmunition(ammunition.Ammunition, weapon.Weapon, family.CombatStyle, stats, gearStatRules);
     }
 
     public PlayerCombatLoadout Resolve(CharacterItemState itemState)
