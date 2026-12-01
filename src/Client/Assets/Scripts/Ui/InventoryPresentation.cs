@@ -478,10 +478,13 @@ namespace Mmorpg.Client.Ui
             return blocked;
         }
 
+        // mainHand is the item the character holds in the main hand, which decides the Gear Power
+        // that ammunition shows.
         public static string BuildItemTooltip(
             ClientItemCatalog catalog,
             InventoryItem item,
-            string slotDescription)
+            string slotDescription,
+            InventoryItem mainHand = null)
         {
             if (catalog == null || item == null)
             {
@@ -566,6 +569,12 @@ namespace Mmorpg.Client.Ui
                         MessageArgument.Text("power", GearPower.FormatWhole(definition.GearPowerTenths))));
             }
 
+            var ammunitionGearPower = AmmunitionGearPowerLine(catalog, definition, mainHand);
+            if (ammunitionGearPower.Length > 0)
+            {
+                AppendLine(text, ammunitionGearPower);
+            }
+
             foreach (var policy in item.Policies.Where(IsActive))
             {
                 AppendLine(
@@ -642,6 +651,55 @@ namespace Mmorpg.Client.Ui
                 "ui/inventory/tooltip-ammunition-damage",
                 Number("minimum", ammunition.MinimumDamage),
                 Number("maximum", ammunition.MaximumDamage));
+        }
+
+        // The Gear Power that ammunition gives with the Ranged weapon in the main hand that fires
+        // it, such as "Gear Power 17 with Training Shortbow", or nothing with any other item or
+        // none: ammunition has no Gear Power of its own, because the number depends on the weapon.
+        public static string AmmunitionGearPowerLine(
+            ClientItemCatalog catalog,
+            ItemDefinition ammunition,
+            InventoryItem mainHand)
+        {
+            if (catalog == null
+                || ammunition?.Ammunition == null
+                || mainHand == null
+                || !catalog.TryGetDefinition(mainHand.DefinitionId, out var weapon))
+            {
+                return string.Empty;
+            }
+
+            var tenths = GearPower.OfEquippedAmmunition(
+                ammunition,
+                weapon,
+                catalog.Gameplay.WeaponFamilies,
+                catalog.Stats,
+                catalog.Gameplay.StatRules);
+            return GearPower.Whole(tenths) == 0
+                ? string.Empty
+                : catalog.Texts.Format(
+                    "ui/inventory/tooltip-gear-power-with",
+                    MessageArgument.Text("power", GearPower.FormatWhole(tenths)),
+                    MessageArgument.Text("weapon", catalog.GetDisplayName(weapon.Id)));
+        }
+
+        // The item in the main hand of a snapshot's equipment, or null.
+        public static InventoryItem MainHandItem(CharacterInventorySnapshot snapshot)
+        {
+            if (snapshot?.Equipment == null)
+            {
+                return null;
+            }
+
+            foreach (var slot in snapshot.Equipment)
+            {
+                if (slot != null && string.Equals(slot.SlotId, ItemEquipmentSlotIds.MainHand, StringComparison.Ordinal))
+                {
+                    return slot.Item;
+                }
+            }
+
+            return null;
         }
 
         // What an item's stat gives, such as "+4 Armor", "+1 % Dodge Chance", or "-3 Magic Power".

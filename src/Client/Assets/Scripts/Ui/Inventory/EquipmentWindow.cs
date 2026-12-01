@@ -290,7 +290,8 @@ namespace Mmorpg.Client.Ui
                         "ui/inventory/equipped-in",
                         MessageArgument.Text("slot", InventorySlotPresentation.EquipmentSlotName(state.Catalog, ammunition.SlotId))),
                     item.Quantity,
-                    live)));
+                    live),
+                InventorySlotPresentation.MainHandItem(state.FullSnapshot)));
         }
 
         private void Arrange(PaperDollArrangement arrangement)

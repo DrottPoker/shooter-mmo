@@ -112,6 +112,43 @@ namespace Mmorpg.WorldData.Items
                 20L * intervalMilliseconds);
         }
 
+        // Equipped ammunition's Gear Power in tenths with the item in the main hand: OfAmmunition
+        // when that item is a Ranged weapon whose family fires the ammunition's family, and 0
+        // with any other item or none. The worker's sum for the character and the client's
+        // tooltip share this rule.
+        public static long OfEquippedAmmunition(
+            ItemDefinition ammunition,
+            ItemDefinition mainHand,
+            IReadOnlyList<ItemWeaponFamilyEntry> weaponFamilies,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules)
+        {
+            if (ammunition?.Ammunition == null
+                || mainHand?.Weapon == null
+                || weaponFamilies == null
+                || statCatalog == null
+                || statRules == null)
+            {
+                return 0;
+            }
+
+            foreach (var family in weaponFamilies)
+            {
+                if (family == null || !string.Equals(family.Id, mainHand.Weapon.WeaponFamily, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                return string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal)
+                    && !string.IsNullOrEmpty(family.AmmunitionFamily)
+                    && string.Equals(family.AmmunitionFamily, ammunition.Ammunition.AmmunitionFamily, StringComparison.Ordinal)
+                    ? OfAmmunition(ammunition.Ammunition, mainHand.Weapon, family.CombatStyle, statCatalog, statRules)
+                    : 0;
+            }
+
+            return 0;
+        }
+
         // An attack interval in whole milliseconds. The one conversion of the stored float is a
         // single double multiplication, so Mono and .NET agree.
         internal static long IntervalMilliseconds(float attackIntervalSeconds)

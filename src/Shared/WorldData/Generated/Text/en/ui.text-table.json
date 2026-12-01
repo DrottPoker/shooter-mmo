@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "2dd23548d72fea06ef6fd7d8cd9e4cf528c80e0825c37adbb799c6788acd3577",
+  "revision": "ce8596f55536287f4dce4669d510d7096820edaaa765236a529f3081c7429e25",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -927,6 +927,10 @@
     {
       "key": "ui/inventory/tooltip-gear-power",
       "text": "Gear Power {power}"
+    },
+    {
+      "key": "ui/inventory/tooltip-gear-power-with",
+      "text": "Gear Power {power} with {weapon}"
     },
     {
       "key": "ui/inventory/tooltip-indestructible",

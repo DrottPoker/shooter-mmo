@@ -41,7 +41,7 @@ namespace Mmorpg.Client.Ui
                 CanDropOnContainer(container, slot, payload, out reason);
             spec.OnDrop = payload => DropOnContainer(container, slot, payload);
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description)
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
                 : specialized ? EmptySlotTooltip(description) : string.Empty;
             return spec;
         }
@@ -91,7 +91,7 @@ namespace Mmorpg.Client.Ui
             }
 
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description)
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
                 : "<b>" + slotName + "</b>\n" + (blocker != null
                     ? InventorySlotPresentation.BlockedSlotText(state.Catalog, blocker)
                     : InventorySlotPresentation.EmptyEquipmentSlotText(texts, state.Catalog, equipmentSlot.SlotId));
@@ -147,7 +147,7 @@ namespace Mmorpg.Client.Ui
                 CanDropOnCorpse(section, slot, payload, out reason);
             spec.OnDrop = payload => DropOnCorpse(section, slot, payload);
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description)
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
                 : label.Length > 0 ? EmptySlotTooltip(description) : string.Empty;
             return spec;
         }
@@ -171,7 +171,8 @@ namespace Mmorpg.Client.Ui
             spec.Tooltip = InventorySlotPresentation.BuildItemTooltip(
                 state.Catalog,
                 item,
-                Text("ui/inventory/recovery-delivery-slot"));
+                Text("ui/inventory/recovery-delivery-slot"),
+                InventorySlotPresentation.MainHandItem(state.FullSnapshot));
             return spec;
         }
 

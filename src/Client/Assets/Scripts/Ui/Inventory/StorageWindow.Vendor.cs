@@ -165,7 +165,8 @@ namespace Mmorpg.Client.Ui
                 ? InventorySlotPresentation.BuildItemTooltip(
                     state.Catalog,
                     pendingItem,
-                    owner.Text("ui/vendor/offered-to", vendorArgument))
+                    owner.Text("ui/vendor/offered-to", vendorArgument),
+                    InventorySlotPresentation.MainHandItem(state.FullSnapshot))
                 : "<b>" + owner.Text("ui/vendor/sell") + "</b>\n" + owner.Text("ui/vendor/sell-hint", vendorArgument);
             sellGrid.Bind(new[] { sellSpec });
 
