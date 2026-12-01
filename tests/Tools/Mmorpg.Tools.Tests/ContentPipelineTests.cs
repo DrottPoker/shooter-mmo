@@ -423,6 +423,63 @@ public sealed class ContentPipelineTests
             WorldActorContent.FindStaleOutputs(output.Path, worldIds));
     }
 
+    // A combat profile of content/actors/catalog.json written from a Power reads strictly, and the
+    // actor compiler turns it into values: the Feral Wolf with Power 180 split evenly has 140
+    // health and a hit of 12.6 every 1.8 s, 8-18 with the spread 40 %.
+    [Fact]
+    public void TheActorCatalogReadsACombatProfileWrittenFromAPower()
+    {
+        using var content = TemporaryContent.CopyOf(WorldActorTestData.ActorsDirectory);
+        WriteFeralWolfPower(content.Path, string.Empty);
+
+        var actors = WorldActorContent.LoadCatalog(content.Path);
+        var power = actors.CombatProfiles.Single(profile => profile.Id == "mob.feral_wolf").Power;
+        var compiled = Mmorpg.WorldData.Actors.WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog)
+            .CombatProfiles.Single(profile => profile.Id == "mob.feral_wolf");
+
+        Assert.NotNull(power);
+        Assert.Equal((180, 40), (power.Value, power.DamageSpreadPercent));
+        Assert.Equal([("health", 50), ("damage", 50)], power.Weights.Select(weight => (weight.Part, weight.Weight)));
+        Assert.Null(actors.CombatProfiles.Single(profile => profile.Id == "mob.feral_alpha").Power);
+        Assert.Equal((140, 8, 18), (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage));
+    }
+
+    [Fact]
+    public void APowerWithAnUnknownPropertyFailsToRead()
+    {
+        using var content = TemporaryContent.CopyOf(WorldActorTestData.ActorsDirectory);
+        WriteFeralWolfPower(content.Path, "\n                \"shares\": 3,");
+
+        var exception = Assert.Throws<InvalidDataException>(() => WorldActorContent.LoadCatalog(content.Path));
+
+        Assert.Contains("shares", exception.Message, StringComparison.Ordinal);
+    }
+
+    // Rewrites the Feral Wolf's combat profile from its values to Power 180 split evenly, with
+    // the extra text at the start of the power object.
+    private static void WriteFeralWolfPower(string actorsDirectory, string extra)
+    {
+        var path = ContentLayout.CatalogPath(actorsDirectory);
+        const string Values = "\"maximumHealth\": 50,";
+        const string Damage = "\"minimumDamage\": 4,\n            \"maximumDamage\": 9,";
+        const string Tail = "\"attackRange\": 1.5,\n            \"stats\": [],\n            \"statMultiplierPercent\": 100";
+        var json = StrictContentJson.NormalizeLineEndings(File.ReadAllText(path));
+        Assert.Contains(Values, json, StringComparison.Ordinal);
+        Assert.Contains(Damage, json, StringComparison.Ordinal);
+        Assert.Contains(Tail, json, StringComparison.Ordinal);
+        json = json
+            .Replace(Values, "\"maximumHealth\": 0,", StringComparison.Ordinal)
+            .Replace(Damage, "\"minimumDamage\": 0,\n            \"maximumDamage\": 0,", StringComparison.Ordinal)
+            .Replace(
+                Tail,
+                Tail + ",\n            \"power\": {" + extra
+                + "\n                \"value\": 180,\n                \"damageSpreadPercent\": 40,"
+                + "\n                \"weights\": [\n                    { \"part\": \"health\", \"weight\": 50 },"
+                + "\n                    { \"part\": \"damage\", \"weight\": 50 }\n                ]\n            }",
+                StringComparison.Ordinal);
+        File.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
+    }
+
     private sealed class TemporaryContent : IDisposable
     {
         private TemporaryContent(string path)

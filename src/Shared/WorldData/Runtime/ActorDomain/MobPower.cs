@@ -192,7 +192,7 @@ namespace Mmorpg.WorldData.Actors
         }
 
         // The full 128-bit product of two 64-bit numbers, from 32-bit halves.
-        private static void Multiply(ulong left, ulong right, out ulong high, out ulong low)
+        internal static void Multiply(ulong left, ulong right, out ulong high, out ulong low)
         {
             const ulong Mask = 0xFFFFFFFFUL;
             var lowLow = (left & Mask) * (right & Mask);
@@ -225,7 +225,7 @@ namespace Mmorpg.WorldData.Actors
         // The integer square root of a 128-bit number below 2^126. A number that fits a long takes
         // Newton's method; a larger one, which only extreme content reaches, is bisected with exact
         // 128-bit squares.
-        private static long SquareRoot(ulong high, ulong low)
+        internal static long SquareRoot(ulong high, ulong low)
         {
             if (high == 0 && low <= long.MaxValue)
             {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Items;
@@ -155,6 +156,14 @@ namespace Mmorpg.WorldData.Editor.Actors
         public WorldActorEditorStatValue[] stats;
         public int statMultiplierPercent;
 
+        // The Power the profile is written from, or none for a profile written with values.
+        // JsonUtility cannot leave a nested object out, so it reads a missing power as an empty
+        // one, and IsWrittenFromPower tells the two apart. It stays the last field, so the
+        // canonical writer can drop the empty object again.
+        public WorldActorEditorCombatPower power;
+
+        public bool IsWrittenFromPower => power != null && !power.IsEmpty;
+
         public WorldActorCombatProfileAuthoringEntry ToDomain()
         {
             return new WorldActorCombatProfileAuthoringEntry
@@ -169,7 +178,49 @@ namespace Mmorpg.WorldData.Editor.Actors
                 AttackRange = attackRange,
                 Stats = (stats ?? Array.Empty<WorldActorEditorStatValue>())
                     .Select(value => value.ToDomain()).ToArray(),
-                StatMultiplierPercent = statMultiplierPercent
+                StatMultiplierPercent = statMultiplierPercent,
+                Power = IsWrittenFromPower ? power.ToDomain() : null
+            };
+        }
+    }
+
+    // A combat profile's Power and the weights that divide it, as the actor catalog writes them.
+    [Serializable]
+    public sealed class WorldActorEditorCombatPower
+    {
+        public int value;
+        public int damageSpreadPercent;
+        public WorldActorEditorCombatPowerWeight[] weights;
+
+        // What JsonUtility makes of a missing power: no Power, no spread, and no weights.
+        public bool IsEmpty => value == 0
+            && damageSpreadPercent == 0
+            && (weights == null || weights.Length == 0);
+
+        public WorldActorCombatPowerAuthoringEntry ToDomain()
+        {
+            return new WorldActorCombatPowerAuthoringEntry
+            {
+                Value = value,
+                DamageSpreadPercent = damageSpreadPercent,
+                Weights = (weights ?? Array.Empty<WorldActorEditorCombatPowerWeight>())
+                    .Select(weight => weight?.ToDomain()).ToArray()
+            };
+        }
+    }
+
+    [Serializable]
+    public sealed class WorldActorEditorCombatPowerWeight
+    {
+        public string part;
+        public int weight;
+
+        public WorldActorCombatPowerWeightAuthoringEntry ToDomain()
+        {
+            return new WorldActorCombatPowerWeightAuthoringEntry
+            {
+                Part = part,
+                Weight = weight
             };
         }
     }
@@ -678,9 +729,15 @@ namespace Mmorpg.WorldData.Editor.Actors
     }
 
     // The canonical file format is pretty-printed JsonUtility output with shortest float
-    // text and LF line endings. The actor Editor models hold no double fields.
+    // text and LF line endings, without the empty power object that JsonUtility writes for a
+    // combat profile written with values. The actor Editor models hold no double fields.
     public static class WorldActorEditorJson
     {
+        // The empty power that ends a combat profile written with values, with the comma before it.
+        private static readonly Regex EmptyCombatPower = new Regex(
+            ",\\s*\"power\":\\s*\\{\\s*\"value\":\\s*0,\\s*\"damageSpreadPercent\":\\s*0,\\s*\"weights\":\\s*\\[\\s*\\]\\s*\\}",
+            RegexOptions.CultureInvariant);
+
         public static WorldActorEditorCatalogHeader DeserializeCatalogHeader(string json)
         {
             return Deserialize<WorldActorEditorCatalogHeader>(json, "actor catalog");
@@ -759,8 +816,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                 throw new ArgumentNullException(nameof(document));
             }
 
-            return SinglePrecisionJson.ShortenFloats(JsonUtility.ToJson(document, true))
-                .Replace("\r\n", "\n") + "\n";
+            var json = SinglePrecisionJson.ShortenFloats(JsonUtility.ToJson(document, true));
+            return EmptyCombatPower.Replace(json, string.Empty).Replace("\r\n", "\n") + "\n";
         }
     }
 

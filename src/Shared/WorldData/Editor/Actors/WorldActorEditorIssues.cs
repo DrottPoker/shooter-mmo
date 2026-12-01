@@ -57,7 +57,7 @@ namespace Mmorpg.WorldData.Editor.Actors
 
             try
             {
-                WorldActorCompiler.Compile(workspace.Catalog.ToDomain(), workspace.Spawns.ToDomain());
+                workspace.Compile();
                 return Array.Empty<ContentIssue>();
             }
             catch (WorldActorValidationException exception)

@@ -1,8 +1,8 @@
 {
-  "formatVersion": 12,
+  "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-1",
-  "revision": "4c7a77aa73ee2640f5aa7e673211bdb9866e78b31f0506c3938f58ea1605df9b",
+  "revision": "1493db9caf32d13680b8582e730ddee9e7fd97bec25cb9151f0e31fa93ea49f2",
   "spawnSources": [
     {
       "id": "development_world_1.feral_wolves",

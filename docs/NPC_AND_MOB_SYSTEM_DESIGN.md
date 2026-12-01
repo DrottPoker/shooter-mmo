@@ -201,7 +201,7 @@ Every Mob references a combat, brain, and locomotion profile in
 
 | Profile | Fields | Rule |
 | --- | --- | --- |
-| Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range, stats, stat multiplier | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model); the stats and the multiplier follow the rules below |
+| Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range, stats, stat multiplier, or a Power with weights in place of the health, damage, and stats | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model); the stats, the multiplier, and the Power follow the rules below |
 | Brain | aggression (`aggressive` or `defensive`), detection range, leash range, give-up time | An aggressive brain needs a detection range, and the leash range exceeds it |
 | Locomotion | walk speed, patrol speed, collision radius and height | The patrol speed is above 0 and at most the walk speed, and the capsule height exceeds twice its radius |
 | Loot | ordered entries of item definition, quantity range, and chance in basis points | Every entry names a non-quest item definition whose stack holds the largest quantity |
@@ -225,6 +225,25 @@ fields of the combat profile, and the profile's `stats` add the others:
   profile holds the values that the Mob fights with and no multiplier. It
   scales the health, the damage, and the stats without a highest value; the
   chances, the attack interval, and the range stay as written.
+
+A combat profile is written in one of two ways, as
+[Mob Power](GAME_DESIGN.md#mob-power) decides:
+
+- With values: its author writes the health, the damage, and the stats, and
+  the content tools compute its Mob Power.
+- From a Power: its author writes the Mob Power it should have and a weight
+  per part, health, damage, or a stat, that divides the Power between them,
+  and the actor compiler computes the values with `MobPowerAuthoring` in the
+  WorldData runtime, the stat catalog, and the stat rules. The damage is
+  divided as damage per second, so the attack interval stays the author's, and
+  a damage spread sets the range around the average hit. A changed value of a
+  stat in the stat catalog gives such a Mob new values at the same Power.
+
+A profile uses one of the two, so its numbers never disagree. The stat
+multiplier applies to the values in both ways, and the compiled profile holds
+only the final values, so the SimulationWorker and the client never see how a
+profile is written. The actor compiler therefore takes the compiled item
+catalog, whose stat catalog the values of a Power come from.
 
 The SimulationWorker gives a Mob's combatant the stat set of its compiled
 profile, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
@@ -742,8 +761,8 @@ class or a database row per actor. It stops before the following:
   profession progression, including Mining and Woodcutting experience.
 - Threat tables, Mob abilities beyond one attack, Mob groups that assist each
   other, and an `Investigate` brain state.
-- Writing a Mob from a Power with a share per stat, Mob elemental weaknesses,
-  and movement impairment resistance.
+- Editing combat profiles in Actor Studio, also those written from a Power,
+  Mob elemental weaknesses, and movement impairment resistance.
 - Durable unique actor state, such as a boss that survives a restart, and an
   opt-in for durable resource node state.
 - An explicit damage policy for non-city NPCs.

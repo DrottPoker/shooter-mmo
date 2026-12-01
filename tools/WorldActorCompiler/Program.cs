@@ -71,14 +71,15 @@ catch (Exception exception)
     return 1;
 }
 
-// Only the catalog refers to items, so its item references are checked once, not per World.
+// Only the catalog refers to items, so its item references are checked once, not per World. A
+// combat profile written from a Power takes its values from the item catalog's stat catalog.
 static WorldActorCatalogRuntimeDocument CompileCatalog(
     WorldActorCatalogAuthoringDocument authoring,
     ItemCatalogRuntimeDocument itemCatalog)
 {
     try
     {
-        var catalog = WorldActorCompiler.CompileCatalog(authoring);
+        var catalog = WorldActorCompiler.CompileCatalog(authoring, itemCatalog);
         WorldActorItemReferences.Validate(catalog, itemCatalog);
         return catalog;
     }
@@ -105,8 +106,9 @@ static WorldActorSpawnRuntimeDocument CompileSpawns(
     }
 }
 
-// Loot, vendor capabilities, and resource profiles reference item content, so the compiled
-// item catalog must exist first, as the content compilers run in that order.
+// Loot, vendor capabilities, and resource profiles reference item content, and a combat profile
+// written from a Power needs the stat catalog and the stat rules, so the compiled item catalog
+// must exist first, as the content compilers run in that order.
 static ItemCatalogRuntimeDocument LoadItemCatalog(string generatedRoot)
 {
     var path = ContentLayout.GeneratedItemCatalogPath(generatedRoot);

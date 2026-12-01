@@ -142,7 +142,7 @@ public sealed class WorldActorCompilerTests
     {
         var actors = WorldActorTestData.LoadActors();
         var spawns = WorldActorTestData.LoadSpawns();
-        var expected = WorldActorCompiler.Compile(actors, spawns);
+        var expected = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
 
         Array.Reverse(actors.Factions);
         Array.Reverse(actors.PresentationArchetypes);
@@ -163,7 +163,7 @@ public sealed class WorldActorCompilerTests
         Array.Reverse(spawns.SpawnGroups);
         Array.Reverse(spawns.SpawnAreas);
         Array.Reverse(spawns.PatrolPaths);
-        var reordered = WorldActorCompiler.Compile(actors, spawns);
+        var reordered = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
 
         Assert.Equal(expected.Catalog.Revision, reordered.Catalog.Revision);
         Assert.Equal(expected.Spawns.Revision, reordered.Spawns.Revision);
@@ -181,7 +181,7 @@ public sealed class WorldActorCompilerTests
     {
         var actors = WorldActorTestData.LoadActors();
         var spawns = WorldActorTestData.LoadSpawns();
-        var expected = WorldActorCompiler.Compile(actors, spawns);
+        var expected = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
         var mira = expected.Catalog.Actors.Single(value => value.Id == "npc.city_services");
 
         // The capabilities keep the authored order, which is the order of the menu.
@@ -193,7 +193,7 @@ public sealed class WorldActorCompilerTests
             actors.Actors.Single(value => value.Id == "npc.city_services").Capabilities.Select(value => value.MenuOption));
 
         Array.Reverse(actors.Actors.Single(value => value.Id == "npc.city_services").Capabilities);
-        var reordered = WorldActorCompiler.Compile(actors, spawns);
+        var reordered = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
 
         Assert.NotEqual(expected.Catalog.Revision, reordered.Catalog.Revision);
         Assert.Equal(
@@ -214,7 +214,7 @@ public sealed class WorldActorCompilerTests
         actors.Actors[0].ExamineText = examineText!;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("examineText", StringComparison.Ordinal));
     }
@@ -226,12 +226,12 @@ public sealed class WorldActorCompilerTests
         var npc = actors.Actors.First(value => value.Capabilities.Length > 0);
         npc.ExamineText = new string('e', WorldActorTextRules.MaximumExamineTextLength);
         npc.Capabilities[0].MenuOption = new string('m', WorldActorTextRules.MaximumMenuOptionLength);
-        _ = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns());
+        _ = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog);
 
         npc.ExamineText += "e";
         npc.Capabilities[0].MenuOption += "m";
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("examineText", StringComparison.Ordinal));
         Assert.Contains(exception.Errors, value => value.Contains("menuOption", StringComparison.Ordinal));
@@ -244,7 +244,7 @@ public sealed class WorldActorCompilerTests
         actors.Actors.First(value => value.Capabilities.Length > 0).Capabilities[0].MenuOption = " ";
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("menuOption", StringComparison.Ordinal));
     }
@@ -257,7 +257,7 @@ public sealed class WorldActorCompilerTests
         actors.RespawnProfiles[0].PopulationLimit = 0;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("tags", StringComparison.Ordinal));
         Assert.Contains(
@@ -320,7 +320,7 @@ public sealed class WorldActorCompilerTests
         actors.Actors.Single(value => value.Id == "npc.city_guard").Level = 1;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Equal(
             2,
@@ -355,7 +355,7 @@ public sealed class WorldActorCompilerTests
         actors.Actors.Single(value => value.Id == "npc.city_guard").ExperiencePercent = 100;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Equal(
             2,
@@ -369,10 +369,10 @@ public sealed class WorldActorCompilerTests
     public void AnExperiencePercentChangeChangesTheActorFingerprint()
     {
         var actors = WorldActorTestData.LoadActors();
-        var before = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns());
+        var before = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog);
 
         actors.Actors.Single(value => value.Id == "mob.feral_wolf").ExperiencePercent++;
-        var after = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns());
+        var after = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog);
 
         Assert.NotEqual(
             before.Catalog.Actors.Single(value => value.Id == "mob.feral_wolf").StructuralFingerprint,
@@ -540,7 +540,7 @@ public sealed class WorldActorCompilerTests
         }
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(
             exception.Errors,
@@ -553,7 +553,7 @@ public sealed class WorldActorCompilerTests
         var actors = WorldActorTestData.LoadActors();
         actors.Actors.Single(value => value.Id == "mob.feral_wolf").LootProfileId = string.Empty;
 
-        var runtime = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns());
+        var runtime = WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog);
 
         Assert.Empty(runtime.Catalog.Actors.Single(value => value.Id == "mob.feral_wolf").LootProfileId);
     }
@@ -651,7 +651,7 @@ public sealed class WorldActorCompilerTests
         }
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.CompileCatalog(actors));
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
 
         Assert.Contains(expectedError, exception.Errors);
     }
@@ -669,7 +669,7 @@ public sealed class WorldActorCompilerTests
         actors.CombatProfiles = header.CombatProfiles;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.CompileCatalog(actors));
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
 
         Assert.Contains("combatProfiles[0].stats is required.", exception.Errors);
         Assert.Contains("combatProfiles[0].statMultiplierPercent must be between 1 and 10000.", exception.Errors);
@@ -690,7 +690,7 @@ public sealed class WorldActorCompilerTests
             (GearStatIds.MagicDefense, 1));
         actors.CombatProfiles[0].StatMultiplierPercent = 100;
 
-        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_alpha");
+        var profile = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog).CombatProfiles.Single(value => value.Id == "mob.feral_alpha");
 
         Assert.Equal(6, profile.Stats.Length);
     }
@@ -712,7 +712,7 @@ public sealed class WorldActorCompilerTests
             (GearStatIds.Armor, 3),
             (GearStatIds.CriticalChance, 7));
 
-        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        var profile = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
 
         Assert.Equal(
             (125, 10, 23, 1.8f, 1.5f),
@@ -752,7 +752,7 @@ public sealed class WorldActorCompilerTests
         (authored.StatMultiplierPercent, authored.MaximumHealth, authored.MinimumDamage, authored.MaximumDamage) =
             (percent, health, minimumDamage, maximumDamage);
 
-        var profile = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        var profile = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
 
         Assert.Equal(
             (expectedHealth, expectedMinimum, expectedMaximum),
@@ -837,6 +837,333 @@ public sealed class WorldActorCompilerTests
         Assert.Equal([expectedError], exception.Errors);
     }
 
+    // Weights health 50 and damage 50 split Power 180 evenly: T = 180 + 100 base health, so each
+    // side is 140, which gives 140 health and 7 damage per second, a hit of 14 every 2 s, and
+    // 8-20 with the spread 40 %. Its Power is the wanted one exactly.
+    [Fact]
+    public void ABalancedPowerGivesBothSidesTheSameValue()
+    {
+        var profile = CompileWolfPower(180, 40, 2f, 100, ("health", 50), ("damage", 50));
+
+        Assert.Equal((140, 8, 20), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Empty(profile.Stats);
+        Assert.Equal(1800, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // Lopsided weights change how the Mob feels and keep its Power, apart from the rounding of
+    // whole values. Power 600 with WD 80 and WO 20 gives each weight point 700 / 80 = 8.75 Gear
+    // Power: 612.5 health rounds to 613, Armor 87.5 / 2 to 44, Critical Chance 43.75 / 3 to 15,
+    // and the damage 131.25 / 20 = 6.5625 per second, a hit of 15.75 every 2.4 s, to 11-20.
+    [Fact]
+    public void ALopsidedPowerOfDefenseKeepsItsPower()
+    {
+        var profile = CompileWolfPower(
+            600,
+            30,
+            2.4f,
+            100,
+            ("health", 70),
+            ("damage", 15),
+            (GearStatIds.Armor, 10),
+            (GearStatIds.CriticalChance, 5));
+
+        Assert.Equal((613, 11, 20), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal(
+            [(GearStatIds.CriticalChance, 15), (GearStatIds.Armor, 44)],
+            profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal(5988, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        AssertNearPower(600, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // A glass cannon: Power 1000 with WD 3 and WO 12 gives each weight point 1100 / (2 x 6) =
+    // 91.67 Gear Power, so 92 health, Magic Defense 92, Penetration 138, and 825 Gear Power of
+    // damage, 41.25 per second, a hit of 123.75 every 3 s, 93-155 with the spread 25 %.
+    [Fact]
+    public void ALopsidedPowerOfOffenseKeepsItsPower()
+    {
+        var profile = CompileWolfPower(
+            1000,
+            25,
+            3f,
+            100,
+            ("health", 1),
+            ("damage", 9),
+            (GearStatIds.Penetration, 3),
+            (GearStatIds.MagicDefense, 2));
+
+        Assert.Equal((92, 93, 155), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal(
+            [(GearStatIds.MagicDefense, 92), (GearStatIds.Penetration, 138)],
+            profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal(10033, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        AssertNearPower(1000, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // A stat part gets its share as stat points: Armor 10 of the weights 50, 40, and 10 of
+    // Power 300 is worth about 40.8 Gear Power, 20 points at 2 each.
+    [Fact]
+    public void AStatPartGetsItsShareAsStatPoints()
+    {
+        var profile = CompileWolfPower(300, 20, 2f, 100, ("health", 50), ("damage", 40), (GearStatIds.Armor, 10));
+
+        Assert.Equal((204, 13, 20), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal([(GearStatIds.Armor, 20)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal(3013, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        AssertNearPower(300, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // The average hit of 14 stays, and the spread sets the range around it.
+    [Theory]
+    [InlineData(0, 14, 14)]
+    [InlineData(40, 8, 20)]
+    [InlineData(100, 0, 28)]
+    public void TheDamageSpreadSetsTheRangeAroundTheAverageHit(int spreadPercent, int minimum, int maximum)
+    {
+        var profile = CompileWolfPower(180, spreadPercent, 2f, 100, ("health", 50), ("damage", 50));
+
+        Assert.Equal((minimum, maximum), (profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal(1800, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // The multiplier scales the values that the Power gives, as it scales written values: 250 %
+    // makes 140 health and 8-20 into 350 and 20-50.
+    [Fact]
+    public void TheMultiplierScalesTheValuesThatThePowerGives()
+    {
+        var profile = CompileWolfPower(180, 40, 2f, 250, ("health", 50), ("damage", 50));
+
+        Assert.Equal((350, 20, 50), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal(6000, PowerOf(profile, WorldActorTestData.ItemCatalog));
+    }
+
+    // The compiled profile holds the values alone: the same as the profile written with them,
+    // with the same fingerprint and catalog revision, and no power in the compiled catalog.
+    [Fact]
+    public void AProfileWrittenFromAPowerCompilesToItsValuesOnly()
+    {
+        var fromPower = WorldActorTestData.LoadActors();
+        WritePower(Wolf(fromPower), 300, 20, 2f, ("health", 50), ("damage", 40), (GearStatIds.Armor, 10));
+        var fromValues = WorldActorTestData.LoadActors();
+        var wolf = Wolf(fromValues);
+        (wolf.MaximumHealth, wolf.MinimumDamage, wolf.MaximumDamage, wolf.AttackIntervalSeconds) = (204, 13, 20, 2f);
+        wolf.Stats = Stats((GearStatIds.Armor, 20));
+
+        var powerCatalog = WorldActorCompiler.CompileCatalog(fromPower, WorldActorTestData.ItemCatalog);
+        var valueCatalog = WorldActorCompiler.CompileCatalog(fromValues, WorldActorTestData.ItemCatalog);
+
+        Assert.Equal(Wolf(valueCatalog).StructuralFingerprint, Wolf(powerCatalog).StructuralFingerprint);
+        Assert.Equal(valueCatalog.Revision, powerCatalog.Revision);
+        var json = WorldActorJson.SerializeCatalogRuntime(powerCatalog);
+        Assert.DoesNotContain("power\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("weights", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("damageSpreadPercent", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The rule of the design: a changed Gear Power value of a stat gives a Mob written from a
+    // Power new values at the same Power, and a Mob written with values a new Power. Armor worth
+    // 4 instead of 2 halves the Armor of the Power 600 Mob and keeps its 598.8, while a wolf
+    // written with Armor 20 rises from 61.2 to 93.8.
+    [Fact]
+    public void AChangedStatValueGivesAPowerNewValuesAndValuesANewPower()
+    {
+        var items = ItemCatalogTestData.Compile();
+        var changed = ItemCatalogTestData.Compile();
+        changed.Stats.Single(stat => stat.Id == GearStatIds.Armor).GearPowerValueHundredths = 400;
+        var fromPower = WorldActorTestData.LoadActors();
+        WritePower(
+            Wolf(fromPower),
+            600,
+            30,
+            2.4f,
+            ("health", 70),
+            ("damage", 15),
+            (GearStatIds.Armor, 10),
+            (GearStatIds.CriticalChance, 5));
+        var fromValues = WorldActorTestData.LoadActors();
+        Wolf(fromValues).Stats = Stats((GearStatIds.Armor, 20));
+
+        var before = Wolf(WorldActorCompiler.CompileCatalog(fromPower, items));
+        var after = Wolf(WorldActorCompiler.CompileCatalog(fromPower, changed));
+        var valuesBefore = Wolf(WorldActorCompiler.CompileCatalog(fromValues, items));
+        var valuesAfter = Wolf(WorldActorCompiler.CompileCatalog(fromValues, changed));
+
+        Assert.Equal(44, before.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
+        Assert.Equal(22, after.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
+        Assert.Equal((before.MaximumHealth, before.MinimumDamage, before.MaximumDamage), (after.MaximumHealth, after.MinimumDamage, after.MaximumDamage));
+        Assert.Equal(5988, PowerOf(before, items));
+        Assert.Equal(5988, PowerOf(after, changed));
+        Assert.Equal(20, valuesAfter.Stats.Single().Value);
+        Assert.Equal(612, PowerOf(valuesBefore, items));
+        Assert.Equal(938, PowerOf(valuesAfter, changed));
+    }
+
+    // Every rule of a profile written from a Power, at the Feral Alpha's profile, index 0. The
+    // base case is Power 180 with health 50, damage 50, and Armor 10 every 2 s.
+    [Theory]
+    [InlineData("value-zero", "combatProfiles[0].power.value must be between 1 and 10000000.")]
+    [InlineData("value-too-large", "combatProfiles[0].power.value must be between 1 and 10000000.")]
+    [InlineData("spread-missing", "combatProfiles[0].power.damageSpreadPercent must be between 0 and 100.")]
+    [InlineData("spread-too-large", "combatProfiles[0].power.damageSpreadPercent must be between 0 and 100.")]
+    [InlineData("weights-missing", "combatProfiles[0].power.weights is required.")]
+    [InlineData("weight-null", "combatProfiles[0].power.weights[1] must not be null.")]
+    [InlineData("part-unknown", "combatProfiles[0].power.weights[2].part must be one of health, damage, critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("part-power-stat", "combatProfiles[0].power.weights[2].part must be one of health, damage, critical_chance, armor, magic_defense, penetration, block_chance, dodge_chance.")]
+    [InlineData("part-duplicate", "combatProfiles[0].power.weights contains duplicate part 'armor'.")]
+    [InlineData("weight-zero", "combatProfiles[0].power.weights[1].weight must be between 1 and 1000000.")]
+    [InlineData("weight-too-large", "combatProfiles[0].power.weights[1].weight must be between 1 and 1000000.")]
+    [InlineData("health-missing", "combatProfiles[0].power.weights must list health, because a Mob without health has no Power.")]
+    [InlineData("damage-missing", "combatProfiles[0].power.weights must list damage, because a Mob without damage has no Power.")]
+    [InlineData("both-health", "combatProfiles[0].maximumHealth must be 0 when power is set, because the Power gives the values.")]
+    [InlineData("both-minimum", "combatProfiles[0].minimumDamage must be 0 when power is set, because the Power gives the values.")]
+    [InlineData("both-maximum", "combatProfiles[0].maximumDamage must be 0 when power is set, because the Power gives the values.")]
+    [InlineData("both-stats", "combatProfiles[0].stats must be empty when power is set, because the Power gives the values.")]
+    [InlineData("stats-missing", "combatProfiles[0].stats is required.")]
+    [InlineData("attack-style", "combatProfiles[0].attackStyle must be melee, ranged, or magic.")]
+    [InlineData("multiplier-missing", "combatProfiles[0].statMultiplierPercent must be between 1 and 10000.")]
+    [InlineData("health-too-large", "combatProfiles[0].power.weights[0] (health) gives 5000050000 health; it must be at most 1000000.")]
+    [InlineData("damage-zero", "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 0; it must be between 1 and 100000.")]
+    [InlineData("stat-zero", "combatProfiles[0].power.weights[2] (armor) gives 0; a listed stat must give between 1 and 1000000.")]
+    [InlineData("chance-above-highest", "combatProfiles[0].power.weights[2] (dodge_chance) gives 275, above the highest value 10 of the stat catalog.")]
+    [InlineData("scaled-health", "combatProfiles[0].power.weights[0] (health) gives 600000 health, which times statMultiplierPercent must be at most 1000000.")]
+    [InlineData("scaled-damage", "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 18, which times statMultiplierPercent must be between 1 and 100000.")]
+    [InlineData("scaled-stat", "combatProfiles[0].power.weights[2] (armor) gives 13, which times statMultiplierPercent must be between 1 and 1000000.")]
+    public void InvalidPowerProfilesFailValidation(string mutation, string expectedError)
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var combat = actors.CombatProfiles[0];
+        Assert.Equal("mob.feral_alpha", combat.Id);
+        WritePower(combat, 180, 40, 2f, ("health", 50), ("damage", 50), (GearStatIds.Armor, 10));
+        var power = combat.Power;
+        switch (mutation)
+        {
+            case "value-zero":
+                power.Value = 0;
+                break;
+            case "value-too-large":
+                power.Value = 10_000_001;
+                break;
+            case "spread-missing":
+                power.DamageSpreadPercent = -1;
+                break;
+            case "spread-too-large":
+                power.DamageSpreadPercent = 101;
+                break;
+            case "weights-missing":
+                power.Weights = null!;
+                break;
+            case "weight-null":
+                power.Weights[1] = null!;
+                break;
+            case "part-unknown":
+                power.Weights[2].Part = "mana";
+                break;
+            case "part-power-stat":
+                power.Weights[2].Part = GearStatIds.MeleePower;
+                break;
+            case "part-duplicate":
+                power.Weights = [.. power.Weights, Weight(GearStatIds.Armor, 5)];
+                break;
+            case "weight-zero":
+                power.Weights[1].Weight = 0;
+                break;
+            case "weight-too-large":
+                power.Weights[1].Weight = 1_000_001;
+                break;
+            case "health-missing":
+                power.Weights = [power.Weights[1], power.Weights[2]];
+                break;
+            case "damage-missing":
+                power.Weights = [power.Weights[0], power.Weights[2]];
+                break;
+            case "both-health":
+                combat.MaximumHealth = 240;
+                break;
+            case "both-minimum":
+                combat.MinimumDamage = 7;
+                break;
+            case "both-maximum":
+                combat.MaximumDamage = 12;
+                break;
+            case "both-stats":
+                combat.Stats = Stats((GearStatIds.Armor, 1));
+                break;
+            case "stats-missing":
+                combat.Stats = null;
+                break;
+            case "attack-style":
+                combat.AttackStyle = "sword";
+                break;
+            case "multiplier-missing":
+                combat.StatMultiplierPercent = 0;
+                break;
+            case "health-too-large":
+                // T = 10,000,100, and a millionth of the weight on the offensive side.
+                (power.Value, power.Weights) = (10_000_000, [Weight("health", 1_000_000), Weight("damage", 1)]);
+                break;
+            case "damage-zero":
+                (power.Value, power.Weights) = (1, [Weight("health", 1_000_000), Weight("damage", 1)]);
+                break;
+            case "stat-zero":
+                (power.Value, power.Weights) = (10, [Weight("health", 1000), Weight("damage", 1000), Weight(GearStatIds.Armor, 1)]);
+                break;
+            case "chance-above-highest":
+                // Each weight point is worth 1100 / 40 = 27.5 Gear Power, so Dodge Chance 825 / 3.
+                (power.Value, power.Weights) = (1000, [Weight("health", 10), Weight("damage", 10), Weight(GearStatIds.DodgeChance, 30)]);
+                break;
+            case "scaled-health":
+                // 600,000 health and 15,000 damage a hit every 0.5 s, doubled.
+                (power.Value, power.DamageSpreadPercent, power.Weights) = (1_199_900, 0, [Weight("health", 50), Weight("damage", 50)]);
+                combat.AttackIntervalSeconds = 0.5f;
+                combat.StatMultiplierPercent = 200;
+                break;
+            case "scaled-damage":
+                combat.StatMultiplierPercent = 1;
+                break;
+            case "scaled-stat":
+                // The multiplier 1 also leaves too little damage; the Armor of 13 is named as well.
+                combat.StatMultiplierPercent = 1;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mutation));
+        }
+
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
+
+        Assert.Contains(expectedError, exception.Errors);
+    }
+
+    // The base case of the rules above compiles, so each rule alone refuses its mutation.
+    [Fact]
+    public void TheBaseCaseOfThePowerRulesCompiles()
+    {
+        var actors = WorldActorTestData.LoadActors();
+        WritePower(actors.CombatProfiles[0], 180, 40, 2f, ("health", 50), ("damage", 50), (GearStatIds.Armor, 10));
+
+        var profile = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog)
+            .CombatProfiles.Single(value => value.Id == "mob.feral_alpha");
+
+        Assert.Equal([(GearStatIds.Armor, 13)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+    }
+
+    // A part's points are its value over its stat's value, so a stat without a value cannot take
+    // a share, nor can the damage when the Power stat of the attack style has none.
+    [Theory]
+    [InlineData(GearStatIds.Armor, "combatProfiles[0].power.weights[2] (armor) cannot take a share, because armor has no Gear Power value in the stat catalog.")]
+    [InlineData(GearStatIds.MeleePower, "combatProfiles[0].power.weights[1] (damage) cannot take a share, because melee_power has no Gear Power value in the stat catalog.")]
+    public void APartWhoseStatHasNoValueTakesNoShare(string statId, string expectedError)
+    {
+        var items = ItemCatalogTestData.Compile();
+        items.Stats.Single(stat => stat.Id == statId).GearPowerValueHundredths = 0;
+        var actors = WorldActorTestData.LoadActors();
+        WritePower(actors.CombatProfiles[0], 180, 40, 2f, ("health", 50), ("damage", 50), (GearStatIds.Armor, 10));
+
+        var exception = Assert.Throws<WorldActorValidationException>(
+            () => WorldActorCompiler.CompileCatalog(actors, items));
+
+        Assert.Equal([expectedError], exception.Errors);
+    }
+
     [Fact]
     public void CommittedLootReferencesFitTheCompiledItemCatalog()
     {
@@ -905,7 +1232,7 @@ public sealed class WorldActorCompilerTests
         npc.CorpseLifetimeSeconds = 120f;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(
             exception.Errors,
@@ -927,7 +1254,7 @@ public sealed class WorldActorCompilerTests
         npc.KillCredit = WorldActorKillCreditIds.Tag;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.EndsWith(".killCredit is required.", StringComparison.Ordinal));
         Assert.Contains(exception.Errors, value => value.Contains("killCredit has unsupported value 'everyone'", StringComparison.Ordinal));
@@ -958,7 +1285,7 @@ public sealed class WorldActorCompilerTests
         spawns.SpawnGroups[0].Id = spawns.SpawnPoints[0].Id;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, spawns));
+            () => WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("duplicate", StringComparison.Ordinal));
     }
@@ -974,7 +1301,7 @@ public sealed class WorldActorCompilerTests
         spawns.SpawnAreas[0].PatrolPathId = "missing.path";
 
         var catalogException = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.CompileCatalog(actors));
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
         var spawnException = Assert.Throws<WorldActorValidationException>(
             () => WorldActorCompiler.CompileSpawns(catalog, spawns));
 
@@ -993,7 +1320,7 @@ public sealed class WorldActorCompilerTests
         spawns.SpawnAreas[0].MaximumZ = spawns.SpawnAreas[0].MinimumZ;
 
         var catalogException = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.CompileCatalog(actors));
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
         var spawnException = Assert.Throws<WorldActorValidationException>(
             () => WorldActorCompiler.CompileSpawns(catalog, spawns));
 
@@ -1012,7 +1339,7 @@ public sealed class WorldActorCompilerTests
         spawns.SpawnPoints[0].X = 1_000_001f;
 
         var catalogException = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.CompileCatalog(actors));
+            () => WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
         var spawnException = Assert.Throws<WorldActorValidationException>(
             () => WorldActorCompiler.CompileSpawns(catalog, spawns));
 
@@ -1032,7 +1359,7 @@ public sealed class WorldActorCompilerTests
         spawns.SpawnGroups[0].Columns = int.MaxValue;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(WorldActorTestData.LoadActors(), spawns));
+            () => WorldActorCompiler.Compile(WorldActorTestData.LoadActors(), spawns, WorldActorTestData.ItemCatalog));
 
         Assert.Contains(
             exception.Errors,
@@ -1050,7 +1377,7 @@ public sealed class WorldActorCompilerTests
         actor.DamagePolicy = damagePolicy;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.NotEmpty(exception.Errors);
     }
@@ -1110,7 +1437,7 @@ public sealed class WorldActorCompilerTests
             WorldActorCatalogAuthoringDocument actors,
             Func<string, WorldActorSpawnAuthoringDocument> loadSpawns)
     {
-        var catalog = WorldActorCompiler.CompileCatalog(actors);
+        var catalog = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog);
         var spawns = new SortedDictionary<string, WorldActorSpawnRuntimeDocument>(StringComparer.Ordinal);
         foreach (var worldId in WorldActorTestData.CheckedInWorldIds())
         {
@@ -1140,11 +1467,70 @@ public sealed class WorldActorCompilerTests
         var wolf = actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
         wolf.Stats = Stats(stats);
         wolf.StatMultiplierPercent = statMultiplierPercent;
-        return WorldActorCompiler.CompileCatalog(actors);
+        return WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog);
     }
 
     private static WorldActorCombatProfileDefinition Wolf(WorldActorCatalogRuntimeDocument catalog)
     {
         return catalog.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+    }
+
+    private static WorldActorCombatProfileAuthoringEntry Wolf(WorldActorCatalogAuthoringDocument actors)
+    {
+        return actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+    }
+
+    // Writes the profile from a Power: its values left at 0 and empty, and this attack interval.
+    private static void WritePower(
+        WorldActorCombatProfileAuthoringEntry profile,
+        int power,
+        int damageSpreadPercent,
+        float attackIntervalSeconds,
+        params (string Part, int Weight)[] weights)
+    {
+        (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage) = (0, 0, 0);
+        profile.Stats = [];
+        profile.AttackIntervalSeconds = attackIntervalSeconds;
+        profile.Power = new WorldActorCombatPowerAuthoringEntry
+        {
+            Value = power,
+            DamageSpreadPercent = damageSpreadPercent,
+            Weights = weights.Select(weight => Weight(weight.Part, weight.Weight)).ToArray()
+        };
+    }
+
+    private static WorldActorCombatPowerWeightAuthoringEntry Weight(string part, int weight)
+    {
+        return new WorldActorCombatPowerWeightAuthoringEntry { Part = part, Weight = weight };
+    }
+
+    // The Feral Wolf's melee profile written from a Power with this multiplier, compiled against
+    // the checked-in item catalog.
+    private static WorldActorCombatProfileDefinition CompileWolfPower(
+        int power,
+        int damageSpreadPercent,
+        float attackIntervalSeconds,
+        int statMultiplierPercent,
+        params (string Part, int Weight)[] weights)
+    {
+        var actors = WorldActorTestData.LoadActors();
+        WritePower(Wolf(actors), power, damageSpreadPercent, attackIntervalSeconds, weights);
+        Wolf(actors).StatMultiplierPercent = statMultiplierPercent;
+        return Wolf(WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog));
+    }
+
+    private static long PowerOf(WorldActorCombatProfileDefinition profile, ItemCatalogRuntimeDocument items)
+    {
+        return MobPower.OfProfile(profile, items.Stats, items.StatRules);
+    }
+
+    // Rounding the values to whole numbers moves the Power a little: less than 1 percent of the
+    // wanted Power plus 1, which in tenths is wanted / 10 + 10.
+    private static void AssertNearPower(int wanted, long tenths)
+    {
+        var differenceTenths = Math.Abs(tenths - (wanted * 10L));
+        Assert.True(
+            differenceTenths * 10L < wanted + 100L,
+            "Power " + tenths + " tenths is too far from the wanted " + wanted + ".");
     }
 }

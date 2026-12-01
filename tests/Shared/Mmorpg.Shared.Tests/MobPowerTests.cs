@@ -48,7 +48,7 @@ public sealed class MobPowerTests
     {
         var actors = WorldActorTestData.LoadActors();
         actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf").StatMultiplierPercent = 250;
-        var elite = WorldActorCompiler.CompileCatalog(actors).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        var elite = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
 
         Assert.Equal((125, 10, 23), (elite.MaximumHealth, elite.MinimumDamage, elite.MaximumDamage));
         Assert.Equal(2028, PowerOf(elite));

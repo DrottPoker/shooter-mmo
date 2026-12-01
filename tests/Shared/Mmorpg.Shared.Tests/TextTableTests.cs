@@ -225,7 +225,7 @@ public sealed class TextTableTests
     {
         var actors = WorldActorTestData.LoadActors();
         var spawns = WorldActorTestData.LoadSpawns();
-        var original = WorldActorCompiler.Compile(actors, spawns);
+        var original = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
         var originalTexts = ContentText.FromWorldActors(actors);
         var actor = actors.Actors.First(candidate => candidate.Capabilities is { Length: > 0 });
         actor.DisplayName += " Renamed";
@@ -235,7 +235,7 @@ public sealed class TextTableTests
         actors.Factions[0].DisplayName += " Renamed";
         actors.PresentationArchetypes[0].DisplayName += " Renamed";
 
-        var changed = WorldActorCompiler.Compile(actors, spawns);
+        var changed = WorldActorCompiler.Compile(actors, spawns, WorldActorTestData.ItemCatalog);
 
         Assert.Equal(original.Catalog.Revision, changed.Catalog.Revision);
         Assert.Equal(

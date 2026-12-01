@@ -53,7 +53,7 @@ compilers also write the [text table](../content/README.md#text-tables) of their
 | `WorldCollisionCompiler/` | Compiles the collision chunks of every World, including the resource nodes that block movement, the water surfaces, and the deep water edges |
 | `ContentPipeline/` | The library the compilers share, also used by the Unity content tools |
 | `ProgressionTable/` | Prints the level table of `content/progression/progression-rules.json` for balancing: `dotnet run --project tools/ProgressionTable --configuration Release -- [--kills-per-hour 120] [--every 10]`. It compiles nothing. See [Progression Rules](../content/README.md#progression-rules) |
-| `MobTable/` | Prints every Mob of the actor catalog with its level, final combat values, stats, multiplier, and Mob Power for balancing, sorted by Power: `dotnet run --project tools/MobTable --configuration Release`. It compiles the actors in memory against the compiled item catalog and writes nothing. See [Mob Combat Profiles](../content/README.md#mob-combat-profiles) |
+| `MobTable/` | Prints every Mob of the actor catalog with its level, final combat values, stats, multiplier, how its profile is written (`values` or the Power it is written from), and Mob Power for balancing, sorted by Power: `dotnet run --project tools/MobTable --configuration Release`. It compiles the actors in memory against the compiled item catalog and writes nothing. See [Mob Combat Profiles](../content/README.md#mob-combat-profiles) |
 | `ProtocolGenerator/` | Generates the realtime protocol code from its schema. See [Realtime Protocol](../docs/REALTIME_PROTOCOL.md) |
 
 ## Deployment

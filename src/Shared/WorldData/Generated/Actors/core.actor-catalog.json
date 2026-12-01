@@ -1,7 +1,7 @@
 {
-  "formatVersion": 12,
+  "formatVersion": 13,
   "catalogId": "core",
-  "revision": "6d877a918d3f51036ec43dba98fdeee3dab4b54a3099c847fa61b5a65c20f199",
+  "revision": "e0b3e692798f6b9252bc0a3648c313a56daf5549bc371e51bf4b4f2bc9fc1b4e",
   "factions": [
     {
       "id": "city",

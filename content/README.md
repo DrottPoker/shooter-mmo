@@ -186,7 +186,9 @@ compiled item catalog:
 
 Every entry of `combatProfiles` in `actors/catalog.json` is a Mob's health, its
 one attack, and its stats, as
-[Mob Profiles](../docs/NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles) describes:
+[Mob Profiles](../docs/NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles) describes. A
+profile is written in one of two ways: with values, or from a Power, described
+below. The fields of a profile written with values:
 
 | Field | Allowed |
 | --- | --- |
@@ -199,17 +201,66 @@ one attack, and its stats, as
 | `stats` | Required and may be empty: each a `statId` of `critical_chance`, `armor`, `magic_defense`, `penetration`, `block_chance`, or `dodge_chance`, at most once, and a `value` of 1 to 1,000,000; a chance at most 100 and at most its highest value in the stat catalog |
 | `statMultiplierPercent` | Required, 1 to 10,000; 100 leaves the values as written |
 
+A profile written from a Power adds a `power` object and leaves
+`maximumHealth`, `minimumDamage`, and `maximumDamage` at `0` and `stats` empty,
+so its numbers never disagree; a profile that writes both fails validation at
+each value field. Its attack style, damage type, interval, range, and
+multiplier are written as above:
+
+```json
+"power": {
+    "value": 180,
+    "damageSpreadPercent": 40,
+    "weights": [
+        { "part": "health", "weight": 50 },
+        { "part": "damage", "weight": 50 }
+    ]
+}
+```
+
+| Field | Allowed |
+| --- | --- |
+| `value` | The Mob Power the author wants, 1 to 10,000,000 |
+| `damageSpreadPercent` | 0 to 100: the damage range is the average hit minus and plus this percent of it |
+| `weights` | Each a `part` of `health`, `damage`, or one of the six stats above, at most once, with a `weight` of 1 to 1,000,000; `health` and `damage` must be listed, because a Mob without either has no Power, and a part that is not listed gets nothing |
+
+The actor compiler turns the Power into values with the stat catalog and the
+stat rules of the compiled item catalog, so a changed value of a stat gives
+the Mob new values at the same Power. A part's share is its weight over the
+sum of the weights. The defensive parts are `health`, `armor`,
+`magic_defense`, `block_chance`, and `dodge_chance`, and the offensive parts
+are `damage`, `critical_chance`, and `penetration`. The compiler adds a
+character's base health to the Power, as Mob Power takes it off, and divides
+that total so that the two sides keep the Power whatever the weights:
+each part's value in Gear Power is the total times its weight over twice the
+square root of the defensive weights' sum times the offensive weights' sum.
+A part's value then becomes points over its stat's value in the stat catalog:
+health points, at least 1; damage per second over the value of the Power stat
+of the attack style times `powerPerDamagePerSecond`, which the attack interval
+turns into the average hit; and stat points. Each rounds to the nearest whole
+number, halves away from zero, so the Power of the values differs a little from
+the wanted one. With the weights `health` 50 and `damage` 50, Power 180 and a
+base health of 100 make each side (180 + 100) / 2 = 140: 140 health and 7
+damage per second, a hit of 14 every 2 seconds, which the spread 40 makes
+8-20. A part that gives no valid value fails validation at
+`power.weights[<index>] (<part>)`: a maximum damage below 1, a listed stat that
+rounds to 0, a value above its limit, a chance above its highest value in the
+stat catalog, and a part whose stat has no Gear Power value. The compiler
+works in whole numbers only, with the square root at a fixed scale.
+
 The actor compiler applies `statMultiplierPercent`: it multiplies
 `maximumHealth`, `minimumDamage`, `maximumDamage`, and the values of `armor`,
 `magic_defense`, and `penetration` by the percent and rounds each to the
 nearest whole number, halves away from zero, with the health at least 1. The
 chances, the attack interval, and the range stay as written. A product outside
 the limits above, such as a `maximumDamage` or a stat that rounds to 0, fails
-validation at the profile's field. The compiled profile holds the final values
-and no multiplier, and lists its stats in the order of the stat catalog. With
-250, the Feral Wolf's 50 health and 4-9 damage become 125 and 10-23. The
-shipped profiles `mob.feral_alpha` and `mob.feral_wolf` have no stats and the
-multiplier 100.
+validation at the profile's field, or at the part of a profile written from a
+Power. It multiplies the values that a Power gives in the same way, after they
+are computed. The compiled profile holds the final values and no multiplier,
+no Power, and no weights, and lists its stats in the order of the stat catalog.
+With 250, the Feral Wolf's 50 health and 4-9 damage become 125 and 10-23. The
+shipped profiles `mob.feral_alpha` and `mob.feral_wolf` are written with
+values, have no stats, and have the multiplier 100.
 
 To see the [Mob Power](../docs/GAME_DESIGN.md#mob-power) of every Mob before
 the game uses a change, print the Mob table:
@@ -222,9 +273,10 @@ It compiles the authored actors in memory against the compiled item catalog,
 as the actor compiler does, so run the item compiler first after a change of
 the stat catalog. It prints one row per Mob definition, sorted by Mob Power:
 the actor id, its level, the combat profile, the final health, damage, and
-attack interval, the damage per second, the stats, the multiplier, and the Mob
-Power with one decimal. It writes nothing, and the Power is in no compiled
-file.
+attack interval, the damage per second, the stats, the multiplier, how the
+profile is written, `values` or the Power it is written from, such as
+`power 180`, and the Mob Power of its final values with one decimal. It writes
+nothing, and the Power is in no compiled file.
 
 ## Quests
 

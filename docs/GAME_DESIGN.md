@@ -54,7 +54,8 @@ Implemented:
 Planned, as this document describes: abilities and the ability bar,
 elemental damage and resistances, threat, healing abilities with Healing
 Power, potions, food, and drinking, movement impairments, Movement Speed,
-talents, writing a Mob from a Power, profession levels and crafting, the other
+talents, an editor for Mob combat profiles, profession levels and crafting, the
+other
 gathering professions, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
@@ -1014,10 +1015,11 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
 
 ### Mob Power
 
-Partly implemented: Mob stats, the stat multiplier, and Mob Power in the tools
+Partly implemented: Mob stats, the stat multiplier, Mob Power in the tools, and
+both ways to write a Mob in content, with values or from a Power with shares,
 are implemented, as
 [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles)
-describes; writing a Mob from a Power with shares is planned. A Mob's level
+describes; an editor for them in Actor Studio is planned. A Mob's level
 decides its experience, and its Power says how strong it is.
 
 - Mob Power is computed from the Mob's own combat values with the stat values

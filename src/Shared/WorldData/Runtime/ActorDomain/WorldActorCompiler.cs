@@ -112,16 +112,32 @@ namespace Mmorpg.WorldData.Actors
                 WorldActorSpawnKindIds.Area
             };
 
-        // Compiles the shared actor catalog once. Every World's spawns compile against it.
+        // Compiles the shared actor catalog once. Every World's spawns compile against it. A
+        // combat profile written from a Power takes its values from the stat catalog and the stat
+        // rules of the compiled item catalog; the item references are checked separately, by
+        // WorldActorItemReferences.
         public static WorldActorCatalogRuntimeDocument CompileCatalog(
-            WorldActorCatalogAuthoringDocument actorAuthoring)
+            WorldActorCatalogAuthoringDocument actorAuthoring,
+            ItemCatalogRuntimeDocument itemCatalog)
         {
             if (actorAuthoring == null)
             {
                 throw new ArgumentNullException(nameof(actorAuthoring));
             }
 
-            ValidateCatalogAuthoring(actorAuthoring);
+            if (itemCatalog == null)
+            {
+                throw new ArgumentNullException(nameof(itemCatalog));
+            }
+
+            if (itemCatalog.Stats == null || itemCatalog.StatRules == null)
+            {
+                throw new ArgumentException(
+                    "The item catalog needs its stat catalog and stat rules.",
+                    nameof(itemCatalog));
+            }
+
+            var combatProfiles = ValidateCatalogAuthoring(actorAuthoring, itemCatalog);
 
             var catalog = new WorldActorCatalogRuntimeDocument
             {
@@ -148,7 +164,7 @@ namespace Mmorpg.WorldData.Actors
                     .Select(CompileResourceProfile)
                     .OrderBy(value => value.Id, StringComparer.Ordinal)
                     .ToArray(),
-                CombatProfiles = actorAuthoring.CombatProfiles
+                CombatProfiles = combatProfiles
                     .Select(CompileCombatProfile)
                     .OrderBy(value => value.Id, StringComparer.Ordinal)
                     .ToArray(),
@@ -234,9 +250,10 @@ namespace Mmorpg.WorldData.Actors
         // The catalog and one World's spawns, for tools and tests that need a single World.
         public static WorldActorRuntime Compile(
             WorldActorCatalogAuthoringDocument actorAuthoring,
-            WorldActorSpawnAuthoringDocument spawnAuthoring)
+            WorldActorSpawnAuthoringDocument spawnAuthoring,
+            ItemCatalogRuntimeDocument itemCatalog)
         {
-            var catalog = CompileCatalog(actorAuthoring);
+            var catalog = CompileCatalog(actorAuthoring, itemCatalog);
             return new WorldActorRuntime(catalog, CompileSpawns(catalog, spawnAuthoring));
         }
 
@@ -253,7 +270,11 @@ namespace Mmorpg.WorldData.Actors
             }
         }
 
-        private static void ValidateCatalogAuthoring(WorldActorCatalogAuthoringDocument actors)
+        // Returns the combat profiles as values, each in the place of its authored profile: a
+        // profile written from a Power with the values that its Power gives.
+        private static WorldActorCombatProfileAuthoringEntry[] ValidateCatalogAuthoring(
+            WorldActorCatalogAuthoringDocument actors,
+            ItemCatalogRuntimeDocument itemCatalog)
         {
             var errors = new List<string>();
             if (actors.FormatVersion != WorldActorDataFormat.Version)
@@ -326,10 +347,11 @@ namespace Mmorpg.WorldData.Actors
             var resourceProfileIds = ValidateResourceProfiles(
                 actors.ResourceProfiles,
                 errors);
+            var combatProfiles = new WorldActorCombatProfileAuthoringEntry[actors.CombatProfiles?.Length ?? 0];
             var mobProfiles = new MobProfileIds(
                 activityProfileIds,
                 respawnProfileIds,
-                ValidateCombatProfiles(actors.CombatProfiles, errors),
+                ValidateCombatProfiles(actors.CombatProfiles, itemCatalog, combatProfiles, errors),
                 ValidateBrainProfiles(actors.BrainProfiles, errors),
                 ValidateLocomotionProfiles(actors.LocomotionProfiles, errors),
                 ValidateLootProfiles(actors.LootProfiles, errors));
@@ -345,6 +367,8 @@ namespace Mmorpg.WorldData.Actors
             {
                 throw new WorldActorValidationException(errors);
             }
+
+            return combatProfiles;
         }
 
         private static void ValidateSpawnAuthoring(
@@ -679,8 +703,12 @@ namespace Mmorpg.WorldData.Actors
             }
         }
 
+        // Fills resolved with each profile as values: a profile written with values as it is, and
+        // one written from a Power with the values its Power gives, before the multiplier.
         private static HashSet<string> ValidateCombatProfiles(
             WorldActorCombatProfileAuthoringEntry[] values,
+            ItemCatalogRuntimeDocument itemCatalog,
+            WorldActorCombatProfileAuthoringEntry[] resolved,
             ICollection<string> errors)
         {
             var ids = RequireProfileCollection(values, "combatProfiles", errors);
@@ -695,35 +723,197 @@ namespace Mmorpg.WorldData.Actors
                 }
 
                 AddIdentifier(ids, value.Id, path + ".id", errors);
-                var problem = CombatProfileProblem(
-                    value.MaximumHealth,
-                    value.AttackStyle,
-                    value.AttackDamageType,
-                    value.MinimumDamage,
-                    value.MaximumDamage,
-                    value.AttackIntervalSeconds,
-                    value.AttackRange);
-                AddProblem(problem, path, errors);
-                var statsValid = ValidateCombatProfileStats(value.Stats, path, errors);
-                var multiplierValid = value.StatMultiplierPercent >= WorldActorCombatRules.MinimumStatMultiplierPercent
-                    && value.StatMultiplierPercent <= WorldActorCombatRules.MaximumStatMultiplierPercent;
-                if (!multiplierValid)
-                {
-                    errors.Add(path + ".statMultiplierPercent must be between "
-                        + WorldActorCombatRules.MinimumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
-                        + " and "
-                        + WorldActorCombatRules.MaximumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
-                        + ".");
-                }
-
-                // The products are checked only on valid values, so one mistake gives one error.
-                if (problem == null && statsValid && multiplierValid)
-                {
-                    ValidateScaledCombatProfile(value, path, errors);
-                }
+                resolved[index] = value.Power == null
+                    ? ValidateValueCombatProfile(value, path, errors)
+                    : ValidatePowerCombatProfile(value, path, itemCatalog, errors);
             }
 
             return ids;
+        }
+
+        // A profile written with values. Returns it when it is valid.
+        private static WorldActorCombatProfileAuthoringEntry ValidateValueCombatProfile(
+            WorldActorCombatProfileAuthoringEntry value,
+            string path,
+            ICollection<string> errors)
+        {
+            var problem = CombatProfileProblem(
+                value.MaximumHealth,
+                value.AttackStyle,
+                value.AttackDamageType,
+                value.MinimumDamage,
+                value.MaximumDamage,
+                value.AttackIntervalSeconds,
+                value.AttackRange);
+            AddProblem(problem, path, errors);
+            var statsValid = ValidateCombatProfileStats(value.Stats, path, errors);
+            var multiplierValid = ValidateStatMultiplier(value, path, errors);
+
+            // The products are checked only on valid values, so one mistake gives one error.
+            if (problem == null && statsValid && multiplierValid)
+            {
+                return ValidateScaledCombatProfile(value, null, path, errors) ? value : null;
+            }
+
+            return null;
+        }
+
+        // A profile written from a Power: the attack and the multiplier as for values, the value
+        // fields left at 0 and empty, a valid power, and then the values it gives, which must fit
+        // the limits before and after the multiplier. Returns the profile as those values.
+        private static WorldActorCombatProfileAuthoringEntry ValidatePowerCombatProfile(
+            WorldActorCombatProfileAuthoringEntry value,
+            string path,
+            ItemCatalogRuntimeDocument itemCatalog,
+            ICollection<string> errors)
+        {
+            var problem = AttackStyleProblem(value.AttackStyle, value.AttackDamageType)
+                ?? AttackTimingProblem(value.AttackIntervalSeconds, value.AttackRange);
+            AddProblem(problem, path, errors);
+            var valuesEmpty = ValidateValuesLeftToThePower(value, path, errors);
+            var powerValid = ValidatePower(value.Power, path + ".power", errors);
+            var multiplierValid = ValidateStatMultiplier(value, path, errors);
+            if (problem != null || !valuesEmpty || !powerValid || !multiplierValid)
+            {
+                return null;
+            }
+
+            var problems = new List<string>();
+            var values = MobPowerAuthoring.ToValues(value, itemCatalog.Stats, itemCatalog.StatRules, problems);
+            foreach (var partProblem in problems)
+            {
+                errors.Add(path + "." + partProblem);
+            }
+
+            return values != null && ValidateScaledCombatProfile(values, value.Power, path, errors)
+                ? values
+                : null;
+        }
+
+        private static bool ValidateStatMultiplier(
+            WorldActorCombatProfileAuthoringEntry value,
+            string path,
+            ICollection<string> errors)
+        {
+            if (value.StatMultiplierPercent >= WorldActorCombatRules.MinimumStatMultiplierPercent
+                && value.StatMultiplierPercent <= WorldActorCombatRules.MaximumStatMultiplierPercent)
+            {
+                return true;
+            }
+
+            errors.Add(path + ".statMultiplierPercent must be between "
+                + WorldActorCombatRules.MinimumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
+                + " and "
+                + WorldActorCombatRules.MaximumStatMultiplierPercent.ToString(CultureInfo.InvariantCulture)
+                + ".");
+            return false;
+        }
+
+        // A profile is written with values or from a Power, never both, so its numbers never
+        // disagree: with a power, the health and the damage stay 0 and the stats empty.
+        private static bool ValidateValuesLeftToThePower(
+            WorldActorCombatProfileAuthoringEntry value,
+            string path,
+            ICollection<string> errors)
+        {
+            var errorCount = errors.Count;
+            const string Reason = " must be 0 when power is set, because the Power gives the values.";
+            if (value.MaximumHealth != 0)
+            {
+                errors.Add(path + ".maximumHealth" + Reason);
+            }
+
+            if (value.MinimumDamage != 0)
+            {
+                errors.Add(path + ".minimumDamage" + Reason);
+            }
+
+            if (value.MaximumDamage != 0)
+            {
+                errors.Add(path + ".maximumDamage" + Reason);
+            }
+
+            if (value.Stats == null)
+            {
+                errors.Add(path + ".stats is required.");
+            }
+            else if (value.Stats.Length > 0)
+            {
+                errors.Add(path + ".stats must be empty when power is set, because the Power gives the values.");
+            }
+
+            return errors.Count == errorCount;
+        }
+
+        // The Power, its damage spread, and its weights: each a part of WorldActorPowerPartIds at
+        // most once with a weight in the limits, and health and damage among them, since a Mob
+        // without either has no Power. Returns whether the power is valid.
+        private static bool ValidatePower(
+            WorldActorCombatPowerAuthoringEntry power,
+            string path,
+            ICollection<string> errors)
+        {
+            var errorCount = errors.Count;
+            if (power.Value < WorldActorCombatRules.MinimumPower || power.Value > WorldActorCombatRules.MaximumPower)
+            {
+                errors.Add(path + ".value must be between "
+                    + WorldActorCombatRules.MinimumPower.ToString(CultureInfo.InvariantCulture) + " and "
+                    + WorldActorCombatRules.MaximumPower.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+
+            if (power.DamageSpreadPercent < 0
+                || power.DamageSpreadPercent > WorldActorCombatRules.MaximumDamageSpreadPercent)
+            {
+                errors.Add(path + ".damageSpreadPercent must be between 0 and "
+                    + WorldActorCombatRules.MaximumDamageSpreadPercent.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+
+            if (power.Weights == null)
+            {
+                errors.Add(path + ".weights is required.");
+                return false;
+            }
+
+            var parts = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < power.Weights.Length; index++)
+            {
+                var weight = power.Weights[index];
+                var weightPath = path + ".weights[" + index + "]";
+                if (weight == null)
+                {
+                    errors.Add(weightPath + " must not be null.");
+                    continue;
+                }
+
+                if (!WorldActorPowerPartIds.IsKnown(weight.Part))
+                {
+                    errors.Add(weightPath + ".part must be one of "
+                        + string.Join(", ", WorldActorPowerPartIds.All) + ".");
+                }
+                else if (!parts.Add(weight.Part))
+                {
+                    errors.Add(path + ".weights contains duplicate part '" + weight.Part + "'.");
+                }
+
+                if (weight.Weight < WorldActorCombatRules.MinimumPowerWeight
+                    || weight.Weight > WorldActorCombatRules.MaximumPowerWeight)
+                {
+                    errors.Add(weightPath + ".weight must be between "
+                        + WorldActorCombatRules.MinimumPowerWeight.ToString(CultureInfo.InvariantCulture) + " and "
+                        + WorldActorCombatRules.MaximumPowerWeight.ToString(CultureInfo.InvariantCulture) + ".");
+                }
+            }
+
+            foreach (var required in new[] { WorldActorPowerPartIds.Health, WorldActorPowerPartIds.Damage })
+            {
+                if (!parts.Contains(required))
+                {
+                    errors.Add(path + ".weights must list " + required
+                        + ", because a Mob without " + required + " has no Power.");
+                }
+            }
+
+            return errors.Count == errorCount;
         }
 
         // A profile's stats: each a stat of GearStatIds.MobStats at most once, with a value from 1
@@ -767,23 +957,29 @@ namespace Mmorpg.WorldData.Actors
             return errors.Count == errorCount;
         }
 
-        // The multiplied values must stay within the content limits.
-        private static void ValidateScaledCombatProfile(
+        // The multiplied values must stay within the content limits. The values of a profile
+        // written from a Power are named by the part of the power that gives them. Returns
+        // whether they do.
+        private static bool ValidateScaledCombatProfile(
             WorldActorCombatProfileAuthoringEntry value,
+            WorldActorCombatPowerAuthoringEntry power,
             string path,
             ICollection<string> errors)
         {
+            var errorCount = errors.Count;
             var percent = value.StatMultiplierPercent;
             if (Scale(value.MaximumHealth, percent) > CombatContentRules.MaximumHealth)
             {
-                errors.Add(path + ".maximumHealth times statMultiplierPercent must be at most "
+                errors.Add(ScaledPath(path, power, WorldActorPowerPartIds.Health, ".maximumHealth", Number(value.MaximumHealth) + " health")
+                    + " times statMultiplierPercent must be at most "
                     + CombatContentRules.MaximumHealth.ToString(CultureInfo.InvariantCulture) + ".");
             }
 
             var maximumDamage = Scale(value.MaximumDamage, percent);
             if (maximumDamage < 1 || maximumDamage > CombatContentRules.MaximumDamage)
             {
-                errors.Add(path + ".maximumDamage times statMultiplierPercent must be between 1 and "
+                errors.Add(ScaledPath(path, power, WorldActorPowerPartIds.Damage, ".maximumDamage", "a maximum damage of " + Number(value.MaximumDamage))
+                    + " times statMultiplierPercent must be between 1 and "
                     + CombatContentRules.MaximumDamage.ToString(CultureInfo.InvariantCulture) + ".");
             }
 
@@ -798,10 +994,37 @@ namespace Mmorpg.WorldData.Actors
                 var scaled = Scale(stat.Value, percent);
                 if (scaled < 1 || scaled > ItemCatalogFormat.MaximumStatValue)
                 {
-                    errors.Add(path + ".stats[" + index + "].value times statMultiplierPercent must be between 1 and "
+                    errors.Add(ScaledPath(path, power, stat.StatId, ".stats[" + index + "].value", Number(stat.Value))
+                        + " times statMultiplierPercent must be between 1 and "
                         + ItemCatalogFormat.MaximumStatValue.ToString(CultureInfo.InvariantCulture) + ".");
                 }
             }
+
+            return errors.Count == errorCount;
+        }
+
+        // The field of a profile written with values, such as "combatProfiles[0].maximumDamage",
+        // or, for one written from a Power, the part and what it gives, such as
+        // "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 9, which".
+        private static string ScaledPath(
+            string path,
+            WorldActorCombatPowerAuthoringEntry power,
+            string part,
+            string field,
+            string gives)
+        {
+            if (power == null)
+            {
+                return path + field;
+            }
+
+            var index = Array.FindIndex(power.Weights, weight => string.Equals(weight.Part, part, StringComparison.Ordinal));
+            return path + "." + MobPowerAuthoring.PartPath(power, index) + " gives " + gives + ", which";
+        }
+
+        private static string Number(int value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
         }
 
         private static bool IsMobStat(string statId)
@@ -963,14 +1186,10 @@ namespace Mmorpg.WorldData.Actors
                     + CombatContentRules.MaximumHealth.ToString(CultureInfo.InvariantCulture) + ".";
             }
 
-            if (!CombatStyleIds.IsKnown(attackStyle))
+            var style = AttackStyleProblem(attackStyle, attackDamageType);
+            if (style != null)
             {
-                return "attackStyle must be melee, ranged, or magic.";
-            }
-
-            if (!DamageTypeIds.IsKnown(attackDamageType))
-            {
-                return "attackDamageType must be normal, fire, cold, nature, or shadow.";
+                return style;
             }
 
             if (!CombatContentRules.IsValidDamageRange(minimumDamage, maximumDamage)
@@ -981,6 +1200,23 @@ namespace Mmorpg.WorldData.Actors
                     + CombatContentRules.MaximumDamage.ToString(CultureInfo.InvariantCulture) + ".";
             }
 
+            return AttackTimingProblem(attackIntervalSeconds, attackRange);
+        }
+
+        private static string AttackStyleProblem(string attackStyle, string attackDamageType)
+        {
+            if (!CombatStyleIds.IsKnown(attackStyle))
+            {
+                return "attackStyle must be melee, ranged, or magic.";
+            }
+
+            return DamageTypeIds.IsKnown(attackDamageType)
+                ? null
+                : "attackDamageType must be normal, fire, cold, nature, or shadow.";
+        }
+
+        private static string AttackTimingProblem(float attackIntervalSeconds, float attackRange)
+        {
             if (!CombatContentRules.IsValidAttackInterval(attackIntervalSeconds))
             {
                 return "attackIntervalSeconds must be between "

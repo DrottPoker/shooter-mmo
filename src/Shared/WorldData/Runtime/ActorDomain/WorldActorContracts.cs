@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Actors
 {
     public static class WorldActorDataFormat
     {
-        public const int Version = 12;
+        public const int Version = 13;
     }
 
     // Collision bounds block character movement. Only resource nodes have them: they never move,
@@ -84,6 +84,49 @@ namespace Mmorpg.WorldData.Actors
         // A combat profile's stat multiplier in percent: 100 leaves its values as written.
         public const int MinimumStatMultiplierPercent = 1;
         public const int MaximumStatMultiplierPercent = 10_000;
+
+        // A combat profile written from a Power: the Mob Power its author wants, the weight of
+        // each part that divides it, and the spread of the damage range around the average hit.
+        public const int MinimumPower = 1;
+        public const int MaximumPower = 10_000_000;
+        public const int MinimumPowerWeight = 1;
+        public const int MaximumPowerWeight = 1_000_000;
+        public const int MaximumDamageSpreadPercent = 100;
+    }
+
+    // The parts that a combat profile written from a Power divides its Power between: the health,
+    // the damage, and the stats of GearStatIds.MobStats. The defensive parts make the Mob's
+    // defensive side and the offensive parts its offensive side, as MobPower counts them.
+    public static class WorldActorPowerPartIds
+    {
+        public const string Health = "health";
+        public const string Damage = "damage";
+
+        public static readonly string[] All =
+        {
+            Health,
+            Damage,
+            Items.GearStatIds.CriticalChance,
+            Items.GearStatIds.Armor,
+            Items.GearStatIds.MagicDefense,
+            Items.GearStatIds.Penetration,
+            Items.GearStatIds.BlockChance,
+            Items.GearStatIds.DodgeChance
+        };
+
+        public static bool IsKnown(string part)
+        {
+            return part != null && Array.IndexOf(All, part) >= 0;
+        }
+
+        public static bool IsDefensive(string part)
+        {
+            return string.Equals(part, Health, StringComparison.Ordinal)
+                || string.Equals(part, Items.GearStatIds.Armor, StringComparison.Ordinal)
+                || string.Equals(part, Items.GearStatIds.MagicDefense, StringComparison.Ordinal)
+                || string.Equals(part, Items.GearStatIds.BlockChance, StringComparison.Ordinal)
+                || string.Equals(part, Items.GearStatIds.DodgeChance, StringComparison.Ordinal);
+        }
     }
 
     public static class WorldActorCorpseRules
@@ -304,7 +347,10 @@ namespace Mmorpg.WorldData.Actors
 
     // A Mob's health, its one attack, and its stats of GearStatIds.MobStats. The stat multiplier
     // in percent scales the health, the damage, Armor, Magic Defense, and Penetration when the
-    // catalog compiles; the chances, the attack interval, and the range stay as written.
+    // catalog compiles; the chances, the attack interval, and the range stay as written. A
+    // profile is written in one of two ways: with values, or with a Power whose weights the
+    // compiler turns into the values, and then the health, the damage, and the stats stay 0 and
+    // empty. Power is null for a profile written with values.
     [Serializable]
     public sealed class WorldActorCombatProfileAuthoringEntry
     {
@@ -318,6 +364,24 @@ namespace Mmorpg.WorldData.Actors
         public float AttackRange;
         public Items.ItemStatValueEntry[] Stats;
         public int StatMultiplierPercent;
+        public WorldActorCombatPowerAuthoringEntry Power;
+    }
+
+    // The Mob Power a profile is written from and how its weights divide it between the parts
+    // of WorldActorPowerPartIds. A missing spread reads as -1, which validation refuses.
+    [Serializable]
+    public sealed class WorldActorCombatPowerAuthoringEntry
+    {
+        public int Value;
+        public int DamageSpreadPercent = -1;
+        public WorldActorCombatPowerWeightAuthoringEntry[] Weights;
+    }
+
+    [Serializable]
+    public sealed class WorldActorCombatPowerWeightAuthoringEntry
+    {
+        public string Part;
+        public int Weight;
     }
 
     // How a Mob picks a fight and when it gives up and walks home.

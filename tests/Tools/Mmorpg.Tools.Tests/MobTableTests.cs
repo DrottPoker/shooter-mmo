@@ -16,9 +16,9 @@ public sealed class MobTableTests
 
         Assert.Equal(
             [
-                ["mob.feral_wolf", "2", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "20.2"],
-                ["mob.grey_wolf", "1", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "20.2"],
-                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "175.7"]
+                ["mob.feral_wolf", "2", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "20.2"],
+                ["mob.grey_wolf", "1", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "20.2"],
+                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "175.7"]
             ],
             rows.Select(row => row.Cells()));
     }
@@ -42,8 +42,38 @@ public sealed class MobTableTests
         Assert.Equal(["mob.feral_alpha", "mob.feral_wolf", "mob.grey_wolf"], rows.Select(row => row.ActorId));
         var elite = rows.Single(row => row.ActorId == "mob.feral_wolf");
         Assert.Equal(
-            ["mob.feral_wolf", "2", "mob.feral_wolf", "125", "10-23", "1.8 s", "9.17", "armor 75, dodge_chance 5", "250 %", "361.2"],
+            ["mob.feral_wolf", "2", "mob.feral_wolf", "125", "10-23", "1.8 s", "9.17", "armor 75, dodge_chance 5", "250 %", "values", "361.2"],
             elite.Cells());
+    }
+
+    // A Mob written from a Power says so beside the Power of its values: Power 180 split evenly
+    // gives the wolves 140 health and 8-18 every 1.8 s, whose Power is 184.4 after the rounding.
+    [Fact]
+    public void AMobWrittenFromAPowerShowsThePowerItIsWrittenFrom()
+    {
+        var actors = WorldActorTestData.LoadActors();
+        var wolf = actors.CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
+        (wolf.MaximumHealth, wolf.MinimumDamage, wolf.MaximumDamage) = (0, 0, 0);
+        wolf.Power = new WorldActorCombatPowerAuthoringEntry
+        {
+            Value = 180,
+            DamageSpreadPercent = 40,
+            Weights =
+            [
+                new WorldActorCombatPowerWeightAuthoringEntry { Part = WorldActorPowerPartIds.Health, Weight = 50 },
+                new WorldActorCombatPowerWeightAuthoringEntry { Part = WorldActorPowerPartIds.Damage, Weight = 50 }
+            ]
+        };
+
+        var rows = MobTableRows.Build(actors, ItemCatalogTestData.Compile());
+
+        Assert.Equal(
+            [
+                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "175.7"],
+                ["mob.feral_wolf", "2", "mob.feral_wolf", "140", "8-18", "1.8 s", "7.22", "-", "100 %", "power 180", "184.4"],
+                ["mob.grey_wolf", "1", "mob.feral_wolf", "140", "8-18", "1.8 s", "7.22", "-", "100 %", "power 180", "184.4"]
+            ],
+            rows.Select(row => row.Cells()));
     }
 
     // The table checks the actors against the item catalog as the actor compiler does.
