@@ -2370,15 +2370,17 @@ Gloves, such as from the Outfits Test Pack, near the Feral Wolves.
 
 ### Mob Stats And Mob Power
 
-A Mob's stats and stat multiplier are in its combat profile, as
+A Mob's stats and stat multiplier are in its combat profile, which is written
+with values or from a Power, as
 [Mob Combat Profiles](../content/README.md#mob-combat-profiles) describes, and
 its Mob Power shows only in the Mob table.
 
 1. Print the Mob table:
    `dotnet run --project tools/MobTable --configuration Release`. Expected
-   result: three rows sorted by Mob Power, each with the multiplier `100 %` and
-   no stats (`-`): `mob.feral_wolf`, level 2, 50 health, `4-9` every `1.8 s`,
-   DPS `3.61`, Mob Power `20.2`; `mob.grey_wolf`, level 1, with the same
+   result: three rows sorted by Mob Power, each with the multiplier `100 %`,
+   no stats (`-`), and `values` in the `Written` column, because every shipped
+   profile is written with values: `mob.feral_wolf`, level 2, 50 health, `4-9`
+   every `1.8 s`, DPS `3.61`, Mob Power `20.2`; `mob.grey_wolf`, level 1, with the same
    profile and the same values; and `mob.feral_alpha`, level 5, 240 health,
    `7-12` every `2.4 s`, DPS `3.96`, Mob Power `175.7`.
 2. For a local test, stop GameService and SimulationWorker, and in
@@ -2400,6 +2402,23 @@ its Mob Power shows only in the Mob table.
    Undo the change with
    `git restore content/actors src/Shared/WorldData/Generated`, run the
    compiler again, and restart both services.
+5. Write the same profile from a Power: set its `maximumHealth`,
+   `minimumDamage`, and `maximumDamage` to `0`, and add a comma after
+   `"statMultiplierPercent": 100` and then the field
+   `"power": { "value": 180, "damageSpreadPercent": 40, "weights": [ { "part": "health", "weight": 50 }, { "part": "damage", "weight": 50 } ] }`.
+   Run `dotnet run --project tools/WorldActorCompiler` and print the Mob table.
+   Expected result: both wolves show 140 health, `8-18` every `1.8 s`, DPS
+   `7.22`, `power 180` in the `Written` column, and Mob Power `184.4`, a little
+   above 180 because the values are whole numbers. In
+   `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json` the profile
+   holds these values and no `power`. With `maximumHealth` set back to `50`, the
+   compiler stops with
+   `combatProfiles[1].maximumHealth must be 0 when power is set, because the Power gives the values.`,
+   and with the weight of `damage` removed it stops with
+   `combatProfiles[1].power.weights must list damage, because a Mob without damage has no Power.`.
+   Undo the change with
+   `git restore content/actors src/Shared/WorldData/Generated` and run the
+   compiler again.
 
 ### Weapons And Their Attacks
 

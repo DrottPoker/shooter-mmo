@@ -592,9 +592,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 ClientAddresses.ContentRoot + ClientAddresses.WorldActorPresentationRegistry);
             Assert.That(registry, Is.Not.Null);
             var workspace = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault()).Load();
-            var compiled = WorldActorCompiler.Compile(
-                workspace.Catalog.ToDomain(),
-                workspace.Spawns.ToDomain());
+            var compiled = workspace.Compile();
 
             Assert.That(compiled.Catalog.Actors, Is.Not.Empty);
             foreach (var actor in compiled.Catalog.Actors)
@@ -624,9 +622,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var registry = AssetDatabase.LoadAssetAtPath<WorldActorPresentationRegistry>(
                 ClientAddresses.ContentRoot + ClientAddresses.WorldActorPresentationRegistry);
             var workspace = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault()).Load();
-            var resourceNodes = WorldActorCompiler.Compile(
-                    workspace.Catalog.ToDomain(),
-                    workspace.Spawns.ToDomain())
+            var resourceNodes = workspace.Compile()
                 .Catalog.Actors
                 .Where(actor => actor.Kind == WorldActorKindIds.ResourceNode)
                 .ToArray();

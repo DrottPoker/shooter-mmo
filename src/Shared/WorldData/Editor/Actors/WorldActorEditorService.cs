@@ -6,6 +6,7 @@ using System.Text;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Editor.ContentTools;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 using UnityEngine;
 
@@ -68,6 +69,7 @@ namespace Mmorpg.WorldData.Editor.Actors
             WorldActorEditorCatalog catalog,
             WorldActorEditorSpawns spawns,
             WorldActorEditorRuntime runtime,
+            ItemCatalogRuntimeDocument itemCatalog,
             WorldActorEditorItemReferences itemReferences = null,
             ContentDiskState diskState = null)
         {
@@ -75,6 +77,7 @@ namespace Mmorpg.WorldData.Editor.Actors
             Spawns = spawns ?? throw new ArgumentNullException(nameof(spawns));
             CurrentRuntime = runtime
                 ?? throw new ArgumentNullException(nameof(runtime));
+            ItemCatalog = itemCatalog ?? throw new ArgumentNullException(nameof(itemCatalog));
             ItemReferences = itemReferences ?? new WorldActorEditorItemReferences();
             DiskState = diskState;
         }
@@ -93,6 +96,16 @@ namespace Mmorpg.WorldData.Editor.Actors
 
         // The vendor profiles of the compiled item catalog, which vendor capabilities name.
         public WorldActorEditorItemReferences ItemReferences { get; }
+
+        // The compiled item catalog that the actor catalog compiles against: its stat catalog and
+        // stat rules give a combat profile written from a Power its values.
+        public ItemCatalogRuntimeDocument ItemCatalog { get; }
+
+        // The edited catalog and spawns, compiled as the actor compiler compiles them.
+        public WorldActorRuntime Compile()
+        {
+            return WorldActorCompiler.Compile(Catalog.ToDomain(), Spawns.ToDomain(), ItemCatalog);
+        }
 
         public void ApplyRuntime(WorldActorEditorRuntime runtime)
         {
@@ -149,6 +162,31 @@ namespace Mmorpg.WorldData.Editor.Actors
                 ?? new WorldActorEditorItemReferences();
             references.vendors = references.vendors ?? Array.Empty<WorldActorEditorItemReference>();
             return references;
+        }
+    }
+
+    // The compiled item catalog, read as the client reads it and compiled again from its own
+    // content, as the quest tools do.
+    public static class WorldActorEditorItemCatalog
+    {
+        public static ItemCatalogRuntimeDocument Load(string generatedRoot)
+        {
+            var path = ContentLayout.GeneratedItemCatalogPath(generatedRoot);
+            if (!File.Exists(path))
+            {
+                throw new FileNotFoundException(
+                    "The compiled item catalog is missing; run the item compiler first.",
+                    path);
+            }
+
+            var document = JsonUtility.FromJson<ItemCatalogJsonDocument>(File.ReadAllText(path))
+                ?? throw new InvalidDataException("The compiled item catalog has no root object.");
+            foreach (var definition in document.definitions ?? Array.Empty<ItemCatalogJsonDefinition>())
+            {
+                definition.ClearMissingPlaceholders();
+            }
+
+            return ItemCatalogCompiler.CompileCompiled(document.ToAuthoringDocument());
         }
     }
 
@@ -296,6 +334,7 @@ namespace Mmorpg.WorldData.Editor.Actors
                 new WorldActorEditorRuntime(
                     WorldActorEditorJson.DeserializeCatalogRuntime(File.ReadAllText(paths.CatalogRuntimePath)),
                     WorldActorEditorJson.DeserializeSpawnRuntime(File.ReadAllText(paths.SpawnRuntimePath))),
+                WorldActorEditorItemCatalog.Load(paths.GeneratedRoot),
                 WorldActorEditorItemReferences.Load(paths.GeneratedRoot),
                 diskState);
         }
@@ -325,9 +364,7 @@ namespace Mmorpg.WorldData.Editor.Actors
             Directory.CreateDirectory(temporaryDirectory);
             try
             {
-                var candidate = WorldActorCompiler.Compile(
-                    workspace.Catalog.ToDomain(),
-                    workspace.Spawns.ToDomain());
+                var candidate = workspace.Compile();
                 var contentRoot = Path.Combine(temporaryDirectory, "content");
                 var generatedRoot = Path.Combine(temporaryDirectory, "generated");
                 var authoredFiles = CreateAuthoredFiles(workspace);
@@ -371,8 +408,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                 }
 
                 // Loot, vendor capabilities, and resource profiles are checked against the
-                // compiled item catalog, which the item compiler writes before the actor
-                // compiler runs.
+                // compiled item catalog, and a combat profile written from a Power takes its
+                // values from it, which the item compiler writes before the actor compiler runs.
                 var itemCatalogPath = ContentLayout.GeneratedItemCatalogPath(generatedRoot);
                 Directory.CreateDirectory(Path.GetDirectoryName(itemCatalogPath));
                 File.Copy(ContentLayout.GeneratedItemCatalogPath(paths.GeneratedRoot), itemCatalogPath);

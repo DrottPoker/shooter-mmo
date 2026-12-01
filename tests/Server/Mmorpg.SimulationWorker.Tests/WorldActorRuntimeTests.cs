@@ -257,7 +257,8 @@ public sealed class WorldActorRuntimeTests
             .ToArray();
         var runtime = WorldActorCompiler.Compile(
             authoring,
-            WorldActorTestData.LoadSpawns());
+            WorldActorTestData.LoadSpawns(),
+            WorldActorTestData.ItemCatalog);
         var store = new WorldActorStore(runtime, new SimulationEntityRegistry());
         var actors = store.ActivateAssignment(
             "development-world-1",

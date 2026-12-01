@@ -26,7 +26,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
             var compiled = WorldActorCompiler.Compile(
                 catalog.ToDomain(),
-                spawns.ToDomain());
+                spawns.ToDomain(),
+                workspace.ItemCatalog);
 
             Assert.That(compiled.Catalog.Revision, Is.EqualTo(workspace.CurrentRuntime.Catalog.revision));
             Assert.That(compiled.Spawns.Revision, Is.EqualTo(workspace.CurrentRuntime.Spawns.revision));
@@ -180,6 +181,65 @@ namespace Mmorpg.Client.Tests.EditMode
                     Directory.Delete(temporaryDirectory, true);
                 }
             }
+        }
+
+        // A combat profile written from a Power keeps its power through the editor models and the
+        // canonical files, which the command-line compiler reads, and a profile written with
+        // values gets no power object. Power 180 split evenly gives the Feral Wolf 140 health and
+        // 8-18 every 1.8 s.
+        [Test]
+        public void ACombatProfileWrittenFromAPowerRoundTripsThroughTheEditorModels()
+        {
+            var service = new WorldActorEditorService(
+                WorldActorEditorPaths.CreateDefault());
+            var workspace = service.Load();
+            var wolf = Array.Find(workspace.Catalog.combatProfiles, profile => profile.id == "mob.feral_wolf");
+            wolf.maximumHealth = 0;
+            wolf.minimumDamage = 0;
+            wolf.maximumDamage = 0;
+            wolf.power = new WorldActorEditorCombatPower
+            {
+                value = 180,
+                damageSpreadPercent = 40,
+                weights = new[]
+                {
+                    new WorldActorEditorCombatPowerWeight { part = WorldActorPowerPartIds.Health, weight = 50 },
+                    new WorldActorEditorCombatPowerWeight { part = WorldActorPowerPartIds.Damage, weight = 50 }
+                }
+            };
+
+            var header = WorldActorEditorContent.CreateFiles(workspace.Catalog)[ContentLayout.CatalogFileName];
+            var catalog = RoundTrip(workspace.Catalog);
+            var roundTripped = Array.Find(catalog.combatProfiles, profile => profile.id == "mob.feral_wolf");
+            var alpha = Array.Find(catalog.combatProfiles, profile => profile.id == "mob.feral_alpha");
+
+            Assert.That(header.Split(new[] { "\"power\"" }, StringSplitOptions.None), Has.Length.EqualTo(2));
+            Assert.That(
+                WorldActorEditorJson.SerializeCatalogHeader(WorldActorEditorJson.DeserializeCatalogHeader(header)),
+                Is.EqualTo(header));
+            Assert.That(roundTripped.IsWrittenFromPower, Is.True);
+            Assert.That(roundTripped.power.value, Is.EqualTo(180));
+            Assert.That(roundTripped.power.damageSpreadPercent, Is.EqualTo(40));
+            Assert.That(
+                roundTripped.power.weights.Select(weight => weight.part + " " + weight.weight),
+                Is.EqualTo(new[] { "health 50", "damage 50" }));
+            Assert.That(alpha.IsWrittenFromPower, Is.False);
+            Assert.That(alpha.ToDomain().Power, Is.Null);
+
+            var compiled = WorldActorCompiler.Compile(
+                catalog.ToDomain(),
+                workspace.Spawns.ToDomain(),
+                workspace.ItemCatalog);
+            var profile = Array.Find(compiled.Catalog.CombatProfiles, value => value.Id == "mob.feral_wolf");
+            Assert.That(
+                new[] { profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage },
+                Is.EqualTo(new[] { 140, 8, 18 }));
+            Assert.That(WorldActorEditorIssues.Collect(workspace), Is.Empty);
+
+            var preview = service.Validate(workspace);
+            Assert.That(preview.Success, Is.True, preview.Message);
+            Assert.That(preview.CatalogRuntimeJson, Does.Not.Contain("power"));
+            Assert.That(preview.Candidate.Catalog.Revision, Is.EqualTo(compiled.Catalog.Revision));
         }
 
         [Test]

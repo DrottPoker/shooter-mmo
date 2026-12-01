@@ -171,7 +171,7 @@ public sealed class ResourceNodeContentTests
         npc.Capabilities.Single(value => value.Kind == WorldActorCapabilityKindIds.Bank).ProfileId = "vendor.city_general_store";
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("profileId is required", StringComparison.Ordinal));
         Assert.Contains(exception.Errors, value => value.Contains("profileId must be empty", StringComparison.Ordinal));
@@ -188,7 +188,7 @@ public sealed class ResourceNodeContentTests
         profile.YieldQuantity = 0;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains(".cycleSeconds", StringComparison.Ordinal));
         Assert.Contains(exception.Errors, value => value.Contains(".charges", StringComparison.Ordinal));
@@ -204,7 +204,7 @@ public sealed class ResourceNodeContentTests
             spawns.PatrolPaths[0].Id;
 
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(WorldActorTestData.LoadActors(), spawns));
+            () => WorldActorCompiler.Compile(WorldActorTestData.LoadActors(), spawns, WorldActorTestData.ItemCatalog));
 
         Assert.Contains(exception.Errors, value => value.Contains("only be assigned to a Mob", StringComparison.Ordinal));
     }
@@ -268,7 +268,7 @@ public sealed class ResourceNodeContentTests
     private static void AssertInvalid(WorldActorCatalogAuthoringDocument actors, string expectedError)
     {
         var exception = Assert.Throws<WorldActorValidationException>(
-            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns()));
+            () => WorldActorCompiler.Compile(actors, WorldActorTestData.LoadSpawns(), WorldActorTestData.ItemCatalog));
         Assert.Contains(exception.Errors, value => value.Contains(expectedError, StringComparison.Ordinal));
     }
 }

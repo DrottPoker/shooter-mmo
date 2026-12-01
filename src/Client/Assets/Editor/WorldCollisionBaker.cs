@@ -257,9 +257,7 @@ namespace Mmorpg.Client.Editor
         public static CollisionBoxAuthoringEntry[] ResourceNodeBoxes(string worldId)
         {
             var workspace = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault(worldId)).Load();
-            var runtime = WorldActorCompiler.Compile(
-                workspace.Catalog.ToDomain(),
-                workspace.Spawns.ToDomain());
+            var runtime = workspace.Compile();
             if (!string.Equals(runtime.Catalog.Revision, workspace.CurrentRuntime.Catalog.revision, StringComparison.Ordinal)
                 || !string.Equals(runtime.Spawns.Revision, workspace.CurrentRuntime.Spawns.revision, StringComparison.Ordinal))
             {

@@ -1,8 +1,8 @@
 {
-  "formatVersion": 12,
+  "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-2",
-  "revision": "b02133ce6fdca4c38b5bd17e2df5265a450ecf06ee849fce19e6a05e826cb42b",
+  "revision": "58b3b05ccb08b37bddb44b9879652e81a58b3d6d199c83d1ec198a6cdbd4f15d",
   "spawnSources": [
     {
       "id": "development_world_2.feral_alpha",
