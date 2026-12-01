@@ -1573,6 +1573,18 @@ it was. How to make quests with Quest Studio is in
    `quest.pulled_hunt.json` again and click `Reload`. Expected result:
    `git status` shows no change below `content/quests` or
    `src/Shared/WorldData/Generated/Quests`.
+10. Select `Wolves at the Gate`, set `Recommended Gear Power` to 120, and click
+    `Save + Compile`. Expected result: the quest file holds
+    `"recommendedGearPower": 120` right after `"minimumLevel": 1`. Start the
+    local stack, enter Play Mode, and open Mira's quests with a character that
+    has not taken Wolves at the Gate, as
+    [The Quest Dialog](#the-quest-dialog) describes. Choose
+    `Wolves at the Gate`. Expected result: `Recommended Gear Power 120` stands
+    below Mira's offer text and above `OBJECTIVES`. Choose
+    `A Letter for the Outpost`. Expected result: no such line and no empty gap.
+    Leave Play Mode, stop the stack, and restore the files with
+    `git checkout -- content/quests src/Shared/WorldData/Generated/Quests`.
+    Expected result: `git status` shows no change below them.
 
 The EditMode tests `QuestStudioServiceTests` and `QuestStudioViewTests` save,
 delete, rename, and undo across saves in a temporary copy of the content, and

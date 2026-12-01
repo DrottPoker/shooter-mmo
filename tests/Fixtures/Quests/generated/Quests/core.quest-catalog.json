@@ -1,7 +1,7 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "catalogId": "core",
-  "revision": "1d5637fd40bdd492aca3f46508626df7819e9f6bff859965e83da0fe4ac93b40",
+  "revision": "e231d8c5bc814bf575842971dce41c821c0204c8bb6a483ff9e31cd6fd371439",
   "maximumActiveQuests": 25,
   "retiredQuestIds": [],
   "quests": [
@@ -10,6 +10,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [
         "quest.fixture.wolves"
       ],
@@ -88,6 +89,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [],
       "repeatable": true,
       "tags": [
@@ -122,6 +124,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [],
       "repeatable": false,
       "tags": [
@@ -162,6 +165,7 @@
       "giverActorId": "npc.city_services",
       "turnInActorId": "npc.city_services",
       "minimumLevel": 1,
+      "recommendedGearPower": 0,
       "requiredQuestIds": [],
       "repeatable": false,
       "tags": [

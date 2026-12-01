@@ -4,6 +4,7 @@
     "giverActorId": "npc.city_services",
     "turnInActorId": "npc.city_services",
     "minimumLevel": 1,
+    "recommendedGearPower": 0,
     "requiredQuestIds": [],
     "repeatable": true,
     "tags": [

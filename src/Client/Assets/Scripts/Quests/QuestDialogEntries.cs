@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Quests;
+using Mmorpg.WorldData.Text;
 
 namespace Mmorpg.Client.Quests
 {
@@ -133,6 +135,20 @@ namespace Mmorpg.Client.Quests
             }
 
             return entries;
+        }
+
+        // The line that recommends the quest's Gear Power, which its author wrote by hand, or
+        // empty when the quest has none (0).
+        public static string RecommendedGearPowerText(QuestDefinition quest, TextCatalog texts)
+        {
+            if (quest == null || texts == null || quest.RecommendedGearPower <= 0)
+            {
+                return string.Empty;
+            }
+
+            return texts.Format(
+                "ui/quests/recommended-gear-power",
+                MessageArgument.Text("power", GearPower.Format(quest.RecommendedGearPower * 10L)));
         }
 
         // A delivery hands over what the objective still lacks at once, so the player must carry

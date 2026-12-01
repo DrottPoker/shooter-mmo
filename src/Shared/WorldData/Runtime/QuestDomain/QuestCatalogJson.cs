@@ -41,6 +41,7 @@ namespace Mmorpg.WorldData.Quests
         public string giverActorId;
         public string turnInActorId;
         public int minimumLevel;
+        public int recommendedGearPower;
         public string[] requiredQuestIds;
         public bool repeatable;
         public string[] tags;
@@ -64,6 +65,7 @@ namespace Mmorpg.WorldData.Quests
                 GiverActorId = giverActorId,
                 TurnInActorId = turnInActorId,
                 MinimumLevel = minimumLevel,
+                RecommendedGearPower = recommendedGearPower,
                 RequiredQuestIds = requiredQuestIds ?? Array.Empty<string>(),
                 Repeatable = repeatable,
                 Tags = tags ?? Array.Empty<string>(),

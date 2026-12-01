@@ -1531,6 +1531,10 @@
       "text": "Ready to turn in."
     },
     {
+      "key": "ui/quests/recommended-gear-power",
+      "text": "Recommended Gear Power {power}"
+    },
+    {
       "key": "ui/quests/reward-balance-full",
       "text": "Your balance cannot hold the Gold reward."
     },

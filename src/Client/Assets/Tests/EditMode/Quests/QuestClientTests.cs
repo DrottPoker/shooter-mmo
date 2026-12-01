@@ -97,6 +97,22 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Entries(trophies, id => id == "fixture.trophy" ? 1 : 0).Last().Kind, Is.EqualTo(QuestDialogEntryKind.InProgress));
         }
 
+        // The quest dialog recommends the Gear Power that the quest's author wrote, and shows no
+        // line for a quest without one.
+        [Test]
+        public void TheDialogShowsARecommendedGearPowerOnlyAboveZero()
+        {
+            var texts = FixtureTexts.Ui();
+            var catalog = FixtureQuestCatalog.Load();
+            var offer = Entries(ReadyWith(catalog), _ => 0).First(entry => entry.Quest.Id == FixtureQuestCatalog.Wolves);
+            Assert.That(offer.Quest.RecommendedGearPower, Is.Zero, "No checked-in fixture quest recommends a Gear Power.");
+            Assert.That(QuestDialogEntries.RecommendedGearPowerText(offer.Quest, texts), Is.Empty);
+
+            offer.Quest.RecommendedGearPower = 250;
+            Assert.That(QuestDialogEntries.RecommendedGearPowerText(offer.Quest, texts), Is.EqualTo("Recommended Gear Power 250"));
+            Assert.That(QuestDialogEntries.RecommendedGearPowerText(null, texts), Is.Empty);
+        }
+
         [Test]
         public void TheErrandShowsItsTalkDeliveryAndLostLetterAtMira()
         {

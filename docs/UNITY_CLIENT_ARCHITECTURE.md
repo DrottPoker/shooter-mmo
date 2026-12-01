@@ -4972,7 +4972,9 @@ left edge, or beside the Equipment window while that is open, because the
 Equipment window stands there too. The dialog and the log stand on the window
 manager's stack in the `Windows` layer with the inventory windows, so the newest
 of them draws on top, and the quest canvas itself draws only the tracker.
-The dialog lists the entries; an entry shows its text, the
+The dialog lists the entries; an entry shows its text, the line of
+`QuestDialogEntries.RecommendedGearPowerText` below it, which is empty for a
+quest without a recommended Gear Power and then adds nothing, the
 current step's objectives, an offer through `QuestProgress.OfferedObjectives`
 with the carried items of its collect objectives, and the rewards, with `Accept`, `Complete` after a
 reward choice, `Continue`, `Hand over` once enough is carried, or `Ask again`.

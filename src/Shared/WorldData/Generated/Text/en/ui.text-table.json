@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "77acc6194469a14e5e29246743fbbfe56b6ba6ccc5db24c2f56d49b069edd02f",
+  "revision": "495ed6b61b039ee79b2d220f34c0f3d9a8f30833dc24429d48cba86f4a089b02",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -1531,6 +1531,10 @@
     {
       "key": "ui/quests/ready-to-turn-in",
       "text": "Ready to turn in."
+    },
+    {
+      "key": "ui/quests/recommended-gear-power",
+      "text": "Recommended Gear Power {power}"
     },
     {
       "key": "ui/quests/reward-balance-full",

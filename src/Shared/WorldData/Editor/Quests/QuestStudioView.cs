@@ -890,6 +890,13 @@ namespace Mmorpg.WorldData.Editor.Quests
             var level = form.Integer("Minimum Level", "minimumLevel", quest => quest.minimumLevel, (quest, value) => quest.minimumLevel = value);
             level.tooltip = "Between 1 and the character level cap of the item catalog.";
             section.Add(level);
+            var gearPower = form.Integer(
+                "Recommended Gear Power",
+                "recommendedGearPower",
+                quest => quest.recommendedGearPower,
+                (quest, value) => quest.recommendedGearPower = value);
+            gearPower.tooltip = "The Gear Power that the quest dialog recommends, from 0 to 1,000,000. 0 shows nothing.";
+            section.Add(gearPower);
             var repeatable = form.Toggle("Repeatable", "repeatable", quest => quest.repeatable, (quest, value) => quest.repeatable = value);
             repeatable.tooltip = "A repeatable quest can be accepted again after its turn-in.";
             section.Add(repeatable);

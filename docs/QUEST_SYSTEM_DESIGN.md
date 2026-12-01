@@ -103,6 +103,10 @@ Every quest definition has:
   between them.
 - Requirements: the quests that must be completed first and a minimum character
   level.
+- A recommended Gear Power, a whole number that the quest's author writes by
+  hand, or 0 for none. It is a hint that the quest dialog shows, as
+  [Gear Power](GAME_DESIGN.md#gear-power) describes; it is no requirement, and
+  nothing computes it or reads it on a server.
 - One or more steps with their objectives.
 - Start items, granted when the quest is accepted.
 - Rewards: Gold, experience, items, and a list of items of which the player
@@ -355,7 +359,8 @@ quest is ready to turn in when its last step is complete.
 - The dialog lists, for the player, what this NPC can do now: quests to turn in,
   talk-to and deliver objectives, and the quests it offers that are available.
   Active quests it will receive later show their progress text. Choosing an
-  entry shows its text, its objectives, and its rewards with `Accept`,
+  entry shows its text, `Recommended Gear Power 250` below it for a quest
+  whose author recommends one, its objectives, and its rewards with `Accept`,
   `Complete` with the reward choice, `Continue` for a talk-to objective, or
   `Hand over` for a delivery.
 - Every quest action at an NPC runs through the open interaction, so range,
@@ -424,6 +429,8 @@ The compiler rejects:
 - A field that the objective's kind does not use but that is not empty.
 - An unknown required quest, a cycle of required quests, and a minimum level
   outside 1 to the character level cap.
+- A recommended Gear Power outside 0 to 1,000,000. A file that leaves the field
+  out reads it as 0, none.
 - Every NPC, Mob, and resource node a quest needs that no World places, because
   such a quest could never be finished.
 - Empty or overlong texts, texts with control characters or Unicode line and
@@ -447,6 +454,8 @@ tool foundation of [Unity Content Tools](../content/README.md#unity-content-tool
   tags, resource nodes, items, with only quest items where a quest item is
   needed and never another quest's quest item, and quests for the requirements,
   without the quests that would form a cycle.
+- `Recommended Gear Power` beside `Minimum Level`, a whole number where 0 shows
+  nothing in the quest dialog.
 - Steps and objectives that are added, removed, and moved with buttons.
 - A `Rewards` section with `Reward Gold`, `Reward Experience`, the reward items,
   and the reward choice.
