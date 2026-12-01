@@ -3,9 +3,9 @@
 This directory is the neutral source of truth for the shared item catalog:
 
 - `catalog.json` holds the catalog id, the character item settings, the economy
-  settings, the progression limits, categories, tags, tool kinds, equipment
-  slots, weapon and ammunition families, the stat catalog, the stat rules, and
-  the retired ids.
+  settings, categories, tags, tool kinds, equipment slots, weapon and
+  ammunition families, the stat catalog, the stat rules, the Gear Power
+  ceiling, and the retired ids.
 - `definitions/<definition-id>.json` holds exactly one item definition. The file
   name must equal the `id` inside the file.
 - `vendors/<vendor-id>.json` holds exactly one vendor profile. The file name
@@ -150,6 +150,33 @@ together. The format contains these separate concepts:
   range add nothing. A definition whose Gear Power would pass 100,000,000 in
   either direction fails compilation. `GearPower.OfDefinition` in the WorldData
   runtime is the one computation.
+- **The Gear Power ceiling** in `gearPowerCeiling` is the most Gear Power an
+  item of a required level should have, as
+  [Gear Power](../../docs/GAME_DESIGN.md#gear-power) describes: `atLevelOne` for
+  `requiredCharacterLevel` 1 and `perLevel` more for every level above it, both
+  in whole Gear Power, so 150 and 15 give 150 at level 1, 165 at level 2, and
+  285 at level 10. The section is required, every number is a whole number, and
+  a number the file leaves out is refused with its field path, such as
+  `gearPowerCeiling.perLevel`:
+
+  | Field | Shipped value | Allowed |
+  | --- | --- | --- |
+  | `atLevelOne` | 150, the ceiling of required level 1 | 0 to 10,000,000 |
+  | `perLevel` | 15, what every further required level adds | 0 to 10,000 |
+
+  An item whose Gear Power is above the ceiling of its required level is a
+  warning, never an error: the catalog still compiles, saves, and bakes, and an
+  author may keep the item as it is. An item exactly at its ceiling has no
+  warning, and there is no floor. `tools/ItemCatalogCompiler` prints one line
+  per such item to standard output after its summary, on a compile and on
+  `--verify`, such as `Warning: armor.leather_jerkin: required level 1 allows
+  Gear Power 150, and the item has 152.`, and still exits with 0. The Item
+  Catalog window shows the warning on the item's `Required Character Level`
+  field, marks the item in the list, and lists the warning in the problems
+  panel, as [Unity Editor Workflow](#unity-editor-workflow) describes.
+  `ItemCatalogWarnings.Find` in the WorldData runtime is the one check, and
+  nothing at run time reads the ceiling. With the shipped values no item is
+  above its ceiling.
 - **Vendor profiles** in `vendors/` describe what an NPC vendor sells and buys.
   They are described in [Vendor Profiles](#vendor-profiles).
 - **Retired ids** in `retired` list every category, tag, equipment slot, and
@@ -235,10 +262,10 @@ not affect the result, except for equipment slots, the stat catalog, and vendor
 offers, whose order is their display order.
 
 - The complete runtime catalog has one deterministic `revision`. It covers the
-  format version, the character and economy settings, the progression limits,
-  every identity including the tool kinds, the slot quantities and order, the
-  weapon and ammunition families, the stat catalog with its order and numbers,
-  the stat rules, every definition fingerprint, every definition's value, tool
+  format version, the character and economy settings, every identity including
+  the tool kinds, the slot quantities and order, the weapon and ammunition
+  families, the stat catalog with its order and numbers, the stat rules, the
+  Gear Power ceiling, every definition fingerprint, every definition's value, tool
   kinds, combat data, stats, and level requirement, every vendor profile
   including its offer order, and the retired ids. A definition's computed
   `gearPowerTenths` is not hashed, because it follows from hashed content; the
@@ -248,10 +275,10 @@ offers, whose order is their display order.
   rule-affecting fields: category, tags, weight, stack limit, equipment
   compatibility, blocked equipment slots, player destroyability, default
   policies, and Bag layout.
-- Combat data, stats, the stat catalog, the stat rules, level requirements,
-  values, tool kinds, vendor profiles, economy settings, and equipment slot
-  reordering alter the catalog revision but do not alter an item's structural
-  fingerprint, because none of them changes custody.
+- Combat data, stats, the stat catalog, the stat rules, the Gear Power
+  ceiling, level requirements, values, tool kinds, vendor profiles, economy
+  settings, and equipment slot reordering alter the catalog revision but do not
+  alter an item's structural fingerprint, because none of them changes custody.
 - A name alters neither. Every `displayName`, also of a stat, and the
   `currencyDisplayName` are required here, but the compiler writes them only
   into the item text table, as
@@ -261,7 +288,8 @@ offers, whose order is their display order.
   `ItemCatalogFormat.StructuralFingerprintVersion`, instead of the catalog format
   version. A new format that only adds non-structural fields, such as values,
   tool kinds, vendor profiles, the economy settings, mana costs, family
-  windups, stats, the stat rules, or Gear Power, therefore keeps every
+  windups, stats, the stat rules, Gear Power, or the Gear Power ceiling,
+  therefore keeps every
   persisted definition compatible and needs no item migration or development
   database reset. Change that version only when
   the meaning of a structural field changes, together with the migration that
@@ -294,8 +322,9 @@ stable id:
 - Values, tool kinds, and vendor profiles hold no item state, so they may change
   at any time. A tool kind or vendor profile that leaves the catalog turns
   inactive in the database, and an inactive vendor profile cannot trade.
-- The stat catalog, the stat rules, the stats of definitions, and their Gear
-  Power are not stored in the database, so they may change at any time.
+- The stat catalog, the stat rules, the Gear Power ceiling, the stats of
+  definitions, and their Gear Power are not stored in the database, so they
+  may change at any time.
 - A category, tag, equipment slot, or definition id that exists in the database
   must stay in the catalog or be listed as retired. GameService retires the row
   of a retired definition only when no item instance uses it, and of a retired
@@ -337,7 +366,11 @@ there once.
    does not give yet, with the value 1.
 3. Fix what the live check finds. A field with a problem turns red, the list
    marks its definition, and choosing a problem in the panel below selects the
-   definition and its field.
+   definition and its field. An item above the
+   [Gear Power ceiling](#authoring-contract) of its required level is a warning
+   instead: its `Required Character Level` field and its list entry get the
+   warning style, the panel lists it, and `Validate`, `Save`, and
+   `Save And Bake` still work.
 4. Undo and redo with Ctrl+Z and Ctrl+Y or the Edit menu; every edit is one step
    in `Edit > Undo History`. Unsaved edits survive script reloads, as
    [Unity Content Tools](../README.md#unity-content-tools) describes, and
@@ -383,9 +416,9 @@ is updated in Actor Studio.
 - Definition ids already present in runtime JSON are locked and cannot be
   deleted or reused. Retired ids can never be taken by a new definition. A new
   id remains editable until its first successful bake.
-- The character and economy settings, the progression limits, categories, tags,
-  tool kind identities, equipment slots, weapon and ammunition families, the
-  stat catalog, the stat rules, and retired ids are edited by hand in
+- The character and economy settings, categories, tags, tool kind identities,
+  equipment slots, weapon and ammunition families, the stat catalog, the stat
+  rules, the Gear Power ceiling, and retired ids are edited by hand in
   `catalog.json`. The window keeps them
   unchanged when it saves. To retire a released definition, move its id to
   `retired.definitions` and delete its definition file.
@@ -458,8 +491,8 @@ with a balance of 0. Its only vendor profile, `vendor.fixture_store`, offers
 `fixture.arrow`, `fixture.potion`, `fixture.pickaxe`, and `fixture.pack`, sells
 at `10000`, and buys every fixture category except quest items at `4000`.
 `fixture.pickaxe` provides the `pickaxe` tool kind, and `fixture.tunic` gives
-5 Health and 2 Armor; its stat catalog and stat rules have the same numbers
-as the game content. Recompile it after an
+5 Health and 2 Armor; its stat catalog, stat rules, and Gear Power ceiling
+have the same numbers as the game content. Recompile it after an
 intentional change:
 
 ```powershell
@@ -489,7 +522,11 @@ dotnet run --project tools/ItemCatalogCompiler -- --verify
 Expected result: both commands print the catalog id `core`, its SHA-256
 revision, and the number of definitions, and they print the same revision. `--verify` writes nothing and returns exit code 1 for
 malformed authoring, a definition file whose name does not match its id,
-invalid rules, or stale runtime JSON. Neither command needs the Unity Editor.
+invalid rules, or stale runtime JSON. After the summary, both print one
+`Warning:` line for each item above the
+[Gear Power ceiling](#authoring-contract) of its required level, which changes
+neither the output files nor the exit code; the checked-in content has none.
+Neither command needs the Unity Editor.
 
 Run the actor compiler afterwards when actor content refers to a changed item,
 as [Compile And Verify](../README.md#compile-and-verify) describes.

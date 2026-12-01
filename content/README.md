@@ -608,7 +608,10 @@ exit code 1 and reports what is stale or invalid. Compile mode deletes orphaned
 generated data together with its Unity `.meta` file.
 
 Expected result: the item compiler prints the catalog revision with its number
-of definitions, the actor compiler prints the actor catalog revision with its
+of definitions and a warning line for each item above the Gear Power ceiling of
+its required level, which never fails it, as
+[Item Catalog Authoring](items/README.md#authoring-contract) describes; the
+actor compiler prints the actor catalog revision with its
 number of definitions and every World's spawn revision with its number of
 runtime instances, the
 collision compiler prints every World with its revision and chunk count, and the

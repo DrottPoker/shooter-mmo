@@ -30,6 +30,13 @@ try
         options.GeneratedRoot,
         ContentText.FromItemCatalog(authoring),
         options.VerifyOnly);
+
+    // Warnings go to standard output and never fail the compile.
+    foreach (var line in ItemCatalogWarningOutput.Lines(authoring, catalog))
+    {
+        Console.WriteLine(line);
+    }
+
     return 0;
 }
 catch (Exception exception)

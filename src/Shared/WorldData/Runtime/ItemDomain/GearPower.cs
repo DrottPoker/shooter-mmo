@@ -75,6 +75,20 @@ namespace Mmorpg.WorldData.Items
             return RoundedDivide((statsHundredths * 2L * intervalMilliseconds) + weaponNumerator, denominator);
         }
 
+        // The Gear Power ceiling of a required level in tenths: AtLevelOne at level 1 and PerLevel
+        // more for every level above it. A level below 1 counts as 1. The content tools warn about
+        // an item above the ceiling of its required level; nothing at run time reads it.
+        public static long CeilingTenths(int requiredCharacterLevel, GearPowerCeilingEntry ceiling)
+        {
+            if (ceiling == null)
+            {
+                throw new ArgumentNullException(nameof(ceiling));
+            }
+
+            var levelsAboveOne = Math.Max(requiredCharacterLevel, 1) - 1L;
+            return ((long)ceiling.AtLevelOne + ((long)ceiling.PerLevel * levelsAboveOne)) * 10L;
+        }
+
         // The Power stat that adds damage to attacks of a combat style.
         public static string PowerStatOf(string combatStyle)
         {

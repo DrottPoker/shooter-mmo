@@ -128,6 +128,13 @@ namespace Mmorpg.WorldData.Items
                         BlockReductionPercent = runtime.StatRules.BlockReductionPercent,
                         ArmorHitFactor = runtime.StatRules.ArmorHitFactor
                     },
+                GearPowerCeiling = runtime.GearPowerCeiling == null
+                    ? null
+                    : new GearPowerCeilingEntry
+                    {
+                        AtLevelOne = runtime.GearPowerCeiling.AtLevelOne,
+                        PerLevel = runtime.GearPowerCeiling.PerLevel
+                    },
                 Definitions = runtime.Definitions?.Select(ToAuthoringDefinition).ToArray(),
                 Vendors = runtime.Vendors?
                     .Select(vendor => vendor == null

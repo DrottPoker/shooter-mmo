@@ -1,7 +1,7 @@
 {
-  "formatVersion": 12,
+  "formatVersion": 13,
   "catalogId": "core",
-  "revision": "4279bc183505e8445d4622a2da101c45e4dac21cba3ed5527ba89e52714b7c21",
+  "revision": "3c68d9b83b1cfccdf0ce5f488e38f21066fbb026bac2b5ca0159e7a3615308df",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -193,6 +193,10 @@
     "criticalDamageBonusPercent": 100,
     "blockReductionPercent": 75,
     "armorHitFactor": 4
+  },
+  "gearPowerCeiling": {
+    "atLevelOne": 150,
+    "perLevel": 15
   },
   "definitions": [
     {

@@ -100,7 +100,11 @@
       "maximumQuantity": 1
     }
   ],
-  "formatVersion": 12,
+  "formatVersion": 13,
+  "gearPowerCeiling": {
+    "atLevelOne": 150,
+    "perLevel": 15
+  },
   "retired": {
     "categories": [ ],
     "definitions": [ ],

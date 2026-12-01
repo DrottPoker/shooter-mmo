@@ -153,6 +153,25 @@ public sealed class ContentPipelineTests
             StrictContentJson.NormalizeLineEndings(ItemCatalogTestData.FixtureRuntimeJson));
     }
 
+    // The item catalog compiler prints one line per warning to standard output, with the
+    // definition id for the person who reads it, and still succeeds.
+    [Fact]
+    public void TheItemCatalogCompilerPrintsOneLinePerWarning()
+    {
+        var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
+        Assert.Empty(ItemCatalogWarningOutput.Lines(authoring, Mmorpg.WorldData.Items.ItemCatalogCompiler.Compile(authoring)));
+
+        authoring.Definitions.Single(definition => definition.Id == "fixture.bow").Weapon.MaximumDamage = 27;
+        authoring.Definitions.Single(definition => definition.Id == "fixture.tunic").Stats[0].Value = 200;
+
+        Assert.Equal(
+            [
+                "Warning: fixture.bow: required level 1 allows Gear Power 150, and the item has 154.2.",
+                "Warning: fixture.tunic: required level 1 allows Gear Power 150, and the item has 204."
+            ],
+            ItemCatalogWarningOutput.Lines(authoring, Mmorpg.WorldData.Items.ItemCatalogCompiler.Compile(authoring)));
+    }
+
     // The fixture quest catalog is checked in compiled, so GameService tests load it as the
     // service loads the real one. MMORPG_UPDATE_GOLDENS=1 rewrites it after a fixture change.
     [Fact]
