@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "ec513ddf765eb9b621b85e2fa0b6c4be2129b8e560eaa0e43697032fa9fba34f",
+  "revision": "77acc6194469a14e5e29246743fbbfe56b6ba6ccc5db24c2f56d49b069edd02f",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -855,6 +855,18 @@
     {
       "key": "ui/inventory/state-diverged",
       "text": "Equal item-state revisions contained different inventory state."
+    },
+    {
+      "key": "ui/inventory/stats-defense-example",
+      "text": "{share} % off a hit of {hit}"
+    },
+    {
+      "key": "ui/inventory/stats-gear-power",
+      "text": "Gear Power {power}"
+    },
+    {
+      "key": "ui/inventory/stats-percent",
+      "text": "{value} %"
     },
     {
       "key": "ui/inventory/status-busy",

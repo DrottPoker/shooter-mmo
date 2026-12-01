@@ -855,6 +855,18 @@
       "text": "Equal item-state revisions contained different inventory state."
     },
     {
+      "key": "ui/inventory/stats-defense-example",
+      "text": "{share} % off a hit of {hit}"
+    },
+    {
+      "key": "ui/inventory/stats-gear-power",
+      "text": "Gear Power {power}"
+    },
+    {
+      "key": "ui/inventory/stats-percent",
+      "text": "{value} %"
+    },
+    {
       "key": "ui/inventory/status-busy",
       "text": "Waiting for the committed operation..."
     },

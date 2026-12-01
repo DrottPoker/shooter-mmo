@@ -28,6 +28,7 @@ namespace Mmorpg.Client.Networking
         private RealtimeQuestChannel quests;
         private RealtimeAdminChannel admin;
         private RealtimeProgressionChannel progression;
+        private RealtimeCharacterStatsChannel characterStats;
 
         public RealtimeSession Session
         {
@@ -92,6 +93,11 @@ namespace Mmorpg.Client.Networking
         public IRealtimeProgressionChannel Progression
         {
             get { return Composed().progression; }
+        }
+
+        public IRealtimeCharacterStatsChannel CharacterStats
+        {
+            get { return Composed().characterStats; }
         }
 
         // The message table, for tests that read what it drops.
@@ -190,6 +196,7 @@ namespace Mmorpg.Client.Networking
             quests = new RealtimeQuestChannel(session, sender, messages);
             admin = new RealtimeAdminChannel(session, sender, messages);
             progression = new RealtimeProgressionChannel(session, messages);
+            characterStats = new RealtimeCharacterStatsChannel(session, messages);
             messages.Seal();
 
             transport.Connected += session.OnTransportConnected;

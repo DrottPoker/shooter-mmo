@@ -68,6 +68,7 @@ namespace Mmorpg.Client.Ui
         private InventoryWindowRequests requests;
         private PlayerBodyLookSetting bodyLook;
         private ProgressionClientState progression;
+        private CharacterStatsClientState characterStats;
         private CharacterPreview characterPreview;
         private WorldInputFocus inputFocus;
         private Func<bool> pointerCapture;
@@ -191,6 +192,12 @@ namespace Mmorpg.Client.Ui
             get { return progression != null ? progression.Level : State != null ? State.CharacterLevel : 1; }
         }
 
+        // The worker's latest stat sheet of the character, which the Equipment window shows, or null.
+        internal RealtimeOwnerCharacterStats CharacterStats
+        {
+            get { return characterStats?.CharacterStats; }
+        }
+
         // The copy of the character that the Equipment window shows, or null without one.
         public CharacterPreview CharacterPreview
         {
@@ -211,7 +218,8 @@ namespace Mmorpg.Client.Ui
             PlayerBodyLookSetting lookSetting = null,
             CharacterPreview preview = null,
             WorldInputFocus focus = null,
-            ProgressionClientState progressionState = null)
+            ProgressionClientState progressionState = null,
+            CharacterStatsClientState characterStatsState = null)
         {
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
             windowManager = manager != null ? manager : throw new ArgumentNullException(nameof(manager));
@@ -226,6 +234,7 @@ namespace Mmorpg.Client.Ui
             requests = windowRequests;
             bodyLook = lookSetting;
             progression = progressionState;
+            characterStats = characterStatsState;
             interactions = new InventoryInteractions(inventoryController, corpses, worldInteraction);
         }
 
@@ -491,6 +500,11 @@ namespace Mmorpg.Client.Ui
                 progression.Changed += OnProgressionChanged;
             }
 
+            if (characterStats != null)
+            {
+                characterStats.Changed += OnCharacterStatsChanged;
+            }
+
             if (requests != null)
             {
                 requests.StorageRequested += OnStorageRequested;
@@ -521,6 +535,13 @@ namespace Mmorpg.Client.Ui
         private void OnProgressionChanged(RealtimeOwnerProgressionChanged change)
         {
             equipment?.RefreshLevel();
+        }
+
+        // A new stat sheet changes the Equipment window's stats block in place, so it never redraws
+        // the paper doll or cancels a drag.
+        private void OnCharacterStatsChanged(RealtimeOwnerCharacterStats sheet)
+        {
+            equipment?.UpdateStats();
         }
 
         // B and I.
@@ -588,6 +609,11 @@ namespace Mmorpg.Client.Ui
             if (progression != null)
             {
                 progression.Changed -= OnProgressionChanged;
+            }
+
+            if (characterStats != null)
+            {
+                characterStats.Changed -= OnCharacterStatsChanged;
             }
 
             if (requests != null)
@@ -791,7 +817,10 @@ namespace Mmorpg.Client.Ui
             storage.Window.Place(
                 new Vector2(1f, 1f),
                 new Vector2(-(theme.ScreenMargin + inventory.Window.Rect.sizeDelta.x + theme.WindowGap), -theme.WindowTop));
+            // At 1920x1080 the Equipment window's paper doll and stats block need about 605 of
+            // this; it scrolls only if more stats ever pass the bottom the other windows keep.
             var maximumBody = 1080f - theme.WindowTop - theme.ScreenMargin - 220f;
+            equipment.Window.SetMaximumBodyHeight(maximumBody);
             inventory.Window.SetMaximumBodyHeight(maximumBody);
             storage.Window.SetMaximumBodyHeight(maximumBody);
             equipment.Window.CloseRequested += () => SetEquipmentOpen(false);

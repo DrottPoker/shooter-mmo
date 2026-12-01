@@ -406,6 +406,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 "EntityLeveledUp " + levelUp.EntityId + " " + levelUp.Level,
                 "EntityLeveledUp",
                 levelUp);
+            Hub.CharacterStats.CharacterStatsChanged += sheet => Record(
+                "CharacterStatsChanged " + sheet.GearPowerTenths,
+                "CharacterStatsChanged",
+                sheet);
         }
     }
 }

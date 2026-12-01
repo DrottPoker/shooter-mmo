@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Mmorpg.GameProtocol;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
@@ -14,12 +16,12 @@ internal interface IOwnerAmmunitionSource
 // Sends combat state to the peers that may see it: a combatant's state to every peer
 // that sees the combatant in detail, and to every peer that sees it when its life state
 // changed; combat events to every peer that sees the attacker or the target in detail or
-// controls one of them, a death to every peer that sees either; and the owner state to its
-// owner only. A peer that sees a combatant out of detail gets its newest state later, as
-// EntityPresenceReplicator describes. Changes made during a tick are sent once at its end,
-// after the targets of the tick, so a combatant's target and whoever targets it see it in
-// detail at once. A combatant's state names its health regeneration, which viewers follow
-// without a new state. Loop-confined.
+// controls one of them, a death to every peer that sees either; and the owner state and the
+// stat sheet to the owner only. A peer that sees a combatant out of detail gets its newest
+// state later, as EntityPresenceReplicator describes. Changes made during a tick are sent once
+// at its end, after the targets of the tick, so a combatant's target and whoever targets it see
+// it in detail at once. A combatant's state names its health regeneration, which viewers
+// follow without a new state. Loop-confined.
 internal sealed class CombatReplicator(
     RealtimePeerRegistry peers,
     RealtimePeerSender sender,
@@ -131,6 +133,11 @@ internal sealed class CombatReplicator(
                 SendOwnerState(combatant, serverTick);
             }
 
+            if (combatant.CharacterStatsChanged)
+            {
+                SendCharacterStats(combatant);
+            }
+
             combatant.ClearChanges();
         }
 
@@ -224,11 +231,7 @@ internal sealed class CombatReplicator(
 
     private void SendOwnerState(Combatant player, uint serverTick)
     {
-        if (player.Kind != CombatantKind.Player
-            || !connectionBindings.TryGetConnectionId(player.EntityId, out var connectionId)
-            || !peers.TryGetContext(connectionId, out var context)
-            || context.Session is null
-            || !peers.TryGetCurrentPeer(context, out var peer))
+        if (!TryGetOwner(player, out var peer))
         {
             return;
         }
@@ -257,6 +260,38 @@ internal sealed class CombatReplicator(
             player.LockoutEndTick,
             ammunitionQuantity > 0 ? ammunitionItemId : Guid.Empty,
             Math.Max(0, ammunitionQuantity))));
+    }
+
+    // The owner's stat sheet: every stat of the stat catalog in its order, Health and Mana as the
+    // maximums, and the Gear Power of the equipped items. A player without a peer, such as a
+    // lingering body, gets none; its next join sends it.
+    private void SendCharacterStats(Combatant player)
+    {
+        if (!TryGetOwner(player, out var peer))
+        {
+            return;
+        }
+
+        var stats = new RealtimeCharacterStat[GearStatIds.All.Length];
+        for (var index = 0; index < stats.Length; index++)
+        {
+            var statId = GearStatIds.All[index];
+            stats[index] = new RealtimeCharacterStat(statId, player.Stats.ValueOf(statId));
+        }
+
+        sender.SendControl(peer, RealtimeProtocol.EncodeOwnerCharacterStats(
+            new RealtimeOwnerCharacterStats(stats, player.GearPowerTenths)));
+    }
+
+    // The peer that controls a player now, or false for a Mob or a player without one.
+    private bool TryGetOwner(Combatant player, [NotNullWhen(true)] out IRealtimePeerConnection? peer)
+    {
+        peer = null;
+        return player.Kind == CombatantKind.Player
+            && connectionBindings.TryGetConnectionId(player.EntityId, out var connectionId)
+            && peers.TryGetContext(connectionId, out var context)
+            && context.Session is not null
+            && peers.TryGetCurrentPeer(context, out peer);
     }
 
     // Each event goes to whoever controls its source or target and to the viewers that see

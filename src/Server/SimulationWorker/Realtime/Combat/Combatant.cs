@@ -110,6 +110,12 @@ internal sealed class Combatant
 
     public bool OwnerStateChanged { get; private set; } = true;
 
+    // The Gear Power of a player's equipped items in tenths, which its owner's stat sheet shows.
+    public int GearPowerTenths { get; private set; }
+
+    // The owner's stat sheet, its stats and Gear Power, is due at the next flush.
+    public bool CharacterStatsChanged { get; private set; }
+
     public RealtimeCombatAttackStatus AttackStatus { get; set; } = RealtimeCombatAttackStatus.Idle;
 
     // Attacks wait until this tick after the item in an equipment slot changed.
@@ -190,6 +196,27 @@ internal sealed class Combatant
             : CombatantStatsChange.None;
     }
 
+    // Takes a new Gear Power and says whether it changed.
+    public bool ApplyGearPower(int gearPowerTenths)
+    {
+        if (gearPowerTenths == GearPowerTenths)
+        {
+            return false;
+        }
+
+        GearPowerTenths = gearPowerTenths;
+        return true;
+    }
+
+    // Only a player has an owner who sees its stat sheet.
+    public void MarkCharacterStatsChanged()
+    {
+        if (Kind == CombatantKind.Player)
+        {
+            CharacterStatsChanged = true;
+        }
+    }
+
     public void MarkStateChanged()
     {
         StateRevision++;
@@ -212,6 +239,7 @@ internal sealed class Combatant
     {
         StateChanged = false;
         OwnerStateChanged = false;
+        CharacterStatsChanged = false;
     }
 
     // The first player to damage an untagged Mob tags it.

@@ -248,7 +248,12 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// A player character that the recipient sees in detail reached a higher level. The worker sends it to the character's viewers and not to its owner, who gets an OwnerProgressionChanged.
         /// </summary>
-        EntityLeveledUp = 48
+        EntityLeveledUp = 48,
+
+        /// <summary>
+        /// The stat sheet of the recipient's character: every stat and its Gear Power, as the server computed them. The worker sends it after every JoinAccepted and whenever the stats or the Gear Power changed, with the owner combat state of the same tick, so the client never computes a stat or a Gear Power itself.
+        /// </summary>
+        OwnerCharacterStats = 49
     }
 
     /// <summary>
@@ -419,6 +424,11 @@ namespace Mmorpg.GameProtocol
         /// The highest count an objective asks for, as the quest catalog allows.
         /// </summary>
         public const int MaximumQuestObjectiveProgress = 1000;
+
+        /// <summary>
+        /// Stats of one character's stat sheet, every stat of the item catalog's stat catalog at most once.
+        /// </summary>
+        public const int MaximumCharacterStats = 32;
     }
 
     // Framing, versioning, channels, and limits of the realtime protocol.
@@ -427,7 +437,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 48;
+        public const ushort Version = 49;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -519,6 +529,7 @@ namespace Mmorpg.GameProtocol
         private const int MaximumQuestLogChanges = RealtimeProtocolLimits.MaximumQuestLogChanges;
         private const int MaximumQuestObjectives = RealtimeProtocolLimits.MaximumQuestObjectives;
         private const int MaximumQuestObjectiveProgress = RealtimeProtocolLimits.MaximumQuestObjectiveProgress;
+        private const int MaximumCharacterStats = RealtimeProtocolLimits.MaximumCharacterStats;
         private const int MaximumTimestampLength = 64;
         private const int MaximumErrorCodeLength = 64;
         private const int MaximumErrorMessageLength = 512;
@@ -590,7 +601,8 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.QuestDropInCorpse, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.GameServiceAvailabilityChanged, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerProgressionChanged, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.EntityLeveledUp, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.EntityLeveledUp, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerCharacterStats, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

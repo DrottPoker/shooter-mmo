@@ -165,6 +165,30 @@ namespace Mmorpg.GameProtocol
     }
 
     /// <summary>
+    /// One stat of a character's stat sheet: a stat of the stat catalog and the value the server gives the character.
+    /// </summary>
+    public sealed partial class RealtimeCharacterStat
+    {
+        public RealtimeCharacterStat(
+            string statId,
+            int value)
+        {
+            StatId = statId;
+            Value = value;
+        }
+
+        /// <summary>
+        /// The stat, by its id in the stat catalog.
+        /// </summary>
+        public string StatId { get; }
+
+        /// <summary>
+        /// The character's value: its maximum for Health and Mana, a chance in whole percent points; it may be negative.
+        /// </summary>
+        public int Value { get; }
+    }
+
+    /// <summary>
     /// Selects or clears the character's attack target.
     /// </summary>
     public sealed partial class RealtimeCombatIntent
@@ -483,6 +507,30 @@ namespace Mmorpg.GameProtocol
         /// The live arrow count, including shots not yet committed.
         /// </summary>
         public int AmmunitionQuantity { get; }
+    }
+
+    /// <summary>
+    /// The stat sheet of the recipient's character: every stat and its Gear Power, as the server computed them. The worker sends it after every JoinAccepted and whenever the stats or the Gear Power changed, with the owner combat state of the same tick, so the client never computes a stat or a Gear Power itself.
+    /// </summary>
+    public sealed partial class RealtimeOwnerCharacterStats
+    {
+        public RealtimeOwnerCharacterStats(
+            RealtimeCharacterStat[] stats,
+            int gearPowerTenths)
+        {
+            Stats = stats;
+            GearPowerTenths = gearPowerTenths;
+        }
+
+        /// <summary>
+        /// Every stat of the stat catalog, in its order, each at most once.
+        /// </summary>
+        public RealtimeCharacterStat[] Stats { get; }
+
+        /// <summary>
+        /// The character's Gear Power in tenths: the sum of the Gear Power of its equipped items, each once whatever its quantity. It may be negative.
+        /// </summary>
+        public int GearPowerTenths { get; }
     }
 
     // Encoding, decoding, and validation of the Combat family.
@@ -1150,6 +1198,129 @@ namespace Mmorpg.GameProtocol
             return SatisfiesRules(value);
         }
 
+        /// <summary>
+        /// The stat sheet of the recipient's character: every stat and its Gear Power, as the server computed them. The worker sends it after every JoinAccepted and whenever the stats or the Gear Power changed, with the owner combat state of the same tick, so the client never computes a stat or a Gear Power itself.
+        /// </summary>
+        public static byte[] EncodeOwnerCharacterStats(RealtimeOwnerCharacterStats sheet)
+        {
+            if (!IsValidOwnerCharacterStats(sheet))
+            {
+                throw new ArgumentException("Owner character stats is invalid.", nameof(sheet));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.OwnerCharacterStats, SizeOfOwnerCharacterStats(sheet));
+            WriteOwnerCharacterStats(ref writer, sheet);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeOwnerCharacterStats(byte[] data, out RealtimeOwnerCharacterStats sheet, out string error)
+        {
+            sheet = null;
+            if (!TryStartPacket(data, RealtimeMessageType.OwnerCharacterStats, out var reader, out error)
+                || !TryReadOwnerCharacterStats(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidOwnerCharacterStats(decoded))
+            {
+                error = "Owner character stats is invalid.";
+                return false;
+            }
+
+            sheet = decoded;
+            return true;
+        }
+
+        private static void WriteOwnerCharacterStats(ref PacketWriter writer, RealtimeOwnerCharacterStats value)
+        {
+            writer.WriteByte((byte)value.Stats.Length);
+            foreach (var item in value.Stats)
+            {
+                WriteCharacterStat(ref writer, item);
+            }
+            writer.WriteInt32(value.GearPowerTenths);
+        }
+
+        private static int SizeOfOwnerCharacterStats(RealtimeOwnerCharacterStats value)
+        {
+            var size = 4;
+            size += 1;
+            foreach (var item in value.Stats)
+            {
+                size += SizeOfCharacterStat(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadOwnerCharacterStats(ref PacketReader reader, out RealtimeOwnerCharacterStats value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadByte(out var statsCount, out error))
+            {
+                return false;
+            }
+
+            if (statsCount < 1 || statsCount > MaximumCharacterStats)
+            {
+                error = "Owner character stats stats count is invalid.";
+                return false;
+            }
+
+            var stats = new RealtimeCharacterStat[statsCount];
+            for (var index = 0; index < stats.Length; index++)
+            {
+                if (!TryReadCharacterStat(ref reader, out var element, out error))
+                {
+                    return false;
+                }
+
+                stats[index] = element;
+            }
+
+            if (!reader.TryReadInt32(out var gearPowerTenths, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeOwnerCharacterStats(stats, gearPowerTenths);
+            return true;
+        }
+
+        private static bool IsValidOwnerCharacterStats(RealtimeOwnerCharacterStats value)
+        {
+            if (value == null
+                || value.Stats == null
+                || value.Stats.Length < 1
+                || value.Stats.Length > MaximumCharacterStats)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Stats)
+            {
+                if (!IsValidCharacterStat(item))
+                {
+                    return false;
+                }
+            }
+
+            for (var first = 0; first < value.Stats.Length; first++)
+            {
+                for (var second = first + 1; second < value.Stats.Length; second++)
+                {
+                    if (value.Stats[first].StatId == value.Stats[second].StatId)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
         private static void WriteCombatEvent(ref PacketWriter writer, RealtimeCombatEvent value)
         {
             writer.WriteByte((byte)value.Kind);
@@ -1241,6 +1412,48 @@ namespace Mmorpg.GameProtocol
             }
 
             return SatisfiesRules(value);
+        }
+
+        private static void WriteCharacterStat(ref PacketWriter writer, RealtimeCharacterStat value)
+        {
+            writer.WriteString(value.StatId);
+            writer.WriteInt32(value.Value);
+        }
+
+        private static int SizeOfCharacterStat(RealtimeCharacterStat value)
+        {
+            var size = 4;
+            size += StringSize(value.StatId);
+            return size;
+        }
+
+        private static bool TryReadCharacterStat(ref PacketReader reader, out RealtimeCharacterStat value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadString(MaximumIdentifierLength, out var statId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadInt32(out var valueValue, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeCharacterStat(statId, valueValue);
+            return true;
+        }
+
+        private static bool IsValidCharacterStat(RealtimeCharacterStat value)
+        {
+            if (value == null
+                || string.IsNullOrWhiteSpace(value.StatId)
+                || value.StatId.Length > MaximumIdentifierLength)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private static bool IsDefined(RealtimeCombatEventKind value)

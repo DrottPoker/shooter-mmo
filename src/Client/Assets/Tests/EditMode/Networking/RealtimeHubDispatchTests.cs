@@ -309,6 +309,13 @@ namespace Mmorpg.Client.Tests.EditMode
                         "entity_leveled_up",
                         "EntityLeveledUp 11 13")
                     .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.OwnerCharacterStats,
+                        () => CharacterStats(),
+                        RealtimeProtocol.EncodeOwnerCharacterStats,
+                        "owner_character_stats",
+                        "CharacterStatsChanged 440")
+                    .WhileLeaving(Reaction.Ignored);
                 // Snapshots outside the Joined state are dropped, not failures.
                 yield return new ServerMessageCase(
                         RealtimeMessageType.SimulationSnapshot,

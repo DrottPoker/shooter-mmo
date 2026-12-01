@@ -130,6 +130,24 @@ public sealed class CombatItemCatalog
         return Build(sums);
     }
 
+    // The character's Gear Power in tenths: the sum of the compiled Gear Power of every equipped
+    // item, once per item whatever its quantity, kept within an int. An unknown definition adds
+    // nothing, as it adds no stat.
+    public int ResolveGearPowerTenths(CharacterItemState itemState)
+    {
+        ArgumentNullException.ThrowIfNull(itemState);
+        long sum = 0;
+        foreach (var item in itemState.Equipment)
+        {
+            if (definitions.TryGetValue(item.DefinitionId, out var definition))
+            {
+                sum += definition.GearPowerTenths;
+            }
+        }
+
+        return (int)Math.Clamp(sum, int.MinValue, int.MaxValue);
+    }
+
     public PlayerCombatLoadout Resolve(CharacterItemState itemState)
     {
         ArgumentNullException.ThrowIfNull(itemState);

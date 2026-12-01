@@ -1981,6 +1981,29 @@ nothing on its body.
    result: the character comes back with the jerkin on at `Health 110 / 110`,
    not at 100.
 
+### Stats And Gear Power In The Equipment Window
+
+Needs the stack and a character in `Local Shard 1` with the
+[Equipment Test Pack](#test-packages), with no weapon, shield, armor, or ring
+equipped; shirts and trousers carry no stats.
+
+1. Press C and read the block below the equipment slots. Expected result: a
+   line, then `Gear Power 0`, then two columns of six stats in the order Health,
+   Mana, Melee Power, Ranged Power, Magic Power, Healing Power down the left and
+   Critical Chance, Armor, Magic Defense, Penetration, Block Chance, Dodge
+   Chance down the right: `Health 100`, `Mana 100`, every other stat `0`, and
+   the three chances as `0 %`. Armor and Magic Defense of 0 show no example
+   line. The window still ends well above the bottom of a 1920x1080 screen.
+2. Equip the Leather Jerkin and the Heater Shield. Expected result: at once,
+   together with `Health 100 / 110` in the top-left frame, the block shows
+   `Gear Power 44`, `Health 110`, `Armor 7` with `15 % off a hit of 10` below
+   it, and `Block Chance 10 %`; nothing else changes.
+3. Unequip both into Permanent Inventory. Expected result: the block shows the
+   values of step 1 again.
+4. Equip both again, press F2, click `Leave Shard`, wait at least 25 seconds,
+   and click `Enter World`. Expected result: the block shows the values of
+   step 2 as soon as the Equipment window opens.
+
 ### Character Preview
 
 1. Press C. Expected result: your character stands on the pedestal facing you

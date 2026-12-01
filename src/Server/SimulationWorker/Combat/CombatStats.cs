@@ -1,4 +1,5 @@
 using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.SimulationWorker.Combat;
 
@@ -20,6 +21,28 @@ public sealed record CombatStats(
 {
     // A Mob has its health and nothing else until its author sets more.
     public static CombatStats ForMob(int maximumHealth) => new(maximumHealth, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    // The value of a stat of the stat catalog by its id, as the owner's stat sheet shows it:
+    // the maximums for Health and Mana.
+    public int ValueOf(string statId)
+    {
+        return statId switch
+        {
+            GearStatIds.Health => MaximumHealth,
+            GearStatIds.Mana => MaximumMana,
+            GearStatIds.MeleePower => MeleePower,
+            GearStatIds.RangedPower => RangedPower,
+            GearStatIds.MagicPower => MagicPower,
+            GearStatIds.HealingPower => HealingPower,
+            GearStatIds.CriticalChance => CriticalChance,
+            GearStatIds.Armor => Armor,
+            GearStatIds.MagicDefense => MagicDefense,
+            GearStatIds.Penetration => Penetration,
+            GearStatIds.BlockChance => BlockChance,
+            GearStatIds.DodgeChance => DodgeChance,
+            _ => throw new ArgumentException($"Unknown stat '{statId}'.", nameof(statId))
+        };
+    }
 
     // The Power stat of a combat style; 0 for a style without one.
     public int PowerFor(string combatStyle)
