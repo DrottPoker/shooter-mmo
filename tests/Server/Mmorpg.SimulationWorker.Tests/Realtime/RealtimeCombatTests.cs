@@ -1136,7 +1136,7 @@ public sealed class RealtimeCombatTests
                 {
                     Id = Arrow,
                     Category = ItemCategoryIds.Ammunition,
-                    Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "arrow", DamageBonusPercent = 0 }
+                    Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 0, MaximumDamage = 0 }
                 },
                 new ItemDefinition
                 {

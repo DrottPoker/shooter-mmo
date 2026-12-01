@@ -1027,14 +1027,29 @@ namespace Mmorpg.WorldData.Items
                 path + ".ammunition.ammunitionFamily",
                 "ammunition family",
                 errors);
-            if (ammunition.DamageBonusPercent < 0
-                || ammunition.DamageBonusPercent > CombatContentRules.MaximumAmmunitionDamageBonusPercent)
+            if (CombatContentRules.IsValidDamageRange(ammunition.MinimumDamage, ammunition.MaximumDamage))
             {
-                errors.Add(
-                    path + ".ammunition.damageBonusPercent must be between 0 and "
-                    + CombatContentRules.MaximumAmmunitionDamageBonusPercent.ToString(
-                        CultureInfo.InvariantCulture)
-                    + ".");
+                return;
+            }
+
+            // The error names the field that breaks the range: a missing or out-of-bounds minimum,
+            // otherwise the maximum.
+            var minimumInvalid = ammunition.MinimumDamage < 0
+                || ammunition.MinimumDamage > CombatContentRules.MaximumDamage;
+            var maximumInvalid = !minimumInvalid
+                || ammunition.MaximumDamage < 0
+                || ammunition.MaximumDamage > CombatContentRules.MaximumDamage;
+            var rule = " must satisfy 0 <= minimum <= maximum <= "
+                + CombatContentRules.MaximumDamage.ToString(CultureInfo.InvariantCulture)
+                + ".";
+            if (minimumInvalid)
+            {
+                errors.Add(path + ".ammunition.minimumDamage" + rule);
+            }
+
+            if (maximumInvalid)
+            {
+                errors.Add(path + ".ammunition.maximumDamage" + rule);
             }
         }
 
@@ -1749,7 +1764,8 @@ namespace Mmorpg.WorldData.Items
                     : new ItemAmmunitionEntry
                     {
                         AmmunitionFamily = authoring.Ammunition.AmmunitionFamily,
-                        DamageBonusPercent = authoring.Ammunition.DamageBonusPercent
+                        MinimumDamage = authoring.Ammunition.MinimumDamage,
+                        MaximumDamage = authoring.Ammunition.MaximumDamage
                     },
                 Stats = authoring.Stats
                     .Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value })
@@ -1940,7 +1956,8 @@ namespace Mmorpg.WorldData.Items
             if (definition.Ammunition != null)
             {
                 writer.Write(definition.Ammunition.AmmunitionFamily);
-                writer.Write(definition.Ammunition.DamageBonusPercent);
+                writer.Write(definition.Ammunition.MinimumDamage);
+                writer.Write(definition.Ammunition.MaximumDamage);
             }
         }
 

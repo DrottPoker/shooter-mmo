@@ -290,11 +290,18 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var sword = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.sword", 1), "Equipped in Main Hand");
             var equips = Ui("ui/inventory/tooltip-equips", ("slots", "Main Hand or Off Hand"));
-            var damage = Ui("ui/inventory/tooltip-weapon", ("minimum", "6"), ("maximum", "12"), ("seconds", "1.8"));
+            var damage = Ui("ui/inventory/tooltip-weapon-damage", ("minimum", "6"), ("maximum", "12"));
+            var speed = Ui("ui/inventory/tooltip-weapon-speed", ("speed", "1.80"));
+            var perSecond = Ui("ui/inventory/tooltip-weapon-dps", ("dps", "5.0"));
             var power = Ui("ui/inventory/tooltip-gear-power", ("power", "100"));
-            Assert.That(damage, Is.EqualTo("6-12 damage every 1.8 s"));
+            Assert.That(damage, Is.EqualTo("6-12 Damage"));
+            Assert.That(speed, Is.EqualTo("Speed 1.80"));
+            Assert.That(perSecond, Is.EqualTo("5.0 damage per second"));
             Assert.That(power, Is.EqualTo("Gear Power 100"));
-            Assert.That(sword, Does.Contain(equips + "\n" + damage + "\n" + power + "\nEquipped in Main Hand"));
+            Assert.That(
+                sword,
+                Does.Contain(
+                    equips + "\n" + damage + "\n" + speed + "\n" + perSecond + "\n" + power + "\nEquipped in Main Hand"));
             Assert.That(sword, Does.Not.Contain("mana"));
 
             // A player sees a whole number: the bow's 116.7 shows as 117.
@@ -316,13 +323,58 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void WeaponLineShowsAWholeIntervalWithoutADecimal()
+        public void WeaponLinesShowTheRangeTheSpeedAndTheDamagePerSecond()
         {
-            var weapon = new ItemWeaponEntry { WeaponFamily = "blade", MinimumDamage = 16, MaximumDamage = 27, AttackIntervalSeconds = 3f };
+            var texts = FixtureTexts.Ui();
+
+            // A whole interval still shows two decimals, and 43 / 2 / 3 = 7.17 shows as 7.2.
+            var slow = new ItemWeaponEntry { WeaponFamily = "blade", MinimumDamage = 16, MaximumDamage = 27, AttackIntervalSeconds = 3f };
+            Assert.That(InventorySlotPresentation.WeaponDamageLine(texts, slow), Is.EqualTo("16-27 Damage"));
+            Assert.That(InventorySlotPresentation.WeaponSpeedLine(texts, slow), Is.EqualTo("Speed 3.00"));
+            Assert.That(InventorySlotPresentation.WeaponDamagePerSecondLine(texts, slow), Is.EqualTo("7.2 damage per second"));
+
+            // 13 / 2.2 = 5.91 shows as 5.9.
+            var quick = new ItemWeaponEntry { WeaponFamily = "blade", MinimumDamage = 10, MaximumDamage = 16, AttackIntervalSeconds = 2.2f };
+            Assert.That(InventorySlotPresentation.WeaponSpeedLine(texts, quick), Is.EqualTo("Speed 2.20"));
+            Assert.That(InventorySlotPresentation.WeaponDamagePerSecondLine(texts, quick), Is.EqualTo("5.9 damage per second"));
+
+            Assert.That(InventorySlotPresentation.WeaponDamageLine(texts, null), Is.Empty);
+            Assert.That(InventorySlotPresentation.WeaponSpeedLine(texts, null), Is.Empty);
+            Assert.That(InventorySlotPresentation.WeaponDamagePerSecondLine(texts, null), Is.Empty);
+        }
+
+        // The arrows show what they add to every shot where a weapon shows its damage: after the
+        // equips line.
+        [Test]
+        public void ItemTooltipShowsWhatAmmunitionAddsToEveryShot()
+        {
+            var arrows = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.arrow", 30), "Equipped in Ammunition");
+            var equips = Ui("ui/inventory/tooltip-equips", ("slots", "Ammunition"));
+            var adds = Ui("ui/inventory/tooltip-ammunition-damage", ("minimum", "1"), ("maximum", "3"));
+            Assert.That(adds, Is.EqualTo("Adds 1-3 Damage"));
+            Assert.That(arrows, Does.Contain(equips + "\n" + adds + "\nEquipped in Ammunition"));
+
+            // A weapon has no ammunition line.
             Assert.That(
-                InventorySlotPresentation.WeaponLine(FixtureTexts.Ui(), weapon),
-                Is.EqualTo("16-27 damage every 3 s"));
-            Assert.That(InventorySlotPresentation.WeaponLine(FixtureTexts.Ui(), null), Is.Empty);
+                InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.bow", 1), null),
+                Does.Not.Contain("Adds"));
+        }
+
+        [Test]
+        public void AmmunitionLineShowsTheRangeAndNothingForAmmunitionThatAddsNothing()
+        {
+            var texts = FixtureTexts.Ui();
+
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 2, MaximumDamage = 5 }),
+                Is.EqualTo("Adds 2-5 Damage"));
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 0, MaximumDamage = 1 }),
+                Is.EqualTo("Adds 0-1 Damage"));
+            Assert.That(
+                InventorySlotPresentation.AmmunitionDamageLine(texts, new ItemAmmunitionEntry { AmmunitionFamily = "arrow", MinimumDamage = 0, MaximumDamage = 0 }),
+                Is.Empty);
+            Assert.That(InventorySlotPresentation.AmmunitionDamageLine(texts, null), Is.Empty);
         }
 
         [Test]

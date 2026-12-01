@@ -175,18 +175,19 @@ public sealed class CombatRulesTests
 
 public sealed class CombatMathTests
 {
+    // The roll returns the lowest value, so the ammunition adds its minimum to the weapon's roll.
     [Theory]
-    [InlineData(10, 0, 10)]
-    [InlineData(10, 5, 11)]
-    [InlineData(18, 5, 19)]
-    [InlineData(9, 5, 9)]
-    [InlineData(30, 5, 32)]
-    [InlineData(100, 1000, 1100)]
-    public void AmmunitionAddsItsBonusRoundedHalfUp(int roll, int bonusPercent, int expected)
+    [InlineData(10, 0, 0, 10)]
+    [InlineData(10, 1, 3, 11)]
+    [InlineData(18, 3, 3, 21)]
+    [InlineData(9, 0, 5, 9)]
+    [InlineData(30, 2, 5, 32)]
+    [InlineData(100, 1000, 1000, 1100)]
+    public void AmmunitionAddsItsRollToTheWeaponRoll(int roll, int ammunitionMinimum, int ammunitionMaximum, int expected)
     {
         var strike = CombatDamageCalculator.Strike(
             Attack(roll, roll, "normal"),
-            bonusPercent,
+            new AmmunitionDamage(ammunitionMinimum, ammunitionMaximum),
             CombatStats.ForMob(100),
             GearStatTestData.CombatRules,
             30,
@@ -203,7 +204,7 @@ public sealed class CombatMathTests
         var rolls = Enumerable.Range(0, 2000)
             .Select(_ => CombatDamageCalculator.Strike(
                 Attack(10, 18, "fire"),
-                0,
+                null,
                 CombatStats.ForMob(100),
                 GearStatTestData.CombatRules,
                 30,
@@ -215,16 +216,17 @@ public sealed class CombatMathTests
     }
 
     [Theory]
-    [InlineData(-1, 5, "normal", 0)]
-    [InlineData(10, 5, "normal", 0)]
-    [InlineData(1, 5, "poison", 0)]
-    [InlineData(1, 5, "normal", -1)]
-    [InlineData(1, 5, "normal", 1001)]
-    public void InvalidDamageDataIsRejected(int minimum, int maximum, string damageType, int bonus)
+    [InlineData(-1, 5, "normal", 0, 0)]
+    [InlineData(10, 5, "normal", 0, 0)]
+    [InlineData(1, 5, "poison", 0, 0)]
+    [InlineData(1, 5, "normal", -1, 0)]
+    [InlineData(1, 5, "normal", 3, 1)]
+    [InlineData(1, 5, "normal", 0, 100_001)]
+    public void InvalidDamageDataIsRejected(int minimum, int maximum, string damageType, int ammunitionMinimum, int ammunitionMaximum)
     {
         Assert.Throws<ArgumentException>(() => CombatDamageCalculator.Strike(
             Attack(minimum, maximum, damageType),
-            bonus,
+            new AmmunitionDamage(ammunitionMinimum, ammunitionMaximum),
             CombatStats.ForMob(100),
             GearStatTestData.CombatRules,
             30,
@@ -298,7 +300,7 @@ public sealed class CombatLoadoutTests
         // The arrow looses 0.8 s after the shot starts, when BowShot looses it.
         Assert.Equal(24u, attack.WindupTicks);
         Assert.Equal(arrows.ItemInstanceId, loadout.Ammunition!.ItemInstanceId);
-        Assert.Equal(5, loadout.Ammunition.DamageBonusPercent);
+        Assert.Equal((1, 3), (loadout.Ammunition.MinimumDamage, loadout.Ammunition.MaximumDamage));
         Assert.Equal(120, loadout.Ammunition.Quantity);
     }
 
@@ -340,7 +342,7 @@ public sealed class CombatLoadoutTests
             {
                 Id = "ammunition.test_bolt",
                 Category = ItemCategoryIds.Ammunition,
-                Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "bolt", DamageBonusPercent = 0 }
+                Ammunition = new ItemAmmunitionEntry { AmmunitionFamily = "bolt", MinimumDamage = 0, MaximumDamage = 0 }
             }
         ];
 

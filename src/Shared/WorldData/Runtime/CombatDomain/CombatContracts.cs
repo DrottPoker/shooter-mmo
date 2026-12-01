@@ -52,7 +52,6 @@ namespace Mmorpg.WorldData.Combat
         public const float MaximumAttackRangeMetres = 64f;
         public const float MaximumProjectileSpeedMetresPerSecond = 200f;
         public const float MaximumWindupSeconds = 5f;
-        public const int MaximumAmmunitionDamageBonusPercent = 1000;
         public const int MaximumCharacterLevel = 10_000;
 
         public static bool IsValidAttackInterval(float seconds)

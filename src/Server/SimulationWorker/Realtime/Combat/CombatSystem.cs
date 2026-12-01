@@ -581,7 +581,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         uint serverTick)
     {
         var attack = loadout.Attack!;
-        var ammunitionBonus = 0;
+        AmmunitionDamage? ammunitionDamage = null;
         if (attack.ConsumesAmmunition)
         {
             if (!authority.TrySpendArrow(combatSession, loadout.Ammunition))
@@ -591,7 +591,8 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
                 return;
             }
 
-            ammunitionBonus = loadout.Ammunition!.DamageBonusPercent;
+            var ammunition = loadout.Ammunition!;
+            ammunitionDamage = new AmmunitionDamage(ammunition.MinimumDamage, ammunition.MaximumDamage);
             attacker.MarkOwnerStateChanged();
         }
 
@@ -602,7 +603,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             attacker.MarkOwnerStateChanged();
         }
 
-        Release(attacker, target, attack, ammunitionBonus, distance, serverTick);
+        Release(attacker, target, attack, ammunitionDamage, distance, serverTick);
     }
 
     // An attack that ends in its windup never happened: nothing is spent, and the next one may
@@ -648,7 +649,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         attacker.NextAttackTick = serverTick + attack.IntervalTicks;
         EnterCombat(attacker, serverTick);
         mobs.OnEngaged(attacker.EntityId, serverTick);
-        Release(attacker, target, attack, 0, distance, serverTick);
+        Release(attacker, target, attack, null, distance, serverTick);
     }
 
     private RealtimeCombatAttackStatus DetermineStatus(
@@ -722,7 +723,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         Combatant attacker,
         Combatant target,
         CombatAttackProfile attack,
-        int ammunitionBonusPercent,
+        AmmunitionDamage? ammunitionDamage,
         float distance,
         uint serverTick)
     {
@@ -732,7 +733,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         // gear the attacker changes in flight does not change it; the target's count at the impact.
         var strike = CombatDamageCalculator.Strike(
             attack,
-            ammunitionBonusPercent,
+            ammunitionDamage,
             attacker.Stats,
             itemCatalog.StatRules,
             config.MovementSimulation.TickRateHz,

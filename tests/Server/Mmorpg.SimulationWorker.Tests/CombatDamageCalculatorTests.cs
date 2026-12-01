@@ -3,14 +3,15 @@ using Mmorpg.WorldData.Combat;
 
 namespace Mmorpg.SimulationWorker.Tests;
 
-// The damage order with the stats, in whole numbers: the strike at the release (the roll, the
-// ammunition bonus, the attacker's Power, a critical hit) and its resolution at the impact (a
+// The damage order with the stats, in whole numbers: the strike at the release (the weapon's roll,
+// the ammunition's roll, the attacker's Power, a critical hit) and its resolution at the impact (a
 // dodge, a block, Armor or Magic Defense less Penetration, at least 1). Every roll comes from a
 // scripted sequence that the test consumes exactly, so a roll that is made or skipped shows.
 public sealed class CombatDamageCalculatorTests
 {
     private const int TickRateHz = 30;
     private static readonly CombatStatRules Rules = new(10, 100, 75, 4);
+    private static readonly AmmunitionDamage BronzeArrow = new(1, 3);
 
     // Armor is measured against the hit: a strike of 100 against these Armor values.
     [Theory]
@@ -40,7 +41,7 @@ public sealed class CombatDamageCalculatorTests
     {
         var random = new ScriptedRoll(roll);
 
-        var strike = CombatDamageCalculator.Strike(IronSword(), 0, Attacker(meleePower: 20), Rules, TickRateHz, random);
+        var strike = CombatDamageCalculator.Strike(IronSword(), null, Attacker(meleePower: 20), Rules, TickRateHz, random);
 
         Assert.Equal(expected, strike.Amount);
         Assert.False(strike.Critical);
@@ -55,7 +56,7 @@ public sealed class CombatDamageCalculatorTests
     {
         var strike = CombatDamageCalculator.Strike(
             IronSword(),
-            0,
+            null,
             Attacker(rangedPower: 1000, magicPower: 1000),
             Rules,
             TickRateHz,
@@ -64,27 +65,84 @@ public sealed class CombatDamageCalculatorTests
         Assert.Equal(11, strike.Amount);
     }
 
-    // The ammunition bonus is a share of the roll alone, and the Power comes after it: a roll of
-    // 100 with a bonus of 10 percent and 200 Ranged Power over 15 ticks (+10) is 120; the bonus
-    // taken after the Power would give 121.
+    // The arrow's roll adds to the weapon's roll, and the Power comes after both: a weapon roll of
+    // 10 and an arrow roll of 2 with 20 Ranged Power over 60 ticks (2 s, +4) is 10 + 2 + 4 = 16.
     [Fact]
-    public void TheAmmunitionBonusComesBeforeThePower()
+    public void TheArrowRollAddsToTheWeaponRollBeforeThePower()
     {
-        var bow = Attack(CombatStyleIds.Ranged, 100, 100, intervalTicks: 15);
+        var random = new ScriptedRoll(10, 2);
 
-        var strike = CombatDamageCalculator.Strike(bow, 10, Attacker(rangedPower: 200), Rules, TickRateHz, new ScriptedRoll(100));
+        var strike = CombatDamageCalculator.Strike(Shortbow(), BronzeArrow, Attacker(rangedPower: 20), Rules, TickRateHz, random);
 
-        Assert.Equal(120, strike.Amount);
+        Assert.Equal(16, strike.Amount);
+        Assert.Equal(new[] { (10, 18), (1, 3) }, random.Calls);
+        random.AssertConsumed();
     }
 
-    // The bonus and the Power each round half away from zero: 10 + 0.5 bonus is 11, and 10 Ranged
-    // Power over 15 ticks adds 0.5, which is 1.
+    // The arrow's roll comes after the weapon's roll and before the critical roll, and a critical
+    // hit doubles both: (10 + 3) x 2 = 26.
     [Fact]
-    public void TheBonusAndThePowerEachRoundHalfAwayFromZero()
+    public void TheArrowRollComesBetweenTheWeaponRollAndTheCriticalRoll()
+    {
+        var random = new ScriptedRoll(10, 3, 5);
+
+        var strike = CombatDamageCalculator.Strike(Shortbow(), BronzeArrow, Attacker(criticalChance: 5), Rules, TickRateHz, random);
+
+        Assert.Equal((26, true), (strike.Amount, strike.Critical));
+        Assert.Equal(new[] { (10, 18), (1, 3), (1, 100) }, random.Calls);
+        random.AssertConsumed();
+    }
+
+    // Ammunition that adds nothing still makes its roll, so the roll order never depends on the
+    // ammunition's numbers.
+    [Fact]
+    public void AZeroToZeroArrowStillMakesItsRoll()
+    {
+        var random = new ScriptedRoll(10, 0);
+
+        var strike = CombatDamageCalculator.Strike(Shortbow(), new AmmunitionDamage(0, 0), Attacker(), Rules, TickRateHz, random);
+
+        Assert.Equal(10, strike.Amount);
+        Assert.Equal(new[] { (10, 18), (0, 0) }, random.Calls);
+        random.AssertConsumed();
+    }
+
+    // An attack that spends no ammunition makes no ammunition roll.
+    [Fact]
+    public void AnAttackWithoutAmmunitionMakesNoAmmunitionRoll()
+    {
+        var random = new ScriptedRoll(10);
+
+        var strike = CombatDamageCalculator.Strike(Shortbow(), null, Attacker(), Rules, TickRateHz, random);
+
+        Assert.Equal(10, strike.Amount);
+        Assert.Equal(new[] { (10, 18) }, random.Calls);
+        random.AssertConsumed();
+    }
+
+    // An invalid ammunition range is invalid damage data, as an invalid weapon range is.
+    [Theory]
+    [InlineData(-1, 3)]
+    [InlineData(3, 1)]
+    [InlineData(0, CombatContentRules.MaximumDamage + 1)]
+    public void AnInvalidAmmunitionRangeThrows(int minimum, int maximum)
+    {
+        Assert.Throws<ArgumentException>(() => CombatDamageCalculator.Strike(
+            Shortbow(),
+            new AmmunitionDamage(minimum, maximum),
+            Attacker(),
+            Rules,
+            TickRateHz,
+            new ScriptedRoll(10, 1)));
+    }
+
+    // The Power rounds half away from zero: 10 Ranged Power over 15 ticks adds 0.5, which is 1.
+    [Fact]
+    public void ThePowerRoundsHalfAwayFromZero()
     {
         var bow = Attack(CombatStyleIds.Ranged, 10, 10, intervalTicks: 15);
 
-        var strike = CombatDamageCalculator.Strike(bow, 5, Attacker(rangedPower: 10), Rules, TickRateHz, new ScriptedRoll(10));
+        var strike = CombatDamageCalculator.Strike(bow, new AmmunitionDamage(1, 1), Attacker(rangedPower: 10), Rules, TickRateHz, new ScriptedRoll(10, 1));
 
         Assert.Equal(12, strike.Amount);
     }
@@ -100,7 +158,7 @@ public sealed class CombatDamageCalculatorTests
 
         var strike = CombatDamageCalculator.Strike(
             Attack(CombatStyleIds.Melee, 15, 15),
-            0,
+            null,
             Attacker(criticalChance: 5),
             Rules,
             TickRateHz,
@@ -117,7 +175,7 @@ public sealed class CombatDamageCalculatorTests
     {
         var random = new ScriptedRoll(15);
 
-        var strike = CombatDamageCalculator.Strike(Attack(CombatStyleIds.Melee, 15, 15), 0, Attacker(), Rules, TickRateHz, random);
+        var strike = CombatDamageCalculator.Strike(Attack(CombatStyleIds.Melee, 15, 15), null, Attacker(), Rules, TickRateHz, random);
 
         Assert.Equal((15, false), (strike.Amount, strike.Critical));
         random.AssertConsumed();
@@ -194,7 +252,7 @@ public sealed class CombatDamageCalculatorTests
     {
         var random = new ScriptedRoll(14);
 
-        var strike = CombatDamageCalculator.Strike(IronSword(), 0, Attacker(), Rules, TickRateHz, random);
+        var strike = CombatDamageCalculator.Strike(IronSword(), null, Attacker(), Rules, TickRateHz, random);
         var hit = CombatDamageCalculator.Resolve(strike, Target(), Rules, random);
 
         Assert.Equal(new CombatHit(14, CombatHitOutcome.None), hit);
@@ -225,10 +283,10 @@ public sealed class CombatDamageCalculatorTests
     {
         Assert.Equal(
             30,
-            CombatDamageCalculator.Strike(IronSword(), 0, Attacker(penetration: 30), Rules, TickRateHz, new ScriptedRoll(11)).Penetration);
+            CombatDamageCalculator.Strike(IronSword(), null, Attacker(penetration: 30), Rules, TickRateHz, new ScriptedRoll(11)).Penetration);
         Assert.Equal(
             0,
-            CombatDamageCalculator.Strike(IronSword(), 0, Attacker(penetration: -30), Rules, TickRateHz, new ScriptedRoll(11)).Penetration);
+            CombatDamageCalculator.Strike(IronSword(), null, Attacker(penetration: -30), Rules, TickRateHz, new ScriptedRoll(11)).Penetration);
     }
 
     // A Magic strike ignores Armor and meets Magic Defense, and a physical one the other way round.
@@ -237,7 +295,7 @@ public sealed class CombatDamageCalculatorTests
     {
         var staff = CombatDamageCalculator.Strike(
             Attack(CombatStyleIds.Magic, 100, 100),
-            0,
+            null,
             Attacker(),
             Rules,
             TickRateHz,
@@ -269,7 +327,7 @@ public sealed class CombatDamageCalculatorTests
     [InlineData(-1000, 0)]
     public void ANegativePowerWeakensTheStrikeDownToZero(int meleePower, int expected)
     {
-        var strike = CombatDamageCalculator.Strike(IronSword(), 0, Attacker(meleePower: meleePower), Rules, TickRateHz, new ScriptedRoll(11));
+        var strike = CombatDamageCalculator.Strike(IronSword(), null, Attacker(meleePower: meleePower), Rules, TickRateHz, new ScriptedRoll(11));
 
         Assert.Equal(expected, strike.Amount);
         Assert.Equal(Math.Max(1, expected), CombatDamageCalculator.Resolve(strike, Target(), Rules, new ScriptedRoll()).Damage);
@@ -294,7 +352,7 @@ public sealed class CombatDamageCalculatorTests
 
         var strike = CombatDamageCalculator.Strike(
             IronSword(),
-            0,
+            null,
             Attacker(meleePower: int.MaxValue, criticalChance: 40),
             Rules,
             TickRateHz,
@@ -318,7 +376,7 @@ public sealed class CombatDamageCalculatorTests
 
         var strike = CombatDamageCalculator.Strike(
             Attack(CombatStyleIds.Melee, 10, 10, intervalTicks: 30),
-            0,
+            null,
             Attacker(meleePower: 40, criticalChance: 1),
             rules,
             TickRateHz,
@@ -370,6 +428,12 @@ public sealed class CombatDamageCalculatorTests
     private static CombatAttackProfile IronSword()
     {
         return Attack(CombatStyleIds.Melee, 11, 19, intervalTicks: 72);
+    }
+
+    // A bow of 10 to 18 every 2 seconds.
+    private static CombatAttackProfile Shortbow()
+    {
+        return Attack(CombatStyleIds.Ranged, 10, 18, intervalTicks: 60);
     }
 
     private static CombatAttackProfile Attack(string combatStyle, int minimum, int maximum, uint intervalTicks = 72)

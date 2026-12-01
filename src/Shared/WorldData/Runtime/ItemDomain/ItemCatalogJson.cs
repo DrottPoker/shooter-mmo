@@ -59,11 +59,13 @@ namespace Mmorpg.WorldData.Items
         public int manaCost;
     }
 
+    // A missing damage number reads as -1, which validation refuses.
     [Serializable]
     public sealed class ItemCatalogJsonAmmunition
     {
         public string ammunitionFamily;
-        public int damageBonusPercent;
+        public int minimumDamage = -1;
+        public int maximumDamage = -1;
     }
 
     // A stat of the stat catalog. A missing number reads as -1, which validation refuses.
@@ -225,7 +227,8 @@ namespace Mmorpg.WorldData.Items
                     : new ItemAmmunitionEntry
                     {
                         AmmunitionFamily = ammunition.ammunitionFamily,
-                        DamageBonusPercent = ammunition.damageBonusPercent
+                        MinimumDamage = ammunition.minimumDamage,
+                        MaximumDamage = ammunition.maximumDamage
                     },
                 // JsonUtility reads a missing list as null or empty; both mean no stats.
                 Stats = (stats ?? Array.Empty<ItemCatalogJsonStatValue>())

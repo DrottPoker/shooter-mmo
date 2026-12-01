@@ -1847,7 +1847,7 @@ unique. The rules, described in [Combat Rules](../content/README.md#combat-rules
 hold the respawn delay, the combat timeout, health and mana regeneration, the
 equipment lockout, the arrow batch interval, the kill credit range of Mobs, and
 the Shard rule sets. Weapon values, weapon family windups and projectile
-speeds, ammunition bonuses, the stat catalog, and the stat rules of a hit come
+speeds, ammunition damage ranges, the stat catalog, and the stat rules of a hit come
 from the item catalog, and Mob values from the actor catalog. The combat model is in
 [Game Design](GAME_DESIGN.md#combat-model).
 
@@ -1918,13 +1918,18 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
 - Damage is whole-number math in `CombatDamageCalculator`, every division
   rounded to the nearest whole number with halves away from zero. At the release
   the attack builds its strike from the attacker's stats as they are then: a
-  roll between the weapon's or the Mob attack's minimum and maximum, plus the
-  arrow's bonus percent of it, plus the attacker's Power of the attack's combat
-  style times the attack interval in ticks divided by the item catalog's stat
-  rules' `powerPerDamagePerSecond` times the tick rate, kept between 0 and
-  `CombatDamageCalculator.MaximumStrike` (10,000,000). An attacker with a
-  Critical Chance then rolls 1 to 100, and a roll at or below the chance makes
+  roll between the weapon's or the Mob attack's minimum and maximum, plus, for
+  an attack that spends an arrow, a second roll between the arrow's
+  `minimumDamage` and `maximumDamage`, made also for a range of 0 to 0, plus
+  the attacker's Power of the attack's combat style times the attack interval
+  in ticks divided by the item catalog's stat rules' `powerPerDamagePerSecond`
+  times the tick rate, kept between 0 and
+  `CombatDamageCalculator.MaximumStrike` (10,000,000). A Melee or Magic attack
+  and a Mob's bite spend no ammunition and make no arrow roll. An attacker with
+  a Critical Chance then rolls 1 to 100, and a roll at or below the chance makes
   a critical hit, which adds `criticalDamageBonusPercent` of the strike. The
+  rolls of a strike therefore come in this order: the weapon's, the arrow's,
+  the critical roll. The
   strike carries the damage type, whether it is magic, and the attacker's
   Penetration, at least 0. A blow or a bite resolves at once; an arrow or a bolt
   carries its strike, so gear the attacker changes in flight changes nothing,
@@ -1938,7 +1943,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   strike times `100 - blockReductionPercent` percent when blocked, times the
   share `armorHitFactor x strike / (defense + armorHitFactor x strike)`, in one
   rounded division, and at least 1. An attack between combatants without
-  chances therefore makes exactly one roll, the damage roll. A dodged attack
+  chances therefore makes exactly one roll, the damage roll, and a shot that
+  spends an arrow two, the weapon's and the arrow's. A dodged attack
   deals 0 and changes neither the target's health nor its last attacker, a
   Mob's tag, or its contributors, and records no hit metric. It is still an
   attack: a Mob that dodges it notes the attacker in its damage ledger with 0

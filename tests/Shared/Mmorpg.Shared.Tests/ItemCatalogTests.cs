@@ -135,7 +135,7 @@ public sealed class ItemCatalogTests
         Assert.Equal(new[] { "off_hand" }, oakStaff.BlockedEquipmentSlots);
         Assert.Equal((0, 0), (shortbow.ManaCost, ironSword.ManaCost));
         var arrow = Definition(catalog, "ammunition.bronze_arrow").Ammunition;
-        Assert.Equal(("arrow", 5), (arrow.AmmunitionFamily, arrow.DamageBonusPercent));
+        Assert.Equal(("arrow", 1, 3), (arrow.AmmunitionFamily, arrow.MinimumDamage, arrow.MaximumDamage));
         Assert.All(catalog.Definitions, definition =>
         {
             Assert.Equal(64, definition.StructuralFingerprint.Length);
@@ -337,7 +337,9 @@ public sealed class ItemCatalogTests
     [InlineData("nan-range", ".weapon.range")]
     [InlineData("missing-ammunition", "uses category 'ammunition' but has no ammunition block")]
     [InlineData("unknown-ammunition-family", "references unknown ammunition family")]
-    [InlineData("negative-bonus", ".ammunition.damageBonusPercent")]
+    [InlineData("negative-ammunition-damage", ".ammunition.minimumDamage must satisfy 0 <= minimum <= maximum <= 100000.")]
+    [InlineData("inverted-ammunition-damage", ".ammunition.maximumDamage must satisfy 0 <= minimum <= maximum <= 100000.")]
+    [InlineData("ammunition-damage-too-high", ".ammunition.maximumDamage must satisfy 0 <= minimum <= maximum <= 100000.")]
     [InlineData("level-zero", ".requiredCharacterLevel must be between 1")]
     [InlineData("level-above-cap", ".requiredCharacterLevel must be between 1")]
     [InlineData("ranged-without-ammunition", "weaponFamilies[bow].ammunitionFamily references unknown ammunition family")]
@@ -425,8 +427,14 @@ public sealed class ItemCatalogTests
             case "unknown-ammunition-family":
                 arrow.Ammunition.AmmunitionFamily = "bolt";
                 break;
-            case "negative-bonus":
-                arrow.Ammunition.DamageBonusPercent = -1;
+            case "negative-ammunition-damage":
+                arrow.Ammunition.MinimumDamage = -2;
+                break;
+            case "inverted-ammunition-damage":
+                arrow.Ammunition.MinimumDamage = arrow.Ammunition.MaximumDamage + 1;
+                break;
+            case "ammunition-damage-too-high":
+                arrow.Ammunition.MaximumDamage = CombatContentRules.MaximumDamage + 1;
                 break;
             case "level-zero":
                 ore.RequiredCharacterLevel = 0;
@@ -467,6 +475,119 @@ public sealed class ItemCatalogTests
         Assert.Contains(
             exception.Errors,
             error => error.Contains(expectedError, StringComparison.Ordinal));
+    }
+
+    // An ammunition range that breaks 0 <= minimum <= maximum <= 100000 is refused at the field
+    // that breaks it: a missing or out-of-bounds minimum, otherwise the maximum. -1 is how a
+    // number the file leaves out reads.
+    [Theory]
+    [InlineData(-1, 3, true, false)]
+    [InlineData(1, -1, false, true)]
+    [InlineData(-1, -1, true, true)]
+    [InlineData(3, 1, false, true)]
+    [InlineData(0, 100_001, false, true)]
+    [InlineData(100_001, 100_001, true, true)]
+    public void AnInvalidAmmunitionRangeIsRefusedAtItsField(int minimum, int maximum, bool minimumRefused, bool maximumRefused)
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        var arrow = AuthoringDefinition(authoring, "ammunition.bronze_arrow");
+        arrow.Ammunition.MinimumDamage = minimum;
+        arrow.Ammunition.MaximumDamage = maximum;
+        var path = "definitions[" + Array.IndexOf(authoring.Definitions, arrow) + "].ammunition.";
+        const string Rule = " must satisfy 0 <= minimum <= maximum <= 100000.";
+        var expected = new List<string>();
+        if (minimumRefused)
+        {
+            expected.Add(path + "minimumDamage" + Rule);
+        }
+
+        if (maximumRefused)
+        {
+            expected.Add(path + "maximumDamage" + Rule);
+        }
+
+        var errors = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors;
+
+        Assert.Equal(expected, errors.Where(error => error.Contains(".ammunition.", StringComparison.Ordinal)));
+    }
+
+    // Ammunition that adds nothing is valid, and the range changes only the revision.
+    [Fact]
+    public void AZeroToZeroArrowIsValidAndTheRangeChangesOnlyTheRevision()
+    {
+        var original = ItemCatalogTestData.Compile();
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        var arrow = AuthoringDefinition(authoring, "ammunition.bronze_arrow");
+        arrow.Ammunition.MinimumDamage = 0;
+        arrow.Ammunition.MaximumDamage = 0;
+
+        var changed = ItemCatalogCompiler.Compile(authoring);
+
+        var compiled = Definition(changed, "ammunition.bronze_arrow").Ammunition;
+        Assert.Equal((0, 0), (compiled.MinimumDamage, compiled.MaximumDamage));
+        Assert.NotEqual(original.Revision, changed.Revision);
+        Assert.Equal(
+            original.Definitions.Select(definition => definition.StructuralFingerprint),
+            changed.Definitions.Select(definition => definition.StructuralFingerprint));
+    }
+
+    // A damage number that a definition file leaves out reads as -1 and is refused with its field
+    // path, never read as 0, which a valid range would accept.
+    [Theory]
+    [InlineData("minimumDamage")]
+    [InlineData("maximumDamage")]
+    public void AMissingAmmunitionDamageIsRefused(string field)
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        var index = Array.FindIndex(authoring.Definitions, definition => definition.Id == "ammunition.bronze_arrow");
+        var json = ItemCatalogTestData.DefinitionJson("ammunition.bronze_arrow").Replace("\r\n", "\n", StringComparison.Ordinal);
+        var withoutField = field == "minimumDamage"
+            ? json.Replace(",\n    \"minimumDamage\": 1", string.Empty, StringComparison.Ordinal)
+            : json.Replace("\n    \"maximumDamage\": 3,", string.Empty, StringComparison.Ordinal);
+        Assert.NotEqual(json, withoutField);
+        authoring.Definitions[index] = ItemCatalogJson.DeserializeDefinition(withoutField);
+
+        // The JsonUtility shape of the Item Catalog window and the client keeps -1 as well.
+        var unityShape = new ItemCatalogJsonAmmunition { ammunitionFamily = "arrow" };
+        Assert.Equal((-1, -1), (unityShape.minimumDamage, unityShape.maximumDamage));
+        if (field == "minimumDamage")
+        {
+            unityShape.maximumDamage = 3;
+        }
+        else
+        {
+            unityShape.minimumDamage = 1;
+        }
+
+        var fromUnityShape = ItemCatalogTestData.LoadAuthoring();
+        fromUnityShape.Definitions[index].Ammunition = new ItemCatalogJsonDefinition
+        {
+            category = ItemCategoryIds.Ammunition,
+            ammunition = unityShape
+        }.ToAuthoringEntry().Ammunition;
+        var expected = "definitions[" + index + "].ammunition." + field + " must satisfy 0 <= minimum <= maximum <= 100000.";
+
+        Assert.Contains(expected, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors);
+        Assert.Contains(expected, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(fromUnityShape)).Errors);
+    }
+
+    // Format 14 replaced the ammunition's damage bonus with its own damage range, and no reader
+    // accepts format 13 any more: neither the authoring files nor a compiled catalog.
+    [Fact]
+    public void FormatThirteenIsRefused()
+    {
+        Assert.Equal(14, ItemCatalogFormat.Version);
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        authoring.FormatVersion = 13;
+        var runtime = ItemCatalogTestData.Compile();
+        runtime.FormatVersion = 13;
+
+        Assert.Contains(
+            "formatVersion is unsupported.",
+            Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring)).Errors);
+        Assert.Contains(
+            "formatVersion is unsupported.",
+            Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(runtime)).Errors);
     }
 
     // The first values of today's items, as Gear Stats in GAME_DESIGN.md lists them.
@@ -1321,6 +1442,34 @@ public sealed class ItemCatalogTests
         Assert.Equal("0", GearPower.FormatWhole(4));
         Assert.Equal("0", GearPower.FormatWhole(-4));
         Assert.Equal(117, GearPower.Whole(1167));
+    }
+
+    // A weapon's damage per second is the middle of its range over its speed, in tenths with
+    // half away from zero, and its speed shows two decimals.
+    [Theory]
+    [InlineData(11, 19, 2.4f, 63, "6.3", "2.40")]
+    [InlineData(10, 16, 2.2f, 59, "5.9", "2.20")]
+    [InlineData(6, 12, 1.8f, 50, "5.0", "1.80")]
+    [InlineData(16, 27, 3f, 72, "7.2", "3.00")]
+    [InlineData(0, 0, 2f, 0, "0.0", "2.00")]
+    public void AWeaponsDamagePerSecondComesFromItsRangeAndItsSpeed(
+        int minimum,
+        int maximum,
+        float interval,
+        long tenths,
+        string perSecond,
+        string speed)
+    {
+        Assert.Equal(tenths, WeaponDamage.DamagePerSecondTenths(minimum, maximum, interval));
+        Assert.Equal(perSecond, WeaponDamage.FormatDamagePerSecond(tenths));
+        Assert.Equal(speed, WeaponDamage.FormatSpeed(interval));
+    }
+
+    [Fact]
+    public void AWeaponWithoutAPositiveSpeedHasNoDamagePerSecond()
+    {
+        Assert.Equal(0, WeaponDamage.DamagePerSecondTenths(10, 16, 0f));
+        Assert.Equal(0, WeaponDamage.DamagePerSecondTenths(10, 16, -1f));
     }
 
     [Fact]

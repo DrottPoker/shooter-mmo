@@ -107,10 +107,7 @@ public sealed class ContainerProbeTests : IDisposable
     [Fact]
     public async Task AnHttpProbeReachesARealServer()
     {
-        using var listener = new HttpListener();
-        var prefix = $"http://127.0.0.1:{FreePort()}/";
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        using var listener = StartListener(out var prefix);
         var serving = Task.Run(async () =>
         {
             for (var index = 0; index < 2; index++)
@@ -189,6 +186,28 @@ public sealed class ContainerProbeTests : IDisposable
             handler,
             timeProvider);
         return (exitCode, output.ToString());
+    }
+
+    // A free port can be taken by another process before the listener starts on it, so the
+    // start is tried again on a new port.
+    private static HttpListener StartListener(out string prefix)
+    {
+        const int attempts = 10;
+        for (var attempt = 1; ; attempt++)
+        {
+            var listener = new HttpListener();
+            prefix = $"http://127.0.0.1:{FreePort()}/";
+            listener.Prefixes.Add(prefix);
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (HttpListenerException) when (attempt < attempts)
+            {
+                listener.Close();
+            }
+        }
     }
 
     private static int FreePort()
