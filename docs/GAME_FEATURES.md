@@ -538,7 +538,7 @@ or scroll on a window never reaches the world.
   for the Training Shortbow with Bronze Arrows, and then every
   [gear stat](GAME_DESIGN.md#gear-stats) in the order of the stat catalog, in
   two columns of six: the stat's name at the left and its value at the right,
-  such as Health 110, a chance with a percent sign, such as
+  such as Health 60, a chance with a percent sign, such as
   Block Chance 10 %. Armor and Magic Defense add below their value, in a
   quieter grey, the share they take off a hit of 10, such as
   15 % off a hit of 10, because the share depends on the size of the hit; a
@@ -1055,14 +1055,16 @@ Combat is target based and server authoritative:
   combat it regains 1 health and 1 mana every second. A respawn starts with full
   health and mana, and a login with the health and mana the character had when
   it left.
-- A character without gear has 100 health and 100 mana, the base values of the
+- A character without gear has 50 health and 100 mana, the base values of the
   stat catalog. The Health and Mana that its equipped gear carries raise the
-  maximums, so the Leather Jerkin, with +10 Health, gives 110 maximum health.
+  maximums, so the Leather Jerkin, with +10 Health, gives 60 maximum health.
   Equipping never heals: the maximum rises and the health stays, so the frame
-  shows `Health 100 / 110` until the regeneration fills it. Taking the gear off
+  shows `Health 50 / 60` until the regeneration fills it. Taking the gear off
   lowers the health and mana to the new maximums. A login with the gear on brings
-  back health and mana above 100 as they were, and a respawn after a death, whose
-  gear stays on the corpse, fills to the base maximums.
+  back health and mana above the base maximums as they were, and a respawn after
+  a death, whose gear stays on the corpse, fills to the base maximums. A
+  character saved with more health or mana than its maximum at login, such as
+  after the base health was lowered, logs in at the maximum.
 - The Equipment window shows the character's stats and Gear Power below the
   slots, as [Player Inventory Foundation](#player-inventory-foundation)
   describes.

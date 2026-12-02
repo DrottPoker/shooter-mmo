@@ -837,23 +837,23 @@ public sealed class WorldActorCompilerTests
         Assert.Equal([expectedError], exception.Errors);
     }
 
-    // Weights health 50 and damage 50 split Power 180 evenly: T = 180 + 100 base health, and the
-    // factor (20 + 6) / 20 = 1.3 makes each side 280 / 1.3 = 215.4, which gives 215 health and
-    // 10.77 damage per second, a hit of 21.5 every 2 s, and 13-30 with the spread 40 %. Its Power
-    // is 1.3 x sqrt(215 x 215) - 100 = 179.5 after the rounding.
+    // Weights health 50 and damage 50 split Power 180 evenly: T = 180 + 50 base health, and the
+    // factor (20 + 6) / 20 = 1.3 makes each side 230 / 1.3 = 176.9, which gives 177 health and
+    // 8.85 damage per second, a hit of 17.69 every 2 s, and 11-25 with the spread 40 %. Its Power
+    // is 1.3 x sqrt(177 x 180) - 50 = 182.0 after the rounding.
     [Fact]
     public void ABalancedPowerGivesBothSidesTheSameValue()
     {
         var profile = CompileWolfPower(180, 40, 2f, 100, ("health", 50), ("damage", 50));
 
-        Assert.Equal((215, 13, 30), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal((177, 11, 25), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
         Assert.Empty(profile.Stats);
-        Assert.Equal(1795, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        Assert.Equal(1820, PowerOf(profile, WorldActorTestData.ItemCatalog));
         AssertNearPower(180, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
     // With a weapon damage value equal to P the factor is 2, and the Power writes the values of
-    // 2 x sqrt(D x O) - B: each side 140, so 140 health and 8-20, at exactly Power 180.
+    // 2 x sqrt(D x O) - B: each side 115, so 115 health and 7-16, at exactly Power 180.
     [Fact]
     public void AWeaponDamageValueEqualToThePowerWritesTheValuesOfTheFactorTwo()
     {
@@ -864,15 +864,15 @@ public sealed class WorldActorCompilerTests
 
         var profile = Wolf(WorldActorCompiler.CompileCatalog(actors, items));
 
-        Assert.Equal((140, 8, 20), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal((115, 7, 16), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
         Assert.Equal(1800, PowerOf(profile, items));
     }
 
     // Lopsided weights change how the Mob feels and keep its Power, apart from the rounding of
-    // whole values. Power 600 with WD 80 and WO 20 gives each weight point 700 / (1.3 x 40) =
-    // 13.46 Gear Power: 942.3 health rounds to 942, Armor 134.6 / 2 to 67, Critical Chance
-    // 67.3 / 3 to 22, and the damage 201.9 / 20 = 10.1 per second, a hit of 24.23 every 2.4 s,
-    // to 17-31.
+    // whole values. Power 600 with WD 80 and WO 20 gives each weight point 650 / (1.3 x 40) =
+    // 12.5 Gear Power: 875 health, Armor 125 / 2 = 62.5 rounds to 63, Critical Chance
+    // 62.5 / 3 to 21, and the damage 187.5 / 20 = 9.38 per second, a hit of 22.5 every 2.4 s,
+    // to 16-29.
     [Fact]
     public void ALopsidedPowerOfDefenseKeepsItsPower()
     {
@@ -886,17 +886,17 @@ public sealed class WorldActorCompilerTests
             (GearStatIds.Armor, 10),
             (GearStatIds.CriticalChance, 5));
 
-        Assert.Equal((942, 17, 31), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal((875, 16, 29), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
         Assert.Equal(
-            [(GearStatIds.CriticalChance, 22), (GearStatIds.Armor, 67)],
+            [(GearStatIds.CriticalChance, 21), (GearStatIds.Armor, 63)],
             profile.Stats.Select(stat => (stat.StatId, stat.Value)));
-        Assert.Equal(5955, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        Assert.Equal(6010, PowerOf(profile, WorldActorTestData.ItemCatalog));
         AssertNearPower(600, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
-    // A glass cannon: Power 1000 with WD 3 and WO 12 gives each weight point 1100 / (1.3 x 6) =
-    // 141.03 Gear Power, so 141 health, Magic Defense 141, Penetration 212, and 1269.2 Gear Power
-    // of damage, 63.46 per second, a hit of 190.38 every 3 s, 143-238 with the spread 25 %.
+    // A glass cannon: Power 1000 with WD 3 and WO 12 gives each weight point 1050 / (1.3 x 6) =
+    // 134.62 Gear Power, so 135 health, Magic Defense 135, Penetration 202, and 1211.5 Gear Power
+    // of damage, 60.58 per second, a hit of 181.73 every 3 s, 136-227 with the spread 25 %.
     [Fact]
     public void ALopsidedPowerOfOffenseKeepsItsPower()
     {
@@ -910,33 +910,34 @@ public sealed class WorldActorCompilerTests
             (GearStatIds.Penetration, 3),
             (GearStatIds.MagicDefense, 2));
 
-        Assert.Equal((141, 143, 238), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal((135, 136, 227), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
         Assert.Equal(
-            [(GearStatIds.MagicDefense, 141), (GearStatIds.Penetration, 212)],
+            [(GearStatIds.MagicDefense, 135), (GearStatIds.Penetration, 202)],
             profile.Stats.Select(stat => (stat.StatId, stat.Value)));
-        Assert.Equal(10004, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        Assert.Equal(10010, PowerOf(profile, WorldActorTestData.ItemCatalog));
         AssertNearPower(1000, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
     // A stat part gets its share as stat points: Armor 10 of the weights 50, 40, and 10 of
-    // Power 300 is worth 400 x 10 / (1.3 x sqrt(60 x 40)) = 62.8 Gear Power, 31 points at 2 each.
+    // Power 300 is worth 350 x 10 / (1.3 x sqrt(60 x 40)) = 55.0 Gear Power, 27 points at 2 each.
     [Fact]
     public void AStatPartGetsItsShareAsStatPoints()
     {
         var profile = CompileWolfPower(300, 20, 2f, 100, ("health", 50), ("damage", 40), (GearStatIds.Armor, 10));
 
-        Assert.Equal((314, 20, 30), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
-        Assert.Equal([(GearStatIds.Armor, 31)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
-        Assert.Equal(2986, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        Assert.Equal((275, 18, 26), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal([(GearStatIds.Armor, 27)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal(2998, PowerOf(profile, WorldActorTestData.ItemCatalog));
         AssertNearPower(300, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
-    // The average hit of 21.5 stays, and the spread sets the range around it. The whole numbers
-    // move the Power a little: 22-22 is a little more damage than 21.5 on average.
+    // The average hit of 17.69 stays, and the spread sets the range around it. The whole numbers
+    // move the Power a little: 18-18 and 11-25 are a little more damage than 17.69 on average,
+    // and 0-35 a little less.
     [Theory]
-    [InlineData(0, 22, 22, 1827)]
-    [InlineData(40, 13, 30, 1795)]
-    [InlineData(100, 0, 43, 1795)]
+    [InlineData(0, 18, 18, 1820)]
+    [InlineData(40, 11, 25, 1820)]
+    [InlineData(100, 0, 35, 1788)]
     public void TheDamageSpreadSetsTheRangeAroundTheAverageHit(int spreadPercent, int minimum, int maximum, long powerTenths)
     {
         var profile = CompileWolfPower(180, spreadPercent, 2f, 100, ("health", 50), ("damage", 50));
@@ -947,14 +948,14 @@ public sealed class WorldActorCompilerTests
     }
 
     // The multiplier scales the values that the Power gives, as it scales written values: 250 %
-    // makes 215 health and 13-30 into 538 and 33-75.
+    // makes 177 health and 11-25 into 443 and 28-63.
     [Fact]
     public void TheMultiplierScalesTheValuesThatThePowerGives()
     {
         var profile = CompileWolfPower(180, 40, 2f, 250, ("health", 50), ("damage", 50));
 
-        Assert.Equal((538, 33, 75), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
-        Assert.Equal(6007, PowerOf(profile, WorldActorTestData.ItemCatalog));
+        Assert.Equal((443, 28, 63), (profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage));
+        Assert.Equal(5336, PowerOf(profile, WorldActorTestData.ItemCatalog));
     }
 
     // The content tools compile one profile on its own: the values the catalog compiles it to,
@@ -995,8 +996,8 @@ public sealed class WorldActorCompilerTests
         WritePower(Wolf(fromPower), 300, 20, 2f, ("health", 50), ("damage", 40), (GearStatIds.Armor, 10));
         var fromValues = WorldActorTestData.LoadActors();
         var wolf = Wolf(fromValues);
-        (wolf.MaximumHealth, wolf.MinimumDamage, wolf.MaximumDamage, wolf.AttackIntervalSeconds) = (314, 20, 30, 2f);
-        wolf.Stats = Stats((GearStatIds.Armor, 31));
+        (wolf.MaximumHealth, wolf.MinimumDamage, wolf.MaximumDamage, wolf.AttackIntervalSeconds) = (275, 18, 26, 2f);
+        wolf.Stats = Stats((GearStatIds.Armor, 27));
 
         var powerCatalog = WorldActorCompiler.CompileCatalog(fromPower, WorldActorTestData.ItemCatalog);
         var valueCatalog = WorldActorCompiler.CompileCatalog(fromValues, WorldActorTestData.ItemCatalog);
@@ -1011,9 +1012,9 @@ public sealed class WorldActorCompilerTests
 
     // The rule of the design: a changed Gear Power value of a stat gives a Mob written from a
     // Power new values at the same Power, and a Mob written with values a new Power. Armor worth
-    // 4 instead of 2 halves the Armor of the Power 600 Mob, 67.3 to 33.7, which round to 67 and
-    // 34, and keeps its Power near 600, at 595.5 and 596.1, while a wolf written with Armor 20
-    // rises from 4.8 to 26.
+    // 4 instead of 2 halves the Armor of the Power 600 Mob, 62.5 to 31.25, which round to 63 and
+    // 31, and keeps its Power near 600, at 601.0 and 600.3, while a wolf written with Armor 20
+    // rises from 54.8 to 76.
     [Fact]
     public void AChangedStatValueGivesAPowerNewValuesAndValuesANewPower()
     {
@@ -1038,16 +1039,16 @@ public sealed class WorldActorCompilerTests
         var valuesBefore = Wolf(WorldActorCompiler.CompileCatalog(fromValues, items));
         var valuesAfter = Wolf(WorldActorCompiler.CompileCatalog(fromValues, changed));
 
-        Assert.Equal(67, before.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
-        Assert.Equal(34, after.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
+        Assert.Equal(63, before.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
+        Assert.Equal(31, after.Stats.Single(stat => stat.StatId == GearStatIds.Armor).Value);
         Assert.Equal((before.MaximumHealth, before.MinimumDamage, before.MaximumDamage), (after.MaximumHealth, after.MinimumDamage, after.MaximumDamage));
-        Assert.Equal(5955, PowerOf(before, items));
-        Assert.Equal(5961, PowerOf(after, changed));
+        Assert.Equal(6010, PowerOf(before, items));
+        Assert.Equal(6003, PowerOf(after, changed));
         AssertNearPower(600, PowerOf(before, items));
         AssertNearPower(600, PowerOf(after, changed));
         Assert.Equal(20, valuesAfter.Stats.Single().Value);
-        Assert.Equal(48, PowerOf(valuesBefore, items));
-        Assert.Equal(260, PowerOf(valuesAfter, changed));
+        Assert.Equal(548, PowerOf(valuesBefore, items));
+        Assert.Equal(760, PowerOf(valuesAfter, changed));
     }
 
     // Every rule of a profile written from a Power, at the Feral Alpha's profile, index 0. The
@@ -1073,13 +1074,13 @@ public sealed class WorldActorCompilerTests
     [InlineData("stats-missing", "combatProfiles[0].stats is required.")]
     [InlineData("attack-style", "combatProfiles[0].attackStyle must be melee, ranged, or magic.")]
     [InlineData("multiplier-missing", "combatProfiles[0].statMultiplierPercent must be between 1 and 10000.")]
-    [InlineData("health-too-large", "combatProfiles[0].power.weights[0] (health) gives 7692384615 health; it must be at most 1000000.")]
+    [InlineData("health-too-large", "combatProfiles[0].power.weights[0] (health) gives 7692346154 health; it must be at most 1000000.")]
     [InlineData("damage-zero", "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 0; it must be between 1 and 100000.")]
     [InlineData("stat-zero", "combatProfiles[0].power.weights[2] (armor) gives 0; a listed stat must give between 1 and 1000000.")]
-    [InlineData("chance-above-highest", "combatProfiles[0].power.weights[2] (dodge_chance) gives 423, above the highest value 10 of the stat catalog.")]
+    [InlineData("chance-above-highest", "combatProfiles[0].power.weights[2] (dodge_chance) gives 404, above the highest value 10 of the stat catalog.")]
     [InlineData("scaled-health", "combatProfiles[0].power.weights[0] (health) gives 600000 health, which times statMultiplierPercent must be at most 1000000.")]
-    [InlineData("scaled-damage", "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 28, which times statMultiplierPercent must be between 1 and 100000.")]
-    [InlineData("scaled-stat", "combatProfiles[0].power.weights[2] (armor) gives 20, which times statMultiplierPercent must be between 1 and 1000000.")]
+    [InlineData("scaled-damage", "combatProfiles[0].power.weights[1] (damage) gives a maximum damage of 23, which times statMultiplierPercent must be between 1 and 100000.")]
+    [InlineData("scaled-stat", "combatProfiles[0].power.weights[2] (armor) gives 16, which times statMultiplierPercent must be between 1 and 1000000.")]
     public void InvalidPowerProfilesFailValidation(string mutation, string expectedError)
     {
         var actors = WorldActorTestData.LoadActors();
@@ -1150,7 +1151,7 @@ public sealed class WorldActorCompilerTests
                 combat.StatMultiplierPercent = 0;
                 break;
             case "health-too-large":
-                // T = 10,000,100, and a millionth of the weight on the offensive side.
+                // T = 10,000,050, and a millionth of the weight on the offensive side.
                 (power.Value, power.Weights) = (10_000_000, [Weight("health", 1_000_000), Weight("damage", 1)]);
                 break;
             case "damage-zero":
@@ -1160,13 +1161,13 @@ public sealed class WorldActorCompilerTests
                 (power.Value, power.Weights) = (10, [Weight("health", 1000), Weight("damage", 1000), Weight(GearStatIds.Armor, 1)]);
                 break;
             case "chance-above-highest":
-                // Each weight point is worth 1100 / (1.3 x 20) = 42.31 Gear Power, so Dodge Chance
-                // 1269.2 / 3.
+                // Each weight point is worth 1050 / (1.3 x 20) = 40.38 Gear Power, so Dodge Chance
+                // 1211.5 / 3.
                 (power.Value, power.Weights) = (1000, [Weight("health", 10), Weight("damage", 10), Weight(GearStatIds.DodgeChance, 30)]);
                 break;
             case "scaled-health":
                 // T = 780,000, so 600,000 health and 15,000 damage a hit every 0.5 s, doubled.
-                (power.Value, power.DamageSpreadPercent, power.Weights) = (779_900, 0, [Weight("health", 50), Weight("damage", 50)]);
+                (power.Value, power.DamageSpreadPercent, power.Weights) = (779_950, 0, [Weight("health", 50), Weight("damage", 50)]);
                 combat.AttackIntervalSeconds = 0.5f;
                 combat.StatMultiplierPercent = 200;
                 break;
@@ -1174,7 +1175,7 @@ public sealed class WorldActorCompilerTests
                 combat.StatMultiplierPercent = 1;
                 break;
             case "scaled-stat":
-                // The multiplier 1 also leaves too little damage; the Armor of 20 is named as well.
+                // The multiplier 1 also leaves too little damage; the Armor of 16 is named as well.
                 combat.StatMultiplierPercent = 1;
                 break;
             default:
@@ -1197,7 +1198,7 @@ public sealed class WorldActorCompilerTests
         var profile = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog)
             .CombatProfiles.Single(value => value.Id == "mob.feral_alpha");
 
-        Assert.Equal([(GearStatIds.Armor, 20)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
+        Assert.Equal([(GearStatIds.Armor, 16)], profile.Stats.Select(stat => (stat.StatId, stat.Value)));
     }
 
     // A part's points are its value over its stat's value, so a stat without a value cannot take

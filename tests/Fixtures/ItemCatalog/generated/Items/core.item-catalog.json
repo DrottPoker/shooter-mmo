@@ -1,7 +1,7 @@
 {
   "formatVersion": 15,
   "catalogId": "core",
-  "revision": "e8bbc7ea33f9d61f05f10fc755952d48a12fa04f0da857d064c8a7c8a7529551",
+  "revision": "ff30b006d37d3cbf475c6e96454c82d0298490c0a580164efb7c7f316e62f636",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -117,7 +117,7 @@
   "stats": [
     {
       "id": "health",
-      "baseValue": 100,
+      "baseValue": 50,
       "highestValue": 0,
       "gearPowerValueHundredths": 100
     },

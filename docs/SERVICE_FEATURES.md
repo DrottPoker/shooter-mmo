@@ -941,7 +941,9 @@ World and the saved collision revision is the one the worker runs; otherwise the
 character starts at the World spawn. Health and mana count in any World, within
 1 to the character's maximum health and 0 to its maximum mana, which the stats
 of the gear it joins with set before the state is restored, as
-[Target-Based Combat](#target-based-combat) describes. A
+[Target-Based Combat](#target-based-combat) describes, so health saved above
+the maximum, such as after the base health in the stat catalog was lowered,
+joins at the maximum. A
 reconnect to an entity that still exists, such as a lingering body, keeps that
 entity as it is.
 

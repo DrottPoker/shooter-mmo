@@ -16,9 +16,9 @@ public sealed class MobTableTests
 
         Assert.Equal(
             [
-                ["mob.feral_wolf", "2", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "0.0"],
-                ["mob.grey_wolf", "1", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "0.0"],
-                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "79.2"]
+                ["mob.feral_wolf", "2", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "28.1"],
+                ["mob.grey_wolf", "1", "mob.feral_wolf", "50", "4-9", "1.8 s", "3.61", "-", "100 %", "values", "28.1"],
+                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "129.2"]
             ],
             rows.Select(row => row.Cells()));
     }
@@ -42,12 +42,12 @@ public sealed class MobTableTests
         Assert.Equal(["mob.feral_alpha", "mob.feral_wolf", "mob.grey_wolf"], rows.Select(row => row.ActorId));
         var elite = rows.Single(row => row.ActorId == "mob.feral_wolf");
         Assert.Equal(
-            ["mob.feral_wolf", "2", "mob.feral_wolf", "125", "10-23", "1.8 s", "9.17", "armor 75, dodge_chance 5", "250 %", "values", "199.8"],
+            ["mob.feral_wolf", "2", "mob.feral_wolf", "125", "10-23", "1.8 s", "9.17", "armor 75, dodge_chance 5", "250 %", "values", "249.8"],
             elite.Cells());
     }
 
     // A Mob written from a Power says so beside the Power of its values: Power 180 split evenly
-    // gives the wolves 215 health and 12-27 every 1.8 s, whose Power is 180.6 after the rounding.
+    // gives the wolves 177 health and 10-22 every 1.8 s, whose Power is 180.6 after the rounding.
     [Fact]
     public void AMobWrittenFromAPowerShowsThePowerItIsWrittenFrom()
     {
@@ -69,9 +69,9 @@ public sealed class MobTableTests
 
         Assert.Equal(
             [
-                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "79.2"],
-                ["mob.feral_wolf", "2", "mob.feral_wolf", "215", "12-27", "1.8 s", "10.83", "-", "100 %", "power 180", "180.6"],
-                ["mob.grey_wolf", "1", "mob.feral_wolf", "215", "12-27", "1.8 s", "10.83", "-", "100 %", "power 180", "180.6"]
+                ["mob.feral_alpha", "5", "mob.feral_alpha", "240", "7-12", "2.4 s", "3.96", "-", "100 %", "values", "129.2"],
+                ["mob.feral_wolf", "2", "mob.feral_wolf", "177", "10-22", "1.8 s", "8.89", "-", "100 %", "power 180", "180.6"],
+                ["mob.grey_wolf", "1", "mob.feral_wolf", "177", "10-22", "1.8 s", "8.89", "-", "100 %", "power 180", "180.6"]
             ],
             rows.Select(row => row.Cells()));
     }

@@ -515,17 +515,17 @@ public sealed class CombatStatsTests
         Assert.Contains("stat rules", exception.Message, StringComparison.Ordinal);
     }
 
-    // The checked-in content: 100 health and mana without gear, and 110 health in the Leather
+    // The checked-in content: 50 health and 100 mana without gear, and 60 health in the Leather
     // Jerkin.
     [Fact]
-    public void TheLeatherJerkinOfTheContentGivesOneHundredAndTenHealth()
+    public void TheLeatherJerkinOfTheContentGivesSixtyHealth()
     {
         var catalog = new CombatItemCatalog(ItemCatalogTestData.Compile(), 30);
 
         var stats = catalog.ResolveStats(State(Equipped("body", "armor.leather_jerkin")));
 
-        Assert.Equal((100, 100), (catalog.BaseStats.MaximumHealth, catalog.BaseStats.MaximumMana));
-        Assert.Equal((110, 100, 4), (stats.MaximumHealth, stats.MaximumMana, stats.Armor));
+        Assert.Equal((50, 100), (catalog.BaseStats.MaximumHealth, catalog.BaseStats.MaximumMana));
+        Assert.Equal((60, 100, 4), (stats.MaximumHealth, stats.MaximumMana, stats.Armor));
     }
 
     // A character without gear has Gear Power 0.

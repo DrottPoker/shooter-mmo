@@ -174,7 +174,7 @@
   },
   "stats": [
     {
-      "baseValue": 100,
+      "baseValue": 50,
       "displayName": "Health",
       "gearPowerValueHundredths": 100,
       "highestValue": 0,

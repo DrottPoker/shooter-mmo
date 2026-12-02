@@ -424,8 +424,8 @@ public sealed class ContentPipelineTests
     }
 
     // A combat profile of content/actors/catalog.json written from a Power reads strictly, and the
-    // actor compiler turns it into values: the Feral Wolf with Power 180 split evenly has 140
-    // health and a hit of 12.6 every 1.8 s, 8-18 with the spread 40 %.
+    // actor compiler turns it into values: the Feral Wolf with Power 180 split evenly has 177
+    // health and a hit of 15.92 every 1.8 s, 10-22 with the spread 40 %.
     [Fact]
     public void TheActorCatalogReadsACombatProfileWrittenFromAPower()
     {
@@ -441,7 +441,7 @@ public sealed class ContentPipelineTests
         Assert.Equal((180, 40), (power.Value, power.DamageSpreadPercent));
         Assert.Equal([("health", 50), ("damage", 50)], power.Weights.Select(weight => (weight.Part, weight.Weight)));
         Assert.Null(actors.CombatProfiles.Single(profile => profile.Id == "mob.feral_alpha").Power);
-        Assert.Equal((215, 12, 27), (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage));
+        Assert.Equal((177, 10, 22), (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage));
     }
 
     [Fact]
