@@ -293,21 +293,21 @@ namespace Mmorpg.Client.Tests.EditMode
             var damage = Ui("ui/inventory/tooltip-weapon-damage", ("minimum", "6"), ("maximum", "12"));
             var speed = Ui("ui/inventory/tooltip-weapon-speed", ("speed", "1.80"));
             var perSecond = Ui("ui/inventory/tooltip-weapon-dps", ("dps", "5.0"));
-            var power = Ui("ui/inventory/tooltip-gear-power", ("power", "100"));
+            var power = Ui("ui/inventory/tooltip-gear-power", ("power", "30"));
             Assert.That(damage, Is.EqualTo("6-12 Damage"));
             Assert.That(speed, Is.EqualTo("Speed 1.80"));
             Assert.That(perSecond, Is.EqualTo("5.0 damage per second"));
-            Assert.That(power, Is.EqualTo("Gear Power 100"));
+            Assert.That(power, Is.EqualTo("Gear Power 30"));
             Assert.That(
                 sword,
                 Does.Contain(
                     equips + "\n" + damage + "\n" + speed + "\n" + perSecond + "\n" + power + "\nEquipped in Main Hand"));
             Assert.That(sword, Does.Not.Contain("mana"));
 
-            // A player sees a whole number: the bow's 116.7 shows as 117.
+            // A player sees a whole number: the bow's 35.0 shows as 35.
             var bow = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.bow", 1), null);
-            Assert.That(bow, Does.Contain("\n" + Ui("ui/inventory/tooltip-gear-power", ("power", "117"))));
-            Assert.That(bow, Does.Not.Contain("116"));
+            Assert.That(bow, Does.Contain("\n" + Ui("ui/inventory/tooltip-gear-power", ("power", "35"))));
+            Assert.That(bow, Does.Not.Contain("35.0"));
 
             // The stats come between the damage and the Gear Power, and an item without stats or
             // damage, such as the arrows, has no Gear Power line.
@@ -370,11 +370,11 @@ namespace Mmorpg.Client.Tests.EditMode
             var bow = CreateItem("fixture.bow", 1);
             var withBow = Ui(
                 "ui/inventory/tooltip-gear-power-with",
-                ("power", "17"),
+                ("power", "5"),
                 ("weapon", catalog.GetDisplayName("fixture.bow")));
             var adds = Ui("ui/inventory/tooltip-ammunition-damage", ("minimum", "1"), ("maximum", "3"));
 
-            Assert.That(withBow, Does.StartWith("Gear Power 17 with "));
+            Assert.That(withBow, Does.StartWith("Gear Power 5 with "));
             Assert.That(
                 InventorySlotPresentation.BuildItemTooltip(catalog, arrow, "Equipped in Ammunition", bow),
                 Does.Contain(adds + "\n" + withBow + "\nEquipped in Ammunition"));
@@ -386,7 +386,7 @@ namespace Mmorpg.Client.Tests.EditMode
             // The bow keeps its own number, whatever arrows there are.
             Assert.That(
                 InventorySlotPresentation.BuildItemTooltip(catalog, bow, null, bow),
-                Does.Contain(Ui("ui/inventory/tooltip-gear-power", ("power", "117"))).And.Not.Contain(" with "));
+                Does.Contain(Ui("ui/inventory/tooltip-gear-power", ("power", "35"))).And.Not.Contain(" with "));
         }
 
         // Without a snapshot there is no main hand, and without its parts the line is empty.

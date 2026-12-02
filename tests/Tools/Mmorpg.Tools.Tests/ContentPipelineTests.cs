@@ -161,13 +161,13 @@ public sealed class ContentPipelineTests
         var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
         Assert.Empty(ItemCatalogWarningOutput.Lines(authoring, Mmorpg.WorldData.Items.ItemCatalogCompiler.Compile(authoring)));
 
-        authoring.Definitions.Single(definition => definition.Id == "fixture.bow").Weapon.MaximumDamage = 27;
+        authoring.Definitions.Single(definition => definition.Id == "fixture.bow").Weapon.MaximumDamage = 40;
         authoring.Definitions.Single(definition => definition.Id == "fixture.tunic").Stats[0].Value = 200;
 
         Assert.Equal(
             [
-                "Warning: fixture.bow: required level 1 allows Gear Power 150, and the item has 154.2.",
-                "Warning: fixture.tunic: required level 1 allows Gear Power 150, and the item has 204."
+                "Warning: fixture.bow: required level 1 allows Gear Power 60, and the item has 62.5.",
+                "Warning: fixture.tunic: required level 1 allows Gear Power 60, and the item has 204."
             ],
             ItemCatalogWarningOutput.Lines(authoring, Mmorpg.WorldData.Items.ItemCatalogCompiler.Compile(authoring)));
     }
@@ -441,7 +441,7 @@ public sealed class ContentPipelineTests
         Assert.Equal((180, 40), (power.Value, power.DamageSpreadPercent));
         Assert.Equal([("health", 50), ("damage", 50)], power.Weights.Select(weight => (weight.Part, weight.Weight)));
         Assert.Null(actors.CombatProfiles.Single(profile => profile.Id == "mob.feral_alpha").Power);
-        Assert.Equal((140, 8, 18), (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage));
+        Assert.Equal((215, 12, 27), (compiled.MaximumHealth, compiled.MinimumDamage, compiled.MaximumDamage));
     }
 
     [Fact]

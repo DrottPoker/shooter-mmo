@@ -138,9 +138,9 @@
       "maximumQuantity": 1
     }
   ],
-  "formatVersion": 14,
+  "formatVersion": 15,
   "gearPowerCeiling": {
-    "atLevelOne": 150,
+    "atLevelOne": 60,
     "perLevel": 15
   },
   "retired": {
@@ -169,7 +169,8 @@
     "armorHitFactor": 4,
     "blockReductionPercent": 75,
     "criticalDamageBonusPercent": 100,
-    "powerPerDamagePerSecond": 10
+    "powerPerDamagePerSecond": 10,
+    "weaponDamageGearPowerValueHundredths": 600
   },
   "stats": [
     {

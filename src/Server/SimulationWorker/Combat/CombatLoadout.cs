@@ -164,7 +164,7 @@ public sealed class CombatItemCatalog
             && weaponItem is not null
             && definitions.TryGetValue(ammunitionItem.DefinitionId, out var ammunition)
             && definitions.TryGetValue(weaponItem.DefinitionId, out var weapon)
-            ? GearPower.OfEquippedAmmunition(ammunition, weapon, weaponFamilyList, stats, gearStatRules)
+            ? GearPower.OfEquippedAmmunition(ammunition, weapon, weaponFamilyList, gearStatRules)
             : 0;
     }
 

@@ -673,7 +673,6 @@ namespace Mmorpg.Client.Ui
                 ammunition,
                 weapon,
                 catalog.Gameplay.WeaponFamilies,
-                catalog.Stats,
                 catalog.Gameplay.StatRules);
             return GearPower.Whole(tenths) == 0
                 ? string.Empty

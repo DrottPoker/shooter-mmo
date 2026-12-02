@@ -10,27 +10,35 @@ namespace Mmorpg.WorldData.Actors
     // and never sent to a client. Whole-number math only, so every runtime computes the same number.
     public static class MobPower
     {
-        // The Power of a compiled combat profile in tenths: 2 x sqrt(D x O) - B, and 0 when that is
-        // below 0. D, the defensive side, is the health and the defensive stats times their Gear Power
-        // values. O, the offensive side, is the damage per second as the Power of the attack style
-        // that would give it, as a weapon counts in Gear Power, plus the offensive stats times their
-        // values. B is a character's base health times its value. The one rounding is at the end,
-        // half a tenth away from zero. The profile, the stat catalog, and the stat rules must be
-        // valid, as the compilers check.
+        // The Power of a compiled combat profile in tenths: ((P + W) / P) x sqrt(D x O) - B, and 0
+        // when that is below 0. D, the defensive side, is the health and the defensive stats times
+        // their Gear Power values. O, the offensive side, is the damage per second as the Power of
+        // the attack style that would give it, plus the offensive stats times their values. P is
+        // the Gear Power of one damage per second as that Power, W the Gear Power of one damage per
+        // second of a weapon's own damage, and B a character's base health times its value. A
+        // balanced character needs sqrt(D x O) once as defense and once as offense, which costs
+        // W / P of it in Gear Power when a weapon gives it. With P = 0 the Power is 0. The
+        // profile, the stat catalog, and the stat rules must be valid, as the compilers check.
         public static long OfProfile(
             WorldActorCombatProfileDefinition profile,
             IReadOnlyList<GearStatEntry> statCatalog,
             GearStatRulesEntry statRules)
         {
             var intervalMilliseconds = RequireIntervalMilliseconds(profile, statCatalog, statRules);
+            var power = PowerPerDamagePerSecondHundredths(profile.AttackStyle, statCatalog, statRules);
+            if (power <= 0)
+            {
+                return 0;
+            }
+
             var defensive = DefensiveHundredths(profile, statCatalog);
             var offensive = OffensiveNumerator(profile, statCatalog, statRules, intervalMilliseconds);
             var health = Stat(statCatalog, GearStatIds.Health);
             var baseHundredths = (long)health.BaseValue * health.GearPowerValueHundredths;
 
             // With O = offensive / (2 x interval ms), (2 x sqrt(D x O))^2 = 2 x D x offensive / interval ms.
-            // The floor of a square root is the square root of the floor, and B is whole, so the
-            // root's floor is all that the rounding to tenths needs.
+            // The floor of a square root is the square root of the floor, as for every Power
+            // before this factor.
             long root = 0;
             if (defensive > 0 && offensive > 0)
             {
@@ -41,8 +49,22 @@ namespace Mmorpg.WorldData.Actors
                 root = SquareRoot(high, low);
             }
 
-            var above = root - baseHundredths;
+            // The factor (P + W) / P on 2 x sqrt(D x O): root x (P + W) / (2 x P), rounded half
+            // away from zero. With W = P it is the root itself.
+            var scaled = ScaledRoot(root, power, statRules.WeaponDamageGearPowerValueHundredths);
+            var above = scaled - baseHundredths;
             return above <= 0 ? 0 : (above + 5L) / 10L;
+        }
+
+        // The Gear Power in hundredths of one damage per second as the Power of an attack style:
+        // powerPerDamagePerSecond times the Gear Power value of the style's Power stat.
+        internal static long PowerPerDamagePerSecondHundredths(
+            string attackStyle,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules)
+        {
+            return (long)statRules.PowerPerDamagePerSecond
+                * GearPower.ValueHundredths(statCatalog, GearPower.PowerStatOf(attackStyle));
         }
 
         // The defensive side in tenths of Gear Power, rounded half away from zero.
@@ -56,8 +78,8 @@ namespace Mmorpg.WorldData.Actors
         }
 
         // The offensive side in tenths of Gear Power, rounded half away from zero. Without
-        // Critical Chance and Penetration it equals the Gear Power of a weapon with the same damage,
-        // interval, and combat style.
+        // Critical Chance and Penetration it is the damage per second times P, the Gear Power of
+        // one damage per second as the Power of the attack style.
         public static long OffensiveTenths(
             WorldActorCombatProfileDefinition profile,
             IReadOnlyList<GearStatEntry> statCatalog,
@@ -152,13 +174,42 @@ namespace Mmorpg.WorldData.Actors
         {
             var stats = Value(profile, statCatalog, GearStatIds.CriticalChance)
                 + Value(profile, statCatalog, GearStatIds.Penetration);
-            return GearPower.DamageValueNumerator(
+            return PowerDamageNumerator(
                     profile.MinimumDamage,
                     profile.MaximumDamage,
-                    profile.AttackStyle,
-                    statCatalog,
-                    statRules)
+                    PowerPerDamagePerSecondHundredths(profile.AttackStyle, statCatalog, statRules))
                 + (stats * 2L * intervalMilliseconds);
+        }
+
+        // A damage range as the Power that would give its damage per second, in hundredths of
+        // Gear Power times 2 x interval ms. Damage per second is the middle of the range over the
+        // interval, so the value in hundredths is (minimum + maximum) x P x 1000 / (2 x interval ms).
+        private static long PowerDamageNumerator(int minimumDamage, int maximumDamage, long powerHundredths)
+        {
+            return ((long)minimumDamage + maximumDamage) * powerHundredths * 1000L;
+        }
+
+        // root x (P + W) / (2 x P) with the exact 128-bit product, rounded half away from zero.
+        // P is positive and W at least 0.
+        private static long ScaledRoot(long root, long power, long weaponValue)
+        {
+            Multiply((ulong)root, (ulong)(power + weaponValue), out var high, out var low);
+            var rest = Divide(ref high, ref low, (uint)(2L * power));
+            if (rest >= (2UL * (ulong)power) - rest)
+            {
+                low++;
+                if (low == 0)
+                {
+                    high++;
+                }
+            }
+
+            if (high != 0 || low > long.MaxValue)
+            {
+                throw new OverflowException("A Mob Power does not fit 64 bits.");
+            }
+
+            return (long)low;
         }
 
         // A stat of the profile times its value in hundredths; 0 for a stat it does not list.
@@ -205,8 +256,8 @@ namespace Mmorpg.WorldData.Actors
         }
 
         // Divides a 128-bit number by a 32-bit divisor in place, rounding down, one 32-bit part at
-        // a time from the top.
-        private static void Divide(ref ulong high, ref ulong low, uint divisor)
+        // a time from the top, and returns the rest.
+        internal static ulong Divide(ref ulong high, ref ulong low, uint divisor)
         {
             const ulong Mask = 0xFFFFFFFFUL;
             ulong rest = 0;
@@ -220,6 +271,7 @@ namespace Mmorpg.WorldData.Actors
 
             high = (parts[0] << 32) | parts[1];
             low = (parts[2] << 32) | parts[3];
+            return rest;
         }
 
         // The integer square root of a 128-bit number below 2^126. A number that fits a long takes

@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 14;
+        public const int Version = 15;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -184,8 +184,9 @@ namespace Mmorpg.WorldData.Items
     }
 
     // The tunables of the stat formulas: how much Power gives one damage per second, how much a
-    // critical hit adds, how much a block takes off, and how strongly the size of a hit counts
-    // against Armor and Magic Defense.
+    // critical hit adds, how much a block takes off, how strongly the size of a hit counts
+    // against Armor and Magic Defense, and the Gear Power of one point of damage per second of a
+    // weapon's or ammunition's own damage, in hundredths.
     [Serializable]
     public sealed class GearStatRulesEntry
     {
@@ -193,6 +194,7 @@ namespace Mmorpg.WorldData.Items
         public int CriticalDamageBonusPercent = -1;
         public int BlockReductionPercent = -1;
         public int ArmorHitFactor = -1;
+        public int WeaponDamageGearPowerValueHundredths = -1;
     }
 
     // The most Gear Power an item of a required level should have before the content tools warn:

@@ -142,7 +142,8 @@ namespace Mmorpg.WorldData.Items
                     PowerPerDamagePerSecond = authoring.StatRules.PowerPerDamagePerSecond,
                     CriticalDamageBonusPercent = authoring.StatRules.CriticalDamageBonusPercent,
                     BlockReductionPercent = authoring.StatRules.BlockReductionPercent,
-                    ArmorHitFactor = authoring.StatRules.ArmorHitFactor
+                    ArmorHitFactor = authoring.StatRules.ArmorHitFactor,
+                    WeaponDamageGearPowerValueHundredths = authoring.StatRules.WeaponDamageGearPowerValueHundredths
                 },
                 GearPowerCeiling = new GearPowerCeilingEntry
                 {
@@ -480,7 +481,7 @@ namespace Mmorpg.WorldData.Items
             return ids;
         }
 
-        // The four tunables of the stat formulas. A missing number reads as -1, outside every bound.
+        // The five tunables of the stat formulas. A missing number reads as -1, outside every bound.
         private static void ValidateStatRules(GearStatRulesEntry rules, ICollection<string> errors)
         {
             if (rules == null)
@@ -512,6 +513,12 @@ namespace Mmorpg.WorldData.Items
                 ItemCatalogFormat.MinimumArmorHitFactor,
                 ItemCatalogFormat.MaximumArmorHitFactor,
                 "statRules.armorHitFactor",
+                errors);
+            ValidateRequiredNumber(
+                rules.WeaponDamageGearPowerValueHundredths,
+                0,
+                ItemCatalogFormat.MaximumGearPowerValueHundredths,
+                "statRules.weaponDamageGearPowerValueHundredths",
                 errors);
         }
 
@@ -1699,7 +1706,6 @@ namespace Mmorpg.WorldData.Items
                 var gearPowerTenths = GearPower.OfDefinition(
                     definition,
                     authoring.Stats,
-                    authoring.WeaponFamilies,
                     authoring.StatRules);
                 if (gearPowerTenths < -ItemCatalogFormat.MaximumGearPowerTenths
                     || gearPowerTenths > ItemCatalogFormat.MaximumGearPowerTenths)
@@ -1891,6 +1897,7 @@ namespace Mmorpg.WorldData.Items
                 writer.Write(catalog.StatRules.CriticalDamageBonusPercent);
                 writer.Write(catalog.StatRules.BlockReductionPercent);
                 writer.Write(catalog.StatRules.ArmorHitFactor);
+                writer.Write(catalog.StatRules.WeaponDamageGearPowerValueHundredths);
                 writer.Write(catalog.GearPowerCeiling.AtLevelOne);
                 writer.Write(catalog.GearPowerCeiling.PerLevel);
 

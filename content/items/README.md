@@ -24,9 +24,10 @@ that this content feeds, such as Bags, policies, and vendor trades, are in
 `ItemCatalogFormat.Version` in the WorldData runtime, and the compiler rejects
 any other version, so a format change updates the compiler, the Item Catalog
 window, this content, and the [test fixture catalog](#test-fixture-catalog)
-together. The current format is 14, which replaced the ammunition's percentage
-of the weapon roll with a damage range of its own; no reader accepts format 13
-or older. The format contains these separate concepts:
+together. The current format is 15, which added the stat rule
+`weaponDamageGearPowerValueHundredths`, the Gear Power value of a weapon's own
+damage; no reader accepts format 14 or older. The format contains these
+separate concepts:
 
 - **Character settings** in `character` set the base carry capacity and the
   slot counts of the permanent inventory and the bank that every new character
@@ -120,13 +121,15 @@ or older. The format contains these separate concepts:
   chance (`critical_chance`, `block_chance`, and `dodge_chance`) counts whole
   percent points and has a highest value from 1 to 100. Every number is a whole
   number.
-- **The stat rules** in `statRules` are the four tunables of the stat formulas,
-  as [Gear Stats](../../docs/GAME_DESIGN.md#gear-stats) describes. They sit next
-  to the stat catalog because the compiler needs `powerPerDamagePerSecond` for
-  a weapon's Gear Power, and SimulationWorker reads all four from the compiled
-  catalog for every hit. The section is required, every number is a whole
-  number, and a number the file leaves out is refused with its field path, such
-  as `statRules.armorHitFactor`:
+- **The stat rules** in `statRules` are the five tunables of the stat formulas
+  and of Gear Power, as [Gear Stats](../../docs/GAME_DESIGN.md#gear-stats) and
+  [Gear Power](../../docs/GAME_DESIGN.md#gear-power) describe. They sit next to
+  the stat catalog, where every reader of the stats already looks:
+  SimulationWorker reads the first four from the compiled catalog for every hit,
+  and the compiler needs `weaponDamageGearPowerValueHundredths` for a weapon's
+  Gear Power. The section is required, every number is a whole number, and a
+  number the file leaves out is refused with its field path, such as
+  `statRules.armorHitFactor`:
 
   | Field | Shipped value | Allowed |
   | --- | --- | --- |
@@ -134,6 +137,7 @@ or older. The format contains these separate concepts:
   | `criticalDamageBonusPercent` | 100, how much more a critical hit deals, so 100 doubles it | 0 to 1,000 |
   | `blockReductionPercent` | 75, the share of a blocked hit that the block takes off | 0 to 100 |
   | `armorHitFactor` | 4, how strongly the size of a hit counts against Armor and Magic Defense: a hit loses the share defense / (defense + 4 x the hit), so a defense equal to the hit removes 20 percent; a higher factor makes all defense in the game weaker | 1 to 100 |
+  | `weaponDamageGearPowerValueHundredths` | 600, the Gear Power of one point of damage per second of a weapon's or ammunition's own damage, in hundredths like a stat's `gearPowerValueHundredths`, so 600 is 6, far less than the 20 that the same damage is worth as Power on gear | 0 to 100,000 |
 - **Definition stats** in a definition's `stats` list what the item gives while
   equipped, as `{ "statId": ..., "value": ... }` entries. The list is required
   and may be empty. Each `statId` names a stat of the stat catalog at most once,
@@ -144,35 +148,37 @@ or older. The format contains these separate concepts:
   Catalog window saves them in that order.
 - **Gear Power** of a definition is never authored. The compiler computes it
   and writes it into the compiled definition as `gearPowerTenths`, in tenths,
-  so `1250` is a [Gear Power](../../docs/GAME_DESIGN.md#gear-power) of 125.
+  so `375` is a [Gear Power](../../docs/GAME_DESIGN.md#gear-power) of 37.5.
   It is the sum over the item's stats of `value x gearPowerValueHundredths`
-  of that stat, and for a definition with a `weapon` block its damage as the
-  Power that would give it: damage per second, the middle of the damage range
-  over `attackIntervalSeconds`, times `powerPerDamagePerSecond` times the Gear
-  Power value of the Power stat of the weapon family's combat style
-  (`melee_power`, `ranged_power`, or `magic_power`). In hundredths the weapon
-  adds `(minimumDamage + maximumDamage) x powerPerDamagePerSecond x value x
-  1000 / (2 x interval in milliseconds)`, where the interval is rounded to
-  whole milliseconds once. Both parts are added in whole numbers and rounded
-  once to tenths, halves away from zero, so a negative stat lowers it and an
-  Iron Sword, 11 to 19 every 2.4 seconds, has 1250. Mana cost and range add nothing, and an
+  of that stat, and for a definition with a `weapon` block its own damage:
+  damage per second, the middle of the damage range over
+  `attackIntervalSeconds`, times `weaponDamageGearPowerValueHundredths` of the
+  stat rules, whatever the weapon family's combat style. In hundredths the
+  weapon adds `(minimumDamage + maximumDamage) x
+  weaponDamageGearPowerValueHundredths x 1000 / (2 x interval in
+  milliseconds)`, where the interval is rounded to whole milliseconds once.
+  Both parts are added in whole numbers and rounded once to tenths, halves away
+  from zero, so a negative stat lowers it and an Iron Sword, 11 to 19 every 2.4
+  seconds, 6.25 damage per second, has 375. Mana cost and range add nothing, and an
   ammunition definition has no Gear Power of its own: its damage counts in the
-  character's Gear Power with the weapon that fires it, through
-  `GearPower.OfAmmunition`. A definition whose Gear Power would pass 100,000,000 in
+  character's Gear Power with the weapon that fires it, at that weapon's speed
+  and with the same `weaponDamageGearPowerValueHundredths`, through
+  `GearPower.OfAmmunition`, so Bronze Arrows, 1 to 3, add 5 to a Training
+  Shortbow of speed 2.40. A definition whose Gear Power would pass 100,000,000 in
   either direction fails compilation. `GearPower.OfDefinition` in the WorldData
   runtime is the one computation.
 - **The Gear Power ceiling** in `gearPowerCeiling` is the most Gear Power an
   item of a required level should have, as
   [Gear Power](../../docs/GAME_DESIGN.md#gear-power) describes: `atLevelOne` for
   `requiredCharacterLevel` 1 and `perLevel` more for every level above it, both
-  in whole Gear Power, so 150 and 15 give 150 at level 1, 165 at level 2, and
-  285 at level 10. The section is required, every number is a whole number, and
+  in whole Gear Power, so 60 and 15 give 60 at level 1, 75 at level 2, and
+  195 at level 10. The section is required, every number is a whole number, and
   a number the file leaves out is refused with its field path, such as
   `gearPowerCeiling.perLevel`:
 
   | Field | Shipped value | Allowed |
   | --- | --- | --- |
-  | `atLevelOne` | 150, the ceiling of required level 1 | 0 to 10,000,000 |
+  | `atLevelOne` | 60, the ceiling of required level 1 | 0 to 10,000,000 |
   | `perLevel` | 15, what every further required level adds | 0 to 10,000 |
 
   An item whose Gear Power is above the ceiling of its required level is a
@@ -181,13 +187,13 @@ or older. The format contains these separate concepts:
   warning, and there is no floor. `tools/ItemCatalogCompiler` prints one line
   per such item to standard output after its summary, on a compile and on
   `--verify`, such as `Warning: armor.leather_jerkin: required level 1 allows
-  Gear Power 150, and the item has 152.`, and still exits with 0. The Item
+  Gear Power 60, and the item has 62.`, and still exits with 0. The Item
   Catalog window shows the warning on the item's `Required Character Level`
   field, marks the item in the list, and lists the warning in the problems
   panel, as [Unity Editor Workflow](#unity-editor-workflow) describes.
   `ItemCatalogWarnings.Find` in the WorldData runtime is the one check, and
   nothing at run time reads the ceiling. With the shipped values no item is
-  above its ceiling.
+  above its ceiling: the Iron Greataxe, the highest, has 43.
 - **Vendor profiles** in `vendors/` describe what an NPC vendor sells and buys.
   They are described in [Vendor Profiles](#vendor-profiles).
 - **Retired ids** in `retired` list every category, tag, equipment slot, and

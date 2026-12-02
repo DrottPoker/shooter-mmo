@@ -161,14 +161,21 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(catalog.TryGetDefinition("fixture.bow", out var bow), Is.True);
             Assert.That(catalog.TryGetDefinition("fixture.ore", out var ore), Is.True);
             Assert.That(tunic.GearPowerTenths, Is.EqualTo(90));
-            Assert.That(bow.GearPowerTenths, Is.EqualTo(1167));
+            Assert.That(bow.GearPowerTenths, Is.EqualTo(350));
             Assert.That(ore.GearPowerTenths, Is.EqualTo(0));
 
             var rules = catalog.Gameplay.StatRules;
             Assert.That(rules, Is.Not.Null);
             Assert.That(
-                new[] { rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor },
-                Is.EqualTo(new[] { 10, 100, 75, 4 }));
+                new[]
+                {
+                    rules.PowerPerDamagePerSecond,
+                    rules.CriticalDamageBonusPercent,
+                    rules.BlockReductionPercent,
+                    rules.ArmorHitFactor,
+                    rules.WeaponDamageGearPowerValueHundredths
+                },
+                Is.EqualTo(new[] { 10, 100, 75, 4, 600 }));
         }
 
         private const string UnknownDefinitionId = "test.retired_item";
