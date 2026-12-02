@@ -185,8 +185,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // A combat profile written from a Power keeps its power through the editor models and the
         // canonical files, which the command-line compiler reads, and a profile written with
-        // values gets no power object. Power 180 split evenly gives the Feral Wolf 215 health and
-        // 12-27 every 1.8 s.
+        // values gets no power object. Power 180 split evenly gives the Feral Wolf 177 health and
+        // 10-22 every 1.8 s.
         [Test]
         public void ACombatProfileWrittenFromAPowerRoundTripsThroughTheEditorModels()
         {
@@ -233,7 +233,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var profile = Array.Find(compiled.Catalog.CombatProfiles, value => value.Id == "mob.feral_wolf");
             Assert.That(
                 new[] { profile.MaximumHealth, profile.MinimumDamage, profile.MaximumDamage },
-                Is.EqualTo(new[] { 215, 12, 27 }));
+                Is.EqualTo(new[] { 177, 10, 22 }));
             Assert.That(WorldActorEditorIssues.Collect(workspace), Is.Empty);
 
             var preview = service.Validate(workspace);

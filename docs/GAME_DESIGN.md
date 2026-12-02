@@ -323,7 +323,7 @@ describes. Gear gives a character its strength through stats.
 
   | Stat | One point gives | Base | Highest | Value |
   | --- | --- | --- | --- | --- |
-  | Health | 1 maximum health | 100 | none | 1 |
+  | Health | 1 maximum health | 50 | none | 1 |
   | Mana | 1 maximum mana | 100 | none | 0.5 |
   | Melee Power | 0.1 damage per second with Melee weapons | 0 | none | 2 |
   | Ranged Power | 0.1 damage per second with Ranged weapons | 0 | none | 2 |
@@ -610,7 +610,9 @@ values are in [Combat](GAME_FEATURES.md#combat).
   hit. Mobs do not regenerate; a Mob heals fully when it walks home after a
   fight. The maximum health and mana are the Health and Mana
   [gear stats](#gear-stats): the base values of the stat catalog plus the gear
-  the character wears. The regeneration and the respawn timing are content,
+  the character wears. A character without gear has 50 health: the base is
+  kept low on purpose, so that the health on gear counts for much and a new
+  character without armor is fragile. The regeneration and the respawn timing are content,
   listed in [Combat Rules](../content/README.md#combat-rules).
 - A character at 0 health dies. It stays dead for a few seconds and then
   respawns with full health and mana at the World spawn. Its items follow the
@@ -1067,9 +1069,9 @@ it is.
   below 0. A Mob with much health and little damage thereby fights weaker than
   the sum of its values says. The Feral Alpha, with 240 health and 7-12 damage
   every 2.4 seconds, has a defensive side of 240 and an offensive side of
-  about 79, so its Power is 1.3 x sqrt(240 x 79) - 100, about 79. A Feral Wolf,
-  with 50 health and 4-9 damage every 1.8 seconds, comes out below 0 and has
-  Power 0: any armed character beats it.
+  about 79, so its Power is 1.3 x sqrt(240 x 79) - 50, about 129. A Feral
+  Wolf, with 50 health and 4-9 damage every 1.8 seconds, has Power 28. A Mob
+  that comes out below 0 has Power 0: any armed character beats it.
 - Level and Power are separate. Two Mobs of one level may have different
   Powers, and an elite has far more Power than an ordinary Mob of its level.
 - Mob Power is internal, a number for balancing in the content tools. Players

@@ -314,7 +314,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(view.IsShowingCombatProfiles, Is.True);
                 Assert.That(view.CombatProfileList.Shown.Select(profile => profile.id), Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf" }));
                 Assert.That(view.CombatProfileList.Selection.Single().id, Is.EqualTo("mob.feral_alpha"));
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("79.2"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("129.2"));
                 Assert.That(view.CombatProfileResultText, Does.Contain("Health 240").And.Contain("Damage 7-12 every 2.4 s").And.Contain("Damage Per Second 3.96"));
 
                 var items = view.Workspace.ItemCatalog;
@@ -328,7 +328,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         compiled.Id);
                 }
 
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("0.0"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("28.1"));
                 view.ShowCombatProfiles(false);
                 Assert.That(view.IsShowingCombatProfiles, Is.False);
                 Assert.That(view.Form.Targets, Is.Not.Empty);
@@ -355,10 +355,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
                 Assert.That(view.CombatProfileResultText, Does.Contain("Health 300"));
-                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("79.2"));
+                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("129.2"));
                 Undo.PerformUndo();
                 Assert.That(view.CombatProfileList.Selection.Single().maximumHealth, Is.EqualTo(240));
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("79.2"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("129.2"));
                 Assert.That(view.HasUnsavedChanges, Is.False);
 
                 Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
@@ -461,11 +461,13 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // Switching from values to a Power keeps the values within rounding, and back gives the
-        // values that the Power gave; each switch is one undo step. A Mob of Power 0, such as the
-        // Feral Wolf, has no Power that gives its values back, so its switch is refused.
+        // values that the Power gave; each switch is one undo step. A Mob of Power 0, here the
+        // Feral Wolf lowered to 10 health, has no Power that gives its values back, so its switch
+        // is refused.
         [Test]
         public void SwitchingBetweenValuesAndPowerKeepsTheValuesAsOneUndoStepEach()
         {
+            LowerTheFeralWolfToPowerZero();
             var view = CreateView();
             try
             {
@@ -669,6 +671,19 @@ namespace Mmorpg.Client.Tests.EditMode
             return row.Query<Label>().ToList()
                 .Single(label => label.tooltip == "The part's share of the Power.")
                 .text;
+        }
+
+        // The Feral Wolf with 10 health instead of 50: 1.3 x sqrt(10 x 72.2) - 50 is below 0, so
+        // its Power is 0.
+        private void LowerTheFeralWolfToPowerZero()
+        {
+            var catalogPath = ContentLayout.CatalogPath(content.Paths.ActorsDirectory);
+            var text = File.ReadAllText(catalogPath);
+            const string Wolf = "\"id\": \"mob.feral_wolf\",\n            \"maximumHealth\": 50,";
+            Assert.That(text.Replace("\r\n", "\n"), Does.Contain(Wolf));
+            File.WriteAllText(
+                catalogPath,
+                text.Replace("\r\n", "\n").Replace(Wolf, Wolf.Replace("50,", "10,")));
         }
 
         private static string CatalogText(WorldActorStudioView view)

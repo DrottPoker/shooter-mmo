@@ -97,6 +97,30 @@ public sealed class RealtimeCharacterPersistenceTests
         Assert.Equal((100, 100, 100, 100), (bareVitals.Health, bareVitals.MaximumHealth, bareVitals.Mana, bareVitals.MaximumMana));
     }
 
+    // A lower base in the stat catalog, as base health 100 to 50 was: a character saved with
+    // full vitals under the old base joins at the new maximums, never above them.
+    [Fact]
+    public async Task SavedVitalsAboveALoweredBaseJoinAtTheNewMaximums()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            CombatRules = TestRules(),
+            ItemCatalog = GearStatTestData.EmptyCatalog(health: 50)
+        });
+        var character = harness.AddCharacter("Old Base Hero") with
+        {
+            SavedState = Saved(harness, 3.5f, 2.25f, yaw: 90f, health: 100, mana: 100)
+        };
+        harness.GameService.AddCharacter(character);
+        await harness.StartAsync();
+
+        var client = await harness.JoinAsync(character);
+
+        await harness.PollUntilAsync(() => OwnerStates(client).Any(), "the owner combat state");
+        var vitals = OwnerStates(client)[^1];
+        Assert.Equal((50, 50, 100, 100), (vitals.Health, vitals.MaximumHealth, vitals.Mana, vitals.MaximumMana));
+    }
+
     [Fact]
     public async Task ACharacterWithoutASavedStateStartsAtTheSpawnWithFullVitals()
     {

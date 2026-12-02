@@ -598,7 +598,7 @@ public sealed class ItemCatalogTests
 
         Assert.Equal(GearStatIds.All, catalog.Stats.Select(stat => stat.Id));
         var health = catalog.Stats.Single(stat => stat.Id == GearStatIds.Health);
-        Assert.Equal((100, 0, 100), (health.BaseValue, health.HighestValue, health.GearPowerValueHundredths));
+        Assert.Equal((50, 0, 100), (health.BaseValue, health.HighestValue, health.GearPowerValueHundredths));
         var dodge = catalog.Stats.Single(stat => stat.Id == GearStatIds.DodgeChance);
         Assert.Equal((0, 10, 300), (dodge.BaseValue, dodge.HighestValue, dodge.GearPowerValueHundredths));
         Assert.Equal(

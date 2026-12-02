@@ -9,17 +9,17 @@ namespace Mmorpg.Shared.Tests;
 // Mob Power with the checked-in stat catalog and stat rules: ((P + W) / P) x sqrt(D x O) - B in
 // tenths, where a point of Health is worth 1, a point of Power 2, ten Power give one damage per
 // second, so P is 20, a weapon's own damage per second is worth W = 6, so the factor is 1.3, and
-// a character's base health is 100.
+// a character's base health is 50.
 public sealed class MobPowerTests
 {
     private static readonly ItemCatalogRuntimeDocument Items = ItemCatalogTestData.Compile();
 
     // The Mobs of today: the Feral Alpha with 240 health and 7-12 every 2.4 s has the sides 240
-    // and 79.17, so 1.3 x 137.84 - 100 = 79.2. The Feral Wolf with 50 health and 4-9 every 1.8 s
-    // has 1.3 x 60.09 - 100, below 0, so 0.
+    // and 79.17, so 1.3 x 137.84 - 50 = 129.2. The Feral Wolf with 50 health and 4-9 every 1.8 s
+    // has the sides 50 and 72.22, so 1.3 x 60.09 - 50 = 28.1.
     [Theory]
-    [InlineData("mob.feral_alpha", 792)]
-    [InlineData("mob.feral_wolf", 0)]
+    [InlineData("mob.feral_alpha", 1292)]
+    [InlineData("mob.feral_wolf", 281)]
     public void TheMobsOfTodayHaveTheirPower(string profileId, long expectedTenths)
     {
         var profile = WorldActorTestData.CompileCatalog().CombatProfiles.Single(value => value.Id == profileId);
@@ -28,10 +28,10 @@ public sealed class MobPowerTests
     }
 
     // With W equal to P the factor is 2 again, and the Power is the one of 2 x sqrt(D x O) - B:
-    // 175.7 for the Feral Alpha and 20.2 for the Feral Wolf.
+    // 225.7 for the Feral Alpha and 70.2 for the Feral Wolf.
     [Theory]
-    [InlineData("mob.feral_alpha", 1757)]
-    [InlineData("mob.feral_wolf", 202)]
+    [InlineData("mob.feral_alpha", 2257)]
+    [InlineData("mob.feral_wolf", 702)]
     public void AWeaponDamageValueEqualToThePowerGivesTheFactorTwo(string profileId, long expectedTenths)
     {
         var profile = WorldActorTestData.CompileCatalog().CombatProfiles.Single(value => value.Id == profileId);
@@ -43,9 +43,9 @@ public sealed class MobPowerTests
     // With the same damage per second, more health raises the Power, and much health with little
     // damage stays below what a plain sum would say.
     [Theory]
-    [InlineData(240, 8, 2f, 801)]
-    [InlineData(150, 17, 2f, 1076)]
-    [InlineData(240, 7, 2.4f, 538)]
+    [InlineData(240, 8, 2f, 1301)]
+    [InlineData(150, 17, 2f, 1576)]
+    [InlineData(240, 7, 2.4f, 1038)]
     public void HealthAndDamageMeetInTheMiddle(int health, int damage, float intervalSeconds, long expectedTenths)
     {
         Assert.Equal(expectedTenths, PowerOf(Profile(health, damage, damage, intervalSeconds)));
@@ -58,7 +58,7 @@ public sealed class MobPowerTests
     }
 
     // The stat multiplier 250 makes the Feral Wolf an elite of 125 health and 10-23 damage:
-    // 1.3 x sqrt(125 x 183.33) - 100 = 96.8.
+    // 1.3 x sqrt(125 x 183.33) - 50 = 146.8.
     [Fact]
     public void AStatMultiplierRaisesThePower()
     {
@@ -67,7 +67,7 @@ public sealed class MobPowerTests
         var elite = WorldActorCompiler.CompileCatalog(actors, WorldActorTestData.ItemCatalog).CombatProfiles.Single(value => value.Id == "mob.feral_wolf");
 
         Assert.Equal((125, 10, 23), (elite.MaximumHealth, elite.MinimumDamage, elite.MaximumDamage));
-        Assert.Equal(968, PowerOf(elite));
+        Assert.Equal(1468, PowerOf(elite));
         Assert.True(PowerOf(elite) > PowerOf(Profile(50, 4, 9, 1.8f)));
     }
 

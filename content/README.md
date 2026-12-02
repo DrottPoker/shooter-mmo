@@ -246,9 +246,9 @@ of the attack style times `powerPerDamagePerSecond`, which the attack interval
 turns into the average hit; and stat points. Each rounds to the nearest whole
 number, halves away from zero, so the Power of the values differs a little from
 the wanted one. With the weights `health` 50 and `damage` 50, Power 180 and a
-base health of 100 make each side (180 + 100) / 1.3 = 215.4: 215 health and
-10.77 damage per second, a hit of 21.5 every 2 seconds, which the spread 40
-makes 13-30, whose Power is 179.5. A part that gives no valid value fails
+base health of 50 make each side (180 + 50) / 1.3 = 176.9: 177 health and
+8.85 damage per second, a hit of 17.69 every 2 seconds, which the spread 40
+makes 11-25, whose Power is 182.0. A part that gives no valid value fails
 validation at
 `power.weights[<index>] (<part>)`: a maximum damage below 1, a listed stat that
 rounds to 0, a value above its limit, a chance above its highest value in the
@@ -942,7 +942,7 @@ actors is described in
 The `Combat Profiles` button in the toolbar switches the list to the combat
 profiles of the catalog, and `Actors` switches back. Each row shows the profile
 id, how it is written, `values` or the Power it is written from, such as
-`power 180`, and its Mob Power, such as `values | Mob Power 79.2`. A Mob's
+`power 180`, and its Mob Power, such as `values | Mob Power 129.2`. A Mob's
 `Combat Profile` choice in the actor form shows the same Mob Power. Every edit
 shares the actors' undo, live validation, preview, and save, and a save writes
 `catalog.json` with every profile it did not change byte for byte the same.
@@ -961,15 +961,16 @@ shares the actors' undo, live validation, preview, and save, and a save writes
    `Damage Spread %`, and drag the handle of each part, health, damage, and the
    six Mob stats, from 0 to 100; the number beside it takes any weight up to
    1,000,000. Each row shows the part's share of the Power and the final value
-   it gives, such as `Health 50 50 % 215`. Health and damage stop at 1, and a
+   it gives, such as `Health 50 50 % 177`. Health and damage stop at 1, and a
    stat at 0 is left out of the file. One drag is one undo step.
 5. Switching converts the profile in one undo step, so no work is lost and its
    numbers never disagree. From values, the Power is the Mob Power of the
    values before the multiplier, rounded to a whole number, the spread follows
    the damage range, and the weights follow each part's value in Gear Power, at
    most 100, scaled so that the values come back as close as whole numbers
-   allow. A profile whose Mob Power rounds below 1, such as the wolves' Power
-   0, which any armed character beats, has no Power that gives its values back,
+   allow. A profile whose Mob Power rounds below 1, such as a wolf's profile
+   with 10 health instead of 50, Power 0, which any armed character beats, has
+   no Power that gives its values back,
    so it stays written with values and the status says
    `A Mob that any armed character beats has Power 0, so it cannot be written from a Power.`
    From a Power, the values are the ones the Power gives. A profile with

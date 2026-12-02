@@ -1834,7 +1834,7 @@ The worker must log `Development admin tools are enabled`.
    `(-105, 0, -105)`, and let a wolf bite you. Expected result: the bites show
    no damage, and your health stays full. Turn it off, take a bite, and press
    `Restore health and mana`. Expected result: health and mana are full again,
-   and the tab shows `100 / 100, mana 100 / 100`.
+   and the tab shows `50 / 50, mana 100 / 100`.
 5. On the `Storage` tab press `Open Bank`, then `Open Recovery Storage`.
    Expected result: the storage window opens beside the Inventory window on the
    Bank with `Bank` and `Recovery` tabs, then switches to Recovery Storage.
@@ -2011,17 +2011,17 @@ Needs the stack and a character in `Local Shard 1` with the
 [Equipment Test Pack](#test-packages), out of combat and at full health, with
 nothing on its body.
 
-1. Read the top-left frame. Expected result: `Health 100 / 100`.
+1. Read the top-left frame. Expected result: `Health 50 / 50`.
 2. Equip the Leather Jerkin, which gives +10 Health. Expected result: the frame
-   shows `Health 100 / 110` at once; equipping does not heal.
+   shows `Health 50 / 60` at once; equipping does not heal.
 3. Wait about 10 seconds. Expected result: the health climbs by 1 every second
-   to `Health 110 / 110`.
+   to `Health 60 / 60`.
 4. Unequip the jerkin into Permanent Inventory. Expected result:
-   `Health 100 / 100` at once.
-5. Equip the jerkin again and wait for `Health 110 / 110`. Press F2, click
+   `Health 50 / 50` at once.
+5. Equip the jerkin again and wait for `Health 60 / 60`. Press F2, click
    `Leave Shard`, wait at least 25 seconds, and click `Enter World`. Expected
-   result: the character comes back with the jerkin on at `Health 110 / 110`,
-   not at 100.
+   result: the character comes back with the jerkin on at `Health 60 / 60`,
+   not at 50.
 
 ### Stats And Gear Power In The Equipment Window
 
@@ -2033,12 +2033,12 @@ equipped; shirts and trousers carry no stats.
    line, then `Gear Power 0`, then two columns of six stats in the order Health,
    Mana, Melee Power, Ranged Power, Magic Power, Healing Power down the left and
    Critical Chance, Armor, Magic Defense, Penetration, Block Chance, Dodge
-   Chance down the right: `Health 100`, `Mana 100`, every other stat `0`, and
+   Chance down the right: `Health 50`, `Mana 100`, every other stat `0`, and
    the three chances as `0 %`. Armor and Magic Defense of 0 show no example
    line. The window still ends well above the bottom of a 1920x1080 screen.
 2. Equip the Leather Jerkin and the Heater Shield. Expected result: at once,
-   together with `Health 100 / 110` in the top-left frame, the block shows
-   `Gear Power 44`, `Health 110`, `Armor 7` with `15 % off a hit of 10` below
+   together with `Health 50 / 60` in the top-left frame, the block shows
+   `Gear Power 44`, `Health 60`, `Armor 7` with `15 % off a hit of 10` below
    it, and `Block Chance 10 %`; nothing else changes.
 3. Unequip both into Permanent Inventory. Expected result: the block shows the
    values of step 1 again. Equip the Bronze Arrows alone: still `Gear Power 0`.
@@ -2348,7 +2348,7 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    without `shard_rule_set_unknown`. The Console shows `[CLIENT]
    Server-authoritative movement is active at 30 ticks per second with 15
    snapshots per second. Player versus player is allowed on this Shard.`, and
-   the top-left combat frame shows `Health 100 / 100`, `Mana 100 / 100` with a
+   the top-left combat frame shows `Health 50 / 50`, `Mana 100 / 100` with a
    full blue bar, `No arrows equipped`, and `No target`.
 2. Press C and equip the Training Shortbow in `Main Hand` and the Bronze Arrows
    in `Ammunition`. Expected result: the frame shows `Arrows 500`.
@@ -2426,17 +2426,16 @@ its Mob Power shows only in the Mob table.
    result: three rows sorted by Mob Power, each with the multiplier `100 %`,
    no stats (`-`), and `values` in the `Written` column, because every shipped
    profile is written with values: `mob.feral_wolf`, level 2, 50 health, `4-9`
-   every `1.8 s`, DPS `3.61`, Mob Power `0.0`, because any armed character
-   beats it; `mob.grey_wolf`, level 1, with the same
-   profile and the same values; and `mob.feral_alpha`, level 5, 240 health,
-   `7-12` every `2.4 s`, DPS `3.96`, Mob Power `79.2`.
+   every `1.8 s`, DPS `3.61`, Mob Power `28.1`; `mob.grey_wolf`, level 1,
+   with the same profile and the same values; and `mob.feral_alpha`, level 5,
+   240 health, `7-12` every `2.4 s`, DPS `3.96`, Mob Power `129.2`.
 2. For a local test, stop GameService and SimulationWorker, and in
    `content/actors/catalog.json` give the `mob.feral_wolf` combat profile the
    stats `{ "statId": "armor", "value": 20 }` and
    `{ "statId": "dodge_chance", "value": 10 }`. Run
    `dotnet run --project tools/WorldActorCompiler` and print the Mob table
    again. Expected result: both wolves show `armor 20, dodge_chance 10` and Mob
-   Power `21.0`, and the Feral Alpha keeps `79.2`.
+   Power `71.0`, and the Feral Alpha keeps `129.2`.
 3. Start both services, and attack a Feral Wolf with the Iron Sword. Expected
    result: the damage numbers are 8 to 15 instead of 11 to 19, and about one hit
    in ten shows `Dodged`. To see that a dodge starts a fight, raise
@@ -2447,7 +2446,7 @@ its Mob Power shows only in the Mob table.
    its nameplate stays untagged, and it runs to the character and bites.
 4. Set `statMultiplierPercent` of the same profile to `250` and remove the
    stats, then compile and print the table. Expected result: both wolves show
-   125 health, `10-23`, `250 %`, and Mob Power `96.8`, now above the Feral
+   125 health, `10-23`, `250 %`, and Mob Power `146.8`, now above the Feral
    Alpha. A value of `0` or a stat such as `health` stops the compiler with an
    error that names the field, such as
    `combatProfiles[1].statMultiplierPercent must be between 1 and 10000.`.
@@ -2459,8 +2458,8 @@ its Mob Power shows only in the Mob table.
    `"statMultiplierPercent": 100` and then the field
    `"power": { "value": 180, "damageSpreadPercent": 40, "weights": [ { "part": "health", "weight": 50 }, { "part": "damage", "weight": 50 } ] }`.
    Run `dotnet run --project tools/WorldActorCompiler` and print the Mob table.
-   Expected result: both wolves show 215 health, `12-27` every `1.8 s`, DPS
-   `10.83`, `power 180` in the `Written` column, and Mob Power `180.6`, a little
+   Expected result: both wolves show 177 health, `10-22` every `1.8 s`, DPS
+   `8.89`, `power 180` in the `Written` column, and Mob Power `180.6`, a little
    above 180 because the values are whole numbers. In
    `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json` the profile
    holds these values and no `power`. With `maximumHealth` set back to `50`, the
@@ -2481,29 +2480,33 @@ to run.
 
 1. Open `MMORPG > Tools > Content > Actor Studio` and click `Combat Profiles` in
    the toolbar. Expected result: the list shows `mob.feral_alpha` with
-   `values | Mob Power 79.2` and `mob.feral_wolf` with
-   `values | Mob Power 0.0`, and the problems panel shows `No problems found.`.
+   `values | Mob Power 129.2` and `mob.feral_wolf` with
+   `values | Mob Power 28.1`, and the problems panel shows `No problems found.`.
 2. Select `mob.feral_alpha`. Expected result: `Used by` names the Feral Alpha,
    and the `Result` section shows `Health 240`, `Damage 7-12 every 2.4 s`,
-   `Damage Per Second 3.96`, `Stats none`, and `Mob Power 79.2`.
-3. Set `Written With` to `Power`. Expected result: `Power` 79,
+   `Damage Per Second 3.96`, `Stats none`, and `Mob Power 129.2`.
+3. Set `Written With` to `Power`. Expected result: `Power` 129,
    `Damage Spread %` 26, the `Health` handle at 100 with `75.2 %` and `240`,
    the `Damage` handle at 33 with `24.8 %` and `7-12`, the six stats at 0, and
    the same `Result` as before.
 4. Drag the `Health` handle to 50. Expected result: the shares, the values, and
    the `Result` follow the handle while it moves; at 50 the row shows
    `60.2 %` and `169`, the `Result` shows `Health 169` and
-   `Damage 10-17 every 2.4 s`, and `Mob Power 79.3`, about the same Power.
+   `Damage 10-17 every 2.4 s`, and `Mob Power 129.3`, about the same Power.
    Drag the `Damage` handle to the left end: it stops at 1.
 5. Press Ctrl+Z once. Expected result: the whole drag of the `Damage` handle is
    undone in one step; press Ctrl+Z again and the `Health` handle is back at
    100 with `Health 240`. Press Ctrl+Z once more: `Written With` is `Values`
    and the profile has its values again.
-6. Select `mob.feral_wolf`, whose Mob Power is `0.0`, and set `Written With` to
-   `Power`. Expected result: the switch is refused, `Written With` stays
-   `Values`, the profile keeps 50 health and `4-9`, Ctrl+Z has nothing of it to
-   undo, and the status reads
+6. Select `mob.feral_wolf` and, for this local test, set its
+   `Maximum Health` to `10`. Expected result: `Mob Power 0.0`, because
+   1.3 x sqrt(10 x 72.2) - 50 is below 0 and any armed character beats it. Set
+   `Written With` to `Power`. Expected result: the switch is refused,
+   `Written With` stays `Values`, the profile keeps 10 health and `4-9`, and
+   the status reads
    `The profile stays written with values. A Mob that any armed character beats has Power 0, so it cannot be written from a Power.`.
+   Press Ctrl+Z once. Expected result: the wolf has 50 health and
+   `Mob Power 28.1` again, so the refused switch left no undo step of its own.
    Select `mob.feral_alpha` again.
 7. Click `New`. Expected result: `mob.feral_alpha.copy` appears, written with
    the same values, and is selected; `Used by no actor.`. Click
