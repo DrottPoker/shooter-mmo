@@ -1,7 +1,7 @@
 {
-  "formatVersion": 14,
+  "formatVersion": 15,
   "catalogId": "core",
-  "revision": "78cf105fe8f267f8ae09c6436c4d8a4765dd474a925b38d2b08bc756211dc283",
+  "revision": "e8bbc7ea33f9d61f05f10fc755952d48a12fa04f0da857d064c8a7c8a7529551",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -192,10 +192,11 @@
     "powerPerDamagePerSecond": 10,
     "criticalDamageBonusPercent": 100,
     "blockReductionPercent": 75,
-    "armorHitFactor": 4
+    "armorHitFactor": 4,
+    "weaponDamageGearPowerValueHundredths": 600
   },
   "gearPowerCeiling": {
-    "atLevelOne": 150,
+    "atLevelOne": 60,
     "perLevel": 15
   },
   "definitions": [
@@ -252,7 +253,7 @@
         "manaCost": 0
       },
       "stats": [],
-      "gearPowerTenths": 1167,
+      "gearPowerTenths": 350,
       "structuralFingerprint": "35afee87bfbd4b0d9b4b4489e569af4630da2ae970b4f794da2bc275504a4067"
     },
     {
@@ -482,7 +483,7 @@
         "manaCost": 0
       },
       "stats": [],
-      "gearPowerTenths": 1000,
+      "gearPowerTenths": 300,
       "structuralFingerprint": "7a91cfb5bbbefa82d3410c7400fc5eb0cb116dd0c8a17c22b56a0ece509c107c"
     },
     {

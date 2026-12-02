@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
@@ -80,7 +81,8 @@ namespace Mmorpg.WorldData.Editor.Actors
         // in proportion to each part's value in Gear Power, at most HandleMaximumWeight. Of the
         // scales up to HandleMaximumWeight it takes the one whose computed values come closest to
         // the written ones. Returns false, with the reason, and leaves the profile as it was when
-        // the profile has a problem or no Power gives it values.
+        // the profile has a problem, its Mob Power rounds below the lowest Power, or no Power
+        // gives it values.
         public static bool TryWriteFromPower(
             WorldActorEditorCombatProfile profile,
             ItemCatalogRuntimeDocument itemCatalog,
@@ -106,10 +108,18 @@ namespace Mmorpg.WorldData.Editor.Actors
                 return false;
             }
 
-            var powerTenths = MobPower.OfProfile(unscaled, itemCatalog.Stats, itemCatalog.StatRules);
-            var power = (int)Math.Min(
-                WorldActorCombatRules.MaximumPower,
-                Math.Max(WorldActorCombatRules.MinimumPower, (powerTenths + 5L) / 10L));
+            // A Mob below the lowest Power, such as one that any armed character beats, has no
+            // Power that gives its values back.
+            var roundedPower = (MobPower.OfProfile(unscaled, itemCatalog.Stats, itemCatalog.StatRules) + 5L) / 10L;
+            if (roundedPower < WorldActorCombatRules.MinimumPower)
+            {
+                error = "A Mob that any armed character beats has Power "
+                    + roundedPower.ToString(CultureInfo.InvariantCulture)
+                    + ", so it cannot be written from a Power.";
+                return false;
+            }
+
+            var power = (int)Math.Min(WorldActorCombatRules.MaximumPower, roundedPower);
             var spread = (int)Math.Min(
                 WorldActorCombatRules.MaximumDamageSpreadPercent,
                 ((200L * (unscaled.MaximumDamage - unscaled.MinimumDamage)) + unscaled.MaximumDamage + unscaled.MinimumDamage)

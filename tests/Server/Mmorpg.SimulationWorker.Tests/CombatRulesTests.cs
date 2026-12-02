@@ -581,19 +581,19 @@ public sealed class CombatStatsTests
             catalog.ResolveGearPowerTenths(State(Equipped("body", "armor.leather_jerkin"), Equipped("off_hand", "armor.heater_shield"))));
     }
 
-    // The checked-in content: the Training Shortbow has 116.7, and its Bronze Arrows, 1 to 3 at
-    // the bow's speed of 2.4 s, add 16.7. The arrows count only with a weapon that fires them:
-    // alone, or beside the Iron Sword with its 125, they add nothing.
+    // The checked-in content: the Training Shortbow has 35, and its Bronze Arrows, 1 to 3 at
+    // the bow's speed of 2.4 s, add 5. The arrows count only with a weapon that fires them:
+    // alone, or beside the Iron Sword with its 37.5, they add nothing.
     [Fact]
     public void ArrowsCountInTheGearPowerOnlyWithTheBowThatFiresThem()
     {
         var catalog = new CombatItemCatalog(ItemCatalogTestData.Compile(), 30);
         var arrows = Equipped("ammunition", "ammunition.bronze_arrow", 120);
 
-        Assert.Equal(1167, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.training_shortbow", 1))));
-        Assert.Equal(1167 + 167, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.training_shortbow", 1), arrows)));
+        Assert.Equal(350, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.training_shortbow", 1))));
+        Assert.Equal(350 + 50, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.training_shortbow", 1), arrows)));
         Assert.Equal(0, catalog.ResolveGearPowerTenths(State(arrows)));
-        Assert.Equal(1250, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword", 1), arrows)));
+        Assert.Equal(375, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword", 1), arrows)));
     }
 
     // The test definitions with the Gear Power the compiler would store.

@@ -22,17 +22,19 @@ namespace Mmorpg.WorldData.Actors
         // The profile written with the values that its Power and weights give, before the stat
         // multiplier, which the compiler applies to them as to any profile. With T = Power + B, B
         // a character's base health times its value, WD and WO the sums of the weights of the
-        // defensive and the offensive parts, each part gets the value T x weight / (2 x sqrt(WD x
-        // WO)). The defensive side then is D = (T / 2) x sqrt(WD / WO), the offensive side
-        // O = (T / 2) x sqrt(WO / WD), and 2 x sqrt(D x O) - B is the Power whatever the split.
-        // A part's points are its value over its stat's Gear Power value: health points, damage
-        // per second as the Power of the attack style, and stat points. Each rounds to the nearest
-        // whole number, halves away from zero, so the Power of the values differs a little from
-        // the wanted one.
+        // defensive and the offensive parts, and F = (P + W) / P the factor of Mob Power, each
+        // part gets the value T x weight / (F x sqrt(WD x WO)). The defensive side then is
+        // D = (T / F) x sqrt(WD / WO), the offensive side O = (T / F) x sqrt(WO / WD), and
+        // F x sqrt(D x O) - B is the Power whatever the split. A part's points are its value over
+        // its stat's Gear Power value: health points, damage per second as the Power of the
+        // attack style, and stat points. Each rounds to the nearest whole number, halves away from
+        // zero, so the Power of the values differs a little from the wanted one.
         //
         // The profile's attack, its power, and the stat catalog and stat rules must be valid, as
         // the compilers check. Returns null and adds a problem per part that gives no valid value,
-        // each named relative to the profile, such as "power.weights[1] (damage) gives ...".
+        // each named relative to the profile, such as "power.weights[1] (damage) gives ...". When
+        // the attack style's Power stat has no value, F has none either, so only the damage part's
+        // problem is added.
         public static WorldActorCombatProfileAuthoringEntry ToValues(
             WorldActorCombatProfileAuthoringEntry profile,
             IReadOnlyList<GearStatEntry> statCatalog,
@@ -60,6 +62,14 @@ namespace Mmorpg.WorldData.Actors
             }
 
             var power = profile.Power;
+            var damagePower = MobPower.PowerPerDamagePerSecondHundredths(profile.AttackStyle, statCatalog, statRules);
+            if (damagePower <= 0)
+            {
+                HasValue(Stat(statCatalog, GearPower.PowerStatOf(profile.AttackStyle)), DamagePath(power), problems);
+                return null;
+            }
+
+            var factorDivisor = damagePower + statRules.WeaponDamageGearPowerValueHundredths;
             var health = Stat(statCatalog, GearStatIds.Health);
             var total = ((long)power.Value * 100L) + ((long)health.BaseValue * health.GearPowerValueHundredths);
             long defensiveWeight = 0;
@@ -98,12 +108,13 @@ namespace Mmorpg.WorldData.Actors
                 var part = power.Weights[index].Part;
                 var path = PartPath(power, index);
 
-                // The part's value in hundred-thousandths of Gear Power: T x weight / (2 x sqrt(WD x WO)).
-                var value = MultiplyDivide(
-                    (ulong)total,
+                // The part's value in hundred-thousandths of Gear Power:
+                // T x weight x P / ((P + W) x sqrt(WD x WO)), rounded down once.
+                var value = PartValue(
+                    (ulong)total * (ulong)damagePower,
                     (ulong)power.Weights[index].Weight * RootScale * ValueScale,
-                    2UL * root,
-                    false);
+                    (uint)factorDivisor,
+                    root);
                 if (string.Equals(part, WorldActorPowerPartIds.Health, StringComparison.Ordinal))
                 {
                     values.MaximumHealth = HealthOf(value, health, path, problems);
@@ -124,6 +135,21 @@ namespace Mmorpg.WorldData.Actors
 
             values.Stats = stats.ToArray();
             return problems.Count == problemCount ? values : null;
+        }
+
+        // Where the damage part is written, for its problem when the attack style's Power stat
+        // has no value.
+        private static string DamagePath(WorldActorCombatPowerAuthoringEntry power)
+        {
+            for (var index = 0; index < power.Weights.Length; index++)
+            {
+                if (string.Equals(power.Weights[index]?.Part, WorldActorPowerPartIds.Damage, StringComparison.Ordinal))
+                {
+                    return PartPath(power, index);
+                }
+            }
+
+            return "power.weights";
         }
 
         // "power.weights[1] (damage)": where a part is written, for the problems that name it.
@@ -157,7 +183,7 @@ namespace Mmorpg.WorldData.Actors
         }
 
         // The damage per second is the value over powerPerDamagePerSecond times the value of the
-        // attack style's Power stat, as a weapon's damage counts in Gear Power. The average hit is
+        // attack style's Power stat, as the offensive side of Mob Power counts it. The average hit is
         // the damage per second times the interval, and the range is the average minus and plus
         // the spread percent of it.
         private static void SetDamage(
@@ -264,11 +290,26 @@ namespace Mmorpg.WorldData.Actors
             throw new ArgumentException("The stat catalog has no stat '" + statId + "'.", nameof(statCatalog));
         }
 
+        // (left x right) / factorDivisor / root with the exact 128-bit product, rounded down. The
+        // floor of a floor is the floor of the whole quotient, so the two divisions round once.
+        private static long PartValue(ulong left, ulong right, uint factorDivisor, ulong root)
+        {
+            MobPower.Multiply(left, right, out var high, out var low);
+            MobPower.Divide(ref high, ref low, factorDivisor);
+            return DivideWide(high, low, root, false);
+        }
+
         // (left x right) / divisor with the exact 128-bit product, rounded down or to the nearest
         // whole number with halves up. Valid content keeps the quotient far below 2^63.
         private static long MultiplyDivide(ulong left, ulong right, ulong divisor, bool roundToNearest)
         {
             MobPower.Multiply(left, right, out var high, out var low);
+            return DivideWide(high, low, divisor, roundToNearest);
+        }
+
+        // A 128-bit number over a 64-bit divisor, rounded as MultiplyDivide says.
+        private static long DivideWide(ulong high, ulong low, ulong divisor, bool roundToNearest)
+        {
             if (divisor == 0 || high >= divisor)
             {
                 throw new OverflowException("A Mob Power value does not fit 64 bits.");

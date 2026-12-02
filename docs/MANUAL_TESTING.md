@@ -871,17 +871,17 @@ describes.
    `content/items/definitions/armor.leather_jerkin.json` lists `health` before
    `armor`. Restore the files with
    `git restore content/items src/Shared/WorldData/Generated`.
-5. Select the Leather Jerkin again and set its `Armor` value to 71, which
-   raises its Gear Power from 18 to 152, above the 150 that required level 1
+5. Select the Leather Jerkin again and set its `Armor` value to 26, which
+   raises its Gear Power from 18 to 62, above the 60 that required level 1
    allows. Expected result: no field turns red; the `Required Character Level`
    field shows the warning style, the list marks the Leather Jerkin as a
    warning, and the problems panel lists
-   `requiredCharacterLevel 1 allows Gear Power 150, and the item has 152.`.
+   `requiredCharacterLevel 1 allows Gear Power 60, and the item has 62.`.
    Set `Required Character Level` to 2: the warning is gone, because level 2
-   allows 165. Press Ctrl+Z to bring it back, then select `Save And Bake`.
+   allows 75. Press Ctrl+Z to bring it back, then select `Save And Bake`.
    Expected result: the save succeeds, and the status shows the compiler
    output with the line
-   `Warning: armor.leather_jerkin: required level 1 allows Gear Power 150, and the item has 152.`.
+   `Warning: armor.leather_jerkin: required level 1 allows Gear Power 60, and the item has 62.`.
    From the repository root, `dotnet run --project tools/ItemCatalogCompiler -- --verify`
    prints the same line after its summary and exits with 0. Restore the files
    with `git restore content/items src/Shared/WorldData/Generated` and select
@@ -1961,12 +1961,13 @@ Admin menu (F3) opens them on its `Storage` tab.
    `Equips to Body`, then `Gear Power 18`, and the tooltip of the Copper Ring
    shows `+5 Health` and `Gear Power 5`. The Training Shortbow, which has no
    stats, shows `10-18 Damage`, `Speed 2.40`, `5.8 damage per second`, and
-   `Gear Power 117`, a whole number for its 116.7. The Bronze Arrows show
+   `Gear Power 35`, and the Iron Sword `Gear Power 38`, a whole number for its
+   37.5. The Bronze Arrows show
    `Adds 1-3 Damage` right below `Equips to Ammunition` and no Gear Power line
    while the main hand is empty or holds the Iron Sword. With the Training
-   Shortbow equipped they show `Gear Power 17 with Training Shortbow` below it,
+   Shortbow equipped they show `Gear Power 5 with Training Shortbow` below it,
    in the inventory and in the Ammunition slot alike, and the bow's own tooltip
-   still shows `Gear Power 117`. An item with neither damage nor stats, such as the Iron Ore, shows no
+   still shows `Gear Power 35`. An item with neither damage nor stats, such as the Iron Ore, shows no
    such line.
    With the Outfits Test Pack, the Leather Boots show `+2 Armor` and
    `+1 % Dodge Chance`. The carry meter is cyan up to its marker.
@@ -2041,12 +2042,24 @@ equipped; shirts and trousers carry no stats.
    it, and `Block Chance 10 %`; nothing else changes.
 3. Unequip both into Permanent Inventory. Expected result: the block shows the
    values of step 1 again. Equip the Bronze Arrows alone: still `Gear Power 0`.
-   Equip the Training Shortbow as well: `Gear Power 133`, the bow's 116.7 plus
-   16.7 for arrows of 1-3 at the bow's speed of 2.40. Swap the bow for the Iron
-   Sword: `Gear Power 125`, because a sword fires no arrows. Unequip all three.
+   Equip the Training Shortbow as well: `Gear Power 40`, the bow's 35 plus 5
+   for arrows of 1-3 at the bow's speed of 2.40. Swap the bow for the Iron
+   Sword: `Gear Power 38`, its 37.5 alone, because a sword fires no arrows.
+   Unequip all three.
 4. Equip both again, press F2, click `Leave Shard`, wait at least 25 seconds,
    and click `Enter World`. Expected result: the block shows the values of
    step 2 as soon as the Equipment window opens.
+5. For a local test, stop GameService and SimulationWorker, set
+   `statRules.weaponDamageGearPowerValueHundredths` in
+   `content/items/catalog.json` to `1200`, run
+   `dotnet run --project tools/ItemCatalogCompiler`, and start both services.
+   Expected result: the Training Shortbow's tooltip shows `Gear Power 70`, and
+   with the Bronze Arrows equipped beside it the block shows `Gear Power 80`;
+   no stat changes. With the field removed, the compiler stops with
+   `statRules.weaponDamageGearPowerValueHundredths is required and must be between 0 and 100000.`.
+   Undo the change with
+   `git restore content/items src/Shared/WorldData/Generated`, run the
+   compiler again, and restart both services.
 
 ### Character Preview
 
@@ -2413,16 +2426,17 @@ its Mob Power shows only in the Mob table.
    result: three rows sorted by Mob Power, each with the multiplier `100 %`,
    no stats (`-`), and `values` in the `Written` column, because every shipped
    profile is written with values: `mob.feral_wolf`, level 2, 50 health, `4-9`
-   every `1.8 s`, DPS `3.61`, Mob Power `20.2`; `mob.grey_wolf`, level 1, with the same
+   every `1.8 s`, DPS `3.61`, Mob Power `0.0`, because any armed character
+   beats it; `mob.grey_wolf`, level 1, with the same
    profile and the same values; and `mob.feral_alpha`, level 5, 240 health,
-   `7-12` every `2.4 s`, DPS `3.96`, Mob Power `175.7`.
+   `7-12` every `2.4 s`, DPS `3.96`, Mob Power `79.2`.
 2. For a local test, stop GameService and SimulationWorker, and in
    `content/actors/catalog.json` give the `mob.feral_wolf` combat profile the
    stats `{ "statId": "armor", "value": 20 }` and
    `{ "statId": "dodge_chance", "value": 10 }`. Run
    `dotnet run --project tools/WorldActorCompiler` and print the Mob table
    again. Expected result: both wolves show `armor 20, dodge_chance 10` and Mob
-   Power `86.2`, and the Feral Alpha keeps `175.7`.
+   Power `21.0`, and the Feral Alpha keeps `79.2`.
 3. Start both services, and attack a Feral Wolf with the Iron Sword. Expected
    result: the damage numbers are 8 to 15 instead of 11 to 19, and about one hit
    in ten shows `Dodged`. To see that a dodge starts a fight, raise
@@ -2433,7 +2447,7 @@ its Mob Power shows only in the Mob table.
    its nameplate stays untagged, and it runs to the character and bites.
 4. Set `statMultiplierPercent` of the same profile to `250` and remove the
    stats, then compile and print the table. Expected result: both wolves show
-   125 health, `10-23`, `250 %`, and Mob Power `202.8`, now above the Feral
+   125 health, `10-23`, `250 %`, and Mob Power `96.8`, now above the Feral
    Alpha. A value of `0` or a stat such as `health` stops the compiler with an
    error that names the field, such as
    `combatProfiles[1].statMultiplierPercent must be between 1 and 10000.`.
@@ -2445,8 +2459,8 @@ its Mob Power shows only in the Mob table.
    `"statMultiplierPercent": 100` and then the field
    `"power": { "value": 180, "damageSpreadPercent": 40, "weights": [ { "part": "health", "weight": 50 }, { "part": "damage", "weight": 50 } ] }`.
    Run `dotnet run --project tools/WorldActorCompiler` and print the Mob table.
-   Expected result: both wolves show 140 health, `8-18` every `1.8 s`, DPS
-   `7.22`, `power 180` in the `Written` column, and Mob Power `184.4`, a little
+   Expected result: both wolves show 215 health, `12-27` every `1.8 s`, DPS
+   `10.83`, `power 180` in the `Written` column, and Mob Power `180.6`, a little
    above 180 because the values are whole numbers. In
    `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json` the profile
    holds these values and no `power`. With `maximumHealth` set back to `50`, the
@@ -2467,25 +2481,31 @@ to run.
 
 1. Open `MMORPG > Tools > Content > Actor Studio` and click `Combat Profiles` in
    the toolbar. Expected result: the list shows `mob.feral_alpha` with
-   `values | Mob Power 175.7` and `mob.feral_wolf` with
-   `values | Mob Power 20.2`, and the problems panel shows `No problems found.`.
+   `values | Mob Power 79.2` and `mob.feral_wolf` with
+   `values | Mob Power 0.0`, and the problems panel shows `No problems found.`.
 2. Select `mob.feral_alpha`. Expected result: `Used by` names the Feral Alpha,
    and the `Result` section shows `Health 240`, `Damage 7-12 every 2.4 s`,
-   `Damage Per Second 3.96`, `Stats none`, and `Mob Power 175.7`.
-3. Set `Written With` to `Power`. Expected result: `Power` 176,
+   `Damage Per Second 3.96`, `Stats none`, and `Mob Power 79.2`.
+3. Set `Written With` to `Power`. Expected result: `Power` 79,
    `Damage Spread %` 26, the `Health` handle at 100 with `75.2 %` and `240`,
    the `Damage` handle at 33 with `24.8 %` and `7-12`, the six stats at 0, and
    the same `Result` as before.
 4. Drag the `Health` handle to 50. Expected result: the shares, the values, and
    the `Result` follow the handle while it moves; at 50 the row shows
-   `60.2 %` and `170`, the `Result` shows `Health 170` and
-   `Damage 10-17 every 2.4 s`, and `Mob Power 176.6`, about the same Power.
+   `60.2 %` and `169`, the `Result` shows `Health 169` and
+   `Damage 10-17 every 2.4 s`, and `Mob Power 79.3`, about the same Power.
    Drag the `Damage` handle to the left end: it stops at 1.
 5. Press Ctrl+Z once. Expected result: the whole drag of the `Damage` handle is
    undone in one step; press Ctrl+Z again and the `Health` handle is back at
    100 with `Health 240`. Press Ctrl+Z once more: `Written With` is `Values`
    and the profile has its values again.
-6. Click `New`. Expected result: `mob.feral_alpha.copy` appears, written with
+6. Select `mob.feral_wolf`, whose Mob Power is `0.0`, and set `Written With` to
+   `Power`. Expected result: the switch is refused, `Written With` stays
+   `Values`, the profile keeps 50 health and `4-9`, Ctrl+Z has nothing of it to
+   undo, and the status reads
+   `The profile stays written with values. A Mob that any armed character beats has Power 0, so it cannot be written from a Power.`.
+   Select `mob.feral_alpha` again.
+7. Click `New`. Expected result: `mob.feral_alpha.copy` appears, written with
    the same values, and is selected; `Used by no actor.`. Click
    `Preview Changes`, then `Save + Compile` and confirm `Write files`.
    Expected result: `git diff` shows the new profile added to
@@ -2493,7 +2513,7 @@ to run.
    `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json`, and every
    other profile's text unchanged. Select `mob.feral_alpha` and click `Remove`:
    nothing is removed, and the status names the Feral Alpha that uses it.
-7. Restore the files with
+8. Restore the files with
    `git restore content/actors src/Shared/WorldData/Generated` and click
    `Reload` in the window.
 

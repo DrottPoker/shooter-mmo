@@ -437,20 +437,24 @@ content recommends a Gear Power instead of a level.
 - Gear Power is the value of the stats on gear. Every stat has a value per
   point in the stat catalog. An item's Gear Power is the sum of its stats times
   their values, as the table in [Gear Stats](#gear-stats) lists them. A
-  weapon's own damage counts as the Power that would give it, 20 per point of
-  damage per second, so an Iron Sword with 6.25 damage per second has Gear
-  Power 125. A character's Gear Power is the sum of the gear it wears.
+  weapon's own damage counts 6 per point of damage per second, a value of its
+  own in content, so an Iron Sword with 6.25 damage per second has Gear Power
+  37.5. That is far less than the 20 that the same damage is worth as Power on
+  gear, and it is meant to be: every character holds a weapon, so its base
+  damage says little about how well a character is geared, and a weapon should
+  count like about two pieces of armor, not like all the armor together. A
+  character's Gear Power is the sum of the gear it wears.
 - Ammunition counts in the character's Gear Power together with the weapon
   that fires it: its damage range as damage per second at that weapon's speed,
   valued like the weapon's own damage. Arrows that add 1-3 on a bow of speed
-  2.40 are 2 / 2.4, about 0.83 damage per second, so about 17 Gear Power.
+  2.40 are 2 / 2.4, about 0.83 damage per second, so 5 Gear Power.
   Arrows without a bow in hand count nothing. An arrow has no Gear Power of its
   own, because the number depends on the bow: its tooltip shows what it gives
-  with the bow the character holds, such as Gear Power 17 with Training
+  with the bow the character holds, such as Gear Power 5 with Training
   Shortbow, and no Gear Power otherwise. The bow's own number never changes
   with the arrows, so two bows always compare.
 - A player always sees Gear Power as a whole number, on an item and for the
-  character: a Training Shortbow worth 116.7 shows Gear Power 117. The
+  character: an Iron Sword worth 37.5 shows Gear Power 38. The
   character's number is the exact sum of its gear, rounded once, so it may
   differ by a point from the numbers on its items added together. The content
   tools show the exact value with its decimal.
@@ -1045,17 +1049,27 @@ it is.
 - Mob Power is computed from the Mob's own combat values with the stat values
   that Gear Power uses, so the two numbers compare: equal numbers mean roughly
   an even auto attack fight. What a character has without gear, such as its
-  base health, is subtracted on the Mob's side.
+  base health, is subtracted on the Mob's side. The comparison is a guide and
+  not exact: because a weapon's own damage counts less in Gear Power than it
+  is worth in a fight, a character with a strong weapon and weak armor is
+  stronger than its number says, and one with a weak weapon and strong armor
+  is weaker, by up to about a fifth.
 - Mob Power is the Gear Power that a balanced character would need for an even
   fight. The Mob has a defensive side, its health, Armor, Magic Defense, Block
   Chance, and Dodge Chance at their values, and an offensive side, its damage
-  per second counted as a weapon's damage is, with its Critical Chance and
-  Penetration at their values. Its Power is twice the square root of the two
-  sides multiplied, less the base health of a character. A Mob with much
-  health and little damage thereby fights weaker than the sum of its values
-  says. The Feral Alpha, with 240 health and 7-12 damage every 2.4 seconds, has
-  a defensive side of 240 and an offensive side of about 79, so its Power is
-  2 x sqrt(240 x 79) - 100, about 176, where a plain sum would say 219.
+  per second counted as the Power that would give it, 20 per point of damage
+  per second, with its Critical Chance and Penetration at their values. The
+  square root of the two sides multiplied is the strength that each side of a
+  balanced character must reach. The character needs it once as defense, less
+  its base health, and once as offense, which costs only 6 / 20 of it in Gear
+  Power, because that is what a weapon's damage counts. So the Mob's Power is
+  1.3 times the square root, less the base health of a character, and never
+  below 0. A Mob with much health and little damage thereby fights weaker than
+  the sum of its values says. The Feral Alpha, with 240 health and 7-12 damage
+  every 2.4 seconds, has a defensive side of 240 and an offensive side of
+  about 79, so its Power is 1.3 x sqrt(240 x 79) - 100, about 79. A Feral Wolf,
+  with 50 health and 4-9 damage every 1.8 seconds, comes out below 0 and has
+  Power 0: any armed character beats it.
 - Level and Power are separate. Two Mobs of one level may have different
   Powers, and an elite has far more Power than an ordinary Mob of its level.
 - Mob Power is internal, a number for balancing in the content tools. Players

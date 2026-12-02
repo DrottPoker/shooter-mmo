@@ -6,7 +6,8 @@ namespace Mmorpg.SimulationWorker.Tests;
 // The stat catalog and the stat rules of item catalogs that tests build by hand, with the numbers
 // of the fixture catalog: 100 health and mana, 0 for everything else, the chances capped at 40,
 // 30, and 10 percent, and 10 Power per damage per second, a critical hit that doubles, a block
-// that takes off 75 percent, and the Armor hit factor 4.
+// that takes off 75 percent, the Armor hit factor 4, and a weapon's damage per second worth 6
+// Gear Power.
 internal static class GearStatTestData
 {
     // The stat rules as the combat calculator takes them.
@@ -38,7 +39,8 @@ internal static class GearStatTestData
             PowerPerDamagePerSecond = CombatRules.PowerPerDamagePerSecond,
             CriticalDamageBonusPercent = CombatRules.CriticalDamageBonusPercent,
             BlockReductionPercent = CombatRules.BlockReductionPercent,
-            ArmorHitFactor = CombatRules.ArmorHitFactor
+            ArmorHitFactor = CombatRules.ArmorHitFactor,
+            WeaponDamageGearPowerValueHundredths = 600
         };
     }
 

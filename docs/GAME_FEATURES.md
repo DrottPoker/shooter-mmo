@@ -533,8 +533,8 @@ or scroll on a window never reaches the world.
   can be lowered is worn, a small hood button beside the head slot lowers or
   raises it. Below the slots, under a line, the stats block shows the
   character's [Gear Power](GAME_DESIGN.md#gear-power) as a whole number, such
-  as Gear Power 44, or Gear Power 143 for gear worth 143.3, with equipped
-  arrows counted while a bow that fires them is in hand, such as Gear Power 133
+  as Gear Power 44, or Gear Power 38 for the Iron Sword's 37.5, with equipped
+  arrows counted while a bow that fires them is in hand, such as Gear Power 40
   for the Training Shortbow with Bronze Arrows, and then every
   [gear stat](GAME_DESIGN.md#gear-stats) in the order of the stat catalog, in
   two columns of six: the stat's name at the left and its value at the right,
@@ -576,10 +576,11 @@ every shot, such as `Adds 1-3 Damage` for the Bronze Arrow, or no line for
 ammunition that adds nothing, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
 order of the stat catalog, the item's [Gear Power](GAME_DESIGN.md#gear-power)
-as a whole number, such as `Gear Power 125`, or `Gear Power 117` for the
-Training Shortbow's 116.7, unless it rounds to 0, for ammunition instead what
-it gives with the weapon in the character's main hand that fires it, such as
-`Gear Power 17 with Training Shortbow`, and no such line with any other weapon
+as a whole number, such as `Gear Power 35` for the Training Shortbow, or
+`Gear Power 38` for the Iron Sword's 37.5, unless it rounds to 0, for
+ammunition instead what it gives with the weapon in the character's main hand
+that fires it, such as `Gear Power 5 with Training Shortbow`, and no such line
+with any other weapon
 or none, active policies with their source,
 such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the destruction
 restriction, and the slot location; tooltips never show during a drag. The stats of equipped gear count in combat, as

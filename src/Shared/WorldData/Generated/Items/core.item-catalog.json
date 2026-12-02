@@ -1,7 +1,7 @@
 {
-  "formatVersion": 14,
+  "formatVersion": 15,
   "catalogId": "core",
-  "revision": "544773bf626931bc2ba706ee5796e9e1e00542ce7787ed40ae38a8e5753f3b01",
+  "revision": "1953f17b49a2effe0efe2f8ec7c22da60693dfe5479904bbeba74482127b449b",
   "character": {
     "baseCarryCapacity": 2000,
     "inventorySlotCount": 20,
@@ -242,10 +242,11 @@
     "powerPerDamagePerSecond": 10,
     "criticalDamageBonusPercent": 100,
     "blockReductionPercent": 75,
-    "armorHitFactor": 4
+    "armorHitFactor": 4,
+    "weaponDamageGearPowerValueHundredths": 600
   },
   "gearPowerCeiling": {
-    "atLevelOne": 150,
+    "atLevelOne": 60,
     "perLevel": 15
   },
   "definitions": [
@@ -1022,7 +1023,7 @@
         "manaCost": 0
       },
       "stats": [],
-      "gearPowerTenths": 1433,
+      "gearPowerTenths": 430,
       "structuralFingerprint": "1f73a7c7871ea5e431a0f29b3b21f46bd31f93742fc276a4f3796d74b1501ae7"
     },
     {
@@ -1050,7 +1051,7 @@
         "manaCost": 0
       },
       "stats": [],
-      "gearPowerTenths": 1250,
+      "gearPowerTenths": 375,
       "structuralFingerprint": "5ef67777a6bf9e234523ec5548fcc519ab9c225e15ae2fdf6e708dbc74d0c12e"
     },
     {
@@ -1080,7 +1081,7 @@
         "manaCost": 5
       },
       "stats": [],
-      "gearPowerTenths": 1167,
+      "gearPowerTenths": 350,
       "structuralFingerprint": "0f5c6ca9c3780a5ac40993490bd3e3358015756aaa13a4154fd38fe91c282087"
     },
     {
@@ -1110,7 +1111,7 @@
         "manaCost": 0
       },
       "stats": [],
-      "gearPowerTenths": 1167,
+      "gearPowerTenths": 350,
       "structuralFingerprint": "1b88be65bb0f83ee0d89743e20df4dcda649cd6ef76e53d05d088c9d0893b708"
     }
   ],

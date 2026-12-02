@@ -87,6 +87,7 @@ namespace Mmorpg.WorldData.Items
         public int blockReductionPercent = -1;
         public int criticalDamageBonusPercent = -1;
         public int powerPerDamagePerSecond = -1;
+        public int weaponDamageGearPowerValueHundredths = -1;
     }
 
     // The Gear Power ceiling of a required level. A missing number reads as -1, which validation
@@ -353,7 +354,8 @@ namespace Mmorpg.WorldData.Items
                         PowerPerDamagePerSecond = statRules.powerPerDamagePerSecond,
                         CriticalDamageBonusPercent = statRules.criticalDamageBonusPercent,
                         BlockReductionPercent = statRules.blockReductionPercent,
-                        ArmorHitFactor = statRules.armorHitFactor
+                        ArmorHitFactor = statRules.armorHitFactor,
+                        WeaponDamageGearPowerValueHundredths = statRules.weaponDamageGearPowerValueHundredths
                     },
                 GearPowerCeiling = gearPowerCeiling == null
                     ? null

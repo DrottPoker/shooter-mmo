@@ -9,13 +9,12 @@ namespace Mmorpg.WorldData.Items
     public static class GearPower
     {
         // An item's Gear Power in tenths: the sum of its stats times their Gear Power values and,
-        // for a weapon, its own damage as the Power of its combat style that would give it. Half a
-        // tenth rounds away from zero. The definition, the stat catalog, and the weapon families
-        // must be valid, as the compiler checks.
+        // for a weapon, its own damage per second times the weapon damage value of the stat
+        // rules, whatever its combat style. Half a tenth rounds away from zero. The definition and
+        // the stat catalog must be valid, as the compiler checks.
         public static long OfDefinition(
             ItemDefinition definition,
             IReadOnlyList<GearStatEntry> statCatalog,
-            IReadOnlyList<ItemWeaponFamilyEntry> weaponFamilies,
             GearStatRulesEntry statRules)
         {
             if (definition == null)
@@ -55,12 +54,7 @@ namespace Mmorpg.WorldData.Items
                 throw new ArgumentException("A weapon needs a positive attack interval.", nameof(definition));
             }
 
-            var weaponNumerator = DamageValueNumerator(
-                weapon.MinimumDamage,
-                weapon.MaximumDamage,
-                CombatStyleOf(weaponFamilies, weapon.WeaponFamily),
-                statCatalog,
-                statRules);
+            var weaponNumerator = WeaponDamageNumerator(weapon.MinimumDamage, weapon.MaximumDamage, statRules);
 
             // Both parts in tenths over the common denominator 20 x interval ms.
             var denominator = 20L * intervalMilliseconds;
@@ -69,20 +63,13 @@ namespace Mmorpg.WorldData.Items
 
         // Ammunition's Gear Power in tenths with the weapon that fires it: its damage range as
         // damage per second at the weapon's speed, valued like the weapon's own damage, so 1-3
-        // on a bow of speed 2.4 is 16.7. It depends on the weapon, so no item carries it and the
+        // on a bow of speed 2.4 is 5. It depends on the weapon, so no item carries it and the
         // character's Gear Power adds it for the equipped pair. Anything invalid gives 0.
         public static long OfAmmunition(
             ItemAmmunitionEntry ammunition,
             ItemWeaponEntry weapon,
-            string combatStyle,
-            IReadOnlyList<GearStatEntry> statCatalog,
             GearStatRulesEntry statRules)
         {
-            if (statCatalog == null)
-            {
-                throw new ArgumentNullException(nameof(statCatalog));
-            }
-
             if (statRules == null)
             {
                 throw new ArgumentNullException(nameof(statRules));
@@ -103,12 +90,7 @@ namespace Mmorpg.WorldData.Items
             }
 
             return RoundedDivide(
-                DamageValueNumerator(
-                    ammunition.MinimumDamage,
-                    ammunition.MaximumDamage,
-                    combatStyle,
-                    statCatalog,
-                    statRules),
+                WeaponDamageNumerator(ammunition.MinimumDamage, ammunition.MaximumDamage, statRules),
                 20L * intervalMilliseconds);
         }
 
@@ -120,13 +102,11 @@ namespace Mmorpg.WorldData.Items
             ItemDefinition ammunition,
             ItemDefinition mainHand,
             IReadOnlyList<ItemWeaponFamilyEntry> weaponFamilies,
-            IReadOnlyList<GearStatEntry> statCatalog,
             GearStatRulesEntry statRules)
         {
             if (ammunition?.Ammunition == null
                 || mainHand?.Weapon == null
                 || weaponFamilies == null
-                || statCatalog == null
                 || statRules == null)
             {
                 return 0;
@@ -142,7 +122,7 @@ namespace Mmorpg.WorldData.Items
                 return string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal)
                     && !string.IsNullOrEmpty(family.AmmunitionFamily)
                     && string.Equals(family.AmmunitionFamily, ammunition.Ammunition.AmmunitionFamily, StringComparison.Ordinal)
-                    ? OfAmmunition(ammunition.Ammunition, mainHand.Weapon, family.CombatStyle, statCatalog, statRules)
+                    ? OfAmmunition(ammunition.Ammunition, mainHand.Weapon, statRules)
                     : 0;
             }
 
@@ -158,21 +138,14 @@ namespace Mmorpg.WorldData.Items
                 MidpointRounding.AwayFromZero);
         }
 
-        // A damage range as the Power of its combat style that would give its damage per second,
-        // in hundredths of Gear Power times 2 x interval ms. Damage per second is the middle of
-        // the range over the interval, so the value in hundredths is
-        // (minimum + maximum) x powerPerDamagePerSecond x value x 1000 / (2 x interval ms).
-        // A weapon's part of its Gear Power and a Mob's offensive side of its Power share it.
-        internal static long DamageValueNumerator(
-            int minimumDamage,
-            int maximumDamage,
-            string combatStyle,
-            IReadOnlyList<GearStatEntry> statCatalog,
-            GearStatRulesEntry statRules)
+        // A weapon's or ammunition's own damage range in hundredths of Gear Power times
+        // 2 x interval ms. Damage per second is the middle of the range over the interval, so the
+        // value in hundredths is (minimum + maximum) x W x 1000 / (2 x interval ms), with W the
+        // weapon damage value of the stat rules.
+        private static long WeaponDamageNumerator(int minimumDamage, int maximumDamage, GearStatRulesEntry statRules)
         {
             return ((long)minimumDamage + maximumDamage)
-                * statRules.PowerPerDamagePerSecond
-                * ValueHundredths(statCatalog, PowerStatOf(combatStyle))
+                * statRules.WeaponDamageGearPowerValueHundredths
                 * 1000L;
         }
 
@@ -224,22 +197,6 @@ namespace Mmorpg.WorldData.Items
                 default:
                     throw new ArgumentException("Unknown combat style '" + combatStyle + "'.", nameof(combatStyle));
             }
-        }
-
-        private static string CombatStyleOf(IReadOnlyList<ItemWeaponFamilyEntry> weaponFamilies, string familyId)
-        {
-            if (weaponFamilies != null)
-            {
-                foreach (var family in weaponFamilies)
-                {
-                    if (family != null && string.Equals(family.Id, familyId, StringComparison.Ordinal))
-                    {
-                        return family.CombatStyle;
-                    }
-                }
-            }
-
-            throw new ArgumentException("Unknown weapon family '" + familyId + "'.", nameof(weaponFamilies));
         }
 
         internal static long ValueHundredths(IReadOnlyList<GearStatEntry> statCatalog, string statId)

@@ -314,7 +314,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(view.IsShowingCombatProfiles, Is.True);
                 Assert.That(view.CombatProfileList.Shown.Select(profile => profile.id), Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf" }));
                 Assert.That(view.CombatProfileList.Selection.Single().id, Is.EqualTo("mob.feral_alpha"));
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("175.7"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("79.2"));
                 Assert.That(view.CombatProfileResultText, Does.Contain("Health 240").And.Contain("Damage 7-12 every 2.4 s").And.Contain("Damage Per Second 3.96"));
 
                 var items = view.Workspace.ItemCatalog;
@@ -328,7 +328,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         compiled.Id);
                 }
 
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("20.2"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("0.0"));
                 view.ShowCombatProfiles(false);
                 Assert.That(view.IsShowingCombatProfiles, Is.False);
                 Assert.That(view.Form.Targets, Is.Not.Empty);
@@ -355,10 +355,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
                 Assert.That(view.CombatProfileResultText, Does.Contain("Health 300"));
-                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("175.7"));
+                Assert.That(view.CombatProfileMobPowerText, Is.Not.EqualTo("79.2"));
                 Undo.PerformUndo();
                 Assert.That(view.CombatProfileList.Selection.Single().maximumHealth, Is.EqualTo(240));
-                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("175.7"));
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("79.2"));
                 Assert.That(view.HasUnsavedChanges, Is.False);
 
                 Assert.That(view.CombatProfileForm.TrySetValue("maximumHealth", 300), Is.True);
@@ -433,15 +433,15 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 view.Load(false);
                 view.ShowCombatProfiles(true);
-                SelectCombatProfile(view, "mob.feral_wolf");
-                var key = WorldActorEditorIssues.Key(WorldActorEditorIssues.CombatProfiles, "mob.feral_wolf");
+                SelectCombatProfile(view, "mob.feral_alpha");
+                var key = WorldActorEditorIssues.Key(WorldActorEditorIssues.CombatProfiles, "mob.feral_alpha");
 
                 Assert.That(view.CombatProfileForm.TrySetValue("statMultiplierPercent", 0), Is.True);
                 var finding = view.ValidateLive().Single();
                 Assert.That((finding.EntityKey, finding.Field), Is.EqualTo((key, "statMultiplierPercent")));
                 Assert.That(view.CombatProfileForm.FindField("statMultiplierPercent").ClassListContains(ContentToolStyles.FieldError), Is.True);
                 Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("-"));
-                Assert.That(WorldActorEditorIssues.Describe(finding, view.Workspace), Does.StartWith("Combat profile 'mob.feral_wolf': "));
+                Assert.That(WorldActorEditorIssues.Describe(finding, view.Workspace), Does.StartWith("Combat profile 'mob.feral_alpha': "));
                 Undo.PerformUndo();
                 Assert.That(view.ValidateLive(), Is.Empty);
 
@@ -461,7 +461,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // Switching from values to a Power keeps the values within rounding, and back gives the
-        // values that the Power gave; each switch is one undo step.
+        // values that the Power gave; each switch is one undo step. A Mob of Power 0, such as the
+        // Feral Wolf, has no Power that gives its values back, so its switch is refused.
         [Test]
         public void SwitchingBetweenValuesAndPowerKeepsTheValuesAsOneUndoStepEach()
         {
@@ -470,42 +471,59 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 view.Load(false);
                 view.ShowCombatProfiles(true);
-                foreach (var id in new[] { "mob.feral_alpha", "mob.feral_wolf" })
-                {
-                    SelectCombatProfile(view, id);
-                    var written = Compiled(view, id);
+                const string id = "mob.feral_alpha";
+                SelectCombatProfile(view, id);
+                var written = Compiled(view, id);
 
-                    Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True, view.StatusText);
-                    var profile = view.CombatProfileList.Selection.Single();
-                    Assert.That(profile.IsWrittenFromPower, Is.True);
-                    Assert.That((profile.maximumHealth, profile.minimumDamage, profile.maximumDamage, profile.stats.Length), Is.EqualTo((0, 0, 0, 0)));
-                    var fromPower = Compiled(view, id);
-                    Assert.That(fromPower.MaximumHealth, Is.EqualTo(written.MaximumHealth).Within(Math.Max(1, written.MaximumHealth / 50)), id);
-                    Assert.That(fromPower.MinimumDamage, Is.EqualTo(written.MinimumDamage).Within(1), id);
-                    Assert.That(fromPower.MaximumDamage, Is.EqualTo(written.MaximumDamage).Within(1), id);
-                    Assert.That(view.ValidateLive(), Is.Empty);
+                Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True, view.StatusText);
+                var profile = view.CombatProfileList.Selection.Single();
+                Assert.That(profile.IsWrittenFromPower, Is.True);
+                Assert.That((profile.maximumHealth, profile.minimumDamage, profile.maximumDamage, profile.stats.Length), Is.EqualTo((0, 0, 0, 0)));
+                var fromPower = Compiled(view, id);
+                Assert.That(fromPower.MaximumHealth, Is.EqualTo(written.MaximumHealth).Within(Math.Max(1, written.MaximumHealth / 50)), id);
+                Assert.That(fromPower.MinimumDamage, Is.EqualTo(written.MinimumDamage).Within(1), id);
+                Assert.That(fromPower.MaximumDamage, Is.EqualTo(written.MaximumDamage).Within(1), id);
+                Assert.That(view.ValidateLive(), Is.Empty);
 
-                    Undo.PerformUndo();
-                    profile = view.CombatProfileList.Selection.Single();
-                    Assert.That(profile.IsWrittenFromPower, Is.False);
-                    Assert.That(Compiled(view, id).MaximumHealth, Is.EqualTo(written.MaximumHealth));
-                    Assert.That(view.HasUnsavedChanges, Is.False);
+                Undo.PerformUndo();
+                profile = view.CombatProfileList.Selection.Single();
+                Assert.That(profile.IsWrittenFromPower, Is.False);
+                Assert.That(Compiled(view, id).MaximumHealth, Is.EqualTo(written.MaximumHealth));
+                Assert.That(view.HasUnsavedChanges, Is.False);
 
-                    Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True);
-                    var power = view.CombatProfileList.Selection.Single().power.value;
-                    Assert.That(view.SetCombatProfileWrittenFromPower(false), Is.True, view.StatusText);
-                    profile = view.CombatProfileList.Selection.Single();
-                    Assert.That(profile.IsWrittenFromPower, Is.False);
-                    var back = Compiled(view, id);
-                    Assert.That(
-                        (back.MaximumHealth, back.MinimumDamage, back.MaximumDamage),
-                        Is.EqualTo((fromPower.MaximumHealth, fromPower.MinimumDamage, fromPower.MaximumDamage)));
-                    Undo.PerformUndo();
-                    Assert.That(view.CombatProfileList.Selection.Single().power.value, Is.EqualTo(power));
-                    Undo.PerformUndo();
-                    Assert.That(view.CombatProfileList.Selection.Single().IsWrittenFromPower, Is.False);
-                    Assert.That(view.HasUnsavedChanges, Is.False);
-                }
+                Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.True);
+                var power = view.CombatProfileList.Selection.Single().power.value;
+                Assert.That(view.SetCombatProfileWrittenFromPower(false), Is.True, view.StatusText);
+                profile = view.CombatProfileList.Selection.Single();
+                Assert.That(profile.IsWrittenFromPower, Is.False);
+                var back = Compiled(view, id);
+                Assert.That(
+                    (back.MaximumHealth, back.MinimumDamage, back.MaximumDamage),
+                    Is.EqualTo((fromPower.MaximumHealth, fromPower.MinimumDamage, fromPower.MaximumDamage)));
+                Undo.PerformUndo();
+                Assert.That(view.CombatProfileList.Selection.Single().power.value, Is.EqualTo(power));
+                Undo.PerformUndo();
+                Assert.That(view.CombatProfileList.Selection.Single().IsWrittenFromPower, Is.False);
+                Assert.That(view.HasUnsavedChanges, Is.False);
+
+                SelectCombatProfile(view, "mob.feral_wolf");
+                var wolf = Compiled(view, "mob.feral_wolf");
+                var before = CatalogText(view);
+                var undoGroup = Undo.GetCurrentGroup();
+                Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("0.0"));
+
+                Assert.That(view.SetCombatProfileWrittenFromPower(true), Is.False);
+                var refused = view.CombatProfileList.Selection.Single();
+                Assert.That(refused.IsWrittenFromPower, Is.False);
+                Assert.That(
+                    (refused.maximumHealth, refused.minimumDamage, refused.maximumDamage),
+                    Is.EqualTo((wolf.MaximumHealth, wolf.MinimumDamage, wolf.MaximumDamage)));
+                Assert.That(CatalogText(view), Is.EqualTo(before));
+                Assert.That(Undo.GetCurrentGroup(), Is.EqualTo(undoGroup));
+                Assert.That(view.HasUnsavedChanges, Is.False);
+                Assert.That(
+                    view.StatusText,
+                    Is.EqualTo("The profile stays written with values. A Mob that any armed character beats has Power 0, so it cannot be written from a Power."));
             }
             finally
             {

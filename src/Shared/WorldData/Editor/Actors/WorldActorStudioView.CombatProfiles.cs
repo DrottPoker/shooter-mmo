@@ -197,8 +197,8 @@ namespace Mmorpg.WorldData.Editor.Actors
 
         // Switches the selected profile between values and a Power, as one undo step. From values,
         // the Power is the Mob Power of the values before the multiplier and the weights follow
-        // each part's value, so the values come back as close as whole numbers allow; from a
-        // Power, the values are the ones the Power gives.
+        // each part's value, so the values come back as close as whole numbers allow, and a Mob of
+        // Power 0 stays written with values; from a Power, the values are the ones the Power gives.
         public bool SetCombatProfileWrittenFromPower(bool fromPower)
         {
             var profile = SelectedCombatProfile;
