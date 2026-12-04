@@ -64,8 +64,11 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That((offSocket.position - position).magnitude, Is.LessThan(0.001f));
             Assert.That(Quaternion.Angle(offSocket.rotation, rotation), Is.LessThan(1f));
 
-            // Walking away, the body leaves the swing while it still holds the tool.
-            for (var frame = 0; frame < 20; frame++)
+            // Walking away, the body leaves the swing while it still holds the tool. Its smoothed
+            // speed rises within a fixed time, so the walk is timed: batchmode frames can be so
+            // short that a fixed number of them never reaches walking speed.
+            start = Time.time;
+            while (NextOrCurrent(animator) != LocomotionState && Time.time - start < 2f)
             {
                 body.transform.position += Vector3.forward * (HumanLocomotion.WalkSpeed * Time.deltaTime);
                 yield return null;
