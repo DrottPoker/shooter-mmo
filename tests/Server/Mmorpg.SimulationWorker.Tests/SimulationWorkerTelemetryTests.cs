@@ -162,8 +162,7 @@ public sealed class SimulationWorkerTelemetryTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["SIMULATION_WORKER_SERVICE_SECRET"] =
-                    "telemetry-unit-test-secret-with-at-least-32-characters",
-                ["ConnectionStrings:Redis"] = "localhost:6379"
+                    "telemetry-unit-test-secret-with-at-least-32-characters"
             })
             .Build();
         return SimulationWorkerConfig.FromConfiguration(configuration);

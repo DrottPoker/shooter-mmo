@@ -616,9 +616,7 @@ public sealed class SimulationWorkerConfigurationValidationTests
             ["SimulationWorker:Movement:MaximumSlopeDegrees"] = "45",
             ["SimulationWorker:Movement:GroundSnapDistance"] = "0.4",
             ["SimulationWorker:Movement:MaximumSubstepDistance"] = "0.1",
-            ["SimulationWorker:Movement:MaximumPenetrationIterations"] = "6",
-            ["ConnectionStrings:Redis"] = "localhost:6379",
-            ["HealthChecks:TimeoutMilliseconds"] = "1000"
+            ["SimulationWorker:Movement:MaximumPenetrationIterations"] = "6"
         };
     }
 

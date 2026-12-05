@@ -1,8 +1,7 @@
-using Mmorpg.Server.Common.Health;
-using Mmorpg.Server.Common.Networking;
+using Mmorpg.GameService.Health;
 using Mmorpg.Testing;
 
-namespace Mmorpg.Server.Common.Tests;
+namespace Mmorpg.GameService.Tests;
 
 // Outside Development Redis has a password, so the readiness probe authenticates with the
 // connection string's credentials before its PING.
@@ -49,15 +48,5 @@ public sealed class RedisHealthProbeTests
         Assert.Equal("Redis refused the credentials of the connection string.", wrong.Error);
         Assert.False(missing.IsReachable);
         Assert.Equal("Redis did not return PONG.", missing.Error);
-    }
-
-    [Fact]
-    public void CredentialsComeFromTheOptionsOfTheConnectionString()
-    {
-        Assert.Equal(
-            new RedisCredentials("game", "secret=with=equals"),
-            RedisConnectionString.ParseCredentials("redis:6379, User=game ,PASSWORD=secret=with=equals,ssl=false"));
-        Assert.Equal(new RedisCredentials(null, null), RedisConnectionString.ParseCredentials("127.0.0.1:6379"));
-        Assert.Equal(new RedisCredentials(null, null), RedisConnectionString.ParseCredentials("127.0.0.1:6379,password="));
     }
 }

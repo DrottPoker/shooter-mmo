@@ -405,8 +405,6 @@ public sealed class SimulationSessionHeartbeatServiceTests
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             interval,
-            TimeSpan.FromHours(1),
-            "127.0.0.1:6379",
-            TimeSpan.FromSeconds(1));
+            TimeSpan.FromHours(1));
     }
 }

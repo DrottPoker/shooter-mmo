@@ -59,9 +59,7 @@ public sealed class GameServiceAuthenticationHandlerTests
             TimeSpan.FromSeconds(5),
             "test-service-secret",
             TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(10),
-            "localhost:6379",
-            TimeSpan.FromSeconds(1));
+            TimeSpan.FromSeconds(10));
     }
 
     private sealed class HeaderRecordingHandler : HttpMessageHandler

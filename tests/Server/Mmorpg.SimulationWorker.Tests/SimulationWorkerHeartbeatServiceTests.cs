@@ -255,9 +255,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             TimeSpan.FromSeconds(10),
-            TimeSpan.FromHours(1),
-            "127.0.0.1:6379",
-            TimeSpan.FromSeconds(1));
+            TimeSpan.FromHours(1));
     }
 
     private sealed class RegistryHandler : HttpMessageHandler

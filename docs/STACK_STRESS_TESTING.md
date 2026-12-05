@@ -77,8 +77,7 @@ tickets, and sessions exist only for the lifetime of the generator process.
 StackStressGenerator ---- player HTTP APIs ----> GameService ---- SQL ----> PostgreSQL
 SimulationWorker ------- service HTTP APIs ----> GameService
 StackStressGenerator ---- LiteNetLib UDP ------> SimulationWorker
-GameService -------- session cache and auth rate limits ------------> Redis
-GameService and SimulationWorker health checks ---------------------> Redis
+GameService --- session cache, auth rate limits, and readiness -----> Redis
 ```
 
 Each full-stack bot completes the normal public lifecycle:
@@ -590,8 +589,7 @@ masked. The local secrets and the connection string are the test values that
   be judged.
 - Worker-only: the generator's in-memory authority on `http://127.0.0.1:5099`
   as the worker's GameService, a random worker secret that only this run knows,
-  and as many worker connections as bots, at least 100. The worker uses its
-  configured Redis only for its health check.
+  and as many worker connections as bots, at least 100.
 - Full-stack: GameService in the Development environment on
   `http://127.0.0.1:5500` with the disposable PostgreSQL and Redis,
   `Database:RunMigrationsOnStartup`, the shared worker secret, no development
@@ -636,9 +634,9 @@ masked. The local secrets and the connection string are the test values that
   `Config/appsettings.json` unless the scenario's `gameServiceSettings` set
   them.
 - The worker of every run, in both modes: `DOTNET_ENVIRONMENT=Development`,
-  because outside it the worker refuses the shared worker secret, a secret
-  that the repository publishes, and a Redis without a password, as
-  GameService does, with `DevelopmentAdmin__Enabled=false` and
+  because outside it the worker refuses the shared worker secret and a secret
+  that the repository publishes, as GameService does, with
+  `DevelopmentAdmin__Enabled=false` and
   `DevelopmentItemInteractions__GlobalBankAndRecoveryAccess=false`, the two
   options that its Development settings would turn on.
 - A `playing` scenario with `teleportToGrounds`: the worker gets

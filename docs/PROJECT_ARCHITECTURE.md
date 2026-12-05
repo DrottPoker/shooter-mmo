@@ -148,8 +148,6 @@ Unity Client ------------------------------------> GameService --------> Postgre
      | LiteNetLib UDP                                   | service-authenticated HTTP
      v                                                  |
 SimulationWorker --------------------------------------+
-     |
-     +--------------------------------------------> Redis readiness
 
 GameService --------------------------------------> Redis session cache,
                                                      auth rate limits,
@@ -689,7 +687,7 @@ more than one backend consumer:
 
 - Optional root `.env` loading.
 - Connection-string parsing for PostgreSQL, Redis, and service endpoints.
-- The Redis health probe and the common health response models.
+- The common health response models.
 - Identifier validation and deterministic scoped GUIDs for derived ids.
 - The precise loop timer that the realtime loop waits with.
 - File loaders for World manifests, the compiled item catalog, and the
@@ -1827,10 +1825,12 @@ lists Redis.
 
 SimulationWorker has no HTTP server. `--health-check-only` loads and validates
 its configuration and content like a normal start, then checks GameService
-readiness, Redis, and UDP port availability, prints each dependency, and exits
-with code 0 when all pass and 1 otherwise. It needs the UDP port, so it checks
-a worker that does not run; a running worker's container health check reads the
-file that the worker writes while it is ready, as
+readiness, within the GameService call timeout
+`SimulationWorker:GameServiceTimeoutSeconds`, and UDP port availability, prints
+each dependency, and exits with code 0 when all pass and 1 otherwise. It needs
+the UDP port, so it checks a worker that does not run; a running worker's
+container health check reads the file that the worker writes while it is ready,
+as
 [Container Health Checks](SERVICE_FEATURES.md#container-health-checks) describes.
 
 Local Compose ports bind to `127.0.0.1`. How the server is deployed, in two

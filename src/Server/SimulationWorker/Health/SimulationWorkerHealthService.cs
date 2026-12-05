@@ -8,17 +8,15 @@ public sealed class SimulationWorkerHealthService(
     GameServiceClient gameServiceClient,
     SimulationWorkerConfig config)
 {
+    // The GameService call is bounded by the GameService call timeout of its HttpClient.
     public async Task<ServiceHealth> CheckReadinessAsync(CancellationToken cancellationToken)
     {
-        var redisTask = RedisHealthProbe.CheckAsync(
-            config.RedisConnectionString,
-            config.HealthCheckTimeout,
-            cancellationToken);
-        var gameServiceTask = gameServiceClient.CheckReadinessAsync(cancellationToken);
-        var remoteDependencies = await Task.WhenAll(redisTask, gameServiceTask);
-        var dependencies = remoteDependencies
-            .Append(UdpPortHealthProbe.CheckAvailable(config.UdpPort))
-            .ToArray();
+        var gameService = await gameServiceClient.CheckReadinessAsync(cancellationToken);
+        DependencyHealth[] dependencies =
+        [
+            gameService,
+            UdpPortHealthProbe.CheckAvailable(config.UdpPort)
+        ];
 
         return new ServiceHealth(
             "SimulationWorker",
