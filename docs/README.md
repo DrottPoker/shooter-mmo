@@ -17,8 +17,9 @@ documents link to it instead of repeating it, so nothing drifts apart. Start wit
 What the game should be and why. Each design document marks what is implemented and what is
 planned.
 
-- [Game Design](GAME_DESIGN.md): vision, setting, progression, movement, combat, magic, PvP,
-  professions, the MVP scope and its slices, and the open questions.
+- [Game Design](GAME_DESIGN.md): vision, setting, progression, movement, buildings and
+  underground, combat, magic, PvP, professions, the MVP scope and its slices, and the open
+  questions.
 - [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md): items, equipment,
   storage, carry weight, currency, vendor trade, death loot, corpses, and Recovery Storage.
 - [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md): the world actor model, NPC

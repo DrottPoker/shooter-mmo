@@ -1,7 +1,8 @@
 # Game Design
 
 This document is the product source of truth: what the game is, its setting and
-world, progression, movement, combat, PvP and crime, professions and economy,
+world, progression, movement, buildings and underground, combat, PvP and crime,
+professions and economy,
 UI principles, and the MVP with its slices. Item, inventory, currency, vendor,
 and death rules are in
 [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md), the
@@ -56,7 +57,8 @@ elemental damage and resistances, threat, healing abilities with Healing
 Power, potions, food, and drinking, movement impairments, Movement Speed,
 talents, an editor for Mob combat profiles, profession levels and crafting, the
 other
-gathering professions, gameplay rule areas with their own body times, the hostile flag
+gathering professions, buildings that open above the character and open-topped
+underground places, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
 [Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status. The status
@@ -76,6 +78,7 @@ questions. Numbers are starting values for tuning, not final balance.
 | Races | Humans only for now |
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
+| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; large caves have no ceiling and lie apart from the surface |
 | Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
 | Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
@@ -551,13 +554,69 @@ controls and their values are in
 - Running uses run energy that drains faster with higher carried weight, which
   connects directly to the
   [carry-weight rules](INVENTORY_AND_DEATH_LOOT_DESIGN.md#carry-weight-and-encumbrance).
-- Buildings hide roofs or occluding walls when the camera would otherwise lose
-  the character. Today geometry only pulls the camera in front of walls.
 - Examine also shows a Mob's elemental weakness once resistances exist.
 - A baked navigation grid replaces the on-demand sampling of the collision if
   larger Worlds need it.
 - Boats or ferries may carry characters across water later. Swimming is not
   ruled out for good.
+
+## Buildings And Underground
+
+Planned: none of the rules below is implemented. Today buildings, roofs, and
+tunnels are solid in the picture and in the collision, and a wall only pulls
+the camera in front of it, as [Orbit Camera](GAME_FEATURES.md#orbit-camera)
+describes.
+
+The camera always looks down at the character, and every action is a click in
+the world. A roof or wall between the camera and the character therefore hides
+the character and takes the click. So the game builds its places the way World
+of Warcraft does, as real geometry in one seamless World, and shows them the way
+RuneScape does, opened above the character.
+
+### Decided
+
+- Buildings, caves, and tunnels are real geometry in the World, in the picture
+  and in the baked collision. A building is never a separate place behind a
+  loading screen.
+- A building is authored in storeys. While the player's character is inside a
+  building, everything above its storey fades away: the storeys above and the
+  roof. The storeys below stay.
+- A wall of that building that stands between the camera and the character is
+  cut down or fades as well.
+- What opens follows where the character stands, never where the camera is, and
+  comes from the authored storeys of the building, so it stays the same while
+  the camera turns.
+- A hidden part takes no click: the pointer reaches the floor and the targets
+  behind it. A character, NPC, or Mob that stands on a hidden storey is hidden
+  with it, with its name and its menu options.
+- Opening a building is presentation only. Roofs, walls, and floors stay in the
+  authoritative collision, so they stop movement, line of sight, and
+  projectiles for everyone alike, and SimulationWorker knows nothing about what
+  a client hides.
+- A roof is no hiding place by rule. The server sends the characters near a
+  player as it does outdoors, whether a roof covers them or not, so there is no
+  sight system for buildings.
+- Short tunnels, arcades, and overhangs keep their ceiling, which fades like a
+  roof while the character is below it. Ground above a tunnel that must fade is
+  a mesh, not terrain.
+- Large caves and dungeons have an open top: their walls end in darkness and
+  they have no ceiling. They lie where nothing is above them, not below the
+  ground they are entered from, and a transition at the cave mouth leads there.
+  A cave right below the surface would need the whole hill hidden, and would
+  put the players above and below it in the same interest area and under the
+  same pointer.
+
+### Proposed
+
+- An underground place is a part of the same World, set aside from the surface,
+  so the transition moves the character within the World instead of changing
+  Worlds. Instances may use the same transition later.
+- Single things that cover the character outdoors, such as a tree crown or a
+  cliff, fade in a small area around the line from the camera to the character.
+
+### Open
+
+- May a player choose to hide every roof all the time, as in RuneScape?
 
 ## Combat Model
 
