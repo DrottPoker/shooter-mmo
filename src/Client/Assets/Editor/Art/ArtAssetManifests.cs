@@ -29,6 +29,9 @@ namespace Mmorpg.Client.Editor
         // The net that garment templates are made on, with no export.
         public const string CageKind = "cage";
 
+        // The folder of the buildings, static assets that collide and open; see IsBuilding.
+        public const string BuildingFolder = "art/Buildings";
+
         // asset.json targets are repository paths; Unity asset paths start at Assets/.
         public const string ClientProjectPrefix = "src/Client/";
 
@@ -89,6 +92,15 @@ namespace Mmorpg.Client.Editor
                         .Select(bone => (skeleton.name, bone.name)))
                     .ToArray()
                 : Array.Empty<(string, string)>();
+        }
+
+        // The exported buildings.
+        public static ArtAssetManifest[] Buildings()
+        {
+            return ManifestPaths()
+                .Select(Load)
+                .Where(manifest => manifest.IsBuilding && manifest.IsExported)
+                .ToArray();
         }
 
         // The exported garment textures, each the look of one template.
@@ -252,6 +264,17 @@ namespace Mmorpg.Client.Editor
         public bool IsAttachment
         {
             get { return !string.IsNullOrEmpty(socket); }
+        }
+
+        // A building, a static asset below art/Buildings, as tools/art/ArtPipelineCommon.ps1 marks it:
+        // its import adds the colliders and the cutaway of its storeys and walls.
+        public bool IsBuilding
+        {
+            get
+            {
+                return string.Equals(kind, "static", StringComparison.Ordinal)
+                    && AssetPath.StartsWith(ArtAssetManifests.BuildingFolder + "/", StringComparison.Ordinal);
+            }
         }
 
         public string UnityTargetPath

@@ -18,7 +18,8 @@ namespace Mmorpg.Client.Editor
     // definition and one animation clip per exported clip, as asset.json records them. A garment's
     // model is skinned to its body's armature without an avatar of its own, because the character
     // it is put on animates it. An attachment's model is static and readable, because the body that
-    // holds it combines it.
+    // holds it combines it. A building's model is static and gets its colliders and its cutaway from
+    // BuildingModelImport after it imported.
     public sealed class ArtModelImportRules : AssetPostprocessor
     {
         public const string ModelFolder = "Assets/Art/Models";
@@ -41,7 +42,7 @@ namespace Mmorpg.Client.Editor
 
         public override uint GetVersion()
         {
-            return 12;
+            return 13;
         }
 
         public static bool AppliesTo(string assetPath)
@@ -351,7 +352,8 @@ namespace Mmorpg.Client.Editor
             // Objects hidden in Blender, such as a Depleted state, must still import enabled.
             importer.importVisibility = false;
             importer.importBlendShapes = false;
-            // Presentation never takes part in physics; gameplay colliders come from the server.
+            // Presentation never takes part in physics; gameplay colliders come from the server. A
+            // building's colliders come from its proxies, which BuildingModelImport reads.
             importer.addCollider = false;
             importer.isReadable = false;
             importer.meshCompression = ModelImporterMeshCompression.Off;
@@ -395,6 +397,37 @@ namespace Mmorpg.Client.Editor
             else
             {
                 ApplyStaticModelSettings(importer);
+            }
+        }
+
+        // A building's proxies become its colliders and its storeys and walls its cutaway; an import
+        // whose cutaway does not validate fails.
+        private void OnPostprocessModel(GameObject root)
+        {
+            if (!AppliesTo(assetPath))
+            {
+                return;
+            }
+
+            var manifest = ArtAssetManifests.ForModel(assetPath);
+            if (manifest == null || !manifest.IsBuilding)
+            {
+                return;
+            }
+
+            string error;
+            try
+            {
+                error = BuildingModelImport.Apply(root);
+            }
+            catch (InvalidOperationException exception)
+            {
+                error = exception.Message;
+            }
+
+            if (!string.IsNullOrEmpty(error))
+            {
+                context.LogImportError(assetPath + " is no building that opens: " + error);
             }
         }
 

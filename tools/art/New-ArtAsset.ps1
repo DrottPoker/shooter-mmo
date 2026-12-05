@@ -15,7 +15,7 @@ param(
     [string]$Kind,
     # The new asset folder art/<Category>/<Name>, such as art/WorldActors/Resource_CopperVein,
     # art/Animations/Human_Combat, art/Paint/ChainShirt, art/Cages/Humanoid, art/Garments/Shirt, or
-    # art/GarmentTextures/LinenShirt.
+    # art/GarmentTextures/LinenShirt. A static asset below art/Buildings is a building, with one root.
     [Parameter(Mandatory = $true)]
     [string]$Asset,
     # static: the names of the top-level objects the game code expects, such as Available, Depleted.
@@ -464,6 +464,9 @@ switch ($Kind) {
     "static" {
         if (-not [string]::IsNullOrEmpty($Socket)) {
             Write-Host "Model below Grip in the Export collection, held at the origin in the socket's axes (docs/ART_PIPELINE.md, Attachments), then review, approve, and export it as docs/ART_PIPELINE.md describes under Make An Attachment."
+        }
+        elseif ($manifest.Building) {
+            Write-Host "Build the storeys below $($Roots[0]) in the Export collection by the building rules (docs/ART_PIPELINE.md, Buildings), then review, approve, and export it as docs/ART_PIPELINE.md describes under Make A Building."
         }
         else {
             Write-Host "Model below the roots $($Roots -join ', ') in the Export collection, then review, approve, and export it as docs/ART_PIPELINE.md describes under Add A New Asset."

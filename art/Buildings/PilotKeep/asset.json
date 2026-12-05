@@ -1,0 +1,75 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/Buildings/PilotKeep.fbx",
+    "rootObjects": [
+        "PilotKeep"
+    ],
+    "triangleBudget": 8000,
+    "content": {
+        "version": 1,
+        "sourceSha256": "356e7ae71bc754e87c1c7f79b4fbda1d8c6662ca6cf78e9da3658b3557bba760",
+        "stages": {
+            "model": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2"
+        },
+        "parts": {
+            "materials": "f3fb64378268c9c3a62b98517d34fc3777904dd959601354f375ebd0aa215f8b",
+            "shape": "f9f13b104d7d60a0bc6f3d596a9bf2db71cfd068aa798791d4e828ed09a09664",
+            "uv": "7677607e583e7899133c8129021e9c40331375b6179b0223a9399d5ed86594a3"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-05",
+            "contentSha256": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2"
+        }
+    },
+    "export": {
+        "contentSha256": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2",
+        "targetSha256": "afab4e457a562d8b94c0fa01060b53d6971493f2ccc62d5f666686571fca9355",
+        "materials": [
+            {
+                "name": "M_PilotKeep_Cloth",
+                "baseColor": "#CB5959",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_Floor",
+                "baseColor": "#BCAD9B",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_Roof",
+                "baseColor": "#8195AD",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_Stone",
+                "baseColor": "#CECBC4",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_StoneDark",
+                "baseColor": "#AAA8A6",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_PilotKeep_Wood",
+                "baseColor": "#A68665",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ]
+    }
+}

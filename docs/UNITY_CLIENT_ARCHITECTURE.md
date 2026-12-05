@@ -177,7 +177,9 @@ whose compiled World actors the collision bake adds resource nodes from, the
 Addressables editor assemblies, and the shared protocol and simulation
 packages, whose versions the build stamp holds. It also holds the import side of the art
 pipeline, such as `ArtModelImportRules`, the import rules for every model the art
-pipeline exports to `Assets/Art/Models`, and `ArtAppearanceCatalogs`, which
+pipeline exports to `Assets/Art/Models`, `BuildingModelImport`, the import step
+that gives a building's model its colliders and its configured `BuildingCutaway`
+(see [Buildings](ART_PIPELINE.md#buildings)), and `ArtAppearanceCatalogs`, which
 writes the appearance catalogs of the exported bodies; see
 [Unity Import Rules](ART_PIPELINE.md#unity-import-rules). For the
 [capture of the game views](ART_PIPELINE.md#capturing-the-views-from-the-game),
@@ -2176,6 +2178,10 @@ values: every storey has a root below the building, lies above the one below
 it, and has a footprint of whole triangles; every wall has a cut root below its
 storey with an enabled non-trigger collider below it; and every outer wall has a
 unit normal.
+A Development World builder configures the component of a greybox building
+from its helpers, and the import of a [building from Blender](ART_PIPELINE.md#buildings)
+configures it on the model's root from the model's storeys, footprints, and
+walls, so a scene places that model whole as a prefab instance.
 `BuildingCutawayRules` holds the rules on plain values: who is inside, whether
 a footprint covers a point (`FootprintContains`, which counts a point on an edge
 as covered), which storey a height is on, with a margin that keeps the storey
@@ -5452,7 +5458,9 @@ How to run the suites, in the Editor or headless, is in
   with its outer face and outward normal or as a partition. Draw its parts with
   URP Lit materials, so they fade, and give each part's colliders a
   `BoxCollider` or a non-convex `MeshCollider` whose mesh bounds fit the part,
-  so the ground click passes it. Never hide a part of a building in
+  so the ground click passes it. A building modeled in Blender gets all of this
+  from its import, by the convention of [Buildings](ART_PIPELINE.md#buildings),
+  so place its imported model whole. Never hide a part of a building in
   another way: the camera, the pointer, the ground click, and
   `CutawayConcealment` follow only what `BuildingCutawayController` hides, as
   [Building Cutaway](#building-cutaway) describes.
