@@ -276,6 +276,28 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A building opens while one of its parts lies within the camera path margin of the line
+        // from the camera's focus to where it wants to be. The margin must open the building
+        // before the camera's sphere touches it, and keep a building closed while the camera
+        // looks along a wall that the character walks beside.
+        [Test]
+        public void TheCameraPathMarginLiesBetweenTheCameraAndTheCharacterRadius()
+        {
+            var prefabRoot = PrefabUtility.LoadPrefabContents(LocalPlayerPrefabPath);
+            try
+            {
+                var cameraProperties = new SerializedObject(
+                    prefabRoot.GetComponent<LocalPlayerController>().PlayerCamera);
+                var cameraRadius = cameraProperties.FindProperty("collisionRadius").floatValue;
+                Assert.That(cameraRadius, Is.LessThan(BuildingCutawayRules.CameraPathMargin));
+                Assert.That(BuildingCutawayRules.CameraPathMargin, Is.LessThan(CharacterCollisionSettings.Default.Radius));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(prefabRoot);
+            }
+        }
+
         [Test]
         public void ClosestZoomKeepsTheCameraClearOfThePlayerBody()
         {
@@ -621,7 +643,6 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(house.Storeys.Select(storey => storey.Root.name), Is.EqualTo(new[] { "GroundStorey", "UpperStorey", "Roof" }));
                 Assert.That(house.Storeys.Select(storey => storey.FloorHeight), Is.EqualTo(new[] { 0f, 3.3f, 6.6f }));
                 Assert.That(house.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 5, 4, 0 }));
-                Assert.That(house.Storeys[0].Walls.Count(wall => !wall.Exterior), Is.EqualTo(1));
                 Assert.That(house.Storeys.SelectMany(storey => storey.Walls).All(wall => wall.CutRoot.name == "Upper"), Is.True);
                 Assert.That(house.Storeys.SelectMany(storey => storey.Walls).Select(wall => wall.Thickness), Is.All.EqualTo(0.3f));
 

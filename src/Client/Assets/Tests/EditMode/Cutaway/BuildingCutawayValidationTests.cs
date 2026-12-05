@@ -69,10 +69,10 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void EveryWallNeedsACutRootBelowItsStorey()
         {
-            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(null, Vector3.zero, Vector3.forward, 0.2f, true)));
+            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(null, Vector3.zero, Vector3.forward, 0.2f)));
             AssertError("A wall of storey 0 needs a cut root below the storey.");
 
-            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(building.CutRoot("UpperNorth"), Vector3.zero, Vector3.forward, 0.2f, true)));
+            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(building.CutRoot("UpperNorth"), Vector3.zero, Vector3.forward, 0.2f)));
             AssertError("A wall of storey 0 needs a cut root below the storey.");
 
             Configure(CutawayTestBuilding.Interior, WithGroundWall(null));
@@ -84,7 +84,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             Configure(
                 CutawayTestBuilding.Interior,
-                WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, new Vector3(0f, 0f, 2f), 0.2f, true)));
+                WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, new Vector3(0f, 0f, 2f), 0.2f)));
             AssertError("A wall of storey 0 needs a unit normal.");
         }
 
@@ -95,7 +95,7 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Configure(
                     CutawayTestBuilding.Interior,
-                    WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, Vector3.forward, thickness, true)));
+                    WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, Vector3.forward, thickness)));
                 AssertError("A wall of storey 0 needs a thickness.");
             }
         }

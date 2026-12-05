@@ -522,10 +522,10 @@ describes. These rules apply to every World scene.
   lowest 0.3 m, is a box of the wall's group and stays, so a room keeps its
   outline. The upper part and the lintels over the doorways lie in a group named
   `Upper` below the wall's group, the wall's cut root, which the cut hides. The
-  wall's plane runs through its center line; its normal points out of the
-  building for an exterior wall and either way for a partition between two
-  rooms. The wall carries its thickness, from face to face, which tells the
-  cutaway where its doorways end. Things that are not cut, such as a railing,
+  wall's plane runs through its center line, and its normal may point to
+  either side, for an outer wall as for a partition between two rooms. The wall
+  carries its thickness, from face to face, which tells the cutaway where its
+  doorways end. Things that are not cut, such as a railing,
   are boxes of the storey.
 - Every collider below a storey is an enabled, non-trigger `BoxCollider`. The
   client switches the colliders of a hidden part off and passes a ground click
@@ -543,8 +543,7 @@ describes. These rules apply to every World scene.
   the other, between a bottom and a top height, with doorways from and to along
   the wall and as high as given: the base boxes, the `Upper` group with the
   wall above the base and the lintels, and gaps at the doorways in both. It
-  returns the wall's cut root, plane, normal, thickness, and whether it is
-  exterior.
+  returns the wall's cut root, plane, normal, and thickness.
   `OpenBuilding` adds the `BuildingCutaway` to the building's group, configures
   it, and stops the rebuild when it does not validate.
 

@@ -105,7 +105,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(locator.TryGetView(GroundPlayerId, out var ground), Is.True);
             Assert.That(ground.Root, Is.SameAs(groundPlayer.transform));
 
-            cutaway.Set(null, -1, false, null);
+            cutaway.Set(null, false, null);
             concealment.Advance(0f);
 
             Assert.That(concealment.ConcealedCount, Is.Zero);
@@ -151,7 +151,7 @@ namespace Mmorpg.Client.Tests.EditMode
             concealment.Advance(0f);
             Assert.That(garment.forceRenderingOff, Is.True);
 
-            cutaway.Set(null, -1, false, null);
+            cutaway.Set(null, false, null);
             concealment.Advance(0f);
             Assert.That(garment.forceRenderingOff, Is.False);
         }
@@ -275,9 +275,13 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(concealment.ConcealedCount, Is.EqualTo(3));
         }
 
+        // The local player's character stands on the ground floor with the camera overhead.
         private void HideTheUpperStorey()
         {
-            cutaway.Set(building.Building, 0, true, new[] { CutawayBox.FromCollider(building.ColliderOf("UpperFloor")) });
+            var decision = new BuildingCutawayDecision(new[] { building.Building });
+            var character = new Vector3(2f, 0f, 0f);
+            decision.Decide(character, CutawayTestBuilding.Focus(character), new Vector3(2f, 12f, 0f));
+            cutaway.Set(decision, true, new[] { CutawayBox.FromCollider(building.ColliderOf("UpperFloor")) });
         }
 
         private GameObject Host(string name)

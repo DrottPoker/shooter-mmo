@@ -47,7 +47,6 @@ namespace Mmorpg.Client.Tests.EditMode
                 0.3f,
                 material,
                 Vector3.right,
-                true,
                 new CutawayDoorway(-2.3f, -0.7f, 2.3f));
 
             var group = storey.Find("EastWall");
@@ -73,7 +72,6 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Vector3.Distance(wall.PlanePoint, new Vector3(5.85f, 0f, 0f)), Is.LessThan(Tolerance));
             Assert.That(wall.PlaneNormal, Is.EqualTo(Vector3.right));
             Assert.That(wall.Thickness, Is.EqualTo(0.3f));
-            Assert.That(wall.Exterior, Is.True);
         }
 
         [Test]
@@ -81,7 +79,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             DevelopmentWorldBuilder.CutawayWall(
                 storey, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f), 0f, 3.05f, 0.3f,
-                material, Vector3.right, false, new CutawayDoorway(1.2f, 2.8f, 2.3f));
+                material, Vector3.right, new CutawayDoorway(1.2f, 2.8f, 2.3f));
 
             var renderers = storey.GetComponentsInChildren<MeshRenderer>(true);
             Assert.That(renderers.Length, Is.EqualTo(5));
@@ -101,7 +99,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var wall = DevelopmentWorldBuilder.CutawayWall(
                 storey, "NorthWall", new Vector2(6f, 3.85f), new Vector2(-6f, 3.85f), 3.3f, 6.6f, 0.3f,
-                material, Vector3.forward, true);
+                material, Vector3.forward);
 
             var group = storey.Find("NorthWall");
             Assert.That(Names(group), Is.EquivalentTo(new[] { "Upper", "Base01" }));
@@ -117,7 +115,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             DevelopmentWorldBuilder.CutawayWall(
                 storey, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f), 0f, 4f, 0.5f,
-                material, Vector3.right, true, new CutawayDoorway(-23.2f, -20.8f, 4f));
+                material, Vector3.right, new CutawayDoorway(-23.2f, -20.8f, 4f));
 
             var upper = storey.Find("EastWall/Upper");
             Assert.That(Names(upper), Is.EquivalentTo(new[] { "Wall01", "Wall02" }));
@@ -129,15 +127,15 @@ namespace Mmorpg.Client.Tests.EditMode
         public void AWallThatDoesNotFitIsRefused()
         {
             Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
-                storey, "Diagonal", Vector2.zero, Vector2.one, 0f, 3f, 0.3f, material, Vector3.right, true));
+                storey, "Diagonal", Vector2.zero, Vector2.one, 0f, 3f, 0.3f, material, Vector3.right));
             Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
                 storey, "Low", Vector2.zero, new Vector2(4f, 0f), 0f, DevelopmentWorldBuilder.WallBaseHeight, 0.3f,
-                material, Vector3.forward, true));
+                material, Vector3.forward));
             Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
-                storey, "Outside", Vector2.zero, new Vector2(4f, 0f), 0f, 3f, 0.3f, material, Vector3.forward, true,
+                storey, "Outside", Vector2.zero, new Vector2(4f, 0f), 0f, 3f, 0.3f, material, Vector3.forward,
                 new CutawayDoorway(3f, 5f, 2.3f)));
             Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
-                storey, "Overlapping", Vector2.zero, new Vector2(8f, 0f), 0f, 3f, 0.3f, material, Vector3.forward, true,
+                storey, "Overlapping", Vector2.zero, new Vector2(8f, 0f), 0f, 3f, 0.3f, material, Vector3.forward,
                 new CutawayDoorway(1f, 3f, 2.3f),
                 new CutawayDoorway(2f, 4f, 2.3f)));
         }
@@ -148,7 +146,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var roof = new GameObject("Roof").transform;
             roof.SetParent(building.transform, false);
             var wall = DevelopmentWorldBuilder.CutawayWall(
-                storey, "NorthWall", new Vector2(-2f, 1f), new Vector2(2f, 1f), 0f, 3f, 0.3f, material, Vector3.forward, true);
+                storey, "NorthWall", new Vector2(-2f, 1f), new Vector2(2f, 1f), 0f, 3f, 0.3f, material, Vector3.forward);
             var interior = new Bounds(new Vector3(0f, 1.75f, 0f), new Vector3(4f, 3.5f, 2f));
 
             var cutaway = DevelopmentWorldBuilder.OpenBuilding(

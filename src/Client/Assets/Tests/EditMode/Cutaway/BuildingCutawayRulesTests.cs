@@ -62,20 +62,38 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AnExteriorWallIsCutWhileTheCameraIsOutsideItBeyondTheMargin()
+        public void AnOuterWallIsCutWhileTheCameraIsOutsideItBeyondTheMargin()
         {
             var character = new Vector3(0f, 1f, 0f);
-            Assert.That(Exterior(character, new Vector3(0f, 8f, 12f), false), Is.True, "the camera outside");
-            Assert.That(Exterior(character, new Vector3(0f, 8f, 0f), false), Is.False, "the camera inside");
-            Assert.That(Exterior(character, new Vector3(0f, 8f, -12f), false), Is.False, "the camera beyond the other wall");
+            Assert.That(North(character, new Vector3(0f, 8f, 12f), false), Is.True, "the camera outside");
+            Assert.That(North(character, new Vector3(0f, 8f, 0f), false), Is.False, "the camera inside");
+            Assert.That(North(character, new Vector3(0f, 8f, -12f), false), Is.False, "the camera beyond the other wall");
 
             var withinMargin = new Vector3(0f, 8f, NorthPoint.z + (BuildingCutawayRules.CameraSideMargin * 0.5f));
-            Assert.That(Exterior(character, withinMargin, false), Is.False, "within the margin of an uncut wall");
-            Assert.That(Exterior(character, withinMargin, true), Is.True, "a cut wall stays cut up to its plane");
+            Assert.That(North(character, withinMargin, false), Is.False, "within the margin of an uncut wall");
+            Assert.That(North(character, withinMargin, true), Is.True, "a cut wall stays cut up to its plane");
             var beyondMargin = new Vector3(0f, 8f, NorthPoint.z + (BuildingCutawayRules.CameraSideMargin * 1.5f));
-            Assert.That(Exterior(character, beyondMargin, false), Is.True);
+            Assert.That(North(character, beyondMargin, false), Is.True);
             var onThePlaneInside = new Vector3(0f, 8f, NorthPoint.z - 0.01f);
-            Assert.That(Exterior(character, onThePlaneInside, true), Is.False);
+            Assert.That(North(character, onThePlaneInside, true), Is.False);
+        }
+
+        // A building in the camera's way opens with the character outside it: the outer wall
+        // between them is cut, and a wall with both on the same side stands.
+        [Test]
+        public void AnOuterWallIsCutWhileTheCharacterIsOutsideItAndTheCameraInside()
+        {
+            var outside = new Vector3(0f, 1f, 8f);
+            var cameraInside = new Vector3(0f, 8f, 0f);
+            Assert.That(North(outside, cameraInside, false), Is.True);
+            Assert.That(North(outside, new Vector3(0f, 8f, -12f), false), Is.True, "the camera beyond the building");
+            Assert.That(North(outside, new Vector3(0f, 8f, 20f), false), Is.False, "both outside");
+            Assert.That(North(new Vector3(0f, 1f, 0f), cameraInside, false), Is.False, "both inside");
+
+            var withinMargin = new Vector3(0f, 8f, NorthPoint.z - (BuildingCutawayRules.CameraSideMargin * 0.5f));
+            Assert.That(North(outside, withinMargin, false), Is.False, "within the margin of an uncut wall");
+            Assert.That(North(outside, withinMargin, true), Is.True, "a cut wall stays cut up to its plane");
+            Assert.That(North(outside, new Vector3(0f, 8f, NorthPoint.z + 0.01f), true), Is.False, "the camera back outside");
         }
 
         [Test]
@@ -114,33 +132,40 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AnExteriorWallIsCutWhileTheCharacterStandsInItsDoorwayWhereverTheCameraIs()
+        public void AnOuterWallIsCutWhileTheCharacterStandsInItsDoorwayWhereverTheCameraIs()
         {
             var cameraInside = new Vector3(0f, 8f, 0f);
+            var cameraOutside = new Vector3(0f, 8f, 12f);
             var cameraAlongTheWall = new Vector3(12f, 8f, NorthPoint.z - 0.5f);
             var inTheDoorway = new[] { 0f, DoorwayReach - 0.01f, -(DoorwayReach - 0.01f) };
             foreach (var offset in inTheDoorway)
             {
                 var character = new Vector3(0f, 1f, NorthPoint.z + offset);
-                Assert.That(Exterior(character, cameraInside, false), Is.True, "offset " + offset);
-                Assert.That(Exterior(character, cameraAlongTheWall, false), Is.True, "offset " + offset + ", along the wall");
-                Assert.That(Exterior(character, new Vector3(0f, 8f, NorthPoint.z), false), Is.True, "offset " + offset + ", in the plane");
+                Assert.That(North(character, cameraInside, false), Is.True, "offset " + offset);
+                Assert.That(North(character, cameraOutside, false), Is.True, "offset " + offset + ", outside");
+                Assert.That(North(character, cameraAlongTheWall, false), Is.True, "offset " + offset + ", along the wall");
+                Assert.That(North(character, new Vector3(0f, 8f, NorthPoint.z), false), Is.True, "offset " + offset + ", in the plane");
             }
 
             var pastTheDoorwayInside = new Vector3(0f, 1f, NorthPoint.z - DoorwayReach - 0.01f);
-            Assert.That(Exterior(pastTheDoorwayInside, cameraInside, false), Is.False);
-            Assert.That(Exterior(pastTheDoorwayInside, cameraAlongTheWall, true), Is.False, "a cut wall stands again");
+            Assert.That(North(pastTheDoorwayInside, cameraInside, false), Is.False);
+            Assert.That(North(pastTheDoorwayInside, cameraAlongTheWall, true), Is.False, "a cut wall stands again");
             var pastTheDoorwayOutside = new Vector3(0f, 1f, NorthPoint.z + DoorwayReach + 0.01f);
-            Assert.That(Exterior(pastTheDoorwayOutside, cameraInside, false), Is.False);
+            Assert.That(North(pastTheDoorwayOutside, cameraOutside, false), Is.False);
+            Assert.That(North(pastTheDoorwayOutside, cameraInside, false), Is.True, "the camera across it");
         }
 
         [Test]
-        public void ACharacterLeaningOnAnExteriorWallDoesNotCutIt()
+        public void ACharacterLeaningOnAWallDoesNotCutIt()
         {
             var radius = CharacterCollisionSettings.Default.Radius;
-            var leaning = new Vector3(0f, 1f, NorthPoint.z - (WallThickness * 0.5f) - radius);
-            Assert.That(Exterior(leaning, new Vector3(0f, 8f, 0f), false), Is.False);
-            Assert.That(Exterior(leaning, new Vector3(12f, 8f, NorthPoint.z - 0.5f), false), Is.False, "the camera along the wall");
+            var leaningInside = new Vector3(0f, 1f, NorthPoint.z - (WallThickness * 0.5f) - radius);
+            Assert.That(North(leaningInside, new Vector3(0f, 8f, 0f), false), Is.False);
+            Assert.That(North(leaningInside, new Vector3(12f, 8f, NorthPoint.z - 0.5f), false), Is.False, "the camera along the wall");
+
+            var leaningOutside = new Vector3(0f, 1f, NorthPoint.z + (WallThickness * 0.5f) + radius);
+            Assert.That(North(leaningOutside, new Vector3(0f, 8f, 12f), false), Is.False);
+            Assert.That(North(leaningOutside, new Vector3(12f, 8f, NorthPoint.z + 0.5f), false), Is.False, "the camera along the wall");
         }
 
         [Test]
@@ -156,14 +181,15 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, 1f, 0f)), Is.False, "on the open storey");
         }
 
-        private static bool Exterior(Vector3 character, Vector3 camera, bool wasCut)
+        // The north outer wall, whose normal points out of the building.
+        private static bool North(Vector3 character, Vector3 camera, bool wasCut)
         {
-            return BuildingCutawayRules.IsWallCut(NorthPoint, Vector3.forward, WallThickness, true, character, camera, wasCut);
+            return BuildingCutawayRules.IsWallCut(NorthPoint, Vector3.forward, WallThickness, character, camera, wasCut);
         }
 
         private static bool Partition(Vector3 character, Vector3 camera, bool wasCut)
         {
-            return BuildingCutawayRules.IsWallCut(Vector3.zero, Vector3.right, WallThickness, false, character, camera, wasCut);
+            return BuildingCutawayRules.IsWallCut(Vector3.zero, Vector3.right, WallThickness, character, camera, wasCut);
         }
     }
 }

@@ -100,26 +100,61 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             using (var building = new CutawayTestBuilding(new Vector3(30f, 2f, -10f), Quaternion.Euler(0f, 30f, 0f)))
             {
+                var decision = new BuildingCutawayDecision(new[] { building.Building });
                 var cutaway = new WorldCutaway();
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 3f, 0f))), Is.False, "nothing hidden");
 
-                cutaway.Set(building.Building, 0, true, new[] { Roof });
+                Open(cutaway, decision, building.World(new Vector3(2f, 0f, 0f)));
+                Assert.That(cutaway.OpenBuildingCount, Is.EqualTo(1));
+                Assert.That(cutaway.OpenBuilding(0), Is.SameAs(building.Building));
+                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(0));
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 3f, 0f))), Is.True);
                 Assert.That(cutaway.Conceals(building.World(new Vector3(4.5f, 7.9f, 3.5f))), Is.True);
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 2.7f, 0f))), Is.False, "below the hidden floor's margin");
                 Assert.That(cutaway.Conceals(building.World(new Vector3(5.5f, 3f, 0f))), Is.False, "outside the footprint");
                 Assert.That(cutaway.Conceals(new Vector3(0f, 3f, 0f)), Is.False, "the building's local position");
 
-                cutaway.Set(building.Building, 1, true, new[] { Roof });
+                Open(cutaway, decision, building.World(new Vector3(2f, CutawayTestBuilding.UpperFloor, 0f)));
+                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(1));
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 3f, 0f))), Is.False, "on the open storey");
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.True, "on the roof");
 
-                cutaway.Set(building.Building, 2, true, new[] { Ground });
-                Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.False, "only walls cut on the roof");
+                Open(cutaway, decision, building.World(new Vector3(2f, CutawayTestBuilding.RoofUnderside, 0f)));
+                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(2));
+                Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.False, "nothing above the roof");
 
-                cutaway.Set(null, 0, false, null);
+                decision.Clear();
+                cutaway.Set(decision, false, null);
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.False);
-                Assert.That(cutaway.PlayerStorey, Is.EqualTo(-1));
+                Assert.That(cutaway.OpenBuildingCount, Is.Zero);
+            }
+        }
+
+        // Two buildings are open at once, each above its own storey: the character stands on the
+        // upper floor of one, and the other, 3 m higher up, stands in the camera's way.
+        [Test]
+        public void ACharacterOnAHiddenStoreyOfAnyOpenBuildingIsConcealed()
+        {
+            using (var building = new CutawayTestBuilding())
+            using (var other = new CutawayTestBuilding(new Vector3(0f, 3f, -14f), Quaternion.identity))
+            {
+                var decision = new BuildingCutawayDecision(new[] { building.Building, other.Building });
+                var cutaway = new WorldCutaway();
+                var character = new Vector3(2f, CutawayTestBuilding.UpperFloor, 0f);
+                decision.Decide(character, CutawayTestBuilding.Focus(character), new Vector3(2f, 10f, -24f));
+                cutaway.Set(decision, decision.HidesAnything, null);
+
+                Assert.That(cutaway.OpenBuildingCount, Is.EqualTo(2));
+                Assert.That(cutaway.OpenBuilding(0), Is.SameAs(building.Building));
+                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(1));
+                Assert.That(cutaway.OpenBuilding(1), Is.SameAs(other.Building));
+                Assert.That(cutaway.OpenStorey(1), Is.EqualTo(0));
+
+                Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.True, "on the roof of the one");
+                Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 3f, 0f))), Is.False, "on the open storey of the one");
+                Assert.That(cutaway.Conceals(other.World(new Vector3(0f, 3f, 0f))), Is.True, "on the upper floor of the other");
+                Assert.That(cutaway.Conceals(other.World(Vector3.zero)), Is.False, "on the ground floor of the other");
+                Assert.That(cutaway.Conceals(new Vector3(0f, 6f, -7f)), Is.False, "between them");
             }
         }
 
@@ -128,14 +163,15 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var cutaway = new WorldCutaway();
             var revision = cutaway.Revision;
-            cutaway.Set(null, -1, true, new[] { Roof });
+            cutaway.Set(null, true, new[] { Roof });
             Assert.That(cutaway.Revision, Is.Not.EqualTo(revision));
             Assert.That(cutaway.HidesAnything, Is.True);
             Assert.That(cutaway.HiddenBoxCount, Is.EqualTo(1));
             Assert.That(cutaway.HiddenBox(0).Center, Is.EqualTo(Roof.Center));
+            Assert.That(cutaway.OpenBuildingCount, Is.Zero, "no decision");
 
             revision = cutaway.Revision;
-            cutaway.Set(null, -1, false, null);
+            cutaway.Set(null, false, null);
             Assert.That(cutaway.Revision, Is.Not.EqualTo(revision));
             Assert.That(cutaway.HiddenBoxCount, Is.Zero);
         }
@@ -161,8 +197,15 @@ namespace Mmorpg.Client.Tests.EditMode
         private static WorldCutaway Hiding(params CutawayBox[] boxes)
         {
             var cutaway = new WorldCutaway();
-            cutaway.Set(null, -1, boxes.Length > 0, boxes);
+            cutaway.Set(null, boxes.Length > 0, boxes);
             return cutaway;
+        }
+
+        // Opens the building around the character with the camera straight above it.
+        private static void Open(WorldCutaway cutaway, BuildingCutawayDecision decision, Vector3 character)
+        {
+            decision.Decide(character, CutawayTestBuilding.Focus(character), character + (Vector3.up * 12f));
+            cutaway.Set(decision, decision.HidesAnything, null);
         }
 
         private static DynamicCollisionWorld World(params CutawayBox[] boxes)

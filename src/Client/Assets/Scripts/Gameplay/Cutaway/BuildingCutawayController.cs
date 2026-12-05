@@ -6,11 +6,14 @@ using UnityEngine.Rendering;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // Opens the building the local player's character stands in, as Buildings And Underground in
-    // docs/GAME_DESIGN.md decides: each frame BuildingCutawayDecision decides from the character's
-    // rendered position and the camera's desired position which parts are hidden, and this
-    // controller shows it. A part is a storey root or a wall's cut root, with the renderers and
-    // colliders below it, found once; a part below another part is hidden with it. A hidden
+    // Opens the buildings that the local player's character stands in or that stand in the
+    // camera's way, as Buildings And Underground in docs/GAME_DESIGN.md decides. Each frame it
+    // asks the player's camera for this frame's pose, BuildingCutawayDecision decides from the
+    // character's rendered position, the camera's focus, and the position the camera wants which
+    // buildings are open and which of their parts are hidden, and this controller shows it. The
+    // camera resolves its collision later in the same frame, with the hidden parts out of its
+    // way. A part is a storey root or a wall's cut root, with the renderers and colliders below
+    // it, found once; a part below another part is hidden with it. A hidden
     // part's colliders go off at once, so the camera and the pointer pass it, and its renderers
     // fade away over BuildingCutawayRules.FadeSeconds through runtime copies of their materials on
     // the cutaway fade shader, then draw only their shadows, still on those copies, so hiding a
@@ -138,7 +141,14 @@ namespace Mmorpg.Client.Gameplay
 
             var position = player.transform.position;
             var playerCamera = player.PlayerCamera;
-            Present(position, playerCamera != null ? playerCamera.DesiredPosition : position, Time.unscaledDeltaTime);
+            if (playerCamera == null)
+            {
+                Present(position, position, position, Time.unscaledDeltaTime);
+                return;
+            }
+
+            playerCamera.DecidePose();
+            Present(position, playerCamera.FocusPosition, playerCamera.DesiredPosition, Time.unscaledDeltaTime);
         }
 
         private void OnDisable()
@@ -152,11 +162,11 @@ namespace Mmorpg.Client.Gameplay
             DestroyFadeMaterials();
         }
 
-        // Decides and shows one frame for the character's rendered position and the camera's
-        // desired position, and moves every fade by the frame's time.
-        public void Present(Vector3 characterPosition, Vector3 cameraPosition, float deltaTime)
+        // Decides and shows one frame for the character's rendered position, the point the camera
+        // orbits, and the position the camera wants, and moves every fade by the frame's time.
+        public void Present(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition, float deltaTime)
         {
-            if (decision.Decide(characterPosition, cameraPosition))
+            if (decision.Decide(characterPosition, cameraFocus, cameraPosition))
             {
                 ApplyDecision();
             }
@@ -164,7 +174,7 @@ namespace Mmorpg.Client.Gameplay
             AdvanceLooks(deltaTime);
         }
 
-        // Shows every part at once, as when the character is outside every building.
+        // Closes every building and shows every part at once.
         public void ShowEverything()
         {
             var changed = decision.Clear();
@@ -188,7 +198,7 @@ namespace Mmorpg.Client.Gameplay
             showsAnyCut = false;
             changing = false;
             hiddenBoxes.Clear();
-            state.Set(null, -1, false, hiddenBoxes);
+            state.Set(decision, false, hiddenBoxes);
         }
 
         private void ApplyDecision()
@@ -219,7 +229,7 @@ namespace Mmorpg.Client.Gameplay
 
             changing = true;
             showsAnyCut |= anyHidden;
-            state.Set(decision.OpenBuilding, decision.PlayerStorey, anyHidden, hiddenBoxes);
+            state.Set(decision, anyHidden, hiddenBoxes);
         }
 
         private void AdvanceLooks(float deltaTime)

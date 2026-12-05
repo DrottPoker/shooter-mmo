@@ -44,8 +44,11 @@ namespace Mmorpg.Client.Gameplay
         private float smoothedZoomDistance;
         private float appliedDistance;
         private bool poseInitialized;
+        private Vector3 focusPosition;
         private Vector3 desiredPosition;
+        private Quaternion desiredRotation = Quaternion.identity;
         private bool hasDesiredPosition;
+        private int posedFrame = -1;
 
         public Camera Camera
         {
@@ -76,10 +79,17 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Where the camera wants to be this frame, before geometry pulls it in: the building
-        // cutaway decides from it which walls to cut. The camera's position before its first frame.
+        // cutaway decides from it what to open. The camera's position before its first pose.
         public Vector3 DesiredPosition
         {
             get { return hasDesiredPosition ? desiredPosition : transform.position; }
+        }
+
+        // The point the camera orbits this frame, where its collision cast starts. The camera's
+        // position before its first pose.
+        public Vector3 FocusPosition
+        {
+            get { return hasDesiredPosition ? focusPosition : transform.position; }
         }
 
         private void Awake()
@@ -100,6 +110,22 @@ namespace Mmorpg.Client.Gameplay
                 return;
             }
 
+            DecidePose();
+            ResolveCollision(Time.unscaledDeltaTime);
+        }
+
+        // Decides this frame's pose, once a frame: applies the input and places the focus and
+        // the position the camera wants. The building cutaway asks for it before the camera's
+        // own LateUpdate, so what it opens is out of the way when the camera resolves its
+        // collision later in the same frame.
+        public void DecidePose()
+        {
+            if (target == null || posedFrame == Time.frameCount)
+            {
+                return;
+            }
+
+            posedFrame = Time.frameCount;
             if (playerInput == null)
             {
                 playerInput = target.GetComponentInParent<LocalPlayerInput>();
@@ -124,7 +150,7 @@ namespace Mmorpg.Client.Gameplay
                     Time.unscaledDeltaTime);
             }
 
-            ApplyCameraTransform(Time.unscaledDeltaTime);
+            PlacePose(Time.unscaledDeltaTime);
         }
 
         public void SetTarget(Transform followTarget, LocalPlayerInput input)
@@ -195,17 +221,21 @@ namespace Mmorpg.Client.Gameplay
             poseInitialized = true;
         }
 
-        private void ApplyCameraTransform(float deltaTime)
+        private void PlacePose(float deltaTime)
         {
             var zoomBlend = 1f - Mathf.Exp(-zoomSharpness * deltaTime);
             smoothedZoomDistance = Mathf.Lerp(smoothedZoomDistance, zoomDistance, zoomBlend);
 
-            var focus = target.position;
-            var rotation = Quaternion.Euler(pitch, yaw, 0f);
-            var direction = rotation * Vector3.back;
-            desiredPosition = focus + (direction * smoothedZoomDistance);
+            focusPosition = target.position;
+            desiredRotation = Quaternion.Euler(pitch, yaw, 0f);
+            desiredPosition = focusPosition + (desiredRotation * Vector3.back * smoothedZoomDistance);
             hasDesiredPosition = true;
-            var allowedDistance = ResolveCollisionDistance(focus, direction, smoothedZoomDistance);
+        }
+
+        private void ResolveCollision(float deltaTime)
+        {
+            var direction = desiredRotation * Vector3.back;
+            var allowedDistance = ResolveCollisionDistance(focusPosition, direction, smoothedZoomDistance);
 
             // Geometry pulls the camera in at once and lets it out smoothly, so walking past
             // a wall never makes the view jump back and forth.
@@ -219,7 +249,7 @@ namespace Mmorpg.Client.Gameplay
                 appliedDistance = Mathf.Lerp(appliedDistance, allowedDistance, releaseBlend);
             }
 
-            transform.SetPositionAndRotation(focus + (direction * appliedDistance), rotation);
+            transform.SetPositionAndRotation(focusPosition + (direction * appliedDistance), desiredRotation);
         }
 
         private float ResolveCollisionDistance(Vector3 focus, Vector3 direction, float desiredDistance)

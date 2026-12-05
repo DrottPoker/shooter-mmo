@@ -1227,17 +1227,30 @@ its door facing the spawn, and a town guard stands on its upper floor;
    storey on the camera's side drop to their base. Walking back down, the upper
    storey stays until the feet are more than one step below its floor and then
    fades away with the guard.
-7. Walk out of the house to the plaza. Expected result: the roof, the upper
-   storey, and every wall fade back, and the guard shows on the upper floor
-   again where the camera can see it.
-8. Walk into the open house in the southwest corner of the town through its
+7. Walk out of the house through the door toward the plaza at the default
+   pitch, with the camera behind the character, over the house. Expected
+   result: the camera stays at its distance through the door and outside, and
+   never jumps in to the character. The house stays open while the camera
+   looks across it, and once the camera's line is clear of the house, about
+   8 m west of the door, the roof, the upper storey, and every wall fade back,
+   and the guard shows on the upper floor again where the camera can see it.
+8. Walk around to the north side of the house, about 1.5 m from its wall, and
+   turn the camera south so the house stands between the camera and the
+   character. Walk along the wall. Expected result: the house opens as it
+   does with the character inside, the walls on the camera's side drop to
+   their base, and the camera stays at its distance. Turn the camera north,
+   away from the house: the house closes and fades back.
+9. Walk into the open house in the southwest corner of the town through its
    east doorway, and under the arcade's roof in the northeast. Expected result:
    in the open house the roof fades and the walls on the camera's side drop to
    their base; under the arcade the roof fades and the four pillars stay. Both
    come back when the character leaves.
 
 Throughout, the camera is not pulled in by a hidden roof or a cut wall, and the
-character walks into, through, and out of the house as it does outdoors.
+character walks into, through, and out of the house as it does outdoors. The
+sign posts in front of the house, and at the lowest pitch the stairs, still
+pull the camera in, as the limits of
+[Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
 
 ### Water
 
