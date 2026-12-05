@@ -116,8 +116,14 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(wall.CutRoot.name, Is.EqualTo(wall.CutRoot.parent.name + BuildingModelImport.UpperSuffix));
             }
 
+            // Twelve mesh colliders: the stair rail, the upper floor, the curved stairs, the five
+            // gables, the tower's floor and its cone, and the two pieces of the roof that the tower
+            // and the angled wall cut, where a tilted box would reach past the drawn roof.
             Assert.That(model.GetComponentsInChildren<BoxCollider>(true).Length, Is.EqualTo(121));
-            Assert.That(model.GetComponentsInChildren<MeshCollider>(true).Length, Is.EqualTo(10));
+            Assert.That(
+                model.GetComponentsInChildren<MeshCollider>(true).Select(mesh => mesh.name),
+                Is.SupersetOf(new[] { "Col_Mesh_Top_RoofNorthEast", "Col_Mesh_Top_RoofSouthWest" }));
+            Assert.That(model.GetComponentsInChildren<MeshCollider>(true).Length, Is.EqualTo(12));
             Assert.That(model.GetComponentsInChildren<Renderer>(true).Length, Is.EqualTo(98));
 
             // The model stays unreadable: the collision bake reads a mesh collider's mesh in the Editor.

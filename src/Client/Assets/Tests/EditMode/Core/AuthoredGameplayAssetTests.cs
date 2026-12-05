@@ -498,11 +498,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 var environment = FindGameObject(scene, "Environment");
-                // The tunnel's arch and the keep's ten mesh colliders, none of them convex.
+                // The tunnel's arch and the keep's twelve mesh colliders, none of them convex.
                 var keep = FindGameObject(scene, "PilotKeep").transform;
                 var meshes = environment.GetComponentsInChildren<MeshCollider>(true);
                 Assert.That(meshes.Count(mesh => !mesh.transform.IsChildOf(keep)), Is.EqualTo(1));
-                Assert.That(meshes.Count(mesh => mesh.transform.IsChildOf(keep)), Is.EqualTo(10));
+                Assert.That(meshes.Count(mesh => mesh.transform.IsChildOf(keep)), Is.EqualTo(12));
                 Assert.That(meshes.All(mesh => !mesh.convex), Is.True);
                 Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2));
                 var highlands = FindGameObject(scene, "HighlandsTerrain").GetComponent<Terrain>();

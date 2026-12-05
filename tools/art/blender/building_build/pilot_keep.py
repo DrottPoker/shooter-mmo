@@ -470,13 +470,20 @@ south_roof = [(-7.0 - EAVE, 0.0), (-7.0 - EAVE, -2.0 - EAVE), (-4.0 - EAVE, -5.0
 roof = Part("Top_Roof", top)
 roof.prism(north_roof, roof_low, roof_high, ROOF)
 roof.prism(south_roof, roof_low, roof_high, ROOF)
-# Each slope collides as one tilted box.
+# Each slope collides as a tilted box where its outline is a rectangle, and as a
+# mesh where the tower or the angled wall cuts it, so nothing collides where no
+# roof is drawn: a box over the whole north slope would cross the tower's top room.
 pitch = math.atan2(RIDGE, 5.0)
 run = (5.0 + EAVE) * 0.5
-for side, sign in (("North", 1.0), ("South", -1.0)):
+for side, sign, west, east in (("North", 1.0, -7.0 - EAVE, F[0]), ("South", -1.0, C[0] - EAVE, 7.0 + EAVE)):
     collision_box("Top_Roof" + side, roof.obj,
-                  Matrix.Translation((0.0, sign * run, slope(0.0, run) + 0.1)) @ Matrix.Rotation(-sign * pitch, 4, "X"),
-                  (7.0 + EAVE, run / math.cos(pitch), 0.15 * math.cos(pitch)))
+                  Matrix.Translation(((west + east) * 0.5, sign * run, slope(0.0, run) + 0.1))
+                  @ Matrix.Rotation(-sign * pitch, 4, "X"),
+                  ((east - west) * 0.5, run / math.cos(pitch), 0.15 * math.cos(pitch)))
+Part("Col_Mesh_Top_RoofNorthEast", roof.obj).prism(
+    [(F[0], 0.0), (7.0 + EAVE, 0.0), (7.0 + EAVE, E[1] - 0.02)] + notch, roof_low, roof_high)
+Part("Col_Mesh_Top_RoofSouthWest", roof.obj).prism(
+    [(-7.0 - EAVE, 0.0), (-7.0 - EAVE, -2.0 - EAVE), (C[0] - EAVE, -5.0 - EAVE), (C[0] - EAVE, 0.0)], roof_low, roof_high)
 # The gables and the wedge over the angled wall close the roof space.
 GABLES = [("WestNorth", [(-7.0, 0.0), A, AI, (-7.0 + T, 0.0)]), ("WestSouth", [(-7.0, 0.0), (-7.0 + T, 0.0), BI, B]),
           ("SouthWest", [B, BI, CI, C]), ("EastSouth", [D, (7.0, 0.0), (7.0 - T, 0.0), DI]),

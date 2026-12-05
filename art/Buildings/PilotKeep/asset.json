@@ -8,25 +8,25 @@
     "triangleBudget": 8000,
     "content": {
         "version": 1,
-        "sourceSha256": "356e7ae71bc754e87c1c7f79b4fbda1d8c6662ca6cf78e9da3658b3557bba760",
+        "sourceSha256": "3aad2d208c1009d09d2056fbaccf1dfa371309ac77e5449ccc856042a10336b1",
         "stages": {
-            "model": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2"
+            "model": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
         },
         "parts": {
             "materials": "f3fb64378268c9c3a62b98517d34fc3777904dd959601354f375ebd0aa215f8b",
-            "shape": "f9f13b104d7d60a0bc6f3d596a9bf2db71cfd068aa798791d4e828ed09a09664",
-            "uv": "7677607e583e7899133c8129021e9c40331375b6179b0223a9399d5ed86594a3"
+            "shape": "b7f9c5fa0e3e9882eefa139892130671f2f07e4223362da940f92ee04b20ec00",
+            "uv": "3aab17169028f1294628680662c4eb86f94e75f1660c61eccb859037711c9cdb"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-12-05",
-            "contentSha256": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2"
+            "date": "2026-12-06",
+            "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
         }
     },
     "export": {
-        "contentSha256": "2aa10485b6f388e285b4c91f1103b7d875fecfca39db6e1ee25a7c2d3a8b72d2",
-        "targetSha256": "afab4e457a562d8b94c0fa01060b53d6971493f2ccc62d5f666686571fca9355",
+        "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860",
+        "targetSha256": "ec1ef2dc824678911faf2f15ca1cf1f40de07bf2dd3e0517a0e887acb9b9c1d6",
         "materials": [
             {
                 "name": "M_PilotKeep_Cloth",

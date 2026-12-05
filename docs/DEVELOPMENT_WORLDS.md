@@ -493,9 +493,11 @@ simulation:
   ends on open ground beside it.
 - A route goes through the pilot keep's gate into its hall, one up its straight
   stairs to their landing at 3.6 m, one on to the middle of its upper floor, one
-  through the tower door on its upper floor, one up the tower's curved stairs to
-  its top room at 7.2 m, one from outside the gate all the way to that top
-  room, and one through the postern into its west room.
+  from there through the angled partition's door into the chamber, one through
+  the tower door on its upper floor, one up the tower's curved stairs to its top
+  room at 7.2 m, one from outside the gate all the way to that top room, one
+  across the top room on the side of the keep's roof, where the roof's collider
+  ends at the tower, and one through the postern into its west room.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -519,7 +521,7 @@ its storeys, keeps a base beside every cut wall, and has a point just behind eac
 outer wall's face in its storey's footprint, that Development World 2's test
 house, open house, arcade, and pilot keep open with their storeys and walls, the
 keep as its imported model without changes but its place and static flags, that
-Development World 2 has the tunnel's and the keep's ten mesh colliders, none
+Development World 2 has the tunnel's and the keep's twelve mesh colliders, none
 convex, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
