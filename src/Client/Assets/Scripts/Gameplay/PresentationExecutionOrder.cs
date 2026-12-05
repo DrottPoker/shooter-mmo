@@ -14,8 +14,9 @@ namespace Mmorpg.Client.Gameplay
         // bodies posed their hands and drew their strings there.
         public const int Projectiles = 60;
 
-        // The building cutaway decides what to hide from where the characters moved, before the
-        // camera, whose spherecast then passes the walls it cut.
+        // The building cutaway asks the camera for this frame's pose and opens what stands in its
+        // way. The camera resolves its collision afterwards in the same frame, and its spherecast
+        // passes the parts the cutaway hid.
         public const int Cutaway = 90;
 
         // The characters on a storey the cutaway hides are concealed after it decided, before

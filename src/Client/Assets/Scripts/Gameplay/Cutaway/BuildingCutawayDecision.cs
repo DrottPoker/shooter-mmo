@@ -6,20 +6,24 @@ using UnityEngine;
 namespace Mmorpg.Client.Gameplay
 {
     // The frame's decision of the building cutaway: from where the local player's character
-    // stands and where the camera wants to be, which parts of the World's buildings are hidden.
-    // A part is a storey root or the cut root of a wall, numbered building by building, each
-    // storey before its walls. The rules themselves are BuildingCutawayRules; this class only
-    // keeps what they need from the frame before, the storey and the walls that were cut.
+    // stands and where the camera wants to be, which buildings of the World are open and which
+    // of their parts are hidden. A building is open while the character stands in it, or while
+    // it stands in the camera's way: the line from the camera's focus to where the camera wants
+    // to be touches one of its colliders. An open building hides the storeys above the one the
+    // character is level with, and the walls of that storey that BuildingCutawayRules cuts or
+    // whose cut part stands in the camera's way itself. A
+    // part is a storey root or the cut root of a wall, numbered building by building, each
+    // storey before its walls. This class only keeps what the rules need from the frame before:
+    // each building's storey and the walls that were cut.
     public sealed class BuildingCutawayDecision
     {
         private readonly Building[] buildings;
         private readonly Transform[] partRoots;
         private readonly int[] partParents;
         private readonly bool[] hidden;
-        private int openBuilding = -1;
-        private int playerStorey = -1;
 
-        // Only valid buildings; see BuildingCutaway.TryValidate.
+        // Only valid buildings; see BuildingCutaway.TryValidate. The colliders that are enabled
+        // below a building's storeys now are the space it takes in the camera's way.
         public BuildingCutawayDecision(IReadOnlyList<BuildingCutaway> validBuildings)
         {
             var count = validBuildings != null ? validBuildings.Count : 0;
@@ -36,25 +40,37 @@ namespace Mmorpg.Client.Gameplay
             hidden = new bool[partRoots.Length];
         }
 
+        public int BuildingCount
+        {
+            get { return buildings.Length; }
+        }
+
         public int PartCount
         {
             get { return partRoots.Length; }
         }
 
-        // The building the character stands in, or null.
-        public BuildingCutaway OpenBuilding
-        {
-            get { return openBuilding >= 0 ? buildings[openBuilding].Component : null; }
-        }
-
-        // The storey of the open building the character stands on, or -1.
-        public int PlayerStorey
-        {
-            get { return playerStorey; }
-        }
-
         // Whether any part is hidden.
         public bool HidesAnything { get; private set; }
+
+        public BuildingCutaway BuildingAt(int building)
+        {
+            return buildings[building].Component;
+        }
+
+        // Whether the building is open: the character stands in it, or it stands in the
+        // camera's way.
+        public bool IsOpen(int building)
+        {
+            return buildings[building].Storey >= 0;
+        }
+
+        // The storey of an open building that the character is level with, or -1 for a building
+        // that is not open. The storeys above it are hidden.
+        public int StoreyOf(int building)
+        {
+            return buildings[building].Storey;
+        }
 
         public Transform PartRoot(int part)
         {
@@ -80,64 +96,46 @@ namespace Mmorpg.Client.Gameplay
             return Array.IndexOf(partRoots, root);
         }
 
-        // Decides the frame for the character's rendered position and the camera's desired
-        // position. True when the hidden set changed.
-        public bool Decide(Vector3 characterPosition, Vector3 cameraPosition)
+        // Decides the frame for the character's rendered position, the point the camera orbits,
+        // and the position the camera wants. True when an open building, its storey, or the
+        // hidden set changed.
+        public bool Decide(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition)
         {
-            var open = -1;
-            var localCharacter = Vector3.zero;
-            for (var index = 0; index < buildings.Length; index++)
-            {
-                var building = buildings[index];
-                var local = building.Transform.InverseTransformPoint(characterPosition);
-                if (open < 0 && BuildingCutawayRules.Contains(building.Interior, local))
-                {
-                    open = index;
-                    localCharacter = local;
-                }
-                else
-                {
-                    // A building entered again starts from no storey.
-                    building.PreviousStorey = -1;
-                }
-            }
-
-            if (open < 0)
-            {
-                return Clear();
-            }
-
-            var opened = buildings[open];
-            var storey = BuildingCutawayRules.StoreyAt(opened.FloorHeights, localCharacter.y, opened.PreviousStorey);
-            opened.PreviousStorey = storey;
-            var localCamera = opened.Transform.InverseTransformPoint(cameraPosition);
-            var changed = open != openBuilding || storey != playerStorey;
-            openBuilding = open;
-            playerStorey = storey;
+            var changed = false;
             var hidesAnything = false;
             for (var index = 0; index < buildings.Length; index++)
             {
                 var building = buildings[index];
-                var isOpen = index == open;
+                var localCharacter = building.Transform.InverseTransformPoint(characterPosition);
+                var open = BuildingCutawayRules.Contains(building.Interior, localCharacter)
+                    || building.StandsInTheWay(cameraFocus, cameraPosition);
+
+                // A building that opens again starts from no storey.
+                var storey = open
+                    ? BuildingCutawayRules.StoreyAt(building.FloorHeights, localCharacter.y, building.Storey)
+                    : -1;
+                changed |= storey != building.Storey;
+                building.Storey = storey;
+                var localCamera = open ? building.Transform.InverseTransformPoint(cameraPosition) : Vector3.zero;
                 for (var storeyIndex = 0; storeyIndex < building.StoreyParts.Length; storeyIndex++)
                 {
-                    var storeyHidden = isOpen && storeyIndex > storey;
+                    var storeyHidden = open && storeyIndex > storey;
                     changed |= SetHidden(building.StoreyParts[storeyIndex], storeyHidden);
                     hidesAnything |= storeyHidden;
                     var walls = building.Walls[storeyIndex];
                     for (var wallIndex = 0; wallIndex < walls.Length; wallIndex++)
                     {
                         var wall = walls[wallIndex];
-                        var cut = isOpen
+                        var cut = open
                             && storeyIndex == storey
-                            && BuildingCutawayRules.IsWallCut(
-                                wall.PlanePoint,
-                                wall.PlaneNormal,
-                                wall.Thickness,
-                                wall.Exterior,
-                                localCharacter,
-                                localCamera,
-                                wall.WasCut);
+                            && (BuildingCutawayRules.IsWallCut(
+                                    wall.PlanePoint,
+                                    wall.PlaneNormal,
+                                    wall.Thickness,
+                                    localCharacter,
+                                    localCamera,
+                                    wall.WasCut)
+                                || wall.StandsInTheWay(cameraFocus, cameraPosition));
                         wall.WasCut = cut;
                         changed |= SetHidden(wall.Part, cut);
                         hidesAnything |= cut;
@@ -149,12 +147,10 @@ namespace Mmorpg.Client.Gameplay
             return changed;
         }
 
-        // Shows everything, as outside every building. True when the hidden set changed.
+        // Closes every building and shows everything. True when anything changed.
         public bool Clear()
         {
-            var changed = openBuilding >= 0;
-            openBuilding = -1;
-            playerStorey = -1;
+            var changed = false;
             HidesAnything = false;
             for (var index = 0; index < hidden.Length; index++)
             {
@@ -163,6 +159,7 @@ namespace Mmorpg.Client.Gameplay
 
             for (var index = 0; index < buildings.Length; index++)
             {
+                changed |= buildings[index].Storey >= 0;
                 buildings[index].Reset();
             }
 
@@ -182,6 +179,9 @@ namespace Mmorpg.Client.Gameplay
 
         private sealed class Building
         {
+            private readonly CutawayBox[] boxes;
+            private readonly CutawayBox reach;
+
             public Building(BuildingCutaway component, List<Transform> roots, List<int> parents)
             {
                 Component = component;
@@ -191,6 +191,8 @@ namespace Mmorpg.Client.Gameplay
                 FloorHeights = new float[storeys.Length];
                 StoreyParts = new int[storeys.Length];
                 Walls = new Wall[storeys.Length][];
+                var colliders = new HashSet<Collider>();
+                var collected = new List<CutawayBox>();
                 for (var storeyIndex = 0; storeyIndex < storeys.Length; storeyIndex++)
                 {
                     var storey = storeys[storeyIndex];
@@ -204,11 +206,16 @@ namespace Mmorpg.Client.Gameplay
                     for (var wallIndex = 0; wallIndex < walls.Length; wallIndex++)
                     {
                         var wall = walls[wallIndex];
-                        Walls[storeyIndex][wallIndex] = new Wall(wall, roots.Count);
+                        Walls[storeyIndex][wallIndex] = new Wall(wall, roots.Count, CollectBoxes(wall.CutRoot, null));
                         roots.Add(wall.CutRoot);
                         parents.Add(storeyPart);
                     }
+
+                    collected.AddRange(CollectBoxes(storey.Root, colliders));
                 }
+
+                boxes = collected.ToArray();
+                reach = CutawayBox.Around(boxes);
             }
 
             public BuildingCutaway Component { get; }
@@ -223,11 +230,32 @@ namespace Mmorpg.Client.Gameplay
 
             public Wall[][] Walls { get; }
 
-            public int PreviousStorey { get; set; } = -1;
+            // The storey the character is level with while the building is open, or -1.
+            public int Storey { get; set; } = -1;
+
+            // Whether the camera's path from its focus to the position it wants touches a
+            // collider of the building.
+            public bool StandsInTheWay(Vector3 cameraFocus, Vector3 cameraPosition)
+            {
+                if (boxes.Length == 0 || !reach.Touches(cameraFocus, cameraPosition, BuildingCutawayRules.CameraPathMargin))
+                {
+                    return false;
+                }
+
+                for (var index = 0; index < boxes.Length; index++)
+                {
+                    if (boxes[index].Touches(cameraFocus, cameraPosition, BuildingCutawayRules.CameraPathMargin))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
 
             public void Reset()
             {
-                PreviousStorey = -1;
+                Storey = -1;
                 foreach (var walls in Walls)
                 {
                     foreach (var wall in walls)
@@ -236,17 +264,35 @@ namespace Mmorpg.Client.Gameplay
                     }
                 }
             }
+
+            // The boxes of the enabled non-trigger colliders below the root. With a set, a
+            // collider already in it is skipped and each new one is added.
+            private static CutawayBox[] CollectBoxes(Transform root, HashSet<Collider> seen)
+            {
+                var collected = new List<CutawayBox>();
+                foreach (var collider in root.GetComponentsInChildren<Collider>(true))
+                {
+                    if (collider.enabled && !collider.isTrigger && (seen == null || seen.Add(collider)))
+                    {
+                        collected.Add(CutawayBox.FromCollider(collider));
+                    }
+                }
+
+                return collected.ToArray();
+            }
         }
 
         private sealed class Wall
         {
-            public Wall(BuildingCutawayWall wall, int part)
+            private readonly CutawayBox[] boxes;
+
+            public Wall(BuildingCutawayWall wall, int part, CutawayBox[] boxes)
             {
                 PlanePoint = wall.PlanePoint;
                 PlaneNormal = wall.PlaneNormal;
                 Thickness = wall.Thickness;
-                Exterior = wall.Exterior;
                 Part = part;
+                this.boxes = boxes;
             }
 
             public Vector3 PlanePoint { get; }
@@ -255,11 +301,25 @@ namespace Mmorpg.Client.Gameplay
 
             public float Thickness { get; }
 
-            public bool Exterior { get; }
-
             public int Part { get; }
 
             public bool WasCut { get; set; }
+
+            // Whether the camera's path from its focus to the position it wants touches a
+            // collider of the wall's cut part, for a camera too close to the wall's plane for
+            // BuildingCutawayRules.IsWallCut to cut it.
+            public bool StandsInTheWay(Vector3 cameraFocus, Vector3 cameraPosition)
+            {
+                for (var index = 0; index < boxes.Length; index++)
+                {
+                    if (boxes[index].Touches(cameraFocus, cameraPosition, BuildingCutawayRules.CameraPathMargin))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
     }
 }

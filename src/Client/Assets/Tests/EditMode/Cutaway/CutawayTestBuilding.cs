@@ -7,14 +7,17 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // A small building of cube primitives for the cutaway tests: a ground storey and an upper
     // storey of 3 m, each with four exterior walls whose upper 2 m are cut down, a partition
-    // across the ground storey at local x 0, and a roof whose underside is at 6 m. The building is
-    // 10 m along x and 8 m along z; its interior reaches from the ground to 8 m. Every cube draws
-    // with one URP Lit material and has its box collider.
+    // across the ground storey at local x 0, and a roof slab from 6 m to 6.2 m that overhangs the
+    // walls by 0.2 m. The building is 10 m along x and 8 m along z; its interior reaches from the
+    // ground to 8 m. Every cube draws with one URP Lit material and has its box collider.
     internal sealed class CutawayTestBuilding : IDisposable
     {
         public const float UpperFloor = 3f;
         public const float RoofUnderside = 6f;
         public const string LitShaderName = "Universal Render Pipeline/Lit";
+
+        // How far above the feet the player's camera orbits, as the LocalPlayer prefab's pivot.
+        public const float CameraPivotHeight = 1.45f;
 
         private readonly Dictionary<string, Transform> cutRoots = new Dictionary<string, Transform>();
         private readonly Dictionary<string, Renderer> cubes = new Dictionary<string, Renderer>();
@@ -30,7 +33,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Cube(Ground, "GroundFloor", new Vector3(0f, -0.1f, 0f), new Vector3(10f, 0.2f, 8f));
             var groundWalls = new List<BuildingCutawayWall>();
             AddExteriorWalls(Ground, "Ground", 0f, groundWalls);
-            groundWalls.Add(Wall(Ground, "GroundPartition", 0f, Vector3.zero, new Vector3(0.2f, 0f, 8f), Vector3.right, false));
+            groundWalls.Add(Wall(Ground, "GroundPartition", 0f, Vector3.zero, new Vector3(0.2f, 0f, 8f), Vector3.right));
 
             Upper = Storey("Upper");
             Cube(Upper, "UpperFloor", new Vector3(0f, UpperFloor - 0.1f, 0f), new Vector3(10f, 0.2f, 8f));
@@ -90,6 +93,12 @@ namespace Mmorpg.Client.Tests.EditMode
             return cubes[name].GetComponent<Collider>();
         }
 
+        // The point the camera orbits for a character whose feet are at the position.
+        public static Vector3 Focus(Vector3 character)
+        {
+            return character + (Vector3.up * CameraPivotHeight);
+        }
+
         // A position in world space from one in the building's local space.
         public Vector3 World(Vector3 local)
         {
@@ -111,10 +120,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private void AddExteriorWalls(Transform storey, string prefix, float floor, List<BuildingCutawayWall> walls)
         {
-            walls.Add(Wall(storey, prefix + "North", floor, new Vector3(0f, 0f, 3.9f), new Vector3(10f, 0f, 0.2f), Vector3.forward, true));
-            walls.Add(Wall(storey, prefix + "South", floor, new Vector3(0f, 0f, -3.9f), new Vector3(10f, 0f, 0.2f), Vector3.back, true));
-            walls.Add(Wall(storey, prefix + "East", floor, new Vector3(4.9f, 0f, 0f), new Vector3(0.2f, 0f, 8f), Vector3.right, true));
-            walls.Add(Wall(storey, prefix + "West", floor, new Vector3(-4.9f, 0f, 0f), new Vector3(0.2f, 0f, 8f), Vector3.left, true));
+            walls.Add(Wall(storey, prefix + "North", floor, new Vector3(0f, 0f, 3.9f), new Vector3(10f, 0f, 0.2f), Vector3.forward));
+            walls.Add(Wall(storey, prefix + "South", floor, new Vector3(0f, 0f, -3.9f), new Vector3(10f, 0f, 0.2f), Vector3.back));
+            walls.Add(Wall(storey, prefix + "East", floor, new Vector3(4.9f, 0f, 0f), new Vector3(0.2f, 0f, 8f), Vector3.right));
+            walls.Add(Wall(storey, prefix + "West", floor, new Vector3(-4.9f, 0f, 0f), new Vector3(0.2f, 0f, 8f), Vector3.left));
         }
 
         // A wall of 3 m on the floor: a base of 1 m that stays and 2 m above it that the cut hides.
@@ -124,8 +133,7 @@ namespace Mmorpg.Client.Tests.EditMode
             float floor,
             Vector3 center,
             Vector3 footprint,
-            Vector3 normal,
-            bool exterior)
+            Vector3 normal)
         {
             Cube(storey, name + "Base", new Vector3(center.x, floor + 0.5f, center.z), new Vector3(footprint.x, 1f, footprint.z));
             var cutRoot = new GameObject(name + "Cut").transform;
@@ -133,7 +141,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Cube(cutRoot, name + "Wall", new Vector3(center.x, floor + 2f, center.z), new Vector3(footprint.x, 2f, footprint.z));
             cutRoots.Add(name, cutRoot);
             var thickness = Mathf.Abs(Vector3.Dot(footprint, normal));
-            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z), normal, thickness, exterior);
+            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z), normal, thickness);
         }
 
         // A cube whose local position and size are in the building's local space.

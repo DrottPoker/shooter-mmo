@@ -564,14 +564,15 @@ controls and their values are in
 
 ## Buildings And Underground
 
-Implemented: buildings that open above the character's storey, with their
-walls cut on the camera's side, the clicks that pass hidden parts, and the
-characters hidden on hidden storeys, as [Buildings](GAME_FEATURES.md#buildings)
-describes. Planned: the fade of single things that cover the character
-outdoors, such as trees and cliffs, tunnels under terrain whose ground fades,
-and open-topped underground places with the transition that leads there. Today
-a tunnel under terrain and everything outdoors stay solid in the picture, and
-only pull the camera in front of them.
+Implemented: buildings that open above the character's storey while the
+character is inside them or they stand between the camera and the character,
+with their walls cut on the camera's side, the clicks that pass hidden parts,
+and the characters hidden on hidden storeys, as
+[Buildings](GAME_FEATURES.md#buildings) describes. Planned: the fade of single
+things that cover the character outdoors, such as trees and cliffs, tunnels
+under terrain whose ground fades, and open-topped underground places with the
+transition that leads there. Today a tunnel under terrain and everything
+outdoors stay solid in the picture, and only pull the camera in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides
@@ -584,14 +585,21 @@ RuneScape does, opened above the character.
 - Buildings, caves, and tunnels are real geometry in the World, in the picture
   and in the baked collision. A building is never a separate place behind a
   loading screen.
-- A building is authored in storeys. While the player's character is inside a
-  building, everything above its storey fades away: the storeys above and the
-  roof. The storeys below stay.
-- A wall of that building that stands between the camera and the character is
-  cut down or fades as well.
-- What opens follows where the character stands, never where the camera is, and
-  comes from the authored storeys of the building, so it stays the same while
-  the camera turns.
+- A building is authored in storeys. A building opens while the player's
+  character is inside it, or while it stands between the camera and the
+  character. Several buildings can be open at once.
+- An open building hides everything above the storey the character is level
+  with: the storeys above and the roof. The storeys below stay. A wall of that
+  storey that stands between the camera and the character is cut down or fades
+  as well.
+- What an open building hides comes from its authored storeys and the
+  character's height, never from where the camera is, so it stays the same
+  while the camera turns. The camera only decides whether a building it looks
+  past opens at all.
+- A closed building in the camera's way would pull the camera in against the
+  character, for example when the character leaves a house with the camera
+  behind it or walks behind a house. So such a building opens instead, and the
+  camera stays out.
 - A hidden part takes no click: the pointer reaches the floor and the targets
   behind it. A character, NPC, or Mob that stands on a hidden storey is hidden
   with it, with its name and its menu options.

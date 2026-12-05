@@ -263,7 +263,6 @@ namespace Mmorpg.Client.Editor
             float thickness,
             Material material,
             Vector3 normal,
-            bool exterior,
             params CutawayDoorway[] doorways)
         {
             var alongX = Mathf.Approximately(from.y, to.y);
@@ -320,7 +319,7 @@ namespace Mmorpg.Client.Editor
 
             var middle = (start + end) * 0.5f;
             var planePoint = alongX ? new Vector3(middle, bottom, line) : new Vector3(line, bottom, middle);
-            return new BuildingCutawayWall(upper, planePoint, normal, thickness, exterior);
+            return new BuildingCutawayWall(upper, planePoint, normal, thickness);
         }
 
         // Makes the group a building that opens above the character's storey, as Building

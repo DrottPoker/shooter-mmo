@@ -1,8 +1,9 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // An oriented box in world space: the space that a collider of a hidden building part takes.
+    // An oriented box in world space: the space that a collider of a building part takes.
     // A box collider gives its box exactly, a mesh collider the local bounds of its mesh, and any
     // other collider its world bounds.
     public readonly struct CutawayBox
@@ -50,6 +51,68 @@ namespace Mmorpg.Client.Gameplay
             return Mathf.Abs(local.x) <= HalfExtents.x + tolerance
                 && Mathf.Abs(local.y) <= HalfExtents.y + tolerance
                 && Mathf.Abs(local.z) <= HalfExtents.z + tolerance;
+        }
+
+        // Whether the straight line between the two points passes through the box or no farther
+        // than the margin outside a face of it. The box grows by the margin along every axis,
+        // so beside an edge or a corner it reaches a little farther than the margin.
+        public bool Touches(Vector3 from, Vector3 to, float margin)
+        {
+            var start = inverseRotation * (from - Center);
+            var step = inverseRotation * (to - from);
+            var entry = 0f;
+            var exit = 1f;
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var half = HalfExtents[axis] + margin;
+                if (Mathf.Abs(step[axis]) < ParallelEpsilon)
+                {
+                    if (Mathf.Abs(start[axis]) > half)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                var near = (-half - start[axis]) / step[axis];
+                var far = (half - start[axis]) / step[axis];
+                entry = Mathf.Max(entry, Mathf.Min(near, far));
+                exit = Mathf.Min(exit, Mathf.Max(near, far));
+                if (entry > exit)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The box with its axes along the world's that holds every one of the boxes.
+        public static CutawayBox Around(IReadOnlyList<CutawayBox> boxes)
+        {
+            if (boxes == null || boxes.Count == 0)
+            {
+                return new CutawayBox(Vector3.zero, Quaternion.identity, Vector3.zero);
+            }
+
+            var min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+            var max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+            for (var index = 0; index < boxes.Count; index++)
+            {
+                var box = boxes[index];
+                var right = box.Rotation * Vector3.right;
+                var up = box.Rotation * Vector3.up;
+                var forward = box.Rotation * Vector3.forward;
+                var reach = new Vector3(
+                    (Mathf.Abs(right.x) * box.HalfExtents.x) + (Mathf.Abs(up.x) * box.HalfExtents.y) + (Mathf.Abs(forward.x) * box.HalfExtents.z),
+                    (Mathf.Abs(right.y) * box.HalfExtents.x) + (Mathf.Abs(up.y) * box.HalfExtents.y) + (Mathf.Abs(forward.y) * box.HalfExtents.z),
+                    (Mathf.Abs(right.z) * box.HalfExtents.x) + (Mathf.Abs(up.z) * box.HalfExtents.y) + (Mathf.Abs(forward.z) * box.HalfExtents.z));
+                min = Vector3.Min(min, box.Center - reach);
+                max = Vector3.Max(max, box.Center + reach);
+            }
+
+            return new CutawayBox((min + max) * 0.5f, Quaternion.identity, (max - min) * 0.5f);
         }
 
         // The distance along the ray at which it leaves the box. False when the ray misses the box

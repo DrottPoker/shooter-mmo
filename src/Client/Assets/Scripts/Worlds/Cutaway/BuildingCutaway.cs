@@ -12,15 +12,13 @@ namespace Mmorpg.Client.Worlds
         [SerializeField] private Vector3 planePoint;
         [SerializeField] private Vector3 planeNormal = Vector3.forward;
         [SerializeField] private float thickness;
-        [SerializeField] private bool exterior = true;
 
-        public BuildingCutawayWall(Transform cutRoot, Vector3 planePoint, Vector3 planeNormal, float thickness, bool exterior)
+        public BuildingCutawayWall(Transform cutRoot, Vector3 planePoint, Vector3 planeNormal, float thickness)
         {
             this.cutRoot = cutRoot;
             this.planePoint = planePoint;
             this.planeNormal = planeNormal;
             this.thickness = thickness;
-            this.exterior = exterior;
         }
 
         // What the cut hides: the wall above the base that stays.
@@ -35,7 +33,7 @@ namespace Mmorpg.Client.Worlds
             get { return planePoint; }
         }
 
-        // The unit normal of the wall's plane; it points out of the building for an exterior wall.
+        // The unit normal of the wall's plane, toward either side.
         public Vector3 PlaneNormal
         {
             get { return planeNormal; }
@@ -46,16 +44,10 @@ namespace Mmorpg.Client.Worlds
         {
             get { return thickness; }
         }
-
-        // An exterior wall has the outside on one side; any other wall parts two rooms.
-        public bool Exterior
-        {
-            get { return exterior; }
-        }
     }
 
     // One storey of a building, or its roof: everything below the root is hidden as one while
-    // the character stands on a storey below it.
+    // the building is open and the character is level with a storey below it.
     [Serializable]
     public sealed class BuildingCutawayStorey
     {
@@ -88,9 +80,10 @@ namespace Mmorpg.Client.Worlds
         }
     }
 
-    // A building that opens above the storey the player's character stands on, as Buildings
-    // And Underground in docs/GAME_DESIGN.md decides. It holds values only and does nothing
-    // in the game: BuildingCutawayController reads it.
+    // A building that opens above the storey the player's character is level with, while the
+    // character stands in it or it stands in the camera's way, as Buildings And Underground in
+    // docs/GAME_DESIGN.md decides. It holds values only and does nothing in the game:
+    // BuildingCutawayController reads it.
     [DisallowMultipleComponent]
     public sealed class BuildingCutaway : MonoBehaviour
     {

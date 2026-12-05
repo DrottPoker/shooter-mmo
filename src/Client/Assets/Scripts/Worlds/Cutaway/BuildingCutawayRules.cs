@@ -25,6 +25,13 @@ namespace Mmorpg.Client.Worlds
         // character standing beside the wall is never in it.
         public const float DoorwayMargin = 0.3f;
 
+        // A part of a building this close to the line from the camera's focus to where the
+        // camera wants to be stands in the camera's way. It is larger than the camera's
+        // collision radius, 0.25 m, so the building opens before the camera touches it, and
+        // smaller than a character's radius, 0.35 m, so a camera that looks along a wall the
+        // character walks beside does not open the building.
+        public const float CameraPathMargin = 0.3f;
+
         // How long a part takes to fade away or back.
         public const float FadeSeconds = 0.2f;
 
@@ -66,23 +73,24 @@ namespace Mmorpg.Client.Worlds
             return storey;
         }
 
-        // Whether a wall of the character's storey is cut, by three rules:
+        // Whether a wall of the storey the character is level with is cut in an open building,
+        // by two rules:
         // - While the character stands in the wall's doorway, closer to a face of the wall than
         //   DoorwayMargin, the wall is cut wherever the camera is. The camera looks along the
         //   wall from many angles there, and the jambs and the lintel beside the character
         //   would otherwise hold it against the character.
-        // - Otherwise an exterior wall is cut while the camera is outside it.
-        // - Otherwise a partition is cut while the camera and the character are on different
-        //   sides of it.
+        // - Otherwise the wall is cut while the camera and the character are on different
+        //   sides of it, whether the character is in the building or outside it: only then
+        //   can the wall stand between them.
         // A camera must be CameraSideMargin beyond the plane to cut a standing wall, and a cut
         // wall stays cut up to the plane, so the wall does not flicker. The camera position is
         // the one the camera wants, before geometry pulls it in: a wall that is not cut would
-        // otherwise hold the camera inside and never be cut.
+        // otherwise hold the camera on the character's side and never be cut. The decision adds
+        // a third reason: a wall whose cut part stands in the camera's way is cut as well.
         public static bool IsWallCut(
             Vector3 planePoint,
             Vector3 planeNormal,
             float thickness,
-            bool exterior,
             Vector3 localCharacter,
             Vector3 localCamera,
             bool wasCut)
@@ -95,16 +103,11 @@ namespace Mmorpg.Client.Worlds
 
             var margin = wasCut ? 0f : CameraSideMargin;
             var cameraSide = Vector3.Dot(planeNormal, localCamera - planePoint);
-            if (exterior)
-            {
-                return cameraSide > margin;
-            }
-
             return characterSide > 0f ? cameraSide < -margin : cameraSide > margin;
         }
 
-        // Whether another character at the position stands on a hidden storey of the building
-        // the player's character is in.
+        // Whether another character at the position stands on a hidden storey of an open
+        // building.
         public static bool Conceals(Bounds interior, float lowestHiddenFloorHeight, Vector3 localPosition)
         {
             var min = interior.min;

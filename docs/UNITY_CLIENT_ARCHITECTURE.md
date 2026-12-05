@@ -2137,18 +2137,28 @@ Camera's field of view at runtime.
 A non-allocating spherecast from the pivot pulls the camera in front of
 obstructions at once and eases it back out, and it filters the local player
 hierarchy. Scrolling over interface does not zoom. The cursor is never locked or
-hidden. `DesiredPosition` is where the camera wants to be before an obstruction
-pulls it in: the pivot plus the eased zoom distance along the view direction,
-and the camera's own position before its first frame. The
-[building cutaway](#building-cutaway) reads it.
+hidden.
+
+A frame of the camera has two steps. `DecidePose` reads the input, eases the
+zoom, and sets the pose: `FocusPosition`, the pivot where the spherecast
+starts, and `DesiredPosition`, where the camera wants to be before an
+obstruction pulls it in, the pivot plus the eased zoom distance along the view
+direction. Before the first pose both are the camera's own position.
+`DecidePose` runs once per `Time.frameCount`, so a second call in the same
+frame does nothing. Then the spherecast resolves the collision and places the
+camera. `LateUpdate` runs both steps, and the
+[building cutaway](#building-cutaway) calls `DecidePose` earlier in the frame,
+so it opens what stands in the camera's way before the spherecast.
 
 ### Building Cutaway
 
-The building cutaway opens the building that the local player's character
-stands in, as [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground)
-decides: the storeys above the character's storey and the roof fade away, and so
-do the walls of its storey that stand between the camera and the character.
-Opening a building is presentation only; the baked collision keeps every part.
+The building cutaway opens every building that the local player's character
+stands in or that stands in the camera's way, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides:
+the storeys above the storey the character is level with and the roof fade
+away, and so do the walls of that storey that stand between the camera and the
+character. Opening a building is presentation only; the baked collision keeps
+every part.
 
 A building that opens has a `BuildingCutaway` on its root, in
 `Mmorpg.Client.Worlds`. It holds values only, in the building's local space: the
@@ -2156,10 +2166,10 @@ interior, a box out to the outer faces of the walls and up to the top, and the
 storeys from the ground up with the roof last. A storey has a root, the height
 of its floor, or of the roof's underside, and its walls. A wall has a cut root,
 which holds the part of the wall that the cut hides, a point on its plane, which
-runs halfway between its faces, a unit normal, which points out for an exterior
-wall, its thickness from face to face, and whether it is exterior or a partition
-between two rooms. `TryValidate` checks the values, also that every wall has a
-thickness above 0.
+runs halfway between its faces, a unit normal toward either side, and its
+thickness from face to face. An outer wall and a partition between two rooms
+follow the same rule, so a wall has no kind. `TryValidate` checks the values,
+also that every wall has a thickness above 0.
 `BuildingCutawayRules` holds the rules on plain values: who is inside, which
 storey a height is on, with a margin that keeps the storey one step longer on
 the way down, which wall is cut, and who is concealed.
@@ -2171,12 +2181,17 @@ Ownership:
   `WorldCutaway`, and the fade shader from `ClientConfig`. A building that does
   not validate is left out with a warning.
 - The controller alone writes the `WorldCutaway`, the scene's one record of what
-  is hidden: the open building, the player's storey, `HidesAnything`, the boxes
-  of the hidden parts, and a `Revision` that changes with the hidden set. Its
-  readers get it through `Initialize`: `WorldSceneContext` hands it to the
-  local player, and `CutawayConcealment` reads it.
-- `BuildingCutawayDecision`, a plain class, decides the frame and keeps the
-  storey and the cut walls of the frame before.
+  is hidden: every open building with its storey (`OpenBuildingCount`,
+  `OpenBuilding`, `OpenStorey`), `HidesAnything`, the boxes of the hidden
+  parts, and a `Revision` that changes with the hidden set. Its readers get it
+  through `Initialize`: `WorldSceneContext` hands it to the local player, and
+  `CutawayConcealment` reads it.
+- `BuildingCutawayDecision`, a plain class, decides the frame for every
+  building on its own and keeps each building's storey and cut walls of the
+  frame before. It collects the boxes of each building's enabled non-trigger
+  colliders below its storey roots once, when it is made, together with one
+  box around them along the World's axes, and for each wall the boxes below
+  its cut root.
 
 A part is a storey root or a wall's cut root. A renderer or an enabled collider
 belongs to the innermost part root above it, and a part below another part, such
@@ -2184,16 +2199,35 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
 `Cutaway`:
 
 1. The controller reads the character's rendered position from
-   `LocalPlayerSource` and the camera's `DesiredPosition`. The camera moves
-   after the cutaway, so this is the position of the frame before.
-2. The open building is the one whose interior holds the character, counted
-   from `DoorwayMargin` outside one of its outer faces: that close to a face a
-   character can only stand in a door, and the building opens before the door
-   wall above it would pull the camera in. Beyond two faces at once the
-   character walks around a corner and is outside. Its storey comes from
-   `StoreyAt` with the storey of the frame before, none after the character
-   entered. The storeys above it are hidden, and `IsWallCut` decides for each
-   wall of its storey whether it is cut, by three rules in this order:
+   `LocalPlayerSource`, calls the camera's `DecidePose`, and reads its
+   `FocusPosition` and `DesiredPosition`, so it decides on this frame's pose
+   before the camera resolves its collision. Without a camera it passes the
+   character's position for both.
+2. Each building decides for itself whether it is open, so several can be open
+   at once. A building is open while one of two things holds:
+   - Its interior holds the character, counted from `DoorwayMargin` outside one
+     of its outer faces: that close to a face a character can only stand in a
+     door, and the building opens before the door wall above it would pull the
+     camera in. Beyond two faces at once the character walks around a corner
+     and is outside.
+   - It stands in the camera's way: the segment from `FocusPosition` to
+     `DesiredPosition` passes within `CameraPathMargin`, 0.3 m, of the box of
+     one of its colliders (`CutawayBox.Touches`). The box around all of them is
+     tried first, so a building far from the line costs one test. The
+     position is the one the camera wants, before geometry pulls it in, so a
+     closed building never holds the camera on the character's side of
+     itself. The margin is larger than the camera's collision radius, 0.25 m,
+     so the building opens before the camera's sphere touches it, and smaller
+     than a character's radius, 0.35 m, so a camera that looks along a wall the
+     character walks beside does not open the building.
+     `AuthoredGameplayAssetTests` checks both.
+
+   An open building's storey is the one the character is level with, from
+   `StoreyAt` on the character's height in the building's space, also when the
+   character is outside, with the storey of the frame before, none after the
+   building opened. The storeys above it are hidden, and each wall of its
+   storey is cut for one of three reasons. `IsWallCut` holds the first two, in
+   this order:
    - While the character stands in the wall's doorway, between its faces or
      within `DoorwayMargin`, 0.3 m, of one, the wall is cut wherever the camera
      is.
@@ -2204,13 +2238,18 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
      the doorway, and smaller than a character's radius, 0.35 m, so a character
      standing beside the wall never cuts it. `AuthoredGameplayAssetTests` checks
      both.
-   - Otherwise an exterior wall is cut while the camera is outside it.
-   - Otherwise a partition is cut while the camera and the character are on
-     different sides of it.
+   - Otherwise the wall is cut while the camera and the character are on
+     different sides of it, whether the character is in the building or
+     outside it, for an outer wall as for a partition.
 
    A camera must be `CameraSideMargin`, 0.1 m, beyond the plane to cut a
    standing wall, and a cut wall stays cut up to the plane, so a wall does not
-   flicker.
+   flicker. The decision adds the third reason:
+   - The wall stands in the camera's way itself: the camera's segment passes
+     within `CameraPathMargin` of the box of a collider below the wall's cut
+     root. This cuts a wall whose plane the camera has not crossed, such as
+     when the camera wants to be inside the wall's thickness, and the wall
+     stands again once the line is clear of it.
 3. The colliders of a part that became hidden switch off at once, and those of
    a part that came back switch on, so the camera's spherecast and the pointer
    pass the hidden parts in the same frame.
@@ -2227,7 +2266,7 @@ The parts reach the queries of the World in three ways:
   part gives an oriented box: a `BoxCollider` exactly and a `MeshCollider` by
   the bounds of its mesh. `CollisionRaycast` and the worker are unchanged.
 - **The characters.** `WorldCutaway.Conceals` tells whether a position stands
-  on a hidden storey, from 0.2 m below its floor.
+  on a hidden storey of any open building, from 0.2 m below its floor.
 
 `CutawayConcealment`, in `WorldActors`, runs at `Concealment` and conceals the
 other players, the world actors, and the corpses on a hidden storey. It walks
@@ -2288,7 +2327,8 @@ upgrade needs the copy compared with the package's Lit again, and
 material asset uses it, so a build keeps only its variants without material
 keywords.
 
-When the character leaves the building, every part fades back. When the
+When a building closes, because the character has left it and the camera's
+line is clear of it, every part fades back. When the
 controller is disabled or destroyed, or there is no local player, every part is
 shown again at once.
 
@@ -2297,13 +2337,23 @@ The cutaway is Provisional, with these limits:
 - A wall's plane is infinite, so a wall is cut for the camera's side of its
   whole plane, also beyond the wall's ends, and a character within the doorway
   margin of its faces cuts it anywhere along the plane, also beyond the end of a
-  partition that does not reach a wall.
+  partition that does not reach a wall. An open building may so cut a wall that
+  the camera's line does not cross, for example a far outer wall while the
+  character walks outside along its plane.
+- `CutawayBox.Touches` grows a box by the margin along each of its axes, so
+  beside its edges and corners it reaches a little farther than 0.3 m, and a
+  line that passes close by a corner opens the building.
+- The storey the character is level with stays, so at a low pitch its stairs
+  and other things in the camera's line still pull the camera in. Only a
+  wall's cut part is cut for standing in the camera's way, never a whole
+  storey.
 - A mesh collider counts by the bounds of its mesh, so the ground click also
   passes the empty corner of an L-shaped hidden part. A visible part that lies
   flush against the far face of a hidden part's box, such as the base of a cut
   wall, is passed too, because the ray goes on just behind the box.
 - Nameplates behind walls or floors that are not hidden still show.
-- Only the building the character stands in opens.
+- Only cutaway buildings open. A building without a `BuildingCutaway`, the
+  terrain, sign posts, and other single things still pull the camera in.
 - A hidden part that cannot fade, on another shader than URP Lit or without the
   fade shader, keeps URP's shadow bias, so the faces it lies flush against show
   shadow acne.
@@ -2329,9 +2379,9 @@ Characters move in `Update`. Then, in this order:
 | ---: | --- | --- |
 | 50 | `Locomotion` | `CharacterLocomotionAnimator` reads how far its body moved, after every character moved and before the Animator evaluates |
 | 60 | `Projectiles` | `CombatProjectilePresentation` places arrows and bolts in `LateUpdate`, after the bodies posed their hands and drew their strings |
-| 90 | `Cutaway` | `BuildingCutawayController` decides what the building the player stands in hides and switches the colliders of its parts, before the camera's spherecast |
+| 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
 | 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
-| 100 | `Camera` | `OrbitCameraController` follows the player |
+| 100 | `Camera` | `OrbitCameraController` follows the player: it decides its pose unless the cutaway already did this frame, then resolves its collision |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
 | 120 | `Eyelids` | `EyelidScheduler` turns the eyelids of the bodies that blink or close their eyes in death |
 | 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, and `TemporaryCombatHud` places health bars and damage numbers |

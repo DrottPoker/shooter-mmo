@@ -395,33 +395,44 @@ not implemented, and running with run energy is planned in
 - Tilt is limited to 10 through 80 degrees above the horizon. The camera starts
   12 meters away and 40 degrees above the horizon, behind the player.
 - Walls pull the camera in front of them at once, and it eases back out after the
-  obstruction clears. The camera never collides with its own character. Inside a
-  building that opens, the hidden roof, storeys, and cut walls do not pull it in,
-  as [Buildings](#buildings) describes.
+  obstruction clears. The camera never collides with its own character. A
+  building that opens, because the character is inside it or because it stands
+  in the camera's way, does not pull it in with its hidden roof, storeys, and
+  cut walls, as [Buildings](#buildings) describes.
 - Scrolling over a panel does not zoom.
 
 ## Buildings
 
 A building that opens shows its inside while the player's character stands in
-it, as [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground)
-decides. In Development World 2 the test house east of the spawn has two
-storeys, and the open house and the arcade open their roofs; see
+it, and while it stands between the camera and the character, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
+In Development World 2 the test house east of the spawn has two storeys, and
+the open house and the arcade open their roofs; see
 [Town](DEVELOPMENT_WORLDS.md#town).
 
 - When the character walks in, from the moment it steps into the door frame,
-  the roof and every storey above the one it stands on fade away in 0.2 seconds. The storeys below stay. What opens follows
-  the floor the character stands on, so turning the camera changes nothing
-  about it. On the stairs a storey opens once the feet reach its floor, and on
-  the way down it stays open until the feet are more than one step below that
-  floor.
-- The walls of the character's storey that stand between the camera and the
-  character drop to their 0.3 m base, so the room keeps its outline. Turning the
-  camera cuts the walls on its new side and brings back the others. An inner
-  wall is cut while the camera looks across it from the other room.
+  the roof and every storey above the one it stands on fade away in 0.2
+  seconds. The storeys below stay. What opens follows the floor the character
+  stands on, so turning the camera inside changes nothing about it. On the
+  stairs a storey opens once the feet reach its floor, and on the way down it
+  stays open until the feet are more than one step below that floor.
+- A building outside opens the same way while it stands in the camera's way,
+  that is, while the line from the character's neck to where the camera wants
+  to be passes within 0.3 m of one of its parts. It hides what lies above the
+  storey the character is level with, so the camera stays at its distance.
+  When the character leaves a house with the camera behind it, the house stays
+  open until the camera's line is clear of it, and walking behind a house opens
+  it. Several buildings can be open at once.
+- The walls of the open storey that stand between the camera and the character
+  drop to their 0.3 m base, so the room keeps its outline. Turning the camera
+  cuts the walls on its new side and brings back the others. An inner wall is
+  cut while the camera looks across it from the other room, and an outer wall
+  while the camera looks across it from outside or the character stands
+  outside it. A wall whose upper part stands in the camera's line is cut as
+  well.
 - While the character stands in a doorway, its wall is cut wherever the camera
-  is, for an outer wall as for an inner one, so the camera never sticks to the
-  door frame and jumps in to the character. A character standing beside a wall
-  does not cut it.
+  is, so the camera never sticks to the door frame and jumps in to the
+  character. A character standing beside a wall does not cut it.
 - The light inside stays as it was: a hidden part still casts its shadow.
 - A hidden part takes no click. A click passes through it to the floor or to the
   target behind it, and it does not pull the camera in.
@@ -436,8 +447,9 @@ storeys, and the open house and the arcade open their roofs; see
 - Hiding is only in the picture. Hidden roofs, walls, and floors still stop
   movement, sight, and arrows for everyone, and other players see the building
   as it is from where they stand.
-- Only the building the character stands in opens. Trees, cliffs, and other
-  things outdoors do not fade yet.
+- Only buildings authored to open do so. Other buildings, terrain, trees,
+  cliffs, sign posts, and other things outdoors do not fade yet and still pull
+  the camera in.
 
 ## Debug Menu (F2)
 

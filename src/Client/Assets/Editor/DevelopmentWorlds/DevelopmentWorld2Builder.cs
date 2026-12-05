@@ -137,13 +137,13 @@ namespace Mmorpg.Client.Editor
             var walls = new[]
             {
                 DevelopmentWorldBuilder.CutawayWall(ground, "NorthWall", new Vector2(-27.5f, -16.75f), new Vector2(-16.5f, -16.75f),
-                    0f, 4f, 0.5f, palette.Structure, Vector3.forward, true),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.forward),
                 DevelopmentWorldBuilder.CutawayWall(ground, "SouthWall", new Vector2(-27.5f, -27.25f), new Vector2(-16.5f, -27.25f),
-                    0f, 4f, 0.5f, palette.Structure, Vector3.back, true),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.back),
                 DevelopmentWorldBuilder.CutawayWall(ground, "WestWall", new Vector2(-27.25f, -27f), new Vector2(-27.25f, -17f),
-                    0f, 4f, 0.5f, palette.Structure, Vector3.left, true),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.left),
                 DevelopmentWorldBuilder.CutawayWall(ground, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f),
-                    0f, 4f, 0.5f, palette.Structure, Vector3.right, true, new CutawayDoorway(-23.2f, -20.8f, 4f))
+                    0f, 4f, 0.5f, palette.Structure, Vector3.right, new CutawayDoorway(-23.2f, -20.8f, 4f))
             };
 
             var roof = builder.Group(house, "Roof");
@@ -178,7 +178,7 @@ namespace Mmorpg.Client.Editor
             var groundWalls = new List<BuildingCutawayWall>(ExteriorWalls(ground, 0f, groundWallTop, thickness, structure,
                 new CutawayDoorway(-2.3f, -0.7f, 2.3f)));
             groundWalls.Add(DevelopmentWorldBuilder.CutawayWall(ground, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f),
-                0f, groundWallTop, thickness, structure, Vector3.right, false, new CutawayDoorway(1.2f, 2.8f, 2.3f)));
+                0f, groundWallTop, thickness, structure, Vector3.right, new CutawayDoorway(1.2f, 2.8f, 2.3f)));
             builder.Stairs(ground, "Stair", -5f, 1.4f, -3.2f, 10, 0.33f, 0.5f, palette.Traversal);
             builder.Decal(ground, "Floor", Vector2.zero, new Vector2(11.4f, 7.4f), palette.Path, 1);
 
@@ -217,13 +217,13 @@ namespace Mmorpg.Client.Editor
             return new[]
             {
                 DevelopmentWorldBuilder.CutawayWall(storey, "NorthWall", new Vector2(-6f, 3.85f), new Vector2(6f, 3.85f),
-                    bottom, top, thickness, material, Vector3.forward, true),
+                    bottom, top, thickness, material, Vector3.forward),
                 DevelopmentWorldBuilder.CutawayWall(storey, "SouthWall", new Vector2(-6f, -3.85f), new Vector2(6f, -3.85f),
-                    bottom, top, thickness, material, Vector3.back, true),
+                    bottom, top, thickness, material, Vector3.back),
                 DevelopmentWorldBuilder.CutawayWall(storey, "WestWall", new Vector2(-5.85f, -3.7f), new Vector2(-5.85f, 3.7f),
-                    bottom, top, thickness, material, Vector3.left, true),
+                    bottom, top, thickness, material, Vector3.left),
                 DevelopmentWorldBuilder.CutawayWall(storey, "EastWall", new Vector2(5.85f, -3.7f), new Vector2(5.85f, 3.7f),
-                    bottom, top, thickness, material, Vector3.right, true, eastDoorways)
+                    bottom, top, thickness, material, Vector3.right, eastDoorways)
             };
         }
 
