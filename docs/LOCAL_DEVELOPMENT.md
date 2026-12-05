@@ -1740,8 +1740,14 @@ Requirements on the machine:
 - Git for Windows and the GitHub CLI, signed in with admin access to the
   repository.
 - An execution policy that runs local scripts: `Get-ExecutionPolicy` reports
-  `RemoteSigned` or `Unrestricted`. Windows PowerShell 5.1 is enough; the job
-  does not need PowerShell 7.
+  `RemoteSigned` or `Unrestricted`, or
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` sets it. Check and set
+  it in a normal PowerShell window from the Start menu: a shell that an MSIX
+  app such as the Claude desktop app runs can see its own copy of the registry,
+  so it may report `RemoteSigned` while the runner, which the Task Scheduler
+  starts, still sees `Restricted` and fails its job-started hook with `running
+  scripts is disabled on this system`. Windows PowerShell 5.1 is enough; the
+  job does not need PowerShell 7.
 
 Run these commands once from the repository root in a normal PowerShell window,
 not as administrator. Replace the version with the latest release from
