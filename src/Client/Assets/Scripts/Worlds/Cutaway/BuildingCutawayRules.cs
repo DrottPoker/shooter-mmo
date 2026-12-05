@@ -29,18 +29,21 @@ namespace Mmorpg.Client.Worlds
         public const float FadeSeconds = 0.2f;
 
         // Whether a character at the position is inside the building. It is inside from
-        // DoorwayMargin outside the outer faces: that close it can only stand in a door, and
-        // the building opens before the door wall above it would hold the camera.
+        // DoorwayMargin outside one outer face: that close to a face it can only stand in a
+        // door, and the building opens before the door wall above it would hold the camera.
+        // Beyond two faces at once it stands at a corner of the building, outside it.
         public static bool Contains(Bounds interior, Vector3 localPosition)
         {
             var min = interior.min;
             var max = interior.max;
-            return localPosition.x >= min.x - DoorwayMargin
-                && localPosition.x <= max.x + DoorwayMargin
-                && localPosition.z >= min.z - DoorwayMargin
-                && localPosition.z <= max.z + DoorwayMargin
-                && localPosition.y >= min.y - StoreyLeaveMargin
-                && localPosition.y <= max.y;
+            if (localPosition.y < min.y - StoreyLeaveMargin || localPosition.y > max.y)
+            {
+                return false;
+            }
+
+            var outsideX = Mathf.Max(min.x - localPosition.x, localPosition.x - max.x);
+            var outsideZ = Mathf.Max(min.z - localPosition.z, localPosition.z - max.z);
+            return outsideX <= 0f ? outsideZ <= DoorwayMargin : outsideZ <= 0f && outsideX <= DoorwayMargin;
         }
 
         // The storey a character at the height stands on: the highest whose floor its feet

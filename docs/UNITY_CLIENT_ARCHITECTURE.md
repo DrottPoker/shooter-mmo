@@ -2187,12 +2187,13 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
    `LocalPlayerSource` and the camera's `DesiredPosition`. The camera moves
    after the cutaway, so this is the position of the frame before.
 2. The open building is the one whose interior holds the character, counted
-   from `DoorwayMargin` outside its outer faces: that close a character can only
-   stand in a door, and the building opens before the door wall above it would
-   pull the camera in. Its storey
-   comes from `StoreyAt` with the storey of the frame before, none after the
-   character entered. The storeys above it are hidden, and `IsWallCut` decides
-   for each wall of its storey whether it is cut, by three rules in this order:
+   from `DoorwayMargin` outside one of its outer faces: that close to a face a
+   character can only stand in a door, and the building opens before the door
+   wall above it would pull the camera in. Beyond two faces at once the
+   character walks around a corner and is outside. Its storey comes from
+   `StoreyAt` with the storey of the frame before, none after the character
+   entered. The storeys above it are hidden, and `IsWallCut` decides for each
+   wall of its storey whether it is cut, by three rules in this order:
    - While the character stands in the wall's doorway, between its faces or
      within `DoorwayMargin`, 0.3 m, of one, the wall is cut wherever the camera
      is.

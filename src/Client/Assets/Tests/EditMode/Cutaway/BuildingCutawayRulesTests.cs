@@ -27,6 +27,9 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(5.29f, 1f, 0f)), Is.True, "in a door, outside the outer face");
             Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(5.31f, 1f, 0f)), Is.False);
             Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, 1f, -4.31f)), Is.False);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(4.9f, 1f, 4.29f)), Is.True, "in a door near a corner");
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(5.29f, 1f, 4.29f)), Is.False, "walking around a corner");
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(-5.01f, 1f, -4.01f)), Is.False, "at a corner");
             var besideTheWall = 5f + CharacterCollisionSettings.Default.Radius;
             Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(besideTheWall, 1f, 0f)), Is.False, "standing against the outer face");
             Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, -0.3f, 0f)), Is.True, "a step below the ground floor");
