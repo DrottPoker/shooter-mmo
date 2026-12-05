@@ -2155,9 +2155,11 @@ A building that opens has a `BuildingCutaway` on its root, in
 interior, a box out to the outer faces of the walls and up to the top, and the
 storeys from the ground up with the roof last. A storey has a root, the height
 of its floor, or of the roof's underside, and its walls. A wall has a cut root,
-which holds the part of the wall that the cut hides, a point on its plane, a
-unit normal, which points out for an exterior wall, and whether it is exterior
-or a partition between two rooms. `TryValidate` checks the values.
+which holds the part of the wall that the cut hides, a point on its plane, which
+runs halfway between its faces, a unit normal, which points out for an exterior
+wall, its thickness from face to face, and whether it is exterior or a partition
+between two rooms. `TryValidate` checks the values, also that every wall has a
+thickness above 0.
 `BuildingCutawayRules` holds the rules on plain values: who is inside, which
 storey a height is on, with a margin that keeps the storey one step longer on
 the way down, which wall is cut, and who is concealed.
@@ -2184,10 +2186,30 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
 1. The controller reads the character's rendered position from
    `LocalPlayerSource` and the camera's `DesiredPosition`. The camera moves
    after the cutaway, so this is the position of the frame before.
-2. The open building is the one whose interior holds the character. Its storey
+2. The open building is the one whose interior holds the character, counted
+   from `DoorwayMargin` outside its outer faces: that close a character can only
+   stand in a door, and the building opens before the door wall above it would
+   pull the camera in. Its storey
    comes from `StoreyAt` with the storey of the frame before, none after the
-   character entered. The storeys above it are hidden, and each wall of its
-   storey is cut by `IsWallCut` for the camera's side of the wall.
+   character entered. The storeys above it are hidden, and `IsWallCut` decides
+   for each wall of its storey whether it is cut, by three rules in this order:
+   - While the character stands in the wall's doorway, between its faces or
+     within `DoorwayMargin`, 0.3 m, of one, the wall is cut wherever the camera
+     is.
+     The camera looks along the wall from many angles there, and the jambs and
+     the lintel beside the character would otherwise pull it in to the
+     character. The margin is larger than the camera's collision radius,
+     0.25 m, so the camera's sphere clears the wall once the character has left
+     the doorway, and smaller than a character's radius, 0.35 m, so a character
+     standing beside the wall never cuts it. `AuthoredGameplayAssetTests` checks
+     both.
+   - Otherwise an exterior wall is cut while the camera is outside it.
+   - Otherwise a partition is cut while the camera and the character are on
+     different sides of it.
+
+   A camera must be `CameraSideMargin`, 0.1 m, beyond the plane to cut a
+   standing wall, and a cut wall stays cut up to the plane, so a wall does not
+   flicker.
 3. The colliders of a part that became hidden switch off at once, and those of
    a part that came back switch on, so the camera's spherecast and the pointer
    pass the hidden parts in the same frame.
@@ -2272,7 +2294,9 @@ shown again at once.
 The cutaway is Provisional, with these limits:
 
 - A wall's plane is infinite, so a wall is cut for the camera's side of its
-  whole plane, also beyond the wall's ends.
+  whole plane, also beyond the wall's ends, and a character within the doorway
+  margin of its faces cuts it anywhere along the plane, also beyond the end of a
+  partition that does not reach a wall.
 - A mesh collider counts by the bounds of its mesh, so the ground click also
   passes the empty corner of an L-shaped hidden part. A visible part that lies
   flush against the far face of a hidden part's box, such as the base of a cut

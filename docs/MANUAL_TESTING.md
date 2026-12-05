@@ -1207,24 +1207,30 @@ its door facing the spawn, and a town guard stands on its upper floor;
    and the walls on the far side stand. As the camera passes a corner, the cut
    moves to the next wall. The partition is cut while the camera looks across it
    from the other room. The roof and the upper storey stay hidden throughout.
-3. Click the floor of the far room, beyond the partition, where the hidden roof
+3. Click the middle of the front door so the character stands in its frame, then
+   turn the camera a full turn with the arrow keys, once at the default pitch
+   and once at the lowest. Expected result: the door wall is cut down to its
+   base the whole time, also while the camera looks along the wall from inside,
+   and the camera never jumps in to the character. Step one meter into the room
+   and the door wall stands again while the camera is inside.
+4. Click the floor of the far room, beyond the partition, where the hidden roof
    would be under the pointer, and then the floor behind a cut wall. Expected
    result: the character walks to each spot, because the clicks pass the hidden
    roof and the cut wall. A wall standing at full height still takes a click.
-4. Hover the spot above the first room where the guard stands upstairs, then
+5. Hover the spot above the first room where the guard stands upstairs, then
    right-click it. Expected result: no name and no option of the guard appear,
    and the click acts on what shows under the pointer, such as `Walk here` on
    the floor.
-5. Walk through the partition's doorway and up the stairs. Expected result: the
+6. Walk through the partition's doorway and up the stairs. Expected result: the
    upper storey fades in as the feet reach its floor, with the guard on it, and
    the ground floor stays. The roof stays hidden, and the walls of the upper
    storey on the camera's side drop to their base. Walking back down, the upper
    storey stays until the feet are more than one step below its floor and then
    fades away with the guard.
-6. Walk out of the house to the plaza. Expected result: the roof, the upper
+7. Walk out of the house to the plaza. Expected result: the roof, the upper
    storey, and every wall fade back, and the guard shows on the upper floor
    again where the camera can see it.
-7. Walk into the open house in the southwest corner of the town through its
+8. Walk into the open house in the southwest corner of the town through its
    east doorway, and under the arcade's roof in the northeast. Expected result:
    in the open house the roof fades and the walls on the camera's side drop to
    their base; under the arcade the roof fades and the four pillars stay. Both

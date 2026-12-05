@@ -11,13 +11,15 @@ namespace Mmorpg.Client.Worlds
         [SerializeField] private Transform cutRoot;
         [SerializeField] private Vector3 planePoint;
         [SerializeField] private Vector3 planeNormal = Vector3.forward;
+        [SerializeField] private float thickness;
         [SerializeField] private bool exterior = true;
 
-        public BuildingCutawayWall(Transform cutRoot, Vector3 planePoint, Vector3 planeNormal, bool exterior)
+        public BuildingCutawayWall(Transform cutRoot, Vector3 planePoint, Vector3 planeNormal, float thickness, bool exterior)
         {
             this.cutRoot = cutRoot;
             this.planePoint = planePoint;
             this.planeNormal = planeNormal;
+            this.thickness = thickness;
             this.exterior = exterior;
         }
 
@@ -37,6 +39,12 @@ namespace Mmorpg.Client.Worlds
         public Vector3 PlaneNormal
         {
             get { return planeNormal; }
+        }
+
+        // How thick the wall is, from face to face; the plane lies halfway between the faces.
+        public float Thickness
+        {
+            get { return thickness; }
         }
 
         // An exterior wall has the outside on one side; any other wall parts two rooms.
@@ -149,6 +157,12 @@ namespace Mmorpg.Client.Worlds
                     if (Mathf.Abs(wall.PlaneNormal.sqrMagnitude - 1f) > 0.001f)
                     {
                         error = "A wall of storey " + index + " needs a unit normal.";
+                        return false;
+                    }
+
+                    if (!(wall.Thickness > 0f))
+                    {
+                        error = "A wall of storey " + index + " needs a thickness.";
                         return false;
                     }
                 }

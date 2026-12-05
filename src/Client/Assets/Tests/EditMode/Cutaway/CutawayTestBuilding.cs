@@ -132,7 +132,8 @@ namespace Mmorpg.Client.Tests.EditMode
             cutRoot.SetParent(storey, false);
             Cube(cutRoot, name + "Wall", new Vector3(center.x, floor + 2f, center.z), new Vector3(footprint.x, 2f, footprint.z));
             cutRoots.Add(name, cutRoot);
-            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z), normal, exterior);
+            var thickness = Mathf.Abs(Vector3.Dot(footprint, normal));
+            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z), normal, thickness, exterior);
         }
 
         // A cube whose local position and size are in the building's local space.

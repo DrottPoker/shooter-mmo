@@ -255,6 +255,27 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A wall is cut while the character stands within the doorway margin of its faces. The
+        // margin must let the camera's sphere clear the wall once the character has left the
+        // doorway, and keep a character that stands beside the wall out of it.
+        [Test]
+        public void TheDoorwayMarginLiesBetweenTheCameraAndTheCharacterRadius()
+        {
+            var prefabRoot = PrefabUtility.LoadPrefabContents(LocalPlayerPrefabPath);
+            try
+            {
+                var cameraProperties = new SerializedObject(
+                    prefabRoot.GetComponent<LocalPlayerController>().PlayerCamera);
+                var cameraRadius = cameraProperties.FindProperty("collisionRadius").floatValue;
+                Assert.That(cameraRadius, Is.LessThan(BuildingCutawayRules.DoorwayMargin));
+                Assert.That(BuildingCutawayRules.DoorwayMargin, Is.LessThan(CharacterCollisionSettings.Default.Radius));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(prefabRoot);
+            }
+        }
+
         [Test]
         public void ClosestZoomKeepsTheCameraClearOfThePlayerBody()
         {
@@ -569,9 +590,11 @@ namespace Mmorpg.Client.Tests.EditMode
                             Assert.That(collider.isTrigger, Is.False, building.name + "/" + collider.name);
                         }
 
-                        // A cut wall keeps a base beside its cut root.
+                        // A cut wall keeps a base beside its cut root, and its thickness tells
+                        // where its doorways end.
                         foreach (var wall in storey.Walls)
                         {
+                            Assert.That(wall.Thickness, Is.GreaterThan(0f), building.name + "/" + wall.CutRoot.parent.name);
                             Assert.That(
                                 wall.CutRoot.parent.GetComponentsInChildren<BoxCollider>(true)
                                     .Any(box => !box.transform.IsChildOf(wall.CutRoot)),
@@ -600,6 +623,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(house.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 5, 4, 0 }));
                 Assert.That(house.Storeys[0].Walls.Count(wall => !wall.Exterior), Is.EqualTo(1));
                 Assert.That(house.Storeys.SelectMany(storey => storey.Walls).All(wall => wall.CutRoot.name == "Upper"), Is.True);
+                Assert.That(house.Storeys.SelectMany(storey => storey.Walls).Select(wall => wall.Thickness), Is.All.EqualTo(0.3f));
 
                 var openHouse = FindGameObject(scene, "OpenHouse").GetComponent<BuildingCutaway>();
                 Assert.That(openHouse.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 4, 0 }));

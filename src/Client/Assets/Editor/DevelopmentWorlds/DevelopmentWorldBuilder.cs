@@ -251,7 +251,8 @@ namespace Mmorpg.Client.Editor
         // WallBaseHeight stay, and a group named Upper holds the wall above them and the
         // lintels above the doorways, which the cut hides. Every box collides. The storey must
         // lie at the origin of the building, so the returned plane, through the center line
-        // with the caller's normal, is in the building's local space.
+        // with the caller's normal, is in the building's local space. The returned wall
+        // carries the thickness, which tells the cutaway where its doorways end.
         public static BuildingCutawayWall CutawayWall(
             Transform storey,
             string name,
@@ -319,7 +320,7 @@ namespace Mmorpg.Client.Editor
 
             var middle = (start + end) * 0.5f;
             var planePoint = alongX ? new Vector3(middle, bottom, line) : new Vector3(line, bottom, middle);
-            return new BuildingCutawayWall(upper, planePoint, normal, exterior);
+            return new BuildingCutawayWall(upper, planePoint, normal, thickness, exterior);
         }
 
         // Makes the group a building that opens above the character's storey, as Building

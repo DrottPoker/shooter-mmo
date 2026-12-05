@@ -133,6 +133,7 @@ namespace Mmorpg.Client.Gameplay
                             && BuildingCutawayRules.IsWallCut(
                                 wall.PlanePoint,
                                 wall.PlaneNormal,
+                                wall.Thickness,
                                 wall.Exterior,
                                 localCharacter,
                                 localCamera,
@@ -243,6 +244,7 @@ namespace Mmorpg.Client.Gameplay
             {
                 PlanePoint = wall.PlanePoint;
                 PlaneNormal = wall.PlaneNormal;
+                Thickness = wall.Thickness;
                 Exterior = wall.Exterior;
                 Part = part;
             }
@@ -250,6 +252,8 @@ namespace Mmorpg.Client.Gameplay
             public Vector3 PlanePoint { get; }
 
             public Vector3 PlaneNormal { get; }
+
+            public float Thickness { get; }
 
             public bool Exterior { get; }
 

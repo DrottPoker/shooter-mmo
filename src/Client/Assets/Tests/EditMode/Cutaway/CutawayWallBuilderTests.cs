@@ -72,6 +72,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(wall.CutRoot, Is.SameAs(upper));
             Assert.That(Vector3.Distance(wall.PlanePoint, new Vector3(5.85f, 0f, 0f)), Is.LessThan(Tolerance));
             Assert.That(wall.PlaneNormal, Is.EqualTo(Vector3.right));
+            Assert.That(wall.Thickness, Is.EqualTo(0.3f));
             Assert.That(wall.Exterior, Is.True);
         }
 
