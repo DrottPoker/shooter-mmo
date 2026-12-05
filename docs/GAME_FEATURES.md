@@ -395,7 +395,8 @@ not implemented, and running with run energy is planned in
   12 meters away and 40 degrees above the horizon, behind the player.
 - Walls pull the camera in front of them at once, and it eases back out after the
   obstruction clears. The camera never collides with its own character. Hiding
-  roofs and occluding walls is not implemented.
+  roofs and occluding walls is not implemented; the rules for it are in
+  [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground).
 - Scrolling over a panel does not zoom.
 
 ## Debug Menu (F2)
