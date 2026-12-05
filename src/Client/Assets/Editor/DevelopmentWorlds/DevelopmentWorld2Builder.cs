@@ -123,8 +123,8 @@ namespace Mmorpg.Client.Editor
             DevelopmentWorldBuilder.OpenBuilding(
                 arcade,
                 new Bounds(new Vector3(22f, 2.25f, 22f), new Vector3(14f, 4.5f, 14f)),
-                new BuildingCutawayStorey(pillars, 0f, Array.Empty<BuildingCutawayWall>()),
-                new BuildingCutawayStorey(roof, 4f, Array.Empty<BuildingCutawayWall>()));
+                new CutawayStorey(pillars, 0f),
+                new CutawayStorey(roof, 4f));
         }
 
         // A 10 by 10 m room with a 2.4 m doorway in its east wall and a roof. Its walls are cut
@@ -136,13 +136,13 @@ namespace Mmorpg.Client.Editor
             var ground = builder.Group(house, "Ground");
             var walls = new[]
             {
-                DevelopmentWorldBuilder.CutawayWall(ground, "NorthWall", new Vector2(-27.5f, -16.75f), new Vector2(-16.5f, -16.75f),
+                DevelopmentWorldBuilder.OuterCutawayWall(ground, "NorthWall", new Vector2(-27.5f, -16.75f), new Vector2(-16.5f, -16.75f),
                     0f, 4f, 0.5f, palette.Structure, Vector3.forward),
-                DevelopmentWorldBuilder.CutawayWall(ground, "SouthWall", new Vector2(-27.5f, -27.25f), new Vector2(-16.5f, -27.25f),
+                DevelopmentWorldBuilder.OuterCutawayWall(ground, "SouthWall", new Vector2(-27.5f, -27.25f), new Vector2(-16.5f, -27.25f),
                     0f, 4f, 0.5f, palette.Structure, Vector3.back),
-                DevelopmentWorldBuilder.CutawayWall(ground, "WestWall", new Vector2(-27.25f, -27f), new Vector2(-27.25f, -17f),
+                DevelopmentWorldBuilder.OuterCutawayWall(ground, "WestWall", new Vector2(-27.25f, -27f), new Vector2(-27.25f, -17f),
                     0f, 4f, 0.5f, palette.Structure, Vector3.left),
-                DevelopmentWorldBuilder.CutawayWall(ground, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f),
+                DevelopmentWorldBuilder.OuterCutawayWall(ground, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f),
                     0f, 4f, 0.5f, palette.Structure, Vector3.right, new CutawayDoorway(-23.2f, -20.8f, 4f))
             };
 
@@ -152,8 +152,8 @@ namespace Mmorpg.Client.Editor
             DevelopmentWorldBuilder.OpenBuilding(
                 house,
                 new Bounds(new Vector3(-22f, 2.25f, -22f), new Vector3(11f, 4.5f, 11f)),
-                new BuildingCutawayStorey(ground, 0f, walls),
-                new BuildingCutawayStorey(roof, 4f, Array.Empty<BuildingCutawayWall>()));
+                new CutawayStorey(ground, 0f, walls),
+                new CutawayStorey(roof, 4f));
         }
 
         // A two-storey house, 12 m along X and 8 m along Z, for the building cutaway: a door
@@ -177,8 +177,8 @@ namespace Mmorpg.Client.Editor
             var ground = builder.Group(house, "GroundStorey");
             var groundWalls = new List<BuildingCutawayWall>(ExteriorWalls(ground, 0f, groundWallTop, thickness, structure,
                 new CutawayDoorway(-2.3f, -0.7f, 2.3f)));
-            groundWalls.Add(DevelopmentWorldBuilder.CutawayWall(ground, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f),
-                0f, groundWallTop, thickness, structure, Vector3.right, new CutawayDoorway(1.2f, 2.8f, 2.3f)));
+            groundWalls.Add(DevelopmentWorldBuilder.CutawayPartition(ground, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f),
+                0f, groundWallTop, thickness, structure, new CutawayDoorway(1.2f, 2.8f, 2.3f)));
             builder.Stairs(ground, "Stair", -5f, 1.4f, -3.2f, 10, 0.33f, 0.5f, palette.Traversal);
             builder.Decal(ground, "Floor", Vector2.zero, new Vector2(11.4f, 7.4f), palette.Path, 1);
 
@@ -200,12 +200,12 @@ namespace Mmorpg.Client.Editor
             DevelopmentWorldBuilder.OpenBuilding(
                 house,
                 new Bounds(new Vector3(0f, 3.5f, 0f), new Vector3(12f, 7f, 8f)),
-                new BuildingCutawayStorey(ground, 0f, groundWalls.ToArray()),
-                new BuildingCutawayStorey(upper, upperFloor, upperWalls),
-                new BuildingCutawayStorey(roof, roofUnderside, Array.Empty<BuildingCutawayWall>()));
+                new CutawayStorey(ground, 0f, groundWalls.ToArray()),
+                new CutawayStorey(upper, upperFloor, upperWalls),
+                new CutawayStorey(roof, roofUnderside));
         }
 
-        // The four exterior walls of a test house storey; the east wall has the doorways.
+        // The four outer walls of a test house storey; the east wall has the doorways.
         private static BuildingCutawayWall[] ExteriorWalls(
             Transform storey,
             float bottom,
@@ -216,13 +216,13 @@ namespace Mmorpg.Client.Editor
         {
             return new[]
             {
-                DevelopmentWorldBuilder.CutawayWall(storey, "NorthWall", new Vector2(-6f, 3.85f), new Vector2(6f, 3.85f),
+                DevelopmentWorldBuilder.OuterCutawayWall(storey, "NorthWall", new Vector2(-6f, 3.85f), new Vector2(6f, 3.85f),
                     bottom, top, thickness, material, Vector3.forward),
-                DevelopmentWorldBuilder.CutawayWall(storey, "SouthWall", new Vector2(-6f, -3.85f), new Vector2(6f, -3.85f),
+                DevelopmentWorldBuilder.OuterCutawayWall(storey, "SouthWall", new Vector2(-6f, -3.85f), new Vector2(6f, -3.85f),
                     bottom, top, thickness, material, Vector3.back),
-                DevelopmentWorldBuilder.CutawayWall(storey, "WestWall", new Vector2(-5.85f, -3.7f), new Vector2(-5.85f, 3.7f),
+                DevelopmentWorldBuilder.OuterCutawayWall(storey, "WestWall", new Vector2(-5.85f, -3.7f), new Vector2(-5.85f, 3.7f),
                     bottom, top, thickness, material, Vector3.left),
-                DevelopmentWorldBuilder.CutawayWall(storey, "EastWall", new Vector2(5.85f, -3.7f), new Vector2(5.85f, 3.7f),
+                DevelopmentWorldBuilder.OuterCutawayWall(storey, "EastWall", new Vector2(5.85f, -3.7f), new Vector2(5.85f, 3.7f),
                     bottom, top, thickness, material, Vector3.right, eastDoorways)
             };
         }

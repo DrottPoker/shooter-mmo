@@ -7,14 +7,14 @@ namespace Mmorpg.Client.Gameplay
 {
     // The frame's decision of the building cutaway: from where the local player's character
     // stands and where the camera wants to be, which buildings of the World are open and which
-    // of their parts are hidden. A building is open while the character stands in it, or while
-    // it stands in the camera's way: the line from the camera's focus to where the camera wants
-    // to be touches one of its colliders. An open building hides the storeys above the one the
-    // character is level with, and the walls of that storey that BuildingCutawayRules cuts or
-    // whose cut part stands in the camera's way itself. A
-    // part is a storey root or the cut root of a wall, numbered building by building, each
-    // storey before its walls. This class only keeps what the rules need from the frame before:
-    // each building's storey and the walls that were cut.
+    // of their parts are hidden. A building is open while the character is inside it, under a
+    // storey's footprint, or while it stands in the camera's way: the line from the camera's
+    // focus to where the camera wants to be touches one of its colliders. An open building hides
+    // the storeys above the one the character is level with. A wall of that storey is cut while
+    // it is an outer wall that faces the camera, or while, seen from above, it lies on the line
+    // between the character and the camera. A part is a storey root or the cut root of a wall,
+    // numbered building by building, each storey before its walls. This class only keeps what
+    // the rules need from the frame before: each building's storey and the walls that were cut.
     public sealed class BuildingCutawayDecision
     {
         private readonly Building[] buildings;
@@ -107,13 +107,12 @@ namespace Mmorpg.Client.Gameplay
             {
                 var building = buildings[index];
                 var localCharacter = building.Transform.InverseTransformPoint(characterPosition);
-                var open = BuildingCutawayRules.Contains(building.Interior, localCharacter)
-                    || building.StandsInTheWay(cameraFocus, cameraPosition);
 
                 // A building that opens again starts from no storey.
-                var storey = open
-                    ? BuildingCutawayRules.StoreyAt(building.FloorHeights, localCharacter.y, building.Storey)
-                    : -1;
+                var level = BuildingCutawayRules.StoreyAt(building.FloorHeights, localCharacter.y, building.Storey);
+                var open = BuildingCutawayRules.IsInside(building.Storeys, level, localCharacter)
+                    || building.StandsInTheWay(cameraFocus, cameraPosition);
+                var storey = open ? level : -1;
                 changed |= storey != building.Storey;
                 building.Storey = storey;
                 var localCamera = open ? building.Transform.InverseTransformPoint(cameraPosition) : Vector3.zero;
@@ -128,14 +127,13 @@ namespace Mmorpg.Client.Gameplay
                         var wall = walls[wallIndex];
                         var cut = open
                             && storeyIndex == storey
-                            && (BuildingCutawayRules.IsWallCut(
-                                    wall.PlanePoint,
-                                    wall.PlaneNormal,
-                                    wall.Thickness,
-                                    localCharacter,
-                                    localCamera,
-                                    wall.WasCut)
-                                || wall.StandsInTheWay(cameraFocus, cameraPosition));
+                            && ((wall.Exterior
+                                    && BuildingCutawayRules.IsOuterWallFacingCamera(
+                                        wall.OutsidePoint,
+                                        wall.OutwardNormal,
+                                        localCamera,
+                                        wall.WasCut))
+                                || wall.LiesBetweenInPlan(cameraFocus, cameraPosition));
                         wall.WasCut = cut;
                         changed |= SetHidden(wall.Part, cut);
                         hidesAnything |= cut;
@@ -186,8 +184,8 @@ namespace Mmorpg.Client.Gameplay
             {
                 Component = component;
                 Transform = component.transform;
-                Interior = component.Interior;
                 var storeys = component.Storeys;
+                Storeys = storeys;
                 FloorHeights = new float[storeys.Length];
                 StoreyParts = new int[storeys.Length];
                 Walls = new Wall[storeys.Length][];
@@ -222,7 +220,7 @@ namespace Mmorpg.Client.Gameplay
 
             public Transform Transform { get; }
 
-            public Bounds Interior { get; }
+            public BuildingCutawayStorey[] Storeys { get; }
 
             public float[] FloorHeights { get; }
 
@@ -288,31 +286,32 @@ namespace Mmorpg.Client.Gameplay
 
             public Wall(BuildingCutawayWall wall, int part, CutawayBox[] boxes)
             {
-                PlanePoint = wall.PlanePoint;
-                PlaneNormal = wall.PlaneNormal;
-                Thickness = wall.Thickness;
+                Exterior = wall.Exterior;
+                OutsidePoint = wall.OutsidePoint;
+                OutwardNormal = wall.OutwardNormal;
                 Part = part;
                 this.boxes = boxes;
             }
 
-            public Vector3 PlanePoint { get; }
+            public bool Exterior { get; }
 
-            public Vector3 PlaneNormal { get; }
+            public Vector3 OutsidePoint { get; }
 
-            public float Thickness { get; }
+            public Vector3 OutwardNormal { get; }
 
             public int Part { get; }
 
             public bool WasCut { get; set; }
 
-            // Whether the camera's path from its focus to the position it wants touches a
-            // collider of the wall's cut part, for a camera too close to the wall's plane for
-            // BuildingCutawayRules.IsWallCut to cut it.
-            public bool StandsInTheWay(Vector3 cameraFocus, Vector3 cameraPosition)
+            // Whether, seen from above, the camera's path from its focus to the position it
+            // wants passes within CameraPathMargin of a collider of the wall's cut part: the wall
+            // lies on the line between the character and the camera. A lintel lies over its
+            // doorway in plan, so a character in the doorway is always on that line.
+            public bool LiesBetweenInPlan(Vector3 cameraFocus, Vector3 cameraPosition)
             {
                 for (var index = 0; index < boxes.Length; index++)
                 {
-                    if (boxes[index].Touches(cameraFocus, cameraPosition, BuildingCutawayRules.CameraPathMargin))
+                    if (boxes[index].TouchesInPlan(cameraFocus, cameraPosition, BuildingCutawayRules.CameraPathMargin))
                     {
                         return true;
                     }

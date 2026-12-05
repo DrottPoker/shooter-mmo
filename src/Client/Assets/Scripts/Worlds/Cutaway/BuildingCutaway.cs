@@ -3,46 +3,56 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Worlds
 {
-    // A wall of a storey that is cut down while it stands between the camera and the
-    // character. Its plane is in the building's local space.
+    // A wall of a storey that is cut down while it stands between the camera and the character.
+    // An outer wall also holds the plane it faces the outside with, in the building's local
+    // space; a partition between two rooms has none. A curved outer wall is several pieces, each
+    // with the tangent plane at its middle.
     [Serializable]
     public sealed class BuildingCutawayWall
     {
         [SerializeField] private Transform cutRoot;
-        [SerializeField] private Vector3 planePoint;
-        [SerializeField] private Vector3 planeNormal = Vector3.forward;
-        [SerializeField] private float thickness;
+        [SerializeField] private bool exterior;
+        [SerializeField] private Vector3 outsidePoint;
+        [SerializeField] private Vector3 outwardNormal;
 
-        public BuildingCutawayWall(Transform cutRoot, Vector3 planePoint, Vector3 planeNormal, float thickness)
+        // A partition.
+        public BuildingCutawayWall(Transform cutRoot)
         {
             this.cutRoot = cutRoot;
-            this.planePoint = planePoint;
-            this.planeNormal = planeNormal;
-            this.thickness = thickness;
         }
 
-        // What the cut hides: the wall above the base that stays.
+        // An outer wall.
+        public BuildingCutawayWall(Transform cutRoot, Vector3 outsidePoint, Vector3 outwardNormal)
+        {
+            this.cutRoot = cutRoot;
+            exterior = true;
+            this.outsidePoint = outsidePoint;
+            this.outwardNormal = outwardNormal;
+        }
+
+        // What the cut hides: the wall above the base that stays. Its colliders are the space
+        // the wall takes in plan.
         public Transform CutRoot
         {
             get { return cutRoot; }
         }
 
-        // A point on the plane through the middle of the wall.
-        public Vector3 PlanePoint
+        // Whether the wall faces the outside of the building.
+        public bool Exterior
         {
-            get { return planePoint; }
+            get { return exterior; }
         }
 
-        // The unit normal of the wall's plane, toward either side.
-        public Vector3 PlaneNormal
+        // A point on the outer face of an outer wall.
+        public Vector3 OutsidePoint
         {
-            get { return planeNormal; }
+            get { return outsidePoint; }
         }
 
-        // How thick the wall is, from face to face; the plane lies halfway between the faces.
-        public float Thickness
+        // The unit normal of an outer wall's outer face, pointing out of the building.
+        public Vector3 OutwardNormal
         {
-            get { return thickness; }
+            get { return outwardNormal; }
         }
     }
 
@@ -53,12 +63,14 @@ namespace Mmorpg.Client.Worlds
     {
         [SerializeField] private Transform root;
         [SerializeField] private float floorHeight;
+        [SerializeField] private Vector2[] footprint = Array.Empty<Vector2>();
         [SerializeField] private BuildingCutawayWall[] walls = Array.Empty<BuildingCutawayWall>();
 
-        public BuildingCutawayStorey(Transform root, float floorHeight, BuildingCutawayWall[] walls)
+        public BuildingCutawayStorey(Transform root, float floorHeight, Vector2[] footprint, BuildingCutawayWall[] walls)
         {
             this.root = root;
             this.floorHeight = floorHeight;
+            this.footprint = footprint ?? Array.Empty<Vector2>();
             this.walls = walls ?? Array.Empty<BuildingCutawayWall>();
         }
 
@@ -74,6 +86,14 @@ namespace Mmorpg.Client.Worlds
             get { return floorHeight; }
         }
 
+        // The storey's outline seen from above, out to the outer faces of its walls, without
+        // overhangs and with the openings in its floor, as triangles in the building's local XZ
+        // plane: three points per triangle, x for local X and y for local Z, in any winding.
+        public Vector2[] Footprint
+        {
+            get { return footprint ?? Array.Empty<Vector2>(); }
+        }
+
         public BuildingCutawayWall[] Walls
         {
             get { return walls ?? Array.Empty<BuildingCutawayWall>(); }
@@ -87,15 +107,7 @@ namespace Mmorpg.Client.Worlds
     [DisallowMultipleComponent]
     public sealed class BuildingCutaway : MonoBehaviour
     {
-        [SerializeField] private Bounds interior;
         [SerializeField] private BuildingCutawayStorey[] storeys = Array.Empty<BuildingCutawayStorey>();
-
-        // The space of the building in its local space, out to the outer faces of its walls
-        // and up to its top. A character in it is inside the building.
-        public Bounds Interior
-        {
-            get { return interior; }
-        }
 
         // The storeys from the ground up, the roof last.
         public BuildingCutawayStorey[] Storeys
@@ -103,20 +115,13 @@ namespace Mmorpg.Client.Worlds
             get { return storeys ?? Array.Empty<BuildingCutawayStorey>(); }
         }
 
-        public void Configure(Bounds interiorBounds, BuildingCutawayStorey[] storeysFromTheGroundUp)
+        public void Configure(BuildingCutawayStorey[] storeysFromTheGroundUp)
         {
-            interior = interiorBounds;
             storeys = storeysFromTheGroundUp ?? Array.Empty<BuildingCutawayStorey>();
         }
 
         public bool TryValidate(out string error)
         {
-            if (interior.size.x <= 0f || interior.size.y <= 0f || interior.size.z <= 0f)
-            {
-                error = "The interior needs a size.";
-                return false;
-            }
-
             var all = Storeys;
             if (all.Length < 2)
             {
@@ -139,23 +144,17 @@ namespace Mmorpg.Client.Worlds
                     return false;
                 }
 
+                var footprint = storey.Footprint;
+                if (footprint.Length == 0 || footprint.Length % 3 != 0)
+                {
+                    error = "Storey " + index + " needs a footprint of whole triangles.";
+                    return false;
+                }
+
                 foreach (var wall in storey.Walls)
                 {
-                    if (wall == null || wall.CutRoot == null || !wall.CutRoot.IsChildOf(storey.Root))
+                    if (!TryValidateWall(wall, storey, index, out error))
                     {
-                        error = "A wall of storey " + index + " needs a cut root below the storey.";
-                        return false;
-                    }
-
-                    if (Mathf.Abs(wall.PlaneNormal.sqrMagnitude - 1f) > 0.001f)
-                    {
-                        error = "A wall of storey " + index + " needs a unit normal.";
-                        return false;
-                    }
-
-                    if (!(wall.Thickness > 0f))
-                    {
-                        error = "A wall of storey " + index + " needs a thickness.";
                         return false;
                     }
                 }
@@ -163,6 +162,33 @@ namespace Mmorpg.Client.Worlds
 
             error = string.Empty;
             return true;
+        }
+
+        private static bool TryValidateWall(BuildingCutawayWall wall, BuildingCutawayStorey storey, int index, out string error)
+        {
+            if (wall == null || wall.CutRoot == null || !wall.CutRoot.IsChildOf(storey.Root))
+            {
+                error = "A wall of storey " + index + " needs a cut root below the storey.";
+                return false;
+            }
+
+            if (wall.Exterior && Mathf.Abs(wall.OutwardNormal.sqrMagnitude - 1f) > 0.001f)
+            {
+                error = "An outer wall of storey " + index + " needs a unit normal.";
+                return false;
+            }
+
+            foreach (var collider in wall.CutRoot.GetComponentsInChildren<Collider>(true))
+            {
+                if (collider.enabled && !collider.isTrigger)
+                {
+                    error = string.Empty;
+                    return true;
+                }
+            }
+
+            error = "A wall of storey " + index + " needs an enabled collider below its cut root.";
+            return false;
         }
     }
 }

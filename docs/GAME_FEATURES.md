@@ -412,7 +412,10 @@ the open house and the arcade open their roofs; see
 
 - When the character walks in, from the moment it steps into the door frame,
   the roof and every storey above the one it stands on fade away in 0.2
-  seconds. The storeys below stay. What opens follows the floor the character
+  seconds. The storeys below stay. The character is inside wherever some part
+  of the building is over its head, whatever the building's shape: on the roof
+  of a lower wing, in a courtyard, or in the corner beside a tower it is
+  outside. What opens follows the floor the character
   stands on, so turning the camera inside changes nothing about it. On the
   stairs a storey opens once the feet reach its floor, and on the way down it
   stays open until the feet are more than one step below that floor.
@@ -423,17 +426,19 @@ the open house and the arcade open their roofs; see
   When the character leaves a house with the camera behind it, the house stays
   open until the camera's line is clear of it, and walking behind a house opens
   it. Several buildings can be open at once.
-- The walls of the open storey that stand between the camera and the character
-  drop to their 0.3 m base, so the room keeps its outline. Turning the camera
-  cuts the walls on its new side and brings back the others. An inner wall is
-  cut while the camera looks across it from the other room, and an outer wall
-  while the camera looks across it from outside or the character stands
-  outside it. A wall whose upper part stands in the camera's line is cut as
-  well.
+- Walls of the open storey drop to their 0.3 m base, so the room keeps its
+  outline. Every outer wall that faces the camera is cut, so the storey opens
+  toward the camera like a doll's house, and the outer walls on the far side
+  stand. Any wall, inner or outer, is also cut while, seen from above, it lies
+  on the line between the character and the camera. Turning the camera cuts
+  the walls on its new side and brings back the others.
 - While the character stands in a doorway, its wall is cut wherever the camera
   is, so the camera never sticks to the door frame and jumps in to the
-  character. A character standing beside a wall does not cut it.
-- The light inside stays as it was: a hidden part still casts its shadow.
+  character. A character standing beside a wall with the camera on its own side
+  does not cut it.
+- The light inside stays as it was: a hidden part still casts its shadow. A
+  light on a hidden part, such as a torch on a cut wall or a lamp on a hidden
+  storey, goes out with it and comes back with it.
 - A hidden part takes no click. A click passes through it to the floor or to the
   target behind it, and it does not pull the camera in.
 - Other players, NPCs, Mobs, and corpses on a hidden storey are hidden with it,

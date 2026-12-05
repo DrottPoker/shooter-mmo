@@ -102,6 +102,34 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(box.Touches(worldX + new Vector3(0f, -5f, 0f), worldX + new Vector3(0f, 5f, 0f), 0.3f), Is.False, "upright along the world's x");
         }
 
+        // Seen from above, the box reaches infinitely far up and down.
+        [Test]
+        public void ASegmentTouchesTheBoxInPlanWhateverItsHeight()
+        {
+            var box = new CutawayBox(Vector3.zero, Quaternion.identity, new Vector3(1f, 2f, 3f));
+            const float margin = 0.3f;
+
+            Assert.That(box.TouchesInPlan(new Vector3(-5f, 0f, 0f), new Vector3(5f, 0f, 0f), margin), Is.True, "through the box");
+            Assert.That(box.TouchesInPlan(new Vector3(-5f, 50f, 0f), new Vector3(5f, 60f, 0f), margin), Is.True, "far above it");
+            Assert.That(box.Touches(new Vector3(-5f, 50f, 0f), new Vector3(5f, 60f, 0f), margin), Is.False, "far above it in 3D");
+            Assert.That(box.TouchesInPlan(new Vector3(0f, -40f, 0f), new Vector3(0f, 40f, 0f), margin), Is.True, "upright through it");
+            Assert.That(box.TouchesInPlan(new Vector3(-5f, 0f, 3.25f), new Vector3(5f, 9f, 3.25f), margin), Is.True, "within the margin");
+            Assert.That(box.TouchesInPlan(new Vector3(-5f, 0f, 3.35f), new Vector3(5f, 9f, 3.35f), margin), Is.False, "beyond the margin");
+            Assert.That(box.TouchesInPlan(new Vector3(-5f, 0f, 0f), new Vector3(-1.5f, 9f, 0f), margin), Is.False, "ending before it");
+            Assert.That(box.TouchesInPlan(new Vector3(0.5f, 7f, 1f), new Vector3(0.5f, 7f, 1f), margin), Is.True, "a point above it");
+            Assert.That(box.TouchesInPlan(new Vector3(1.4f, 0f, 0f), new Vector3(1.4f, 0f, 0f), margin), Is.False, "a point beside it");
+
+            // A box turned about the vertical keeps its own X and Z axes in plan.
+            var rotation = Quaternion.Euler(0f, 45f, 0f);
+            var turned = new CutawayBox(new Vector3(10f, 0f, 0f), rotation, new Vector3(2f, 1f, 0.5f));
+            var across = rotation * Vector3.right;
+            var thin = rotation * Vector3.forward;
+            var nearEnd = turned.Center + (across * 2.2f) + (Vector3.up * 20f);
+            Assert.That(turned.TouchesInPlan(nearEnd + (thin * -5f), nearEnd + (thin * 5f), margin), Is.True, "within the margin of its end");
+            var pastEnd = turned.Center + (across * 2.4f) + (Vector3.up * 20f);
+            Assert.That(turned.TouchesInPlan(pastEnd + (thin * -5f), pastEnd + (thin * 5f), margin), Is.False, "beyond the margin of its end");
+        }
+
         [Test]
         public void TheBoxAroundBoxesHoldsEveryOneOfThemAlongTheWorldsAxes()
         {

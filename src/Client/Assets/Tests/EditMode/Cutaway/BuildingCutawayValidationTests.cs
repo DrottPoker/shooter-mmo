@@ -33,76 +33,101 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void TheInteriorNeedsASize()
-        {
-            Configure(new Bounds(Vector3.zero, new Vector3(10f, 0f, 8f)), Storeys());
-            AssertError("The interior needs a size.");
-        }
-
-        [Test]
         public void ABuildingNeedsSomethingAboveItsStorey()
         {
-            Configure(CutawayTestBuilding.Interior, new[] { Storey(building.Ground, 0f) });
+            Configure(new[] { Storey(building.Ground, 0f) });
             AssertError("A building needs a storey and something above it, such as a roof.");
         }
 
         [Test]
         public void EveryStoreyNeedsARootBelowTheBuilding()
         {
-            Configure(CutawayTestBuilding.Interior, new[] { Storey(building.Ground, 0f), Storey(null, 3f) });
+            Configure(new[] { Storey(building.Ground, 0f), Storey(null, 3f) });
             AssertError("Storey 1 needs a root below the building.");
 
-            Configure(CutawayTestBuilding.Interior, new[] { Storey(building.Ground, 0f), Storey(outside.transform, 3f) });
+            Configure(new[] { Storey(building.Ground, 0f), Storey(outside.transform, 3f) });
             AssertError("Storey 1 needs a root below the building.");
 
-            Configure(CutawayTestBuilding.Interior, new[] { Storey(building.Ground, 0f), null });
+            Configure(new[] { Storey(building.Ground, 0f), null });
             AssertError("Storey 1 needs a root below the building.");
         }
 
         [Test]
         public void EveryStoreyLiesAboveTheOneBelowIt()
         {
-            Configure(CutawayTestBuilding.Interior, new[] { Storey(building.Ground, 0f), Storey(building.Roof, 0f) });
+            Configure(new[] { Storey(building.Ground, 0f), Storey(building.Roof, 0f) });
             AssertError("Storey 1 must lie above the storey below it.");
+        }
+
+        [Test]
+        public void EveryStoreyNeedsAFootprintOfWholeTriangles()
+        {
+            var footprints = new[]
+            {
+                null,
+                new Vector2[0],
+                new[] { Vector2.zero, Vector2.right },
+                new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }
+            };
+            foreach (var footprint in footprints)
+            {
+                Configure(new[] { Storey(building.Ground, 0f), new BuildingCutawayStorey(building.Roof, 6f, footprint, null) });
+                AssertError("Storey 1 needs a footprint of whole triangles.");
+            }
         }
 
         [Test]
         public void EveryWallNeedsACutRootBelowItsStorey()
         {
-            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(null, Vector3.zero, Vector3.forward, 0.2f)));
+            Configure(WithGroundWall(new BuildingCutawayWall(null)));
             AssertError("A wall of storey 0 needs a cut root below the storey.");
 
-            Configure(CutawayTestBuilding.Interior, WithGroundWall(new BuildingCutawayWall(building.CutRoot("UpperNorth"), Vector3.zero, Vector3.forward, 0.2f)));
+            Configure(WithGroundWall(new BuildingCutawayWall(building.CutRoot("UpperNorth"), Vector3.zero, Vector3.forward)));
             AssertError("A wall of storey 0 needs a cut root below the storey.");
 
-            Configure(CutawayTestBuilding.Interior, WithGroundWall(null));
+            Configure(WithGroundWall(null));
             AssertError("A wall of storey 0 needs a cut root below the storey.");
         }
 
         [Test]
-        public void EveryWallNeedsAUnitNormal()
+        public void AnOuterWallNeedsAUnitNormalAndAPartitionNone()
         {
-            Configure(
-                CutawayTestBuilding.Interior,
-                WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, new Vector3(0f, 0f, 2f), 0.2f)));
-            AssertError("A wall of storey 0 needs a unit normal.");
+            Configure(WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, new Vector3(0f, 0f, 2f))));
+            AssertError("An outer wall of storey 0 needs a unit normal.");
+
+            Configure(WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, Vector3.zero)));
+            AssertError("An outer wall of storey 0 needs a unit normal.");
+
+            Configure(WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"))));
+            Assert.That(building.Building.TryValidate(out var error), Is.True, error);
         }
 
+        // The cutaway finds where a wall lies from the colliders below its cut root.
         [Test]
-        public void EveryWallNeedsAThickness()
+        public void EveryWallNeedsAnEnabledSolidColliderBelowItsCutRoot()
         {
-            foreach (var thickness in new[] { 0f, -0.3f, float.NaN })
-            {
-                Configure(
-                    CutawayTestBuilding.Interior,
-                    WithGroundWall(new BuildingCutawayWall(building.CutRoot("GroundNorth"), Vector3.zero, Vector3.forward, thickness)));
-                AssertError("A wall of storey 0 needs a thickness.");
-            }
+            var empty = new GameObject("EmptyCut").transform;
+            empty.SetParent(building.Ground, false);
+            Configure(WithGroundWall(new BuildingCutawayWall(empty)));
+            AssertError("A wall of storey 0 needs an enabled collider below its cut root.");
+
+            var wall = new BuildingCutawayWall(building.CutRoot("GroundNorth"));
+            var collider = building.ColliderOf("GroundNorthWall");
+            collider.enabled = false;
+            Configure(WithGroundWall(wall));
+            AssertError("A wall of storey 0 needs an enabled collider below its cut root.");
+
+            collider.enabled = true;
+            collider.isTrigger = true;
+            AssertError("A wall of storey 0 needs an enabled collider below its cut root.");
+
+            collider.isTrigger = false;
+            Assert.That(building.Building.TryValidate(out var error), Is.True, error);
         }
 
-        private void Configure(Bounds interior, BuildingCutawayStorey[] storeys)
+        private void Configure(BuildingCutawayStorey[] storeys)
         {
-            building.Building.Configure(interior, storeys);
+            building.Building.Configure(storeys);
         }
 
         private void AssertError(string expected)
@@ -111,23 +136,18 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(error, Is.EqualTo(expected));
         }
 
-        private BuildingCutawayStorey[] Storeys()
-        {
-            return new[] { Storey(building.Ground, 0f), Storey(building.Roof, 6f) };
-        }
-
         private BuildingCutawayStorey[] WithGroundWall(BuildingCutawayWall wall)
         {
             return new[]
             {
-                new BuildingCutawayStorey(building.Ground, 0f, new[] { wall }),
+                new BuildingCutawayStorey(building.Ground, 0f, CutawayTestBuilding.Footprint, new[] { wall }),
                 Storey(building.Roof, 6f)
             };
         }
 
         private static BuildingCutawayStorey Storey(Transform root, float floor)
         {
-            return new BuildingCutawayStorey(root, floor, Array.Empty<BuildingCutawayWall>());
+            return new BuildingCutawayStorey(root, floor, CutawayTestBuilding.Footprint, Array.Empty<BuildingCutawayWall>());
         }
     }
 }

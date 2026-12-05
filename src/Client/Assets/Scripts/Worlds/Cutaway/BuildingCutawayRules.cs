@@ -16,41 +16,66 @@ namespace Mmorpg.Client.Worlds
         // Another character is hidden from this far below the lowest hidden floor.
         public const float ConcealMargin = 0.2f;
 
-        // The camera must be this far beyond a wall's plane before the wall is cut.
+        // The camera must be this far beyond an outer wall's outer face before the wall is cut.
         public const float CameraSideMargin = 0.1f;
-
-        // A character this close to a face of a wall stands in its doorway. It is larger than the
-        // camera's collision radius, 0.25 m, so the camera's sphere clears the wall once the
-        // character has left the doorway, and smaller than a character's radius, 0.35 m, so a
-        // character standing beside the wall is never in it.
-        public const float DoorwayMargin = 0.3f;
 
         // A part of a building this close to the line from the camera's focus to where the
         // camera wants to be stands in the camera's way. It is larger than the camera's
         // collision radius, 0.25 m, so the building opens before the camera touches it, and
         // smaller than a character's radius, 0.35 m, so a camera that looks along a wall the
-        // character walks beside does not open the building.
+        // character walks beside does not open the building or cut the wall.
         public const float CameraPathMargin = 0.3f;
 
         // How long a part takes to fade away or back.
         public const float FadeSeconds = 0.2f;
 
-        // Whether a character at the position is inside the building. It is inside from
-        // DoorwayMargin outside one outer face: that close to a face it can only stand in a
-        // door, and the building opens before the door wall above it would hold the camera.
-        // Beyond two faces at once it stands at a corner of the building, outside it.
-        public static bool Contains(Bounds interior, Vector3 localPosition)
+        // A point this close to a footprint triangle's edge lies on it.
+        private const float EdgeEpsilon = 0.00001f;
+
+        // Whether a character at the position is inside the building: its feet are not lower
+        // than StoreyLeaveMargin below the lowest floor, and the footprint of a storey above the
+        // one it is level with covers it, so something of the building is over its head. On a
+        // roof terrace, in a courtyard, or below an overhang it is outside.
+        public static bool IsInside(IReadOnlyList<BuildingCutawayStorey> storeys, int levelStorey, Vector3 localPosition)
         {
-            var min = interior.min;
-            var max = interior.max;
-            if (localPosition.y < min.y - StoreyLeaveMargin || localPosition.y > max.y)
+            if (storeys.Count == 0 || localPosition.y < storeys[0].FloorHeight - StoreyLeaveMargin)
             {
                 return false;
             }
 
-            var outsideX = Mathf.Max(min.x - localPosition.x, localPosition.x - max.x);
-            var outsideZ = Mathf.Max(min.z - localPosition.z, localPosition.z - max.z);
-            return outsideX <= 0f ? outsideZ <= DoorwayMargin : outsideZ <= 0f && outsideX <= DoorwayMargin;
+            var point = new Vector2(localPosition.x, localPosition.z);
+            for (var index = Mathf.Max(0, levelStorey + 1); index < storeys.Count; index++)
+            {
+                if (FootprintContains(storeys[index].Footprint, point))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Whether a footprint, as triangles of three points each, covers the point. A point on
+        // an edge counts as covered.
+        public static bool FootprintContains(IReadOnlyList<Vector2> triangles, Vector2 point)
+        {
+            for (var index = 0; index + 2 < triangles.Count; index += 3)
+            {
+                var a = triangles[index];
+                var b = triangles[index + 1];
+                var c = triangles[index + 2];
+                var ab = Cross(b - a, point - a);
+                var bc = Cross(c - b, point - b);
+                var ca = Cross(a - c, point - c);
+                var negative = ab < -EdgeEpsilon || bc < -EdgeEpsilon || ca < -EdgeEpsilon;
+                var positive = ab > EdgeEpsilon || bc > EdgeEpsilon || ca > EdgeEpsilon;
+                if (!(negative && positive))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // The storey a character at the height stands on: the highest whose floor its feet
@@ -73,51 +98,46 @@ namespace Mmorpg.Client.Worlds
             return storey;
         }
 
-        // Whether a wall of the storey the character is level with is cut in an open building,
-        // by two rules:
-        // - While the character stands in the wall's doorway, closer to a face of the wall than
-        //   DoorwayMargin, the wall is cut wherever the camera is. The camera looks along the
-        //   wall from many angles there, and the jambs and the lintel beside the character
-        //   would otherwise hold it against the character.
-        // - Otherwise the wall is cut while the camera and the character are on different
-        //   sides of it, whether the character is in the building or outside it: only then
-        //   can the wall stand between them.
-        // A camera must be CameraSideMargin beyond the plane to cut a standing wall, and a cut
-        // wall stays cut up to the plane, so the wall does not flicker. The camera position is
-        // the one the camera wants, before geometry pulls it in: a wall that is not cut would
-        // otherwise hold the camera on the character's side and never be cut. The decision adds
-        // a third reason: a wall whose cut part stands in the camera's way is cut as well.
-        public static bool IsWallCut(
-            Vector3 planePoint,
-            Vector3 planeNormal,
-            float thickness,
-            Vector3 localCharacter,
-            Vector3 localCamera,
-            bool wasCut)
+        // The first of the two reasons a wall of the storey the character is level with is cut
+        // in an open building: it is an outer wall and the camera is on its outer side, wherever
+        // the character is. The camera must be CameraSideMargin beyond the outer face to cut a
+        // standing wall, and a cut wall stays cut up to the face, so the wall does not flicker.
+        // The camera position is the one the camera wants, before geometry pulls it in. The
+        // decision holds the second reason: the wall lies on the line between the character and
+        // the camera seen from above.
+        public static bool IsOuterWallFacingCamera(Vector3 outsidePoint, Vector3 outwardNormal, Vector3 localCamera, bool wasCut)
         {
-            var characterSide = Vector3.Dot(planeNormal, localCharacter - planePoint);
-            if (Mathf.Abs(characterSide) < (thickness * 0.5f) + DoorwayMargin)
-            {
-                return true;
-            }
-
             var margin = wasCut ? 0f : CameraSideMargin;
-            var cameraSide = Vector3.Dot(planeNormal, localCamera - planePoint);
-            return characterSide > 0f ? cameraSide < -margin : cameraSide > margin;
+            return Vector3.Dot(outwardNormal, localCamera - outsidePoint) > margin;
         }
 
         // Whether another character at the position stands on a hidden storey of an open
-        // building.
-        public static bool Conceals(Bounds interior, float lowestHiddenFloorHeight, Vector3 localPosition)
+        // building: its feet are not lower than ConcealMargin below the lowest hidden floor, and
+        // the footprint of a hidden storey covers it.
+        public static bool Conceals(IReadOnlyList<BuildingCutawayStorey> storeys, int lowestHiddenStorey, Vector3 localPosition)
         {
-            var min = interior.min;
-            var max = interior.max;
-            return localPosition.x >= min.x
-                && localPosition.x <= max.x
-                && localPosition.z >= min.z
-                && localPosition.z <= max.z
-                && localPosition.y >= lowestHiddenFloorHeight - ConcealMargin
-                && localPosition.y <= max.y;
+            if (lowestHiddenStorey < 0
+                || lowestHiddenStorey >= storeys.Count
+                || localPosition.y < storeys[lowestHiddenStorey].FloorHeight - ConcealMargin)
+            {
+                return false;
+            }
+
+            var point = new Vector2(localPosition.x, localPosition.z);
+            for (var index = lowestHiddenStorey; index < storeys.Count; index++)
+            {
+                if (FootprintContains(storeys[index].Footprint, point))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static float Cross(Vector2 left, Vector2 right)
+        {
+            return (left.x * right.y) - (left.y * right.x);
         }
     }
 }

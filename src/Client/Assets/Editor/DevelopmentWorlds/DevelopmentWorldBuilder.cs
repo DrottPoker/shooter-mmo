@@ -245,15 +245,11 @@ namespace Mmorpg.Client.Editor
             return CreateBox(parent, name, center, size, material, collidable, rotation);
         }
 
-        // One straight wall of a storey of a building that opens, along local X or Z from one
-        // end of its center line to the other, from bottom to top, with doorways open from the
-        // bottom up to their height. Below a group of the wall's name, the base boxes up to
-        // WallBaseHeight stay, and a group named Upper holds the wall above them and the
-        // lintels above the doorways, which the cut hides. Every box collides. The storey must
-        // lie at the origin of the building, so the returned plane, through the center line
-        // with the caller's normal, is in the building's local space. The returned wall
-        // carries the thickness, which tells the cutaway where its doorways end.
-        public static BuildingCutawayWall CutawayWall(
+        // One straight outer wall of a storey of a building that opens, as CutawayPartition
+        // makes it. The storey must lie at the origin of the building, so the returned outer
+        // face, through the middle of the wall's outer side with the caller's outward normal, is
+        // in the building's local space.
+        public static BuildingCutawayWall OuterCutawayWall(
             Transform storey,
             string name,
             Vector2 from,
@@ -262,8 +258,78 @@ namespace Mmorpg.Client.Editor
             float top,
             float thickness,
             Material material,
-            Vector3 normal,
+            Vector3 outwardNormal,
             params CutawayDoorway[] doorways)
+        {
+            var center = BuildCutawayWall(storey, name, from, to, bottom, top, thickness, material, doorways, out var upper);
+            return new BuildingCutawayWall(upper, center + (outwardNormal * (thickness * 0.5f)), outwardNormal);
+        }
+
+        // One straight partition between two rooms of a storey of a building that opens, along
+        // local X or Z from one end of its center line to the other, from bottom to top, with
+        // doorways open from the bottom up to their height. Below a group of the wall's name,
+        // the base boxes up to WallBaseHeight stay, and a group named Upper holds the wall above
+        // them and the lintels above the doorways, which the cut hides. Every box collides.
+        public static BuildingCutawayWall CutawayPartition(
+            Transform storey,
+            string name,
+            Vector2 from,
+            Vector2 to,
+            float bottom,
+            float top,
+            float thickness,
+            Material material,
+            params CutawayDoorway[] doorways)
+        {
+            BuildCutawayWall(storey, name, from, to, bottom, top, thickness, material, doorways, out var upper);
+            return new BuildingCutawayWall(upper);
+        }
+
+        // Makes the group a building that opens above the character's storey, as Building
+        // Authoring in docs/DEVELOPMENT_WORLDS.md describes. The outline and the storeys are in
+        // the group's local space, the storeys from the ground up with the roof last; every
+        // storey takes the outline's rectangle in XZ as its footprint.
+        public static BuildingCutaway OpenBuilding(
+            Transform building,
+            Bounds outline,
+            params CutawayStorey[] storeysFromTheGroundUp)
+        {
+            var min = outline.min;
+            var max = outline.max;
+            var storeys = new BuildingCutawayStorey[storeysFromTheGroundUp.Length];
+            for (var index = 0; index < storeys.Length; index++)
+            {
+                var storey = storeysFromTheGroundUp[index];
+                var footprint = new[]
+                {
+                    new Vector2(min.x, min.z), new Vector2(max.x, min.z), new Vector2(max.x, max.z),
+                    new Vector2(min.x, min.z), new Vector2(max.x, max.z), new Vector2(min.x, max.z)
+                };
+                storeys[index] = new BuildingCutawayStorey(storey.Root, storey.FloorHeight, footprint, storey.Walls);
+            }
+
+            var cutaway = building.gameObject.AddComponent<BuildingCutaway>();
+            cutaway.Configure(storeys);
+            if (!cutaway.TryValidate(out var error))
+            {
+                throw new InvalidOperationException("Building " + building.name + " does not open: " + error);
+            }
+
+            return cutaway;
+        }
+
+        // Builds the wall's boxes and returns the middle of its center line at its bottom.
+        private static Vector3 BuildCutawayWall(
+            Transform storey,
+            string name,
+            Vector2 from,
+            Vector2 to,
+            float bottom,
+            float top,
+            float thickness,
+            Material material,
+            CutawayDoorway[] doorways,
+            out Transform upperGroup)
         {
             var alongX = Mathf.Approximately(from.y, to.y);
             if (alongX == Mathf.Approximately(from.x, to.x))
@@ -317,27 +383,9 @@ namespace Mmorpg.Client.Editor
                 WallSegment(wall, upper, segment, alongX, line, cursor, end, bottom, baseTop, top, thickness, material);
             }
 
+            upperGroup = upper;
             var middle = (start + end) * 0.5f;
-            var planePoint = alongX ? new Vector3(middle, bottom, line) : new Vector3(line, bottom, middle);
-            return new BuildingCutawayWall(upper, planePoint, normal, thickness);
-        }
-
-        // Makes the group a building that opens above the character's storey, as Building
-        // Authoring in docs/DEVELOPMENT_WORLDS.md describes. The interior and the storeys are in
-        // the group's local space, from the ground up with the roof last.
-        public static BuildingCutaway OpenBuilding(
-            Transform building,
-            Bounds interior,
-            params BuildingCutawayStorey[] storeysFromTheGroundUp)
-        {
-            var cutaway = building.gameObject.AddComponent<BuildingCutaway>();
-            cutaway.Configure(interior, storeysFromTheGroundUp);
-            if (!cutaway.TryValidate(out var error))
-            {
-                throw new InvalidOperationException("Building " + building.name + " does not open: " + error);
-            }
-
-            return cutaway;
+            return alongX ? new Vector3(middle, bottom, line) : new Vector3(line, bottom, middle);
         }
 
         private static void WallSegment(
@@ -597,6 +645,24 @@ namespace Mmorpg.Client.Editor
 
             return null;
         }
+    }
+
+    // A storey of a block building for OpenBuilding, which gives it the building's outline as
+    // its footprint: its root, the height of its floor or of the roof's underside, and its walls.
+    internal readonly struct CutawayStorey
+    {
+        public CutawayStorey(Transform root, float floorHeight, params BuildingCutawayWall[] walls)
+        {
+            Root = root;
+            FloorHeight = floorHeight;
+            Walls = walls ?? Array.Empty<BuildingCutawayWall>();
+        }
+
+        public Transform Root { get; }
+
+        public float FloorHeight { get; }
+
+        public BuildingCutawayWall[] Walls { get; }
     }
 
     // A doorway of a cut wall, from and to along the wall's axis in the building's local space,

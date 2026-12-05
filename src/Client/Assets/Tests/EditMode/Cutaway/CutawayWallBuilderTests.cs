@@ -7,9 +7,10 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The development World builders' wall helper: a cut wall is a base that stays and an Upper
-    // group that the cut hides, with gaps at its doorways and lintels above them, and its plane
-    // runs through its center line.
+    // The development World builders' wall helpers: a cut wall is a base that stays and an Upper
+    // group that the cut hides, with gaps at its doorways and lintels above them. An outer wall
+    // faces out through its outer face; a partition has no face. OpenBuilding gives every storey
+    // the building's outline as its footprint.
     public sealed class CutawayWallBuilderTests
     {
         private const float Tolerance = 0.0001f;
@@ -37,7 +38,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AWallWithADoorwayHasABaseAnUpperPartAGapAndALintel()
         {
-            var wall = DevelopmentWorldBuilder.CutawayWall(
+            var wall = DevelopmentWorldBuilder.OuterCutawayWall(
                 storey,
                 "EastWall",
                 new Vector2(5.85f, -3.7f),
@@ -69,17 +70,19 @@ namespace Mmorpg.Client.Tests.EditMode
             }
 
             Assert.That(wall.CutRoot, Is.SameAs(upper));
-            Assert.That(Vector3.Distance(wall.PlanePoint, new Vector3(5.85f, 0f, 0f)), Is.LessThan(Tolerance));
-            Assert.That(wall.PlaneNormal, Is.EqualTo(Vector3.right));
-            Assert.That(wall.Thickness, Is.EqualTo(0.3f));
+            Assert.That(wall.Exterior, Is.True);
+            Assert.That(Vector3.Distance(wall.OutsidePoint, new Vector3(6f, 0f, 0f)), Is.LessThan(Tolerance), "on the outer face");
+            Assert.That(wall.OutwardNormal, Is.EqualTo(Vector3.right));
         }
 
         [Test]
         public void EveryBoxCollidesAndDrawsWithTheMaterial()
         {
-            DevelopmentWorldBuilder.CutawayWall(
+            var partition = DevelopmentWorldBuilder.CutawayPartition(
                 storey, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f), 0f, 3.05f, 0.3f,
-                material, Vector3.right, new CutawayDoorway(1.2f, 2.8f, 2.3f));
+                material, new CutawayDoorway(1.2f, 2.8f, 2.3f));
+            Assert.That(partition.Exterior, Is.False);
+            Assert.That(partition.CutRoot, Is.SameAs(storey.Find("Partition/Upper")));
 
             var renderers = storey.GetComponentsInChildren<MeshRenderer>(true);
             Assert.That(renderers.Length, Is.EqualTo(5));
@@ -97,7 +100,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AWallAlongXWithoutDoorwaysIsOneBaseAndOneUpperBox()
         {
-            var wall = DevelopmentWorldBuilder.CutawayWall(
+            var wall = DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "NorthWall", new Vector2(6f, 3.85f), new Vector2(-6f, 3.85f), 3.3f, 6.6f, 0.3f,
                 material, Vector3.forward);
 
@@ -106,14 +109,14 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Names(group.Find("Upper")), Is.EquivalentTo(new[] { "Wall01" }));
             AssertBox(group.Find("Base01"), new Vector3(-6f, 3.3f, 3.7f), new Vector3(6f, 3.6f, 4f));
             AssertBox(group.Find("Upper/Wall01"), new Vector3(-6f, 3.6f, 3.7f), new Vector3(6f, 6.6f, 4f));
-            Assert.That(Vector3.Distance(wall.PlanePoint, new Vector3(0f, 3.3f, 3.85f)), Is.LessThan(Tolerance));
-            Assert.That(wall.PlaneNormal, Is.EqualTo(Vector3.forward));
+            Assert.That(Vector3.Distance(wall.OutsidePoint, new Vector3(0f, 3.3f, 4f)), Is.LessThan(Tolerance));
+            Assert.That(wall.OutwardNormal, Is.EqualTo(Vector3.forward));
         }
 
         [Test]
         public void ADoorwayOpenToTheTopHasNoLintel()
         {
-            DevelopmentWorldBuilder.CutawayWall(
+            DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f), 0f, 4f, 0.5f,
                 material, Vector3.right, new CutawayDoorway(-23.2f, -20.8f, 4f));
 
@@ -126,15 +129,15 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AWallThatDoesNotFitIsRefused()
         {
-            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
+            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "Diagonal", Vector2.zero, Vector2.one, 0f, 3f, 0.3f, material, Vector3.right));
-            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
+            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "Low", Vector2.zero, new Vector2(4f, 0f), 0f, DevelopmentWorldBuilder.WallBaseHeight, 0.3f,
                 material, Vector3.forward));
-            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
+            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "Outside", Vector2.zero, new Vector2(4f, 0f), 0f, 3f, 0.3f, material, Vector3.forward,
                 new CutawayDoorway(3f, 5f, 2.3f)));
-            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.CutawayWall(
+            Assert.Throws<ArgumentException>(() => DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "Overlapping", Vector2.zero, new Vector2(8f, 0f), 0f, 3f, 0.3f, material, Vector3.forward,
                 new CutawayDoorway(1f, 3f, 2.3f),
                 new CutawayDoorway(2f, 4f, 2.3f)));
@@ -145,29 +148,39 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var roof = new GameObject("Roof").transform;
             roof.SetParent(building.transform, false);
-            var wall = DevelopmentWorldBuilder.CutawayWall(
+            var wall = DevelopmentWorldBuilder.OuterCutawayWall(
                 storey, "NorthWall", new Vector2(-2f, 1f), new Vector2(2f, 1f), 0f, 3f, 0.3f, material, Vector3.forward);
-            var interior = new Bounds(new Vector3(0f, 1.75f, 0f), new Vector3(4f, 3.5f, 2f));
+            var outline = new Bounds(new Vector3(0f, 1.75f, 0.075f), new Vector3(4f, 3.5f, 2.15f));
 
             var cutaway = DevelopmentWorldBuilder.OpenBuilding(
                 building.transform,
-                interior,
-                new BuildingCutawayStorey(storey, 0f, new[] { wall }),
-                new BuildingCutawayStorey(roof, 3f, Array.Empty<BuildingCutawayWall>()));
+                outline,
+                new CutawayStorey(storey, 0f, wall),
+                new CutawayStorey(roof, 3f));
 
             Assert.That(building.GetComponent<BuildingCutaway>(), Is.SameAs(cutaway));
-            Assert.That(cutaway.Interior, Is.EqualTo(interior));
             Assert.That(cutaway.Storeys.Select(entry => entry.Root), Is.EqualTo(new[] { storey, roof }));
+            Assert.That(cutaway.Storeys.Select(entry => entry.FloorHeight), Is.EqualTo(new[] { 0f, 3f }));
             Assert.That(cutaway.Storeys[0].Walls.Single(), Is.SameAs(wall));
+            Assert.That(cutaway.Storeys[1].Walls, Is.Empty);
+            foreach (var entry in cutaway.Storeys)
+            {
+                var footprint = entry.Footprint;
+                Assert.That(footprint.Length, Is.EqualTo(6), "two triangles");
+                Assert.That(BuildingCutawayRules.FootprintContains(footprint, new Vector2(-2f, -1f)), Is.True, "a corner");
+                Assert.That(BuildingCutawayRules.FootprintContains(footprint, new Vector2(1.9f, 1.1f)), Is.True);
+                Assert.That(BuildingCutawayRules.FootprintContains(footprint, new Vector2(0f, 1.2f)), Is.False, "beyond the outline");
+                Assert.That(BuildingCutawayRules.FootprintContains(footprint, new Vector2(2.1f, 0f)), Is.False, "beyond the outline");
+            }
 
             var other = new GameObject("Other");
             try
             {
                 Assert.Throws<InvalidOperationException>(() => DevelopmentWorldBuilder.OpenBuilding(
                     other.transform,
-                    interior,
-                    new BuildingCutawayStorey(storey, 0f, Array.Empty<BuildingCutawayWall>()),
-                    new BuildingCutawayStorey(roof, 3f, Array.Empty<BuildingCutawayWall>())));
+                    outline,
+                    new CutawayStorey(storey, 0f),
+                    new CutawayStorey(roof, 3f)));
             }
             finally
             {
