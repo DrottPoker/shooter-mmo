@@ -14,8 +14,8 @@ namespace Mmorpg.SharedTests
         // Change both values together, and only for an intended change to shared movement
         // or collision behavior: bump GameSimulationCompatibility.Revision and pin the new
         // fingerprint. Clients and workers with different revisions must not interoperate.
-        public const string ExpectedSimulationRevision = "movement-simulation-v7";
-        public const string ExpectedFingerprint = "7c513e9f60c61a2e";
+        public const string ExpectedSimulationRevision = "movement-simulation-v8";
+        public const string ExpectedFingerprint = "2904ef49f705a7eb";
 
         // The planner does not affect the wire contract, because paths travel as data, so
         // its fingerprint changes without a revision bump. It still must match in both

@@ -338,7 +338,8 @@ revision, session, and availability for every request.
 - The character walks at one speed, 5 meters per second, slowed by a heavy load
   as [Carry Weight And Encumbrance](#carry-weight-and-encumbrance) describes, and
   turns toward its direction of travel. It climbs steps up to 0.35 m and slopes
-  up to 45 degrees; steeper surfaces are not ground. Routes never step off a
+  up to 45 degrees; steeper surfaces are not ground. Stairs and ramps are walked
+  at the same speed up and down. Routes never step off a
   ledge higher than 0.4 m, so from a raised platform they take the stairs down; a
   character that leaves the ground falls and keeps its momentum until it lands.
 - Characters wade in water and never swim. Below 0.5 m of water at the feet
@@ -407,8 +408,8 @@ decides. In Development World 2 the test house east of the spawn has two
 storeys, and the open house and the arcade open their roofs; see
 [Town](DEVELOPMENT_WORLDS.md#town).
 
-- When the character walks in, the roof and every storey above the one it
-  stands on fade away in 0.2 seconds. The storeys below stay. What opens follows
+- When the character walks in, from the moment it steps into the door frame,
+  the roof and every storey above the one it stands on fade away in 0.2 seconds. The storeys below stay. What opens follows
   the floor the character stands on, so turning the camera changes nothing
   about it. On the stairs a storey opens once the feet reach its floor, and on
   the way down it stays open until the feet are more than one step below that
@@ -416,8 +417,11 @@ storeys, and the open house and the arcade open their roofs; see
 - The walls of the character's storey that stand between the camera and the
   character drop to their 0.3 m base, so the room keeps its outline. Turning the
   camera cuts the walls on its new side and brings back the others. An inner
-  wall is cut while the camera looks across it from the other room, and while
-  the character stands in its doorway.
+  wall is cut while the camera looks across it from the other room.
+- While the character stands in a doorway, its wall is cut wherever the camera
+  is, for an outer wall as for an inner one, so the camera never sticks to the
+  door frame and jumps in to the character. A character standing beside a wall
+  does not cut it.
 - The light inside stays as it was: a hidden part still casts its shadow.
 - A hidden part takes no click. A click passes through it to the floor or to the
   target behind it, and it does not pull the camera in.

@@ -217,6 +217,16 @@ namespace Mmorpg.GameSimulation
                         out var supportHeight,
                         out var supportNormal))
                     {
+                        if (supportHeight < (float)(current.Y - ContactEpsilon))
+                        {
+                            supportHeight = FitStepDown(
+                                collisionWorld,
+                                settings,
+                                queryBuffer,
+                                horizontalCandidate,
+                                supportHeight);
+                        }
+
                         horizontalCandidate = new SimulationVector3(
                             horizontalCandidate.X,
                             supportHeight,
@@ -409,6 +419,77 @@ namespace Mmorpg.GameSimulation
 
             var slopeFactor = (float)((float)(1f / groundNormal.Y) - 1f);
             return (float)(surfaceHeight + (float)(capsuleRadius * slopeFactor));
+        }
+
+        // The height a grounded character takes over lower ground. The ground is found below
+        // the capsule's axis, so right after an edge the capsule still overlaps the step it
+        // leaves, and pushing it out sideways would throw it forward. It keeps its height
+        // instead until it fits beside the step, as it rises before a step on the way up,
+        // and it rests on walkable ground beside the axis, such as the foot of a ramp.
+        private static float FitStepDown(
+            ICollisionWorld collisionWorld,
+            CharacterCollisionSettings settings,
+            CollisionQueryBuffer queryBuffer,
+            SimulationVector3 kept,
+            float supportHeight)
+        {
+            var lowered = new SimulationVector3(kept.X, supportHeight, kept.Z);
+            for (var iteration = 0; iteration < settings.MaximumPenetrationIterations; iteration++)
+            {
+                queryBuffer.Clear();
+                collisionWorld.QueryShapes(
+                    CapsuleBounds(lowered, settings),
+                    CollisionLayers.CharacterMovement,
+                    queryBuffer);
+                queryBuffer.SortByStableId();
+                var raised = false;
+                for (var index = 0; index < queryBuffer.Shapes.Count; index++)
+                {
+                    var shape = queryBuffer.Shapes[index];
+                    if (!shape.TryGetCapsulePenetration(
+                            lowered,
+                            settings.Radius,
+                            settings.Height,
+                            out var normal,
+                            out var depth)
+                        || normal.Y <= -0.25f)
+                    {
+                        continue;
+                    }
+
+                    if (normal.Y >= settings.MinimumGroundNormalY)
+                    {
+                        lowered = new SimulationVector3(
+                            lowered.X,
+                            (float)(lowered.Y + (float)(depth / normal.Y)),
+                            lowered.Z);
+                        if (lowered.Y >= (float)(kept.Y - ContactEpsilon))
+                        {
+                            return kept.Y;
+                        }
+
+                        raised = true;
+                    }
+                    else if (!shape.TryGetCapsulePenetration(
+                                 kept,
+                                 settings.Radius,
+                                 settings.Height,
+                                 out var keptNormal,
+                                 out _)
+                             || keptNormal.Y >= settings.MinimumGroundNormalY)
+                    {
+                        // Only a shape that also blocks at the kept height is a wall.
+                        return kept.Y;
+                    }
+                }
+
+                if (!raised)
+                {
+                    break;
+                }
+            }
+
+            return lowered.Y;
         }
 
         private static bool TryStepUp(

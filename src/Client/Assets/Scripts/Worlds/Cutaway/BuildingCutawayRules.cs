@@ -19,23 +19,31 @@ namespace Mmorpg.Client.Worlds
         // The camera must be this far beyond a wall's plane before the wall is cut.
         public const float CameraSideMargin = 0.1f;
 
-        // A character this close to the plane of a partition stands in its doorway.
+        // A character this close to a face of a wall stands in its doorway. It is larger than the
+        // camera's collision radius, 0.25 m, so the camera's sphere clears the wall once the
+        // character has left the doorway, and smaller than a character's radius, 0.35 m, so a
+        // character standing beside the wall is never in it.
         public const float DoorwayMargin = 0.3f;
 
         // How long a part takes to fade away or back.
         public const float FadeSeconds = 0.2f;
 
-        // Whether a character at the position is inside the building.
+        // Whether a character at the position is inside the building. It is inside from
+        // DoorwayMargin outside one outer face: that close to a face it can only stand in a
+        // door, and the building opens before the door wall above it would hold the camera.
+        // Beyond two faces at once it stands at a corner of the building, outside it.
         public static bool Contains(Bounds interior, Vector3 localPosition)
         {
             var min = interior.min;
             var max = interior.max;
-            return localPosition.x >= min.x
-                && localPosition.x <= max.x
-                && localPosition.z >= min.z
-                && localPosition.z <= max.z
-                && localPosition.y >= min.y - StoreyLeaveMargin
-                && localPosition.y <= max.y;
+            if (localPosition.y < min.y - StoreyLeaveMargin || localPosition.y > max.y)
+            {
+                return false;
+            }
+
+            var outsideX = Mathf.Max(min.x - localPosition.x, localPosition.x - max.x);
+            var outsideZ = Mathf.Max(min.z - localPosition.z, localPosition.z - max.z);
+            return outsideX <= 0f ? outsideZ <= DoorwayMargin : outsideZ <= 0f && outsideX <= DoorwayMargin;
         }
 
         // The storey a character at the height stands on: the highest whose floor its feet
@@ -58,30 +66,38 @@ namespace Mmorpg.Client.Worlds
             return storey;
         }
 
-        // Whether a wall of the character's storey is cut. An exterior wall is cut while the
-        // camera is outside it. A partition is cut while the camera and the character are on
-        // different sides of it, and while the character stands in its doorway. The camera
-        // position is the one the camera wants, before geometry pulls it in: a wall that is
-        // not cut would otherwise hold the camera inside and never be cut.
+        // Whether a wall of the character's storey is cut, by three rules:
+        // - While the character stands in the wall's doorway, closer to a face of the wall than
+        //   DoorwayMargin, the wall is cut wherever the camera is. The camera looks along the
+        //   wall from many angles there, and the jambs and the lintel beside the character
+        //   would otherwise hold it against the character.
+        // - Otherwise an exterior wall is cut while the camera is outside it.
+        // - Otherwise a partition is cut while the camera and the character are on different
+        //   sides of it.
+        // A camera must be CameraSideMargin beyond the plane to cut a standing wall, and a cut
+        // wall stays cut up to the plane, so the wall does not flicker. The camera position is
+        // the one the camera wants, before geometry pulls it in: a wall that is not cut would
+        // otherwise hold the camera inside and never be cut.
         public static bool IsWallCut(
             Vector3 planePoint,
             Vector3 planeNormal,
+            float thickness,
             bool exterior,
             Vector3 localCharacter,
             Vector3 localCamera,
             bool wasCut)
         {
+            var characterSide = Vector3.Dot(planeNormal, localCharacter - planePoint);
+            if (Mathf.Abs(characterSide) < (thickness * 0.5f) + DoorwayMargin)
+            {
+                return true;
+            }
+
             var margin = wasCut ? 0f : CameraSideMargin;
             var cameraSide = Vector3.Dot(planeNormal, localCamera - planePoint);
             if (exterior)
             {
                 return cameraSide > margin;
-            }
-
-            var characterSide = Vector3.Dot(planeNormal, localCharacter - planePoint);
-            if (Mathf.Abs(characterSide) < DoorwayMargin)
-            {
-                return Mathf.Abs(cameraSide) > margin;
             }
 
             return characterSide > 0f ? cameraSide < -margin : cameraSide > margin;
