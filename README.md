@@ -28,7 +28,7 @@ boundaries are defined in [Project Architecture](docs/PROJECT_ARCHITECTURE.md).
 
 - .NET SDK 10.0.301 or a newer .NET 10 SDK (`global.json`).
 - Docker Desktop with Linux containers.
-- Unity Editor 6000.6.7f1.
+- Unity Editor 6000.6.12f1.
 - Optional: the Unity CLI for Editor automation, and Blender 5.2 for art work.
 
 ## Quick Start

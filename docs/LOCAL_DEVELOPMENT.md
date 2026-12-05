@@ -11,8 +11,10 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
   the 10.0.3xx feature band or a later one is used, never a 10.0.1xx or
   10.0.2xx SDK and never .NET 11.
 - Docker Desktop with Linux containers.
-- Unity Editor 6000.6.7f1, installed with Unity Hub in its default path. It is
-  the version that `src/Client/ProjectSettings/ProjectVersion.txt` pins.
+- Unity Editor 6000.6.12f1, installed with Unity Hub in its default path, with
+  the module Windows Build Support (IL2CPP), which
+  [Build The Client](#build-the-client) needs. It is the version that
+  `src/Client/ProjectSettings/ProjectVersion.txt` pins.
 - Python 3 for the art pipeline tests in the quality gate. They use only the
   standard library and need no Blender.
 - The GitHub CLI, signed in, for the
@@ -1158,8 +1160,12 @@ Security rules:
 One-time setup on a new machine:
 
 1. Install the Unity CLI with `winget install Unity.CLI` and open a new
-   terminal. Unity Hub may already have installed it in
-   `%LOCALAPPDATA%\Unity\bin`.
+   terminal; `unity --version` then answers. Install it this way even when
+   Unity Hub offers to install the CLI: Unity Hub 4 runs as an MSIX package,
+   also when it is downloaded from the Unity website, so Windows redirects the
+   copy of the CLI that Hub writes to `%LOCALAPPDATA%\Unity\bin` into the
+   package's own folder below `%LOCALAPPDATA%\Packages`, where `unity` is not
+   found.
 2. Sign in with `unity auth login`.
 3. Open the project with `unity open src/Client`, or through Unity Hub, and wait
    for package import and script compilation to finish. If the Editor was
@@ -1727,13 +1733,21 @@ afterwards.
 
 Requirements on the machine:
 
-- Unity `6000.6.7f1` in the default Unity Hub path, and the Unity CLI signed
-  in: `unity license status` reports `License: active` and `Signed in: yes`.
+- Unity `6000.6.12f1` in the default Unity Hub path with the module Windows
+  Build Support (IL2CPP), which the weekly player build needs, and the Unity
+  CLI signed in: `unity preflight` reports `ok` for `auth`, `license`, and
+  `terms`, and `unity license status` lists `Unity Personal` as `Assigned`.
 - Git for Windows and the GitHub CLI, signed in with admin access to the
   repository.
 - An execution policy that runs local scripts: `Get-ExecutionPolicy` reports
-  `RemoteSigned` or `Unrestricted`. Windows PowerShell 5.1 is enough; the job
-  does not need PowerShell 7.
+  `RemoteSigned` or `Unrestricted`, or
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` sets it. Check and set
+  it in a normal PowerShell window from the Start menu: a shell that an MSIX
+  app such as the Claude desktop app runs can see its own copy of the registry,
+  so it may report `RemoteSigned` while the runner, which the Task Scheduler
+  starts, still sees `Restricted` and fails its job-started hook with `running
+  scripts is disabled on this system`. Windows PowerShell 5.1 is enough; the
+  job does not need PowerShell 7.
 
 Run these commands once from the repository root in a normal PowerShell window,
 not as administrator. Replace the version with the latest release from
@@ -1754,7 +1768,7 @@ Remove-Item $zip
 
 # Register the runner. The registration token is valid for one hour and is never printed.
 $token = gh api -X POST repos/DrottPoker/shooter-mmo/actions/runners/registration-token --jq .token
-& C:\actions-runner\config.cmd --unattended --replace --url https://github.com/DrottPoker/shooter-mmo --token $token --name "$env:COMPUTERNAME-unity" --labels unity-6000.6.7f1 --work _work
+& C:\actions-runner\config.cmd --unattended --replace --url https://github.com/DrottPoker/shooter-mmo --token $token --name "$env:COMPUTERNAME-unity" --labels unity-6000.6.12f1 --work _work
 Remove-Variable token
 
 # Install the job-started hook outside the runner folder.
@@ -1782,7 +1796,7 @@ Expected result:
 
 - The task state is `Running`.
 - The runner is listed with name `<COMPUTERNAME>-unity`, status `online`, and
-  labels `self-hosted`, `Windows`, `X64`, and `unity-6000.6.7f1`.
+  labels `self-hosted`, `Windows`, `X64`, and `unity-6000.6.12f1`.
 - The manual CI run passes the `Unity quality gate` job. Its `Set up runner`
   step reports `This self-hosted runner accepted the workflow_dispatch job`,
   the job summary lists both suites as passed, and the run uploads the XML
@@ -2049,8 +2063,9 @@ a test failure. Restore the license:
    icon.
 2. Start Unity Hub, sign in, and confirm that a valid Personal or organization
    license is active under `Preferences > Licenses`. Where the Unity CLI is
-   used, `unity auth login` signs it in again and `unity license status`
-   reports `License: active`.
+   used, `unity auth login` signs it in again, `unity license status` lists
+   `Unity Personal` as `Assigned`, and `unity preflight` reports `ok` for
+   `auth` and `license`.
 3. Open this project with the pinned Editor once and wait for package import
    and script compilation to finish without a licensing error.
 4. Close the Editor, keep the signed-in Hub session, and run
