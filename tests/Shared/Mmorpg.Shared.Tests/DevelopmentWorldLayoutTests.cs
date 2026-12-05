@@ -213,6 +213,42 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.False(IsOpenAbove(DevelopmentWorld2.Value, final, 10f), $"No roof above {target}.");
     }
 
+    // The test house, turned so its door faces the plaza to the west: in through the door, up
+    // the stairs along its far wall to the upper floor and back down, and through the
+    // partition's doorway into the far room.
+    [Theory]
+    [InlineData("the test house's upper floor", 13f, 0f, -10f, 20f, 3.3f, -13.5f)]
+    [InlineData("the test house's far room", 13f, 0f, -10f, 24.5f, 0f, -9.5f)]
+    [InlineData("the plaza from the test house's upper floor", 20f, 3.3f, -13.5f, 13f, 0f, -10f)]
+    public void TestHouseIsWalkedThroughAndUpItsStairs(
+        string target,
+        float startX,
+        float startY,
+        float startZ,
+        float x,
+        float y,
+        float z)
+    {
+        AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), new(x, y, z));
+    }
+
+    // Like the service hall's roof, the test house roof is out of reach, and its upper floor
+    // lies under the roof, so the walk ends on open ground beside the house.
+    [Fact]
+    public void TestHouseRoofEndsOnOpenGroundBesideTheHouse()
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(13f, 0f, -10f);
+
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(22f, 7f, -11.5f));
+
+        Assert.Equal(MovementPathPlanStatus.Closest, plan.Status);
+        var final = AssertFollowsToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
+        Assert.Equal(0f, final.PositionY, 3);
+        Assert.True(IsOpenAbove(DevelopmentWorld2.Value, final, 7.5f));
+        Assert.InRange(DistanceXz(final, 22f, -11.5f), 4f, 8f);
+    }
+
     [Theory]
     [InlineData(-20f, 0.15f, true)]
     [InlineData(-12f, 0.25f, true)]

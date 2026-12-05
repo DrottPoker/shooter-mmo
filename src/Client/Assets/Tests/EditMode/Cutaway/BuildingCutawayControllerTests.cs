@@ -1,0 +1,372 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Mmorpg.Client.Gameplay;
+using Mmorpg.Client.Worlds;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.TestTools;
+
+namespace Mmorpg.Client.Tests.EditMode
+{
+    // The building cutaway controller on the test building: hidden parts lose their colliders at
+    // once, fade away on runtime copies of their materials on the cutaway fade shader, and then
+    // draw only their shadows, still on those copies; everything comes back on its original
+    // materials when the character leaves, at once when the controller stops.
+    public sealed class BuildingCutawayControllerTests
+    {
+        public const string FadeShaderPath = "Assets/Art/Shaders/BuildingCutawayFade.shader";
+
+        private const float Fade = BuildingCutawayRules.FadeSeconds;
+
+        private static readonly Vector3 GroundEast = new Vector3(2f, 0f, 0f);
+        private static readonly Vector3 Outside = new Vector3(0f, 0f, -10f);
+        private static readonly Vector3 Overhead = new Vector3(2f, 12f, 0f);
+        private static readonly Vector3 South = new Vector3(2f, 8f, -12f);
+
+        private CutawayTestBuilding building;
+        private GameObject host;
+        private BuildingCutawayController controller;
+        private Shader fadeShader;
+
+        [SetUp]
+        public void SetUp()
+        {
+            building = new CutawayTestBuilding();
+            fadeShader = AssetDatabase.LoadAssetAtPath<Shader>(FadeShaderPath);
+            host = new GameObject("BuildingCutaway");
+            controller = host.AddComponent<BuildingCutawayController>();
+            Initialize(fadeShader);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Send("OnDestroy");
+            Object.DestroyImmediate(host);
+            building.Dispose();
+        }
+
+        [Test]
+        public void TheFadeShaderIsSupportedAndHasTheFadeProperty()
+        {
+            Assert.That(fadeShader, Is.Not.Null);
+            Assert.That(fadeShader.isSupported, Is.True);
+            Assert.That(fadeShader.FindPropertyIndex(BuildingCutawayController.FadeProperty), Is.GreaterThanOrEqualTo(0));
+            Assert.That(controller.CanFade, Is.True);
+        }
+
+        [Test]
+        public void AHiddenPartsCollidersGoOffAtOnceAndComeBackAtOnce()
+        {
+            controller.Present(GroundEast, South, 0f);
+
+            Assert.That(Enabled("UpperFloor"), Is.False);
+            Assert.That(Enabled("UpperNorthBase"), Is.False);
+            Assert.That(Enabled("UpperNorthWall"), Is.False, "a wall of a hidden storey");
+            Assert.That(Enabled("RoofSlab"), Is.False);
+            Assert.That(Enabled("GroundSouthWall"), Is.False);
+            Assert.That(Enabled("GroundSouthBase"), Is.True, "the base of a cut wall stays");
+            Assert.That(Enabled("GroundNorthWall"), Is.True);
+            Assert.That(Enabled("GroundFloor"), Is.True);
+            Assert.That(controller.IsPartHidden(Part(building.CutRoot("UpperNorth"))), Is.True);
+            Assert.That(controller.PartVisibility(Part(building.Roof)), Is.EqualTo(1f), "no time passed");
+
+            controller.Present(GroundEast, Overhead, 0f);
+            Assert.That(Enabled("GroundSouthWall"), Is.True);
+            Assert.That(Enabled("RoofSlab"), Is.False);
+
+            controller.Present(Outside, Overhead, 0f);
+            foreach (var name in new[] { "UpperFloor", "UpperNorthBase", "UpperNorthWall", "RoofSlab", "GroundSouthWall" })
+            {
+                Assert.That(Enabled(name), Is.True, name);
+            }
+        }
+
+        // A part that hides at once, without a frame of fading, gets its copies then; shown
+        // again, it is back on its originals.
+        [Test]
+        public void AHiddenPartThatCanFadeDrawsOnlyItsShadowOnItsCopiesUntilItIsShown()
+        {
+            controller.Present(GroundEast, Overhead, Fade);
+
+            var roof = Cube("RoofSlab");
+            var copy = roof.sharedMaterial;
+            Assert.That(copy, Is.Not.SameAs(building.Material));
+            Assert.That(copy.shader, Is.SameAs(fadeShader));
+            Assert.That(copy.GetFloat(BuildingCutawayController.FadeProperty), Is.Zero);
+            Assert.That(copy.GetColor("_BaseColor"), Is.EqualTo(building.Material.GetColor("_BaseColor")));
+            Assert.That(roof.shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly));
+            Assert.That(roof.forceRenderingOff, Is.False);
+
+            controller.ShowEverything();
+            AssertVisibleLook("RoofSlab");
+
+            controller.Present(GroundEast, Overhead, Fade);
+            Assert.That(roof.sharedMaterial, Is.SameAs(copy), "the copy is made once");
+            controller.Present(Outside, Overhead, Fade);
+            AssertVisibleLook("RoofSlab");
+            Assert.That(copy == null, Is.False, "the copy stays for the next time");
+        }
+
+        [Test]
+        public void AHiddenPartDrawsOnlyItsShadow()
+        {
+            controller.Present(GroundEast, South, Fade);
+
+            AssertHiddenLook("RoofSlab");
+            AssertHiddenLook("UpperFloor");
+            AssertHiddenLook("UpperNorthWall");
+            AssertHiddenLook("GroundSouthWall");
+            AssertVisibleLook("GroundFloor");
+            AssertVisibleLook("GroundSouthBase");
+            AssertVisibleLook("GroundNorthWall");
+            Assert.That(controller.PartVisibility(Part(building.Roof)), Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void AFadingPartDrawsWithARuntimeCopyOnTheFadeShader()
+        {
+            controller.Present(GroundEast, South, Fade * 0.5f);
+
+            var roof = Cube("RoofSlab");
+            Assert.That(roof.sharedMaterial, Is.Not.SameAs(building.Material));
+            Assert.That(roof.sharedMaterial.shader, Is.SameAs(fadeShader));
+            Assert.That(roof.sharedMaterial.GetFloat(BuildingCutawayController.FadeProperty), Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(roof.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+            Assert.That(controller.PartVisibility(Part(building.Roof)), Is.EqualTo(0.5f).Within(0.001f));
+
+            // One copy per source material and part.
+            Assert.That(Cube("UpperFloor").sharedMaterial, Is.SameAs(Cube("UpperNorthBase").sharedMaterial));
+            Assert.That(Cube("UpperFloor").sharedMaterial, Is.Not.SameAs(roof.sharedMaterial));
+            AssertVisibleLook("GroundFloor");
+
+            controller.Present(GroundEast, South, Fade * 0.5f);
+            AssertHiddenLook("RoofSlab");
+        }
+
+        [Test]
+        public void LeavingTheBuildingFadesEveryPartBack()
+        {
+            controller.Present(GroundEast, South, Fade);
+            controller.Present(Outside, South, Fade * 0.5f);
+
+            Assert.That(Enabled("RoofSlab"), Is.True);
+            Assert.That(Cube("RoofSlab").sharedMaterial.shader, Is.SameAs(fadeShader));
+            Assert.That(controller.State.HidesAnything, Is.False);
+
+            controller.Present(Outside, South, Fade * 0.5f);
+            foreach (var name in new[] { "RoofSlab", "UpperFloor", "UpperNorthWall", "GroundSouthWall", "GroundFloor" })
+            {
+                AssertVisibleLook(name);
+            }
+        }
+
+        [Test]
+        public void ShowingEverythingRestoresEveryPartAtOnce()
+        {
+            controller.Present(GroundEast, South, Fade * 0.5f);
+            controller.ShowEverything();
+
+            AssertEverythingShown();
+        }
+
+        [Test]
+        public void DisablingOrDestroyingTheControllerRestoresEverythingAndDestroysTheCopies()
+        {
+            controller.Present(GroundEast, South, Fade * 0.5f);
+            Send("OnDisable");
+            AssertEverythingShown();
+
+            controller.Present(GroundEast, South, Fade * 0.5f);
+            var copy = Cube("RoofSlab").sharedMaterial;
+            Assert.That(copy.shader, Is.SameAs(fadeShader));
+            Send("OnDestroy");
+            AssertEverythingShown();
+            Assert.That(copy == null, Is.True, "the runtime copy is destroyed");
+            Assert.That(building.Material == null, Is.False);
+        }
+
+        [Test]
+        public void AHiddenRendererThatCastsNoShadowIsNotDrawnAtAll()
+        {
+            Cube("RoofSlab").shadowCastingMode = ShadowCastingMode.Off;
+            Initialize(fadeShader);
+
+            controller.Present(GroundEast, Overhead, Fade);
+            Assert.That(Cube("RoofSlab").forceRenderingOff, Is.True);
+            Assert.That(Cube("RoofSlab").shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
+
+            controller.Present(Outside, Overhead, Fade);
+            Assert.That(Cube("RoofSlab").forceRenderingOff, Is.False);
+            Assert.That(Cube("RoofSlab").sharedMaterial, Is.SameAs(building.Material));
+        }
+
+        [Test]
+        public void APartOnAnotherShaderKeepsItsMaterialWhileItFades()
+        {
+            var unlit = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            try
+            {
+                Cube("RoofSlab").sharedMaterial = unlit;
+                Initialize(fadeShader);
+
+                controller.Present(GroundEast, Overhead, Fade * 0.5f);
+                Assert.That(Cube("RoofSlab").sharedMaterial, Is.SameAs(unlit));
+                Assert.That(Cube("RoofSlab").shadowCastingMode, Is.EqualTo(ShadowCastingMode.On));
+                Assert.That(Cube("UpperFloor").sharedMaterial.shader, Is.SameAs(fadeShader));
+
+                controller.Present(GroundEast, Overhead, Fade * 0.5f);
+                Assert.That(Cube("RoofSlab").sharedMaterial, Is.SameAs(unlit), "hidden on its original");
+                Assert.That(Cube("RoofSlab").shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly));
+            }
+            finally
+            {
+                Send("OnDestroy");
+                Object.DestroyImmediate(unlit);
+            }
+        }
+
+        [Test]
+        public void WithoutTheFadeShaderPartsSwitchAtOnce()
+        {
+            Initialize(null);
+            Assert.That(controller.CanFade, Is.False);
+
+            controller.Present(GroundEast, Overhead, 0f);
+            AssertHiddenLook("RoofSlab");
+            controller.Present(Outside, Overhead, 0f);
+            AssertVisibleLook("RoofSlab");
+        }
+
+        [Test]
+        public void TheStateNamesTheOpenBuildingAndTheBoxesOfTheHiddenParts()
+        {
+            var revision = controller.State.Revision;
+            controller.Present(GroundEast, South, 0f);
+
+            var state = controller.State;
+            Assert.That(state.Revision, Is.Not.EqualTo(revision));
+            Assert.That(state.HidesAnything, Is.True);
+            Assert.That(state.OpenBuilding, Is.SameAs(building.Building));
+            Assert.That(state.PlayerStorey, Is.EqualTo(0));
+
+            // The upper floor and four wall bases, four upper walls, the roof, and the south wall.
+            Assert.That(state.HiddenBoxCount, Is.EqualTo(11));
+            Assert.That(state.Conceals(new Vector3(0f, CutawayTestBuilding.UpperFloor, 0f)), Is.True);
+            Assert.That(state.Conceals(new Vector3(0f, 0f, 0f)), Is.False);
+
+            revision = state.Revision;
+            controller.Present(GroundEast, South, 0f);
+            Assert.That(state.Revision, Is.EqualTo(revision), "nothing changed");
+
+            controller.Present(Outside, South, 0f);
+            Assert.That(state.HidesAnything, Is.False);
+            Assert.That(state.OpenBuilding, Is.Null);
+            Assert.That(state.HiddenBoxCount, Is.Zero);
+        }
+
+        [Test]
+        public void ABuildingThatDoesNotValidateIsLeftOut()
+        {
+            building.Building.Configure(new Bounds(Vector3.zero, Vector3.zero), building.Building.Storeys);
+            LogAssert.Expect(LogType.Warning, new Regex("TestBuilding does not open: The interior needs a size"));
+            Initialize(fadeShader);
+
+            Assert.That(controller.PartCount, Is.Zero);
+            controller.Present(GroundEast, Overhead, Fade);
+            Assert.That(controller.State.HidesAnything, Is.False);
+        }
+
+        [Test]
+        public void PresentingFramesAllocatesNothing()
+        {
+            void Frames()
+            {
+                for (var frame = 0; frame < 12; frame++)
+                {
+                    controller.Present(GroundEast, frame % 6 < 3 ? South : Overhead, Fade * 0.4f);
+                }
+
+                controller.Present(Outside, Overhead, Fade);
+            }
+
+            Assert.That(ManagedAllocations.Of(Frames), Is.Zero);
+        }
+
+        private void Initialize(Shader shader)
+        {
+            controller.Initialize(new WorldCutaway(), null, new[] { building.Building }, shader);
+        }
+
+        // Runs one of the controller's Unity messages, which the Editor does not send outside
+        // Play Mode.
+        private void Send(string message)
+        {
+            typeof(BuildingCutawayController)
+                .GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(controller, null);
+        }
+
+        private int Part(Transform root)
+        {
+            return controller.Decision.IndexOf(root);
+        }
+
+        private Renderer Cube(string name)
+        {
+            return building.Cube(name);
+        }
+
+        private bool Enabled(string name)
+        {
+            return building.ColliderOf(name).enabled;
+        }
+
+        // A hidden part draws only its shadow: on its fade copies with the fade at 0 when it can
+        // fade, otherwise on its originals.
+        private void AssertHiddenLook(string name)
+        {
+            var renderer = Cube(name);
+            if (controller.CanFade)
+            {
+                Assert.That(renderer.sharedMaterial, Is.Not.SameAs(building.Material), name);
+                Assert.That(renderer.sharedMaterial.shader, Is.SameAs(fadeShader), name);
+                Assert.That(renderer.sharedMaterial.GetFloat(BuildingCutawayController.FadeProperty), Is.Zero, name);
+            }
+            else
+            {
+                Assert.That(renderer.sharedMaterial, Is.SameAs(building.Material), name);
+            }
+
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.ShadowsOnly), name);
+            Assert.That(renderer.forceRenderingOff, Is.False, name);
+        }
+
+        private void AssertVisibleLook(string name)
+        {
+            var renderer = Cube(name);
+            Assert.That(renderer.sharedMaterial, Is.SameAs(building.Material), name);
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), name);
+            Assert.That(renderer.forceRenderingOff, Is.False, name);
+            Assert.That(Enabled(name), Is.True, name);
+        }
+
+        private void AssertEverythingShown()
+        {
+            foreach (var name in new[] { "RoofSlab", "UpperFloor", "UpperNorthBase", "UpperNorthWall", "GroundSouthWall", "GroundFloor" })
+            {
+                AssertVisibleLook(name);
+            }
+
+            for (var part = 0; part < controller.PartCount; part++)
+            {
+                Assert.That(controller.IsPartHidden(part), Is.False);
+                Assert.That(controller.PartVisibility(part), Is.EqualTo(1f));
+            }
+
+            Assert.That(controller.State.HidesAnything, Is.False);
+        }
+    }
+}

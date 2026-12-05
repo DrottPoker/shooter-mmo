@@ -17,12 +17,16 @@ namespace Mmorpg.Client.WorldActors
     // corpse of a Mob with its own model, such as corpse.mob.feral_wolf, shows that model lying in
     // the last pose of Death, turned as the Mob died. While the Mob it replaces still falls there
     // it stays hidden, and then plays on the rest of that fall; until the model's prefab loads it
-    // is a capsule. Every other corpse is a generic capsule.
+    // is a capsule. Every other corpse is a generic capsule. CutawayConcealment conceals a corpse
+    // on a hidden storey of a building through its interaction target.
     [DisallowMultipleComponent]
     public sealed class CorpsePresentationController : MonoBehaviour
     {
         private readonly Dictionary<Guid, GameObject> presentations =
             new Dictionary<Guid, GameObject>();
+        // The interaction target of each presentation, which the building cutaway conceals.
+        private readonly Dictionary<Guid, CorpseInteractionTarget> targets =
+            new Dictionary<Guid, CorpseInteractionTarget>();
         private readonly Dictionary<Guid, Renderer> playerBodies = new Dictionary<Guid, Renderer>();
         // The lying body each player corpse shows, by the key of its model and look.
         private readonly Dictionary<Guid, string> playerBodyKeys = new Dictionary<Guid, string>();
@@ -45,6 +49,13 @@ namespace Mmorpg.Client.WorldActors
 
         [SerializeField]
         private GameObject corpsePrefab;
+
+        // The interaction targets of the corpses in view, one per presentation. A collection of
+        // the dictionary's own type, so a foreach over it allocates nothing.
+        public Dictionary<Guid, CorpseInteractionTarget>.ValueCollection Targets
+        {
+            get { return targets.Values; }
+        }
 
         // Called by the composition root before the component is activated. Without a World
         // scene context every player corpse is a capsule, and without the actor presentations,
@@ -160,6 +171,7 @@ namespace Mmorpg.Client.WorldActors
                 }
 
                 target.Apply(corpse);
+                targets[corpse.CorpseId] = target;
                 var renderer = isBody || isModel ? null : presentation.GetComponentInChildren<Renderer>();
                 if (renderer != null)
                 {
@@ -479,6 +491,7 @@ namespace Mmorpg.Client.WorldActors
             mobModels.Remove(corpseId);
             awaitingFalls.Remove(corpseId);
             awaitingBodies.Remove(corpseId);
+            targets.Remove(corpseId);
             if (!presentations.Remove(corpseId, out var presentation)
                 || presentation == null)
             {

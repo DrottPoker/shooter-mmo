@@ -13,6 +13,15 @@
             "patrolPathId": ""
         },
         {
+            "id": "development_world_2.test_house_guard",
+            "actorId": "npc.city_guard",
+            "x": 19.0,
+            "y": 3.3,
+            "z": -11.5,
+            "yawDegrees": 90.0,
+            "patrolPathId": ""
+        },
+        {
             "id": "development_world_2.outpost_guard",
             "actorId": "npc.city_guard",
             "x": -170.0,

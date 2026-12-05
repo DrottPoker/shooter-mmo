@@ -88,6 +88,7 @@ namespace Mmorpg.Client.Gameplay
         private IRealtimeAdminChannel realtimeAdmin;
         private LocalPlayerSource localPlayers;
         private WorldInputFocus inputFocus;
+        private WorldCutaway cutaway;
         private PlayerBodyTintSetting bodyTint;
         private PlayerBodyLookSetting bodyLook;
         private PlayerEquipment equipment;
@@ -276,7 +277,8 @@ namespace Mmorpg.Client.Gameplay
 
         // The composition root passes the client session, the realtime session and the movement,
         // player, look, and admin channels, the local player source that this context fills, the
-        // pointer focus, the body tint and look settings, and the local player's equipment when the
+        // pointer focus, the body tint and look settings, the local player's equipment, and the
+        // scene's building cutaway, whose hidden parts the local player's clicks pass, when the
         // scene loads, before Start runs.
         public void Initialize(
             IClientSession accountSession,
@@ -290,9 +292,16 @@ namespace Mmorpg.Client.Gameplay
             PlayerBodyTintSetting tintSetting,
             PlayerBodyLookSetting lookSetting,
             PlayerEquipment playerEquipment = null,
-            PresentationBudget budget = null)
+            PresentationBudget budget = null,
+            WorldCutaway worldCutaway = null)
         {
             EnsureBodyCaches();
+            cutaway = worldCutaway;
+            if (localPlayer != null)
+            {
+                localPlayer.SetCutaway(cutaway);
+            }
+
             clientSession = accountSession;
             realtimeSession = session;
             realtimeMovement = movement;
@@ -1439,6 +1448,7 @@ namespace Mmorpg.Client.Gameplay
             localPlayer.PlayerCamera.SetTarget(localPlayer.CameraTarget, localPlayer.PlayerInput);
             localPlayer.PlayerCamera.SetInputFocus(inputFocus);
             localPlayer.SetInputFocus(inputFocus);
+            localPlayer.SetCutaway(cutaway);
             localPlayers?.Set(localPlayer);
 
             // The cloth is laid from the camera that renders the World.
