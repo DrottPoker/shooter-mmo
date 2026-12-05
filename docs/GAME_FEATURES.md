@@ -338,7 +338,8 @@ revision, session, and availability for every request.
 - The character walks at one speed, 5 meters per second, slowed by a heavy load
   as [Carry Weight And Encumbrance](#carry-weight-and-encumbrance) describes, and
   turns toward its direction of travel. It climbs steps up to 0.35 m and slopes
-  up to 45 degrees; steeper surfaces are not ground. Routes never step off a
+  up to 45 degrees; steeper surfaces are not ground. Stairs and ramps are walked
+  at the same speed up and down. Routes never step off a
   ledge higher than 0.4 m, so from a raised platform they take the stairs down; a
   character that leaves the ground falls and keeps its momentum until it lands.
 - Characters wade in water and never swim. Below 0.5 m of water at the feet

@@ -329,6 +329,91 @@ public sealed class WorldCollisionTests
         Assert.InRange(state.PositionY, 0.89f, 0.901f);
     }
 
+    // A step down must not push the capsule out of the step it leaves, which threw the
+    // character forward at up to three times the walk speed.
+    [Theory]
+    [InlineData(0.33f, 0.5f)]
+    [InlineData(0.25f, 0.6f)]
+    [InlineData(0.15f, 0.5f)]
+    public void StairsAreWalkedAtWalkSpeedInBothDirections(float rise, float tread)
+    {
+        const int StepCount = 10;
+        const float StairsStartZ = -5f;
+        var boxes = new List<CollisionBoxAuthoringEntry> { Ground() };
+        for (var index = 0; index < StepCount; index++)
+        {
+            var top = rise * (index + 1);
+            boxes.Add(Box(
+                $"Test/Stair{index:00}",
+                0f,
+                top * 0.5f,
+                StairsStartZ + (tread * (index + 0.5f)),
+                1f,
+                top * 0.5f,
+                tread * 0.5f));
+        }
+
+        var topHeight = rise * StepCount;
+        var stairsEndZ = StairsStartZ + (tread * StepCount);
+        boxes.Add(Box("Test/Landing", 0f, topHeight * 0.5f, stairsEndZ + 2f, 1f, topHeight * 0.5f, 2f));
+        var world = CompileWorld(boxes.ToArray());
+
+        var down = AssertWalksAtWalkSpeed(world, topHeight, stairsEndZ + 1f, StairsStartZ - 2f, -1);
+        Assert.Equal(0f, down.PositionY, 3);
+        var up = AssertWalksAtWalkSpeed(world, 0f, StairsStartZ - 2f, stairsEndZ + 1f, 1);
+        Assert.Equal(topHeight, up.PositionY, 3);
+    }
+
+    // The foot of a ramp is ground beside the capsule's axis: the character rests on it
+    // instead of being pushed off it.
+    [Fact]
+    public void ARampIsWalkedDownAtWalkSpeedOntoTheGround()
+    {
+        var world = CompileWorld(Ground(), Ramp());
+
+        var state = AssertWalksAtWalkSpeed(world, 1.1f, -9f, -1f, -1);
+
+        Assert.Equal(0f, state.PositionY, 3);
+    }
+
+    // A wall beside a descent blocks at every height, so it never holds the character up.
+    [Fact]
+    public void ADescentAlongAWallFollowsTheRamp()
+    {
+        var world = CompileWorld(
+            Ground(),
+            Ramp(),
+            Box("Test/SideWall", 1.25f, 2f, -7f, 0.25f, 2f, 5f));
+        var state = PlayerMovementSimulation.CreateInitialState(MovementSettings, world, 0.5f, 1.1f, -9f, 0f);
+        var buffer = new CollisionQueryBuffer();
+
+        for (var tick = 0; tick < 40; tick++)
+        {
+            state = PlayerMovementSimulation.Step(
+                state,
+                Toward((uint)(tick + 1), 3f, -2f),
+                MovementSettings,
+                PlayerCarryState.Default,
+                world);
+
+            Assert.True(state.IsGrounded, $"Left the ground at tick {tick}.");
+            Assert.True(state.PositionX <= 0.651f, $"Entered the wall at tick {tick}: x = {state.PositionX}.");
+            Assert.True(
+                KinematicCharacterMotor.TryFindWalkableGround(
+                    world,
+                    MovementSettings.CharacterCollision,
+                    state.Position,
+                    0.01f,
+                    0.01f,
+                    buffer,
+                    out _,
+                    out _),
+                $"Stood off the ground at tick {tick}: ({state.PositionX}, {state.PositionY}, {state.PositionZ}).");
+        }
+
+        Assert.True(state.PositionZ > -5f, $"Stopped at z = {state.PositionZ}.");
+    }
+
     [Fact]
     public void DynamicCollisionWorldUpdatesSpatialMemberships()
     {
@@ -384,6 +469,49 @@ public sealed class WorldCollisionTests
         buffer.Clear();
         world.QueryShapes(queryBounds, CollisionLayers.CharacterMovement, buffer);
         Assert.Single(buffer.Shapes);
+    }
+
+    // Walks straight along Z and checks every tick: grounded, never faster than the walk
+    // speed, and the height only changes in the direction of the walk.
+    private static PlayerMovementState AssertWalksAtWalkSpeed(
+        ChunkedStaticCollisionWorld world,
+        float startY,
+        float startZ,
+        float endZ,
+        int heightDirection)
+    {
+        const float WalkStep = 5f / 30f;
+        var state = PlayerMovementSimulation.CreateInitialState(MovementSettings, world, 0f, startY, startZ, 0f);
+        var ticks = 0;
+        while (MathF.Abs(state.PositionZ - endZ) > 0.01f && ticks < 600)
+        {
+            var before = state;
+            state = PlayerMovementSimulation.Step(
+                state,
+                Toward((uint)(ticks + 1), 0f, endZ),
+                MovementSettings,
+                PlayerCarryState.Default,
+                world);
+            ticks++;
+            var at = $"tick {ticks} at ({state.PositionX}, {state.PositionY}, {state.PositionZ})";
+            Assert.True(state.IsGrounded, $"Left the ground, {at}.");
+            Assert.True(
+                MathF.Abs(state.PositionZ - before.PositionZ) <= WalkStep + 0.001f,
+                $"Moved {MathF.Abs(state.PositionZ - before.PositionZ)} m in one tick, {at}.");
+            Assert.True(
+                (state.PositionY - before.PositionY) * heightDirection >= -0.001f,
+                $"The height went the wrong way from {before.PositionY}, {at}.");
+        }
+
+        var expectedTicks = MathF.Abs(endZ - startZ) / WalkStep;
+        Assert.InRange(ticks, expectedTicks - 1f, expectedTicks + 1f);
+        return state;
+    }
+
+    // A 12 degree ramp that rises toward -Z and meets the ground near Z -4.
+    private static CollisionBoxAuthoringEntry Ramp()
+    {
+        return Box("Test/Ramp", 0f, 0.4f, -7f, 2.5f, 0.25f, 4f, 0.10452846f, 0f, 0f, 0.9945219f);
     }
 
     // Every tick names the same one-waypoint path, so the character keeps walking to it.

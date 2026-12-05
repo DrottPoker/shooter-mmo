@@ -1176,6 +1176,8 @@ Expected result:
   the stairs instead of stepping off the ledge.
 - Steps and short drops change height smoothly instead of snapping the
   rendered character or the camera to each step.
+- The character walks down the stairs at the same speed as up them and as on
+  flat ground, without darting forward at each step.
 - Standing on the slope leaves the character still, and its feet stay on the
   slope surface while it moves and while it stands.
 - A route against the boundary ends at the closest reachable point, and a route

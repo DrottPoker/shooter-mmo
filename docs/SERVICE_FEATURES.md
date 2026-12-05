@@ -1635,6 +1635,13 @@ movement tiers of the snapshots do not depend on it.
   loaded chunks instead of every cell in its range.
 - The character motor derives its substep count from the full displacement
   length, so no substep, diagonal or not, exceeds the configured limit.
+- The motor finds the ground below the capsule's axis and steps both ways
+  without changing the planar movement. Before a step up it rises as soon as the
+  capsule's side meets the step. Over a step down it keeps its height until the
+  capsule fits beside the step it leaves, so it is never pushed out of that step
+  sideways; walkable ground beside the axis, such as the foot of a ramp, holds
+  it up meanwhile. A shape that blocks the capsule at its kept height as well is
+  a wall and never holds it up.
 - Static shapes are assigned to every intersected chunk and deduplicated by
   stable id during queries. A chunk with more than 32 shapes indexes them in a
   planar grid of about 2 m cells, so terrain chunks with thousands of triangles
