@@ -47,6 +47,11 @@ namespace Mmorpg.Client.Core
         [SerializeField] private Material waterRingMaterial;
         [SerializeField] private Material waterSprayMaterial;
 
+        // The shader of the runtime copies through which the parts of a building fade away, URP
+        // Lit with a dither; no material asset uses it. Referencing it here puts it into the
+        // client content.
+        [SerializeField] private Shader buildingCutawayFadeShader;
+
         public int RequestTimeoutSeconds
         {
             get { return Mathf.Clamp(requestTimeoutSeconds, 1, 120); }
@@ -105,6 +110,11 @@ namespace Mmorpg.Client.Core
         public Material WaterSprayMaterial
         {
             get { return waterSprayMaterial; }
+        }
+
+        public Shader BuildingCutawayFadeShader
+        {
+            get { return buildingCutawayFadeShader; }
         }
 
         // The handle keeps the configuration and the catalog it references loaded. The owner

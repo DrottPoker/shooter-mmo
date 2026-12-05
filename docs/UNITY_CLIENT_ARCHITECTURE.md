@@ -72,6 +72,8 @@ largest, is split by area:
 | `Gameplay/Cloth` | The cloth chains on the bodies with their solver and scheduler; the cloth math itself is the assembly `Mmorpg.Client.Cloth` |
 | `Gameplay/Eyelids` | The eyelids of the bodies, their blink schedule, and its scheduler |
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
+| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, its frame's decision, `WorldCutaway`, the boxes of the hidden parts, the ground ray past them, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) |
+| `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
@@ -99,7 +101,7 @@ in the shared WorldData package at `src/Shared/WorldData/Editor`.
 
 | Folder | Holds |
 | --- | --- |
-| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Items`, `Movement`, `Networking`, `Progression`, `Protocol`, `Quests`, and `WorldActors` |
+| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Cutaway`, `Items`, `Movement`, `Networking`, `Progression`, `Protocol`, `Quests`, and `WorldActors` |
 | `Tests/EditMode/Fixtures` | Test-owned fixtures: a collision world, an item catalog, actor content, the quest catalog, and a copy of the quest content |
 | `Tests/Shared` | The assembly `Mmorpg.SharedTests`: test sources that the .NET test projects compile too and that the EditMode and PlayMode tests run, the PlayMode tests also in a built player |
 | `Tests/PlayMode` | The PlayMode assembly; `Player` holds the goldens that run in a built player |
@@ -138,12 +140,12 @@ layers from the bottom up:
 | `Mmorpg.Client.Cloth` | `ClothPose`, the cloth's target pose on plain data, `ClothSprings`, the springs that swing the cloth on it, `ClothWorld` and its Burst jobs, `ClothMath`, and the cloth's data types | none |
 | `Mmorpg.Client.Api` | `ApiClient`, HTTP contracts, `ApiError` | none |
 | `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves the content set at start | Api |
-| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
+| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
 | `Mmorpg.Client.Networking` | `RealtimeSimulationClient` with its transport `IRealtimeTransport` and `LiteNetLibRealtimeTransport`, and its parts: `RealtimeSession` with `IRealtimeSession`, `RealtimeMessageTable`, `RealtimePresenceRegistry`, a channel per feature such as `IRealtimeCorpseChannel`, `RealtimeDiagnostics` with `IRealtimeDiagnostics`, `RealtimeSender`, and `RealtimeConnection`; `NetworkMovementSession`, `ClientSessionRecovery`, `WorldExit`, and `ProgressionClientState`, which the items, quests, and UI read the character's level from | Api, Core, Worlds |
 | `Mmorpg.Client.Items` | Inventory, corpse, and vendor client state, prediction, and rules, the item catalog, presentation catalog loading | Api, Core, Networking |
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
-| `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
-| `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
+| `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
+| `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
 | `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, combat targeting and approach, the combatant view locator, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
 | `Mmorpg.Client.App` | `ClientBootstrap`, the composition root | The same as Ui, and Ui |
@@ -314,8 +316,10 @@ World scene
   |   +-- runtime remote player views, each a root of the World scene
   |   +-- PlayerBodyContent, PlayerBodyMeshes, PlayerBodyMaterials, PlayerCorpseBodies
   +-- runtime components that ClientBootstrap adds:
+      +-- BuildingCutawayController with the scene's WorldCutaway, which its readers share
       +-- WorldMenuController
       +-- WorldActorPresentationController and CorpsePresentationController
+      +-- CutawayConcealment
       +-- WaterWakePresentation
       +-- WorldInteractionTargetingController
       +-- CombatTargetingController, CombatProjectilePresentation,
@@ -2133,7 +2137,159 @@ Camera's field of view at runtime.
 A non-allocating spherecast from the pivot pulls the camera in front of
 obstructions at once and eases it back out, and it filters the local player
 hierarchy. Scrolling over interface does not zoom. The cursor is never locked or
-hidden.
+hidden. `DesiredPosition` is where the camera wants to be before an obstruction
+pulls it in: the pivot plus the eased zoom distance along the view direction,
+and the camera's own position before its first frame. The
+[building cutaway](#building-cutaway) reads it.
+
+### Building Cutaway
+
+The building cutaway opens the building that the local player's character
+stands in, as [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground)
+decides: the storeys above the character's storey and the roof fade away, and so
+do the walls of its storey that stand between the camera and the character.
+Opening a building is presentation only; the baked collision keeps every part.
+
+A building that opens has a `BuildingCutaway` on its root, in
+`Mmorpg.Client.Worlds`. It holds values only, in the building's local space: the
+interior, a box out to the outer faces of the walls and up to the top, and the
+storeys from the ground up with the roof last. A storey has a root, the height
+of its floor, or of the roof's underside, and its walls. A wall has a cut root,
+which holds the part of the wall that the cut hides, a point on its plane, a
+unit normal, which points out for an exterior wall, and whether it is exterior
+or a partition between two rooms. `TryValidate` checks the values.
+`BuildingCutawayRules` holds the rules on plain values: who is inside, which
+storey a height is on, with a margin that keeps the storey one step longer on
+the way down, which wall is cut, and who is concealed.
+
+Ownership:
+
+- `ClientBootstrap` adds a `BuildingCutawayController` to every World scene with
+  the scene's `BuildingCutaway` components, the `LocalPlayerSource`, a new
+  `WorldCutaway`, and the fade shader from `ClientConfig`. A building that does
+  not validate is left out with a warning.
+- The controller alone writes the `WorldCutaway`, the scene's one record of what
+  is hidden: the open building, the player's storey, `HidesAnything`, the boxes
+  of the hidden parts, and a `Revision` that changes with the hidden set. Its
+  readers get it through `Initialize`: `WorldSceneContext` hands it to the
+  local player, and `CutawayConcealment` reads it.
+- `BuildingCutawayDecision`, a plain class, decides the frame and keeps the
+  storey and the cut walls of the frame before.
+
+A part is a storey root or a wall's cut root. A renderer or an enabled collider
+belongs to the innermost part root above it, and a part below another part, such
+as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
+`Cutaway`:
+
+1. The controller reads the character's rendered position from
+   `LocalPlayerSource` and the camera's `DesiredPosition`. The camera moves
+   after the cutaway, so this is the position of the frame before.
+2. The open building is the one whose interior holds the character. Its storey
+   comes from `StoreyAt` with the storey of the frame before, none after the
+   character entered. The storeys above it are hidden, and each wall of its
+   storey is cut by `IsWallCut` for the camera's side of the wall.
+3. The colliders of a part that became hidden switch off at once, and those of
+   a part that came back switch on, so the camera's spherecast and the pointer
+   pass the hidden parts in the same frame.
+4. Each part's look moves toward its target over `FadeSeconds`, 0.2 s.
+
+The parts reach the queries of the World in three ways:
+
+- **Unity physics.** The camera's spherecast and `WorldPointerPicker` see no
+  collider of a hidden part.
+- **The ground click.** `LocalPlayerController.TryFindGroundPoint` casts through
+  `CutawayGroundRay` into the baked collision, which still holds the hidden
+  parts. When a hit lies within 0.05 m of a hidden part's box, the ray goes on
+  0.01 m behind the box's exit, at most 8 times. Each non-trigger collider of a
+  part gives an oriented box: a `BoxCollider` exactly and a `MeshCollider` by
+  the bounds of its mesh. `CollisionRaycast` and the worker are unchanged.
+- **The characters.** `WorldCutaway.Conceals` tells whether a position stands
+  on a hidden storey, from 0.2 m below its floor.
+
+`CutawayConcealment`, in `WorldActors`, runs at `Concealment` and conceals the
+other players, the world actors, and the corpses on a hidden storey. It walks
+their views every frame while something is hidden or concealed, so a view that
+is made or rebuilt on a hidden storey never shows, and does nothing otherwise;
+the walk allocates nothing. A concealed view stays active, so it keeps moving
+and animating, but every renderer below it has `forceRenderingOff`.
+`RendererConcealment` in `Gameplay` holds this part for every view: it collects
+the view's renderers again when the view's `hierarchyCount` changed and every
+0.1 s, `RecollectSeconds`, which also finds a renderer swapped for another
+without a change of the count, so a body or garment that arrives later stays
+hidden too. Between collects a concealed view costs a comparison per frame. Its
+pointer collider is off, `CombatantViewLocator.TryGetView` and `TryGetMob` give
+no view of it, and `WorldQuestMarkers` skips it, so it has no nameplate, health
+bar, quest marker, or menu option, and `CombatProjectilePresentation` shows no
+arrow on its string. The local player is never concealed.
+
+A part has three looks:
+
+| Look | Materials | Shadows |
+| --- | --- | --- |
+| Visible | The originals | The original shadow modes |
+| Fading | Runtime copies on the fade shader, with `_CutawayFade` going between 1 and 0 | The original shadow modes |
+| Hidden | The runtime copies with `_CutawayFade` at 0; the originals for a part that cannot fade | `ShadowsOnly`, so the light inside the building stays; a renderer that cast no shadow is not drawn at all |
+
+The fade shader, `Assets/Art/Shaders/BuildingCutawayFade.shader`
+(`Mmorpg/BuildingCutawayFade`), is a copy of URP Lit with one more property,
+`_CutawayFade`, in the `UnityPerMaterial` buffer, so it keeps the SRP Batcher.
+At 1 it draws exactly as Lit. Below 1 a 4x4 ordered dither on the screen clips
+that share of the pixels in the forward, GBuffer, depth, and depth normals
+passes; the shadow caster has no dither, so the shadow stays while a part fades.
+
+The shadow caster has a vertex function of its own instead. URP moves a caster
+away from the light by its depth bias and insets it along its normal, against
+shadow acne on its own faces, which lets the light leak in a stipple onto a face
+that lies flush against the caster, such as the top of a wall under a hidden
+floor slab or the top of a cut wall's base. A hidden part has no visible faces
+to protect, so with `hidden = 1 - _CutawayFade` the caster's position is
+`lerp(ApplyShadowBias(positionWS, normalWS, L), positionWS - L * _ShadowBias.x, hidden)`,
+where `L` is the direction toward the light. `_ShadowBias.x`, the depth bias, is
+negative, so at `hidden` 1 the caster moves toward the light by the length that
+URP moves it away, with no normal inset, and at `hidden` 0 the position is
+exactly URP's. The light direction of a punctual light and the clamp of the clip
+position are URP's. The fade moves the shadow smoothly between the two.
+
+The controller makes the copies with `new Material(shader)` and
+`CopyPropertiesFromMaterial`, one per source material and part, the first time
+the part fades or hides, and destroys them in `OnDestroy`. Only URP Lit
+materials fade; a part on another shader keeps its material and switches when
+its fade ends, and without the shader every part switches at once. A URP
+upgrade needs the copy compared with the package's Lit again, and
+`RuntimePresentationTests` checks that it has every property of Lit.
+`ClientConfig` references the shader, so a player build includes it, but no
+material asset uses it, so a build keeps only its variants without material
+keywords.
+
+When the character leaves the building, every part fades back. When the
+controller is disabled or destroyed, or there is no local player, every part is
+shown again at once.
+
+The cutaway is Provisional, with these limits:
+
+- A wall's plane is infinite, so a wall is cut for the camera's side of its
+  whole plane, also beyond the wall's ends.
+- A mesh collider counts by the bounds of its mesh, so the ground click also
+  passes the empty corner of an L-shaped hidden part. A visible part that lies
+  flush against the far face of a hidden part's box, such as the base of a cut
+  wall, is passed too, because the ray goes on just behind the box.
+- Nameplates behind walls or floors that are not hidden still show.
+- Only the building the character stands in opens.
+- A hidden part that cannot fade, on another shader than URP Lit or without the
+  fade shader, keeps URP's shadow bias, so the faces it lies flush against show
+  shadow acne.
+- Along the outline of a hidden part, as the light sees it, the faces it lies
+  flush against still show the shadow map's resolution: a sawtooth of light
+  along the sunlit outer edge of a wall's top under a hidden storey and of a
+  cut wall's base, and a small stipple in the corner where a cut wall met a
+  standing wall. It is about one shadow texel wide, like every shadow edge.
+- A player build has the fade shader's variants without material keywords only.
+  Every palette material has no keywords, but a part with a normal map, an
+  emission, or an alpha clip would fade with the wrong variant in a build. A
+  shader variant collection for the fade shader lifts this, when the first
+  building with such materials is made; until then the parts of a building use
+  Lit materials without maps, as
+  [Building Authoring](DEVELOPMENT_WORLDS.md#building-authoring) says.
 
 ### Presentation Order
 
@@ -2144,6 +2300,8 @@ Characters move in `Update`. Then, in this order:
 | ---: | --- | --- |
 | 50 | `Locomotion` | `CharacterLocomotionAnimator` reads how far its body moved, after every character moved and before the Animator evaluates |
 | 60 | `Projectiles` | `CombatProjectilePresentation` places arrows and bolts in `LateUpdate`, after the bodies posed their hands and drew their strings |
+| 90 | `Cutaway` | `BuildingCutawayController` decides what the building the player stands in hides and switches the colliders of its parts, before the camera's spherecast |
+| 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
 | 100 | `Camera` | `OrbitCameraController` follows the player |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
 | 120 | `Eyelids` | `EyelidScheduler` turns the eyelids of the bodies that blink or close their eyes in death |
@@ -5194,6 +5352,16 @@ How to run the suites, in the Editor or headless, is in
   Builder follows it. A builder that shapes something it does not own, such as a
   terrain, remembers what it changed with that thing and takes it back before
   it shapes it again, as `TerrainCarver` does.
+- Make a building open with a `BuildingCutaway` on its root whose values pass
+  `TryValidate`: a root per storey from the ground up with the roof last, each
+  storey's renderers and colliders below its root, and for each wall that is
+  cut a cut root below the storey that holds the part above the base that
+  stays. Draw its parts with URP Lit materials, so they fade, and give each
+  part's colliders a `BoxCollider` or a `MeshCollider` whose mesh bounds fit
+  the part, so the ground click passes it. Never hide a part of a building in
+  another way: the camera, the pointer, the ground click, and
+  `CutawayConcealment` follow only what `BuildingCutawayController` hides, as
+  [Building Cutaway](#building-cutaway) describes.
 - Keep prediction and reconciliation separate from remote interpolation.
 - Present every remote entity that moves through snapshots with
   `RemoteMovementPresenter`, so players and Mobs share one render clock, delay,

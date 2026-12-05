@@ -44,6 +44,7 @@ namespace Mmorpg.Client.Gameplay
         private ClientMovementPrediction movementPrediction;
         private LocalPlayerNavigator navigator;
         private WorldInputFocus inputFocus;
+        private WorldCutaway cutaway;
         private MovementSimulationSettings networkSettings;
         private PlayerMovementState authoritativeState;
         private bool hasAuthoritativeState;
@@ -331,27 +332,28 @@ namespace Mmorpg.Client.Gameplay
             DisableServerAuthoritativeMovement();
         }
 
+        // The building cutaway of the World scene, whose hidden parts a click passes; null for none.
+        public void SetCutaway(WorldCutaway worldCutaway)
+        {
+            cutaway = worldCutaway;
+        }
+
         // Where a ray meets walkable ground. The raycast uses the same baked collision as the
-        // planner and the worker, so world actors and their trigger bounds never stop it.
+        // planner and the worker, so world actors and their trigger bounds never stop it, and it
+        // passes the parts of a building that the cutaway hides.
         public bool TryFindGroundPoint(Ray ray, out Vector3 point)
         {
             point = default(Vector3);
             var movementSession = realtimeMovement != null ? realtimeMovement.MovementSession : null;
-            if (movementSession == null
-                || !CollisionRaycast.TryRaycast(
+            return movementSession != null
+                && CutawayGroundRay.TryCast(
                     movementSession.CollisionWorld,
-                    new SimulationVector3(ray.origin.x, ray.origin.y, ray.origin.z),
-                    new SimulationVector3(ray.direction.x, ray.direction.y, ray.direction.z),
+                    cutaway,
+                    ray,
                     MaximumClickDistance,
                     CollisionLayers.CharacterMovement,
                     clickQuery,
-                    out var hit))
-            {
-                return false;
-            }
-
-            point = new Vector3(hit.Point.X, hit.Point.Y, hit.Point.Z);
-            return true;
+                    out point);
         }
 
         private int Navigate(Vector3 destination, float range)

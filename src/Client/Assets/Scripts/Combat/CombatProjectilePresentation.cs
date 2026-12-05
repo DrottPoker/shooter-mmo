@@ -320,6 +320,9 @@ namespace Mmorpg.Client.Combat
                 flight.Start = shot.Point;
                 flight.Up = shot.Up;
                 flight.Launched = true;
+
+                // Hidden on the string while its archer was concealed, it flies now.
+                projectile.SetActive(true);
             }
             else
             {
@@ -362,6 +365,9 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
+            // The arrow of an archer without a view, such as one that the building cutaway
+            // conceals, does not show, and shows again with the archer.
+            var archerShows = views == null || views.TryGetView(shot.SourceEntityId, out _);
             if (shot.Body.TryGetNockedArrow(out var nock, out var forward, out var up))
             {
                 if (shot.Arrow == null)
@@ -373,7 +379,7 @@ namespace Mmorpg.Client.Combat
                 shot.Up = up;
                 shot.LetGoAt = -1f;
                 shot.Arrow.transform.SetPositionAndRotation(shot.Point, Quaternion.LookRotation(forward, up));
-                shot.Arrow.SetActive(true);
+                shot.Arrow.SetActive(archerShows);
                 return;
             }
 
@@ -381,6 +387,8 @@ namespace Mmorpg.Client.Combat
             {
                 return;
             }
+
+            shot.Arrow.SetActive(archerShows);
 
             var bow = shot.Body.Bow;
             if (bow == null || !bow.HasLoosed)

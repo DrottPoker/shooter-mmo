@@ -25,6 +25,9 @@ namespace Mmorpg.Client.Editor
         public const float StepHeight = 0.35f;
         public const float MaximumSlopeDegrees = 45f;
 
+        // The base of a cut wall that stays, so the room keeps its outline.
+        public const float WallBaseHeight = 0.3f;
+
         private const float RampThickness = 0.6f;
         private const float RampBurialDepth = 0.1f;
         private const float DecalHeight = 0.01f;
@@ -239,6 +242,165 @@ namespace Mmorpg.Client.Editor
             bool collidable,
             Quaternion rotation)
         {
+            return CreateBox(parent, name, center, size, material, collidable, rotation);
+        }
+
+        // One straight wall of a storey of a building that opens, along local X or Z from one
+        // end of its center line to the other, from bottom to top, with doorways open from the
+        // bottom up to their height. Below a group of the wall's name, the base boxes up to
+        // WallBaseHeight stay, and a group named Upper holds the wall above them and the
+        // lintels above the doorways, which the cut hides. Every box collides. The storey must
+        // lie at the origin of the building, so the returned plane, through the center line
+        // with the caller's normal, is in the building's local space.
+        public static BuildingCutawayWall CutawayWall(
+            Transform storey,
+            string name,
+            Vector2 from,
+            Vector2 to,
+            float bottom,
+            float top,
+            float thickness,
+            Material material,
+            Vector3 normal,
+            bool exterior,
+            params CutawayDoorway[] doorways)
+        {
+            var alongX = Mathf.Approximately(from.y, to.y);
+            if (alongX == Mathf.Approximately(from.x, to.x))
+            {
+                throw new ArgumentException("Wall " + name + " must run along X or Z and have a length.");
+            }
+
+            if (top - bottom <= WallBaseHeight)
+            {
+                throw new ArgumentException("Wall " + name + " must be higher than its base.");
+            }
+
+            var start = alongX ? Mathf.Min(from.x, to.x) : Mathf.Min(from.y, to.y);
+            var end = alongX ? Mathf.Max(from.x, to.x) : Mathf.Max(from.y, to.y);
+            var line = alongX ? from.y : from.x;
+            var sorted = (CutawayDoorway[])(doorways ?? Array.Empty<CutawayDoorway>()).Clone();
+            Array.Sort(sorted, (left, right) => left.From.CompareTo(right.From));
+
+            var wall = CreateGroup(storey, name);
+            var upper = CreateGroup(wall, "Upper");
+            var baseTop = bottom + WallBaseHeight;
+            var segment = 0;
+            var lintel = 0;
+            var cursor = start;
+            foreach (var doorway in sorted)
+            {
+                if (doorway.From < cursor || doorway.To > end || doorway.To <= doorway.From)
+                {
+                    throw new ArgumentException("A doorway of wall " + name + " must lie inside the wall and apart from the others.");
+                }
+
+                if (doorway.From > cursor)
+                {
+                    segment++;
+                    WallSegment(wall, upper, segment, alongX, line, cursor, doorway.From, bottom, baseTop, top, thickness, material);
+                }
+
+                var doorTop = bottom + doorway.Height;
+                if (doorTop < top)
+                {
+                    lintel++;
+                    WallBox(upper, "Lintel" + lintel.ToString("00"), alongX, line, doorway.From, doorway.To, doorTop, top, thickness, material);
+                }
+
+                cursor = doorway.To;
+            }
+
+            if (end > cursor)
+            {
+                segment++;
+                WallSegment(wall, upper, segment, alongX, line, cursor, end, bottom, baseTop, top, thickness, material);
+            }
+
+            var middle = (start + end) * 0.5f;
+            var planePoint = alongX ? new Vector3(middle, bottom, line) : new Vector3(line, bottom, middle);
+            return new BuildingCutawayWall(upper, planePoint, normal, exterior);
+        }
+
+        // Makes the group a building that opens above the character's storey, as Building
+        // Authoring in docs/DEVELOPMENT_WORLDS.md describes. The interior and the storeys are in
+        // the group's local space, from the ground up with the roof last.
+        public static BuildingCutaway OpenBuilding(
+            Transform building,
+            Bounds interior,
+            params BuildingCutawayStorey[] storeysFromTheGroundUp)
+        {
+            var cutaway = building.gameObject.AddComponent<BuildingCutaway>();
+            cutaway.Configure(interior, storeysFromTheGroundUp);
+            if (!cutaway.TryValidate(out var error))
+            {
+                throw new InvalidOperationException("Building " + building.name + " does not open: " + error);
+            }
+
+            return cutaway;
+        }
+
+        private static void WallSegment(
+            Transform wall,
+            Transform upper,
+            int segment,
+            bool alongX,
+            float line,
+            float start,
+            float end,
+            float bottom,
+            float baseTop,
+            float top,
+            float thickness,
+            Material material)
+        {
+            var suffix = segment.ToString("00");
+            WallBox(wall, "Base" + suffix, alongX, line, start, end, bottom, baseTop, thickness, material);
+            WallBox(upper, "Wall" + suffix, alongX, line, start, end, baseTop, top, thickness, material);
+        }
+
+        private static void WallBox(
+            Transform parent,
+            string name,
+            bool alongX,
+            float line,
+            float start,
+            float end,
+            float bottom,
+            float top,
+            float thickness,
+            Material material)
+        {
+            var middle = (start + end) * 0.5f;
+            var height = top - bottom;
+            var center = alongX
+                ? new Vector3(middle, bottom + (height * 0.5f), line)
+                : new Vector3(line, bottom + (height * 0.5f), middle);
+            var size = alongX
+                ? new Vector3(end - start, height, thickness)
+                : new Vector3(thickness, height, end - start);
+            CreateBox(parent, name, center, size, material, true, Quaternion.identity);
+        }
+
+        private static Transform CreateGroup(Transform parent, string name)
+        {
+            var group = new GameObject(name)
+            {
+                isStatic = true
+            };
+            group.transform.SetParent(parent, false);
+            return group.transform;
+        }
+
+        private static GameObject CreateBox(
+            Transform parent,
+            string name,
+            Vector3 center,
+            Vector3 size,
+            Material material,
+            bool collidable,
+            Quaternion rotation)
+        {
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
             box.isStatic = true;
@@ -435,5 +597,23 @@ namespace Mmorpg.Client.Editor
 
             return null;
         }
+    }
+
+    // A doorway of a cut wall, from and to along the wall's axis in the building's local space,
+    // open from the wall's bottom up to its height.
+    internal readonly struct CutawayDoorway
+    {
+        public CutawayDoorway(float from, float to, float height)
+        {
+            From = from;
+            To = to;
+            Height = height;
+        }
+
+        public float From { get; }
+
+        public float To { get; }
+
+        public float Height { get; }
     }
 }

@@ -2,7 +2,7 @@
   "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-2",
-  "revision": "58b3b05ccb08b37bddb44b9879652e81a58b3d6d199c83d1ec198a6cdbd4f15d",
+  "revision": "393307dc8f5f25791028afbd7e344be93710478efe2b55e6b9680dfcf472e0b9",
   "spawnSources": [
     {
       "id": "development_world_2.feral_alpha",
@@ -285,6 +285,26 @@
       "structuralFingerprint": "0227ebf3a01d034826f0370701339aba143937be9b30c4709099fc3e4f3fc93e"
     },
     {
+      "id": "development_world_2.test_house_guard",
+      "kind": "point",
+      "actorId": "npc.city_guard",
+      "instanceCount": 1,
+      "patrolPathId": "",
+      "originX": 19,
+      "originY": 3.3,
+      "originZ": -11.5,
+      "minimumX": 19,
+      "minimumZ": -11.5,
+      "maximumX": 19,
+      "maximumZ": -11.5,
+      "yawDegrees": 90,
+      "rows": 1,
+      "columns": 1,
+      "spacing": 0,
+      "seed": 0,
+      "structuralFingerprint": "5e430a91fed1cf1a6e83190a0cd0ac9ca966e927c5580964c96573182c325ccb"
+    },
+    {
       "id": "development_world_2.town_guards",
       "kind": "group",
       "actorId": "npc.city_guard",
@@ -558,6 +578,17 @@
       "yawDegrees": 0,
       "patrolPathId": "",
       "structuralFingerprint": "f197c488b3f8cb576e78a978d4596ab35c06e74c62ac0388974f8e180f0f110f"
+    },
+    {
+      "id": "development_world_2.test_house_guard:0000",
+      "spawnDefinitionId": "development_world_2.test_house_guard",
+      "actorId": "npc.city_guard",
+      "x": 19,
+      "y": 3.3,
+      "z": -11.5,
+      "yawDegrees": 90,
+      "patrolPathId": "",
+      "structuralFingerprint": "7d03001c72be9f9116dac47830f898f401c6c2871b837c425a7f3a87bcb70478"
     },
     {
       "id": "development_world_2.town_guards:0000",

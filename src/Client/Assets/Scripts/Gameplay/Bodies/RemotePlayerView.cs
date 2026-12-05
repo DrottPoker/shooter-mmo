@@ -17,7 +17,9 @@ namespace Mmorpg.Client.Gameplay
         private const string PointerTargetName = "PointerTargetBounds";
 
         private readonly RemoteMovementPresenter movement = new RemoteMovementPresenter();
+        private readonly RendererConcealment concealment = new RendererConcealment();
         private CharacterLocomotionAnimator body;
+        private CapsuleCollider pointerTarget;
         private int presentedDiscontinuities;
 
         // The local player's collision chunks, which ground this player where they are loaded.
@@ -54,6 +56,24 @@ namespace Mmorpg.Client.Gameplay
 
         // The height of the movement capsule above the root, the player's ground point.
         public float TargetHeight { get; private set; }
+
+        // Whether the building cutaway conceals the player, who stands on a hidden storey: nothing
+        // of it draws and the pointer cannot pick it, while it keeps moving and animating.
+        public bool IsConcealed
+        {
+            get { return concealment.IsConcealed; }
+        }
+
+        // Called again while concealed, with the time since the last call, it also conceals the
+        // renderers that arrived since.
+        public void SetConcealed(bool concealed, float deltaTime = 0f)
+        {
+            concealment.Apply(transform, concealed, deltaTime);
+            if (pointerTarget != null && pointerTarget.enabled == concealed)
+            {
+                pointerTarget.enabled = !concealed;
+            }
+        }
 
         public static bool SupportsArchetype(string archetypeId)
         {
@@ -212,6 +232,8 @@ namespace Mmorpg.Client.Gameplay
             capsule.radius = characterCollision.Radius;
             capsule.height = characterCollision.Height;
             capsule.center = new Vector3(0f, characterCollision.Height * 0.5f, 0f);
+            capsule.enabled = !IsConcealed;
+            pointerTarget = capsule;
         }
 
         private void ApplyPresentedPose()

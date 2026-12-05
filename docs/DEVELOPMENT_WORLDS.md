@@ -5,7 +5,7 @@ developed feature, and a stress arena that keeps every player and actor in one
 interest radius. This document describes what each one is for, their layouts,
 how their scenes are composed, rebuilt, and baked, the World Builder, which makes
 a World's water and the beds it carves into the terrain from shapes, and the
-rules for authoring World collision and water.
+rules for authoring buildings that open, World collision, and water.
 
 A World is reusable content. A shard references one World at a time and may
 change that reference only while the shard is fully offline and drained; see
@@ -60,7 +60,7 @@ in both:
 | Light grey | Town square, booth, and arena floors |
 | Blue grey | Buildings, platforms, walls, and pillars |
 | Brick red | Roofs |
-| Orange | Ramps, stairs, cover, crates, and the bridges |
+| Orange | Ramps, stairs, railings, cover, crates, and the bridges |
 | Bright green | A movement test the character gets through |
 | Bright red | A movement test the character must not get through |
 | Brown grey | Rock |
@@ -128,12 +128,28 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | Town walls | 3 m high, inner faces on X/Z `±36`, 10 m gates in the middle of each side, corner towers | |
 | Spawn | `(0, 0, -12)`, cyan pad | Faces Mira |
 | Mira the Quartermaster | `(0, 0, 6)`, facing south | The service hall stands behind her |
-| Town guards | `(-4, 0, -33)` and `(4, 0, -33)` | Inside the south gate |
+| Town guards | `(-4, 0, -33)` and `(4, 0, -33)` | Inside the south gate; a third guard stands in the test house |
 | Service hall | X `-9` to `9`, Z `12` to `20`, 6 m high | Routes around it; a click on its roof ends beside it |
 | Northwest house | X `-28` to `-16`, Z `17` to `27` | Solid |
-| Arcade | Four pillars around X/Z `16` to `28` with a roof at 4 m | Walk under a roof; camera under a roof |
-| Open house | X `-27.5` to `-16.5`, Z `-27.5` to `-16.5`, doorway on the east side at Z `-23.2` to `-20.8` | Walk into a room through a door |
+| Arcade | Four pillars around X/Z `16` to `28` with a roof at 4 m | Walk under a roof, which fades while the character stands below it |
+| Open house | X `-27.5` to `-16.5`, Z `-27.5` to `-16.5`, doorway on the east side at Z `-23.2` to `-20.8` | Walk into a room through a door; the roof fades and the 4 m walls are cut to their base on the camera's side |
+| Test house | X `16` to `28`, Z `-15.5` to `-7.5`, turned so its door faces west, at Z `-10.8` to `-9.2` | Two storeys that open, described below |
 | Crates | Around `(23, 0, -23)` | Small obstacles |
+
+The test house shows a building that opens, as
+[Buildings](GAME_FEATURES.md#buildings) describes, and follows
+[Building Authoring](#building-authoring). Its group `TestHouse` stands at
+`(22, 0, -11.5)`, turned 180 degrees, so its local east is world west; the
+positions below are in the world:
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Ground storey | Floor at 0, painted light brown, walls 3.05 m high, 0.3 m thick | Two rooms parted at X `22` by a partition with a 1.6 m doorway at Z `-14.3` to `-12.7`; the door and the doorway are 2.3 m high |
+| Stairs | X `26.3` to `27.7`, ten 0.33 m steps with 0.5 m treads from Z `-8.3` down to `-13.3` | Along the far wall of the far room, rising southward from their foot at the north wall up to the upper floor at 3.3 m |
+| Upper storey | Floor at 3.3 m, 0.25 m thick, walls up to 6.6 m without a door | The floor leaves an opening above the stairs, X `26.2` to `27.7`, Z `-13.3` to `-7.8`, with a 1 m railing along it |
+| Guard | `(19, 3.3, -11.5)`, facing the stairs | A town guard on the upper floor, above the first room |
+| Roof | X `15.5` to `28.5`, Z `-16` to `-7`, 6.6 to 7 m | |
+| Sign | `(13.5, 0, -14)` | `TEST HOUSE`, south of the door |
 
 ### Movement Course
 
@@ -360,8 +376,32 @@ heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 bodies and their deep water edges in 144 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
-rewrites the tunnel arch mesh and the highlands terrain data with serialization
-noise only; restore those two files from Git.
+rewrites three files with serialization noise only: the tunnel arch mesh
+`M_DevelopmentWorld2_TunnelArch.asset` and the terrain data of the highlands and
+of the waterside, `TD_DevelopmentWorld2_Highlands.asset` and
+`TD_DevelopmentWorld2_Waterside.asset`, all in
+`Assets/Art/Terrain/DevelopmentWorld2`. Restore those three files from Git.
+
+The same works from the command line in a running Editor, as
+[Unity Editor Automation With Unity CLI](LOCAL_DEVELOPMENT.md#unity-editor-automation-with-unity-cli)
+describes, without the menus' confirmation. Save or discard the changes of
+every open scene first: the builders and the bake otherwise wait on Unity's
+save dialog. Write a C# file outside the repository with these lines, which
+rebuild Development World 2 and bake both Worlds; a first line with
+`Mmorpg.Client.Editor.DevelopmentWorld1Builder.RebuildForAutomation();` also
+rebuilds Development World 1:
+
+```csharp
+Mmorpg.Client.Editor.DevelopmentWorld2Builder.RebuildForAutomation();
+Mmorpg.Client.Editor.WorldCollisionBaker.BakeWorldScenes();
+return 0;
+```
+
+and run it with `unity command eval_file --file <path> --project-path
+src/Client`. The command may report that the Editor's main thread timed out
+after five seconds while the Editor keeps working; wait until
+`unity command editor_status` reports `ready` again, and read the Console with
+`unity command console`. The expected result is the same as above.
 
 `Bake World Scenes` validates the World scene catalog against the Addressables
 World scenes and bakes every mapped World in one deterministic pass, then
@@ -430,6 +470,10 @@ simulation:
 - Every movement course station behaves as its label says.
 - The town, bridge, maze, camera tests, arena, and highlands routes work, and the
   inside of the peak stays unreachable.
+- A route from the plaza goes through the test house's door up its stairs to the
+  upper floor, one goes through the partition's doorway into its far room, one
+  comes back down from the upper floor to the plaza, and a click on its roof
+  ends on open ground beside it.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -447,11 +491,78 @@ Inspector keeps, so selecting one never changes its file, that the waterside has
 its lake, river, sea, and stream without colliders, out of static batching, and
 with the shared water material, that the waterfall's column and the sea beyond
 the World only show, that the World Builder finds no problem in the scene and a
-rebuild of its water and its terrain's beds changes nothing, and that the
-checked-in bake holds
-exactly the scene's boxes, terrain cells, mesh triangles, and water surfaces,
-deep water edges where there is water, and one movement-only box per placed
-resource node.
+rebuild of its water and its terrain's beds changes nothing, that every building
+that opens validates, collides with enabled boxes only below its storeys, and
+keeps a base beside every cut wall, that Development World 2's test house, open
+house, and arcade open with their storeys and walls, and that the checked-in bake
+holds exactly the scene's boxes, terrain cells, mesh triangles, and water
+surfaces, deep water edges where there is water, and one movement-only box per
+placed resource node. `CutawayWallBuilderTests` checks the builders' wall
+helper.
+
+## Building Authoring
+
+A building that opens above the character's storey, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides,
+is a group below the collision root with a `BuildingCutaway` component; the
+client reads it as [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway)
+describes. These rules apply to every World scene.
+
+- Every value is in the building group's local space, so the group may stand
+  anywhere and be turned about the vertical axis. The interior is a box out to
+  the outer faces of the walls and up to the top of the roof; a character in it
+  is inside the building.
+- The building is made of storeys from the ground up, with the roof last. A
+  storey is a child group at the building's origin that holds everything of
+  that storey: its floor, its walls, the stairs that start on it, railings, and
+  floor paint. The floor slab of an upper storey belongs to that storey, so it
+  hides with it. A storey's floor height is the top of its floor, and the roof's
+  is its underside; each lies above the one below it.
+- A wall of a storey that is cut has a base and an upper part. The base, the
+  lowest 0.3 m, is a box of the wall's group and stays, so a room keeps its
+  outline. The upper part and the lintels over the doorways lie in a group named
+  `Upper` below the wall's group, the wall's cut root, which the cut hides. The
+  wall's plane runs through its center line; its normal points out of the
+  building for an exterior wall and either way for a partition between two
+  rooms. Things that are not cut, such as a railing, are boxes of the storey.
+- Every collider below a storey is an enabled, non-trigger `BoxCollider`. The
+  client switches the colliders of a hidden part off and passes a ground click
+  through each box of it, and the bake reads the boxes as World collision like
+  any other. Give every part a URP Lit material of the palette, so it fades.
+  Until a shader variant collection keeps the fade shader's variants for
+  material keywords, use Lit materials without maps, as the palette's are: a
+  normal map, an emission, or an alpha clip would fade with the wrong variant in
+  a player build, as the limits of
+  [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
+- Names below one parent are unique, because the bake names each box by its
+  path in the hierarchy.
+- The builders make a building with two helpers of `DevelopmentWorldBuilder`.
+  `CutawayWall` makes one wall along X or Z from one end of its center line to
+  the other, between a bottom and a top height, with doorways from and to along
+  the wall and as high as given: the base boxes, the `Upper` group with the
+  wall above the base and the lintels, and gaps at the doorways in both. It
+  returns the wall's cut root, plane, normal, and whether it is exterior.
+  `OpenBuilding` adds the `BuildingCutaway` to the building's group, configures
+  it, and stops the rebuild when it does not validate.
+
+A building must also be walkable by the shared route planner, which searches a
+0.5 m grid and keeps 0.4 m of clearance:
+
+- A door or doorway is at least 1.5 m wide and 2.2 m high, centered so a cell
+  center has its clearance on both sides, as for the
+  [movement course gaps](#movement-course).
+- A staircase has treads of at least 0.5 m and rises of at most 0.35 m. The
+  planner steps from cell to cell, so a shorter tread lets one step skip a step
+  and rise twice the step height, which it refuses. Put the step edges on the
+  cell borders, the multiples of 0.5 m in world space, or at least off the cell
+  centers, so every cell center stands on one step.
+- A staircase is entered from its foot: the floor cell in front of the first
+  step keeps its clearance from walls and from the second step, which the
+  clearance reaches above the step height. Beside the first step the second
+  step is too close, so a staircase cannot be entered from its side.
+- An NPC on an upper floor keeps the height of its spawn, while a Mob is put on
+  the first surface below 20 m above its spawn, which would be the roof. Place
+  NPCs, not Mobs, on upper floors.
 
 ## Terrain And Mesh Collision Authoring
 

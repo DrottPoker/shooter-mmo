@@ -22,6 +22,7 @@ namespace Mmorpg.Client.WorldActors
     [DisallowMultipleComponent]
     public class WorldActorView : MonoBehaviour, IWorldInteractionTarget
     {
+        private readonly RendererConcealment concealment = new RendererConcealment();
         private BoxCollider interactionCollider;
 
         public ulong TargetEntityId { get; private set; }
@@ -47,6 +48,25 @@ namespace Mmorpg.Client.WorldActors
         public RealtimeWorldInteractionTargetKind TargetKind
         {
             get { return RealtimeWorldInteractionTargetKind.WorldActor; }
+        }
+
+        // Whether the building cutaway conceals the actor, which stands on a hidden storey:
+        // nothing of it draws and the pointer cannot pick it, while it keeps moving and animating.
+        public bool IsConcealed
+        {
+            get { return concealment.IsConcealed; }
+        }
+
+        // Called again while concealed, with the time since the last call, it also conceals the
+        // renderers that arrived since.
+        public void SetConcealed(bool concealed, float deltaTime = 0f)
+        {
+            concealment.Apply(transform, concealed, deltaTime);
+            var clickable = IsTargetActive && !concealed;
+            if (interactionCollider != null && interactionCollider.enabled != clickable)
+            {
+                interactionCollider.enabled = clickable;
+            }
         }
 
         public virtual void Initialize(WorldActorClientEntry actor)
@@ -105,7 +125,7 @@ namespace Mmorpg.Client.WorldActors
             ApplyPose(actor);
             if (interactionCollider != null)
             {
-                interactionCollider.enabled = actor.IsActive;
+                interactionCollider.enabled = actor.IsActive && !IsConcealed;
             }
 
             ApplyActivity(actor.IsActive);

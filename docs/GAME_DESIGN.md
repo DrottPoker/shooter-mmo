@@ -20,6 +20,8 @@ Implemented:
   creation, and Shard selection with one active session per character.
 - Click-to-move movement that wades through water and stops at deep water, the
   orbit camera, and the right-click world menu with Examine.
+- [Buildings that open](#buildings-and-underground) above the character's
+  storey, with their walls cut on the camera's side.
 - The item foundation: inventory, equipment, Bags, the Bank, Recovery Storage,
   insurance, carry weight, the death partition, and corpses.
 - One currency, Gold, and one NPC vendor.
@@ -56,9 +58,9 @@ Planned, as this document describes: abilities and the ability bar,
 elemental damage and resistances, threat, healing abilities with Healing
 Power, potions, food, and drinking, movement impairments, Movement Speed,
 talents, an editor for Mob combat profiles, profession levels and crafting, the
-other
-gathering professions, buildings that open above the character and open-topped
-underground places, gameplay rule areas with their own body times, the hostile flag
+other gathering professions, open-topped underground places and the transition
+that leads there, tunnels whose ground above fades, the fade of trees and
+cliffs outdoors, gameplay rule areas with their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
 [Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status. The status
@@ -562,10 +564,14 @@ controls and their values are in
 
 ## Buildings And Underground
 
-Planned: none of the rules below is implemented. Today buildings, roofs, and
-tunnels are solid in the picture and in the collision, and a wall only pulls
-the camera in front of it, as [Orbit Camera](GAME_FEATURES.md#orbit-camera)
-describes.
+Implemented: buildings that open above the character's storey, with their
+walls cut on the camera's side, the clicks that pass hidden parts, and the
+characters hidden on hidden storeys, as [Buildings](GAME_FEATURES.md#buildings)
+describes. Planned: the fade of single things that cover the character
+outdoors, such as trees and cliffs, tunnels under terrain whose ground fades,
+and open-topped underground places with the transition that leads there. Today
+a tunnel under terrain and everything outdoors stay solid in the picture, and
+only pull the camera in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides

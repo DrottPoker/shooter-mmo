@@ -112,7 +112,8 @@ namespace Mmorpg.Client.Combat
                 && actor is MobView;
         }
 
-        // The visible view of a Mob, or false for a player, another actor kind, or a hidden Mob.
+        // The visible view of a Mob, or false for a player, another actor kind, a hidden Mob, or a
+        // Mob that the building cutaway conceals.
         public bool TryGetMob(ulong entityId, out MobView mob)
         {
             mob = null;
@@ -122,11 +123,12 @@ namespace Mmorpg.Client.Combat
             }
 
             mob = actor as MobView;
-            return mob != null && mob.gameObject.activeInHierarchy;
+            return mob != null && mob.gameObject.activeInHierarchy && !mob.IsConcealed;
         }
 
         // A visible presentation of the combatant, or false when it has none right now,
-        // such as a hidden dead Mob or an actor whose view waits to be made.
+        // such as a hidden dead Mob, an actor whose view waits to be made, or a character that
+        // the building cutaway conceals.
         public bool TryGetView(ulong entityId, out CombatantView view)
         {
             view = default(CombatantView);
@@ -152,7 +154,8 @@ namespace Mmorpg.Client.Combat
 
             if (sceneContext != null
                 && sceneContext.TryGetRemotePlayer(entityId, out var remote)
-                && remote.gameObject.activeInHierarchy)
+                && remote.gameObject.activeInHierarchy
+                && !remote.IsConcealed)
             {
                 view = new CombatantView(
                     remote.transform,
@@ -163,7 +166,8 @@ namespace Mmorpg.Client.Combat
 
             if (actorPresentation != null
                 && actorPresentation.TryGetView(entityId, out var actor)
-                && actor.gameObject.activeInHierarchy)
+                && actor.gameObject.activeInHierarchy
+                && !actor.IsConcealed)
             {
                 view = new CombatantView(
                     actor.transform,

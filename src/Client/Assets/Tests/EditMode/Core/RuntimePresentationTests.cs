@@ -6,6 +6,7 @@ using Mmorpg.Client.Core;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Ui;
+using Mmorpg.Client.WorldActors;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -63,6 +64,28 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // The building cutaway fades a part through runtime copies of its URP Lit materials on
+        // this shader, so it must take every property of Lit and add the fade.
+        [Test]
+        public void TheClientConfigurationCarriesTheBuildingCutawayFadeShader()
+        {
+            var config = AssetDatabase.LoadAssetAtPath<ClientConfig>(ClientConfigPath);
+            var lit = Shader.Find(BuildingCutawayController.FadingShaderName);
+
+            Assert.That(config, Is.Not.Null);
+            var shader = config.BuildingCutawayFadeShader;
+            Assert.That(shader, Is.EqualTo(AssetDatabase.LoadAssetAtPath<Shader>(BuildingCutawayControllerTests.FadeShaderPath)));
+            Assert.That(shader.isSupported, Is.True);
+            Assert.That(ShaderUtil.ShaderHasError(shader), Is.False);
+            Assert.That(shader.FindPropertyIndex(BuildingCutawayController.FadeProperty), Is.GreaterThanOrEqualTo(0));
+            Assert.That(lit, Is.Not.Null);
+            for (var index = 0; index < lit.GetPropertyCount(); index++)
+            {
+                var property = lit.GetPropertyName(index);
+                Assert.That(shader.FindPropertyIndex(property), Is.GreaterThanOrEqualTo(0), property);
+            }
+        }
+
         [Test]
         public void RuntimeScriptsCreatePrimitivesOnlyThroughRuntimePrimitives()
         {
@@ -110,6 +133,22 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(hudOrder, Is.GreaterThan(cameraOrder));
             Assert.That(nameplateOrder, Is.GreaterThan(cameraOrder));
             Assert.That(questMarkerOrder, Is.GreaterThan(cameraOrder));
+        }
+
+        // The building cutaway decides before the camera moves, so the camera passes the walls
+        // it cut, and the characters on a hidden storey are concealed after it decided and
+        // before anything is placed over their heads.
+        [Test]
+        public void TheCutawayDecidesBeforeTheCameraAndConcealsBeforeTheHeadsAreMarked()
+        {
+            var cutawayOrder = ExecutionOrder(typeof(BuildingCutawayController));
+            var concealmentOrder = ExecutionOrder(typeof(CutawayConcealment));
+
+            Assert.That(cutawayOrder, Is.GreaterThan(ExecutionOrder(typeof(CharacterLocomotionAnimator))));
+            Assert.That(cutawayOrder, Is.LessThan(ExecutionOrder(typeof(OrbitCameraController))));
+            Assert.That(concealmentOrder, Is.GreaterThan(cutawayOrder));
+            Assert.That(concealmentOrder, Is.LessThan(ExecutionOrder(typeof(WorldNameplates))));
+            Assert.That(concealmentOrder, Is.LessThan(ExecutionOrder(typeof(WorldQuestMarkers))));
         }
 
         private static int ExecutionOrder(Type type)

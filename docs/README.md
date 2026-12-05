@@ -89,7 +89,7 @@ How to work on a part of the project.
 | Setup, running the stack, checks, pull requests, Unity Editor automation, or operations | [Local Development](LOCAL_DEVELOPMENT.md) |
 | The server images, the production-like stack, a deployment's settings, ports, TLS, update order, backups, or sizing | [Deployment](DEPLOYMENT.md) |
 | Making or changing art | [Art Pipeline](ART_PIPELINE.md) |
-| A development World's layout, World collision and water authoring, or the World Builder | [Development Worlds](DEVELOPMENT_WORLDS.md) |
+| A development World's layout, building, World collision, and water authoring, or the World Builder | [Development Worlds](DEVELOPMENT_WORLDS.md) |
 | Authoring content or adding a kind of content | [Game Content](../content/README.md) |
 | A text table, a text key, or a kind of player-facing text | [Text Tables](../content/README.md#text-tables) |
 | A test project, test rule, or test database | [Backend Tests](../tests/README.md) |
