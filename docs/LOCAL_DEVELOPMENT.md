@@ -194,7 +194,7 @@ dotnet run --project src/Server/SimulationWorker --launch-profile StressArena
 
 The profile sets worker `local-simulation-worker-2`, shard `local-shard-2`,
 World `development-world-1`, and UDP port `27016`, so both workers run side by
-side against the same GameService, PostgreSQL, and Redis.
+side against the same GameService.
 
 Expected result: the second worker logs shard `local-shard-2`, World
 `development-world-1`, and UDP port `27016`. `GET /api/shards` lists both
@@ -277,17 +277,18 @@ describes.
 
 SimulationWorker has no HTTP surface. Its health check is a one-time run that
 loads and validates its configuration and content as a normal start does, then
-checks GameService readiness, Redis, and its UDP port, and exits. Run it while
-the normal worker is stopped, because it needs the port:
+checks GameService readiness, within the GameService call timeout
+`SimulationWorker:GameServiceTimeoutSeconds`, and its UDP port, and exits. Run
+it while the normal worker is stopped, because it needs the port:
 
 ```powershell
 dotnet run --project src/Server/SimulationWorker -- --health-check-only
 $LASTEXITCODE
 ```
 
-Expected result: one `... ready at ...` line per dependency and exit code `0`.
-With Redis or GameService stopped, a corrupted collision chunk, or UDP port
-27015 taken, the run exits with a nonzero code.
+Expected result: a `game-service ready at ...` line, a `udp-port ready at ...`
+line, and exit code `0`. With GameService stopped, a corrupted collision
+chunk, or UDP port 27015 taken, the run exits with a nonzero code.
 
 While a worker runs, check that it owns its UDP socket:
 

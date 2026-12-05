@@ -188,18 +188,17 @@ message that lists every problem, when:
   empty or a placeholder: a value that starts with `replace-with-`, as in
   `.env.example`, or one that the repository's Compose files or CI workflow
   publish. Redis takes its password as `password=` in the connection string,
-  and the readiness probes of GameService and SimulationWorker authenticate with
-  it.
+  and the readiness probe of GameService authenticates with it.
 
 SimulationWorker applies the same rules to its own settings and refuses to
-start, with one message that lists every problem, when outside Development:
+start, with one message that lists every problem, when outside Development. It
+never talks to Redis, so it neither reads nor judges `ConnectionStrings:Redis`:
 
 - `SIMULATION_WORKER_SERVICE_SECRET` is set. The worker's secret is
   `SimulationWorker:GameServiceSecret`, the one that GameService holds for its
   worker id.
 - `SimulationWorker:GameServiceSecret` is a placeholder or a secret that the
-  repository publishes, or `ConnectionStrings:Redis` has an empty, placeholder,
-  or published password.
+  repository publishes.
 - `SimulationWorker:AdvertisedHost` is a wildcard address, `0.0.0.0` or `::`,
   which no player can connect to.
 - `SimulationWorker:GameServiceBaseUrl` is plain `http` to an IP address that
@@ -264,8 +263,10 @@ the container: a runtime that restarts containers on exit does not act on an
 unhealthy one, as [Health Checks](DEPLOYMENT.md#health-checks) describes.
 
 `--health-check-only` of the worker is the check of a worker that does not run:
-it loads all configuration and content and needs the UDP port that a running
-worker holds, so it cannot be the health check of a container.
+it loads all configuration and content, checks GameService readiness within the
+GameService call timeout `SimulationWorker:GameServiceTimeoutSeconds`, and
+needs the UDP port that a running worker holds, so it cannot be the health
+check of a container.
 
 ## Accounts And Authentication
 
@@ -3218,7 +3219,6 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `Movement:MaximumSubstepDistance`, `MaximumPenetrationIterations` | `0.1`, `6` | Motor substep length and collision resolution |
 | `Movement:PathContinuationSeconds` | `3` | How long in all a player whose inputs stop arriving keeps walking its path, a whole number from 0 to 5 seconds, well inside the 256 inputs the client keeps for replay; 0 pauses it after three steps, as [Server-Authoritative Movement](#server-authoritative-movement) describes |
 | `ActorCatalogPath`, `ItemCatalogPath`, `QuestCatalogPath`, `CombatRulesPath`, `CharacterAppearancePath` | `WorldData/Actors/core.actor-catalog.json`, `WorldData/Items/core.item-catalog.json`, `WorldData/Quests/core.quest-catalog.json`, `WorldData/Combat/combat-rules.json`, `WorldData/Characters/appearance.json` | Content files in the output; the World's actor spawns and collision come from the World directory |
-| `ConnectionStrings:Redis`, `HealthChecks:TimeoutMilliseconds` | `127.0.0.1:6379`, `1000` | Redis for the health check and its timeout |
 | `DevelopmentItemInteractions:GlobalBankAndRecoveryAccess` | `true` in `appsettings.Development.json` | Development only: Bank and Recovery access from anywhere |
 | `DevelopmentAdmin:Enabled` | `true` in `appsettings.Development.json` | Development only: the admin tools |
 

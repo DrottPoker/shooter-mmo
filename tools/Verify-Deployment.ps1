@@ -175,6 +175,7 @@ else {
     $worker = $config.services.'simulation-worker'.environment
     if ($worker.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "simulation-worker does not run in the Production environment." }
     if ($worker.SimulationWorker__GameServiceSecret -ne $dummy.WORKER_1_SECRET) { Add-Problem "The worker's secret does not come from WORKER_1_SECRET." }
+    if ($worker.PSObject.Properties.Name -contains "ConnectionStrings__Redis") { Add-Problem "simulation-worker gets the Redis connection string, which it never uses." }
     $held = $config.services.'game-service'.environment."ServiceAuthentication__SimulationWorkers__$($worker.SimulationWorker__SimulationWorkerId)"
     if ($held -ne $dummy.WORKER_1_SECRET) { Add-Problem "GameService holds no secret for the worker id $($worker.SimulationWorker__SimulationWorkerId)." }
     if (-not $worker.SimulationWorker__HealthFilePath) { Add-Problem "The worker has no health file for its health check." }

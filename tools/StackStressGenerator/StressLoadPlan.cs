@@ -454,7 +454,6 @@ public sealed record StressLoadPlan(
             }
 
             workerEnvironment["GAME_SERVICE_BASE_URL"] = FullStackGameServiceUrl;
-            workerEnvironment["ConnectionStrings__Redis"] = RedisConnection;
             workerEnvironment["SIMULATION_WORKER_SERVICE_SECRET"] = FullStackWorkerSecret;
             workerEnvironment["SIMULATION_WORKER_ID"] = WorkerId;
             workerEnvironment["SIMULATION_SHARD_ID"] = scenario.ShardId;
@@ -527,9 +526,9 @@ public sealed record StressLoadPlan(
             ]);
         }
 
-        // The worker refuses the shared worker secret, a published secret, and a Redis without a
-        // password outside the Development environment, as GameService does, and a load run has
-        // all three, so every run starts it there. That environment also loads the worker's
+        // The worker refuses the shared worker secret and a published secret outside the
+        // Development environment, as GameService does, and every load run hands it the shared
+        // one, so every run starts it there. That environment also loads the worker's
         // appsettings.Development.json, whose two options stay off unless the run needs one: the
         // admin teleport of a playing run to its home grounds.
         workerEnvironment["DOTNET_ENVIRONMENT"] = "Development";

@@ -640,9 +640,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(10),
-            "127.0.0.1:6379",
-            TimeSpan.FromSeconds(1))
+            TimeSpan.FromSeconds(10))
         {
             UdpQuotas = options.UdpQuotas ?? UdpQuotaConfig.Default,
             InterestManagement = options.InterestManagement

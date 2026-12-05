@@ -24,14 +24,14 @@ that stack, and this runbook. Everything that needs a real host is listed under
 | Migration job | `migrate`, which applies the migrations and seeds and ends | Once per update | No |
 
 ```text
-player ---TLS---> proxy ---HTTP---> GameService ---> PostgreSQL
+player ---TLS---> proxy ---HTTP---> GameService ---> PostgreSQL and Redis
 player ---sealed UDP---> SimulationWorker ---HTTP + worker secret---> GameService
-                         SimulationWorker and GameService ---> Redis
 ```
 
 A player talks to the proxy for everything but the game itself, and to the worker's UDP port for
-the game. The worker never talks to a player over HTTP and never reaches PostgreSQL: it asks
-GameService for everything durable, as [Project Architecture](PROJECT_ARCHITECTURE.md) describes.
+the game. The worker never talks to a player over HTTP and never reaches PostgreSQL or Redis: it
+asks GameService for everything durable, as [Project Architecture](PROJECT_ARCHITECTURE.md)
+describes.
 GameService also audits its own database, at start and every hour, as
 [The Economy Audit](#the-economy-audit) describes.
 
@@ -190,7 +190,6 @@ SimulationWorker:
 | `SimulationWorker:GameServiceBaseUrl` | `http://game-service:8080` | Where it calls GameService; see [The Call Between Worker And GameService](#the-call-between-worker-and-gameservice) |
 | `SimulationWorker:GameServiceSecret` | the worker's secret | The same value as GameService holds for this worker id; at least 32 characters and never a placeholder |
 | `SimulationWorker:AdvertisedHost`, `AdvertisedUdpPort` | `127.0.0.1`, `28015` | The endpoint that placement hands to players, which must be reachable from the player's side, so never a wildcard address |
-| `ConnectionStrings:Redis` | as GameService's | Redis for its health check; the password must be real |
 | `SimulationWorker:HealthFilePath` | `/tmp/worker-ready` | The file that its health check reads |
 | `SimulationWorker:ShutdownTimeoutSeconds` | `40` | The host's shutdown timeout, which the whole orderly stop shares: at least 6 times `GameServiceTimeoutSeconds` plus 3 seconds, the worker refuses to start with less. The container's `stop_grace_period`, 60 seconds in the stack, must stay at least 5 seconds longer; `tools/Verify-Deployment.ps1` holds the Compose file to it |
 
@@ -203,9 +202,8 @@ worker's `RegistryHeartbeatSeconds` plus `GameServiceTimeoutSeconds` plus one se
 the call timeout, the heartbeat intervals, and the retries around it, 140 seconds with the defaults.
 Raise a tolerance or a timeout on the worker only together with the lease.
 
-The worker also refuses, outside Development, the shared secret variable, a secret or Redis
-password that is a placeholder or that the repository publishes, and plain HTTP to a public IP
-address, as
+The worker also refuses, outside Development, the shared secret variable, a secret that is a
+placeholder or that the repository publishes, and plain HTTP to a public IP address, as
 [Hosts, Secrets, And Passwords Outside Development](SERVICE_FEATURES.md#hosts-secrets-and-passwords-outside-development)
 describes. The other settings of both services have defaults that need no change to start; the
 tables in [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) list them.
@@ -506,7 +504,7 @@ sees.
 | The worker | Its players' connections time out. At GameService the Shard stays assigned to the dead runtime, and its sessions stay held, so a character cannot join again and the account cannot start another character | The Shard shows offline once the registry lease ended, within 30 seconds. A restarted worker keeps retrying while the previous runtime's lease is live and takes the Shard over then, which releases the old runtime's sessions and tickets at once; without a restart the sessions end when their leases do, within 150 seconds. Players join again once the worker is back | The alerts `SimulationWorkerDown` and `ShardOffline`; `docker compose ps` and the worker's log; `GET /api/shards` after the restart | Place and vitals since the last checkpoint, at most 30 seconds, and the durable work that only the dead process held: arrow shots and quest credits that had not committed. An item action in flight at GameService either committed or did not, and the player sees which after joining |
 | GameService | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with everything durable paused and the players told that saving is paused, then goes on as before when GameService answers, since the session leases outlast the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
 | PostgreSQL | GameService answers `database_unavailable` or 503 for everything that needs the database, and its readiness is 503, so the proxy takes it out of rotation. The workers see server errors, which count as an outage | Connections come back by themselves when the database answers. A transaction that was open rolled back, and an item operation that is repeated with its operation id returns the committed result. Within the outage tolerance the workers go on as after a GameService restart | The database's own log and health; `docker compose run --rm migrate migrate --plan` shows nothing pending; the alerts `GameServiceErrorRate` and `DatabasePoolSaturated`; then `audit` | What the database did not acknowledge; its durability is its configuration, not the service's, and backups are in [Back Up PostgreSQL](#back-up-postgresql) |
-| Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. GameService validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. A running worker does not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` GameService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
+| Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. GameService validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. The worker does not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` GameService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
 
 A crash of the proxy takes the front door and nothing else: the workers call GameService directly,
 and players already in the world are connected to their worker over UDP. Whatever the crash, run

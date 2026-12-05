@@ -221,7 +221,8 @@ public sealed class StressLoadPlanTests
         Assert.Equal(
             plan.GameServiceEnvironment["SIMULATION_WORKER_SERVICE_SECRET"],
             plan.WorkerEnvironment["SIMULATION_WORKER_SERVICE_SECRET"]);
-        Assert.Equal("127.0.0.1:56379", plan.WorkerEnvironment["ConnectionStrings__Redis"]);
+        Assert.Equal("127.0.0.1:56379", plan.GameServiceEnvironment["ConnectionStrings__Redis"]);
+        Assert.False(plan.WorkerEnvironment.ContainsKey("ConnectionStrings__Redis"));
         Assert.Equal("27025", plan.WorkerEnvironment["SIMULATION_WORKER_UDP_PORT"]);
         Assert.Equal("1", plan.WorkerEnvironment["SimulationWorker__ItemInteraction__DurableCorpseRefreshSeconds"]);
         Assert.Equal(
@@ -247,10 +248,9 @@ public sealed class StressLoadPlanTests
         Assert.Equal("60", plan.GameServiceEnvironment["RateLimiting__Public__WindowSeconds"]);
     }
 
-    // The worker refuses the load stack's shared and published secrets and its Redis without a
-    // password outside the Development environment, so the worker of every shipped scenario
-    // starts there, in both modes, with the two options of its Development settings off unless
-    // the run teleports its bots.
+    // The worker refuses the load stack's shared and published secrets outside the Development
+    // environment, so the worker of every shipped scenario starts there, in both modes, with the
+    // two options of its Development settings off unless the run teleports its bots.
     [Fact]
     public void TheWorkerOfEveryShippedScenarioRunsInTheDevelopmentEnvironmentWithItsOptionsOff()
     {

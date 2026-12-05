@@ -33,9 +33,7 @@ public sealed record SimulationWorkerConfig(
     TimeSpan GameServiceTimeout,
     string GameServiceSecret,
     TimeSpan SimulationSessionHeartbeatInterval,
-    TimeSpan RegistryHeartbeatInterval,
-    string RedisConnectionString,
-    TimeSpan HealthCheckTimeout)
+    TimeSpan RegistryHeartbeatInterval)
 {
     // How many session heartbeat requests, and releases at shutdown, run at once.
     public int SimulationSessionHeartbeatMaxConcurrency { get; init; } = 8;
@@ -290,7 +288,6 @@ public sealed record SimulationWorkerConfig(
                     + exception.Message);
             }
         }
-        var redis = Require(configuration.GetConnectionString("Redis"), "ConnectionStrings:Redis", errors);
 
         var udpPort = PositiveInt(
             First(section["UdpPort"], configuration["SIMULATION_WORKER_UDP_PORT"]),
@@ -653,10 +650,6 @@ public sealed record SimulationWorkerConfig(
             collisionStreamingSection["UnloadRadiusChunks"],
             "SimulationWorker:CollisionStreaming:UnloadRadiusChunks",
             errors);
-        var healthTimeoutMilliseconds = PositiveInt(
-            configuration["HealthChecks:TimeoutMilliseconds"],
-            "HealthChecks:TimeoutMilliseconds",
-            errors);
 
         if (udpPort > 65535)
         {
@@ -934,18 +927,6 @@ public sealed record SimulationWorkerConfig(
             errors.Add("SimulationWorker:GameServiceSecret still has the .env.example placeholder value.");
         }
 
-        if (redis is not null)
-        {
-            try
-            {
-                Mmorpg.Server.Common.Networking.RedisConnectionString.ParseRequiredEndpoint(redis);
-            }
-            catch (InvalidOperationException exception)
-            {
-                errors.Add($"ConnectionStrings:Redis is invalid: {exception.Message}");
-            }
-        }
-
         if (errors.Count > 0)
         {
             throw new InvalidOperationException(
@@ -973,9 +954,7 @@ public sealed record SimulationWorkerConfig(
             TimeSpan.FromSeconds(authTimeoutSeconds),
             gameServiceSecret!,
             TimeSpan.FromSeconds(sessionHeartbeatSeconds),
-            TimeSpan.FromSeconds(registryHeartbeatSeconds),
-            redis!,
-            TimeSpan.FromMilliseconds(healthTimeoutMilliseconds))
+            TimeSpan.FromSeconds(registryHeartbeatSeconds))
         {
             SimulationSessionHeartbeatMaxConcurrency = sessionHeartbeatMaxConcurrency,
             SimulationSessionHeartbeatBatchSize = sessionHeartbeatBatchSize,
@@ -1040,9 +1019,9 @@ public sealed record SimulationWorkerConfig(
     }
 
     // The rules that only the Development environment may break, as GameService has them: the
-    // secret and the Redis password must be real, the one shared worker secret is for the local
-    // stack only, and the call to GameService must not carry the secret in the clear over an
-    // address that is not private. Development keeps today's local settings.
+    // secret must be real, the one shared worker secret is for the local stack only, and the call
+    // to GameService must not carry the secret in the clear over an address that is not private.
+    // Development keeps today's local settings.
     public IReadOnlyList<string> ErrorsOutsideDevelopment(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -1058,13 +1037,6 @@ public sealed record SimulationWorkerConfig(
         {
             errors.Add(
                 "SimulationWorker:GameServiceSecret is a placeholder or a secret that the repository publishes; outside the Development environment it needs a real secret.");
-        }
-
-        if (PlaceholderSecrets.IsPlaceholderPassword(
-                Mmorpg.Server.Common.Networking.RedisConnectionString.ParseCredentials(RedisConnectionString).Password))
-        {
-            errors.Add(
-                "ConnectionStrings:Redis has no password or a placeholder one; outside the Development environment Redis needs a real secret in password=.");
         }
 
         if (AdvertisedHost is "0.0.0.0" or "::" or "[::]")

@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Mmorpg.Testing;
 
-// A loopback stand-in for Redis that answers only AUTH and PING, for the readiness probes. With
+// A loopback stand-in for Redis that answers only AUTH and PING, for GameService's readiness probe. With
 // a password it refuses PING until the connection authenticated, as Redis with requirepass does.
 public sealed class FakeRedisServer : IAsyncDisposable
 {

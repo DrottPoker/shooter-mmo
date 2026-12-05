@@ -426,8 +426,7 @@ public sealed class MobCorpseLifecycleServiceTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["SIMULATION_WORKER_SERVICE_SECRET"] =
-                    "phase-fourteen-unit-test-secret-at-least-32-characters",
-                ["ConnectionStrings:Redis"] = "localhost:6379"
+                    "phase-fourteen-unit-test-secret-at-least-32-characters"
             })
             .Build();
         return SimulationWorkerConfig.FromConfiguration(configuration);

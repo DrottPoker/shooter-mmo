@@ -919,9 +919,7 @@ public sealed class WorldActorRuntimeTests
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(10),
-            "127.0.0.1:6379",
-            TimeSpan.FromSeconds(1));
+            TimeSpan.FromSeconds(10));
     }
 
     private static MovementSimulationSettings CreateMovementSettings()

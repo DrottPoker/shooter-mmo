@@ -147,7 +147,6 @@ services:
     image: shooter-mmo/simulation-worker:local
     environment:
       DOTNET_ENVIRONMENT: Production
-      ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
       SimulationWorker__SimulationWorkerId: deploy-worker-1
       SimulationWorker__GameServiceBaseUrl: http://game-service:8080
       SimulationWorker__GameServiceSecret: ${WORKER_1_SECRET:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
@@ -158,8 +157,6 @@ services:
       SimulationWorker__HealthFilePath: /tmp/worker-ready
     depends_on:
       game-service:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     ports:
       - "${STACK_BIND_ADDRESS:-127.0.0.1}:${WORKER_UDP_PORT:-28015}:27015/udp"

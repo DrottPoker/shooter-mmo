@@ -41,4 +41,14 @@ public sealed class ConnectionStringTests
     {
         Assert.Throws<InvalidOperationException>(() => RedisConnectionString.ParseRequiredEndpoint(value));
     }
+
+    [Fact]
+    public void RedisCredentialsComeFromTheOptionsOfTheConnectionString()
+    {
+        Assert.Equal(
+            new RedisCredentials("game", "secret=with=equals"),
+            RedisConnectionString.ParseCredentials("redis:6379, User=game ,PASSWORD=secret=with=equals,ssl=false"));
+        Assert.Equal(new RedisCredentials(null, null), RedisConnectionString.ParseCredentials("127.0.0.1:6379"));
+        Assert.Equal(new RedisCredentials(null, null), RedisConnectionString.ParseCredentials("127.0.0.1:6379,password="));
+    }
 }

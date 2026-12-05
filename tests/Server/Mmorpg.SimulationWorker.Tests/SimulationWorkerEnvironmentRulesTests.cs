@@ -4,15 +4,14 @@ using Mmorpg.SimulationWorker.Config;
 namespace Mmorpg.SimulationWorker.Tests;
 
 // Outside Development the worker refuses settings that only suit a local stack, as GameService
-// does: the shared worker secret, placeholder and published secrets and passwords, and a call
-// to GameService that would carry the secret in the clear over a public address.
+// does: the shared worker secret, placeholder and published secrets, and a call to GameService
+// that would carry the secret in the clear over a public address.
 public sealed class SimulationWorkerEnvironmentRulesTests
 {
-    private const string RealRedis = "redis:6379,password=a-real-redis-secret-for-the-worker";
     private const string RealSecret = "a-real-worker-secret-of-at-least-32-characters";
 
     [Fact]
-    public void ARealSecretAPasswordedRedisAndAPrivateGameServicePass()
+    public void ARealSecretAndAPrivateGameServicePass()
     {
         var (config, configuration) = Load(Production());
 
@@ -22,8 +21,8 @@ public sealed class SimulationWorkerEnvironmentRulesTests
     [Fact]
     public void TodaysLocalSettingsPassNowhereButDevelopment()
     {
-        // The checked-in local stack: the shared secret from .env, a Redis without a password,
-        // and the default 127.0.0.1 and localhost addresses.
+        // The checked-in local stack: the shared secret from .env and the default 127.0.0.1 and
+        // localhost addresses.
         var settings = SimulationWorkerConfigurationValidationTests.WorkerSettings();
         settings.Remove("SimulationWorker:GameServiceSecret");
         settings[SimulationWorkerConfig.SharedSecretKey] = "a-local-simulation-worker-secret-of-32-characters";
@@ -31,16 +30,12 @@ public sealed class SimulationWorkerEnvironmentRulesTests
 
         var errors = config.ErrorsOutsideDevelopment(configuration);
 
-        Assert.Equal(2, errors.Count);
-        Assert.Contains(errors, error => error.StartsWith("SIMULATION_WORKER_SERVICE_SECRET is accepted only in the Development environment", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.StartsWith("ConnectionStrings:Redis has no password", StringComparison.Ordinal));
+        var error = Assert.Single(errors);
+        Assert.StartsWith("SIMULATION_WORKER_SERVICE_SECRET is accepted only in the Development environment", error, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("SimulationWorker:GameServiceSecret", "stack-stress-local-worker-secret-2026", "SimulationWorker:GameServiceSecret is a placeholder or a secret that the repository publishes")]
-    [InlineData("ConnectionStrings:Redis", "redis:6379", "ConnectionStrings:Redis has no password or a placeholder one")]
-    [InlineData("ConnectionStrings:Redis", "redis:6379,password=replace-with-redis-password", "ConnectionStrings:Redis has no password or a placeholder one")]
-    [InlineData("ConnectionStrings:Redis", "redis:6379,password=shooter_mmo_tests_password", "ConnectionStrings:Redis has no password or a placeholder one")]
     [InlineData("SimulationWorker:AdvertisedHost", "0.0.0.0", "SimulationWorker:AdvertisedHost is a wildcard address")]
     [InlineData("SimulationWorker:AdvertisedHost", "::", "SimulationWorker:AdvertisedHost is a wildcard address")]
     [InlineData("SimulationWorker:GameServiceBaseUrl", "http://203.0.113.10:8080", "plain HTTP to a public address")]
@@ -83,11 +78,23 @@ public sealed class SimulationWorkerEnvironmentRulesTests
     {
         var settings = Production();
         settings["SimulationWorker:GameServiceSecret"] = "stack-stress-local-worker-secret-2026";
-        settings["ConnectionStrings:Redis"] = "redis:6379";
         settings["SimulationWorker:AdvertisedHost"] = "0.0.0.0";
+        settings["SimulationWorker:GameServiceBaseUrl"] = "http://203.0.113.10:8080";
         var (config, configuration) = Load(settings);
 
         Assert.Equal(3, config.ErrorsOutsideDevelopment(configuration).Count);
+    }
+
+    // The worker never talks to Redis, so a Redis setting that a shared environment file still
+    // hands it is ignored, even an invalid one without a password.
+    [Fact]
+    public void ALeftoverRedisSettingIsIgnored()
+    {
+        var settings = Production();
+        settings["ConnectionStrings:Redis"] = "not a connection string";
+        var (config, configuration) = Load(settings);
+
+        Assert.Empty(config.ErrorsOutsideDevelopment(configuration));
     }
 
     // The health file is optional, so a worker without it keeps writing none.
@@ -108,7 +115,6 @@ public sealed class SimulationWorkerEnvironmentRulesTests
         var settings = SimulationWorkerConfigurationValidationTests.WorkerSettings();
         settings["SimulationWorker:GameServiceSecret"] = RealSecret;
         settings["SimulationWorker:GameServiceBaseUrl"] = "http://game-service:8080";
-        settings["ConnectionStrings:Redis"] = RealRedis;
         return settings;
     }
 

@@ -620,9 +620,7 @@ public sealed class RealtimeSimulationServiceTests
             TimeSpan.FromSeconds(2),
             "test-simulation-worker-secret-at-least-32-characters",
             TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(10),
-            "127.0.0.1:6379",
-            TimeSpan.FromSeconds(1))
+            TimeSpan.FromSeconds(10))
         {
             // The body of a player that left or lost its connection stays a second.
             LingeringBodySeconds = 1

@@ -180,9 +180,7 @@ public sealed class SimulationWorkerRegistryGuardTests
                 TimeSpan.FromSeconds(10),
                 // A heartbeat every 20 ms, with leases that the timing check measures against the
                 // default call timeout and tolerance.
-                TimeSpan.FromMilliseconds(20),
-                "127.0.0.1:6379",
-                TimeSpan.FromSeconds(1))
+                TimeSpan.FromMilliseconds(20))
             {
                 RegistryHeartbeatRetryDelay = TimeSpan.FromMilliseconds(20)
             };

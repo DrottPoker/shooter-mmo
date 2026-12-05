@@ -1,8 +1,9 @@
 using System.Net.Sockets;
 using System.Text;
+using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Networking;
 
-namespace Mmorpg.Server.Common.Health;
+namespace Mmorpg.GameService.Health;
 
 // A readiness probe of its own connection: AUTH when the connection string has a password,
 // then PING, within the timeout.
