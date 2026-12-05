@@ -4,10 +4,11 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The frame's decision of the building cutaway on the test building: which buildings open,
-    // for the character in them or in the camera's way, the storey the character is level with,
-    // the storeys above it that are hidden, and the walls of its storey that are cut for the
-    // camera's side.
+    // The frame's decision of the building cutaway on the rectangular test building: which
+    // buildings open, for the character in them or in the camera's way, the storey the character
+    // is level with, the storeys above it that are hidden, and the walls of its storey that are
+    // cut, outer walls that face the camera and walls between the character and the camera.
+    // CutawayKeepTests covers a building that is not rectangular.
     public sealed class BuildingCutawayDecisionTests
     {
         // East of the partition and clear of its doorway.
@@ -137,18 +138,20 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(decision.StoreyOf(0), Is.EqualTo(0));
         }
 
+        // Half the camera side margin outside the south wall's outer face at z -4, beyond the
+        // east end of the wall, so the line from the character to the camera passes the east wall
+        // and not the south wall.
         [Test]
-        public void ACutWallStaysCutUntilTheCameraIsBackInsideItsPlane()
+        public void ACutOuterWallStaysCutUntilTheCameraIsBackBehindItsFace()
         {
+            var justOutside = new Vector3(7f, 8f, -4.05f);
             Decide(GroundEast, South);
-            // Half the camera side margin outside the south wall's plane at z -3.9.
-            var justOutside = new Vector3(2f, 8f, -3.95f);
-            Assert.That(Decide(GroundEast, justOutside), Is.False, "within the margin of the cut wall");
-            AssertHidden(building.Upper, building.Roof, building.CutRoot("GroundSouth"));
+            Decide(GroundEast, justOutside);
+            AssertHidden(building.Upper, building.Roof, building.CutRoot("GroundSouth"), building.CutRoot("GroundEast"));
 
-            Assert.That(Decide(GroundEast, Overhead), Is.True);
-            Assert.That(Decide(GroundEast, justOutside), Is.False, "within the margin of an uncut wall");
-            AssertHidden(building.Upper, building.Roof);
+            Decide(GroundEast, Overhead);
+            Decide(GroundEast, justOutside);
+            AssertHidden(building.Upper, building.Roof, building.CutRoot("GroundEast"));
         }
 
         // The camera looks across the building from outside: the building opens above the
@@ -198,33 +201,6 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Decide(besideTheWall, new Vector3(5.35f, 9.16f, 9.19f)), Is.False);
             Assert.That(decision.IsOpen(0), Is.False);
             AssertHidden();
-        }
-
-        // The character stands outside on a ledge at the upper floor's height, south of the
-        // building and 0.7 m west of the west wall's plane. The camera looks north along the
-        // wall and wants to be inside the wall's thickness, on the character's side of its
-        // plane, so only the line through the wall's cut part cuts it. The same line 0.4 m
-        // farther west passes the cut part beyond the margin, and only the roof's overhang
-        // keeps the building open.
-        [Test]
-        public void AWallWhoseCutPartStandsInTheCamerasWayIsCutWithTheCameraOnTheCharactersSide()
-        {
-            var nearCharacter = new Vector3(-5.6f, CutawayTestBuilding.UpperFloor, -8f);
-            var nearCamera = new Vector3(-4.85f, 6.5f, 6f);
-            var west = new Vector3(-0.4f, 0f, 0f);
-            var upperWest = decision.IndexOf(building.CutRoot("UpperWest"));
-
-            Decide(nearCharacter, nearCamera);
-            Assert.That(decision.IsOpen(0), Is.True);
-            Assert.That(decision.StoreyOf(0), Is.EqualTo(1));
-            Assert.That(decision.IsHidden(upperWest), Is.True, "the line passes through the cut part");
-
-            Assert.That(Decide(nearCharacter + west, nearCamera + west), Is.True);
-            Assert.That(decision.IsOpen(0), Is.True, "the line passes within the margin of the roof's overhang");
-            Assert.That(decision.IsHidden(upperWest), Is.False, "the line passes beyond the margin of the cut part");
-
-            Assert.That(Decide(nearCharacter, nearCamera), Is.True);
-            Assert.That(decision.IsHidden(upperWest), Is.True, "back in the way");
         }
 
         [Test]

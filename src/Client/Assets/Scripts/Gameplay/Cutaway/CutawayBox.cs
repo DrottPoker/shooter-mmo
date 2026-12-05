@@ -58,34 +58,16 @@ namespace Mmorpg.Client.Gameplay
         // so beside an edge or a corner it reaches a little farther than the margin.
         public bool Touches(Vector3 from, Vector3 to, float margin)
         {
-            var start = inverseRotation * (from - Center);
-            var step = inverseRotation * (to - from);
-            var entry = 0f;
-            var exit = 1f;
-            for (var axis = 0; axis < 3; axis++)
-            {
-                var half = HalfExtents[axis] + margin;
-                if (Mathf.Abs(step[axis]) < ParallelEpsilon)
-                {
-                    if (Mathf.Abs(start[axis]) > half)
-                    {
-                        return false;
-                    }
+            return SegmentTouches(from, to, margin, 1);
+        }
 
-                    continue;
-                }
-
-                var near = (-half - start[axis]) / step[axis];
-                var far = (half - start[axis]) / step[axis];
-                entry = Mathf.Max(entry, Mathf.Min(near, far));
-                exit = Mathf.Min(exit, Mathf.Max(near, far));
-                if (entry > exit)
-                {
-                    return false;
-                }
-            }
-
-            return true;
+        // Whether the line between the two points passes the box or no farther than the margin
+        // outside a side of it, seen from above: as Touches, but as if the box reached
+        // infinitely far up and down. It reads the box's own X and Z axes, so it expects an
+        // upright box whose Y axis is vertical; for a tilted box it projects along the box's Y.
+        public bool TouchesInPlan(Vector3 from, Vector3 to, float margin)
+        {
+            return SegmentTouches(from, to, margin, 2);
         }
 
         // The box with its axes along the world's that holds every one of the boxes.
@@ -162,6 +144,40 @@ namespace Mmorpg.Client.Gameplay
             }
 
             distance = exit;
+            return true;
+        }
+
+        // The segment test of Touches over the box's axes 0, 1, 2 with a stride of 1, or of
+        // TouchesInPlan over X and Z with a stride of 2.
+        private bool SegmentTouches(Vector3 from, Vector3 to, float margin, int axisStride)
+        {
+            var start = inverseRotation * (from - Center);
+            var step = inverseRotation * (to - from);
+            var entry = 0f;
+            var exit = 1f;
+            for (var axis = 0; axis < 3; axis += axisStride)
+            {
+                var half = HalfExtents[axis] + margin;
+                if (Mathf.Abs(step[axis]) < ParallelEpsilon)
+                {
+                    if (Mathf.Abs(start[axis]) > half)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                var near = (-half - start[axis]) / step[axis];
+                var far = (half - start[axis]) / step[axis];
+                entry = Mathf.Max(entry, Mathf.Min(near, far));
+                exit = Mathf.Min(exit, Mathf.Max(near, far));
+                if (entry > exit)
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 

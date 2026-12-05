@@ -119,8 +119,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 3f, 0f))), Is.False, "on the open storey");
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.True, "on the roof");
 
+                // On the roof nothing covers the character, so the building closes.
                 Open(cutaway, decision, building.World(new Vector3(2f, CutawayTestBuilding.RoofUnderside, 0f)));
-                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(2));
+                Assert.That(cutaway.OpenBuildingCount, Is.Zero, "on the roof");
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.False, "nothing above the roof");
 
                 decision.Clear();

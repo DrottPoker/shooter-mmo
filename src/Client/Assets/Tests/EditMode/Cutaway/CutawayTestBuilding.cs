@@ -6,10 +6,11 @@ using UnityEngine;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // A small building of cube primitives for the cutaway tests: a ground storey and an upper
-    // storey of 3 m, each with four exterior walls whose upper 2 m are cut down, a partition
-    // across the ground storey at local x 0, and a roof slab from 6 m to 6.2 m that overhangs the
-    // walls by 0.2 m. The building is 10 m along x and 8 m along z; its interior reaches from the
-    // ground to 8 m. Every cube draws with one URP Lit material and has its box collider.
+    // storey of 3 m, each with four outer walls of 0.2 m whose upper 2 m are cut down, a
+    // partition across the ground storey at local x 0, and a roof slab from 6 m to 6.2 m that
+    // overhangs the walls by 0.2 m. The building is 10 m along x and 8 m along z, and every
+    // storey has that rectangle as its footprint. Every cube draws with one URP Lit material and
+    // has its box collider.
     internal sealed class CutawayTestBuilding : IDisposable
     {
         public const float UpperFloor = 3f;
@@ -32,24 +33,23 @@ namespace Mmorpg.Client.Tests.EditMode
             Ground = Storey("Ground");
             Cube(Ground, "GroundFloor", new Vector3(0f, -0.1f, 0f), new Vector3(10f, 0.2f, 8f));
             var groundWalls = new List<BuildingCutawayWall>();
-            AddExteriorWalls(Ground, "Ground", 0f, groundWalls);
-            groundWalls.Add(Wall(Ground, "GroundPartition", 0f, Vector3.zero, new Vector3(0.2f, 0f, 8f), Vector3.right));
+            AddOuterWalls(Ground, "Ground", 0f, groundWalls);
+            groundWalls.Add(Wall(Ground, "GroundPartition", 0f, Vector3.zero, new Vector3(0.2f, 0f, 8f), Vector3.zero));
 
             Upper = Storey("Upper");
             Cube(Upper, "UpperFloor", new Vector3(0f, UpperFloor - 0.1f, 0f), new Vector3(10f, 0.2f, 8f));
             var upperWalls = new List<BuildingCutawayWall>();
-            AddExteriorWalls(Upper, "Upper", UpperFloor, upperWalls);
+            AddOuterWalls(Upper, "Upper", UpperFloor, upperWalls);
 
             Roof = Storey("Roof");
             Cube(Roof, "RoofSlab", new Vector3(0f, RoofUnderside + 0.1f, 0f), new Vector3(10.4f, 0.2f, 8.4f));
 
             Building.Configure(
-                Interior,
                 new[]
                 {
-                    new BuildingCutawayStorey(Ground, 0f, groundWalls.ToArray()),
-                    new BuildingCutawayStorey(Upper, UpperFloor, upperWalls.ToArray()),
-                    new BuildingCutawayStorey(Roof, RoofUnderside, Array.Empty<BuildingCutawayWall>())
+                    new BuildingCutawayStorey(Ground, 0f, Footprint, groundWalls.ToArray()),
+                    new BuildingCutawayStorey(Upper, UpperFloor, Footprint, upperWalls.ToArray()),
+                    new BuildingCutawayStorey(Roof, RoofUnderside, Footprint, Array.Empty<BuildingCutawayWall>())
                 });
         }
 
@@ -58,9 +58,10 @@ namespace Mmorpg.Client.Tests.EditMode
         {
         }
 
-        public static Bounds Interior
+        // The outline of every storey, out to the outer faces of the walls.
+        public static Vector2[] Footprint
         {
-            get { return new Bounds(new Vector3(0f, 4f, 0f), new Vector3(10f, 8f, 8f)); }
+            get { return Rectangle(-5f, -4f, 5f, 4f); }
         }
 
         public GameObject Root { get; }
@@ -99,6 +100,16 @@ namespace Mmorpg.Client.Tests.EditMode
             return character + (Vector3.up * CameraPivotHeight);
         }
 
+        // Two triangles over the rectangle between the corners, in the local XZ plane.
+        public static Vector2[] Rectangle(float minX, float minZ, float maxX, float maxZ)
+        {
+            return new[]
+            {
+                new Vector2(minX, minZ), new Vector2(maxX, minZ), new Vector2(maxX, maxZ),
+                new Vector2(minX, minZ), new Vector2(maxX, maxZ), new Vector2(minX, maxZ)
+            };
+        }
+
         // A position in world space from one in the building's local space.
         public Vector3 World(Vector3 local)
         {
@@ -118,7 +129,7 @@ namespace Mmorpg.Client.Tests.EditMode
             return storey;
         }
 
-        private void AddExteriorWalls(Transform storey, string prefix, float floor, List<BuildingCutawayWall> walls)
+        private void AddOuterWalls(Transform storey, string prefix, float floor, List<BuildingCutawayWall> walls)
         {
             walls.Add(Wall(storey, prefix + "North", floor, new Vector3(0f, 0f, 3.9f), new Vector3(10f, 0f, 0.2f), Vector3.forward));
             walls.Add(Wall(storey, prefix + "South", floor, new Vector3(0f, 0f, -3.9f), new Vector3(10f, 0f, 0.2f), Vector3.back));
@@ -127,6 +138,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A wall of 3 m on the floor: a base of 1 m that stays and 2 m above it that the cut hides.
+        // An outer wall faces out along the normal; a zero normal makes a partition.
         private BuildingCutawayWall Wall(
             Transform storey,
             string name,
@@ -140,8 +152,13 @@ namespace Mmorpg.Client.Tests.EditMode
             cutRoot.SetParent(storey, false);
             Cube(cutRoot, name + "Wall", new Vector3(center.x, floor + 2f, center.z), new Vector3(footprint.x, 2f, footprint.z));
             cutRoots.Add(name, cutRoot);
-            var thickness = Mathf.Abs(Vector3.Dot(footprint, normal));
-            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z), normal, thickness);
+            if (normal == Vector3.zero)
+            {
+                return new BuildingCutawayWall(cutRoot);
+            }
+
+            var halfThickness = Mathf.Abs(Vector3.Dot(footprint, normal)) * 0.5f;
+            return new BuildingCutawayWall(cutRoot, new Vector3(center.x, floor, center.z) + (normal * halfThickness), normal);
         }
 
         // A cube whose local position and size are in the building's local space.

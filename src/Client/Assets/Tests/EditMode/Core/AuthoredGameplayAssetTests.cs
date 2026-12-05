@@ -255,30 +255,10 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // A wall is cut while the character stands within the doorway margin of its faces. The
-        // margin must let the camera's sphere clear the wall once the character has left the
-        // doorway, and keep a character that stands beside the wall out of it.
-        [Test]
-        public void TheDoorwayMarginLiesBetweenTheCameraAndTheCharacterRadius()
-        {
-            var prefabRoot = PrefabUtility.LoadPrefabContents(LocalPlayerPrefabPath);
-            try
-            {
-                var cameraProperties = new SerializedObject(
-                    prefabRoot.GetComponent<LocalPlayerController>().PlayerCamera);
-                var cameraRadius = cameraProperties.FindProperty("collisionRadius").floatValue;
-                Assert.That(cameraRadius, Is.LessThan(BuildingCutawayRules.DoorwayMargin));
-                Assert.That(BuildingCutawayRules.DoorwayMargin, Is.LessThan(CharacterCollisionSettings.Default.Radius));
-            }
-            finally
-            {
-                PrefabUtility.UnloadPrefabContents(prefabRoot);
-            }
-        }
-
         // A building opens while one of its parts lies within the camera path margin of the line
-        // from the camera's focus to where it wants to be. The margin must open the building
-        // before the camera's sphere touches it, and keep a building closed while the camera
+        // from the camera's focus to where it wants to be, and a wall is cut while it lies within
+        // that margin seen from above. The margin must open the building before the camera's
+        // sphere touches it, and keep a building closed and a wall standing while the camera
         // looks along a wall that the character walks beside.
         [Test]
         public void TheCameraPathMarginLiesBetweenTheCameraAndTheCharacterRadius()
@@ -592,7 +572,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A building that does not validate never opens, and the cutaway switches the
-        // colliders of hidden parts, which the bake reads as boxes only.
+        // colliders of hidden parts and takes the space they fill from their boxes, so a storey
+        // collides only with enabled solid boxes or non-convex meshes.
         [TestCase(DevelopmentWorld1ScenePath)]
         [TestCase(DevelopmentWorld2ScenePath)]
         public void EveryBuildingThatOpensValidatesAndCollidesWithBoxes(string scenePath)
@@ -607,21 +588,33 @@ namespace Mmorpg.Client.Tests.EditMode
                     {
                         foreach (var collider in storey.Root.GetComponentsInChildren<Collider>(true))
                         {
-                            Assert.That(collider, Is.InstanceOf<BoxCollider>(), building.name + "/" + collider.name);
-                            Assert.That(collider.enabled, Is.True, building.name + "/" + collider.name);
-                            Assert.That(collider.isTrigger, Is.False, building.name + "/" + collider.name);
+                            var name = building.name + "/" + collider.name;
+                            Assert.That(
+                                collider is BoxCollider || (collider is MeshCollider mesh && !mesh.convex),
+                                Is.True,
+                                name + " is neither a box nor a non-convex mesh");
+                            Assert.That(collider.enabled, Is.True, name);
+                            Assert.That(collider.isTrigger, Is.False, name);
                         }
 
-                        // A cut wall keeps a base beside its cut root, and its thickness tells
-                        // where its doorways end.
+                        // A cut wall keeps a base beside its cut root, and an outer wall's outer
+                        // face lies on the edge of its storey's footprint, facing out of it.
                         foreach (var wall in storey.Walls)
                         {
-                            Assert.That(wall.Thickness, Is.GreaterThan(0f), building.name + "/" + wall.CutRoot.parent.name);
+                            var name = building.name + "/" + wall.CutRoot.parent.name;
+                            if (wall.Exterior)
+                            {
+                                var inward = wall.OutsidePoint - (wall.OutwardNormal * 0.05f);
+                                var outward = wall.OutsidePoint + (wall.OutwardNormal * 0.05f);
+                                Assert.That(BuildingCutawayRules.FootprintContains(storey.Footprint, new Vector2(inward.x, inward.z)), Is.True, name);
+                                Assert.That(BuildingCutawayRules.FootprintContains(storey.Footprint, new Vector2(outward.x, outward.z)), Is.False, name);
+                            }
+
                             Assert.That(
-                                wall.CutRoot.parent.GetComponentsInChildren<BoxCollider>(true)
-                                    .Any(box => !box.transform.IsChildOf(wall.CutRoot)),
+                                wall.CutRoot.parent.GetComponentsInChildren<Collider>(true)
+                                    .Any(collider => !collider.transform.IsChildOf(wall.CutRoot)),
                                 Is.True,
-                                building.name + "/" + wall.CutRoot.parent.name);
+                                name);
                         }
                     }
                 }
@@ -644,7 +637,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(house.Storeys.Select(storey => storey.FloorHeight), Is.EqualTo(new[] { 0f, 3.3f, 6.6f }));
                 Assert.That(house.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 5, 4, 0 }));
                 Assert.That(house.Storeys.SelectMany(storey => storey.Walls).All(wall => wall.CutRoot.name == "Upper"), Is.True);
-                Assert.That(house.Storeys.SelectMany(storey => storey.Walls).Select(wall => wall.Thickness), Is.All.EqualTo(0.3f));
+                Assert.That(
+                    house.Storeys.SelectMany(storey => storey.Walls).Select(wall => wall.Exterior),
+                    Is.EqualTo(new[] { true, true, true, true, false, true, true, true, true }));
+                Assert.That(house.Storeys.Select(storey => storey.Footprint.Length), Is.All.EqualTo(6));
 
                 var openHouse = FindGameObject(scene, "OpenHouse").GetComponent<BuildingCutaway>();
                 Assert.That(openHouse.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 4, 0 }));

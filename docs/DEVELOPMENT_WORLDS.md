@@ -492,8 +492,9 @@ its lake, river, sea, and stream without colliders, out of static batching, and
 with the shared water material, that the waterfall's column and the sea beyond
 the World only show, that the World Builder finds no problem in the scene and a
 rebuild of its water and its terrain's beds changes nothing, that every building
-that opens validates, collides with enabled boxes only below its storeys, and
-keeps a base beside every cut wall, that Development World 2's test house, open
+that opens validates, collides with enabled boxes or non-convex meshes only below
+its storeys, keeps a base beside every cut wall, and has each outer wall's face
+on the edge of its storey's footprint, that Development World 2's test house, open
 house, and arcade open with their storeys and walls, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
@@ -509,28 +510,37 @@ client reads it as [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cuta
 describes. These rules apply to every World scene.
 
 - Every value is in the building group's local space, so the group may stand
-  anywhere and be turned about the vertical axis. The interior is a box out to
-  the outer faces of the walls and up to the top of the roof; a character in it
-  is inside the building.
+  anywhere and be turned about the vertical axis.
 - The building is made of storeys from the ground up, with the roof last. A
   storey is a child group at the building's origin that holds everything of
-  that storey: its floor, its walls, the stairs that start on it, railings, and
-  floor paint. The floor slab of an upper storey belongs to that storey, so it
-  hides with it. A storey's floor height is the top of its floor, and the roof's
-  is its underside; each lies above the one below it.
+  that storey: its floor, its walls, the stairs that start on it, railings,
+  floor paint, and its lights. The floor slab of an upper storey belongs to that
+  storey, so it hides with it. A storey's floor height is the top of its floor,
+  and the roof's is its underside; each lies above the one below it.
+- Every storey has a footprint: its ground plan as triangles in the local XZ
+  plane, out to the outer faces of its walls, with its stair wells and without
+  overhangs such as balconies or eaves. A character is inside the building
+  where the footprint of a storey above its own covers it, so give the roof the
+  outline it covers and a lower wing's roof to the storey it belongs to: a
+  character on that roof, in a courtyard, or in the corner beside a tower is
+  outside. The footprints may differ from storey to storey, such as for a tower
+  that is a storey taller than the rest.
 - A wall of a storey that is cut has a base and an upper part. The base, the
   lowest 0.3 m, is a box of the wall's group and stays, so a room keeps its
   outline. The upper part and the lintels over the doorways lie in a group named
-  `Upper` below the wall's group, the wall's cut root, which the cut hides. The
-  wall's plane runs through its center line, and its normal may point to
-  either side, for an outer wall as for a partition between two rooms. The wall
-  carries its thickness, from face to face, which tells the cutaway where its
-  doorways end. Things that are not cut, such as a railing,
-  are boxes of the storey.
-- Every collider below a storey is an enabled, non-trigger `BoxCollider`. The
-  client switches the colliders of a hidden part off and passes a ground click
-  through each box of it, and the bake reads the boxes as World collision like
-  any other. Give every part a URP Lit material of the palette, so it fades.
+  `Upper` below the wall's group, the wall's cut root, which the cut hides. A
+  wall is an outer wall or a partition between two rooms. An outer wall carries
+  a point on its outer face and the unit normal out of the building, and is cut
+  while the camera is beyond that face; a partition carries neither. Either is
+  cut while it lies between the character and the camera seen from above, which
+  its colliders tell. A curved wall is a row of straight outer walls, one per
+  piece, each with its own face and normal. Things that are not cut, such as a
+  railing, are parts of the storey.
+- Every collider below a storey is an enabled, non-trigger `BoxCollider` or
+  non-convex `MeshCollider`. The client switches the colliders of a hidden part
+  off and passes a ground click through each box of it, a mesh by the bounds of
+  its mesh, and the bake reads them as World collision like any other. Give
+  every part a URP Lit material of the palette, so it fades.
   Until a shader variant collection keeps the fade shader's variants for
   material keywords, use Lit materials without maps, as the palette's are: a
   normal map, an emission, or an alpha clip would fade with the wrong variant in
@@ -538,14 +548,17 @@ describes. These rules apply to every World scene.
   [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
 - Names below one parent are unique, because the bake names each box by its
   path in the hierarchy.
-- The builders make a building with two helpers of `DevelopmentWorldBuilder`.
-  `CutawayWall` makes one wall along X or Z from one end of its center line to
-  the other, between a bottom and a top height, with doorways from and to along
-  the wall and as high as given: the base boxes, the `Upper` group with the
-  wall above the base and the lintels, and gaps at the doorways in both. It
-  returns the wall's cut root, plane, normal, and thickness.
-  `OpenBuilding` adds the `BuildingCutaway` to the building's group, configures
-  it, and stops the rebuild when it does not validate.
+- The builders make a building with helpers of `DevelopmentWorldBuilder`.
+  `OuterCutawayWall` and `CutawayPartition` make one wall along X or Z from one
+  end of its center line to the other, between a bottom and a top height, with
+  doorways from and to along the wall and as high as given: the base boxes, the
+  `Upper` group with the wall above the base and the lintels, and gaps at the
+  doorways in both. `OuterCutawayWall` takes the outward normal and returns an
+  outer wall whose face point lies on the middle of the wall's outer side;
+  `CutawayPartition` returns a partition. `OpenBuilding` takes the building's
+  outline as a box and its storeys, gives every storey the outline's rectangle
+  as its footprint, adds the `BuildingCutaway` to the building's group,
+  configures it, and stops the rebuild when it does not validate.
 
 A building must also be walkable by the shared route planner, which searches a
 0.5 m grid and keeps 0.4 m of clearance:

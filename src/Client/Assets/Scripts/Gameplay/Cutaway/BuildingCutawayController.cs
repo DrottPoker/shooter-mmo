@@ -12,14 +12,16 @@ namespace Mmorpg.Client.Gameplay
     // character's rendered position, the camera's focus, and the position the camera wants which
     // buildings are open and which of their parts are hidden, and this controller shows it. The
     // camera resolves its collision later in the same frame, with the hidden parts out of its
-    // way. A part is a storey root or a wall's cut root, with the renderers and colliders below
-    // it, found once; a part below another part is hidden with it. A hidden
+    // way. A part is a storey root or a wall's cut root, with the renderers, colliders, and
+    // lights below it, found once; a part below another part is hidden with it. A hidden
     // part's colliders go off at once, so the camera and the pointer pass it, and its renderers
     // fade away over BuildingCutawayRules.FadeSeconds through runtime copies of their materials on
     // the cutaway fade shader, then draw only their shadows, still on those copies, so hiding a
     // part never changes the light inside the building and the faces it uncovers stay in its
-    // shadow. Shown, a part is back on its original materials. Disabled or destroyed, or without
-    // a local player, it shows everything again at once.
+    // shadow. The lights of a hidden part that were on go off, so a torch on a cut wall does
+    // not keep lighting the room, and come back on with the part. Shown, a part is back on its
+    // original materials. Disabled or destroyed, or without a local player, it shows everything
+    // again at once.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.Cutaway)]
     public sealed class BuildingCutawayController : MonoBehaviour
@@ -255,9 +257,10 @@ namespace Mmorpg.Client.Gameplay
                 if (look == PartLook.Fading)
                 {
                     SetFade(part, part.Visibility);
-                    stillChanging = true;
                 }
 
+                // A frame without time starts no fade, so the next one must still move it.
+                stillChanging |= part.Visibility != target;
                 anyCut |= look != PartLook.Visible || part.Hidden;
             }
 
@@ -275,6 +278,7 @@ namespace Mmorpg.Client.Gameplay
             // A part that can fade also hides on its copies, whose shadow caster then shadows the
             // faces the part lies flush against; one that cannot keeps its originals.
             var onCopies = look != PartLook.Visible && CanFade;
+            SetLights(part, look == PartLook.Hidden);
             if (onCopies)
             {
                 EnsureFadeMaterials(part);
@@ -320,6 +324,30 @@ namespace Mmorpg.Client.Gameplay
             for (var index = 0; index < part.FadeMaterials.Count; index++)
             {
                 part.FadeMaterials[index].SetFloat(FadePropertyId, visibility);
+            }
+        }
+
+        // Switches off the part's lights that are on, or back on the ones it switched off.
+        private static void SetLights(Part part, bool hidden)
+        {
+            for (var index = 0; index < part.Lights.Length; index++)
+            {
+                var light = part.Lights[index];
+                if (light == null)
+                {
+                    continue;
+                }
+
+                if (hidden && light.enabled)
+                {
+                    light.enabled = false;
+                    part.LightsSwitchedOff[index] = true;
+                }
+                else if (!hidden && part.LightsSwitchedOff[index])
+                {
+                    light.enabled = true;
+                    part.LightsSwitchedOff[index] = false;
+                }
             }
         }
 
@@ -412,8 +440,8 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
-        // Every part with the renderers and the enabled colliders that belong to it and to no part
-        // below it.
+        // Every part with the renderers, the enabled colliders, and the lights that belong to it
+        // and to no part below it.
         private static Part[] CollectParts(BuildingCutawayDecision buildings)
         {
             var partOfRoot = new Dictionary<Transform, int>();
@@ -433,8 +461,17 @@ namespace Mmorpg.Client.Gameplay
                 var renderers = new List<Renderer>();
                 var colliders = new List<Collider>();
                 var boxes = new List<CutawayBox>();
+                var lights = new List<Light>();
                 if (root != null && partOfRoot[root] == index)
                 {
+                    foreach (var light in root.GetComponentsInChildren<Light>(true))
+                    {
+                        if (OwnerOf(light.transform, partOfRoot) == index)
+                        {
+                            lights.Add(light);
+                        }
+                    }
+
                     foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
                     {
                         if (OwnerOf(renderer.transform, partOfRoot) == index)
@@ -458,7 +495,13 @@ namespace Mmorpg.Client.Gameplay
                     }
                 }
 
-                collected[index] = new Part(root, buildings.ParentOf(index), renderers.ToArray(), colliders.ToArray(), boxes.ToArray());
+                collected[index] = new Part(
+                    root,
+                    buildings.ParentOf(index),
+                    renderers.ToArray(),
+                    colliders.ToArray(),
+                    boxes.ToArray(),
+                    lights.ToArray());
             }
 
             return collected;
@@ -480,13 +523,15 @@ namespace Mmorpg.Client.Gameplay
 
         private sealed class Part
         {
-            public Part(Transform root, int parent, Renderer[] renderers, Collider[] colliders, CutawayBox[] boxes)
+            public Part(Transform root, int parent, Renderer[] renderers, Collider[] colliders, CutawayBox[] boxes, Light[] lights)
             {
                 Root = root;
                 Parent = parent;
                 Renderers = renderers;
                 Colliders = colliders;
                 Boxes = boxes;
+                Lights = lights;
+                LightsSwitchedOff = new bool[lights.Length];
                 Originals = new Material[renderers.Length][];
                 Shadows = new ShadowCastingMode[renderers.Length];
                 for (var index = 0; index < renderers.Length; index++)
@@ -517,6 +562,11 @@ namespace Mmorpg.Client.Gameplay
             public Collider[] Colliders { get; }
 
             public CutawayBox[] Boxes { get; }
+
+            public Light[] Lights { get; }
+
+            // Which lights the part switched off when it became hidden.
+            public bool[] LightsSwitchedOff { get; }
 
             public bool Hidden { get; set; }
 

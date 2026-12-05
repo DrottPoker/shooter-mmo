@@ -56,7 +56,7 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Whether a character standing at the position stands on a hidden storey of an open
-        // building.
+        // building: within the footprint of a hidden storey, from just below its lowest floor.
         public bool Conceals(Vector3 worldPosition)
         {
             for (var index = 0; index < openBuildings.Count; index++)
@@ -64,8 +64,8 @@ namespace Mmorpg.Client.Gameplay
                 var open = openBuildings[index];
                 if (open.HidesStoreys
                     && BuildingCutawayRules.Conceals(
-                        open.Interior,
-                        open.LowestHiddenFloorHeight,
+                        open.Storeys,
+                        open.Storey + 1,
                         open.WorldToBuilding.MultiplyPoint3x4(worldPosition)))
                 {
                     return true;
@@ -151,27 +151,22 @@ namespace Mmorpg.Client.Gameplay
             {
                 Building = building;
                 Storey = storey;
-                Interior = building.Interior;
+                Storeys = building.Storeys;
                 WorldToBuilding = building.transform.worldToLocalMatrix;
 
                 // The storeys above the character's are hidden; the last has none above it.
-                var storeys = building.Storeys;
-                var lowestHidden = storey + 1;
-                HidesStoreys = storey >= 0 && lowestHidden < storeys.Length;
-                LowestHiddenFloorHeight = HidesStoreys ? storeys[lowestHidden].FloorHeight : 0f;
+                HidesStoreys = storey >= 0 && storey + 1 < Storeys.Length;
             }
 
             public BuildingCutaway Building { get; }
 
             public int Storey { get; }
 
-            public Bounds Interior { get; }
+            public BuildingCutawayStorey[] Storeys { get; }
 
             public Matrix4x4 WorldToBuilding { get; }
 
             public bool HidesStoreys { get; }
-
-            public float LowestHiddenFloorHeight { get; }
         }
     }
 }

@@ -12,8 +12,9 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The building cutaway controller on the test building: hidden parts lose their colliders at
     // once, fade away on runtime copies of their materials on the cutaway fade shader, and then
-    // draw only their shadows, still on those copies; everything comes back on its original
-    // materials when the character leaves, at once when the controller stops.
+    // draw only their shadows, still on those copies, with their lights off; everything comes
+    // back on its original materials when the character leaves, at once when the controller
+    // stops.
     public sealed class BuildingCutawayControllerTests
     {
         public const string FadeShaderPath = "Assets/Art/Shaders/BuildingCutawayFade.shader";
@@ -305,11 +306,45 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A torch on a cut wall must not keep lighting the room: a hidden part's lights that were
+        // on go off once it is hidden and come back with it, and a light that was off stays off.
+        [Test]
+        public void AHiddenPartsLightsGoOffAndComeBackWithIt()
+        {
+            var torch = new GameObject("Torch").AddComponent<Light>();
+            torch.transform.SetParent(building.CutRoot("GroundSouth"), false);
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(building.Upper, false);
+            var unlit = new GameObject("Unlit").AddComponent<Light>();
+            unlit.transform.SetParent(building.Roof, false);
+            unlit.enabled = false;
+            var groundLight = new GameObject("GroundLight").AddComponent<Light>();
+            groundLight.transform.SetParent(building.Ground, false);
+            Initialize(fadeShader);
+
+            Present(GroundEast, South, 0f);
+            Assert.That(torch.enabled, Is.True, "still fading");
+            Present(GroundEast, South, Fade);
+            Assert.That(torch.enabled, Is.False);
+            Assert.That(lamp.enabled, Is.False, "on a hidden storey");
+            Assert.That(unlit.enabled, Is.False);
+            Assert.That(groundLight.enabled, Is.True, "on the open storey");
+
+            Present(GroundEast, Overhead, Fade * 0.5f);
+            Assert.That(torch.enabled, Is.True, "the wall fades back");
+            Assert.That(lamp.enabled, Is.False);
+
+            controller.ShowEverything();
+            Assert.That(lamp.enabled, Is.True);
+            Assert.That(unlit.enabled, Is.False, "a light that was off stays off");
+            Assert.That(groundLight.enabled, Is.True);
+        }
+
         [Test]
         public void ABuildingThatDoesNotValidateIsLeftOut()
         {
-            building.Building.Configure(new Bounds(Vector3.zero, Vector3.zero), building.Building.Storeys);
-            LogAssert.Expect(LogType.Warning, new Regex("TestBuilding does not open: The interior needs a size"));
+            building.Building.Configure(new[] { building.Building.Storeys[0] });
+            LogAssert.Expect(LogType.Warning, new Regex("TestBuilding does not open: A building needs a storey and something above it"));
             Initialize(fadeShader);
 
             Assert.That(controller.PartCount, Is.Zero);

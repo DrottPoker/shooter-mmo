@@ -1203,10 +1203,12 @@ its door facing the spawn, and a town guard stands on its upper floor;
    and the shadows inside the room stay as they were, and the guard upstairs
    is not visible.
 2. Turn the camera slowly all the way around with the arrow keys. Expected
-   result: the walls between the camera and the character drop to a 0.3 m base
-   and the walls on the far side stand. As the camera passes a corner, the cut
-   moves to the next wall. The partition is cut while the camera looks across it
-   from the other room. The roof and the upper storey stay hidden throughout.
+   result: the outer walls that face the camera drop to a 0.3 m base and the
+   walls on the far side stand, so with the camera over a corner the two walls
+   on its side are cut, like a doll's house. As the camera passes a corner, the
+   cut moves on to the next wall. The partition is cut while it lies between the
+   camera and the character seen from above. The roof and the upper storey stay
+   hidden throughout.
 3. Click the middle of the front door so the character stands in its frame, then
    turn the camera a full turn with the arrow keys, once at the default pitch
    and once at the lowest. Expected result: the door wall is cut down to its
