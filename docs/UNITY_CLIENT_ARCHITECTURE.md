@@ -2220,7 +2220,11 @@ hidden too. Between collects a concealed view costs a comparison per frame. Its
 pointer collider is off, `CombatantViewLocator.TryGetView` and `TryGetMob` give
 no view of it, and `WorldQuestMarkers` skips it, so it has no nameplate, health
 bar, quest marker, or menu option, and `CombatProjectilePresentation` shows no
-arrow on its string. The local player is never concealed.
+arrow on its string and no projectile from or to it. Its attacks still animate:
+`CombatantViewLocator.TryGetBodyRoot` gives the body also while it is
+concealed, and the attack clips, the loose, and a creature's bite go through
+it, so a character that shows again in the middle of an attack is in it. The
+local player is never concealed.
 
 A part has three looks:
 

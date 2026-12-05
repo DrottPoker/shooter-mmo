@@ -131,6 +131,21 @@ namespace Mmorpg.Client.Combat
         // the building cutaway conceals.
         public bool TryGetView(ulong entityId, out CombatantView view)
         {
+            return TryFind(entityId, false, out view);
+        }
+
+        // The root of the combatant's body, also while the building cutaway conceals it, so its
+        // animation goes on unseen and is right when it shows again. For everything that shows,
+        // use TryGetView.
+        public bool TryGetBodyRoot(ulong entityId, out Transform root)
+        {
+            var found = TryFind(entityId, true, out var view);
+            root = found ? view.Root : null;
+            return found;
+        }
+
+        private bool TryFind(ulong entityId, bool alsoConcealed, out CombatantView view)
+        {
             view = default(CombatantView);
             if (entityId == 0)
             {
@@ -155,7 +170,7 @@ namespace Mmorpg.Client.Combat
             if (sceneContext != null
                 && sceneContext.TryGetRemotePlayer(entityId, out var remote)
                 && remote.gameObject.activeInHierarchy
-                && !remote.IsConcealed)
+                && (alsoConcealed || !remote.IsConcealed))
             {
                 view = new CombatantView(
                     remote.transform,
@@ -167,7 +182,7 @@ namespace Mmorpg.Client.Combat
             if (actorPresentation != null
                 && actorPresentation.TryGetView(entityId, out var actor)
                 && actor.gameObject.activeInHierarchy
-                && !actor.IsConcealed)
+                && (alsoConcealed || !actor.IsConcealed))
             {
                 view = new CombatantView(
                     actor.transform,

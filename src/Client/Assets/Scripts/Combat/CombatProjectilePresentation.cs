@@ -242,7 +242,7 @@ namespace Mmorpg.Client.Combat
             body.PlayAttack(
                 combatEvent.AttackStyle == RealtimeCombatAttackStyle.Melee,
                 CombatProjectileRules.SecondsUntilRelease(combatEvent.Tick, batchServerTick, tickRateHz),
-                views.TryGetView(combatEvent.TargetEntityId, out var target) ? target.Root : null);
+                views.TryGetBodyRoot(combatEvent.TargetEntityId, out var target) ? target : null);
             if (combatEvent.AttackStyle == RealtimeCombatAttackStyle.Ranged && body.Bow != null)
             {
                 shots.Add(new Shot(combatEvent.SourceEntityId, body, Time.unscaledTime));
@@ -264,27 +264,30 @@ namespace Mmorpg.Client.Combat
         private void ReleaseAttack(RealtimeCombatEvent combatEvent, uint batchServerTick, CombatServerClock clock, int tickRateHz)
         {
             var shot = TakeShot(combatEvent.SourceEntityId);
-            if (!views.TryGetView(combatEvent.SourceEntityId, out var source))
+            if (!views.TryGetBodyRoot(combatEvent.SourceEntityId, out var source))
             {
                 Recycle(shot);
                 return;
             }
 
-            var body = source.Root.GetComponentInChildren<PlayerBodyAppearance>();
+            var body = source.GetComponentInChildren<PlayerBodyAppearance>();
             if (body != null)
             {
                 body.Loose();
             }
 
             // A creature with clips of its own, such as a wolf, bites.
-            var creature = source.Root.GetComponentInChildren<CreatureAnimator>();
+            var creature = source.GetComponentInChildren<CreatureAnimator>();
             if (creature != null)
             {
                 creature.PlayAttack();
             }
 
+            // The bodies above animate also while the building cutaway conceals them; a projectile
+            // flies only between combatants that show.
             if (!CombatProjectileRules.IsProjectile(combatEvent, batchServerTick)
                 || flights.Count >= MaximumFlights
+                || !views.TryGetView(combatEvent.SourceEntityId, out _)
                 || !views.TryGetView(combatEvent.TargetEntityId, out var target))
             {
                 Recycle(shot);
@@ -333,9 +336,11 @@ namespace Mmorpg.Client.Combat
             UpdateFlight(flights.Count - 1);
         }
 
+        // The body of a combatant, also one that the building cutaway conceals: its attack goes on
+        // unseen, so it is right when the combatant shows again.
         private PlayerBodyAppearance BodyOf(ulong entityId)
         {
-            return views.TryGetView(entityId, out var view) ? view.Root.GetComponentInChildren<PlayerBodyAppearance>() : null;
+            return views.TryGetBodyRoot(entityId, out var root) ? root.GetComponentInChildren<PlayerBodyAppearance>() : null;
         }
 
         // After the bodies posed and drew their strings this frame.

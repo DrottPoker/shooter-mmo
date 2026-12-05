@@ -121,6 +121,26 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(located, Is.SameAs(mob));
         }
 
+        // An attack that starts while its body is concealed must still animate, so the body is
+        // right when it shows again.
+        [Test]
+        public void AConcealedCharacterStillGivesItsBodyRoot()
+        {
+            HideTheUpperStorey();
+            concealment.Advance(0f);
+
+            Assert.That(locator.TryGetView(UpperPlayerId, out _), Is.False);
+            Assert.That(locator.TryGetBodyRoot(UpperPlayerId, out var player), Is.True);
+            Assert.That(player, Is.SameAs(upperPlayer.transform));
+            Assert.That(locator.TryGetBodyRoot(MobId, out var body), Is.True);
+            Assert.That(body, Is.SameAs(mob.transform));
+
+            mob.gameObject.SetActive(false);
+
+            Assert.That(locator.TryGetBodyRoot(MobId, out var gone), Is.False, "an inactive view has no body");
+            Assert.That(gone, Is.Null);
+        }
+
         [Test]
         public void ARendererThatArrivesLaterWithANewObjectIsConcealedAtTheNextAdvance()
         {
