@@ -64,6 +64,7 @@ namespace Mmorpg.Client.App
         private GameObject arrowModel;
         private Material waterRingMaterial;
         private Material waterSprayMaterial;
+        private Shader buildingCutawayFadeShader;
         private readonly LocalPlayerSource localPlayer = new LocalPlayerSource();
         private readonly WorldInputFocus inputFocus = new WorldInputFocus();
         private readonly GameMessageLog gameMessages = new GameMessageLog();
@@ -175,6 +176,14 @@ namespace Mmorpg.Client.App
                 ClientLog.Warning(
                     ClientLogCategory.Client,
                     "The client configuration lacks a water wake material, so characters leave no rings or spray in water.");
+            }
+
+            buildingCutawayFadeShader = config.BuildingCutawayFadeShader;
+            if (buildingCutawayFadeShader == null)
+            {
+                ClientLog.Warning(
+                    ClientLogCategory.Client,
+                    "The client configuration has no building cutaway fade shader, so the parts of a building appear and disappear without a fade.");
             }
 
             uiTheme = UiTheme.Load(out uiThemeHandle);
@@ -602,26 +611,36 @@ namespace Mmorpg.Client.App
             // The frame's time for putting things into view, shared by the players' bodies, the
             // world actors' views, and the nameplates and quest markers of what came into view.
             var presentationBudget = new PresentationBudget();
-            WorldSceneContext sceneContext = null;
+            var contexts = new List<WorldSceneContext>();
+            var buildings = new List<BuildingCutaway>();
             foreach (var root in scene.GetRootGameObjects())
             {
-                foreach (var context in root.GetComponentsInChildren<WorldSceneContext>(true))
-                {
-                    context.Initialize(
-                        clientSession,
-                        realtime.Session,
-                        realtime.Movement,
-                        realtime.Players,
-                        realtime.Looks,
-                        realtime.Admin,
-                        localPlayer,
-                        inputFocus,
-                        bodyTint,
-                        bodyLook,
-                        playerEquipment,
-                        presentationBudget);
-                    sceneContext = sceneContext != null ? sceneContext : context;
-                }
+                contexts.AddRange(root.GetComponentsInChildren<WorldSceneContext>(true));
+                buildings.AddRange(root.GetComponentsInChildren<BuildingCutaway>(true));
+            }
+
+            // The buildings open above the local player's storey; the scene's readers share what
+            // the controller hides, also when the scene already had the controller.
+            var cutaway = AddSceneComponentIfMissing<BuildingCutawayController>(
+                controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, buildingCutawayFadeShader)).State;
+            WorldSceneContext sceneContext = null;
+            foreach (var context in contexts)
+            {
+                context.Initialize(
+                    clientSession,
+                    realtime.Session,
+                    realtime.Movement,
+                    realtime.Players,
+                    realtime.Looks,
+                    realtime.Admin,
+                    localPlayer,
+                    inputFocus,
+                    bodyTint,
+                    bodyLook,
+                    playerEquipment,
+                    presentationBudget,
+                    cutaway);
+                sceneContext = sceneContext != null ? sceneContext : context;
             }
 
             AddSceneComponentIfMissing<TemporaryDebugMenu>(
@@ -703,12 +722,14 @@ namespace Mmorpg.Client.App
             {
                 sceneContext.AddEntryReadiness(actorPresentation);
             }
-            AddSceneComponentIfMissing<CorpsePresentationController>(
+            var corpsePresentation = AddSceneComponentIfMissing<CorpsePresentationController>(
                 presentation => presentation.Initialize(
                     corpseController,
                     runtimePrimitiveMaterial,
                     sceneContext,
                     actorPresentation));
+            AddSceneComponentIfMissing<CutawayConcealment>(
+                concealment => concealment.Initialize(cutaway, sceneContext, actorPresentation, corpsePresentation));
             AddSceneComponentIfMissing<WaterWakePresentation>(
                 wakes => wakes.Initialize(
                     realtime.Movement,

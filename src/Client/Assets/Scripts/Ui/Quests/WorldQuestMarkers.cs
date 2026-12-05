@@ -181,7 +181,8 @@ namespace Mmorpg.Client.Ui
                 var origin = player.transform.position;
                 foreach (var view in actors.Views)
                 {
-                    if (view is NpcView && view.gameObject.activeInHierarchy)
+                    // An NPC that the building cutaway conceals shows no marker.
+                    if (view is NpcView && view.gameObject.activeInHierarchy && !view.IsConcealed)
                     {
                         Place(view, origin, playerCamera);
                     }

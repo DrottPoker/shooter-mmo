@@ -1124,9 +1124,10 @@ Keep the Game view focused in Development World 2.
    15 percent between 0.6 and 15 meters, and the zoom eases instead of jumping.
    Fully zoomed in, the camera stays about 30 centimeters from the head and the
    shoulders at every tilt.
-8. Walk so that a building stands between the character and the camera.
-   Expected result: the camera moves in front of the building at once and eases
-   back out afterwards.
+8. Walk so that the service hall stands between the character and the camera.
+   Expected result: the camera moves in front of the hall at once and eases
+   back out afterwards. The service hall is solid; buildings that open are in
+   [Buildings That Open](#buildings-that-open).
 9. With the Debug menu open, click and scroll on it. Expected result: the
    character does not move and the camera does not zoom.
 10. Hover Mira the Quartermaster, then left-click her from more than three
@@ -1186,6 +1187,49 @@ Expected result:
 A client whose baked World data or compiled movement rules differ from those of
 the worker, such as an old standalone build, refuses to start movement and
 reports a collision or simulation revision error.
+
+### Buildings That Open
+
+The test house stands about 16 m east of the spawn in Development World 2, with
+its door facing the spawn, and a town guard stands on its upper floor;
+[Town](DEVELOPMENT_WORLDS.md#town) gives the positions and
+[Buildings](GAME_FEATURES.md#buildings) the behavior.
+
+1. From the spawn, walk through the door of the test house into its first room.
+   Expected result: within about 0.2 seconds the roof and the upper storey fade
+   away, so the room, the stairs, and the partition show from above. The light
+   and the shadows inside the room stay as they were, and the guard upstairs
+   is not visible.
+2. Turn the camera slowly all the way around with the arrow keys. Expected
+   result: the walls between the camera and the character drop to a 0.3 m base
+   and the walls on the far side stand. As the camera passes a corner, the cut
+   moves to the next wall. The partition is cut while the camera looks across it
+   from the other room. The roof and the upper storey stay hidden throughout.
+3. Click the floor of the far room, beyond the partition, where the hidden roof
+   would be under the pointer, and then the floor behind a cut wall. Expected
+   result: the character walks to each spot, because the clicks pass the hidden
+   roof and the cut wall. A wall standing at full height still takes a click.
+4. Hover the spot above the first room where the guard stands upstairs, then
+   right-click it. Expected result: no name and no option of the guard appear,
+   and the click acts on what shows under the pointer, such as `Walk here` on
+   the floor.
+5. Walk through the partition's doorway and up the stairs. Expected result: the
+   upper storey fades in as the feet reach its floor, with the guard on it, and
+   the ground floor stays. The roof stays hidden, and the walls of the upper
+   storey on the camera's side drop to their base. Walking back down, the upper
+   storey stays until the feet are more than one step below its floor and then
+   fades away with the guard.
+6. Walk out of the house to the plaza. Expected result: the roof, the upper
+   storey, and every wall fade back, and the guard shows on the upper floor
+   again where the camera can see it.
+7. Walk into the open house in the southwest corner of the town through its
+   east doorway, and under the arcade's roof in the northeast. Expected result:
+   in the open house the roof fades and the walls on the camera's side drop to
+   their base; under the arcade the roof fades and the four pillars stay. Both
+   come back when the character leaves.
+
+Throughout, the camera is not pulled in by a hidden roof or a cut wall, and the
+character walks into, through, and out of the house as it does outdoors.
 
 ### Water
 

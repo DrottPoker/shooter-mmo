@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using Mmorpg.Client.Worlds;
 using UnityEditor;
 using UnityEngine;
 
@@ -73,7 +76,8 @@ namespace Mmorpg.Client.Editor
 
         // The spawn is at (0, 0, -12) facing Mira at (0, 0, 6); two guards stand inside the
         // south gate. The corner buildings test a solid house, a roof to walk under, and a
-        // house to walk into.
+        // house to walk into; the test house east of the spawn has two storeys. All but the
+        // solid house and the service hall open above the character.
         private static void BuildTown(DevelopmentWorldBuilder builder)
         {
             var town = builder.Group(builder.Environment, "Town");
@@ -90,31 +94,137 @@ namespace Mmorpg.Client.Editor
             builder.Box(town, "NorthwestHouse", new Vector3(-22f, 3f, 22f), new Vector3(12f, 6f, 10f), palette.Structure);
             builder.Box(town, "NorthwestHouseRoof", new Vector3(-22f, 6.25f, 22f), new Vector3(13f, 0.5f, 11f), palette.Roof);
 
-            // Four pillars carry a roof with 4 m of headroom: camera and roof clicks.
-            var arcade = builder.Group(town, "Arcade");
-            foreach (var corner in new[] { new Vector2(16f, 16f), new Vector2(28f, 16f), new Vector2(16f, 28f), new Vector2(28f, 28f) })
-            {
-                builder.Box(arcade, "ArcadePillar" + corner.x + "_" + corner.y, new Vector3(corner.x, 2f, corner.y), new Vector3(1f, 4f, 1f), palette.Structure);
-            }
-
-            builder.Box(arcade, "ArcadeRoof", new Vector3(22f, 4.25f, 22f), new Vector3(14f, 0.5f, 14f), palette.Roof);
-            builder.Sign(arcade, "ArcadeSign", new Vector3(22f, 0f, 12f), 0f, "ARCADE\nWalk under a roof");
-
-            // A 10 by 10 m room with a 2.4 m doorway in its east wall and a roof.
-            var house = builder.Group(town, "OpenHouse");
-            builder.Box(house, "NorthWall", new Vector3(-22f, 2f, -16.75f), new Vector3(11f, 4f, 0.5f), palette.Structure);
-            builder.Box(house, "SouthWall", new Vector3(-22f, 2f, -27.25f), new Vector3(11f, 4f, 0.5f), palette.Structure);
-            builder.Box(house, "WestWall", new Vector3(-27.25f, 2f, -22f), new Vector3(0.5f, 4f, 10f), palette.Structure);
-            builder.Box(house, "EastWallSouth", new Vector3(-16.75f, 2f, -25.1f), new Vector3(0.5f, 4f, 3.8f), palette.Structure);
-            builder.Box(house, "EastWallNorth", new Vector3(-16.75f, 2f, -18.9f), new Vector3(0.5f, 4f, 3.8f), palette.Structure);
-            builder.Box(house, "Roof", new Vector3(-22f, 4.25f, -22f), new Vector3(11.5f, 0.5f, 11.5f), palette.Roof);
-            builder.Sign(house, "OpenHouseSign", new Vector3(-13f, 0f, -26f), 90f, "HOUSE\nWalk inside");
+            BuildArcade(builder, town);
+            BuildOpenHouse(builder, town);
+            BuildTestHouse(builder, town);
 
             var crates = builder.Group(town, "Crates");
             builder.Box(crates, "Crate01", new Vector3(20f, 1f, -20f), new Vector3(2f, 2f, 2f), palette.Traversal);
             builder.Box(crates, "Crate02", new Vector3(23f, 0.75f, -21f), new Vector3(1.5f, 1.5f, 1.5f), palette.Traversal, true, 20f);
             builder.Box(crates, "Crate03", new Vector3(21f, 0.5f, -24f), new Vector3(1f, 1f, 1f), palette.Traversal, true, -15f);
             builder.Box(crates, "Crate04", new Vector3(26f, 1f, -26f), new Vector3(2f, 2f, 2f), palette.Traversal, true, 10f);
+        }
+
+        // Four pillars carry a roof with 4 m of headroom: camera and roof clicks. The roof
+        // fades while the character stands below it.
+        private static void BuildArcade(DevelopmentWorldBuilder builder, Transform town)
+        {
+            var palette = builder.Palette;
+            var arcade = builder.Group(town, "Arcade");
+            var pillars = builder.Group(arcade, "Pillars");
+            foreach (var corner in new[] { new Vector2(16f, 16f), new Vector2(28f, 16f), new Vector2(16f, 28f), new Vector2(28f, 28f) })
+            {
+                builder.Box(pillars, "Pillar" + corner.x + "_" + corner.y, new Vector3(corner.x, 2f, corner.y), new Vector3(1f, 4f, 1f), palette.Structure);
+            }
+
+            var roof = builder.Group(arcade, "Roof");
+            builder.Box(roof, "Slab", new Vector3(22f, 4.25f, 22f), new Vector3(14f, 0.5f, 14f), palette.Roof);
+            builder.Sign(arcade, "ArcadeSign", new Vector3(22f, 0f, 12f), 0f, "ARCADE\nWalk under a roof");
+            DevelopmentWorldBuilder.OpenBuilding(
+                arcade,
+                new Bounds(new Vector3(22f, 2.25f, 22f), new Vector3(14f, 4.5f, 14f)),
+                new BuildingCutawayStorey(pillars, 0f, Array.Empty<BuildingCutawayWall>()),
+                new BuildingCutawayStorey(roof, 4f, Array.Empty<BuildingCutawayWall>()));
+        }
+
+        // A 10 by 10 m room with a 2.4 m doorway in its east wall and a roof. Its walls are cut
+        // down to their base on the camera's side.
+        private static void BuildOpenHouse(DevelopmentWorldBuilder builder, Transform town)
+        {
+            var palette = builder.Palette;
+            var house = builder.Group(town, "OpenHouse");
+            var ground = builder.Group(house, "Ground");
+            var walls = new[]
+            {
+                DevelopmentWorldBuilder.CutawayWall(ground, "NorthWall", new Vector2(-27.5f, -16.75f), new Vector2(-16.5f, -16.75f),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.forward, true),
+                DevelopmentWorldBuilder.CutawayWall(ground, "SouthWall", new Vector2(-27.5f, -27.25f), new Vector2(-16.5f, -27.25f),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.back, true),
+                DevelopmentWorldBuilder.CutawayWall(ground, "WestWall", new Vector2(-27.25f, -27f), new Vector2(-27.25f, -17f),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.left, true),
+                DevelopmentWorldBuilder.CutawayWall(ground, "EastWall", new Vector2(-16.75f, -27f), new Vector2(-16.75f, -17f),
+                    0f, 4f, 0.5f, palette.Structure, Vector3.right, true, new CutawayDoorway(-23.2f, -20.8f, 4f))
+            };
+
+            var roof = builder.Group(house, "Roof");
+            builder.Box(roof, "Slab", new Vector3(-22f, 4.25f, -22f), new Vector3(11.5f, 0.5f, 11.5f), palette.Roof);
+            builder.Sign(house, "OpenHouseSign", new Vector3(-13f, 0f, -26f), 90f, "HOUSE\nWalk inside");
+            DevelopmentWorldBuilder.OpenBuilding(
+                house,
+                new Bounds(new Vector3(-22f, 2.25f, -22f), new Vector3(11f, 4.5f, 11f)),
+                new BuildingCutawayStorey(ground, 0f, walls),
+                new BuildingCutawayStorey(roof, 4f, Array.Empty<BuildingCutawayWall>()));
+        }
+
+        // A two-storey house, 12 m along X and 8 m along Z, for the building cutaway: a door
+        // in the east wall, a partition with a doorway between two ground floor rooms, stairs
+        // along the west wall up through an opening with a railing, one upper room, and a
+        // roof. Coordinates are in the house's local space. The house is turned 180 degrees,
+        // so its door faces west toward the spawn. The stairs' 0.5 m treads hold one cell center
+        // of the route planner each: their edges lie at world Z -8.3 and every 0.5 m from
+        // there, 0.05 m from the centers on odd multiples of 0.25 m. The floor cell in front
+        // of the first step keeps its clearance from the second step and the south wall.
+        private static void BuildTestHouse(DevelopmentWorldBuilder builder, Transform town)
+        {
+            const float thickness = 0.3f;
+            const float upperFloor = 3.3f;
+            const float groundWallTop = 3.05f;
+            const float roofUnderside = 6.6f;
+            var palette = builder.Palette;
+            var structure = palette.Structure;
+            var house = builder.Group(town, "TestHouse", new Vector3(22f, 0f, -11.5f), 180f);
+
+            var ground = builder.Group(house, "GroundStorey");
+            var groundWalls = new List<BuildingCutawayWall>(ExteriorWalls(ground, 0f, groundWallTop, thickness, structure,
+                new CutawayDoorway(-2.3f, -0.7f, 2.3f)));
+            groundWalls.Add(DevelopmentWorldBuilder.CutawayWall(ground, "Partition", new Vector2(0f, -3.7f), new Vector2(0f, 3.7f),
+                0f, groundWallTop, thickness, structure, Vector3.right, false, new CutawayDoorway(1.2f, 2.8f, 2.3f)));
+            builder.Stairs(ground, "Stair", -5f, 1.4f, -3.2f, 10, 0.33f, 0.5f, palette.Traversal);
+            builder.Decal(ground, "Floor", Vector2.zero, new Vector2(11.4f, 7.4f), palette.Path, 1);
+
+            // The floor slab leaves an opening above the stairs, X -5.7 to -4.2 and Z -3.7 to
+            // 1.8, with a railing along its east side.
+            var upper = builder.Group(house, "UpperStorey");
+            var slabY = upperFloor - 0.125f;
+            builder.Box(upper, "FloorEast", new Vector3(0.9f, slabY, 0f), new Vector3(10.2f, 0.25f, 8f), structure);
+            builder.Box(upper, "FloorNorthWest", new Vector3(-5.1f, slabY, 2.9f), new Vector3(1.8f, 0.25f, 2.2f), structure);
+            builder.Box(upper, "FloorWestEdge", new Vector3(-5.85f, slabY, -1.1f), new Vector3(0.3f, 0.25f, 5.8f), structure);
+            builder.Box(upper, "FloorSouthEdge", new Vector3(-4.95f, slabY, -3.85f), new Vector3(1.5f, 0.25f, 0.3f), structure);
+            builder.Box(upper, "Railing", new Vector3(-4.15f, upperFloor + 0.5f, -0.95f), new Vector3(0.1f, 1f, 5.5f), palette.Traversal);
+            var upperWalls = ExteriorWalls(upper, upperFloor, roofUnderside, thickness, structure);
+
+            var roof = builder.Group(house, "Roof");
+            builder.Box(roof, "Slab", new Vector3(0f, roofUnderside + 0.2f, 0f), new Vector3(13f, 0.4f, 9f), palette.Roof);
+
+            builder.Sign(house, "TestHouseSign", new Vector3(8.5f, 0f, 2.5f), 90f, "TEST HOUSE\nOpens above you");
+            DevelopmentWorldBuilder.OpenBuilding(
+                house,
+                new Bounds(new Vector3(0f, 3.5f, 0f), new Vector3(12f, 7f, 8f)),
+                new BuildingCutawayStorey(ground, 0f, groundWalls.ToArray()),
+                new BuildingCutawayStorey(upper, upperFloor, upperWalls),
+                new BuildingCutawayStorey(roof, roofUnderside, Array.Empty<BuildingCutawayWall>()));
+        }
+
+        // The four exterior walls of a test house storey; the east wall has the doorways.
+        private static BuildingCutawayWall[] ExteriorWalls(
+            Transform storey,
+            float bottom,
+            float top,
+            float thickness,
+            Material material,
+            params CutawayDoorway[] eastDoorways)
+        {
+            return new[]
+            {
+                DevelopmentWorldBuilder.CutawayWall(storey, "NorthWall", new Vector2(-6f, 3.85f), new Vector2(6f, 3.85f),
+                    bottom, top, thickness, material, Vector3.forward, true),
+                DevelopmentWorldBuilder.CutawayWall(storey, "SouthWall", new Vector2(-6f, -3.85f), new Vector2(6f, -3.85f),
+                    bottom, top, thickness, material, Vector3.back, true),
+                DevelopmentWorldBuilder.CutawayWall(storey, "WestWall", new Vector2(-5.85f, -3.7f), new Vector2(-5.85f, 3.7f),
+                    bottom, top, thickness, material, Vector3.left, true),
+                DevelopmentWorldBuilder.CutawayWall(storey, "EastWall", new Vector2(5.85f, -3.7f), new Vector2(5.85f, 3.7f),
+                    bottom, top, thickness, material, Vector3.right, true, eastDoorways)
+            };
         }
 
         private static void BuildTownWalls(DevelopmentWorldBuilder builder, Transform town)

@@ -1,0 +1,123 @@
+using Mmorpg.Client.Worlds;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Mmorpg.Client.Tests.EditMode
+{
+    // The decisions of the building cutaway on plain values in a building's local space: who is
+    // inside, which storey a character stands on, which wall is cut, and who is concealed.
+    public sealed class BuildingCutawayRulesTests
+    {
+        private static readonly float[] Floors = { 0f, 3f, 6f };
+
+        private static readonly Bounds Interior = new Bounds(new Vector3(0f, 4f, 0f), new Vector3(10f, 8f, 8f));
+
+        private static readonly Vector3 NorthPoint = new Vector3(0f, 0f, 3.9f);
+
+        [Test]
+        public void ACharacterIsInsideOverTheFootprintFromJustBelowTheGroundUpToTheTop()
+        {
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(4.9f, 1f, -3.9f)), Is.True);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(5.1f, 1f, 0f)), Is.False);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, 1f, -4.1f)), Is.False);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, -0.3f, 0f)), Is.True, "a step below the ground floor");
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, -0.4f, 0f)), Is.False);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, 8f, 0f)), Is.True);
+            Assert.That(BuildingCutawayRules.Contains(Interior, new Vector3(0f, 8.01f, 0f)), Is.False);
+        }
+
+        [Test]
+        public void OnTheWayUpACharacterReachesAStoreyOnlyAtItsFloor()
+        {
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 0f, -1), Is.EqualTo(0));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.9f, 0), Is.EqualTo(0), "still on the stairs");
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 3f - BuildingCutawayRules.StoreyEnterMargin, 0), Is.EqualTo(1));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 3f, 0), Is.EqualTo(1));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.96f, -1), Is.EqualTo(1), "entering at the floor");
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.94f, -1), Is.EqualTo(0));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 6f, 1), Is.EqualTo(2), "on the roof");
+        }
+
+        [Test]
+        public void OnTheWayDownACharacterKeepsItsStoreyOneStepBelowTheFloor()
+        {
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.7f, 1), Is.EqualTo(1), "on the top step");
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 3f - BuildingCutawayRules.StoreyLeaveMargin, 1), Is.EqualTo(1));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.6f, 1), Is.EqualTo(0));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 2.7f, 0), Is.EqualTo(0), "the same height on the way up");
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 5.7f, 2), Is.EqualTo(2));
+            Assert.That(BuildingCutawayRules.StoreyAt(Floors, 5.7f, 1), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AnExteriorWallIsCutWhileTheCameraIsOutsideItBeyondTheMargin()
+        {
+            var character = new Vector3(0f, 1f, 0f);
+            Assert.That(Exterior(character, new Vector3(0f, 8f, 12f), false), Is.True, "the camera outside");
+            Assert.That(Exterior(character, new Vector3(0f, 8f, 0f), false), Is.False, "the camera inside");
+            Assert.That(Exterior(character, new Vector3(0f, 8f, -12f), false), Is.False, "the camera beyond the other wall");
+
+            var withinMargin = new Vector3(0f, 8f, NorthPoint.z + (BuildingCutawayRules.CameraSideMargin * 0.5f));
+            Assert.That(Exterior(character, withinMargin, false), Is.False, "within the margin of an uncut wall");
+            Assert.That(Exterior(character, withinMargin, true), Is.True, "a cut wall stays cut up to its plane");
+            var beyondMargin = new Vector3(0f, 8f, NorthPoint.z + (BuildingCutawayRules.CameraSideMargin * 1.5f));
+            Assert.That(Exterior(character, beyondMargin, false), Is.True);
+            var onThePlaneInside = new Vector3(0f, 8f, NorthPoint.z - 0.01f);
+            Assert.That(Exterior(character, onThePlaneInside, true), Is.False);
+        }
+
+        [Test]
+        public void APartitionIsCutWhileTheCameraIsOnTheOtherSideOfIt()
+        {
+            var east = new Vector3(2f, 1f, 0f);
+            var west = new Vector3(-2f, 1f, 0f);
+            var cameraEast = new Vector3(6f, 8f, 0f);
+            var cameraWest = new Vector3(-6f, 8f, 0f);
+
+            Assert.That(Partition(east, cameraWest, false), Is.True);
+            Assert.That(Partition(east, cameraEast, false), Is.False);
+            Assert.That(Partition(west, cameraEast, false), Is.True);
+            Assert.That(Partition(west, cameraWest, false), Is.False);
+
+            var cameraJustWest = new Vector3(-BuildingCutawayRules.CameraSideMargin * 0.5f, 8f, 0f);
+            Assert.That(Partition(east, cameraJustWest, false), Is.False, "within the margin of an uncut partition");
+            Assert.That(Partition(east, cameraJustWest, true), Is.True);
+        }
+
+        [Test]
+        public void APartitionIsCutWhileTheCharacterStandsInItsDoorwayAndTheCameraIsOffIt()
+        {
+            var doorway = new Vector3(BuildingCutawayRules.DoorwayMargin * 0.5f, 1f, 0f);
+            Assert.That(Partition(doorway, new Vector3(6f, 8f, 0f), false), Is.True);
+            Assert.That(Partition(doorway, new Vector3(-6f, 8f, 0f), false), Is.True);
+            Assert.That(Partition(doorway, new Vector3(BuildingCutawayRules.CameraSideMargin * 0.5f, 8f, 0f), false), Is.False);
+            Assert.That(Partition(doorway, new Vector3(BuildingCutawayRules.CameraSideMargin * 0.5f, 8f, 0f), true), Is.True);
+
+            var pastTheDoorway = new Vector3(BuildingCutawayRules.DoorwayMargin * 1.5f, 1f, 0f);
+            Assert.That(Partition(pastTheDoorway, new Vector3(6f, 8f, 0f), false), Is.False);
+        }
+
+        [Test]
+        public void ACharacterIsConcealedFromJustBelowTheLowestHiddenFloorUpToTheTop()
+        {
+            var lowest = 3f;
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, 3f, 0f)), Is.True);
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, lowest - BuildingCutawayRules.ConcealMargin + 0.001f, 0f)), Is.True);
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, lowest - BuildingCutawayRules.ConcealMargin - 0.01f, 0f)), Is.False);
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, 8f, 0f)), Is.True);
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, 8.01f, 0f)), Is.False);
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(5.1f, 4f, 0f)), Is.False, "outside the footprint");
+            Assert.That(BuildingCutawayRules.Conceals(Interior, lowest, new Vector3(0f, 1f, 0f)), Is.False, "on the open storey");
+        }
+
+        private static bool Exterior(Vector3 character, Vector3 camera, bool wasCut)
+        {
+            return BuildingCutawayRules.IsWallCut(NorthPoint, Vector3.forward, true, character, camera, wasCut);
+        }
+
+        private static bool Partition(Vector3 character, Vector3 camera, bool wasCut)
+        {
+            return BuildingCutawayRules.IsWallCut(Vector3.zero, Vector3.right, false, character, camera, wasCut);
+        }
+    }
+}

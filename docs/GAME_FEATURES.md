@@ -394,10 +394,46 @@ not implemented, and running with run energy is planned in
 - Tilt is limited to 10 through 80 degrees above the horizon. The camera starts
   12 meters away and 40 degrees above the horizon, behind the player.
 - Walls pull the camera in front of them at once, and it eases back out after the
-  obstruction clears. The camera never collides with its own character. Hiding
-  roofs and occluding walls is not implemented; the rules for it are in
-  [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground).
+  obstruction clears. The camera never collides with its own character. Inside a
+  building that opens, the hidden roof, storeys, and cut walls do not pull it in,
+  as [Buildings](#buildings) describes.
 - Scrolling over a panel does not zoom.
+
+## Buildings
+
+A building that opens shows its inside while the player's character stands in
+it, as [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground)
+decides. In Development World 2 the test house east of the spawn has two
+storeys, and the open house and the arcade open their roofs; see
+[Town](DEVELOPMENT_WORLDS.md#town).
+
+- When the character walks in, the roof and every storey above the one it
+  stands on fade away in 0.2 seconds. The storeys below stay. What opens follows
+  the floor the character stands on, so turning the camera changes nothing
+  about it. On the stairs a storey opens once the feet reach its floor, and on
+  the way down it stays open until the feet are more than one step below that
+  floor.
+- The walls of the character's storey that stand between the camera and the
+  character drop to their 0.3 m base, so the room keeps its outline. Turning the
+  camera cuts the walls on its new side and brings back the others. An inner
+  wall is cut while the camera looks across it from the other room, and while
+  the character stands in its doorway.
+- The light inside stays as it was: a hidden part still casts its shadow.
+- A hidden part takes no click. A click passes through it to the floor or to the
+  target behind it, and it does not pull the camera in.
+- Other players, NPCs, Mobs, and corpses on a hidden storey are hidden with it,
+  with their names, health bars, quest markers, and menu options, and they come
+  back when the storey does. They disappear and come back at once, without the
+  fade of the storey.
+- A target that goes onto a hidden storey stays the target. The target frame
+  keeps its name and health, as for a target out of view, but the character
+  does not follow it there while it is hidden.
+- When the character walks out, everything fades back.
+- Hiding is only in the picture. Hidden roofs, walls, and floors still stop
+  movement, sight, and arrows for everyone, and other players see the building
+  as it is from where they stand.
+- Only the building the character stands in opens. Trees, cliffs, and other
+  things outdoors do not fade yet.
 
 ## Debug Menu (F2)
 

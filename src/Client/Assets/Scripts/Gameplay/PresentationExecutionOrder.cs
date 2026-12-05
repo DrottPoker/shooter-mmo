@@ -14,6 +14,14 @@ namespace Mmorpg.Client.Gameplay
         // bodies posed their hands and drew their strings there.
         public const int Projectiles = 60;
 
+        // The building cutaway decides what to hide from where the characters moved, before the
+        // camera, whose spherecast then passes the walls it cut.
+        public const int Cutaway = 90;
+
+        // The characters on a storey the cutaway hides are concealed after it decided, before
+        // anything is placed over their heads.
+        public const int Concealment = 95;
+
         public const int Camera = 100;
 
         // Cloth chains move in LateUpdate, after the Animator posed the bodies and the camera moved,

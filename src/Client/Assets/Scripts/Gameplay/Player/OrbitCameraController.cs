@@ -44,6 +44,8 @@ namespace Mmorpg.Client.Gameplay
         private float smoothedZoomDistance;
         private float appliedDistance;
         private bool poseInitialized;
+        private Vector3 desiredPosition;
+        private bool hasDesiredPosition;
 
         public Camera Camera
         {
@@ -71,6 +73,13 @@ namespace Mmorpg.Client.Gameplay
         public float ZoomDistance
         {
             get { return zoomDistance; }
+        }
+
+        // Where the camera wants to be this frame, before geometry pulls it in: the building
+        // cutaway decides from it which walls to cut. The camera's position before its first frame.
+        public Vector3 DesiredPosition
+        {
+            get { return hasDesiredPosition ? desiredPosition : transform.position; }
         }
 
         private void Awake()
@@ -194,6 +203,8 @@ namespace Mmorpg.Client.Gameplay
             var focus = target.position;
             var rotation = Quaternion.Euler(pitch, yaw, 0f);
             var direction = rotation * Vector3.back;
+            desiredPosition = focus + (direction * smoothedZoomDistance);
+            hasDesiredPosition = true;
             var allowedDistance = ResolveCollisionDistance(focus, direction, smoothedZoomDistance);
 
             // Geometry pulls the camera in at once and lets it out smoothly, so walking past

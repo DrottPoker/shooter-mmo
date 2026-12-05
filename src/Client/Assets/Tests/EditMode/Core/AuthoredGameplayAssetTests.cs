@@ -547,6 +547,66 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(WorldBuilder.Rebuild(scene), Is.False);
             });
         }
+
+        // A building that does not validate never opens, and the cutaway switches the
+        // colliders of hidden parts, which the bake reads as boxes only.
+        [TestCase(DevelopmentWorld1ScenePath)]
+        [TestCase(DevelopmentWorld2ScenePath)]
+        public void EveryBuildingThatOpensValidatesAndCollidesWithBoxes(string scenePath)
+        {
+            WithScene(scenePath, scene =>
+            {
+                foreach (var building in scene.GetRootGameObjects()
+                             .SelectMany(root => root.GetComponentsInChildren<BuildingCutaway>(true)))
+                {
+                    Assert.That(building.TryValidate(out var error), Is.True, building.name + ": " + error);
+                    foreach (var storey in building.Storeys)
+                    {
+                        foreach (var collider in storey.Root.GetComponentsInChildren<Collider>(true))
+                        {
+                            Assert.That(collider, Is.InstanceOf<BoxCollider>(), building.name + "/" + collider.name);
+                            Assert.That(collider.enabled, Is.True, building.name + "/" + collider.name);
+                            Assert.That(collider.isTrigger, Is.False, building.name + "/" + collider.name);
+                        }
+
+                        // A cut wall keeps a base beside its cut root.
+                        foreach (var wall in storey.Walls)
+                        {
+                            Assert.That(
+                                wall.CutRoot.parent.GetComponentsInChildren<BoxCollider>(true)
+                                    .Any(box => !box.transform.IsChildOf(wall.CutRoot)),
+                                Is.True,
+                                building.name + "/" + wall.CutRoot.parent.name);
+                        }
+                    }
+                }
+            });
+        }
+
+        [Test]
+        public void DevelopmentWorldTwoHasBuildingsThatOpen()
+        {
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                Assert.That(
+                    scene.GetRootGameObjects()
+                        .SelectMany(root => root.GetComponentsInChildren<BuildingCutaway>(true))
+                        .Select(building => building.name),
+                    Is.EquivalentTo(new[] { "TestHouse", "OpenHouse", "Arcade" }));
+
+                var house = FindGameObject(scene, "TestHouse").GetComponent<BuildingCutaway>();
+                Assert.That(house.Storeys.Select(storey => storey.Root.name), Is.EqualTo(new[] { "GroundStorey", "UpperStorey", "Roof" }));
+                Assert.That(house.Storeys.Select(storey => storey.FloorHeight), Is.EqualTo(new[] { 0f, 3.3f, 6.6f }));
+                Assert.That(house.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 5, 4, 0 }));
+                Assert.That(house.Storeys[0].Walls.Count(wall => !wall.Exterior), Is.EqualTo(1));
+                Assert.That(house.Storeys.SelectMany(storey => storey.Walls).All(wall => wall.CutRoot.name == "Upper"), Is.True);
+
+                var openHouse = FindGameObject(scene, "OpenHouse").GetComponent<BuildingCutaway>();
+                Assert.That(openHouse.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 4, 0 }));
+                var arcade = FindGameObject(scene, "Arcade").GetComponent<BuildingCutaway>();
+                Assert.That(arcade.Storeys.Select(storey => storey.Walls.Length), Is.EqualTo(new[] { 0, 0 }));
+            });
+        }
         [Test]
         public void ProjectRendersWithUrpOnEveryQualityLevel()
         {
