@@ -24,6 +24,12 @@ namespace Mmorpg.Client.Editor
         private const float TownHalfSize = 36f;
         private const float TownGateWidth = 10f;
 
+        // The pilot keep in the town's northwest corner: where its model's origin stands, in
+        // the keep's hall, and its turn.
+        public const string KeepAsset = "art/Buildings/PilotKeep";
+        public const float KeepYaw = 180f;
+        public static readonly Vector3 KeepOrigin = new Vector3(-22f, 0f, 23f);
+
         [MenuItem(MenuPath)]
         public static void RebuildFromMenu()
         {
@@ -75,9 +81,9 @@ namespace Mmorpg.Client.Editor
         }
 
         // The spawn is at (0, 0, -12) facing Mira at (0, 0, 6); two guards stand inside the
-        // south gate. The corner buildings test a solid house, a roof to walk under, and a
-        // house to walk into; the test house east of the spawn has two storeys. All but the
-        // solid house and the service hall open above the character.
+        // south gate. The corner buildings test a keep from Blender, a roof to walk under, and
+        // a house to walk into; the test house east of the spawn has two storeys. All but the
+        // service hall open above the character.
         private static void BuildTown(DevelopmentWorldBuilder builder)
         {
             var town = builder.Group(builder.Environment, "Town");
@@ -91,9 +97,7 @@ namespace Mmorpg.Client.Editor
             builder.Box(town, "ServiceHallRoof", new Vector3(0f, 6.25f, 16f), new Vector3(20f, 0.5f, 10f), palette.Roof);
             builder.Sign(town, "MiraSign", new Vector3(-6f, 0f, 3f), 0f, "MIRA\nTrade, bank, recovery,\ninsurance, quests");
 
-            builder.Box(town, "NorthwestHouse", new Vector3(-22f, 3f, 22f), new Vector3(12f, 6f, 10f), palette.Structure);
-            builder.Box(town, "NorthwestHouseRoof", new Vector3(-22f, 6.25f, 22f), new Vector3(13f, 0.5f, 11f), palette.Roof);
-
+            BuildKeep(builder, town);
             BuildArcade(builder, town);
             BuildOpenHouse(builder, town);
             BuildTestHouse(builder, town);
@@ -103,6 +107,25 @@ namespace Mmorpg.Client.Editor
             builder.Box(crates, "Crate02", new Vector3(23f, 0.75f, -21f), new Vector3(1.5f, 1.5f, 1.5f), palette.Traversal, true, 20f);
             builder.Box(crates, "Crate03", new Vector3(21f, 0.5f, -24f), new Vector3(1f, 1f, 1f), palette.Traversal, true, -15f);
             builder.Box(crates, "Crate04", new Vector3(26f, 1f, -26f), new Vector3(2f, 2f, 2f), palette.Traversal, true, 10f);
+        }
+
+        // The pilot keep, a building from Blender that opens, as its imported model: its
+        // colliders and its cutaway come with the model, see Buildings in docs/ART_PIPELINE.md.
+        // It stands turned 180 degrees, so its gate, the north side of the model, faces south
+        // across the town square with room behind the camera.
+        private static void BuildKeep(DevelopmentWorldBuilder builder, Transform town)
+        {
+            var path = ArtAssetManifests.LoadAsset(KeepAsset).UnityTargetPath;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (model == null || model.GetComponent<BuildingCutaway>() == null)
+            {
+                throw new InvalidOperationException(path + " must be imported as a building that opens.");
+            }
+
+            var keep = (GameObject)PrefabUtility.InstantiatePrefab(model, town);
+            keep.transform.localPosition = KeepOrigin;
+            keep.transform.localRotation = Quaternion.Euler(0f, KeepYaw, 0f);
+            builder.Sign(town, "KeepSign", new Vector3(-18f, 0f, 14f), 0f, "KEEP\nWalk in, climb the tower");
         }
 
         // Four pillars carry a roof with 4 m of headroom: camera and roof clicks. The roof

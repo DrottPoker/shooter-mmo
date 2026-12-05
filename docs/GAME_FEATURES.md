@@ -406,9 +406,10 @@ not implemented, and running with run energy is planned in
 A building that opens shows its inside while the player's character stands in
 it, and while it stands between the camera and the character, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-In Development World 2 the test house east of the spawn has two storeys, and
-the open house and the arcade open their roofs; see
-[Town](DEVELOPMENT_WORLDS.md#town).
+In Development World 2 the test house east of the spawn has two storeys, the
+open house and the arcade open their roofs, and the pilot keep in the northwest,
+the first building modeled in Blender, has a ground floor, an upper floor, and a
+tower with a top room; see [Town](DEVELOPMENT_WORLDS.md#town).
 
 - When the character walks in, from the moment it steps into the door frame,
   the roof and every storey above the one it stands on fade away in 0.2

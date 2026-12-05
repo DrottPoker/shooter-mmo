@@ -498,8 +498,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 var environment = FindGameObject(scene, "Environment");
-                var tunnel = environment.GetComponentsInChildren<MeshCollider>(true).Single();
-                Assert.That(tunnel.convex, Is.False);
+                // The tunnel's arch and the keep's ten mesh colliders, none of them convex.
+                var keep = FindGameObject(scene, "PilotKeep").transform;
+                var meshes = environment.GetComponentsInChildren<MeshCollider>(true);
+                Assert.That(meshes.Count(mesh => !mesh.transform.IsChildOf(keep)), Is.EqualTo(1));
+                Assert.That(meshes.Count(mesh => mesh.transform.IsChildOf(keep)), Is.EqualTo(10));
+                Assert.That(meshes.All(mesh => !mesh.convex), Is.True);
                 Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2));
                 var highlands = FindGameObject(scene, "HighlandsTerrain").GetComponent<Terrain>();
                 Assert.That(highlands.transform.position, Is.EqualTo(DevelopmentWorld2Builder.HighlandsOrigin));
@@ -597,22 +601,24 @@ namespace Mmorpg.Client.Tests.EditMode
                             Assert.That(collider.isTrigger, Is.False, name);
                         }
 
-                        // A cut wall keeps a base beside its cut root, and an outer wall's outer
-                        // face lies on the edge of its storey's footprint, facing out of it.
+                        // A cut wall keeps a base beside its cut root: boxes in a group of the
+                        // wall's name, or the wall object itself, drawn, with the cut root as its
+                        // child. An outer wall faces out of its storey, so a point just behind its
+                        // outer face lies in the storey's footprint; a taller part's wall may face
+                        // a lower part's roof, which that footprint covers too.
                         foreach (var wall in storey.Walls)
                         {
                             var name = building.name + "/" + wall.CutRoot.parent.name;
                             if (wall.Exterior)
                             {
                                 var inward = wall.OutsidePoint - (wall.OutwardNormal * 0.05f);
-                                var outward = wall.OutsidePoint + (wall.OutwardNormal * 0.05f);
                                 Assert.That(BuildingCutawayRules.FootprintContains(storey.Footprint, new Vector2(inward.x, inward.z)), Is.True, name);
-                                Assert.That(BuildingCutawayRules.FootprintContains(storey.Footprint, new Vector2(outward.x, outward.z)), Is.False, name);
                             }
 
                             Assert.That(
-                                wall.CutRoot.parent.GetComponentsInChildren<Collider>(true)
-                                    .Any(collider => !collider.transform.IsChildOf(wall.CutRoot)),
+                                wall.CutRoot.parent.GetComponentsInChildren<Collider>(true).Cast<Component>()
+                                    .Concat(wall.CutRoot.parent.GetComponentsInChildren<Renderer>(true))
+                                    .Any(part => !part.transform.IsChildOf(wall.CutRoot)),
                                 Is.True,
                                 name);
                         }
@@ -630,7 +636,21 @@ namespace Mmorpg.Client.Tests.EditMode
                     scene.GetRootGameObjects()
                         .SelectMany(root => root.GetComponentsInChildren<BuildingCutaway>(true))
                         .Select(building => building.name),
-                    Is.EquivalentTo(new[] { "TestHouse", "OpenHouse", "Arcade" }));
+                    Is.EquivalentTo(new[] { "TestHouse", "OpenHouse", "Arcade", "PilotKeep" }));
+
+                // The keep is its imported model, placed whole, so its colliders and its
+                // cutaway are the model's; BuildingModelImportTests holds the model itself.
+                var keep = FindGameObject(scene, "PilotKeep");
+                Assert.That(PrefabUtility.IsPartOfPrefabInstance(keep), Is.True);
+                Assert.That(
+                    AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromSource(keep)),
+                    Is.EqualTo(ArtAssetManifests.LoadAsset(DevelopmentWorld2Builder.KeepAsset).UnityTargetPath));
+                Assert.That(PrefabUtility.GetObjectOverrides(keep).Where(change => !(change.instanceObject is GameObject)), Is.Empty);
+                Assert.That(PrefabUtility.GetAddedComponents(keep), Is.Empty);
+                Assert.That(PrefabUtility.GetRemovedComponents(keep), Is.Empty);
+                Assert.That(keep.transform.localPosition, Is.EqualTo(DevelopmentWorld2Builder.KeepOrigin));
+                Assert.That(keep.transform.localEulerAngles.y, Is.EqualTo(DevelopmentWorld2Builder.KeepYaw).Within(0.001f));
+                Assert.That(keep.GetComponentsInChildren<Transform>(true).All(part => part.gameObject.isStatic), Is.True);
 
                 var house = FindGameObject(scene, "TestHouse").GetComponent<BuildingCutaway>();
                 Assert.That(house.Storeys.Select(storey => storey.Root.name), Is.EqualTo(new[] { "GroundStorey", "UpperStorey", "Roof" }));
