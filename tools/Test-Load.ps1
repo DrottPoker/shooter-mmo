@@ -169,6 +169,10 @@ function Write-Plan($LoadPlan) {
     }
 
     Write-Host "    arguments: $($arguments -join ' ')"
+    if ($LoadPlan.needsGameService) {
+        Write-Host "    and --game-service-process-id and --worker-process-id with the ids of the GameService and worker that the script starts."
+    }
+
     Write-Host "  Run folder: $runFolder"
 }
 
@@ -585,7 +589,10 @@ try {
             Wait-Until { Test-ShardOnline $loadPlan.gameServiceUrl $loadPlan.shardId } "The registration of $($loadPlan.shardId)" $worker $workerLog $ReadyTimeoutSeconds $runFolder
 
             Write-Step "Starting StackStressGenerator."
-            $generator = Start-StackProcess "generator" $generatorExe @($loadPlan.generatorArguments) (ConvertTo-Hashtable $loadPlan.generatorEnvironment) $runFolder $repositoryRoot
+            # The ids make the generator measure the processes of this run, also next to a
+            # running local stack.
+            $generatorArguments = @($loadPlan.generatorArguments) + @("--game-service-process-id", "$($gameService.Id)", "--worker-process-id", "$($worker.Id)")
+            $generator = Start-StackProcess "generator" $generatorExe $generatorArguments (ConvertTo-Hashtable $loadPlan.generatorEnvironment) $runFolder $repositoryRoot
             # Windows PowerShell reports an exit code only for a process whose handle was opened.
             $null = $generator.Handle
         }

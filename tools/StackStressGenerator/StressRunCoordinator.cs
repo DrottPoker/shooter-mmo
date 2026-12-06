@@ -62,9 +62,11 @@ public sealed class StressRunCoordinator(
             : null;
         await admissionProvider.PrepareAsync(cancellationToken);
         await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
-        using var processSampler = target.Worker is not null
-            ? StressProcessSampler.TryAttach(target.Worker.StartedAt)
-            : StressProcessSampler.TryAttach("Mmorpg.SimulationWorker");
+        using var processSampler = options.WorkerProcessId is { } workerProcessId
+            ? StressProcessSampler.AttachById(workerProcessId, StressProcessSampler.WorkerProcessName)
+            : target.Worker is not null
+                ? StressProcessSampler.TryAttach(target.Worker.StartedAt)
+                : StressProcessSampler.TryAttach(StressProcessSampler.WorkerProcessName);
         using var generatorProcessSampler = StressProcessSampler.AttachCurrent();
         processSampler?.Sample();
         generatorProcessSampler.Sample();

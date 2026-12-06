@@ -142,6 +142,72 @@ public sealed class StressGeneratorOptionsTests
     }
 
     [Fact]
+    public void ParsesTheProcessIdsToMeasure()
+    {
+        var options = StressGeneratorOptions.Parse(
+            [
+                "--mode", "full-stack",
+                "--postgres-connection-string",
+                "Host=127.0.0.1;Database=shooter_mmo_stack_stress_test;Username=test;Password=test",
+                "--confirm-disposable-database", "shooter_mmo_stack_stress_test",
+                "--game-service-process-id", "4242",
+                "--worker-process-id", "4343"
+            ],
+            Directory.GetCurrentDirectory());
+
+        Assert.Equal(4242, options.GameServiceProcessId);
+        Assert.Equal(4343, options.WorkerProcessId);
+    }
+
+    [Fact]
+    public void ProcessIdsAreOptional()
+    {
+        var options = StressGeneratorOptions.Parse([], Directory.GetCurrentDirectory());
+
+        Assert.Null(options.GameServiceProcessId);
+        Assert.Null(options.WorkerProcessId);
+    }
+
+    [Fact]
+    public void WorkerOnlyTakesAWorkerProcessIdButNoGameServiceProcessId()
+    {
+        var options = StressGeneratorOptions.Parse(
+            ["--worker-process-id", "4343"],
+            Directory.GetCurrentDirectory());
+        var exception = Assert.Throws<StressGeneratorOptionException>(() =>
+            StressGeneratorOptions.Parse(
+                ["--game-service-process-id", "4242"],
+                Directory.GetCurrentDirectory()));
+
+        Assert.Equal(4343, options.WorkerProcessId);
+        Assert.Contains("full-stack", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("--worker-process-id", "0")]
+    [InlineData("--worker-process-id", "-1")]
+    [InlineData("--worker-process-id", "worker")]
+    public void RejectsAnInvalidProcessId(string option, string value)
+    {
+        var exception = Assert.Throws<StressGeneratorOptionException>(() =>
+            StressGeneratorOptions.Parse([option, value], Directory.GetCurrentDirectory()));
+
+        Assert.Contains(option, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void KnowsWhetherItGeneratedTheWorkerSecret()
+    {
+        var generated = StressGeneratorOptions.Parse([], Directory.GetCurrentDirectory());
+        var supplied = StressGeneratorOptions.Parse(
+            ["--worker-secret", "0123456789abcdef0123456789abcdef"],
+            Directory.GetCurrentDirectory());
+
+        Assert.True(generated.WorkerSecretGenerated);
+        Assert.False(supplied.WorkerSecretGenerated);
+    }
+
+    [Fact]
     public void WorkerOnlyRejectsSessionValidationRequests()
     {
         var exception = Assert.Throws<StressGeneratorOptionException>(() =>
