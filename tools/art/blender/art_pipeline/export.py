@@ -1,7 +1,8 @@
 """Writes the Export collection as FBX with the fixed settings that the Unity import rules expect.
 A skinned asset also exports its armature with every animation clip as its own take, and writes
 the images of its materials as PNG files for Unity. An animation library exports only its armature
-and its clips."""
+and its clips. A building also exports a node for each of its point lights, whose values go to the
+record."""
 
 import contextlib
 import datetime
@@ -16,8 +17,13 @@ from .validate import principled_inputs
 
 OBJECT_TYPES = {"static": {"EMPTY", "MESH"}, "skinned": {"ARMATURE", "MESH"}, "animations": {"ARMATURE"},
                 "garment": {"ARMATURE", "MESH"}}
+# A building's FBX carries a node for each light, so the light's place and parent come from the model.
+BUILDING_OBJECT_TYPES = {"EMPTY", "MESH", "LIGHT"}
 # Kinds whose FBX carries an armature and its clips.
 ANIMATED_KINDS = {"skinned", "animations"}
+# The Unity intensity of a point light per watt of its Blender power: a first calibration, to be
+# tuned by eye in the game, since Blender's watts and URP's intensity share no unit.
+UNITY_INTENSITY_PER_WATT = 0.01
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # The creation time every FBX header records.
 FBX_TIME = datetime.datetime(2000, 1, 1)
@@ -77,6 +83,22 @@ def material_records(objects: list[bpy.types.Object] | None = None) -> list[dict
             record["emission"] = emission
         records.append(record)
     return records
+
+
+def light_record(name: str, color, watts: float, reach: float) -> dict[str, object]:
+    """A point light as Unity takes it: its sRGB color, its intensity from its power, and its range,
+    the reach, in meters, rounded like a material's numbers."""
+    red, green, blue = (round(_linear_to_srgb(c) * 255) for c in tuple(color)[:3])
+    return {"name": name, "color": f"#{red:02X}{green:02X}{blue:02X}",
+            "intensity": round(float(watts) * UNITY_INTENSITY_PER_WATT, 2), "range": round(float(reach), 2)}
+
+
+def light_records(objects: list[bpy.types.Object] | None = None) -> list[dict[str, object]]:
+    """Every exported light, sorted by name; the building rules have checked that each is a point
+    light with a power and a reach."""
+    lights = [obj for obj in (objects if objects is not None else export_objects()) if obj.type == "LIGHT"]
+    return [light_record(obj.name, obj.data.color, obj.data.energy, obj.data.cutoff_distance)
+            for obj in sorted(lights, key=lambda o: o.name)]
 
 
 def parse_variants(text: str | None) -> dict[str, list[str]]:
@@ -207,16 +229,16 @@ def _reproducible_fbx():
         export_fbx_bin.fbx_header_elements, export_fbx_bin.bpy, export_fbx_bin._gen_vid_path = header, module_bpy, video_path
 
 
-def export_fbx(kind: str, target: str, collection: str = EXPORT_COLLECTION) -> None:
+def export_fbx(kind: str, target: str, collection: str = EXPORT_COLLECTION, building: bool = False) -> None:
     """Exports one collection, the Export collection unless another is named, such as the version
-    of a garment for one body."""
+    of a garment for one body. A building's FBX also carries its lights."""
     if kind not in OBJECT_TYPES:
         raise ArtPipelineError(f'Assets of kind "{kind}" cannot be exported.')
     with _reproducible_fbx():
-        _export_fbx(kind, target, collection)
+        _export_fbx(kind, target, collection, BUILDING_OBJECT_TYPES if building else OBJECT_TYPES[kind])
 
 
-def _export_fbx(kind: str, target: str, collection: str) -> None:
+def _export_fbx(kind: str, target: str, collection: str, object_types: set[str]) -> None:
     _activate_export_collection(collection)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     animated = kind in ANIMATED_KINDS
@@ -239,7 +261,7 @@ def _export_fbx(kind: str, target: str, collection: str) -> None:
         bake_space_transform=False,
         axis_forward="Y",
         axis_up="Z",
-        object_types=OBJECT_TYPES[kind],
+        object_types=object_types,
         use_mesh_modifiers=True,
         mesh_smooth_type="FACE",
         use_triangles=False,

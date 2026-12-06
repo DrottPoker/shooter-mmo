@@ -16,6 +16,7 @@ hierarchy is the building convention of docs/ART_PIPELINE.md:
         <wall>_Upper             what the cutaway hides, with what hangs on the wall
       Col_Box_<Name>             a box collider: a box in its own space
       Col_Mesh_<Name>            a mesh collider
+      Light_<Name>               a point light: its color, power, and reach go to Unity
       everything else            stays while the storey shows
 Every outline is given in the storey's space and every vertex is placed by this script.
 """
@@ -50,12 +51,15 @@ for old in list(bpy.data.meshes):
         bpy.data.meshes.remove(old)
 
 
-def material(name, color):
+def material(name, color, glow=0.0):
+    """A flat material; one that glows shines in its own color, which Unity makes its emission."""
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     bsdf = mat.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Metallic"].default_value = 0.0
     bsdf.inputs["Roughness"].default_value = 0.85
+    bsdf.inputs["Emission Color"].default_value = (*color, 1.0) if glow > 0.0 else (1.0, 1.0, 1.0, 1.0)
+    bsdf.inputs["Emission Strength"].default_value = glow
     return mat
 
 
@@ -65,7 +69,8 @@ WOOD = material("M_PilotKeep_Wood", (0.38, 0.24, 0.13))
 ROOF = material("M_PilotKeep_Roof", (0.22, 0.30, 0.42))
 FLOOR = material("M_PilotKeep_Floor", (0.50, 0.42, 0.33))
 CLOTH = material("M_PilotKeep_Cloth", (0.60, 0.10, 0.10))
-GLOW = material("M_PilotKeep_Glow", (1.0, 0.70, 0.30))
+GLOW = material("M_PilotKeep_Glow", (1.0, 0.70, 0.30), 1.0)
+FLAME = (1.0, 0.72, 0.42)   # the color of every light in the keep
 
 
 def empty(name, parent=None, loc=(0.0, 0.0, 0.0)):
@@ -182,6 +187,24 @@ def prop(name, parent, lo, hi, mat, collide=True):
     if collide:
         collision_block(name, part.obj, lo, hi)
     return part
+
+
+def light(name, parent, position, watts, reach):
+    """A point light at a position in the storey's space. Unity gets its color, its power as
+    intensity, and its reach as range. Below a wall's upper part it goes out with the wall;
+    below a storey it shines while the storey shows."""
+    data = bpy.data.lights.get("Light_" + name) or bpy.data.lights.new("Light_" + name, "POINT")
+    data.type = "POINT"
+    data.color = FLAME
+    data.energy = watts
+    data.use_custom_distance = True
+    data.cutoff_distance = reach
+    data.shadow_soft_size = 0.05
+    obj = bpy.data.objects.new("Light_" + name, data)
+    EXPORT.objects.link(obj)
+    obj.parent = parent
+    obj.matrix_basis = storey_matrix(parent).inverted() @ Matrix.Translation(position)
+    return obj
 
 
 def arc(radius, a0, a1, step=7.5):
@@ -415,6 +438,12 @@ prop("Ground_Banner", ground_walls["North"].obj, (-3.2, 4.35, 1.2), (-2.2, 4.4, 
 prop("Ground_Lantern", ground_walls["North"].obj, (2.65, 4.15, 2.0), (2.95, 4.4, 2.4), GLOW, False)
 prop("Ground_Torch", ground_walls["North"].obj, (-0.75, 5.0, 1.8), (-0.55, 5.2, 2.3), GLOW, False)
 prop("Ground_Shelf", hall.obj, (-1.3, 2.0, 1.5), (-0.95, 4.0, 1.6), WOOD, False)
+# The lantern's and the torch's lights hang on the gate wall and go out when it is cut; the
+# candle on the table stands on the floor, so the hall keeps a light.
+light("HallLantern", ground_walls["North"].obj, (2.8, 3.9, 2.2), 500.0, 6.0)
+light("GateTorch", ground_walls["North"].obj, (-0.65, 5.45, 2.1), 400.0, 5.0)
+prop("Ground_TableCandle", ground, (3.7, 0.1, 0.9), (3.9, 0.3, 1.2), GLOW, False)
+light("HallTable", ground, (3.8, 0.2, 1.5), 300.0, 5.0)
 
 # ---- Storey 1: the upper floor --------------------------------------------------
 upper = empty("Storey_1_Upper", root, (0.0, 0.0, H))
@@ -436,6 +465,9 @@ north_face, west_face = (Vector((0.0, 4.4)), Vector((1.0, 0.0))), (Vector((-6.4,
 straight(upper, "Chamber", line_hit(front, along, *north_face), line_hit(front, along, *west_face),
          line_hit(back, along, *north_face), line_hit(back, along, *west_face), [(2.65, 4.65, 0.0, 2.6)], "Partition")
 prop("Upper_Bed", upper, (-6.2, 3.1, 0.0), (-4.2, 4.2, 0.6), CLOTH)
+prop("Upper_Stand", upper, (2.2, 3.9, 0.0), (2.6, 4.3, 0.9), WOOD)
+prop("Upper_StandCandle", upper, (2.3, 4.0, 0.9), (2.5, 4.2, 1.2), GLOW, False)
+light("UpperStand", upper, (2.4, 4.1, 1.5), 400.0, 6.0)
 # A curved stair along the tower wall to the tower's top room: 11 risers of 13
 # degrees, counterclockwise from 300 degrees, with a rail on the inner side.
 for tower_stairs in (Part("Upper_TowerStairs", upper), Part("Col_Mesh_Upper_TowerStairs", upper)):
@@ -501,6 +533,8 @@ for tower_floor in (Part("Top_TowerFloor", top), Part("Col_Mesh_Top_TowerFloor",
     tower_floor.prism(sector(TR_CORE - 0.1, TR_CORE, 300.0, 443.0), 0.0, 1.0, WOOD if visible else None)
     tower_floor.prism(sector(TR_CORE, TR_IN, 298.0, 300.0), 0.0, 1.0, WOOD if visible else None)
 prop("Top_TowerTable", top, (5.2, 4.4, 0.0), (6.2, 5.6, 0.9), WOOD)
+prop("Top_TowerCandle", top, (5.6, 4.9, 0.9), (5.8, 5.1, 1.2), GLOW, False)
+light("TowerTable", top, (5.7, 5.0, 1.5), 300.0, 5.0)
 tower_walls(top, False)
 
 # ---- Storey 3: the tower's roof ---------------------------------------------------
@@ -523,9 +557,10 @@ triangles = 0
 for obj in drawn:
     obj.data.calc_loop_triangles()
     triangles += len(obj.data.loop_triangles)
-print("PILOT_KEEP objects %d, drawn meshes %d, triangles %d, box colliders %d, mesh colliders %d, bad names %s" % (
-    len(names), len(drawn), triangles, sum(name.startswith("Col_Box_") for name in names),
-    sum(name.startswith("Col_Mesh_") for name in names), bad))
+print("PILOT_KEEP objects %d, drawn meshes %d, triangles %d, box colliders %d, mesh colliders %d, lights %d, "
+      "bad names %s" % (
+          len(names), len(drawn), triangles, sum(name.startswith("Col_Box_") for name in names),
+          sum(name.startswith("Col_Mesh_") for name in names), sum(name.startswith("Light_") for name in names), bad))
 
 if bpy.data.filepath:
     bpy.ops.wm.save_mainfile()

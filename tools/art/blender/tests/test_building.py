@@ -27,6 +27,11 @@ def at(x=0.0, y=0.0, z=0.0, turn=0.0, tilt=0.0):
     return ((c, -s * ct, s * st, x), (s, c * ct, -c * st, y), (0.0, st, ct, z), (0.0, 0.0, 0.0, 1.0))
 
 
+def lamp(name="Light_Lantern", parent="Wall_0_North_Upper", light_type="POINT", power=500.0, reach=6.0):
+    """A light node; by default a point light that hangs on the north wall's upper part."""
+    return Node(name, "LIGHT", parent, at(1.0, 4.5, 2.0), light_type=light_type, power=power, reach=reach)
+
+
 def keep(**changes):
     """A small valid building: two storeys, a footprint each, an outer wall with its upper part and a
     box collider, a partition, and a mesh collider. changes replaces or, with None, removes nodes."""
@@ -146,9 +151,40 @@ class BuildingRuleTests(unittest.TestCase):
         for name in ("Footprint_0", "Col_Box_Step01", "Col_Mesh_Floor"):
             with self.subTest(name=name):
                 self.assertTrue(building_core.is_proxy(name))
-        for name in ("Wall_0_North", "Ground_Floor", "Collar", "Footprints"):
+        for name in ("Wall_0_North", "Ground_Floor", "Collar", "Footprints", "Light_Lantern"):
             with self.subTest(name=name):
                 self.assertFalse(building_core.is_proxy(name))
+
+    def test_a_point_light_may_hang_on_a_wall_or_stand_anywhere_below_a_storey(self):
+        on_wall = lamp()
+        in_room = lamp("Light_Table", "Storey_0_Ground")
+        on_base = lamp("Light_Base", "Partition_0_Hall")
+        self.assertEqual(building_core.building_errors(keep(Light_Lantern=on_wall, Light_Table=in_room, Light_Base=on_base)), [])
+
+    def test_a_light_is_named_light_and_an_object_named_so_is_a_light(self):
+        self.assertProblem(keep(Lantern=lamp("Lantern")), '"Lantern"', "Light_<Name>")
+        self.assertProblem(keep(Light_=lamp("Light_")), '"Light_"', "Light_<Name>")
+        mesh = Node("Light_Lantern", "MESH", "Wall_0_North_Upper", faces=6, materials=1)
+        self.assertProblem(keep(Light_Lantern=mesh), '"Light_Lantern"', "MESH", "point light")
+
+    def test_a_light_is_a_point_light_with_a_power_and_a_reach(self):
+        self.assertProblem(keep(Light_Lantern=lamp(light_type="SPOT")), '"Light_Lantern"', "SPOT", "point lights only")
+        self.assertProblem(keep(Light_Lantern=lamp(reach=0.0)), '"Light_Lantern"', "Custom Distance")
+        self.assertProblem(keep(Light_Lantern=lamp(power=0.0)), '"Light_Lantern"', "positive power")
+
+    def test_a_light_lies_below_a_storey_and_has_no_children(self):
+        self.assertProblem(keep(Light_Lantern=lamp(parent="Keep")), '"Light_Lantern"', "below a storey")
+        child = Node("Lantern_Glass", "MESH", "Light_Lantern", faces=6, materials=1)
+        self.assertProblem(keep(Light_Lantern=lamp(), Lantern_Glass=child), '"Light_Lantern"', "no children")
+
+    def test_a_storey_holds_at_most_four_lights_wherever_they_hang(self):
+        four = {f"Light_{n}": lamp(f"Light_{n}", parent) for n, parent in
+                (("A", "Storey_0_Ground"), ("B", "Wall_0_North_Upper"), ("C", "Partition_0_Hall_Upper"), ("D", "Partition_0_Hall"))}
+        self.assertEqual(building_core.building_errors(keep(**four)), [])
+        self.assertProblem(keep(**four, Light_E=lamp("Light_E", "Storey_0_Ground")), '"Storey_0_Ground"', "5 lights", "at most 4")
+        # Four more on the storey above are that storey's own.
+        above = {f"Light_Up{n}": lamp(f"Light_Up{n}", "Storey_1_Roof") for n in range(4)}
+        self.assertEqual(building_core.building_errors(keep(**four, **above)), [])
 
 
 class BuildingManifestTests(unittest.TestCase):

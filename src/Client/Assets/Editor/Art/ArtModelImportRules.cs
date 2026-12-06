@@ -42,7 +42,7 @@ namespace Mmorpg.Client.Editor
 
         public override uint GetVersion()
         {
-            return 13;
+            return 14;
         }
 
         public static bool AppliesTo(string assetPath)
@@ -397,11 +397,16 @@ namespace Mmorpg.Client.Editor
             else
             {
                 ApplyStaticModelSettings(importer);
+                // A building's lights: BuildingModelImport sets every value from the export record.
+                // The importer makes the Light itself, since a Light added to an empty node after
+                // the import made two imports of the same file differ.
+                importer.importLights = manifest != null && manifest.IsBuilding;
             }
         }
 
-        // A building's proxies become its colliders and its storeys and walls its cutaway; an import
-        // whose cutaway does not validate fails.
+        // A building's proxies become its colliders, its light objects the lights of its export
+        // record, and its storeys and walls its cutaway; an import whose lights do not match the
+        // record or whose cutaway does not validate fails.
         private void OnPostprocessModel(GameObject root)
         {
             if (!AppliesTo(assetPath))
@@ -418,7 +423,7 @@ namespace Mmorpg.Client.Editor
             string error;
             try
             {
-                error = BuildingModelImport.Apply(root);
+                error = BuildingModelImport.Apply(root, manifest.export != null ? manifest.export.lights : null);
             }
             catch (InvalidOperationException exception)
             {

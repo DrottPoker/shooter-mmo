@@ -72,7 +72,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(importer.bakeAxisConversion, Is.True, path);
                 Assert.That(importer.preserveHierarchy, Is.True, path);
                 Assert.That(importer.importCameras, Is.False, path);
-                Assert.That(importer.importLights, Is.False, path);
+                // Only a building imports its lights, whose values its import sets from the record.
+                Assert.That(importer.importLights, Is.EqualTo(manifest.IsBuilding), path);
                 Assert.That(importer.importVisibility, Is.False, path);
                 // Only hair keeps its shape keys, its form under headwear.
                 Assert.That(importer.importBlendShapes, Is.EqualTo(ArtModelImportRules.HasShapeKeys(manifest)), path);
@@ -683,7 +684,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 Assert.That(model.GetComponentsInChildren<Camera>(true), Is.Empty, path);
-                Assert.That(model.GetComponentsInChildren<Light>(true), Is.Empty, path);
+                // Only a building's import adds lights, exactly those of its export record.
+                Assert.That(
+                    model.GetComponentsInChildren<Light>(true).Select(light => light.name).OrderBy(name => name, System.StringComparer.Ordinal),
+                    Is.EqualTo(manifest.IsBuilding ? manifest.export.lights.Select(light => light.name) : Enumerable.Empty<string>()),
+                    path);
             }
         }
     }

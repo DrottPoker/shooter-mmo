@@ -409,7 +409,8 @@ it, and while it stands between the camera and the character, as
 In Development World 2 the test house east of the spawn has two storeys, the
 open house and the arcade open their roofs, and the pilot keep in the northwest,
 the first building modeled in Blender, has a ground floor, an upper floor, and a
-tower with a top room; see [Town](DEVELOPMENT_WORLDS.md#town).
+tower with a top room, lit by a torch at its gate, a lantern in its hall, and
+glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
 
 - When the character walks in, from the moment it steps into the door frame,
   the roof and every storey above the one it stands on fade away in 0.2
@@ -439,7 +440,8 @@ tower with a top room; see [Town](DEVELOPMENT_WORLDS.md#town).
   does not cut it.
 - The light inside stays as it was: a hidden part still casts its shadow. A
   light on a hidden part, such as a torch on a cut wall or a lamp on a hidden
-  storey, goes out with it and comes back with it.
+  storey, goes out with it and comes back with it. A glowing part, such as a
+  candle, fades with its storey.
 - A hidden part takes no click. A click passes through it to the floor or to the
   target behind it, and it does not pull the camera in.
 - Other players, NPCs, Mobs, and corpses on a hidden storey are hidden with it,

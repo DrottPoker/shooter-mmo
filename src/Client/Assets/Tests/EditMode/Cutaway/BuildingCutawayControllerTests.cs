@@ -230,6 +230,33 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void AGlowingPartFadesOnACopyThatGlowsTheSame()
+        {
+            var emission = new Color(1f, 0.5f, 0.2f);
+            var glow = new Material(Shader.Find(BuildingCutawayController.FadingShaderName));
+            glow.EnableKeyword("_EMISSION");
+            glow.SetColor("_EmissionColor", emission);
+            try
+            {
+                Cube("RoofSlab").sharedMaterial = glow;
+                Initialize(fadeShader);
+
+                Present(GroundEast, Overhead, Fade * 0.5f);
+                var copy = Cube("RoofSlab").sharedMaterial;
+                Assert.That(copy, Is.Not.SameAs(glow));
+                Assert.That(copy.shader, Is.SameAs(fadeShader));
+                Assert.That(copy.IsKeywordEnabled("_EMISSION"), Is.True);
+                Assert.That(copy.GetColor("_EmissionColor"), Is.EqualTo(emission));
+                Assert.That(copy.GetFloat(BuildingCutawayController.FadeProperty), Is.EqualTo(0.5f).Within(0.001f));
+            }
+            finally
+            {
+                Send("OnDestroy");
+                Object.DestroyImmediate(glow);
+            }
+        }
+
+        [Test]
         public void WithoutTheFadeShaderPartsSwitchAtOnce()
         {
             Initialize(null);

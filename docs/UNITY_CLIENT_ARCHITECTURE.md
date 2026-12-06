@@ -575,6 +575,7 @@ endpoints.
 | Arrow model | `Assets/Art/Models/Projectiles/BronzeArrow.fbx` | Arrows in flight and on an archer's string |
 | Water ring material | `Assets/Art/Water/M_Water_Ring.mat`, URP Particles Unlit | The rings of the [water wakes](#water-wakes) |
 | Water spray material | `Assets/Art/Water/M_Water_Spray.mat`, URP Particles Unlit | The spray of the water wakes |
+| Building cutaway fade shader and variants | `Assets/Art/Shaders/BuildingCutawayFade.shader` and the materials below `Assets/Art/Materials/Cutaway`, written by `BuildingCutawayFadeVariants` | The [building cutaway](#building-cutaway)'s fading parts, with their shader variants in a player build |
 
 The runtime primitive material references put the material and its shader into
 the Client Content bundle. The bootstrap passes the material to the components
@@ -2338,9 +2339,27 @@ materials fade; a part on another shader keeps its material and switches when
 its fade ends, and without the shader every part switches at once. A URP
 upgrade needs the copy compared with the package's Lit again, and
 `RuntimePresentationTests` checks that it has every property of Lit.
-`ClientConfig` references the shader, so a player build includes it, but no
-material asset uses it, so a build keeps only its variants without material
-keywords.
+A copy keeps the keywords of its source, such as `_EMISSION` with the emission
+color of a glowing candle, so it fades as it was drawn.
+
+A player build keeps only the shader variants that a material in the build
+uses, and the runtime copies exist only in the game. So `ClientConfig`
+references the shader and, in `buildingCutawayFadeVariants`, one material asset
+on it per keyword set of the materials that can fade, below
+`Assets/Art/Materials/Cutaway`, named after its keywords, such as
+`M_CutawayFade_EMISSION`; the set without keywords needs none.
+`ClientConfig` lives in the Addressables group Client Content, so its bundle
+holds the shader and these materials, and the bundle's build keeps a variant for
+each of them. `BuildingCutawayFadeVariants` in the Editor assembly collects the
+keyword sets from the project materials of every building's export record and
+from the [Development World palette](DEVELOPMENT_WORLDS.md#building-authoring)
+materials on URP Lit, creates a missing material, removes one no set needs, and
+writes the array into `ClientConfig`; the
+[art follow-up](ART_PIPELINE.md#unity-import-rules) runs it after it creates
+the missing materials, and `MMORPG > Tools > Art Pipeline > Update Cutaway Fade
+Variants` runs it alone. `BuildingCutawayFadeVariantTests` fails when a set has
+no material, a material has other keywords or another shader, or a material is
+left that no set needs.
 
 When a building closes, because the character has left it and the camera's
 line is clear of it, every part fades back. When the
@@ -2381,13 +2400,12 @@ The cutaway is Provisional, with these limits:
   along the sunlit outer edge of a wall's top under a hidden storey and of a
   cut wall's base, and a small stipple in the corner where a cut wall met a
   standing wall. It is about one shadow texel wide, like every shadow edge.
-- A player build has the fade shader's variants without material keywords only.
-  Every palette material has no keywords, but a part with a normal map, an
-  emission, or an alpha clip would fade with the wrong variant in a build. A
-  shader variant collection for the fade shader lifts this, when the first
-  building with such materials is made; until then the parts of a building use
-  Lit materials without maps, as
-  [Building Authoring](DEVELOPMENT_WORLDS.md#building-authoring) says.
+- A glowing part fades in a player build through its variant material, but the
+  variants have not yet been checked in a player build. The art pipeline makes
+  no material with a normal map, a mask map, or an alpha clip; a part with one
+  would need its keyword set among the variants, which
+  `BuildingCutawayFadeVariants` adds once such a material is a building's or the
+  palette's.
 
 ### Presentation Order
 

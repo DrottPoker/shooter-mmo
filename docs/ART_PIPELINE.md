@@ -386,7 +386,8 @@ only you run Claude Code, and save your work before a live session.
 | `src/Client/Assets/Editor/Art/ArtAppearanceCatalogs.cs`, `ArtTopologyMaps.cs` | `MMORPG > Tools > Art Pipeline > Update Appearance Catalogs`, with the content assets and their Addressables entries, and the maps from Unity's triangles to the faces of a body's editable mesh. |
 | `src/Client/Assets/Editor/Art/ArtBodyContentEntries.cs` | The entries of the `Body Content` and `Body Content Shared` Addressables groups, and the assets two bundles would share. |
 | `src/Client/Assets/Editor/Art/EditorBodyContent.cs` | Body content read from the asset database at once, for the Wardrobe and the tests. |
-| `src/Client/Assets/Editor/Art/ArtExportFollowUp.cs` | The Unity follow-up of an export, `Apply`: imports the exports, creates the missing project materials, gives the garment materials their dyes, updates the appearance catalogs with their content and entries, and writes the cloth fixtures when they changed; `ApplyFromCommandLine` is its batch-mode entry. After an import of exported models, their data, or textures, an open Editor runs the materials, the dyes, and the catalogs by itself, without the refresh and the cloth fixtures. |
+| `src/Client/Assets/Editor/Art/BuildingCutawayFadeVariants.cs` | `MMORPG > Tools > Art Pipeline > Update Cutaway Fade Variants`: the fade shader's variant materials for the keyword sets of the buildings' and the palette's materials, referenced by `ClientConfig`; see [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). |
+| `src/Client/Assets/Editor/Art/ArtExportFollowUp.cs` | The Unity follow-up of an export, `Apply`: imports the exports, creates the missing project materials, updates the cutaway's fade variant materials, gives the garment materials their dyes, updates the appearance catalogs with their content and entries, and writes the cloth fixtures when they changed; `ApplyFromCommandLine` is its batch-mode entry. After an import of exported models, their data, or textures, an open Editor runs the materials, the fade variants, the dyes, and the catalogs by itself, without the refresh and the cloth fixtures. |
 | `src/Client/Assets/Editor/Art/CreaturePresentationBuilder.cs` | `MMORPG > Tools > Art Pipeline > Build Creature Presentations`; see [Prefabs](#prefabs). |
 | `src/Client/Assets/Editor/Wardrobe/WardrobePreview.cs`, `WardrobeWindow.cs` | `MMORPG > Tools > Art Pipeline > Wardrobe`; see [The Wardrobe](#the-wardrobe). |
 | `src/Client/Assets/Editor/Cloth/ClothStressMotion.cs`, `ClothMotionMeter.cs`, `ClothMeasurement.cs` | The cloth stress motions, what is measured of the cloth in them, and `MMORPG > Tools > Art Pipeline > Measure Cloth`, which writes `artifacts/cloth-measurements.md`; see [Measuring The Cloth](EQUIPMENT_VISUALS_DESIGN.md#measuring-the-cloth). |
@@ -452,7 +453,10 @@ painted material also names its image in `baseMap`, and its `baseColor` is
 white. `textures` lists every exported image, those the materials name and the
 variants, with its `name`, `target` PNG, and `sha256`, present only when there
 are textures, and `clips` lists every clip of a skinned asset with its `name`,
-length in `frames`, and whether it should `loop`. Beyond that:
+length in `frames`, and whether it should `loop`. A [building](#buildings) also
+records `lights`, every `Light_<Name>` sorted by name with its `name`, `color`
+(sRGB `#RRGGBB`), `intensity`, and `range`, present only when it has lights;
+see [Buildings](#buildings). Beyond that:
 
 - A body with an editable mesh records the `dataSha256` of its topology; the
   `fitSha256`, the fingerprint of what the garment cage and the garments read
@@ -591,7 +595,7 @@ assets can depend on one part, as a garment texture does on its template's `uv`.
 
 | Kind | Stage | Parts |
 | --- | --- | --- |
-| `static` | `model` | `shape`: every object of the `Export` collection with its type, data name, parent, world matrix, rotation mode, its switch `Disable in Viewports`, which the FBX writes as its visibility, its custom properties, its modifiers, an armature modifier too, since a static asset has no `weights` part, its constraints, the drivers of the object and its data, and its material slots, with every input of a modifier, constraint, or driver as [Modifier Inputs](#modifier-inputs) reads it; every mesh with its vertices, edges, faces, and corners in their order, its corner normals, every attribute but the UV maps and the seams, its shape keys, with the evaluation time and the frames of absolute keys, its custom properties, its vertex groups with their weights when a modifier reads one or an armature modifier deforms it, and the mesh once more as the export writes it, with its modifiers and shape keys applied, so whatever shapes the exported mesh changes the part; and the scene settings the FBX export reads: the unit system and unit scale, which the export applies and Unity takes as the file's scale, and the Simplify switch with its subdivision levels. `uv`: the UV maps of every mesh in their order, with which is active and which renders. `materials`: the materials of the meshes by name, each node with its image, the values of its unlinked inputs, and the settings that say what it does, every link, and the pixels of every image a node uses. |
+| `static` | `model` | `shape`: every object of the `Export` collection with its type, data name, parent, world matrix, rotation mode, its switch `Disable in Viewports`, which the FBX writes as its visibility, its custom properties, its modifiers, an armature modifier too, since a static asset has no `weights` part, its constraints, the drivers of the object and its data, and its material slots, with every input of a modifier, constraint, or driver as [Modifier Inputs](#modifier-inputs) reads it; a light object also with its light's type, color, power, and Custom Distance switch and distance, which a building's export records, so an asset without lights keeps its fingerprint; every mesh with its vertices, edges, faces, and corners in their order, its corner normals, every attribute but the UV maps and the seams, its shape keys, with the evaluation time and the frames of absolute keys, its custom properties, its vertex groups with their weights when a modifier reads one or an armature modifier deforms it, and the mesh once more as the export writes it, with its modifiers and shape keys applied, so whatever shapes the exported mesh changes the part; and the scene settings the FBX export reads: the unit system and unit scale, which the export applies and Unity takes as the file's scale, and the Simplify switch with its subdivision levels. `uv`: the UV maps of every mesh in their order, with which is active and which renders. `materials`: the materials of the meshes by name, each node with its image, the values of its unlinked inputs, and the settings that say what it does, every link, and the pixels of every image a node uses. |
 | `skinned` | `model` | `shape`, `uv`, and `materials` as for a static asset, of the `Export` collection and the editable source body in the `Source` collection, whose zones, paint UVs, and weights the export reads; an armature's custom properties belong to its skeleton and an armature modifier to its `weights`, so the `shape` holds no mesh with the armature applied, and `materials` also holds every variant image `T_<Part>_<Label>_<Option>` of a painted material. |
 | `skinned` | `rig` | `skeleton`: every bone by name with its parent, deform and connect flags, rest matrix, length, how it inherits its parent's motion, and its custom properties, every pose bone's rotation mode and constraints, the armature's pose position, and the armature's custom properties, such as the landmarks a body's rig keeps. `weights`: every mesh's vertex groups by name with every vertex's weight in them, and its armature modifiers with the vertex group they are limited to; the armature by name, the asset's own, whose rest pose is its `skeleton`. |
 | `skinned` | `animation` | `clip:<Name>` for every clip of `clips`: the action's curves by slot, path, and channel with their keys, handles, interpolation, easing with its back, amplitude, and period, extrapolation, and modifiers, the samples of a curve converted to samples, its frame range, its custom properties, such as `loop`, and the frame rate the scene plays it at. |
@@ -1442,9 +1446,14 @@ said before:
 - No cameras, lights, visibility, blend shapes, or colliders, and no animation
   for a static model. Presentation never takes part in physics; only a
   [building](#buildings) gets colliders, from its collider proxies, after the
-  import. Only a hair garment keeps its shape key `UnderHeadwear` as a blend
-  shape, with calculated normals, which Unity takes in full under headwear that
-  compresses the hair.
+  import. Only a building imports its lights, and its import then sets every
+  value of each from its export record, since the FBX carries Blender's watts,
+  which mean nothing to URP. The importer makes the `Light` itself because a
+  `Light` added to the empty node after the import made two imports of the same
+  file differ, which Unity reports as an inconsistent import result. Only a
+  hair garment keeps its shape key `UnderHeadwear` as a blend shape, with
+  calculated normals, which Unity takes in full under headwear that compresses
+  the hair.
 - Mesh data is uncompressed, with imported normals and calculated tangents, and
   not readable for a static model, except an attachment, which the body that
   holds it combines. A building stays unreadable too: its mesh colliders are
@@ -1565,7 +1574,10 @@ as a URP Lit material from its export record, with its texture for a painted
 material, below `Assets/Art/Materials/<Category>`, and reimports the models that
 use it; a garment texture has no model, and its material goes to
 `Assets/Art/Materials/Garments`. When a Blender material changes, set the Unity
-material from its new record by hand; the tests below compare them.
+material from its new record by hand, or delete it in Unity, with
+`AssetDatabase.DeleteAsset` or the Project window, and run the follow-up, which
+creates it again from the record and remaps the models to it; the tests below
+compare them.
 
 The material of a garment template or texture draws with the garment shader
 `Mmorpg/Garment`, URP Lit with three dye channels, and cuts its texture at alpha
@@ -1581,6 +1593,7 @@ new files with the same changes.
 
 `ArtExportFollowUp.Apply` is the follow-up of an export: it refreshes the asset
 database, so the exported files are imported, creates the missing materials,
+updates the [cutaway's fade variant materials](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway),
 gives the garment materials their dyes, updates the appearance catalogs with
 their content and Addressables entries, writes the
 [cloth fixtures](#cloth-parity) when they changed, and saves the assets. It
@@ -1588,8 +1601,8 @@ writes only what differs, so a run with nothing to do changes no file. When a
 step throws, what the steps before it wrote is saved, and the exception
 reaches the caller. An open Editor runs the light part of it by itself once
 after Unity imports exported models, their data, or textures, when the Editor
-next updates, also in Play Mode: the materials, the dyes, and the catalogs,
-saved the same way, without a forced refresh and without capturing the cloth,
+next updates, also in Play Mode: the materials, the fade variants, the dyes,
+and the catalogs, saved the same way, without a forced refresh and without capturing the cloth,
 so an export reaches the game without a menu command, also when only a
 garment's masks change. The cloth fixtures are written by `Update-UnityArt.ps1`,
 `Build-Art.ps1`, which runs it, or the menu. Any other batch-mode run, such as
@@ -5271,6 +5284,7 @@ Z up:
 | `<wall>_Upper` | The one direct child of a wall: what the cutaway hides, with what hangs on the wall, and a collider proxy below it that tells where the wall lies. |
 | `Col_Box_<Name>` | A box collider proxy below a storey: a box in its own space, its eight vertices on the corners of its bounds, placed and turned by its object. |
 | `Col_Mesh_<Name>` | A mesh collider proxy below a storey, such as stairs, a floor with a hole, or a roof; a non-convex mesh. |
+| `Light_<Name>` | A point light below a storey, with Custom Distance on and a positive distance, its reach, a positive power, and no children, such as a lantern below a wall's `<wall>_Upper` or a candle's light below its storey. It goes out while the part it lies below is hidden. |
 | Anything else | Drawn, and stays while its storey shows, such as a floor, stairs, or furniture. |
 
 An outer wall of a taller part may face a lower part's roof, as the keep's tower
@@ -5281,22 +5295,43 @@ triangle budget. A proxy covers only what is drawn, so a shape that is cut, such
 as a roof around a tower, gets a mesh proxy or several boxes, never one box over
 the cut. `building_core.py` holds the rules without Blender, and
 `validate.py` adds what it finds to the errors of the validation, so a file that
-breaks them is neither approved nor exported.
+breaks them is neither approved nor exported. A building's objects are meshes,
+empties, and lights; any other type stops the validation.
+
+A light is no proxy and counts no triangles. A storey holds at most four lights,
+those below its walls and their upper parts included: URP lights an object with
+at most four additional lights, the `Additional Lights Per Object Limit` of both
+URP assets, and a storey's floor is one object, so a fifth light would leave one
+of them out of the floor's light. A light casts no shadow, so it shines through
+walls and floors; keep its reach short, within the room it lights. Glow, such as
+a candle flame, is a material's emission, which the export records as the
+material's `emission`.
+
+The export records every light in `lights`, as [Asset Manifest](#asset-manifest)
+describes: its color, its `intensity`, its power in watts times
+`UNITY_INTENSITY_PER_WATT` in `export.py`, 0.01, and its `range`, its Custom
+Distance in meters. The factor is a first calibration, tuned by eye in the game,
+since Blender's watts and URP's intensity share no unit, so Unity takes no value
+of the light from the FBX.
 
 In Unity, `ArtModelImportRules` runs `BuildingModelImport` after a building's
 model imported. It gives every `Col_Box_` object a `BoxCollider` from its mesh's
 bounds and every `Col_Mesh_` object a non-convex `MeshCollider` of its mesh,
-removes their renderers and mesh filters, reads every footprint into triangles in
+removes their renderers and mesh filters, makes every `Light_` object's `Light`
+a realtime point light with the color, intensity, and range of its record, no
+shadows, and the render mode Auto, reads every footprint into triangles in
 the model root's XZ and removes it, and adds a `BuildingCutaway` to the model
 root, configured from the storeys, their floor heights, the walls, and their cut
 roots, `<wall>_Upper`: an outer wall's outside point is its origin and its
 outward normal its +Y, which the baked axis conversion makes its local +Z. A
 building whose cutaway does not validate fails its import with `<path> is no
-building that opens: <reason>`. The model keeps the static import settings and
+building that opens: <reason>`, and so does a `Light_` object without a record
+or a record without its object. The cutaway turns off the lights below a part
+while it hides the part. The model keeps the static import settings and
 stays unreadable: the [collision bake](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow)
 reads a mesh collider's mesh in the Editor all the same, and a player build cooks
 it at build time. `BuildingModelImportTests` holds the import of every building
-and the keep's storeys, walls, normals, and colliders.
+and the keep's storeys, walls, normals, colliders, and lights.
 
 A World scene places the imported model whole, as a prefab instance below its
 collision root, so its colliders bake into the World's collision and its cutaway
@@ -5327,15 +5362,15 @@ check them; the World's route tests do once the building is placed.
    ```
 
    Expected result: the keep's script saves the file and prints `PILOT_KEEP
-   objects <n>, drawn meshes <n>, triangles <n>, box colliders 121, mesh
-   colliders 12, bad names []`, and the content record shows the `model` stage
-   as changed.
+   objects 250, drawn meshes 102, triangles 5876, box colliders 122, mesh
+   colliders 12, lights 5, bad names []`, and the content record shows the
+   `model` stage as changed.
 3. Render the review sheet and, when the reviewer approves, approve the `model`
    stage and export as in
    [Review, Approve, And Export An Asset](#review-approve-and-export-an-asset).
    Expected result: the validation lists no building error, and when Unity gets
-   focus it imports `Assets/Art/Models/Buildings/<Name>.fbx` with its colliders
-   and its `BuildingCutaway`, creates the materials below
+   focus it imports `Assets/Art/Models/Buildings/<Name>.fbx` with its colliders,
+   its lights, and its `BuildingCutaway`, creates the materials below
    `Assets/Art/Materials/Buildings`, and `BuildingModelImportTests` passes.
 4. Place it in a World, as
    [Building Authoring](DEVELOPMENT_WORLDS.md#building-authoring) describes, and

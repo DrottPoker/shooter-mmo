@@ -429,6 +429,13 @@ function Complete-ArtModelJob($Job) {
         throw "Blender reported invalid texture records for $($Manifest.Name)."
     }
 
+    # A building's point lights, which only a building reports.
+    $lights = ConvertTo-ArtLightRecords @($results | Where-Object { $_ -like "ART_LIGHT *" } |
+            ForEach-Object { $_.Substring("ART_LIGHT ".Length) | ConvertFrom-Json })
+    if ($null -eq $lights -or ($lights.Count -gt 0 -and -not $Manifest.Building)) {
+        throw "Blender reported invalid light records for $($Manifest.Name)."
+    }
+
     $clipRecords = $null
     if ($script:ArtAnimatedKinds -contains $Manifest.Kind) {
         # In the order of the manifest, so the record reads like it.
@@ -482,10 +489,14 @@ function Complete-ArtModelJob($Job) {
         materials = $materials
         textures = $textures
         clips = $clipRecords
+        lights = $lights
     }
     Write-ArtAssetManifest $Manifest
     $triangles = ($results | Where-Object { $_ -like "ART_VALIDATION *" }) -replace '^ART_VALIDATION ', ''
     $what = if ($Manifest.Kind -eq "animations") { "clips=$($Manifest.Clips -join ',')" } else { $triangles }
+    if ($lights.Count -gt 0) {
+        $what += " lights=$($lights.Count)"
+    }
     Write-ArtLine "Exported $($Manifest.Name) to $($Manifest.Target) ($what)."
 }
 

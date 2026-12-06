@@ -8,25 +8,25 @@
     "triangleBudget": 8000,
     "content": {
         "version": 1,
-        "sourceSha256": "3aad2d208c1009d09d2056fbaccf1dfa371309ac77e5449ccc856042a10336b1",
+        "sourceSha256": "ba4ec6c9a0cd2f9fcf143b054c5fa28ab14e98710c597030f9741957304a576e",
         "stages": {
-            "model": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
+            "model": "9a390c1299991ad82c7c73204e660189697d434be964c332712df49658795a99"
         },
         "parts": {
-            "materials": "f3fb64378268c9c3a62b98517d34fc3777904dd959601354f375ebd0aa215f8b",
-            "shape": "b7f9c5fa0e3e9882eefa139892130671f2f07e4223362da940f92ee04b20ec00",
-            "uv": "3aab17169028f1294628680662c4eb86f94e75f1660c61eccb859037711c9cdb"
+            "materials": "5736fa3716c66b954e76f5694d061adb43fb2a9ad50b3f5e67f590150374cb12",
+            "shape": "e5313ca9cbe32ac1ad3ccbe3c86998602be6264dee8ca46da3f1dc47019b0d93",
+            "uv": "2d2ce4095f0be144298574bae734982715beb379256ff066282e3537d41e2b72"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-06",
-            "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
+            "contentSha256": "9a390c1299991ad82c7c73204e660189697d434be964c332712df49658795a99"
         }
     },
     "export": {
-        "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860",
-        "targetSha256": "ec1ef2dc824678911faf2f15ca1cf1f40de07bf2dd3e0517a0e887acb9b9c1d6",
+        "contentSha256": "9a390c1299991ad82c7c73204e660189697d434be964c332712df49658795a99",
+        "targetSha256": "61e93ecdf91eff7330ffcc961462ac68e3bf768d5e16f0721d3f0e8db56a020b",
         "materials": [
             {
                 "name": "M_PilotKeep_Cloth",
@@ -44,7 +44,8 @@
                 "name": "M_PilotKeep_Glow",
                 "baseColor": "#FFDA95",
                 "metallic": 0.0,
-                "smoothness": 0.15
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
             },
             {
                 "name": "M_PilotKeep_Roof",
@@ -70,6 +71,13 @@
                 "metallic": 0.0,
                 "smoothness": 0.15
             }
+        ],
+        "lights": [
+            { "name": "Light_GateTorch", "color": "#FFDDAD", "intensity": 4.0, "range": 5.0 },
+            { "name": "Light_HallLantern", "color": "#FFDDAD", "intensity": 5.0, "range": 6.0 },
+            { "name": "Light_HallTable", "color": "#FFDDAD", "intensity": 3.0, "range": 5.0 },
+            { "name": "Light_TowerTable", "color": "#FFDDAD", "intensity": 3.0, "range": 5.0 },
+            { "name": "Light_UpperStand", "color": "#FFDDAD", "intensity": 4.0, "range": 6.0 }
         ]
     }
 }

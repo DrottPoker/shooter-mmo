@@ -10,8 +10,9 @@ using UnityEngine;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // A building's model imports as a building that collides and opens: BuildingModelImport turns
-    // its collider proxies into colliders without a renderer, reads its footprints, and configures
-    // its BuildingCutaway; see docs/ART_PIPELINE.md, Buildings.
+    // its collider proxies into colliders without a renderer, gives its light objects the lights of
+    // its export record, reads its footprints, and configures its BuildingCutaway; see
+    // docs/ART_PIPELINE.md, Buildings.
     public sealed class BuildingModelImportTests
     {
         private const string KeepAsset = "art/Buildings/PilotKeep";
@@ -119,18 +120,51 @@ namespace Mmorpg.Client.Tests.EditMode
             // Twelve mesh colliders: the stair rail, the upper floor, the curved stairs, the five
             // gables, the tower's floor and its cone, and the two pieces of the roof that the tower
             // and the angled wall cut, where a tilted box would reach past the drawn roof.
-            Assert.That(model.GetComponentsInChildren<BoxCollider>(true).Length, Is.EqualTo(121));
+            Assert.That(model.GetComponentsInChildren<BoxCollider>(true).Length, Is.EqualTo(122));
             Assert.That(
                 model.GetComponentsInChildren<MeshCollider>(true).Select(mesh => mesh.name),
                 Is.SupersetOf(new[] { "Col_Mesh_Top_RoofNorthEast", "Col_Mesh_Top_RoofSouthWest" }));
             Assert.That(model.GetComponentsInChildren<MeshCollider>(true).Length, Is.EqualTo(12));
-            Assert.That(model.GetComponentsInChildren<Renderer>(true).Length, Is.EqualTo(98));
+            Assert.That(model.GetComponentsInChildren<Renderer>(true).Length, Is.EqualTo(102));
 
             // The model stays unreadable: the collision bake reads a mesh collider's mesh in the Editor.
             Assert.That(((ModelImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(model))).isReadable, Is.False);
             var meshCollider = model.GetComponentsInChildren<MeshCollider>(true).First();
             Assert.That(meshCollider.sharedMesh.vertices, Is.Not.Empty);
             Assert.That(meshCollider.sharedMesh.triangles, Is.Not.Empty);
+        }
+
+        [Test]
+        public void TheKeepHasTheLightsOfItsRecord()
+        {
+            var manifest = ArtAssetManifests.LoadAsset(KeepAsset);
+            var model = ModelOf(manifest);
+            var lights = model.GetComponentsInChildren<Light>(true);
+            Assert.That(
+                lights.Select(light => light.name).OrderBy(name => name, StringComparer.Ordinal),
+                Is.EqualTo(new[] { "Light_GateTorch", "Light_HallLantern", "Light_HallTable", "Light_TowerTable", "Light_UpperStand" }));
+            foreach (var light in lights)
+            {
+                var record = manifest.export.lights.Single(candidate => candidate.name == light.name);
+                Assert.That(ColorUtility.TryParseHtmlString(record.color, out var color), Is.True, light.name);
+                Assert.That(light.type, Is.EqualTo(LightType.Point), light.name);
+                Assert.That(light.color, Is.EqualTo(color), light.name);
+                Assert.That(light.intensity, Is.EqualTo(record.intensity), light.name);
+                Assert.That(light.range, Is.EqualTo(record.range), light.name);
+                Assert.That(light.shadows, Is.EqualTo(LightShadows.None), light.name);
+                Assert.That(light.lightmapBakeType, Is.EqualTo(LightmapBakeType.Realtime), light.name);
+                Assert.That(light.renderMode, Is.EqualTo(LightRenderMode.Auto), light.name);
+                Assert.That(light.GetComponent<Renderer>(), Is.Null, light.name);
+            }
+
+            // The lantern and the torch hang on the gate wall's upper part, so they go out when it is
+            // cut; the candles' lights lie below their storeys.
+            Assert.That(
+                lights.Where(light => light.transform.parent.name == "Wall_0_North_Upper").Select(light => light.name).OrderBy(name => name, StringComparer.Ordinal),
+                Is.EqualTo(new[] { "Light_GateTorch", "Light_HallLantern" }));
+            Assert.That(lights.Single(light => light.name == "Light_HallTable").transform.parent.name, Is.EqualTo("Storey_0_Ground"));
+            Assert.That(lights.Single(light => light.name == "Light_UpperStand").transform.parent.name, Is.EqualTo("Storey_1_Upper"));
+            Assert.That(lights.Single(light => light.name == "Light_TowerTable").transform.parent.name, Is.EqualTo("Storey_2_Top"));
         }
 
         [Test]

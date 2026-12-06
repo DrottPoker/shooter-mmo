@@ -27,6 +27,7 @@ paint = load("art_pipeline/paint.py", "CROP_BLOCK", bodies=bodies, cage=cage)
 texture = load("art_pipeline/texture.py", "SIZES", "MAX_DYES", garment=garment)
 stiff = load("art_pipeline/stiff.py", "FIELD", ArtPipelineError=scene.ArtPipelineError)
 content = load("art_pipeline/content_core.py", "VERSION", "STAGES", "PARTS", "PART_PATTERN")
+building_core = load("art_pipeline/building_core.py", "LIGHT_PATTERN")
 
 
 def powershell_table(name: str) -> dict[str, list[str]]:
@@ -110,6 +111,9 @@ class PowerShellTablesAgreeTests(unittest.TestCase):
 
     def test_the_name_of_a_part(self):
         self.assertEqual(powershell_value(COMMON, "ArtPartPattern"), content.PART_PATTERN.pattern)
+
+    def test_the_name_of_a_building_s_light(self):
+        self.assertEqual(powershell_value(COMMON, "ArtLightPattern"), building_core.LIGHT_PATTERN.pattern)
 
     def test_every_content_record_has_the_parts_and_stages_of_its_kind(self):
         for manifest in sorted((REPOSITORY_ROOT / "art").glob("*/*/asset.json")):
