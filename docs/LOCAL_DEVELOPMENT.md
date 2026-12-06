@@ -16,7 +16,9 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
   [Build The Client](#build-the-client) needs. It is the version that
   `src/Client/ProjectSettings/ProjectVersion.txt` pins.
 - Python 3 for the art pipeline tests in the quality gate. They use only the
-  standard library and need no Blender.
+  standard library and need no Blender. On Windows `tools/Test-Changes.ps1`
+  runs them through the `py` launcher when it is installed, because a bare
+  `python` may be the store stub; use `py -3` in place of `python` there too.
 - The GitHub CLI, signed in, for the
   [pull request workflow](#pull-request-workflow).
 - Optional: the Unity CLI for Editor automation and coding agents, described in

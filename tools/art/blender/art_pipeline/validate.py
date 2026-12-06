@@ -4,7 +4,7 @@ import re
 
 import bpy
 
-from . import bodies, skinned
+from . import bodies, building_core, skinned
 from . import skeleton as skeleton_definition
 from .scene import EXPORT_COLLECTION, export_collection, export_objects, root_objects, triangle_count
 
@@ -113,10 +113,11 @@ def _layer_collection(layer: bpy.types.LayerCollection, name: str) -> bpy.types.
 
 def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: str = "model",
              skeleton_path: str | None = None, clips: list[str] | None = None, rig_source: str | None = None,
-             rig_root: str | None = None) -> tuple[list[str], int]:
+             rig_root: str | None = None, building: bool = False) -> tuple[list[str], int]:
     """Return the problems found and the total exported triangle count. The rules of every review
     stage up to the given one apply. An animation library has no triangle budget, and its armature
-    must be the rig_root armature of the rig_source file."""
+    must be the rig_root armature of the rig_source file. A building also follows the building
+    rules of building_core.py, and its footprints and collider proxies count no triangles."""
     errors: list[str] = []
     export_collection()
     layer = _layer_collection(bpy.context.view_layer.layer_collection, EXPORT_COLLECTION)
@@ -144,7 +145,7 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
             errors.append(f'Object "{obj.name}" has scale {tuple(round(s, 4) for s in obj.scale)}; '
                           "apply the scale (Ctrl+A > Scale).")
         if obj.type == "MESH":
-            errors.extend(_mesh_errors(obj, kind))
+            errors.extend(_mesh_errors(obj, kind, building and building_core.is_proxy(obj.name)))
 
     actual_roots = [o.name for o in root_objects()]
     if sorted(actual_roots) != sorted(roots):
@@ -176,17 +177,42 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
             else:
                 errors += skinned.rig_source_errors(arm, rig_source, rig_root)
 
-    triangles = sum(triangle_count(o) for o in objects)
+    if building:
+        errors += building_core.building_errors(_building_nodes(objects))
+    triangles = sum(triangle_count(o) for o in objects if not (building and building_core.is_proxy(o.name)))
     if triangle_budget is not None and triangles > triangle_budget:
         errors.append(f"The asset has {triangles} triangles; the budget is {triangle_budget}.")
     return errors, triangles
 
 
-def _mesh_errors(obj: bpy.types.Object, kind: str) -> list[str]:
+def _building_nodes(objects: list[bpy.types.Object]) -> list[building_core.Node]:
+    """The Export collection as the building rules read it: every object's matrix in its parent's
+    space, and the vertices of the footprints and collider proxies."""
+    exported = set(objects)
+    nodes = []
+    for obj in objects:
+        parent = obj.parent if obj.parent in exported else None
+        matrix = parent.matrix_world.inverted() @ obj.matrix_world if parent is not None else obj.matrix_world
+        mesh = obj.data if obj.type == "MESH" else None
+        read = mesh is not None and building_core.is_proxy(obj.name)
+        nodes.append(building_core.Node(
+            name=obj.name, type=obj.type, parent=parent.name if parent is not None else None,
+            matrix=tuple(tuple(row) for row in matrix),
+            faces=len(mesh.polygons) if mesh is not None else 0,
+            materials=len(obj.material_slots), modifiers=len(obj.modifiers),
+            vertices=tuple(tuple(v.co) for v in mesh.vertices) if read else ()))
+    return nodes
+
+
+def _mesh_errors(obj: bpy.types.Object, kind: str, proxy: bool = False) -> list[str]:
+    """A building's footprints and collider proxies are never drawn, so only the building rules check
+    them beyond their faces."""
     errors: list[str] = []
     mesh = obj.data
     if not mesh.polygons:
         return [f'Mesh "{obj.name}" has no faces.']
+    if proxy:
+        return errors
     if not obj.material_slots:
         errors.append(f'Mesh "{obj.name}" has no material.')
     used = {p.material_index for p in mesh.polygons}

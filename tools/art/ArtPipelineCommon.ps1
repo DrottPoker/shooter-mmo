@@ -2294,6 +2294,17 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $problems.Add("an attachment has a socket and one root object, Grip, where it is held, and no other asset has either")
     }
 
+    # A building, such as a keep, is a static asset below art/Buildings, exported below Models/Buildings,
+    # with one root object; its file follows the building rules of docs/ART_PIPELINE.md, which the
+    # validation checks, and Unity gives it colliders and its cutaway on import.
+    $building = (Split-Path -Leaf (Split-Path -Parent $AssetDirectory)) -ceq "Buildings"
+    if ($building -ne $target.StartsWith("$script:ArtModelFolder/Buildings/", [System.StringComparison]::Ordinal)) {
+        $problems.Add("a building lies below art/Buildings and exports below $script:ArtModelFolder/Buildings, and no other asset does either")
+    }
+    elseif ($building -and ($kind -cne "static" -or @($roots).Count -ne 1 -or $null -ne $json.PSObject.Properties['socket'])) {
+        $problems.Add("a building is a static asset with one root object, the empty at its origin, and no socket")
+    }
+
     # A tool, such as a pickaxe, is an attachment held only while a body uses it: it names the clip of
     # an animation library of its socket's skeleton that the body plays meanwhile, and a tool held in
     # both hands names where on it the other hand holds it, in the socket's axes. So does a weapon that
@@ -2628,6 +2639,7 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         TargetPath = Join-Path $script:ArtRepositoryRoot $target
         RootObjects = [string[]]$roots
         TriangleBudget = $triangleBudget
+        Building = $building
         Socket = $socket
         UseClip = $useClip
         OffHandGrip = $offHandGrip
@@ -3520,6 +3532,10 @@ function Get-ArtValidationArguments($Manifest, [string]$Stage) {
         "--stage", $Stage)
     if ($null -ne $Manifest.TriangleBudget) {
         $arguments += @("--triangle-budget", [string]$Manifest.TriangleBudget)
+    }
+
+    if ($Manifest.Building) {
+        $arguments += @("--building")
     }
 
     if ($script:ArtAnimatedKinds -contains $Manifest.Kind) {

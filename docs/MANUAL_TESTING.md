@@ -1247,6 +1247,28 @@ its door facing the spawn, and a town guard stands on its upper floor;
    in the open house the roof fades and the walls on the camera's side drop to
    their base; under the arcade the roof fades and the four pillars stay. Both
    come back when the character leaves.
+10. Walk to the pilot keep in the northwest corner of the town, the building
+    from Blender, and look at it from the square with the camera behind the
+    character. Expected result: the keep stands closed, a stone keep with an
+    angled corner, a round tower with a cone roof, and the `KEEP` sign east of
+    the gate, and the camera stays at its distance.
+11. Walk through the gate into the hall, then turn the camera a full turn at a
+    pitch of about 40 degrees. Expected result: within about 0.2 seconds the
+    roof, the upper floor, and the tower above the ground floor fade away; the
+    outer walls and the tower pieces on the camera's side drop to their dark
+    base and the far ones stand, and the partition to the west room is cut while
+    it lies between the camera and the character. The table, the benches, and
+    the stairs stay.
+12. Walk through the partition's doorway into the west room and out through the
+    postern in the angled wall, with the camera behind the character. Expected
+    result: the camera stays at its distance through the postern and outside,
+    and the keep closes and fades back once the camera's line is clear of it.
+13. From the hall, click the middle of the upper floor, then the top step of the
+    curved stairs in the tower, and then the floor of the tower's top room.
+    Expected result: the character walks up the straight stairs and past the
+    railing's end onto the upper floor without stopping, then through the tower
+    door and up the curved stairs along the tower wall without stopping, and
+    into the top room at 7.2 m.
 
 Throughout, the camera is not pulled in by a hidden roof or a cut wall, and the
 character walks into, through, and out of the house as it does outdoors. The

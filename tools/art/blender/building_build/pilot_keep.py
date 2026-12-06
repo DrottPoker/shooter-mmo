@@ -1,0 +1,533 @@
+"""Builds the pilot keep, the building that takes every part of the building chain.
+
+Run it from the repository root on the asset's file, which it fills and saves:
+  & $env:BLENDER_PATH --background --factory-startup art/Buildings/PilotKeep/PilotKeep.blend `
+      --python tools/art/blender/building_build/pilot_keep.py
+then record the content with tools/art/Update-ArtContent.ps1 -Asset art/Buildings/PilotKeep. Without
+a file it saves to the path after "--". See Buildings in docs/ART_PIPELINE.md.
+
+Blender axes: X east, Y north (Unity +Z), Z up. One unit is one meter. The
+hierarchy is the building convention of docs/ART_PIPELINE.md:
+  PilotKeep                      the root, an empty
+    Storey_<n>_<Name>            an empty at the storey's floor height, the roof last
+      Footprint_<n>              the storey's outline, flat, read on import and not drawn
+      Wall_<n>_<Name>            an outer wall: its base, origin on the outer face, local +Y out
+      Partition_<n>_<Name>       an inner wall: its base
+        <wall>_Upper             what the cutaway hides, with what hangs on the wall
+      Col_Box_<Name>             a box collider: a box in its own space
+      Col_Mesh_<Name>            a mesh collider
+      everything else            stays while the storey shows
+Every outline is given in the storey's space and every vertex is placed by this script.
+"""
+import math
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+T = 0.6                     # outer wall thickness
+PT = 0.4                    # partition thickness
+BASE = 0.3                  # height of the wall base that stays when the wall is cut
+H = 3.6                     # storey height
+SLAB = 0.25
+TC = Vector((7.0, 5.0))     # tower center, on the keep's north-east corner
+TR_OUT, TR_IN, TR_CORE = 3.6, 3.0, 1.4
+RIDGE, EAVE = 2.9, 0.4
+RISE = H / 11.0             # 11 risers of 0.327 m per storey
+TREAD = 0.5
+ARC_BOX = 15.0              # the widest piece of a curved wall that one box collider stands for
+
+scene = bpy.context.scene
+EXPORT = bpy.data.collections.get("Export")
+if EXPORT is None:
+    EXPORT = bpy.data.collections.new("Export")
+    scene.collection.children.link(EXPORT)
+for old in list(EXPORT.all_objects):
+    bpy.data.objects.remove(old, do_unlink=True)
+for old in list(bpy.data.meshes):
+    if old.users == 0:
+        bpy.data.meshes.remove(old)
+
+
+def material(name, color):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Roughness"].default_value = 0.85
+    return mat
+
+
+STONE = material("M_PilotKeep_Stone", (0.62, 0.60, 0.55))
+STONE_DARK = material("M_PilotKeep_StoneDark", (0.40, 0.39, 0.38))
+WOOD = material("M_PilotKeep_Wood", (0.38, 0.24, 0.13))
+ROOF = material("M_PilotKeep_Roof", (0.22, 0.30, 0.42))
+FLOOR = material("M_PilotKeep_Floor", (0.50, 0.42, 0.33))
+CLOTH = material("M_PilotKeep_Cloth", (0.60, 0.10, 0.10))
+GLOW = material("M_PilotKeep_Glow", (1.0, 0.70, 0.30))
+
+
+def empty(name, parent=None, loc=(0.0, 0.0, 0.0)):
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_size = 0.3
+    EXPORT.objects.link(obj)
+    obj.parent = parent
+    obj.location = loc
+    return obj
+
+
+def storey_matrix(obj):
+    """The object's matrix in the space of its storey."""
+    matrix = Matrix.Identity(4)
+    while obj is not None and not obj.name.startswith("Storey_"):
+        matrix = obj.matrix_basis @ matrix
+        obj = obj.parent
+    return matrix
+
+
+def solid(verts, faces, clean=False):
+    """One closed shape with its faces turned outward and its larger faces as triangles."""
+    bm = bmesh.new()
+    corners = [bm.verts.new(v) for v in verts]
+    for face in faces:
+        bm.faces.new([corners[i] for i in face])
+    if clean:
+        # A sloped top that meets the bottom leaves doubled vertices and empty faces.
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0001)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    large = [face for face in bm.faces if len(face.verts) > 4]
+    if large:
+        bmesh.ops.triangulate(bm, faces=large)
+    bm.verts.index_update()
+    result = ([tuple(v.co) for v in bm.verts], [tuple(v.index for v in face.verts) for face in bm.faces])
+    bm.free()
+    return result
+
+
+PARTS = []
+
+
+class Part:
+    """One mesh object, filled with shapes given in the storey's space."""
+
+    def __init__(self, name, parent, placement=None):
+        self.mesh = bpy.data.meshes.new(name)
+        self.obj = bpy.data.objects.new(name, self.mesh)
+        EXPORT.objects.link(self.obj)
+        self.obj.parent = parent
+        if placement is not None:
+            self.obj.matrix_basis = storey_matrix(parent).inverted() @ placement
+        self.verts, self.faces, self.slots, self.materials = [], [], [], []
+        PARTS.append(self)
+
+    def add(self, verts, faces, mat=None, clean=False):
+        verts, faces = solid(verts, faces, clean)
+        offset = len(self.verts)
+        self.verts += verts
+        self.faces += [tuple(i + offset for i in face) for face in faces]
+        if mat is not None and mat not in self.materials:
+            self.materials.append(mat)
+        self.slots += [self.materials.index(mat) if mat is not None else 0] * len(faces)
+        return self
+
+    def prism(self, outline, z0, z1, mat=None, clean=False):
+        """An outline of (x, y) points from z0 up to z1; either may be a function of (x, y)."""
+        count = len(outline)
+        bottom = [(x, y, z0(x, y) if callable(z0) else z0) for x, y in outline]
+        top = [(x, y, z1(x, y) if callable(z1) else z1) for x, y in outline]
+        faces = [tuple(range(count)), tuple(range(count, 2 * count))]
+        for i in range(count):
+            j = (i + 1) % count
+            faces.append((i, j, count + j, count + i))
+        return self.add(bottom + top, faces, mat, clean)
+
+    def block(self, lo, hi, mat=None):
+        (x0, y0, z0), (x1, y1, z1) = lo, hi
+        return self.prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, mat)
+
+    def finish(self):
+        inverse = storey_matrix(self.obj).inverted()
+        self.mesh.from_pydata([tuple(inverse @ Vector(v)) for v in self.verts], [], self.faces)
+        for mat in self.materials:
+            self.mesh.materials.append(mat)
+        self.mesh.polygons.foreach_set("material_index", self.slots)
+        self.mesh.update()
+
+
+def collision_box(name, parent, placement, half):
+    """A box collider: a box around its own origin, placed by a matrix in the storey's space."""
+    hx, hy, hz = half
+    verts = [(x, y, z) for z in (-hz, hz) for y in (-hy, hy) for x in (-hx, hx)]
+    faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
+    verts, faces = solid(verts, faces)
+    mesh = bpy.data.meshes.new("Col_Box_" + name)
+    mesh.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new("Col_Box_" + name, mesh)
+    EXPORT.objects.link(obj)
+    obj.parent = parent
+    obj.matrix_basis = storey_matrix(parent).inverted() @ placement
+    return obj
+
+
+def collision_block(name, parent, lo, hi):
+    low, high = Vector(lo), Vector(hi)
+    collision_box(name, parent, Matrix.Translation((low + high) * 0.5), tuple((high - low) * 0.5))
+
+
+def prop(name, parent, lo, hi, mat, collide=True):
+    """A box that stands on a floor or hangs on a wall; one on a floor is in the way."""
+    part = Part(name, parent).block(lo, hi, mat)
+    if collide:
+        collision_block(name, part.obj, lo, hi)
+    return part
+
+
+def arc(radius, a0, a1, step=7.5):
+    """Points on a circle around the tower center from angle a0 to a1, in degrees."""
+    steps = max(1, round(abs(a1 - a0) / step))
+    return [(TC.x + radius * math.cos(math.radians(a0 + (a1 - a0) * i / steps)),
+             TC.y + radius * math.sin(math.radians(a0 + (a1 - a0) * i / steps)))
+            for i in range(steps + 1)]
+
+
+def sector(r0, r1, a0, a1, step=7.5):
+    return arc(r1, a0, a1, step) + arc(r0, a1, a0, step)
+
+
+def line_hit(p, d, q, e):
+    """Where the line through p along d meets the line through q along e."""
+    t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / (d.x * e.y - d.y * e.x)
+    return p + d * t
+
+
+def inset(outline, distance):
+    """A counterclockwise outline moved inward, with mitred corners."""
+    result = []
+    count = len(outline)
+    for i in range(count):
+        before, here, after = Vector(outline[i - 1]), Vector(outline[i]), Vector(outline[(i + 1) % count])
+        d0, d1 = (here - before).normalized(), (after - here).normalized()
+        n0, n1 = Vector((-d0.y, d0.x)), Vector((-d1.y, d1.x))
+        if abs(d0.x * d1.y - d0.y * d1.x) < 1e-6:
+            result.append(tuple(here + n0 * distance))
+        else:
+            result.append(tuple(line_hit(before + n0 * distance, d0, here + n1 * distance, d1)))
+    return result
+
+
+def storey_index(storey):
+    return storey.name.split("_")[1]
+
+
+def straight(storey, name, face_a, face_b, back_a, back_b, openings=(), kind="Wall", height=H):
+    """A straight wall between its two faces, each given by its end points.
+
+    For an outer wall the first face is the outer one. The ends may be mitred, so
+    the two faces can differ in length. openings: (from, to, bottom, top) along
+    the first face from face_a, heights above the floor. A window is closed for
+    collision; a door, an opening from the floor, is open. Returns the upper part."""
+    fa, fb, ba, bb = (Vector(p) for p in (face_a, face_b, back_a, back_b))
+    length = (fb - fa).length
+    d = (fb - fa) / length
+    left = Vector((-d.y, d.x))
+    if left.dot(ba - fa) > 0.0:
+        # Turn the wall so its local +Y points from the back to the first face.
+        fa, fb, ba, bb, d, left = fb, fa, bb, ba, -d, -left
+        openings = [(length - t, length - f, lo, hi) for f, t, lo, hi in openings]
+    middle = (fa + fb) * 0.5
+    turn = Matrix.Rotation(math.atan2(d.y, d.x), 4, "Z")
+    full = "%s_%s_%s" % (kind, storey_index(storey), name)
+    base = Part(full, storey, Matrix.Translation((middle.x, middle.y, 0.0)) @ turn)
+    upper = Part(full + "_Upper", base.obj)
+    half = length * 0.5
+    depth = -left.dot(ba - fa)
+    back0, back1 = d.dot(ba - fa) - half, d.dot(bb - fa) - half
+
+    def at(x, y):
+        return tuple(middle + d * x + left * y)
+
+    def quad(x0, x1, b0=None, b1=None):
+        return [at(x0, 0.0), at(x1, 0.0), at(x1 if b1 is None else b1, -depth), at(x0 if b0 is None else b0, -depth)]
+
+    cuts = sorted(openings)
+    starts = [(-half, back0)] + [(t - half, t - half) for f, t, lo, hi in cuts]
+    ends = [(f - half, f - half) for f, t, lo, hi in cuts] + [(half, back1)]
+    for (x0, b0), (x1, b1) in zip(starts, ends):
+        if x1 - x0 > 0.001:
+            base.prism(quad(x0, x1, b0, b1), 0.0, BASE, STONE_DARK)
+            upper.prism(quad(x0, x1, b0, b1), BASE, height, STONE)
+    for f, t, lo, hi in cuts:
+        if lo > 0.001:
+            base.prism(quad(f - half, t - half), 0.0, min(lo, BASE), STONE_DARK)
+            if lo > BASE:
+                upper.prism(quad(f - half, t - half), BASE, lo, STONE)
+        if hi < height - 0.001:
+            upper.prism(quad(f - half, t - half), hi, height, STONE)
+
+    def box(number, x0, x1, z0, z1):
+        center = middle + d * ((x0 + x1) * 0.5) - left * (depth * 0.5)
+        collision_box("%s_%02d" % (full, number), upper.obj,
+                      Matrix.Translation((center.x, center.y, (z0 + z1) * 0.5)) @ turn,
+                      ((x1 - x0) * 0.5, depth * 0.5, (z1 - z0) * 0.5))
+
+    doors = [(f - half, t - half, hi) for f, t, lo, hi in cuts if lo <= 0.001]
+    edges = [min(-half, back0)] + [x for f, t, hi in doors for x in (f, t)] + [max(half, back1)]
+    number = 0
+    for x0, x1 in zip(edges[0::2], edges[1::2]):
+        number += 1
+        box(number, x0, x1, 0.0, height)
+    for f, t, hi in doors:
+        if hi < height - 0.001:
+            number += 1
+            box(number, f, t, hi, height)
+    return upper
+
+
+def curved(storey, name, a0, a1, exterior, door=None, slit=False, height=H):
+    """A piece of the tower wall between two angles.
+
+    Its origin is the middle of its outer face and its local +Y points radially
+    out, so the plane it faces the outside with is the tangent at its middle. Its
+    colliders are boxes of at most ARC_BOX degrees; a slit is closed for collision."""
+    center = (a0 + a1) * 0.5
+    mid = math.radians(center)
+    full = "%s_%s_%s" % ("Wall" if exterior else "Partition", storey_index(storey), name)
+    base = Part(full, storey, Matrix.Translation((TC.x + TR_OUT * math.cos(mid), TC.y + TR_OUT * math.sin(mid), 0.0))
+                @ Matrix.Rotation(mid - math.pi * 0.5, 4, "Z"))
+    upper = Part(full + "_Upper", base.obj)
+    solids = [(a0, a1, 0.0)]
+    if door is not None:
+        d0, d1 = center - 18.0, center + 18.0
+        base.prism(sector(TR_IN, TR_OUT, a0, d0), 0.0, BASE, STONE_DARK)
+        base.prism(sector(TR_IN, TR_OUT, d1, a1), 0.0, BASE, STONE_DARK)
+        upper.prism(sector(TR_IN, TR_OUT, a0, d0), BASE, height, STONE)
+        upper.prism(sector(TR_IN, TR_OUT, d1, a1), BASE, height, STONE)
+        upper.prism(sector(TR_IN, TR_OUT, d0, d1), door, height, STONE)
+        solids = [(a0, d0, 0.0), (d1, a1, 0.0), (d0, d1, door)]
+    elif slit:
+        s0, s1 = center - 3.0, center + 3.0
+        base.prism(sector(TR_IN, TR_OUT, a0, a1), 0.0, BASE, STONE_DARK)
+        upper.prism(sector(TR_IN, TR_OUT, a0, s0), BASE, height, STONE)
+        upper.prism(sector(TR_IN, TR_OUT, s1, a1), BASE, height, STONE)
+        upper.prism(sector(TR_IN, TR_OUT, s0, s1), BASE, 1.2, STONE)
+        upper.prism(sector(TR_IN, TR_OUT, s0, s1), 2.6, height, STONE)
+    else:
+        base.prism(sector(TR_IN, TR_OUT, a0, a1), 0.0, BASE, STONE_DARK)
+        upper.prism(sector(TR_IN, TR_OUT, a0, a1), BASE, height, STONE)
+    number = 0
+    for b0, b1, bottom in solids:
+        pieces = max(1, math.ceil((b1 - b0) / ARC_BOX - 0.001))
+        for piece in range(pieces):
+            c0, c1 = b0 + (b1 - b0) * piece / pieces, b0 + (b1 - b0) * (piece + 1) / pieces
+            angle, spread = math.radians((c0 + c1) * 0.5), math.radians(c1 - c0) * 0.5
+            inner = TR_IN * math.cos(spread)
+            radius = (inner + TR_OUT) * 0.5
+            number += 1
+            collision_box("%s_%02d" % (full, number), upper.obj,
+                          Matrix.Translation((TC.x + radius * math.cos(angle), TC.y + radius * math.sin(angle),
+                                              (bottom + height) * 0.5))
+                          @ Matrix.Rotation(angle - math.pi * 0.5, 4, "Z"),
+                          (TR_OUT * math.tan(spread), (TR_OUT - inner) * 0.5, (height - bottom) * 0.5))
+    return upper
+
+
+def footprint(storey, outline):
+    Part("Footprint_" + storey_index(storey), storey).add(
+        [(x, y, 0.0) for x, y in outline], [tuple(range(len(outline)))])
+
+
+# ---- The plan -------------------------------------------------------------------
+# Keep corners, counterclockwise: north-west, the two ends of the angled
+# south-west wall, south-east, and where the east and north walls meet the tower.
+A, B, C, D = (-7.0, 5.0), (-7.0, -2.0), (-4.0, -5.0), (7.0, -5.0)
+E, F = (7.0, TC.y - TR_OUT), (TC.x - TR_OUT, 5.0)
+AI, BI, CI, DI = inset([A, B, C, D, E, F], T)[:4]
+REACH = math.sqrt(TR_OUT ** 2 - T ** 2)            # where an inner face meets the tower
+EI, FI = (7.0 - T, TC.y - REACH), (TC.x - REACH, 5.0 - T)
+
+tower_outside = arc(TR_OUT, -90.0, 180.0)           # the three quarters outside the keep
+keep_outline = [A, B, C, D] + tower_outside
+tower_outline = arc(TR_OUT, 0.0, 352.5)
+
+# The tower wall: three pieces inside the keep, the middle one with the door on
+# the diagonal, and six outer pieces of 45 degrees.
+INNER = [("TowerSouth", 247.5, 270.0, None), ("TowerDoor", 202.5, 247.5, 2.6), ("TowerWest", 180.0, 202.5, None)]
+OUTER = [("Tower%03d" % a, float(a), a + 45.0) for a in (270, 315, 0, 45, 90, 135)]
+
+
+def keep_walls(storey, ground):
+    walls = {}
+    north = [(1.15, 3.65, 0.0, 3.0)] if ground else [(1.4, 3.4, 1.0, 2.6)]     # the gate, x -0.25..2.25
+    walls["North"] = straight(storey, "North", F, A, FI, AI, north + [(7.4, 8.4, 1.0, 2.6)])
+    walls["West"] = straight(storey, "West", A, B, AI, BI, [(3.0, 4.0, 1.0, 2.6)])
+    postern = [(1.12, 3.12, 0.0, 2.6)] if ground else [(1.62, 2.62, 1.0, 2.6)]  # a door of 2 m in the angled wall
+    walls["SouthWest"] = straight(storey, "SouthWest", B, C, BI, CI, postern)
+    south = [(0.5, 1.5, 1.0, 2.6)] + ([] if ground else [(6.0, 7.0, 1.0, 2.6)])
+    walls["South"] = straight(storey, "South", C, D, CI, DI, south)
+    walls["East"] = straight(storey, "East", D, E, DI, EI, [(3.5, 4.5, 1.0, 2.6)])
+    return walls
+
+
+def tower_walls(storey, with_keep, inner_height=H):
+    if with_keep:
+        for name, a0, a1, door in INNER:
+            curved(storey, name, a0, a1, False, door=door, height=inner_height)
+        pieces = OUTER
+    else:
+        pieces = OUTER + [("Tower180", 180.0, 225.0), ("Tower225", 225.0, 270.0)]
+    for index, (name, a0, a1) in enumerate(pieces):
+        curved(storey, name, a0, a1, True, slit=index % 2 == 0)
+
+
+root = empty("PilotKeep")
+
+# ---- Storey 0: the ground floor -------------------------------------------------
+# The World's ground carries the characters here; the floor only covers it.
+ground = empty("Storey_0_Ground", root, (0.0, 0.0, 0.0))
+footprint(ground, keep_outline)
+Part("Ground_Floor", ground).prism(inset(keep_outline, 0.05), -0.05, 0.02, FLOOR)
+ground_walls = keep_walls(ground, True)
+# A wall that stands below the floor of the storey above ends under that floor.
+tower_walls(ground, True, H - SLAB)
+hall = straight(ground, "Hall", (-1.3, -4.4), (-1.3, 4.4), (-1.7, -4.4), (-1.7, 4.4),
+                [(3.4, 5.4, 0.0, 2.6)], "Partition", H - SLAB)
+# Straight stairs along the south wall of the hall, from the foot in the west,
+# with a rail on the open side.
+stairs = Part("Ground_Stairs", ground)
+stairs_rail = Part("Col_Mesh_Ground_StairsRail", stairs.obj)
+for step in range(11):
+    x0, height = -0.1 + step * TREAD, (step + 1) * RISE
+    stairs.block((x0, -4.4, 0.0), (x0 + TREAD, -3.1, height), WOOD)
+    collision_block("Ground_Stairs_Step%02d" % (step + 1), stairs.obj, (x0, -4.4, 0.0), (x0 + TREAD, -3.1, height))
+    rail = ((x0, -3.1, 0.0), (x0 + TREAD, -3.0, min(height + 1.0, H)))
+    stairs.block(*rail, WOOD)
+    stairs_rail.block(*rail)
+# What stands on the floor stays when a wall is cut; what hangs on a wall goes with its upper part.
+prop("Ground_Table", ground, (2.6, -0.4, 0.0), (5.0, 0.8, 0.9), WOOD)
+prop("Ground_BenchNorth", ground, (2.8, 1.1, 0.0), (4.8, 1.5, 0.5), WOOD)
+prop("Ground_BenchSouth", ground, (2.8, -1.1, 0.0), (4.8, -0.7, 0.5), WOOD)
+prop("Ground_Chest", ground, (-6.2, 2.5, 0.0), (-5.2, 3.9, 0.8), WOOD)
+prop("Ground_CrateLarge", ground, (7.6, 6.0, 0.0), (8.6, 7.0, 1.0), WOOD)
+prop("Ground_CrateSmall", ground, (8.3, 4.6, 0.0), (9.0, 5.3, 0.7), WOOD)
+prop("Ground_Banner", ground_walls["North"].obj, (-3.2, 4.35, 1.2), (-2.2, 4.4, 3.0), CLOTH, False)
+prop("Ground_Lantern", ground_walls["North"].obj, (2.65, 4.15, 2.0), (2.95, 4.4, 2.4), GLOW, False)
+prop("Ground_Torch", ground_walls["North"].obj, (-0.75, 5.0, 1.8), (-0.55, 5.2, 2.3), GLOW, False)
+prop("Ground_Shelf", hall.obj, (-1.3, 2.0, 1.5), (-0.95, 4.0, 1.6), WOOD, False)
+
+# ---- Storey 1: the upper floor --------------------------------------------------
+upper = empty("Storey_1_Upper", root, (0.0, 0.0, H))
+footprint(upper, keep_outline)
+slab = inset(keep_outline, 0.05)
+well = [(-0.1, -4.95), (-0.1, -3.0), (5.4, -3.0), (5.4, -4.95)]      # open over the stairs
+for floor in (Part("Upper_Floor", upper), Part("Col_Mesh_Upper_Floor", upper)):
+    floor.prism(slab[:3] + well + slab[3:], -SLAB, 0.0, FLOOR if floor.obj.name == "Upper_Floor" else None)
+# The top tread is level with this floor, so the railing ends before it and
+# leaves 1.5 m to the east wall: a route needs 1.3 m to pass a gap.
+prop("Upper_RailingNorth", upper, (-0.2, -3.0, 0.0), (4.9, -2.9, 1.0), WOOD)
+prop("Upper_RailingWest", upper, (-0.2, -4.4, 0.0), (-0.1, -3.0, 1.0), WOOD)
+keep_walls(upper, False)
+tower_walls(upper, True)
+# A partition at 45 degrees closes a chamber in the north-west corner.
+along, across = Vector((-1.0, -1.0)).normalized(), Vector((1.0, -1.0)).normalized()
+front, back = Vector((-1.5, 4.4)) + across * PT / 2, Vector((-1.5, 4.4)) - across * PT / 2
+north_face, west_face = (Vector((0.0, 4.4)), Vector((1.0, 0.0))), (Vector((-6.4, 0.0)), Vector((0.0, 1.0)))
+straight(upper, "Chamber", line_hit(front, along, *north_face), line_hit(front, along, *west_face),
+         line_hit(back, along, *north_face), line_hit(back, along, *west_face), [(2.65, 4.65, 0.0, 2.6)], "Partition")
+prop("Upper_Bed", upper, (-6.2, 3.1, 0.0), (-4.2, 4.2, 0.6), CLOTH)
+# A curved stair along the tower wall to the tower's top room: 11 risers of 13
+# degrees, counterclockwise from 300 degrees, with a rail on the inner side.
+for tower_stairs in (Part("Upper_TowerStairs", upper), Part("Col_Mesh_Upper_TowerStairs", upper)):
+    wood = WOOD if tower_stairs.obj.name == "Upper_TowerStairs" else None
+    for step in range(11):
+        b0, height = 300.0 + step * 13.0, (step + 1) * RISE
+        tower_stairs.prism(sector(TR_CORE, TR_IN, b0, b0 + 13.0, 6.5), 0.0, height, wood)
+        tower_stairs.prism(sector(TR_CORE - 0.1, TR_CORE, b0, b0 + 13.0, 6.5), 0.0, min(height + 1.0, H - SLAB), wood)
+
+# ---- Storey 2: the keep's roof and the tower's top room -------------------------
+top = empty("Storey_2_Top", root, (0.0, 0.0, 2 * H))
+footprint(top, keep_outline)
+
+
+def slope(x, y):
+    return RIDGE * (1.0 - abs(y) / 5.0)
+
+
+def roof_low(x, y):
+    return slope(x, y) - 0.05
+
+
+def roof_high(x, y):
+    return slope(x, y) + 0.25
+
+
+notch = arc(TR_OUT, 270.0, 180.0)                   # around the tower, from the east wall to the north wall
+north_roof = [(-7.0 - EAVE, 0.0), (7.0 + EAVE, 0.0), (7.0 + EAVE, E[1] - 0.02)] + notch + \
+    [(F[0], 5.0 + EAVE), (-7.0 - EAVE, 5.0 + EAVE)]
+south_roof = [(-7.0 - EAVE, 0.0), (-7.0 - EAVE, -2.0 - EAVE), (-4.0 - EAVE, -5.0 - EAVE),
+              (7.0 + EAVE, -5.0 - EAVE), (7.0 + EAVE, 0.0)]
+roof = Part("Top_Roof", top)
+roof.prism(north_roof, roof_low, roof_high, ROOF)
+roof.prism(south_roof, roof_low, roof_high, ROOF)
+# Each slope collides as a tilted box where its outline is a rectangle, and as a
+# mesh where the tower or the angled wall cuts it, so nothing collides where no
+# roof is drawn: a box over the whole north slope would cross the tower's top room.
+pitch = math.atan2(RIDGE, 5.0)
+run = (5.0 + EAVE) * 0.5
+for side, sign, west, east in (("North", 1.0, -7.0 - EAVE, F[0]), ("South", -1.0, C[0] - EAVE, 7.0 + EAVE)):
+    collision_box("Top_Roof" + side, roof.obj,
+                  Matrix.Translation(((west + east) * 0.5, sign * run, slope(0.0, run) + 0.1))
+                  @ Matrix.Rotation(-sign * pitch, 4, "X"),
+                  ((east - west) * 0.5, run / math.cos(pitch), 0.15 * math.cos(pitch)))
+Part("Col_Mesh_Top_RoofNorthEast", roof.obj).prism(
+    [(F[0], 0.0), (7.0 + EAVE, 0.0), (7.0 + EAVE, E[1] - 0.02)] + notch, roof_low, roof_high)
+Part("Col_Mesh_Top_RoofSouthWest", roof.obj).prism(
+    [(-7.0 - EAVE, 0.0), (-7.0 - EAVE, -2.0 - EAVE), (C[0] - EAVE, -5.0 - EAVE), (C[0] - EAVE, 0.0)], roof_low, roof_high)
+# The gables and the wedge over the angled wall close the roof space.
+GABLES = [("WestNorth", [(-7.0, 0.0), A, AI, (-7.0 + T, 0.0)]), ("WestSouth", [(-7.0, 0.0), (-7.0 + T, 0.0), BI, B]),
+          ("SouthWest", [B, BI, CI, C]), ("EastSouth", [D, (7.0, 0.0), (7.0 - T, 0.0), DI]),
+          ("EastNorth", [(7.0, 0.0), E, EI, (7.0 - T, 0.0)])]
+gables = Part("Top_Gables", top)
+for name, outline in GABLES:
+    gables.prism(outline, 0.0, slope, STONE, True)
+    Part("Col_Mesh_Top_Gable" + name, gables.obj).prism(outline, 0.0, slope, None, True)
+# The tower's floor, open over the whole stairs from 300 to 83 degrees, with
+# railings: a character needs headroom from the first step it climbs under it.
+for tower_floor in (Part("Top_TowerFloor", top), Part("Col_Mesh_Top_TowerFloor", top)):
+    visible = tower_floor.obj.name == "Top_TowerFloor"
+    tower_floor.prism(sector(TR_CORE, TR_OUT - 0.05, 83.0, 300.0), -SLAB, 0.0, FLOOR if visible else None)
+    tower_floor.prism(arc(TR_CORE, 0.0, 352.5), -SLAB, 0.0, FLOOR if visible else None)
+    tower_floor.prism(sector(TR_CORE - 0.1, TR_CORE, 300.0, 443.0), 0.0, 1.0, WOOD if visible else None)
+    tower_floor.prism(sector(TR_CORE, TR_IN, 298.0, 300.0), 0.0, 1.0, WOOD if visible else None)
+prop("Top_TowerTable", top, (5.2, 4.4, 0.0), (6.2, 5.6, 0.9), WOOD)
+tower_walls(top, False)
+
+# ---- Storey 3: the tower's roof ---------------------------------------------------
+cap = empty("Storey_3_TowerRoof", root, (0.0, 0.0, 3 * H))
+footprint(cap, tower_outline)
+rim = arc(TR_OUT + EAVE, 0.0, 337.5, 22.5)
+cone = ([(x, y, 0.0) for x, y in rim] + [(TC.x, TC.y, 4.2)],
+        [tuple(range(len(rim)))] + [(i, (i + 1) % len(rim), len(rim)) for i in range(len(rim))])
+Part("TowerRoof_Cone", cap).add(*cone, ROOF)
+Part("Col_Mesh_TowerRoof_Cone", cap).add(*cone)
+
+for part in PARTS:
+    part.finish()
+
+names = [obj.name for obj in EXPORT.all_objects]
+bad = [name for name in names if not name.replace("_", "").isalnum()]
+drawn = [obj for obj in EXPORT.all_objects
+         if obj.type == "MESH" and not obj.name.startswith(("Col_", "Footprint_"))]
+triangles = 0
+for obj in drawn:
+    obj.data.calc_loop_triangles()
+    triangles += len(obj.data.loop_triangles)
+print("PILOT_KEEP objects %d, drawn meshes %d, triangles %d, box colliders %d, mesh colliders %d, bad names %s" % (
+    len(names), len(drawn), triangles, sum(name.startswith("Col_Box_") for name in names),
+    sum(name.startswith("Col_Mesh_") for name in names), bad))
+
+if bpy.data.filepath:
+    bpy.ops.wm.save_mainfile()
+else:
+    bpy.ops.wm.save_as_mainfile(filepath=sys.argv[sys.argv.index("--") + 1])

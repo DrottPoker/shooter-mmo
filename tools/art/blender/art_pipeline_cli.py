@@ -70,6 +70,8 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--clips", default="", help="Comma-separated animation clip names of a skinned asset.")
         command.add_argument("--rig-source", help="The .blend file of the rig an animation library is authored on.")
         command.add_argument("--rig-root", help="The armature in the rig source.")
+        command.add_argument("--building", action="store_true",
+                             help="A static asset below art/Buildings, which follows the building rules.")
         command.add_argument("--variants", help='Other images of painted materials, "M_A=T_1+T_2;M_B=T_3".')
         command.add_argument("--paint", help="The name of a paint layer.")
         command.add_argument("--part", help="The painted material part of a paint layer, such as Body.")
@@ -762,7 +764,8 @@ def main() -> int:
 
     errors, triangles = validate(args.kind, args.roots.split(","), args.triangle_budget, args.stage, args.skeleton,
                                  [c for c in args.clips.split(",") if c],
-                                 os.path.abspath(args.rig_source) if args.rig_source else None, args.rig_root)
+                                 os.path.abspath(args.rig_source) if args.rig_source else None, args.rig_root,
+                                 args.building)
     variants = parse_variants(args.variants)
     errors += variant_errors(variants)
     for error in errors:

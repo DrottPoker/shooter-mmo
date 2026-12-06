@@ -130,7 +130,7 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | Mira the Quartermaster | `(0, 0, 6)`, facing south | The service hall stands behind her |
 | Town guards | `(-4, 0, -33)` and `(4, 0, -33)` | Inside the south gate; a third guard stands in the test house |
 | Service hall | X `-9` to `9`, Z `12` to `20`, 6 m high | Routes around it; a click on its roof ends beside it |
-| Northwest house | X `-28` to `-16`, Z `17` to `27` | Solid |
+| Pilot keep | X `-33` to `-14.6`, Z `14` to `28.4`, the model's origin at `(-22, 0, 23)` turned 180 degrees, the gate at X `-24.25` to `-21.75` on Z `18` facing the square | The [building from Blender](ART_PIPELINE.md#buildings), described below |
 | Arcade | Four pillars around X/Z `16` to `28` with a roof at 4 m | Walk under a roof, which fades while the character stands below it |
 | Open house | X `-27.5` to `-16.5`, Z `-27.5` to `-16.5`, doorway on the east side at Z `-23.2` to `-20.8` | Walk into a room through a door; the roof fades and the 4 m walls are cut to their base on the camera's side |
 | Test house | X `16` to `28`, Z `-15.5` to `-7.5`, turned so its door faces west, at Z `-10.8` to `-9.2` | Two storeys that open, described below |
@@ -150,6 +150,23 @@ positions below are in the world:
 | Guard | `(19, 3.3, -11.5)`, facing the stairs | A town guard on the upper floor, above the first room |
 | Roof | X `15.5` to `28.5`, Z `-16` to `-7`, 6.6 to 7 m | |
 | Sign | `(13.5, 0, -14)` | `TEST HOUSE`, south of the door |
+
+The pilot keep, `art/Buildings/PilotKeep`, is the imported model placed whole as
+a prefab instance named `PilotKeep` below `Town`, so its colliders and its
+cutaway are the model's, as [Building Authoring](#building-authoring) describes
+for a building from Blender. It replaced the solid northwest house. The model's
+origin stands at `(-22, 0, 23)`, turned 180 degrees, so the model's north, its
+gate side, faces south across the square, with open ground behind a camera that
+follows a character in. A point `(x, z)` of the model's plan in Blender, X east
+and Y north, stands at `(-22 - x, 23 - y)` in the World:
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Ground floor | Floor at 0, the hall west of the partition at X `-20.5`, and east of it the room the model calls its west room | The gate, 2.5 m wide and 3 m high, opens into the hall; the partition's doorway is 2 m wide at Z `22` to `24`; the postern, 2 m wide and 2.6 m high in the angled wall around `(-16.5, 0, 26.5)`, opens into the west room |
+| Straight stairs | X `-21.9` to `-27.4`, Z `26.1` to `27.4` | Eleven 0.327 m steps with 0.5 m treads, rising westward to a landing at 3.6 m, a rail on their open side |
+| Upper floor | Floor at 3.6 m | The railing along the stair well ends 1.5 m before the east wall, at the top tread; a chamber behind a partition at 45 degrees, and the tower door, 2.6 m high |
+| Tower | Center `(-29, 18)`, 3.6 m outer radius | Curved stairs of eleven steps along its wall from the upper floor to its top room at 7.2 m, the top room's floor open over the whole stairs, and its cone roof |
+| Sign | `(-18, 0, 14)` | `KEEP`, east of the gate |
 
 ### Movement Course
 
@@ -474,6 +491,13 @@ simulation:
   upper floor, one goes through the partition's doorway into its far room, one
   comes back down from the upper floor to the plaza, and a click on its roof
   ends on open ground beside it.
+- A route goes through the pilot keep's gate into its hall, one up its straight
+  stairs to their landing at 3.6 m, one on to the middle of its upper floor, one
+  from there through the angled partition's door into the chamber, one through
+  the tower door on its upper floor, one up the tower's curved stairs to its top
+  room at 7.2 m, one from outside the gate all the way to that top room, one
+  across the top room on the side of the keep's roof, where the roof's collider
+  ends at the tower, and one through the postern into its west room.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -493,9 +517,12 @@ with the shared water material, that the waterfall's column and the sea beyond
 the World only show, that the World Builder finds no problem in the scene and a
 rebuild of its water and its terrain's beds changes nothing, that every building
 that opens validates, collides with enabled boxes or non-convex meshes only below
-its storeys, keeps a base beside every cut wall, and has each outer wall's face
-on the edge of its storey's footprint, that Development World 2's test house, open
-house, and arcade open with their storeys and walls, and that the checked-in bake
+its storeys, keeps a base beside every cut wall, and has a point just behind each
+outer wall's face in its storey's footprint, that Development World 2's test
+house, open house, arcade, and pilot keep open with their storeys and walls, the
+keep as its imported model without changes but its place and static flags, that
+Development World 2 has the tunnel's and the keep's twelve mesh colliders, none
+convex, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
 placed resource node. `CutawayWallBuilderTests` checks the builders' wall
@@ -559,9 +586,17 @@ describes. These rules apply to every World scene.
   outline as a box and its storeys, gives every storey the outline's rectangle
   as its footprint, adds the `BuildingCutaway` to the building's group,
   configures it, and stops the rebuild when it does not validate.
+- A building from Blender follows the convention of
+  [Buildings](ART_PIPELINE.md#buildings), and its import makes its colliders and
+  its configured `BuildingCutaway`, so the builder places the imported model
+  whole: `PrefabUtility.InstantiatePrefab` below the collision root, placed and
+  turned, with nothing added or removed. `Finish` makes it static like the rest.
+  The pilot keep is placed so by `DevelopmentWorld2Builder`, whose rebuild stops
+  when the keep's model is missing or imported without its cutaway.
 
 A building must also be walkable by the shared route planner, which searches a
-0.5 m grid and keeps 0.4 m of clearance:
+0.5 m grid and keeps 0.4 m of clearance, the body's 0.35 m radius and a 0.05 m
+margin:
 
 - A door or doorway is at least 1.5 m wide and 2.2 m high, centered so a cell
   center has its clearance on both sides, as for the
@@ -575,6 +610,19 @@ A building must also be walkable by the shared route planner, which searches a
   step keeps its clearance from walls and from the second step, which the
   clearance reaches above the step height. Beside the first step the second
   step is too close, so a staircase cannot be entered from its side.
+- A gap that a route must pass, such as the way from a staircase's top past a
+  railing's end or a wall, is at least 1.3 m wide: 0.4 m of clearance on each
+  side and the 0.5 m between two cell centers, so a cell center has its
+  clearance in it wherever the grid falls. In a narrower gap the planner finds
+  no cell center with its clearance, although the body, 0.7 m wide, fits
+  through. The pilot keep's railing ends 1.5 m before the east wall, where a
+  1.0 m gap stopped every route at the landing.
+- A body is a capsule 2 m high with a 0.35 m radius, and it steps up while its
+  back still stands on the step below, so a floor above a staircase is open
+  over every step a character climbs. A slab that reaches over a step whose top
+  lies less than 2 m below the slab's underside stops the body on the step
+  below, although the planner finds the route. The pilot keep's top room is
+  open over its whole curved stairs, from 300 to 83 degrees.
 - An NPC on an upper floor keeps the height of its spawn, while a Mob is put on
   the first surface below 20 m above its spawn, which would be the roof. Place
   NPCs, not Mobs, on upper floors.

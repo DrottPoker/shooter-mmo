@@ -1,7 +1,7 @@
 {
     "FormatVersion": 3,
     "WorldId": "development-world-2",
-    "Revision": "4488547308116e50034a9c049025988d969a7d86a6a1bcc25e519dd7b71a8ec2",
+    "Revision": "ac43661142fbc5eb3a6bd377a81daca7057c934de7b777611eebbcc60c353f7b",
     "ChunkSize": 32.0,
     "Chunks": [
         {
@@ -488,7 +488,7 @@
             "X": -2,
             "Z": 0,
             "ResourceName": "chunk_n2_p0",
-            "Sha256": "3d38e30f48dab471f54af2db0b80e65f19eac02d0770291b46ab283c8a7ea705",
+            "Sha256": "9fde55bcfdd99f6ee8065ea8439162527ce704ec46530490782efa07837eeba3",
             "MinimumX": -64.0,
             "MinimumZ": 0.0,
             "MaximumX": -32.0,
@@ -608,7 +608,7 @@
             "X": -1,
             "Z": 0,
             "ResourceName": "chunk_n1_p0",
-            "Sha256": "185f84d21fdb2c8d5f3868734b67b470c4d663599067cb4c0a6b1d7a828a4e4f",
+            "Sha256": "d678f50bf47f31f43e650a463789cd75a4439dfbf4b2894af34178000314c8b4",
             "MinimumX": -32.0,
             "MinimumZ": 0.0,
             "MaximumX": 0.0,

@@ -249,6 +249,36 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.InRange(DistanceXz(final, 22f, -11.5f), 4f, 8f);
     }
 
+    // The pilot keep, the building from Blender, whose model's origin stands at (-22, 0, 23)
+    // turned 180 degrees, so its gate, the north side of the model, faces the town square: in
+    // through the gate into the hall, up the straight stairs to their landing and on past the
+    // railing's end to the middle of the upper floor at 3.6 m and through the angled
+    // partition's door into the chamber, through the tower door on the upper floor, up the
+    // curved stairs to the tower's top room at 7.2 m, all of it from outside the gate, across
+    // the top room under the keep's roof, whose collider ends at the tower, and in through the
+    // postern in the angled wall to the west room.
+    [Theory]
+    [InlineData("the keep's hall through its gate", -23f, 0f, 15f, -23f, 0f, 21f)]
+    [InlineData("the keep's stair landing up its straight stairs", -23f, 0f, 21f, -27.75f, 3.6f, 26.75f)]
+    [InlineData("the middle of the keep's upper floor up its straight stairs", -23f, 0f, 21f, -23.75f, 3.6f, 22.25f)]
+    [InlineData("the keep's chamber through its door", -23.75f, 3.6f, 22.25f, -16.75f, 3.6f, 20.75f)]
+    [InlineData("the keep's tower through its door", -24.5f, 3.6f, 22.5f, -27.5f, 3.6f, 19.5f)]
+    [InlineData("the keep's top room up its curved stairs", -24.5f, 3.6f, 22.5f, -27.75f, 7.2f, 16.25f)]
+    [InlineData("the keep's top room from outside its gate", -23f, 0f, 15f, -27.75f, 7.2f, 16.25f)]
+    [InlineData("across the keep's top room beside the roof", -27.75f, 7.2f, 16.25f, -27.25f, 7.2f, 19.25f)]
+    [InlineData("the keep's west room through its postern", -15f, 0f, 28f, -17.5f, 0f, 24f)]
+    public void PilotKeepIsWalkedThroughAndUpBothStairs(
+        string target,
+        float startX,
+        float startY,
+        float startZ,
+        float x,
+        float y,
+        float z)
+    {
+        AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), new(x, y, z));
+    }
+
     [Theory]
     [InlineData(-20f, 0.15f, true)]
     [InlineData(-12f, 0.25f, true)]

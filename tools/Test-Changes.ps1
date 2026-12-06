@@ -717,10 +717,13 @@ try {
         $null = Invoke-Check "Art assets" { (Invoke-Script "art/Verify-ArtAssets.ps1") -eq 0 }
     }
     if ($full -or $tokens.Contains("blender-python")) {
-        # Windows installs Python as python, and its python3 may be a store stub.
-        $python = if ($env:OS -eq "Windows_NT") { "python" } else { "python3" }
+        # Windows installs Python behind the py launcher; its python and python3 may be store stubs
+        # that come first on the path.
+        $python, $pythonArguments = if ($env:OS -ne "Windows_NT") { "python3", @() }
+            elseif (Get-Command py -ErrorAction SilentlyContinue) { "py", @("-3") }
+            else { "python", @() }
         $null = Invoke-Check "Art pipeline Python tests" {
-            (Invoke-Native $python @("-m", "unittest", "discover", "-s", (Join-Path $repositoryRoot "tools/art/blender/tests"))) -eq 0
+            (Invoke-Native $python (@($pythonArguments) + @("-m", "unittest", "discover", "-s", (Join-Path $repositoryRoot "tools/art/blender/tests")))) -eq 0
         }
     }
     if ($full -or $tokens.Contains("observability")) {

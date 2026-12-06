@@ -675,7 +675,13 @@ namespace Mmorpg.Client.Tests.EditMode
                     roots.All(root => model.transform.Find(root) != null),
                     Is.True,
                     path + " lacks a root object of its manifest");
-                Assert.That(model.GetComponentsInChildren<Collider>(true), Is.Empty, path);
+                // Only a building's import adds colliders, on its collider proxies; see
+                // BuildingModelImportTests.
+                if (!manifest.IsBuilding)
+                {
+                    Assert.That(model.GetComponentsInChildren<Collider>(true), Is.Empty, path);
+                }
+
                 Assert.That(model.GetComponentsInChildren<Camera>(true), Is.Empty, path);
                 Assert.That(model.GetComponentsInChildren<Light>(true), Is.Empty, path);
             }
