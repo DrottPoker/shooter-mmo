@@ -12425,7 +12425,7 @@ MonoBehaviour:
   m_CustomShadowLayers: 0
   m_LightCookieSize: {x: 1, y: 1}
   m_LightCookieOffset: {x: 0, y: 0}
-  m_SoftShadowQuality: 1
+  m_SoftShadowQuality: 0
   m_RenderingLayersMask:
     serializedVersion: 0
     m_Bits: 1
@@ -35523,6 +35523,7 @@ MonoBehaviour:
       exterior: 1
       outsidePoint: {x: -16.5, y: 0, z: -22}
       outwardNormal: {x: 1, y: 0, z: 0}
+    colliderTriangles: []
   - root: {fileID: 351771647}
     floorHeight: 4
     footprint:
@@ -35533,6 +35534,7 @@ MonoBehaviour:
     - {x: -16.5, y: -16.5}
     - {x: -27.5, y: -16.5}
     walls: []
+    colliderTriangles: []
 --- !u!1 &1196792543
 GameObject:
   m_ObjectHideFlags: 0
@@ -55927,6 +55929,7 @@ MonoBehaviour:
     - {x: 29, y: 29}
     - {x: 15, y: 29}
     walls: []
+    colliderTriangles: []
   - root: {fileID: 1177765465}
     floorHeight: 4
     footprint:
@@ -55937,6 +55940,7 @@ MonoBehaviour:
     - {x: 29, y: 29}
     - {x: 15, y: 29}
     walls: []
+    colliderTriangles: []
 --- !u!1 &1724694044
 GameObject:
   m_ObjectHideFlags: 0
@@ -57182,6 +57186,7 @@ MonoBehaviour:
       exterior: 0
       outsidePoint: {x: 0, y: 0, z: 0}
       outwardNormal: {x: 0, y: 0, z: 0}
+    colliderTriangles: []
   - root: {fileID: 1963587523}
     floorHeight: 3.3
     footprint:
@@ -57208,6 +57213,7 @@ MonoBehaviour:
       exterior: 1
       outsidePoint: {x: 6, y: 3.3, z: 0}
       outwardNormal: {x: 1, y: 0, z: 0}
+    colliderTriangles: []
   - root: {fileID: 1403067964}
     floorHeight: 6.6
     footprint:
@@ -57218,6 +57224,7 @@ MonoBehaviour:
     - {x: 6, y: 4}
     - {x: -6, y: 4}
     walls: []
+    colliderTriangles: []
 --- !u!1 &1771925399
 GameObject:
   m_ObjectHideFlags: 0

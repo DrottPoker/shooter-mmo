@@ -729,6 +729,46 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // One cascade over the whole shadow distance gives shadow texels of ten centimeters and
+        // more, and without soft shadows every texel shows as a block on the ground.
+        [Test]
+        public void EveryQualityLevelDrawsTheSunsShadowSoftAndInCascades()
+        {
+            for (var level = 0; level < QualitySettings.names.Length; level++)
+            {
+                var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)
+                    QualitySettings.GetRenderPipelineAssetAt(level);
+                Assert.That(pipeline.supportsMainLightShadows, Is.True, QualitySettings.names[level]);
+                Assert.That(pipeline.supportsSoftShadows, Is.True, QualitySettings.names[level]);
+                Assert.That(pipeline.shadowCascadeCount, Is.GreaterThan(1), QualitySettings.names[level]);
+            }
+        }
+
+        // A soft shadow quality of the sun's own would override the quality level's.
+        [TestCase(DevelopmentWorld1ScenePath)]
+        [TestCase(DevelopmentWorld2ScenePath)]
+        public void TheWorldsSunTakesItsSoftShadowQualityFromThePipeline(string scenePath)
+        {
+            WithScene(scenePath, scene =>
+            {
+                var suns = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Where(light => light.type == LightType.Directional)
+                    .ToArray();
+                Assert.That(suns, Is.Not.Empty);
+                foreach (var sun in suns)
+                {
+                    Assert.That(sun.shadows, Is.EqualTo(LightShadows.Soft), sun.name);
+                    var lightData = sun.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+                    Assert.That(lightData, Is.Not.Null, sun.name);
+                    Assert.That(
+                        lightData.softShadowQuality,
+                        Is.EqualTo(UnityEngine.Rendering.Universal.SoftShadowQuality.UsePipelineSettings),
+                        sun.name);
+                }
+            });
+        }
+
         [Test]
         public void EveryAuthoredActorArchetypeHasAPresentationPrefab()
         {

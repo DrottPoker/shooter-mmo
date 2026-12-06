@@ -4564,9 +4564,10 @@ views differ, on 2026-11-23:
   it, where the Blender view lays it straight out behind the body. The cloth
   meets no ground.
 - **The light** of the World differs on purpose: from yaw 35 the back is in the
-  shade, and the shadows come from the World's shadow maps, blocky on the
-  ground and on a shirt under the hood's or the head's shadow, and the helmet
-  casts no shadow on the face up close, where Blender's is sharp.
+  shade, and the shadows come from the World's shadow maps, with a soft edge a
+  few centimeters wide where Blender's is sharp. With the single shadow map the
+  World had before its cascades, the helmet cast no shadow on the face up
+  close; that has not been looked at again since.
 - **The textures** are filtered as the game filters them: the net shirt's
   strands thin out with the distance in the figure views, and the fringe of
   `DarkBrownHair` shows a thin light stripe in the views from the front, where
