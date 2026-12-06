@@ -798,6 +798,19 @@ the spawn pad in the middle of the walled arena.
    message, and the world menu's hover text have a black outline. The signs and
    floor labels of the World are sharp up close and from afar.
 
+### The Sun's Shadows
+
+1. Join Development World 2 and stand on the town square in the sun. Zoom the
+   camera in and out and tilt it between its limits. Expected result: the
+   character's shadow on the ground shows the body's outline, the arms and the
+   legs apart, with a soft edge and no steps or blocks at any zoom.
+2. Walk to the sign in front of the pilot keep and look at the shadows of its
+   posts and of the keep on the ground. Expected result: their edges are
+   straight and soft, without a sawtooth.
+3. Turn the camera low over the square and look toward the far side of the
+   town. Expected result: the shadows of the houses stay smooth out to the town
+   walls, and no line across the ground shows where the shadows get coarser.
+
 ### Content Text From The Text Tables
 
 The client shows item, quest, and actor text from the text tables, as

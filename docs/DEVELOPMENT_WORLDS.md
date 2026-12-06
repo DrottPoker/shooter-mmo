@@ -345,7 +345,9 @@ Every World scene has three root objects:
   `world.json`, and a `WorldSceneContext` object whose component references the
   `LocalPlayer.prefab` and `RemotePlayer.prefab` assets and `PlayerSpawn`. The
   builders change nothing in `Gameplay` apart from the `PlayerSpawn` transform.
-- One `Directional Light`.
+- One `Directional Light`, the sun, with soft shadows whose quality the
+  pipeline asset of the quality level sets; see
+  [the shadow maps](UNITY_CLIENT_ARCHITECTURE.md#packages-and-rendering).
 
 A World scene contains no LocalPlayer instance and no camera. After an accepted
 join, `WorldSceneContext` creates one LocalPlayer from the assigned prefab at

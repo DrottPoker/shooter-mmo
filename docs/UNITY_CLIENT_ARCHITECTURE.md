@@ -240,7 +240,7 @@ The client renders with the Universal Render Pipeline. `PC_RPAsset` and
 that uses the package default post-processing data. Graphics settings and the
 `PC` quality level use `PC_RPAsset` (4x MSAA, HDR, 80 m shadow distance), and the
 `Mobile` quality level uses `Mobile_RPAsset` (no MSAA, no HDR, 40 m shadow
-distance). Both assets provide the camera's depth and opaque textures, without
+distance); the shadow maps are described below. Both assets provide the camera's depth and opaque textures, without
 downsampling on PC, because the water shaders read the ground and the color
 behind their surfaces, and both renderers carry `WaterRendererFeature`, the only
 pass that draws the water surfaces: before the other transparent objects, after
@@ -250,6 +250,28 @@ material uses a URP shader, one of the project's shaders built on URP Lit, or on
 of the project's URP water shaders; the runtime fallback presentation sets both
 `_BaseColor` and `_Color`, so it stays correct in any pipeline. There is no
 post-processing Volume in the scenes and no baked lighting yet.
+
+The sun's shadow map is split into cascades by the distance from the camera,
+because one map over the whole shadow distance has texels of ten centimeters
+and more, which show as blocks in the shadow of a body. The orbit camera stays
+within 15 m of the character, so the first cascade holds the character and what
+stands around it at every zoom:
+
+| Quality level | Shadow map | Cascades | Ends of the cascades | Soft shadows |
+| --- | --- | --- | --- | --- |
+| `PC` | 4096, 2048 per cascade | 3 | 20 m, 44 m, 80 m | High |
+| `Mobile` | 2048, 1024 per cascade | 2 | 16 m, 40 m | Low |
+
+A shadow texel of the first cascade is about two centimeters wide at 16:9, and
+wider on a wider screen. The sun of a World scene takes its soft shadow quality
+from the pipeline asset, so the quality level decides it; a quality set on the
+light itself would override it. In the town of Development World 2 a frame
+draws about twice the shadow casters with three cascades as with one, 459
+against 219 from the spawn, since a house or a wall that reaches into two
+cascades is drawn into both. A body is small beside a cascade and mostly falls
+into one. The cost with a crowd has not been measured since the cascades came;
+the measurements under [Far Bodies, Tried And Measured](#far-bodies-tried-and-measured)
+are of one cascade.
 
 The URP global settings reference `Assets/DefaultVolumeProfile.asset` as the
 default volume profile, with the neutral values URP creates, so a fresh Library
