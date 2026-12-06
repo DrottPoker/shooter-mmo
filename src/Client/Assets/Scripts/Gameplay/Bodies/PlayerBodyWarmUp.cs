@@ -123,6 +123,9 @@ namespace Mmorpg.Client.Gameplay
                 body.name = model.Name;
                 body.transform.localPosition = new Vector3(warmUp.bodies * 1.2f, 0f, 0f);
                 warmUp.bodies++;
+
+                // The stage draws the shadow passes too, where no view of play looks.
+                body.ShadowWhenUnseen = true;
                 body.CombineParts(meshes);
                 body.ApplyLook(BodyLook.Default, materials);
                 warmUp.defaultMeshes.Add(meshes.Acquire(
