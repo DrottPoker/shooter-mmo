@@ -396,15 +396,16 @@ not implemented, and running with run energy is planned in
   12 meters away and 40 degrees above the horizon, behind the player.
 - Walls pull the camera in front of them at once, and it eases back out after the
   obstruction clears. The camera never collides with its own character. A
-  building that opens, because the character is inside it or because it stands
-  in the camera's way, does not pull it in with its hidden roof, storeys, and
-  cut walls, as [Buildings](#buildings) describes.
+  building that opens, because the character is inside it or near it or
+  because it stands in the camera's way, does not pull it in with its hidden
+  roof, storeys, and cut walls, or with a storey that shows early on a stair,
+  as [Buildings](#buildings) describes.
 - Scrolling over a panel does not zoom.
 
 ## Buildings
 
 A building that opens shows its inside while the player's character stands in
-it, and while it stands between the camera and the character, as
+it or near it, and while it stands between the camera and the character, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 In Development World 2 the test house east of the spawn has two storeys, the
 open house and the arcade open their roofs, and the pilot keep in the northwest,
@@ -412,28 +413,53 @@ the first building modeled in Blender, has a ground floor, an upper floor, and a
 tower with a top room, lit by a torch at its gate, a lantern in its hall, and
 glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
 
-- When the character walks in, from the moment it steps into the door frame,
-  the roof and every storey above the one it stands on fade away in 0.2
-  seconds. The storeys below stay. The character is inside wherever some part
-  of the building is over its head, whatever the building's shape: on the roof
-  of a lower wing, in a courtyard, or in the corner beside a tower it is
-  outside. What opens follows the floor the character
-  stands on, so turning the camera inside changes nothing about it. On the
-  stairs a storey opens once the feet reach its floor, and on the way down it
-  stays open until the feet are more than one step below that floor.
+- When the character comes within 3 m of a building, seen from above, the roof
+  and every storey above the one it stands on fade away in 0.2 seconds, so the
+  player sees in before the character walks through the door. The building
+  stays open until the character is more than 4 m away, so a character at the
+  edge does not flip it. The storeys below stay. A character that walks along a
+  street opens the buildings it passes. What counts is the outline of the
+  storeys above the character's own: on the roof of a lower wing the building
+  opens only near a part that rises above that roof, such as a tower, and a
+  character below the lowest floor or on the top roof does not open it.
+- The character is inside wherever some part of the building is over its head,
+  whatever the building's shape: on the roof of a lower wing, in a courtyard,
+  or in the corner beside a tower it is outside. What opens follows the floor
+  the character stands on, so turning the camera inside changes nothing about
+  it, except on a stair, where the storey above may show or hide as the next
+  point describes.
+- On the way up a stair, once the feet are within 1.5 m of the floor above and
+  that floor is over the character, the storey above shows too, so the player
+  sees where the stair leads and can click on that floor before the character
+  arrives. It keeps showing down to 1.75 m below the floor, so a character at
+  that height does not flip it. It shows only while it does not come between
+  the camera and the character: while the line from the character's neck to the
+  camera passes within 0.3 m of its floor, railing, or furniture, it stays
+  hidden, so from one side of a stair it shows a step or two later than from
+  another, or not until the character stands on it. Once it shows, it hides
+  again only when that line comes within 0.15 m, so turning the camera at the
+  edge does not flip it. The roof never shows early. On the way down the
+  storey above stays open until the feet are more than one step, 0.35 m, below
+  its floor, and then stays hidden all the way down; it shows early again only
+  after the character has gone more than 1.75 m below that floor or stood on it
+  again.
 - A building outside opens the same way while it stands in the camera's way,
   that is, while the line from the character's neck to where the camera wants
   to be passes within 0.3 m of one of its parts. It hides what lies above the
   storey the character is level with, so the camera stays at its distance.
   When the character leaves a house with the camera behind it, the house stays
-  open until the camera's line is clear of it, and walking behind a house opens
-  it. Several buildings can be open at once.
-- Walls of the open storey drop to their 0.3 m base, so the room keeps its
-  outline. Every outer wall that faces the camera is cut, so the storey opens
-  toward the camera like a doll's house, and the outer walls on the far side
-  stand. Any wall, inner or outer, is also cut while, seen from above, it lies
-  on the line between the character and the camera. Turning the camera cuts
-  the walls on its new side and brings back the others.
+  open until the character is more than 4 m away and the camera's line is clear
+  of it, and walking behind a house opens it. Several buildings can be open at
+  once.
+- Walls of the storeys that show, from the one the character stands on up, drop
+  to their 0.3 m base, so each room keeps its outline. Every outer wall that
+  faces the camera is cut, so the building opens toward the camera like a
+  doll's house, and the outer walls on the far side stand. That holds outside
+  too: a character that walks along a wall with the camera beyond the wall's
+  face sees that wall cut. Any wall, inner or outer, is also cut while, seen
+  from above, it lies on the line between the character and the camera.
+  Turning the camera cuts the walls on its new side and brings back the
+  others.
 - While the character stands in a doorway, its wall is cut wherever the camera
   is, so the camera never sticks to the door frame and jumps in to the
   character. A character standing beside a wall with the camera on its own side
@@ -444,6 +470,12 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
   candle, fades with its storey.
 - A hidden part takes no click. A click passes through it to the floor or to the
   target behind it, and it does not pull the camera in.
+- A storey that shows early on a stair does not pull the camera in either,
+  until the character stands on it, so its floor, railing, and furniture never
+  bring the camera in to a character still on the stair. A click on its floor
+  still walks there. Until then the pointer also picks through that storey, so
+  a character, NPC, or node right below its floor under the pointer is picked
+  instead of the floor.
 - Other players, NPCs, Mobs, and corpses on a hidden storey are hidden with it,
   with their names, health bars, quest markers, and menu options, and they come
   back when the storey does. They disappear and come back at once, without the
@@ -451,7 +483,7 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
 - A target that goes onto a hidden storey stays the target. The target frame
   keeps its name and health, as for a target out of view, but the character
   does not follow it there while it is hidden.
-- When the character walks out, everything fades back.
+- When the character walks away, everything fades back.
 - Hiding is only in the picture. Hidden roofs, walls, and floors still stop
   movement, sight, and arrows for everyone, and other players see the building
   as it is from where they stand.

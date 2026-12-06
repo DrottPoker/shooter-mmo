@@ -577,7 +577,9 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // A building that does not validate never opens, and the cutaway switches the
         // colliders of hidden parts and takes the space they fill from their boxes, so a storey
-        // collides only with enabled solid boxes or non-convex meshes.
+        // collides only with enabled solid boxes or non-convex meshes. A non-convex mesh's box
+        // fills its openings, so whether a storey covers the character comes from its collider
+        // triangles instead; EveryStoreyHasTheTrianglesOfItsOwnMeshColliders checks them.
         [TestCase(DevelopmentWorld1ScenePath)]
         [TestCase(DevelopmentWorld2ScenePath)]
         public void EveryBuildingThatOpensValidatesAndCollidesWithBoxes(string scenePath)
@@ -622,6 +624,27 @@ namespace Mmorpg.Client.Tests.EditMode
                                 Is.True,
                                 name);
                         }
+                    }
+                }
+            });
+        }
+
+        // A collider's mesh is not readable at runtime, so a storey carries the triangles of its
+        // own mesh colliders, and the cutaway tests with them whether the storey would cover the
+        // character. In every building of a World they match the meshes that collide there, so a
+        // building with stale triangles fails, and a storey without mesh colliders has none.
+        [TestCase(DevelopmentWorld1ScenePath)]
+        [TestCase(DevelopmentWorld2ScenePath)]
+        public void EveryStoreyHasTheTrianglesOfItsOwnMeshColliders(string scenePath)
+        {
+            WithScene(scenePath, scene =>
+            {
+                foreach (var building in scene.GetRootGameObjects()
+                             .SelectMany(root => root.GetComponentsInChildren<BuildingCutaway>(true)))
+                {
+                    foreach (var storey in building.Storeys)
+                    {
+                        BuildingModelImportTests.AssertColliderTriangles(building, storey, building.name + "/" + storey.Root.name);
                     }
                 }
             });

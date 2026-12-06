@@ -1,3 +1,4 @@
+using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Worlds;
 using NUnit.Framework;
@@ -9,7 +10,9 @@ namespace Mmorpg.Client.Tests.EditMode
     // The building cutaway on a building that is not rectangular: a keep with an eight-sided
     // tower one storey taller, see CutawayKeepBuilding. Inside is where a storey above covers the
     // character, an outer wall is cut while it faces the camera, and any wall while it lies on
-    // the line between the character and the camera seen from above.
+    // the line between the character and the camera seen from above. The imported pilot keep
+    // shows that a building opens on approach and that the storey above shows early on real
+    // stairs.
     public sealed class CutawayKeepTests
     {
         private const float Fade = BuildingCutawayRules.FadeSeconds;
@@ -177,6 +180,121 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [Test]
+        public void ThePilotKeepOpensForACharacterWithinReachOfItsGateWall()
+        {
+            using (var pilot = new PilotKeep())
+            {
+                // North of the gate, 3.5 m and then 2.5 m from the north wall's outer face at Z 5,
+                // with the camera behind the character.
+                var behind = new Vector3(0f, 9.2f, 9.2f);
+                var away = new Vector3(-1f, 0f, 8.5f);
+                pilot.Decide(away, away + behind);
+                Assert.That(pilot.Decision.IsOpen(0), Is.False, "3.5 m from the wall");
+
+                var near = new Vector3(-1f, 0f, 7.5f);
+                pilot.Decide(near, near + behind);
+                Assert.That(pilot.Decision.StoreyOf(0), Is.EqualTo(0), "2.5 m from the wall");
+                pilot.AssertStoreysHiddenAbove(0);
+                Assert.That(pilot.IsWallCut("Wall_0_North"), Is.True, "the gate wall faces the camera");
+                Assert.That(pilot.IsWallCut("Wall_0_South"), Is.False, "the far wall");
+            }
+        }
+
+        [Test]
+        public void ThePilotKeepOpensForACharacterBesideItsRoundTower()
+        {
+            using (var pilot = new PilotKeep())
+            {
+                // East of the tower, whose outline ends at X 10.6, with the camera behind the
+                // character.
+                var behind = new Vector3(9.2f, 9.2f, 0f);
+                var away = new Vector3(14.1f, 0f, 5f);
+                pilot.Decide(away, away + behind);
+                Assert.That(pilot.Decision.IsOpen(0), Is.False, "3.5 m from the tower");
+
+                var near = new Vector3(13.1f, 0f, 5f);
+                pilot.Decide(near, near + behind);
+                Assert.That(pilot.Decision.StoreyOf(0), Is.EqualTo(0), "2.5 m from the tower");
+                pilot.AssertStoreysHiddenAbove(0);
+                Assert.That(pilot.IsWallCut("Wall_0_Tower000"), Is.True, "the tower's side that faces the camera");
+                Assert.That(pilot.IsWallCut("Wall_0_Tower315"), Is.True, "the tower's other side that faces the camera");
+                Assert.That(pilot.IsWallCut("Wall_0_West"), Is.False, "the keep's far wall");
+            }
+        }
+
+        // The hall's straight stair rises east in eleven steps of 0.327 m from X -0.1 to the upper
+        // floor at 3.6 m, along the keep's south wall, with the upper floor's railing along the
+        // stair well's north edge. From the seventh step, at 2.29 m, the feet are within
+        // StoreySeeOverHeight of that floor, and from the three sides that look into the well the
+        // upper storey shows there. From the gate side the camera looks across the upper floor and
+        // its railing at the character, so the storey waits until the line clears the railing,
+        // between the ninth step, at 2.95 m, and the tenth, at 3.27 m.
+        [Test]
+        public void OnThePilotKeepsHallStairTheUpperStoreyShowsEarlyOnlyWhereItDoesNotCoverTheCharacter()
+        {
+            var hall = new Vector3(-1f, 0f, -3.75f);
+            Climb(PilotKeep.Gate, hall, HallStep, (6, 0), (7, 0), (9, 0), (10, 1), (11, 1));
+            Climb(PilotKeep.StairEnd, hall, HallStep, (6, 0), (7, 1), (11, 1));
+            Climb(PilotKeep.FarSide, hall, HallStep, (6, 0), (7, 1), (11, 1));
+            Climb(PilotKeep.StairFoot, hall, HallStep, (6, 0), (7, 1), (11, 1));
+        }
+
+        // The tower's curved stair rises counterclockwise around its east side in eleven steps
+        // from the upper floor at 3.6 m to the top room at 7.2 m. From the seventh step, at
+        // 5.89 m, the top room shows, except from the stair's foot side, where the top room's
+        // floor lies on the camera's line until the tenth step.
+        [Test]
+        public void OnThePilotKeepsTowerStairTheTopRoomShowsEarlyOnlyWhereItDoesNotCoverTheCharacter()
+        {
+            var upper = new Vector3(7f, PilotKeep.UpperFloor, 3f);
+            Climb(PilotKeep.Gate, upper, TowerStep, (6, 1), (7, 2), (10, 2));
+            Climb(PilotKeep.StairEnd, upper, TowerStep, (6, 1), (7, 2), (10, 2));
+            Climb(PilotKeep.FarSide, upper, TowerStep, (6, 1), (7, 2), (10, 2));
+            Climb(PilotKeep.StairFoot, upper, TowerStep, (6, 1), (7, 1), (10, 2));
+        }
+
+        // A step of the hall stair, with the feet on its tread.
+        private static Vector3 HallStep(int step)
+        {
+            return new Vector3(-0.35f + (0.5f * step), PilotKeep.UpperFloor * step / 11f, -3.75f);
+        }
+
+        // A step of the tower stair on its walking line, 2.2 m from the tower's center: the sixth
+        // at 10 degrees, the seventh at 20, and the tenth at 60.
+        private static Vector3 TowerStep(int step)
+        {
+            var degrees = step <= 7 ? 10f + ((step - 6) * 10f) : 20f + ((step - 7) * 40f / 3f);
+            var angle = degrees * Mathf.Deg2Rad;
+            return new Vector3(
+                7f + (2.2f * Mathf.Cos(angle)),
+                PilotKeep.UpperFloor + (PilotKeep.UpperFloor * step / 11f),
+                5f + (2.2f * Mathf.Sin(angle)));
+        }
+
+        // Climbs from the start through the steps with the camera 12 m from the focus at a pitch
+        // of 40 degrees on one side, and checks the highest storey that shows on each step.
+        private static void Climb(Vector3 side, Vector3 start, System.Func<int, Vector3> stepAt, params (int Step, int Shown)[] steps)
+        {
+            using (var pilot = new PilotKeep())
+            {
+                var shownAtStart = StoreyOfStart(start);
+                pilot.DecideFrom(start, side);
+                Assert.That(pilot.Decision.StoreyOf(0), Is.EqualTo(shownAtStart), "at the start, the camera " + side);
+                foreach (var (step, shown) in steps)
+                {
+                    pilot.DecideFrom(stepAt(step), side);
+                    Assert.That(pilot.Decision.StoreyOf(0), Is.EqualTo(shown), "on step " + step + ", the camera " + side);
+                    pilot.AssertStoreysHiddenAbove(shown);
+                }
+            }
+        }
+
+        private static int StoreyOfStart(Vector3 start)
+        {
+            return start.y >= PilotKeep.UpperFloor ? 1 : 0;
+        }
+
         private bool Inside(Vector3 position)
         {
             var floors = new[] { 0f, CutawayKeepBuilding.UpperFloor, CutawayKeepBuilding.RoofUnderside };
@@ -201,6 +319,93 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var root = decision.PartRoot(part);
                 Assert.That(decision.IsHidden(part), Is.EqualTo(System.Array.IndexOf(roots, root) >= 0), root.name);
+            }
+        }
+
+        // The imported pilot keep at the origin, unturned, with a decision of its own: its gate in
+        // the north wall, whose outer face lies at Z 5, a round tower at the northeast with its
+        // center at X 7 and Z 5 and a radius of 3.6 m, an upper floor at 3.6 m, and the tower's
+        // top room at 7.2 m. BuildingModelImportTests holds the model itself.
+        private sealed class PilotKeep : System.IDisposable
+        {
+            public const float UpperFloor = 3.6f;
+
+            // The camera's sides, the directions from the character to the camera seen from
+            // above: the gate's side, north; the hall stair's upper end, east; the far side,
+            // south; and the hall stair's foot, west. In Development World 2, where the keep is
+            // turned half around, these are the camera yaws 0, 90, 180, and 270.
+            public static readonly Vector3 Gate = Vector3.forward;
+            public static readonly Vector3 StairEnd = Vector3.right;
+            public static readonly Vector3 FarSide = Vector3.back;
+            public static readonly Vector3 StairFoot = Vector3.left;
+
+            private const float CameraDistance = 12f;
+            private const float CameraPitch = 40f;
+
+            private readonly GameObject instance;
+            private readonly BuildingCutaway cutaway;
+
+            public PilotKeep()
+            {
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    ArtAssetManifests.LoadAsset("art/Buildings/PilotKeep").UnityTargetPath);
+                instance = Object.Instantiate(model);
+                cutaway = instance.GetComponent<BuildingCutaway>();
+                Decision = new BuildingCutawayDecision(new[] { cutaway });
+            }
+
+            public BuildingCutawayDecision Decision { get; }
+
+            public void Decide(Vector3 character, Vector3 camera)
+            {
+                Decision.Decide(character, CutawayTestBuilding.Focus(character), camera);
+            }
+
+            // Decides a frame with the camera 12 m from the focus at a pitch of 40 degrees on
+            // the side.
+            public void DecideFrom(Vector3 character, Vector3 side)
+            {
+                var focus = CutawayTestBuilding.Focus(character);
+                var pitch = CameraPitch * Mathf.Deg2Rad;
+                var camera = focus
+                    + (side * (CameraDistance * Mathf.Cos(pitch)))
+                    + (Vector3.up * (CameraDistance * Mathf.Sin(pitch)));
+                Decision.Decide(character, focus, camera);
+            }
+
+            // Whether the decision cuts the wall whose cut root's parent has the name.
+            public bool IsWallCut(string wall)
+            {
+                foreach (var storey in cutaway.Storeys)
+                {
+                    foreach (var candidate in storey.Walls)
+                    {
+                        if (candidate.CutRoot.parent.name == wall)
+                        {
+                            return Decision.IsHidden(Decision.IndexOf(candidate.CutRoot));
+                        }
+                    }
+                }
+
+                throw new System.ArgumentException("No wall " + wall, nameof(wall));
+            }
+
+            // The storeys above the shown one are hidden and the others not.
+            public void AssertStoreysHiddenAbove(int shown)
+            {
+                var storeys = cutaway.Storeys;
+                for (var index = 0; index < storeys.Length; index++)
+                {
+                    Assert.That(
+                        Decision.IsHidden(Decision.IndexOf(storeys[index].Root)),
+                        Is.EqualTo(index > shown),
+                        storeys[index].Root.name);
+                }
+            }
+
+            public void Dispose()
+            {
+                Object.DestroyImmediate(instance);
             }
         }
     }

@@ -11,17 +11,19 @@ namespace Mmorpg.Client.Gameplay
     // asks the player's camera for this frame's pose, BuildingCutawayDecision decides from the
     // character's rendered position, the camera's focus, and the position the camera wants which
     // buildings are open and which of their parts are hidden, and this controller shows it. The
-    // camera resolves its collision later in the same frame, with the hidden parts out of its
+    // camera resolves its collision later in the same frame, with the passable parts out of its
     // way. A part is a storey root or a wall's cut root, with the renderers, colliders, and
-    // lights below it, found once; a part below another part is hidden with it. A hidden
-    // part's colliders go off at once, so the camera and the pointer pass it, and its renderers
-    // fade away over BuildingCutawayRules.FadeSeconds through runtime copies of their materials on
-    // the cutaway fade shader, then draw only their shadows, still on those copies, so hiding a
-    // part never changes the light inside the building and the faces it uncovers stay in its
-    // shadow. The lights of a hidden part that were on go off, so a torch on a cut wall does
-    // not keep lighting the room, and come back on with the part. Shown, a part is back on its
-    // original materials. Disabled or destroyed, or without a local player, it shows everything
-    // again at once.
+    // lights below it, found once; a part below another part is hidden and passable with it.
+    // The colliders of a passable part go off at once, so the camera and the pointer pass it: a
+    // hidden part, and a storey that shows early above the one the character stands on, whose
+    // floor, railings, and props would otherwise come between the camera and the character. A
+    // hidden part's renderers fade away over BuildingCutawayRules.FadeSeconds through runtime
+    // copies of their materials on the cutaway fade shader, then draw only their shadows, still
+    // on those copies, so hiding a part never changes the light inside the building and the
+    // faces it uncovers stay in its shadow. The lights of a hidden part that were on go off, so
+    // a torch on a cut wall does not keep lighting the room, and come back on with the part.
+    // Shown, a part is back on its original materials. Disabled or destroyed, or without a
+    // local player, it shows everything again at once.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.Cutaway)]
     public sealed class BuildingCutawayController : MonoBehaviour
@@ -86,6 +88,12 @@ namespace Mmorpg.Client.Gameplay
         public bool IsPartHidden(int part)
         {
             return parts[part].Hidden;
+        }
+
+        // Whether the part's colliders are off, by itself or with the part above it.
+        public bool IsPartPassable(int part)
+        {
+            return parts[part].Passable;
         }
 
         // 1 while the part is fully visible, 0 once it is hidden, and between while it fades.
@@ -187,9 +195,10 @@ namespace Mmorpg.Client.Gameplay
 
             foreach (var part in parts)
             {
-                if (part.Hidden)
+                part.Hidden = false;
+                if (part.Passable)
                 {
-                    part.Hidden = false;
+                    part.Passable = false;
                     SetColliders(part, true);
                 }
 
@@ -211,12 +220,16 @@ namespace Mmorpg.Client.Gameplay
             {
                 var part = parts[index];
                 var hidden = decision.IsHidden(index) || (part.Parent >= 0 && parts[part.Parent].Hidden);
-                if (hidden != part.Hidden)
+                part.Hidden = hidden;
+                var passable = decision.IsPassable(index) || (part.Parent >= 0 && parts[part.Parent].Passable);
+                if (passable != part.Passable)
                 {
-                    part.Hidden = hidden;
-                    SetColliders(part, !hidden);
+                    part.Passable = passable;
+                    SetColliders(part, !passable);
                 }
 
+                // A storey that shows early is passable but not hidden, so its boxes stay out of
+                // the hidden set and a character on it is not concealed.
                 if (!hidden)
                 {
                     continue;
@@ -569,6 +582,9 @@ namespace Mmorpg.Client.Gameplay
             public bool[] LightsSwitchedOff { get; }
 
             public bool Hidden { get; set; }
+
+            // Whether the part's colliders are off, which follows the decision's passable flag.
+            public bool Passable { get; set; }
 
             public float Visibility { get; set; } = 1f;
 

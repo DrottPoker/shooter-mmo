@@ -76,6 +76,24 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A storey's collider triangles are optional, but those it has are whole triangles.
+        [Test]
+        public void EveryStoreysColliderTrianglesAreWholeTriangles()
+        {
+            var triangle = new[] { Vector3.zero, Vector3.right, Vector3.forward };
+            foreach (var points in new[] { new[] { Vector3.zero }, new[] { Vector3.zero, Vector3.right, Vector3.forward, Vector3.one } })
+            {
+                Configure(new[] { Storey(building.Ground, 0f), WithColliderTriangles(points) });
+                AssertError("Storey 1 needs collider triangles of three points each.");
+            }
+
+            foreach (var points in new[] { null, Array.Empty<Vector3>(), triangle })
+            {
+                Configure(new[] { Storey(building.Ground, 0f), WithColliderTriangles(points) });
+                Assert.That(building.Building.TryValidate(out var error), Is.True, error);
+            }
+        }
+
         [Test]
         public void EveryWallNeedsACutRootBelowItsStorey()
         {
@@ -143,6 +161,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 new BuildingCutawayStorey(building.Ground, 0f, CutawayTestBuilding.Footprint, new[] { wall }),
                 Storey(building.Roof, 6f)
             };
+        }
+
+        private BuildingCutawayStorey WithColliderTriangles(Vector3[] points)
+        {
+            return new BuildingCutawayStorey(building.Roof, 6f, CutawayTestBuilding.Footprint, Array.Empty<BuildingCutawayWall>(), points);
         }
 
         private static BuildingCutawayStorey Storey(Transform root, float floor)

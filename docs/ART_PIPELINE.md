@@ -333,7 +333,7 @@ only you run Claude Code, and save your work before a live session.
 | `art/Buildings/<Name>/<Name>.blend` | A [building](#buildings): a static model with storeys, walls, footprints, and collider proxies, which collides and opens above the character. |
 | `tools/art/blender/building_build` | The scripts that build a building's file from its plan, every vertex placed by the script, such as `pilot_keep.py`, and the painter of its tiling textures, `tiles.py`; see [Make A Building](#make-a-building). |
 | `tools/art/blender/art_pipeline/building_core.py` | The [building rules](#buildings) on plain data with the standard library only, which `validate.py` runs on a building and the Python tests run without Blender. |
-| `src/Client/Assets/Editor/Art/BuildingModelImport.cs` | The import step of a building: its collider proxies become colliders, its footprints are read and removed, and its model root gets a configured `BuildingCutaway`; see [Buildings](#buildings). |
+| `src/Client/Assets/Editor/Art/BuildingModelImport.cs` | The import step of a building: its collider proxies become colliders, its footprints are read and removed, and its model root gets a configured `BuildingCutaway` with each storey's collider triangles; see [Buildings](#buildings). |
 | `art/Cages/<Skeleton>/<Skeleton>.blend` | The [garment cage](#garment-cage) of a skeleton: the net of fixed topology that garments are made on, fitted to every body of the skeleton, with its standard lines. |
 | `art/Skeletons/<Name>.json` | A shared [skeleton definition](#skeletons): the bones every skinned asset of that skeleton has, their parents, their Unity Humanoid bones, whether they deform the skin, and the constants of the cloth on its chains. |
 | `src/Client/Assets/Art/Models/<Category>/<Name>.fbx` | Exported model. It is never edited by hand; CI rejects a model without an asset or with a changed file. A body with an editable mesh exports its topology `<Name>.json` next to it, a garment template one model per body, `Models/Garments/<Name>_<Label>.fbx`, with its data `<Name>_<Label>.json` next to it, and a garment texture with transparent parts its own data per body, `Models/Garments/<Name>_<Label>.json`. |
@@ -5387,7 +5387,12 @@ shadows, and the render mode Auto, reads every footprint into triangles in
 the model root's XZ and removes it, and adds a `BuildingCutaway` to the model
 root, configured from the storeys, their floor heights, the walls, and their cut
 roots, `<wall>_Upper`: an outer wall's outside point is its origin and its
-outward normal its +Y, which the baked axis conversion makes its local +Z. A
+outward normal its +Y, which the baked axis conversion makes its local +Z. Each
+storey also gets its collider triangles, the triangles of its own `Col_Mesh_`
+colliders outside its walls' cut roots in the model root's space, because a
+collider's mesh is not readable at runtime and the cutaway tests with them
+whether a storey would cover the character; see
+[Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). A
 building whose cutaway does not validate fails its import with `<path> is no
 building that opens: <reason>`, and so does a `Light_` object without a record
 or a record without its object. The cutaway turns off the lights below a part
@@ -5395,7 +5400,8 @@ while it hides the part. The model keeps the static import settings and
 stays unreadable: the [collision bake](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow)
 reads a mesh collider's mesh in the Editor all the same, and a player build cooks
 it at build time. `BuildingModelImportTests` holds the import of every building
-and the keep's storeys, walls, normals, colliders, lights, and tiles: each
+with each storey's collider triangles, and the keep's storeys, walls, normals,
+colliders, lights, and tiles: each
 painted material's repeating base map under a white Base Color, one UV channel
 on every drawn mesh, and a wall whose UVs span more than one tile.
 

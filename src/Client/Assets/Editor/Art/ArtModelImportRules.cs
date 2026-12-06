@@ -44,7 +44,7 @@ namespace Mmorpg.Client.Editor
 
         public override uint GetVersion()
         {
-            return 14;
+            return 15;
         }
 
         public static bool AppliesTo(string assetPath)

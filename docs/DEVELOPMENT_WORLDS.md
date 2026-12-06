@@ -553,8 +553,11 @@ describes. These rules apply to every World scene.
   where the footprint of a storey above its own covers it, so give the roof the
   outline it covers and a lower wing's roof to the storey it belongs to: a
   character on that roof, in a courtyard, or in the corner beside a tower is
-  outside. The footprints may differ from storey to storey, such as for a tower
-  that is a storey taller than the rest.
+  outside. The building also opens for a character within 3 m of such a
+  footprint, and on the way up a stair the storey above shows early only where
+  its footprint covers the character, so a stair well belongs to the footprint
+  of the storey it leads to. The footprints may differ from storey to storey,
+  such as for a tower that is a storey taller than the rest.
 - A wall of a storey that is cut has a base and an upper part. The base, the
   lowest 0.3 m, is a box of the wall's group and stays, so a room keeps its
   outline. The upper part and the lintels over the doorways lie in a group named
@@ -569,7 +572,8 @@ describes. These rules apply to every World scene.
 - Every collider below a storey is an enabled, non-trigger `BoxCollider` or
   non-convex `MeshCollider`. The client switches the colliders of a hidden part
   off and passes a ground click through each box of it, a mesh by the bounds of
-  its mesh, and the bake reads them as World collision like any other. Give
+  its mesh, switches off the colliders of a storey that shows early too, and the
+  bake reads them as World collision like any other. Give
   every part a URP Lit material of the palette, so it fades. A glowing
   material, with an emission, fades in a player build too, through the fade
   shader's variant materials of

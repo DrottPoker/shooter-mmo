@@ -1197,11 +1197,13 @@ its door facing the spawn, and a town guard stands on its upper floor;
 [Town](DEVELOPMENT_WORLDS.md#town) gives the positions and
 [Buildings](GAME_FEATURES.md#buildings) the behavior.
 
-1. From the spawn, walk through the door of the test house into its first room.
-   Expected result: within about 0.2 seconds the roof and the upper storey fade
-   away, so the room, the stairs, and the partition show from above. The light
-   and the shadows inside the room stay as they were, and the guard upstairs
-   is not visible.
+1. From the spawn, walk straight toward the door of the test house with the
+   camera behind the character, and through the door into its first room.
+   Expected result: about 3 m before the door wall, and before the character
+   reaches the door, the roof and the upper storey fade away within about 0.2
+   seconds and the door wall drops to its base, so the room, the stairs, and
+   the partition show from above. The light and the shadows inside the room
+   stay as they were, and the guard upstairs is not visible.
 2. Turn the camera slowly all the way around with the arrow keys. Expected
    result: the outer walls that face the camera drop to a 0.3 m base and the
    walls on the far side stand, so with the camera over a corner the two walls
@@ -1223,42 +1225,53 @@ its door facing the spawn, and a town guard stands on its upper floor;
    right-click it. Expected result: no name and no option of the guard appear,
    and the click acts on what shows under the pointer, such as `Walk here` on
    the floor.
-6. Walk through the partition's doorway and up the stairs. Expected result: the
-   upper storey fades in as the feet reach its floor, with the guard on it, and
-   the ground floor stays. The roof stays hidden, and the walls of the upper
-   storey on the camera's side drop to their base. Walking back down, the upper
-   storey stays until the feet are more than one step below its floor and then
-   fades away with the guard.
+6. Walk through the partition's doorway and up the stairs. Expected result:
+   about halfway up, once the feet are 1.5 m below the upper floor, the upper
+   storey fades in with the guard on it, while the ground floor stays, so the
+   floor the stairs lead to shows before the character arrives. The roof stays
+   hidden, and the walls of both storeys on the camera's side drop to their
+   base. Click the upper floor while the character is still on the stairs: it
+   walks up there. Walking back down, the upper storey stays until the feet are
+   more than one step below its floor, then fades away with the guard and stays
+   hidden all the way down, without flickering back.
 7. Walk out of the house through the door toward the plaza at the default
    pitch, with the camera behind the character, over the house. Expected
    result: the camera stays at its distance through the door and outside, and
    never jumps in to the character. The house stays open while the camera
-   looks across it, and once the camera's line is clear of the house, about
-   8 m west of the door, the roof, the upper storey, and every wall fade back,
-   and the guard shows on the upper floor again where the camera can see it.
-8. Walk around to the north side of the house, about 1.5 m from its wall, and
-   turn the camera south so the house stands between the camera and the
-   character. Walk along the wall. Expected result: the house opens as it
-   does with the character inside, the walls on the camera's side drop to
-   their base, and the camera stays at its distance. Turn the camera north,
-   away from the house: the house closes and fades back.
+   looks across it and while the character is within 4 m of it, and once the
+   camera's line is clear of the house, about 8 m west of the door, the roof,
+   the upper storey, and every wall fade back, and the guard shows on the
+   upper floor again where the camera can see it.
+8. Walk around to the north side of the house, about 2 m from its wall, and
+   walk along the wall with the camera south of the character, so the house
+   stands between them, and then with the camera north of the character.
+   Expected result: the house is open either way, because the character is
+   near it, and the camera stays at its distance. With the camera south the
+   walls on the camera's side drop to their base; with the camera north the
+   north wall beside the character drops to its base, since the camera is
+   beyond its face. Walk north, away from the house, with the camera behind
+   the character: the house closes and fades back about 4 m from the wall.
 9. Walk into the open house in the southwest corner of the town through its
    east doorway, and under the arcade's roof in the northeast. Expected result:
    in the open house the roof fades and the walls on the camera's side drop to
    their base; under the arcade the roof fades and the four pillars stay. Both
-   come back when the character leaves.
+   open about 3 m before the character reaches them and come back once it is
+   more than 4 m away.
 10. Walk to the pilot keep in the northwest corner of the town, the building
-    from Blender, and look at it from the square with the camera behind the
-    character. Expected result: the keep stands closed, a stone keep with an
+    from Blender, and look at it from the square, more than 4 m from its walls,
+    with the camera behind the character. Expected result: the keep stands
+    closed, a stone keep with an
     angled corner, a round tower with a cone roof, and the `KEEP` sign east of
     the gate, and the camera stays at its distance. Its walls show painted
     stone blocks in courses over a dark base course, which run unbroken from
     the gate wall around the tower and repeat without a smeared or stretched
     edge; the roofs show rows of blue slates that run on around the cone
     without a seam between its facets.
-11. Walk through the gate into the hall, then turn the camera a full turn at a
-    pitch of about 40 degrees. Expected result: within about 0.2 seconds the
-    roof, the upper floor, and the tower above the ground floor fade away; the
+11. Walk straight toward the gate with the camera behind the character, then
+    through the gate into the hall, and turn the camera a full turn at a pitch
+    of about 40 degrees. Expected result: about 3 m before the gate wall, within
+    about 0.2 seconds, the roof, the upper floor, and the tower above the
+    ground floor fade away and the gate wall drops to its base; the
     outer walls and the tower pieces on the camera's side drop to their dark
     base and the far ones stand, and the partition to the west room is cut while
     it lies between the camera and the character. The table, the benches, and
@@ -1267,15 +1280,29 @@ its door facing the spawn, and a town guard stands on its upper floor;
 12. Walk through the partition's doorway into the west room and out through the
     postern in the angled wall, with the camera behind the character. Expected
     result: the camera stays at its distance through the postern and outside,
-    and the keep closes and fades back once the camera's line is clear of it.
+    and the keep closes and fades back once the character is more than 4 m
+    from it and the camera's line is clear of it.
 13. From the hall, click the middle of the upper floor, then the top step of the
     curved stairs in the tower, and then the floor of the tower's top room.
     Expected result: the character walks up the straight stairs and past the
     railing's end onto the upper floor without stopping, then through the tower
     door and up the curved stairs along the tower wall without stopping, and
-    into the top room at 7.2 m.
-14. Stand in the square before the gate with the camera behind the character,
-    then walk into the hall and turn the camera until the gate wall is cut.
+    into the top room at 7.2 m. With the camera at either end of the straight
+    stairs, the upper floor fades in from the seventh step, about 1.5 m below
+    the floor, and the whole character shows in the stair well; on the curved
+    stairs the top room fades in from the seventh step as well; in both the
+    tower's cone roof stays hidden. Walk up the straight stairs again with the
+    camera on the gate side, looking across the upper floor at the stairs.
+    Expected result: the upper floor stays hidden while it would lie between
+    the camera and the character, so the character stays in view, and it fades
+    in from the tenth step, with the head and the upper body above the stair's
+    rail. Stop on the seventh step with the camera at an end of the stairs and
+    turn the camera slowly to the gate side. Expected result: the upper floor
+    fades out once, partway through the turn, and stays hidden without
+    flickering; the camera stays at its distance throughout.
+14. Stand in the square before the gate, more than 4 m from it, with the camera
+    behind the character, then walk into the hall and turn the camera until the
+    gate wall is cut.
     Expected result: outside, the torch east of the gate lights the wall around
     the gate warm, with the stones still readable and no wall blown out to
     white. Inside, the lantern lights the hall near the gate and the
@@ -1290,7 +1317,8 @@ its door facing the spawn, and a town guard stands on its upper floor;
     and not popping in after it, and its light shines on the stand. Walking back
     down, the candle fades away with the storey.
 
-Throughout, the camera is not pulled in by a hidden roof or a cut wall, and the
+Throughout, the camera is not pulled in by a hidden roof, a cut wall, or a
+storey that shows early on a stair, and the
 character walks into, through, and out of the house as it does outdoors. The
 sign posts in front of the house, and at the lowest pitch the stairs, still
 pull the camera in, as the limits of

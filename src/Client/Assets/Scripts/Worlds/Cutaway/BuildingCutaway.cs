@@ -65,13 +65,20 @@ namespace Mmorpg.Client.Worlds
         [SerializeField] private float floorHeight;
         [SerializeField] private Vector2[] footprint = Array.Empty<Vector2>();
         [SerializeField] private BuildingCutawayWall[] walls = Array.Empty<BuildingCutawayWall>();
+        [SerializeField] private Vector3[] colliderTriangles = Array.Empty<Vector3>();
 
-        public BuildingCutawayStorey(Transform root, float floorHeight, Vector2[] footprint, BuildingCutawayWall[] walls)
+        public BuildingCutawayStorey(
+            Transform root,
+            float floorHeight,
+            Vector2[] footprint,
+            BuildingCutawayWall[] walls,
+            Vector3[] colliderTriangles = null)
         {
             this.root = root;
             this.floorHeight = floorHeight;
             this.footprint = footprint ?? Array.Empty<Vector2>();
             this.walls = walls ?? Array.Empty<BuildingCutawayWall>();
+            this.colliderTriangles = colliderTriangles ?? Array.Empty<Vector3>();
         }
 
         public Transform Root
@@ -97,6 +104,15 @@ namespace Mmorpg.Client.Worlds
         public BuildingCutawayWall[] Walls
         {
             get { return walls ?? Array.Empty<BuildingCutawayWall>(); }
+        }
+
+        // The triangles of the storey's own mesh colliders, those below its root and below no
+        // wall's cut root, as three points per triangle in the building's local space, or none.
+        // A collider's mesh is not readable at runtime, so the import stores what the test of
+        // whether the storey covers the character needs.
+        public Vector3[] ColliderTriangles
+        {
+            get { return colliderTriangles ?? Array.Empty<Vector3>(); }
         }
     }
 
@@ -148,6 +164,12 @@ namespace Mmorpg.Client.Worlds
                 if (footprint.Length == 0 || footprint.Length % 3 != 0)
                 {
                     error = "Storey " + index + " needs a footprint of whole triangles.";
+                    return false;
+                }
+
+                if (storey.ColliderTriangles.Length % 3 != 0)
+                {
+                    error = "Storey " + index + " needs collider triangles of three points each.";
                     return false;
                 }
 
