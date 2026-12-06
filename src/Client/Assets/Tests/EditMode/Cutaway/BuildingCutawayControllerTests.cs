@@ -10,11 +10,11 @@ using UnityEngine.TestTools;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The building cutaway controller on the test building: hidden parts lose their colliders at
-    // once, fade away on runtime copies of their materials on the cutaway fade shader, and then
-    // draw only their shadows, still on those copies, with their lights off; everything comes
-    // back on its original materials when the character leaves, at once when the controller
-    // stops.
+    // The building cutaway controller on the test building: hidden parts and a storey that shows
+    // early lose their colliders at once; hidden parts fade away on runtime copies of their
+    // materials on the cutaway fade shader, and then draw only their shadows, still on those
+    // copies, with their lights off; everything comes back on its original materials when the
+    // character leaves, at once when the controller stops.
     public sealed class BuildingCutawayControllerTests
     {
         public const string FadeShaderPath = "Assets/Art/Shaders/BuildingCutawayFade.shader";
@@ -22,6 +22,12 @@ namespace Mmorpg.Client.Tests.EditMode
         private const float Fade = BuildingCutawayRules.FadeSeconds;
 
         private static readonly Vector3 GroundEast = new Vector3(2f, 0f, 0f);
+        private static readonly Vector3 UpperEast = new Vector3(2f, CutawayTestBuilding.UpperFloor, 0f);
+
+        // On the stair a metre below the upper floor, where the upper storey shows early: the
+        // camera's focus is above the floor slab, so the floor does not cover the character.
+        private static readonly Vector3 OnTheStair = new Vector3(2f, CutawayTestBuilding.UpperFloor - 1f, 0f);
+
         private static readonly Vector3 Outside = new Vector3(0f, 0f, -10f);
         private static readonly Vector3 Overhead = new Vector3(2f, 12f, 0f);
         private static readonly Vector3 South = new Vector3(2f, 8f, -12f);
@@ -363,6 +369,67 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // On the stair a storey that shows early is drawn and lit as usual, but the camera and the
+        // pointer pass it and its walls until the character stands on it, and it conceals
+        // nothing: its boxes are not hidden boxes.
+        [Test]
+        public void AStoreyThatShowsEarlyIsDrawnWithItsCollidersOffUntilTheCharacterStandsOnIt()
+        {
+            var lamp = new GameObject("Lamp").AddComponent<Light>();
+            lamp.transform.SetParent(building.Upper, false);
+            Initialize(fadeShader);
+
+            Present(GroundEast, South, Fade);
+            Present(OnTheStair, South, Fade);
+            var state = controller.State;
+            Assert.That(state.OpenStorey(0), Is.EqualTo(1), "the upper storey shows early");
+            foreach (var name in new[] { "UpperFloor", "UpperNorthBase", "UpperNorthWall", "UpperSouthBase" })
+            {
+                AssertDrawnLook(name);
+                Assert.That(Enabled(name), Is.False, name);
+            }
+
+            Assert.That(lamp.enabled, Is.True);
+            Assert.That(controller.IsPartHidden(Part(building.Upper)), Is.False);
+            Assert.That(controller.IsPartPassable(Part(building.Upper)), Is.True);
+            Assert.That(controller.IsPartPassable(Part(building.CutRoot("UpperNorth"))), Is.True, "a standing wall with its storey");
+            AssertHiddenLook("UpperSouthWall");
+            Assert.That(Enabled("UpperSouthWall"), Is.False);
+            Assert.That(Enabled("GroundFloor"), Is.True);
+
+            // The roof, the ground storey's south wall, and the upper storey's south wall.
+            Assert.That(state.HiddenBoxCount, Is.EqualTo(3));
+            var inTheUpperFloor = new Vector3(0f, CutawayTestBuilding.UpperFloor - 0.1f, 0f);
+            for (var index = 0; index < state.HiddenBoxCount; index++)
+            {
+                Assert.That(state.HiddenBox(index).Contains(inTheUpperFloor, 0f), Is.False, "the upper floor is no hidden box");
+            }
+
+            Assert.That(state.Conceals(new Vector3(0f, CutawayTestBuilding.UpperFloor, 0f)), Is.False);
+
+            Present(UpperEast, South, Fade);
+            foreach (var name in new[] { "UpperFloor", "UpperNorthBase", "UpperNorthWall", "UpperSouthBase", "GroundSouthWall" })
+            {
+                AssertVisibleLook(name);
+            }
+
+            Assert.That(controller.IsPartPassable(Part(building.Upper)), Is.False);
+            Assert.That(Enabled("UpperSouthWall"), Is.False, "still cut");
+            Assert.That(Enabled("RoofSlab"), Is.False, "still hidden");
+        }
+
+        [Test]
+        public void ShowingEverythingFromAStoreyThatShowsEarlyTurnsItsCollidersOn()
+        {
+            Present(GroundEast, South, Fade);
+            Present(OnTheStair, South, Fade * 0.5f);
+            Assert.That(Enabled("UpperFloor"), Is.False);
+
+            controller.ShowEverything();
+            AssertEverythingShown();
+            Assert.That(Enabled("UpperSouthBase"), Is.True);
+        }
+
         // A torch on a cut wall must not keep lighting the room: a hidden part's lights that were
         // on go off once it is hidden and come back with it, and a light that was off stays off.
         [Test]
@@ -482,11 +549,17 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private void AssertVisibleLook(string name)
         {
+            AssertDrawnLook(name);
+            Assert.That(Enabled(name), Is.True, name);
+        }
+
+        // Drawn on its original materials with its original shadows, whatever its colliders.
+        private void AssertDrawnLook(string name)
+        {
             var renderer = Cube(name);
             Assert.That(renderer.sharedMaterial, Is.SameAs(building.Material), name);
             Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.On), name);
             Assert.That(renderer.forceRenderingOff, Is.False, name);
-            Assert.That(Enabled(name), Is.True, name);
         }
 
         private void AssertEverythingShown()
@@ -499,6 +572,7 @@ namespace Mmorpg.Client.Tests.EditMode
             for (var part = 0; part < controller.PartCount; part++)
             {
                 Assert.That(controller.IsPartHidden(part), Is.False);
+                Assert.That(controller.IsPartPassable(part), Is.False);
                 Assert.That(controller.PartVisibility(part), Is.EqualTo(1f));
             }
 

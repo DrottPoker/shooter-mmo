@@ -134,6 +134,56 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(meshCollider.sharedMesh.triangles, Is.Not.Empty);
         }
 
+        // A collider's mesh is not readable at runtime, so the import stores each storey's own mesh
+        // colliders as triangles in the building's space for the cutaway's cover test.
+        [Test]
+        public void EveryStoreyHasTheTrianglesOfItsOwnMeshColliders()
+        {
+            foreach (var manifest in ArtAssetManifests.Buildings())
+            {
+                var cutaway = ModelOf(manifest).GetComponent<BuildingCutaway>();
+                foreach (var storey in cutaway.Storeys)
+                {
+                    AssertColliderTriangles(cutaway, storey, manifest.UnityTargetPath + " " + storey.Root.name);
+                }
+            }
+
+            // The keep's stair rail, its upper floor and tower stair, its tower floor, gables, and
+            // cut roof pieces, and its tower's cone.
+            var keep = ModelOf(ArtAssetManifests.LoadAsset(KeepAsset)).GetComponent<BuildingCutaway>();
+            Assert.That(keep.Storeys.Select(storey => storey.ColliderTriangles.Length / 3), Is.EqualTo(new[] { 132, 616, 718, 30 }));
+        }
+
+        // The storey's collider triangles are exactly the triangles of its own mesh colliders, those
+        // that are enabled and solid and below no wall's cut root, in the building's space, in the
+        // order of the colliders below the storey and of each mesh's triangles.
+        internal static void AssertColliderTriangles(BuildingCutaway building, BuildingCutawayStorey storey, string name)
+        {
+            var expected = new List<Vector3>();
+            foreach (var collider in storey.Root.GetComponentsInChildren<MeshCollider>(true))
+            {
+                var transform = collider.transform;
+                if (!collider.enabled
+                    || collider.isTrigger
+                    || collider.sharedMesh == null
+                    || storey.Walls.Any(wall => transform.IsChildOf(wall.CutRoot)))
+                {
+                    continue;
+                }
+
+                var vertices = collider.sharedMesh.vertices;
+                expected.AddRange(collider.sharedMesh.triangles.Select(index =>
+                    building.transform.InverseTransformPoint(transform.TransformPoint(vertices[index]))));
+            }
+
+            var actual = storey.ColliderTriangles;
+            Assert.That(actual.Length, Is.EqualTo(expected.Count), name + " has stale collider triangles");
+            var stale = Enumerable.Range(0, actual.Length)
+                .Where(index => Vector3.Distance(actual[index], expected[index]) >= 0.001f)
+                .Take(1);
+            Assert.That(stale, Is.Empty, name + " has a stale collider triangle point at this index");
+        }
+
         [Test]
         public void TheKeepHasTheLightsOfItsRecord()
         {

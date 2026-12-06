@@ -20,8 +20,9 @@ Implemented:
   creation, and Shard selection with one active session per character.
 - Click-to-move movement that wades through water and stops at deep water, the
   orbit camera, and the right-click world menu with Examine.
-- [Buildings that open](#buildings-and-underground) above the character's
-  storey, with their walls cut on the camera's side.
+- [Buildings that open](#buildings-and-underground) when the character comes
+  close, above the character's storey or the one it climbs to, with their walls
+  cut on the camera's side.
 - The item foundation: inventory, equipment, Bags, the Bank, Recovery Storage,
   insurance, carry weight, the death partition, and corpses.
 - One currency, Gold, and one NPC vendor.
@@ -564,10 +565,11 @@ controls and their values are in
 
 ## Buildings And Underground
 
-Implemented: buildings that open above the character's storey while the
-character is inside them or they stand between the camera and the character,
-with their walls cut on the camera's side, the clicks that pass hidden parts,
-and the characters hidden on hidden storeys, as
+Implemented: buildings that open while the character is inside them or close
+to them, or while they stand between the camera and the character, hide
+everything above the character's storey or, on the way up a stair, above the
+storey it sees over, and cut their walls on the camera's side; the clicks that
+pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes. Planned: the fade of single
 things that cover the character outdoors, such as trees and cliffs, tunnels
 under terrain whose ground fades, and open-topped underground places with the
@@ -586,16 +588,27 @@ RuneScape does, opened above the character.
   and in the baked collision. A building is never a separate place behind a
   loading screen.
 - A building is authored in storeys. A building opens while the player's
-  character is inside it, or while it stands between the camera and the
-  character. Several buildings can be open at once.
-- An open building hides everything above the storey the character is level
-  with: the storeys above and the roof. The storeys below stay. A wall of that
-  storey that stands between the camera and the character is cut down or fades
-  as well.
-- What an open building hides comes from its authored storeys and the
-  character's height, never from where the camera is, so it stays the same
-  while the camera turns. The camera only decides whether a building it looks
-  past opens at all.
+  character is inside it or comes close to it, so the player sees in before
+  the character walks through the door, or while it stands between the camera
+  and the character. Several buildings can be open at once, and a character
+  that walks along a street opens the buildings it passes.
+- An open building hides everything above the highest storey that shows: the
+  storeys above it and the roof. That is the storey the character stands on,
+  or, on the way up a stair, the storey above once the character sees over its
+  floor, so the player sees where the stair leads. The storey above shows early
+  only while it does not come between the camera and the character: while its
+  floor, railings, or props would cover the character from the camera's side,
+  it stays hidden until the character stands on it. On the way down the storey
+  below shows one step below the floor. The storeys below stay. Walls of the
+  storeys that show, from the character's own up, that face the camera or
+  stand between the camera and the character are cut down or fade as well, so
+  the building opens toward the camera like a doll's house.
+- Which storey the character is on comes from the building's authored storeys
+  and the character's position and way up or down, never from where the camera
+  is. The camera decides three things only: whether a building it looks past
+  opens at all, which walls are cut, and whether the storey above shows early
+  on a stair. So while the camera turns, the storey the character stands on and
+  everything below it stay, and only the storey above may show or hide.
 - A closed building in the camera's way would pull the camera in against the
   character, for example when the character leaves a house with the camera
   behind it or walks behind a house. So such a building opens instead, and the

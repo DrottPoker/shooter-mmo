@@ -10,8 +10,9 @@ namespace Mmorpg.Client.Editor
     // The import step of a building, a static model below Assets/Art/Models/Buildings that follows
     // the building rules of docs/ART_PIPELINE.md: its collider proxies become colliders without a
     // renderer, its Light_<Name> objects get the point lights of its export record, its footprints
-    // are read and removed, and the model root gets a BuildingCutaway configured from its storeys
-    // and walls. ArtModelImportRules runs it after the model imported.
+    // are read and removed, and the model root gets a BuildingCutaway configured from its storeys,
+    // their walls, and the triangles of their own mesh colliders. ArtModelImportRules runs it
+    // after the model imported.
     public static class BuildingModelImport
     {
         public const string BoxPrefix = "Col_Box_";
@@ -116,7 +117,39 @@ namespace Mmorpg.Client.Editor
                     : new BuildingCutawayWall(cutRoot));
             }
 
-            return new BuildingCutawayStorey(storey, model.InverseTransformPoint(storey.position).y, footprint.ToArray(), walls.ToArray());
+            return new BuildingCutawayStorey(
+                storey,
+                model.InverseTransformPoint(storey.position).y,
+                footprint.ToArray(),
+                walls.ToArray(),
+                ColliderTriangles(model, storey, walls));
+        }
+
+        // The triangles of the storey's own mesh colliders, enabled, solid, and below no wall's
+        // cut root, in the model root's space, in the order of the hierarchy and of each mesh.
+        // The mesh is readable here, unlike at runtime.
+        private static Vector3[] ColliderTriangles(Transform model, Transform storey, List<BuildingCutawayWall> walls)
+        {
+            var triangles = new List<Vector3>();
+            foreach (var collider in storey.GetComponentsInChildren<MeshCollider>(true))
+            {
+                var transform = collider.transform;
+                if (!collider.enabled
+                    || collider.isTrigger
+                    || collider.sharedMesh == null
+                    || walls.Any(wall => transform.IsChildOf(wall.CutRoot)))
+                {
+                    continue;
+                }
+
+                var vertices = collider.sharedMesh.vertices;
+                foreach (var index in collider.sharedMesh.triangles)
+                {
+                    triangles.Add(model.InverseTransformPoint(transform.TransformPoint(vertices[index])));
+                }
+            }
+
+            return triangles.ToArray();
         }
 
         // Gives every Light_<Name> object the realtime point light of its record. The importer makes

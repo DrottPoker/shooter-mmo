@@ -2156,12 +2156,12 @@ so it opens what stands in the camera's way before the spherecast.
 ### Building Cutaway
 
 The building cutaway opens every building that the local player's character
-stands in or that stands in the camera's way, as
+stands in or comes close to, or that stands in the camera's way, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides:
-the storeys above the storey the character is level with and the roof fade
-away, and so do the walls of that storey that stand between the camera and the
-character. Opening a building is presentation only; the baked collision keeps
-every part.
+the storeys above the highest storey that shows and the roof fade away, and so
+do the walls of the storeys that show that face the camera or stand between
+the camera and the character. Opening a building is presentation only; the
+baked collision keeps every part.
 
 A building that opens has a `BuildingCutaway` on its root, in
 `Mmorpg.Client.Worlds`. It holds values only, in the building's local space: the
@@ -2174,20 +2174,53 @@ tower, or a courtyard, has its own outline per storey. A wall has a cut root,
 which holds the part of the wall that the cut hides, and is either an outer wall
 or a partition between two rooms. An outer wall also has a point on its outer
 face and the unit normal out of the building; a partition has neither. A curved
-wall is a row of straight outer walls, one per piece. `TryValidate` checks the
+wall is a row of straight outer walls, one per piece. A storey also has its
+collider triangles: the triangles of its own mesh colliders, enabled, not
+triggers, and below no wall's cut root, three points each in the building's
+local space. A collider's mesh is not readable at runtime, so the import stores
+what the test of whether the storey covers the character (step 2 below) needs;
+a storey without mesh colliders has none. `TryValidate` checks the
 values: every storey has a root below the building, lies above the one below
-it, and has a footprint of whole triangles; every wall has a cut root below its
-storey with an enabled non-trigger collider below it; and every outer wall has a
-unit normal.
+it, has a footprint of whole triangles, and has collider triangles of three
+points each; every wall has a cut root below its storey with an enabled
+non-trigger collider below it; and every outer wall has a unit normal.
 A Development World builder configures the component of a greybox building
-from its helpers, and the import of a [building from Blender](ART_PIPELINE.md#buildings)
-configures it on the model's root from the model's storeys, footprints, and
-walls, so a scene places that model whole as a prefab instance.
-`BuildingCutawayRules` holds the rules on plain values: who is inside, whether
-a footprint covers a point (`FootprintContains`, which counts a point on an edge
-as covered), which storey a height is on, with a margin that keeps the storey
-one step longer on the way down, whether an outer wall faces the camera, and who
-is concealed.
+from its helpers, with no collider triangles because its colliders are boxes,
+and the import of a [building from Blender](ART_PIPELINE.md#buildings)
+configures it on the model's root from the model's storeys, footprints, walls,
+and mesh colliders, so a scene places that model whole as a prefab instance.
+`BuildingModelImportTests` and `AuthoredGameplayAssetTests` check that every
+storey's collider triangles match its mesh colliders, in the model and in every
+World scene, so stale triangles fail.
+`BuildingCutawayRules` holds the rules on plain values: who is inside
+(`IsInside`) or near (`IsNear`), whether a footprint covers a point
+(`FootprintContains`, which counts a point on an edge as covered) and how far a
+point is from it (`FootprintDistance`), which storey a height is on
+(`StoreyAt`), with a margin that keeps the storey one step longer on the way
+down, which storeys show for a position (`LevelAt`), whether an outer wall faces
+the camera, and who is concealed. `LevelAt` returns a `BuildingCutawayLevel`, a
+value in `Mmorpg.Client.Worlds`: `Standing`, the storey the character stands
+on, `Shown`, the highest storey that shows, which is `Standing` or the one
+above it, and `CameDown`, whether the character came down from the storey
+above and is still in the range below its floor where that storey would show
+early. `BuildingCutawayLevel.None` stands for no level before.
+
+The rules' constants, all in metres or seconds:
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `StoreyEnterMargin` | 0.05 | Feet this far below a floor already stand on its storey. |
+| `StoreyLeaveMargin` | 0.35 | A storey is kept down to one step below its floor; feet lower than this below the lowest floor are not at the building. |
+| `StoreySeeOverHeight` | 1.5 | On the way up, feet this far below the floor above see over it, and its storey shows. |
+| `StoreySeeOverLeaveMargin` | 0.25 | A storey that shows early keeps showing this much further down. |
+| `StoreyCoverMargin` | 0.3 | A storey whose own colliders come this close to the camera's line would cover the character and does not show early; it is `CameraPathMargin`. |
+| `StoreyCoverLeaveMargin` | 0.15 | A storey that shows early keeps showing until its own colliders come this close to that line. |
+| `ApproachDistance` | 3 | A building opens when the character comes this close to it, seen from above. |
+| `ApproachLeaveDistance` | 4 | An open building stays open out to this distance. |
+| `ConcealMargin` | 0.2 | Another character is concealed from this far below the lowest hidden floor. |
+| `CameraSideMargin` | 0.1 | The camera must be this far beyond an outer face to cut a standing outer wall. |
+| `CameraPathMargin` | 0.3 | A part this close to the camera's line stands in its way or between camera and character. |
+| `FadeSeconds` | 0.2 | How long a part takes to fade away or back. |
 
 Ownership:
 
@@ -2202,16 +2235,28 @@ Ownership:
   through `Initialize`: `WorldSceneContext` hands it to the local player, and
   `CutawayConcealment` reads it.
 - `BuildingCutawayDecision`, a plain class, decides the frame for every
-  building on its own and keeps each building's storey and cut walls of the
+  building on its own and keeps each building's level and cut walls of the
   frame before. It collects the boxes of each building's enabled non-trigger
   colliders below its storey roots once, when it is made, together with one
   box around them along the World's axes, and for each wall the boxes below
-  its cut root.
+  its cut root. For each storey it also keeps what of the storey could cover
+  the character: the boxes of its own colliders, without its walls' cut parts
+  and without its mesh colliders, and a `CutawayTriangles` made from its
+  collider triangles and the building's transform. A storey without collider
+  triangles counts each own mesh collider by the box of its mesh's bounds
+  instead, which is conservative: the box fills a stair opening, so the storey
+  above such a stair never shows early.
+- `CutawayTriangles`, a plain class in `Gameplay`, holds a storey's collider
+  triangles in world space with one box around them along the World's axes.
+  `Touches` tells whether a segment passes within a margin of a triangle by
+  the exact distance between the segment and the triangle, zero where it
+  crosses the face; a degenerate triangle counts as its longest edge. The box
+  rejects a line far from them with one test, and a call allocates nothing.
 
 A part is a storey root or a wall's cut root. A renderer or an enabled collider
 belongs to the innermost part root above it, and a part below another part, such
-as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
-`Cutaway`:
+as a wall of a hidden storey, is hidden and passable with it. Each frame, in
+`LateUpdate` at `Cutaway`:
 
 1. The controller reads the character's rendered position from
    `LocalPlayerSource`, calls the camera's `DecidePose`, and reads its
@@ -2219,14 +2264,22 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
    before the camera resolves its collision. Without a camera it passes the
    character's position for both.
 2. Each building decides for itself whether it is open, so several can be open
-   at once. A building is open while one of two things holds:
-   - The character is inside (`IsInside`): its feet are not lower than
-     `StoreyLeaveMargin`, 0.35 m, below the lowest floor, and the footprint of
-     a storey above the one it is level with covers it, so something of the
-     building is over its head. A character in a doorway stands on the edge of
-     the footprint and is inside. On a roof terrace, on the roof of a lower
-     wing, in a courtyard, in the corner beside a tower, or below an overhang
-     it is outside.
+   at once. First it takes the character's level, `LevelAt` on the
+   character's position in the building's space with the level of the frame
+   before, `None` while the building was closed. A building is open while one
+   of two things holds:
+   - The character is at it (`IsNear`): its feet are not lower than
+     `StoreyLeaveMargin`, 0.35 m, below the lowest floor, and, seen from
+     above, it is within `ApproachDistance`, 3 m, of the footprint of a storey
+     above the one it stands on (`FootprintDistance`, zero where the footprint
+     covers it), or within `ApproachLeaveDistance`, 4 m, while the building was
+     open the frame before. Inside (`IsInside`) is the same test at distance
+     zero: something of the building is over the character's head. A character
+     in a doorway stands on the edge of the footprint and is inside. On a roof
+     terrace, on the roof of a lower wing, in a courtyard, in the corner beside
+     a tower, or below an overhang it is outside, and near when a storey above
+     its own is close. A character on the top roof or level with it is never
+     at the building.
    - It stands in the camera's way: the segment from `FocusPosition` to
      `DesiredPosition` passes within `CameraPathMargin`, 0.3 m, of the box of
      one of its colliders (`CutawayBox.Touches`). The box around all of them is
@@ -2234,20 +2287,48 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
      position is the one the camera wants, before geometry pulls it in, so a
      closed building never holds the camera on the character's side of
      itself. The margin is larger than the camera's collision radius, 0.25 m,
-     so the building opens before the camera's sphere touches it, and smaller
-     than a character's radius, 0.35 m, so a camera that looks along a wall the
-     character walks beside does not open the building.
+     so the building opens before the camera's sphere touches it.
      `AuthoredGameplayAssetTests` checks both.
 
-   An open building's storey is the one the character is level with, from
-   `StoreyAt` on the character's height in the building's space, also when the
-   character is outside, with the storey of the frame before, none after the
-   building opened. The storeys above it are hidden, and each wall of its
-   storey is cut for one of two reasons:
+   The level has two storeys. `Standing` is the one the character stands on,
+   from `StoreyAt` on its height, also when the character is outside. `Shown`
+   is the highest one that shows: the storey above `Standing` while all of
+   these hold, and `Standing` otherwise:
+   - that storey is not the roof, the last storey;
+   - its footprint covers the character;
+   - the feet are within `StoreySeeOverHeight`, 1.5 m, below its floor, or
+     within `StoreySeeOverHeight` plus `StoreySeeOverLeaveMargin`, 1.75 m, when
+     it already showed early the frame before, so a character at that height
+     does not flip it;
+   - the character did not come down from it (`CameDown`). A character that
+     stood on the storey above and stepped below its floor comes down, and
+     keeps `CameDown` while it stays within the 1.75 m below that floor and on
+     the same storey, so on the way down the storey above hides one step below
+     its floor and stays hidden; it shows early again only after the character
+     has gone below that range or stood on it again.
+
+   The decision then adds the camera's part (`Covers`): a storey that would
+   show early stays hidden, and `Shown` is `Standing`, while it would come
+   between the camera and the character. That is while the segment from
+   `FocusPosition` to `DesiredPosition` passes within `StoreyCoverMargin`,
+   0.3 m, of one of the storey's own boxes or collider triangles, or within
+   `StoreyCoverLeaveMargin`, 0.15 m, when the storey showed early the frame
+   before, so a camera that turns at the margin does not flip it. The cut parts
+   of the storey's walls do not count, because the walls on that line are cut.
+   So the storey above shows early only from a side where the line rises clear
+   of its floor or through an opening in it, such as the well of the stair the
+   character climbs, and it hides again in the frame in which the camera turns
+   to a side where it would cover the character. Which storey the character
+   stands on never depends on the camera.
+
+   The storeys above `Shown` are hidden, and each wall of every storey from
+   `Standing` up to `Shown` is cut for one of two reasons:
    - It is an outer wall that faces the camera
      (`IsOuterWallFacingCamera`): the camera is beyond the plane of its outer
-     face, wherever the character is, so the storey opens toward the camera
-     like a doll's house. A camera must be `CameraSideMargin`, 0.1 m, beyond
+     face, wherever the character is, so the building opens toward the camera
+     like a doll's house. That holds for a character outside too: one that
+     walks along an outer wall with the camera beyond the wall's face sees it
+     cut. A camera must be `CameraSideMargin`, 0.1 m, beyond
      the face to cut a standing wall, and a cut wall stays cut up to the face,
      so a wall does not flicker. An outer wall that faces away from the camera
      stands, also when the character crosses the line of its face elsewhere in
@@ -2258,12 +2339,25 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
      collider below the wall's cut root (`CutawayBox.TouchesInPlan`). This
      holds for an outer wall as for a partition. A doorway's lintel lies over
      the doorway in plan, so a character in a doorway cuts that wall from
-     every camera direction, and the margin is smaller than a character's
-     radius, so a character that stands beside a wall with the camera on its
-     own side does not cut it.
-3. The colliders of a part that became hidden switch off at once, and those of
-   a part that came back switch on, so the camera's spherecast and the pointer
-   pass the hidden parts in the same frame.
+     every camera direction. `CameraPathMargin` is smaller than a character's
+     radius, 0.35 m, so a camera that looks along a wall the character stands
+     beside, with the camera on the character's own side, does not cut that
+     wall for this reason. It no longer keeps the building closed: the
+     character beside the wall is near it, and an outer wall whose face the
+     camera is beyond is cut for the first reason.
+3. The decision also marks each part passable (`IsPassable`): a hidden part,
+   and a storey above the one the character stands on, which is the storey
+   that shows early while the character climbs toward it. The colliders of a
+   part that became passable switch off at once, and those of a part that no
+   longer is switch on, so the camera's spherecast and the pointer pass those
+   parts in the same frame. A storey that shows early is over the head of a
+   character that does not stand on it yet, so its floor, railings, and props
+   would otherwise lie between the camera and the character and pull the
+   camera in to the character, in any building. Its colliders come back on
+   once the character stands on it. A change of the passable set alone, such
+   as arriving on that storey, is a change of the frame's decision too. Only
+   the hidden parts fade and give their boxes to the `WorldCutaway`, so a
+   storey that shows early is drawn and lit as usual.
 4. Each part's look moves toward its target over `FadeSeconds`, 0.2 s. The
    lights below a part, by the same rule as its renderers, that were on go off
    when the part's look becomes Hidden and come back when it leaves Hidden, so a
@@ -2273,7 +2367,10 @@ as a wall of a hidden storey, is hidden with it. Each frame, in `LateUpdate` at
 The parts reach the queries of the World in three ways:
 
 - **Unity physics.** The camera's spherecast and `WorldPointerPicker` see no
-  collider of a hidden part.
+  collider of a passable part: of a hidden part, and of a storey that shows
+  early above the one the character stands on, with its walls. The ground
+  click does not use these colliders, so a click on the floor of a storey
+  that shows early still lands there.
 - **The ground click.** `LocalPlayerController.TryFindGroundPoint` casts through
   `CutawayGroundRay` into the baked collision, which still holds the hidden
   parts. When a hit lies within 0.05 m of a hidden part's box, the ray goes on
@@ -2369,26 +2466,43 @@ Variants` runs it alone. `BuildingCutawayFadeVariantTests` fails when a set has
 no material, a material has other keywords, another shader, or a base map, or a
 material is left that no set needs.
 
-When a building closes, because the character has left it and the camera's
-line is clear of it, every part fades back. When the
+When a building closes, because the character is farther than
+`ApproachLeaveDistance` from it and the camera's line is clear of it, every
+part fades back and the building forgets the character's level. When the
 controller is disabled or destroyed, or there is no local player, every part is
 shown again at once.
 
 The cutaway is Provisional, with these limits:
 
-- Every outer wall of the open storey that faces the camera is cut, also one
-  that the camera's line does not cross, such as the far end of a long wing, so
-  an open storey always shows as a doll's house from the camera's side.
+- Every outer wall of the storeys that show that faces the camera is cut, also
+  one that the camera's line does not cross, such as the far end of a long
+  wing, so an open building always shows as a doll's house from the camera's
+  side, also to a character that only walks past it.
 - `CutawayBox.Touches` and `TouchesInPlan` grow a box by the margin along each
   of its axes, so beside its edges and corners they reach a little farther than
   0.3 m, and a line that passes close by a corner opens the building or cuts
   the wall. `TouchesInPlan` expects an upright box; a tilted one counts by its
   footprint along its own axes.
 - A footprint leaves overhangs out, so a character below a balcony or the eaves
-  is outside and the building does not open for it, unless it stands in the
-  camera's way.
+  is outside, and the building opens for it only because it is near.
 - The lights of a hidden part go off, but its particle systems, decals, and
   audio sources go on.
+- The cover test keeps the line from the character's neck clear of the storey
+  that shows early, not the whole body, so its floor's edge or a cut wall's
+  base can still cover the lower body. In Development World 2, on the pilot
+  keep's hall stair at a pitch of 40 degrees and 12 m, the upper floor shows at
+  feet 2.1 m with the camera at yaw 90, 180, or 270, from the two ends of the
+  stair and the side across the hall from the gate, where the line rises
+  through the stair well, and at 3.1 m at yaw 0, from the gate side, where the
+  floor lies on the line until then. Standing on the seventh step, at 2.29 m,
+  the character shows whole at yaw 90 and 270; at yaw 180 the upper floor's
+  edge with its cut wall's base covers it from the hips to the knees; at yaw 0
+  the upper floor stays hidden and the character shows whole. On the tower
+  stair the top room shows at 5.7 m at yaw 0, 90, and 180 and at 6.7 m at
+  yaw 270.
+- Until the character stands on it, `WorldPointerPicker` picks through a
+  storey that shows early, so a target right below its floor can take the
+  pointer from that floor. The ground click still lands on the floor.
 - The storey the character is level with stays, so at a low pitch its stairs
   and other things in the camera's line still pull the camera in. Only a
   wall's cut part is cut for standing in the camera's way, never a whole

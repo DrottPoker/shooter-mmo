@@ -9,6 +9,11 @@ namespace Mmorpg.Client.Tests.EditMode
     // is concealed.
     public sealed class BuildingCutawayRulesTests
     {
+        // The feet height below the upper floor at 3 m from which the upper storey shows on the
+        // way up, and the lowest height down to which it keeps showing.
+        private const float SeeOver = 3f - BuildingCutawayRules.StoreySeeOverHeight;
+        private const float KeepSeeingOver = SeeOver - BuildingCutawayRules.StoreySeeOverLeaveMargin;
+
         private static readonly float[] Floors = { 0f, 3f, 6f };
 
         // A ground storey and an upper storey of 10 by 8 m whose floor covers the whole ground
@@ -19,6 +24,18 @@ namespace Mmorpg.Client.Tests.EditMode
             new BuildingCutawayStorey(null, 0f, Rectangle(-5f, -4f, 5f, 4f), null),
             new BuildingCutawayStorey(null, 3f, Rectangle(-5f, -4f, 5f, 4f), null),
             new BuildingCutawayStorey(null, 6f, Rectangle(-5f, -4f, 0f, 4f), null)
+        };
+
+        private static readonly float[] TallFloors = { 0f, 3f, 6f, 9f };
+
+        // Three storeys and a roof: the ground and first storeys cover 10 by 8 m, the second
+        // storey and the roof only the west half.
+        private static readonly BuildingCutawayStorey[] TallStoreys =
+        {
+            new BuildingCutawayStorey(null, 0f, Rectangle(-5f, -4f, 5f, 4f), null),
+            new BuildingCutawayStorey(null, 3f, Rectangle(-5f, -4f, 5f, 4f), null),
+            new BuildingCutawayStorey(null, 6f, Rectangle(-5f, -4f, 0f, 4f), null),
+            new BuildingCutawayStorey(null, 9f, Rectangle(-5f, -4f, 0f, 4f), null)
         };
 
         private static readonly Vector3 NorthFace = new Vector3(0f, 0f, 4f);
@@ -52,6 +69,154 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Assert.That(BuildingCutawayRules.FootprintContains(new Vector2[0], Vector2.zero), Is.False, "no triangle");
             Assert.That(BuildingCutawayRules.FootprintContains(new[] { Vector2.zero, Vector2.one }, Vector2.zero), Is.False, "no whole triangle");
+        }
+
+        [Test]
+        public void AFootprintIsAsFarAsItsNearestEdgeOrCornerAndZeroWhereItCovers()
+        {
+            var square = Rectangle(0f, 0f, 2f, 2f);
+            Assert.That(BuildingCutawayRules.FootprintDistance(square, new Vector2(1f, 1f)), Is.EqualTo(0f), "inside");
+            Assert.That(BuildingCutawayRules.FootprintDistance(square, new Vector2(2f, 1f)), Is.EqualTo(0f), "on an edge");
+            Assert.That(BuildingCutawayRules.FootprintDistance(square, new Vector2(5f, 1f)), Is.EqualTo(3f).Within(0.00001f), "beside an edge");
+            Assert.That(BuildingCutawayRules.FootprintDistance(square, new Vector2(5f, 6f)), Is.EqualTo(5f).Within(0.00001f), "beyond a corner");
+            Assert.That(BuildingCutawayRules.FootprintDistance(new Vector2[0], Vector2.zero), Is.EqualTo(float.PositiveInfinity), "no triangle");
+
+            // An L of a 4 by 2 m bar and a 2 by 2 m bar on its west half: the distance is to the
+            // nearest triangle.
+            var l = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(4f, 0f), new Vector2(0f, 2f),
+                new Vector2(4f, 0f), new Vector2(4f, 2f), new Vector2(0f, 2f),
+                new Vector2(0f, 2f), new Vector2(2f, 2f), new Vector2(0f, 4f),
+                new Vector2(2f, 2f), new Vector2(2f, 4f), new Vector2(0f, 4f)
+            };
+            Assert.That(BuildingCutawayRules.FootprintDistance(l, new Vector2(3f, 2.5f)), Is.EqualTo(0.5f).Within(0.00001f), "in the notch");
+            Assert.That(BuildingCutawayRules.FootprintDistance(l, new Vector2(5f, 3f)), Is.EqualTo(Mathf.Sqrt(2f)).Within(0.00001f), "beyond the long bar's corner");
+            Assert.That(BuildingCutawayRules.FootprintDistance(l, new Vector2(1f, 5f)), Is.EqualTo(1f).Within(0.00001f), "beyond the short bar");
+        }
+
+        [Test]
+        public void ABuildingIsNearFromTheApproachDistanceAndStaysNearToTheLeaveDistance()
+        {
+            // The upper storey's footprint ends at x 5.
+            Assert.That(Near(new Vector3(8f, 0f, 0f), false), Is.True, "at the approach distance");
+            Assert.That(Near(new Vector3(8.01f, 0f, 0f), false), Is.False, "just beyond it");
+            Assert.That(Near(new Vector3(9f, 0f, 0f), true), Is.True, "an open building at the leave distance");
+            Assert.That(Near(new Vector3(9.01f, 0f, 0f), true), Is.False, "an open building just beyond it");
+            Assert.That(Near(new Vector3(2f, 0f, 0f), false), Is.True, "inside");
+        }
+
+        [Test]
+        public void OnlyTheStoreysAboveTheCharactersLevelMakeABuildingNear()
+        {
+            Assert.That(Near(new Vector3(2f, -0.3f, 0f), false), Is.True, "a step below the ground floor");
+            Assert.That(Near(new Vector3(2f, -0.4f, 0f), false), Is.False, "below the lowest floor");
+            Assert.That(Near(new Vector3(-2f, 6f, 0f), false), Is.False, "on the roof");
+            Assert.That(Near(new Vector3(-6f, 7f, 0f), false), Is.False, "beside the roof, level with it");
+
+            // On the roof terrace the upper storey's own footprint does not count; the roof beside
+            // it, whose footprint ends at x 0, does.
+            Assert.That(Near(new Vector3(2f, 3f, 0f), false), Is.True, "2 m from the roof");
+            Assert.That(Near(new Vector3(4.5f, 3f, 0f), false), Is.False, "4.5 m from the roof");
+            Assert.That(Near(new Vector3(4.5f, 3f, 0f), true), Is.False, "4.5 m from the roof, open before");
+        }
+
+        [Test]
+        public void OnTheWayUpTheStoreyAboveShowsFromTheSeeOverHeightUntilTheCharacterStandsOnIt()
+        {
+            var level = Level(0f, BuildingCutawayLevel.None);
+            AssertLevel(level, 0, 0, false, "on the ground floor");
+            level = Level(SeeOver - 0.01f, level);
+            AssertLevel(level, 0, 0, false, "just below the see-over height");
+            level = Level(SeeOver, level);
+            AssertLevel(level, 0, 1, false, "at the see-over height");
+            level = Level(2.5f, level);
+            AssertLevel(level, 0, 1, false, "higher on the stairs");
+            level = Level(3f - BuildingCutawayRules.StoreyEnterMargin, level);
+            AssertLevel(level, 1, 1, false, "arrived on the upper floor");
+        }
+
+        [Test]
+        public void AStoreyThatShowsEarlyKeepsShowingDownToTheLeaveMargin()
+        {
+            var level = Level(SeeOver, new BuildingCutawayLevel(0, 0, false));
+            AssertLevel(level, 0, 1, false, "at the see-over height");
+            level = Level(KeepSeeingOver, level);
+            AssertLevel(level, 0, 1, false, "down to the leave margin");
+            level = Level(KeepSeeingOver - 0.01f, level);
+            AssertLevel(level, 0, 0, false, "below it");
+            level = Level(KeepSeeingOver, level);
+            AssertLevel(level, 0, 0, false, "back at the leave margin from below");
+        }
+
+        [Test]
+        public void OnTheWayDownTheStoreyAboveHidesOneStepBelowItsFloorAndStaysHidden()
+        {
+            var level = Level(3f, new BuildingCutawayLevel(1, 1, false));
+            AssertLevel(level, 1, 1, false, "on the upper floor");
+            level = Level(3f - BuildingCutawayRules.StoreyLeaveMargin, level);
+            AssertLevel(level, 1, 1, false, "on the top step");
+            level = Level(2.6f, level);
+            AssertLevel(level, 0, 0, true, "one step below the floor");
+            foreach (var height in new[] { 2f, SeeOver, KeepSeeingOver })
+            {
+                level = Level(height, level);
+                AssertLevel(level, 0, 0, true, "further down at " + height);
+            }
+
+            level = Level(KeepSeeingOver - 0.01f, level);
+            AssertLevel(level, 0, 0, false, "below the range");
+            level = Level(SeeOver, level);
+            AssertLevel(level, 0, 1, false, "climbing again from below the range");
+        }
+
+        [Test]
+        public void ACharacterThatTurnsAroundOnTheWayDownGetsTheStoreyBackOnlyOnItsFloor()
+        {
+            var level = Level(3f, new BuildingCutawayLevel(1, 1, false));
+            level = Level(2f, level);
+            AssertLevel(level, 0, 0, true, "came down");
+            foreach (var height in new[] { 2.5f, 2.9f })
+            {
+                level = Level(height, level);
+                AssertLevel(level, 0, 0, true, "climbing again at " + height);
+            }
+
+            level = Level(3f - BuildingCutawayRules.StoreyEnterMargin, level);
+            AssertLevel(level, 1, 1, false, "back on the upper floor");
+        }
+
+        [Test]
+        public void WithoutAPreviousLevelACharacterInTheRangeGetsTheStoreyAboveEarly()
+        {
+            AssertLevel(Level(SeeOver + 0.1f, BuildingCutawayLevel.None), 0, 1, false, "within the see-over height");
+            AssertLevel(Level(KeepSeeingOver + 0.05f, BuildingCutawayLevel.None), 0, 0, false, "only in the leave margin");
+        }
+
+        [Test]
+        public void NothingShowsEarlyOutsideTheStoreyAboveOrForTheRoof()
+        {
+            var ground = new BuildingCutawayLevel(0, 0, false);
+            AssertLevel(Level(2f, ground, 5.5f), 0, 0, false, "beside the upper storey's footprint");
+            AssertLevel(Level(2f, ground, 5f), 0, 1, false, "on its edge");
+
+            var upper = new BuildingCutawayLevel(1, 1, false);
+            AssertLevel(Level(4.5f, upper, -2f), 1, 1, false, "the roof's see-over height");
+            AssertLevel(Level(5.9f, upper, -2f), 1, 1, false, "the roof's top step");
+        }
+
+        [Test]
+        public void InABuildingOfThreeStoreysOnlyTheNextStoreyShowsEarly()
+        {
+            var ground = new BuildingCutawayLevel(0, 0, false);
+            AssertLevel(TallLevel(new Vector3(-2f, SeeOver, 0f), ground), 0, 1, false, "the first storey from the ground");
+
+            var first = new BuildingCutawayLevel(1, 1, false);
+            AssertLevel(TallLevel(new Vector3(-2f, 4.5f, 0f), first), 1, 2, false, "the second storey from the first");
+            AssertLevel(TallLevel(new Vector3(2f, 5f, 0f), first), 1, 1, false, "outside the second storey's footprint");
+
+            var second = new BuildingCutawayLevel(2, 2, false);
+            AssertLevel(TallLevel(new Vector3(-2f, 7.5f, 0f), second), 2, 2, false, "never the roof");
         }
 
         [Test]
@@ -127,6 +292,30 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var level = BuildingCutawayRules.StoreyAt(Floors, position.y, -1);
             return BuildingCutawayRules.IsInside(Storeys, level, position);
+        }
+
+        private static bool Near(Vector3 position, bool wasOpen)
+        {
+            var level = BuildingCutawayRules.StoreyAt(Floors, position.y, -1);
+            return BuildingCutawayRules.IsNear(Storeys, level, position, wasOpen);
+        }
+
+        // The level at the height, at x on the line z 0, after the previous level.
+        private static BuildingCutawayLevel Level(float height, BuildingCutawayLevel previous, float x = 2f)
+        {
+            return BuildingCutawayRules.LevelAt(Floors, Storeys, new Vector3(x, height, 0f), previous);
+        }
+
+        private static BuildingCutawayLevel TallLevel(Vector3 position, BuildingCutawayLevel previous)
+        {
+            return BuildingCutawayRules.LevelAt(TallFloors, TallStoreys, position, previous);
+        }
+
+        private static void AssertLevel(BuildingCutawayLevel level, int standing, int shown, bool cameDown, string message)
+        {
+            Assert.That(level.Standing, Is.EqualTo(standing), message + ": standing");
+            Assert.That(level.Shown, Is.EqualTo(shown), message + ": shown");
+            Assert.That(level.CameDown, Is.EqualTo(cameDown), message + ": came down");
         }
 
         // The north outer wall, whose outer face lies at z 4.

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Mmorpg.Client.Gameplay;
+using Mmorpg.Client.Worlds;
 using Mmorpg.GameSimulation;
 using NUnit.Framework;
 using UnityEngine;
@@ -128,6 +129,25 @@ namespace Mmorpg.Client.Tests.EditMode
                 cutaway.Set(decision, false, null);
                 Assert.That(cutaway.Conceals(building.World(new Vector3(0f, 6f, 0f))), Is.False);
                 Assert.That(cutaway.OpenBuildingCount, Is.Zero);
+            }
+        }
+
+        // The local character climbs the stairs and sees over the upper floor, which shows early:
+        // another character on it shows, and one on the roof above it is concealed. 1 m below
+        // the floor the camera's focus is clear of the floor slab, so the floor does not cover
+        // the character from the camera straight above.
+        [Test]
+        public void ACharacterOnAStoreyThatShowsEarlyIsNotConcealed()
+        {
+            using (var building = new CutawayTestBuilding())
+            {
+                var decision = new BuildingCutawayDecision(new[] { building.Building });
+                var cutaway = new WorldCutaway();
+                Open(cutaway, decision, new Vector3(2f, 0f, 0f));
+                Open(cutaway, decision, new Vector3(2f, CutawayTestBuilding.UpperFloor - 1f, 0f));
+                Assert.That(cutaway.OpenStorey(0), Is.EqualTo(1));
+                Assert.That(cutaway.Conceals(new Vector3(0f, CutawayTestBuilding.UpperFloor, 0f)), Is.False, "on the upper floor");
+                Assert.That(cutaway.Conceals(new Vector3(0f, CutawayTestBuilding.RoofUnderside, 0f)), Is.True, "on the roof");
             }
         }
 
