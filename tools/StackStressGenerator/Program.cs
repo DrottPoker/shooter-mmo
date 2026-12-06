@@ -353,7 +353,7 @@ public static class Program
         try
         {
             await app.StartAsync(cancellationToken);
-            WriteWorkerOnlyStartupInstructions(options);
+            StressWorkerOnlyInstructions.Write(options, Console.Out);
             var coordinator = new StressRunCoordinator(options, provider);
             var exitCode = await finish(await coordinator.RunAsync(cancellationToken));
             if (options.AuthorityHoldSeconds > 0)
@@ -390,27 +390,6 @@ public static class Program
         await using var provider = new FullStackStressAdmissionProvider(options);
         var coordinator = new StressRunCoordinator(options, provider);
         return await coordinator.RunAsync(cancellationToken);
-    }
-
-    private static void WriteWorkerOnlyStartupInstructions(StressGeneratorOptions options)
-    {
-        Console.WriteLine($"Stress authority listening at {options.AuthorityUrl}.");
-        Console.WriteLine("Start SimulationWorker in a separate PowerShell terminal with:");
-        Console.WriteLine($"$env:GAME_SERVICE_BASE_URL='{options.AuthorityUrl}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_SERVICE_SECRET='{options.WorkerSecret}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_MAX_CONNECTIONS='{Math.Max(100, options.BotCount)}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_ID='{options.WorkerId}'");
-        Console.WriteLine($"$env:SIMULATION_FLEET_ID='{options.FleetId}'");
-        Console.WriteLine($"$env:SIMULATION_NODE_ID='{options.NodeId}'");
-        Console.WriteLine($"$env:SIMULATION_SHARD_ID='{options.ShardId}'");
-        Console.WriteLine($"$env:SIMULATION_WORLD_ID='{options.WorldId}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_UDP_PORT='{options.WorkerUdpPort}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_ADVERTISED_HOST='{options.WorkerHost}'");
-        Console.WriteLine($"$env:SIMULATION_WORKER_ADVERTISED_UDP_PORT='{options.WorkerUdpPort}'");
-        Console.WriteLine(
-            "dotnet run --project src/Server/SimulationWorker --configuration Release --no-build --no-launch-profile");
-        Console.WriteLine(
-            "The secret is ephemeral for this stress run and is not written to the JSON report.");
     }
 
     private static void WriteFinalSummary(StressRunReport report, string outputPath)

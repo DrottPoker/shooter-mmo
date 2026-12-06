@@ -283,7 +283,15 @@ therefore turns `Ctrl+C` handling on for itself before it starts a process, in
 `tools/Test-LiveStack.ps1` shares.
 
 It starts the apphost executables, such as `Mmorpg.SimulationWorker.exe`, so
-the generator's process sampler finds the worker and GameService by name.
+the id of each process it starts is the id of the service itself. In
+full-stack mode it hands the generator those ids with
+`--game-service-process-id` and `--worker-process-id`, so a run measures its
+own GameService and worker also next to a running local stack, whose
+GameService and worker run under the same names. A process the generator
+cannot measure by its id makes the run fail as could not run. In worker-only
+mode the generator starts before the worker and gets no id, so it picks the
+worker as `--worker-process-id` in the [Command Reference](#command-reference)
+says for a run without it.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -666,7 +674,11 @@ masked. The local secrets and the connection string are the test values that
 
 The generator still runs on its own with the options of the
 [Command Reference](#command-reference) when a service is started by hand. In
-worker-only mode it then prints the environment commands for the worker.
+worker-only mode it then prints the environment commands for the worker, with
+the worker secret only when it generated the secret itself. A secret given with
+`--worker-secret`, as the script gives the plan's, shows as
+`<the worker secret given to the generator>`, so it reaches neither the console
+nor `generator.log`.
 
 ## Playing Workload
 
@@ -1436,8 +1448,9 @@ Full-stack reports additionally contain:
 - Per-gameplay-operation request, success, expected-conflict,
   unexpected-rejection, timeout, incomplete-request, stable result-code, and
   latency summaries.
-- GameService process CPU, memory, and thread summaries when exactly one local
-  GameService process can be identified.
+- GameService process CPU, memory, and thread summaries of the process that
+  `--game-service-process-id` in the [Command Reference](#command-reference)
+  selects.
 - PostgreSQL connection, active wait, idle-in-transaction, transaction, row,
   temporary-file, I/O timing, and deadlock statistics.
 - Maximum active and expired unreleased simulation sessions, minimum observed
@@ -2682,6 +2695,8 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--shard-id` | `local-shard-2` | The Shard the bots join |
 | `--world-id` | `development-world-1` | The World that Shard must run |
 | `--worker-secret` | random | Worker-only: the ephemeral worker secret, at least 32 characters |
+| `--game-service-process-id` | none | Full-stack: the id of the `Mmorpg.GameService` process to measure; the run fails when no process with that name runs under the id. Without it, the generator measures the one GameService process it finds by name, and none when several run |
+| `--worker-process-id` | none | The id of the `Mmorpg.SimulationWorker` process to measure; the run fails when no process with that name runs under the id. Without it, the generator picks in worker-only mode the worker process whose start lies closest to the start the worker reported to its authority, within two minutes, and in full-stack mode the one worker process it finds by name, and none when several run |
 | `--bots` | `100` | Total bots, 1 to 10,000 |
 | `--bot-start-index` | `1` | Index of the first bot; the same seed and indices repeat the same movement |
 | `--ramp-step` | `25` | Bots added per ramp interval, at most `--bots` |

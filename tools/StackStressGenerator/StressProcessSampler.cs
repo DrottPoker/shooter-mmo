@@ -94,9 +94,58 @@ public sealed class StressProcessSampler : IDisposable
         return new StressProcessSampler(Process.GetCurrentProcess(), true, "generator");
     }
 
+    public const string GameServiceProcessName = "Mmorpg.GameService";
+    public const string WorkerProcessName = "Mmorpg.SimulationWorker";
+
     public static StressProcessSampler? TryAttach(DateTime workerStartedAt)
     {
-        return TryAttach("Mmorpg.SimulationWorker", workerStartedAt);
+        return TryAttach(WorkerProcessName, workerStartedAt);
+    }
+
+    // Attaches to exactly the process with this id, which must run under the expected name. It
+    // never falls back to a search by name, so a run always measures the process it was given.
+    public static StressProcessSampler AttachById(int processId, string expectedName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedName);
+        Process process;
+        try
+        {
+            process = Process.GetProcessById(processId);
+        }
+        catch (ArgumentException)
+        {
+            throw new StressProcessAttachException(
+                $"{expectedName} process {processId} cannot be measured because no process with that id runs.");
+        }
+
+        try
+        {
+            if (process.HasExited)
+            {
+                throw new StressProcessAttachException(
+                    $"{expectedName} process {processId} cannot be measured because it has exited.");
+            }
+
+            if (!string.Equals(process.ProcessName, expectedName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new StressProcessAttachException(
+                    $"{expectedName} process {processId} cannot be measured because process {processId} is {process.ProcessName}.");
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            process.Dispose();
+            throw new StressProcessAttachException(
+                $"{expectedName} process {processId} cannot be measured because it cannot be read: {exception.Message}");
+        }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
+
+        Console.WriteLine($"Monitoring {expectedName} process {processId}, the process id the generator was given.");
+        return new StressProcessSampler(process, false, Label(expectedName));
     }
 
     public static StressProcessSampler? TryAttach(
@@ -143,15 +192,17 @@ public sealed class StressProcessSampler : IDisposable
         }
 
         Console.WriteLine($"Monitoring {processName} process {selected.Id}.");
-        return new StressProcessSampler(
-            selected,
-            false,
-            processName switch
-            {
-                "Mmorpg.SimulationWorker" => "worker",
-                "Mmorpg.GameService" => "gameService",
-                _ => processName
-            });
+        return new StressProcessSampler(selected, false, Label(processName));
+    }
+
+    private static string Label(string processName)
+    {
+        return processName switch
+        {
+            WorkerProcessName => "worker",
+            GameServiceProcessName => "gameService",
+            _ => processName
+        };
     }
 
     private static TimeSpan GetStartDistance(Process process, DateTime workerStartedAt)
@@ -383,3 +434,6 @@ public sealed class StressProcessSampler : IDisposable
         }
     }
 }
+
+// A process the generator was told to measure by id cannot be measured, so the run cannot run.
+public sealed class StressProcessAttachException(string message) : Exception(message);

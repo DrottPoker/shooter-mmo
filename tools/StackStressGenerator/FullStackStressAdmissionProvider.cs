@@ -137,7 +137,9 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
         }
 
         await postgresSampler.InitializeAsync(cancellationToken);
-        gameServiceProcessSampler = StressProcessSampler.TryAttach("Mmorpg.GameService");
+        gameServiceProcessSampler = options.GameServiceProcessId is { } gameServiceProcessId
+            ? StressProcessSampler.AttachById(gameServiceProcessId, StressProcessSampler.GameServiceProcessName)
+            : StressProcessSampler.TryAttach(StressProcessSampler.GameServiceProcessName);
         gameServiceProcessSampler?.Sample();
 
         Console.WriteLine(
