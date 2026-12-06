@@ -52,8 +52,9 @@ namespace Mmorpg.Client.Core
         [SerializeField] private Shader buildingCutawayFadeShader;
 
         // One material on that shader per keyword set of the materials that can fade, such as
-        // _EMISSION, so a player build keeps the variants the runtime copies draw with. The
-        // Editor's BuildingCutawayFadeVariants writes them; nothing draws with them.
+        // _EMISSION and the set without keywords, so a player build keeps the variants the
+        // runtime copies draw with. The Editor's BuildingCutawayFadeVariants writes them; nothing
+        // draws with them.
         [SerializeField] private Material[] buildingCutawayFadeVariants = new Material[0];
 
         public int RequestTimeoutSeconds

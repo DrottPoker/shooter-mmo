@@ -5373,7 +5373,8 @@ Unity the tiles repeat, as [Unity Import Rules](#unity-import-rules) says, and
 the export records each painted material with its `baseMap` and a white
 `baseColor`. A base map adds no shader keyword, so a part with a tile fades on
 the cutaway's copy with its map and tiling and needs no
-[fade variant](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). `test_building_tiles.py`
+[fade variant](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) of its own.
+`test_building_tiles.py`
 holds the tiles' wrap, their size, and that painting one twice gives the same
 pixels.
 

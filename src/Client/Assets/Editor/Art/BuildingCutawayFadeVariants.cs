@@ -13,9 +13,11 @@ namespace Mmorpg.Client.Editor
     // source, such as _EMISSION. A player build keeps only the variants a material in the build
     // uses, so ClientConfig references one material asset on the fade shader per keyword set of
     // the materials that can fade: the project materials of every exported building and the
-    // Development World palette's, on URP Lit. Each is a copy of the first material with its set,
-    // named after the set below Assets/Art/Materials/Cutaway; the set without keywords needs none.
-    // The art follow-up runs Update after it creates the missing materials. See
+    // Development World palette's, on URP Lit. The set without keywords is one of them: the
+    // shader's own reference keeps no variant once a material in the build uses another one. Each
+    // is a copy of the first material with its set, without its base map, named after the set
+    // below Assets/Art/Materials/Cutaway. The art follow-up runs Update after it creates the
+    // missing materials. See
     // docs/UNITY_CLIENT_ARCHITECTURE.md, Building Cutaway.
     public static class BuildingCutawayFadeVariants
     {
@@ -23,8 +25,12 @@ namespace Mmorpg.Client.Editor
         public const string Folder = ArtModelImportRules.MaterialFolder + "/Cutaway";
         public const string ClientConfigPath = "Assets/Content/Config/ClientConfig.asset";
         public const string NamePrefix = "M_CutawayFade_";
+        public const string NoKeywordsName = "NoKeywords";
 
         private const string VariantsField = "buildingCutawayFadeVariants";
+
+        // URP Lit's base map and the legacy name its Inspector keeps equal to it.
+        private static readonly string[] BaseMapProperties = { "_BaseMap", "_MainTex" };
 
         [MenuItem(MenuPath)]
         public static void UpdateMenu()
@@ -69,7 +75,7 @@ namespace Mmorpg.Client.Editor
                 .ToArray();
         }
 
-        // Every keyword set but the empty one, with the first material that has it, by the set's
+        // Every keyword set, also the empty one, with the first material that has it, by the set's
         // keywords joined with spaces.
         public static SortedDictionary<string, Material> KeywordSets(Shader fadeShader)
         {
@@ -78,7 +84,7 @@ namespace Mmorpg.Client.Editor
             {
                 var keywords = KeywordsOf(material, fadeShader);
                 var key = string.Join(" ", keywords);
-                if (keywords.Length > 0 && !sets.ContainsKey(key))
+                if (!sets.ContainsKey(key))
                 {
                     sets.Add(key, material);
                 }
@@ -87,10 +93,14 @@ namespace Mmorpg.Client.Editor
             return sets;
         }
 
-        // The asset path of a set's material, such as M_CutawayFade_EMISSION.mat.
+        // The asset path of a set's material, such as M_CutawayFade_EMISSION.mat, and
+        // M_CutawayFade_NoKeywords.mat for the empty set.
         public static string PathOf(string keywordSet)
         {
-            return Folder + "/" + NamePrefix + string.Join("_", keywordSet.Split(' ').Select(keyword => keyword.TrimStart('_'))) + ".mat";
+            var name = keywordSet.Length == 0
+                ? NoKeywordsName
+                : string.Join("_", keywordSet.Split(' ').Select(keyword => keyword.TrimStart('_')));
+            return Folder + "/" + NamePrefix + name + ".mat";
         }
 
         public static Shader FadeShaderOf(ClientConfig config)
@@ -104,8 +114,9 @@ namespace Mmorpg.Client.Editor
             return shader;
         }
 
-        // Creates the material of every set that has none or one with other keywords or another
-        // shader, deletes the materials no set needs, and writes the array into ClientConfig.
+        // Creates the material of every set that has none or one with other keywords, another
+        // shader, or a base map, deletes the materials no set needs, and writes the array into
+        // ClientConfig.
         // Returns the paths it wrote or deleted; a second run returns none.
         public static List<string> Update()
         {
@@ -118,7 +129,9 @@ namespace Mmorpg.Client.Editor
                 var path = PathOf(set.Key);
                 wanted.Add(path);
                 var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if (existing != null && existing.shader == fadeShader && string.Join(" ", KeywordsOf(existing, fadeShader)) == set.Key)
+                if (existing != null && existing.shader == fadeShader
+                    && string.Join(" ", KeywordsOf(existing, fadeShader)) == set.Key
+                    && BaseMapProperties.All(baseMap => !existing.HasProperty(baseMap) || existing.GetTexture(baseMap) == null))
                 {
                     continue;
                 }
@@ -180,11 +193,20 @@ namespace Mmorpg.Client.Editor
         }
 
         // A copy of the source on the fade shader, as the cutaway copies it at runtime, in the form
-        // the shader's Inspector keeps.
+        // the shader's Inspector keeps. It drops the base map, which adds no keyword, so the
+        // client content does not hold a building's texture for it.
         private static Material Variant(Material source, Shader fadeShader, string keywordSet, string name)
         {
             var variant = new Material(fadeShader) { name = name };
             variant.CopyPropertiesFromMaterial(source);
+            foreach (var baseMap in BaseMapProperties)
+            {
+                if (variant.HasProperty(baseMap))
+                {
+                    variant.SetTexture(baseMap, null);
+                }
+            }
+
             DevelopmentWorldPalette.ValidateAsTheInspectorDoes(variant);
             if (string.Join(" ", KeywordsOf(variant, fadeShader)) != keywordSet)
             {

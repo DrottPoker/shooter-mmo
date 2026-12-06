@@ -27,8 +27,11 @@ namespace Mmorpg.Client.Tests.EditMode
             var fadeShader = BuildingCutawayFadeVariants.FadeShaderOf(config);
             var sets = BuildingCutawayFadeVariants.KeywordSets(fadeShader);
 
-            // The keep's candles glow.
+            // The keep's candles glow, and its walls and the palette have no keyword. The set
+            // without keywords needs its material too: the shader's own reference keeps no variant
+            // once a material in the build uses another one.
             Assert.That(sets.Keys, Does.Contain("_EMISSION"));
+            Assert.That(sets.Keys, Does.Contain(string.Empty));
             Assert.That(
                 config.BuildingCutawayFadeVariants.Select(AssetDatabase.GetAssetPath),
                 Is.EqualTo(sets.Keys.Select(BuildingCutawayFadeVariants.PathOf)),
@@ -39,6 +42,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(material, Is.Not.Null, set);
                 Assert.That(material.shader, Is.SameAs(fadeShader), set);
                 Assert.That(string.Join(" ", BuildingCutawayFadeVariants.KeywordsOf(material, fadeShader)), Is.EqualTo(set));
+                // A variant holds no base map, so the client content holds no building texture.
+                Assert.That(material.GetTexture("_BaseMap"), Is.Null, set);
             }
         }
 
@@ -46,7 +51,10 @@ namespace Mmorpg.Client.Tests.EditMode
         public void NoVariantMaterialIsLeftThatNoKeywordSetNeeds()
         {
             var fadeShader = BuildingCutawayFadeVariants.FadeShaderOf(Config());
-            var wanted = BuildingCutawayFadeVariants.KeywordSets(fadeShader).Keys.Select(BuildingCutawayFadeVariants.PathOf).ToArray();
+            var wanted = BuildingCutawayFadeVariants.KeywordSets(fadeShader).Keys
+                .Select(BuildingCutawayFadeVariants.PathOf)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .ToArray();
             var present = AssetDatabase.IsValidFolder(BuildingCutawayFadeVariants.Folder)
                 ? AssetDatabase.FindAssets("t:Material", new[] { BuildingCutawayFadeVariants.Folder })
                     .Select(AssetDatabase.GUIDToAssetPath)

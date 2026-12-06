@@ -31,4 +31,5 @@ MonoBehaviour:
   waterSprayMaterial: {fileID: 2100000, guid: 9331522d5b3046a4cb52444287bc6c64, type: 2}
   buildingCutawayFadeShader: {fileID: 4800000, guid: da6ea803bb62261468fdae6b616b89e9, type: 3}
   buildingCutawayFadeVariants:
+  - {fileID: 2100000, guid: 29aef985c53328246890ec29b30837f8, type: 2}
   - {fileID: 2100000, guid: 719145371b32ae74981cbc723b0fef99, type: 2}

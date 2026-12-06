@@ -2350,7 +2350,12 @@ uses, and the runtime copies exist only in the game. So `ClientConfig`
 references the shader and, in `buildingCutawayFadeVariants`, one material asset
 on it per keyword set of the materials that can fade, below
 `Assets/Art/Materials/Cutaway`, named after its keywords, such as
-`M_CutawayFade_EMISSION`; the set without keywords needs none.
+`M_CutawayFade_EMISSION`, and `M_CutawayFade_NoKeywords` for the set without
+keywords. That set needs its material too: the reference to the shader keeps no
+variant by itself once a material in the build uses another one, and most
+parts fade without a keyword. A variant material is a copy of the first
+material with its set, without its base map, so the client content holds no
+building texture for it.
 `ClientConfig` lives in the Addressables group Client Content, so its bundle
 holds the shader and these materials, and the bundle's build keeps a variant for
 each of them. `BuildingCutawayFadeVariants` in the Editor assembly collects the
@@ -2361,8 +2366,8 @@ writes the array into `ClientConfig`; the
 [art follow-up](ART_PIPELINE.md#unity-import-rules) runs it after it creates
 the missing materials, and `MMORPG > Tools > Art Pipeline > Update Cutaway Fade
 Variants` runs it alone. `BuildingCutawayFadeVariantTests` fails when a set has
-no material, a material has other keywords or another shader, or a material is
-left that no set needs.
+no material, a material has other keywords, another shader, or a base map, or a
+material is left that no set needs.
 
 When a building closes, because the character has left it and the camera's
 line is clear of it, every part fades back. When the
@@ -2403,8 +2408,8 @@ The cutaway is Provisional, with these limits:
   along the sunlit outer edge of a wall's top under a hidden storey and of a
   cut wall's base, and a small stipple in the corner where a cut wall met a
   standing wall. It is about one shadow texel wide, like every shadow edge.
-- A glowing part fades in a player build through its variant material, but the
-  variants have not yet been checked in a player build. The art pipeline makes
+- A part fades in a player build through the variant material of its keyword
+  set, but the variants have not yet been checked in a player build. The art pipeline makes
   no material with a normal map, a mask map, or an alpha clip; a part with one
   would need its keyword set among the variants, which
   `BuildingCutawayFadeVariants` adds once such a material is a building's or the
