@@ -678,9 +678,10 @@ RuneScape does, opened above the character.
 - Darkness is presentation only. It hides nobody: the server sends the
   characters near a player as it does outdoors, and SimulationWorker knows
   nothing about what a client lights.
-- A character may go through a transition while it fights, and loses its own
-  target. A Mob never follows through a transition, and a Mob that chased the
-  character goes home at once. A projectile in flight still hits.
+- A character may go through a transition while it fights. It loses its own
+  target, and every character and Mob that attacks it loses its target too. A
+  Mob never follows through a transition, and a Mob that chased the character
+  goes home at once. A projectile in flight still hits.
 - A character that dies underground respawns at the World's spawn, and its
   corpse stays where it fell. A character that logs out underground comes back
   there, under the same rule as on the surface. A dead character and a body

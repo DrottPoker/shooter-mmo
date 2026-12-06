@@ -316,6 +316,13 @@ namespace Mmorpg.Client.Tests.EditMode
                         "owner_character_stats",
                         "CharacterStatsChanged 440")
                     .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.OwnerPlaceTransition,
+                        PlaceTransition,
+                        RealtimeProtocol.EncodeOwnerPlaceTransition,
+                        "owner_place_transition",
+                        "OwnerPlaceTransitionReceived cellar-stairs 1 120")
+                    .WhileLeaving(Reaction.Ignored);
                 // Snapshots outside the Joined state are dropped, not failures.
                 yield return new ServerMessageCase(
                         RealtimeMessageType.SimulationSnapshot,

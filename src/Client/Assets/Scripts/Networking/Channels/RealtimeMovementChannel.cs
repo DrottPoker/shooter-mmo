@@ -5,8 +5,8 @@ using Mmorpg.GameSimulation;
 
 namespace Mmorpg.Client.Networking
 {
-    // The movement of the joined session: the snapshots, the carry state, the movement session,
-    // and the movement input.
+    // The movement of the joined session: the snapshots, the carry state, the place transitions,
+    // the movement session, and the movement input.
     public interface IRealtimeMovementChannel
     {
         // A chunk of the remote entity states, each one raised while joined.
@@ -18,6 +18,11 @@ namespace Mmorpg.Client.Networking
         // Raised after a newer carry state advanced the movement session, before the event of
         // the message that carried it.
         event Action<PlayerCarryState> CarryStateChanged;
+
+        // The worker moved the controlled character through a transition to the arrival of one of
+        // its ends, in the given server tick; the owner snapshots from that tick on carry the new
+        // position.
+        event Action<RealtimeOwnerPlaceTransition> OwnerPlaceTransitionReceived;
 
         // The movement session of the joined session, or null outside it.
         NetworkMovementSession MovementSession { get; }
@@ -67,6 +72,14 @@ namespace Mmorpg.Client.Networking
                 RealtimeStates.None,
                 "unexpected_carry_state",
                 "Carry state arrived without an active movement session.");
+            // A transition around a leave no longer matters.
+            messages.Register(
+                RealtimeMessageType.OwnerPlaceTransition,
+                HandleOwnerPlaceTransition,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_owner_place_transition",
+                "An owner place transition arrived without an active simulation session.");
         }
 
         public event Action<RealtimeSimulationSnapshot> SimulationSnapshotReceived;
@@ -74,6 +87,8 @@ namespace Mmorpg.Client.Networking
         public event Action<RealtimeOwnerSimulationSnapshot> OwnerSimulationSnapshotReceived;
 
         public event Action<PlayerCarryState> CarryStateChanged;
+
+        public event Action<RealtimeOwnerPlaceTransition> OwnerPlaceTransitionReceived;
 
         public NetworkMovementSession MovementSession
         {
@@ -160,6 +175,17 @@ namespace Mmorpg.Client.Networking
             {
                 OwnerSimulationSnapshotReceived?.Invoke(snapshot);
             }
+        }
+
+        private void HandleOwnerPlaceTransition(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeOwnerPlaceTransition(packet, out var transition, out var error))
+            {
+                session.FailProtocol("invalid_owner_place_transition", error);
+                return;
+            }
+
+            OwnerPlaceTransitionReceived?.Invoke(transition);
         }
 
         // While leaving, the carry state advances without its event.

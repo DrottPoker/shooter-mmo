@@ -70,6 +70,7 @@ internal static class RealtimeServerComposition
         progression.AddHooks(core.Registries);
         PersistenceFeature.Add(core, dependencies.Persistence, host.ReleaseService.FinalStates, combat);
         MovementFeature.Add(core, combat);
+        PlacesFeature.Add(core, combat);
         SnapshotFeature.Add(core, combat);
 
         // The cycles that constructor arguments cannot close, each closed by a settable property.

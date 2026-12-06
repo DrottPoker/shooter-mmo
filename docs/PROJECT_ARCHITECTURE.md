@@ -278,7 +278,7 @@ namespace, in folders that mirror the protocol families:
 | `Peers` | `RealtimePeerContext` per connection, `RealtimePeerRegistry` for the peer table, `RealtimePeerLifecycle` for connect and disconnect, `RealtimePeerSupervisor` for delayed disconnects, timeouts, invalidation, the end of an account session, and the orphan sweep. |
 | `Dispatch` | `RealtimeMessageDispatcher` applies the per-packet checks and calls one route per message type from the unauthenticated or authenticated table it builds from `RealtimeMessageRoutes`, the route table that features add to, which takes each route's channel and delivery from the generated message descriptor. |
 | `Operations` | `RealtimeCompletionQueue`, `RealtimeCompletionProcessor`, `RealtimeOperationTracker`, `AuthorityOperationScheduler`, and the completion records. |
-| `Session`, `Movement`, `Replication`, `Items`, `Corpses`, `WorldActors`, `Combat`, `Mobs`, `Admin`, `Persistence` | One loop-side handler per feature plus, where GameService calls are involved, a `*AuthorityOperations` class for the off-loop part. `SimulationTickLoop` runs the fixed ticks with the phases that features register in the order of `SimulationTickOrder`, `EntityPresenceReplicator` owns the interest manager, `SnapshotReplicator` owns snapshot budgets and fairness, `CombatSystem` and `MobSystem` run the combat and Mob phases, and `PlayerCombatAuthority` commits arrow batches and deaths. |
+| `Session`, `Movement`, `Places`, `Replication`, `Items`, `Corpses`, `WorldActors`, `Combat`, `Mobs`, `Admin`, `Persistence` | One loop-side handler per feature plus, where GameService calls are involved, a `*AuthorityOperations` class for the off-loop part. `SimulationTickLoop` runs the fixed ticks with the phases that features register in the order of `SimulationTickOrder`, `EntityPresenceReplicator` owns the interest manager, `SnapshotReplicator` owns snapshot budgets and fairness, `CombatSystem` and `MobSystem` run the combat and Mob phases, and `PlayerCombatAuthority` commits arrow batches and deaths. |
 
 One dedicated thread, named `SimulationWorker realtime loop`, owns the realtime
 state. Each iteration polls the transport, drains completed operations within a
@@ -352,15 +352,18 @@ contract:
 - A tick runs the registered tick phases in the order that
   `Realtime/Movement/SimulationTickOrder.cs` declares, with the reason for each
   position; that file is the only place that decides the order. A tick runs:
-  collision streaming around the players, the World spawn, moving Mobs, and
+  collision streaming around the players, the World spawn, the arrivals of the
+  transitions, moving Mobs, and
   the places that a join or a teleport waits for, which takes the chunks that
   the loader finished in, unloads what left the unload radius, plans again
   only when an anchor changed its chunk, and hands the waiting joins and
   teleports whose places are loaded back to the completion queue;
   carry state and movement per player in entity id order, where a player
-  whose own chunk or a neighbour still loads does not step; the grid of player
-  positions; due world actor timers and world actor activity; Mob brains and
-  movement; the combat phase; the lingering bodies whose time is up, whose
+  whose own chunk or a neighbour still loads does not step; the place
+  transitions, which move every living player in a transition volume to the
+  other end's arrival, as [Places And Transitions](#places-and-transitions)
+  describes; the grid of player positions; due world actor timers and world
+  actor activity; Mob brains and movement; the combat phase; the lingering bodies whose time is up, whose
   death committed, or whose session ended; interaction revalidation every fifth
   of a second while world interactions run; the gathering pass; the changed
   looks; the interest refresh with its spawns and despawns; the far states,
@@ -1677,6 +1680,49 @@ comes back to it:
 
 The rates, limits, and input rules are in
 [Server-Authoritative Movement](SERVICE_FEATURES.md#server-authoritative-movement).
+
+### Places And Transitions
+
+A World is one flat map, and the World manifest divides it into places: the
+surface places south of `undergroundStartZ` and the underground places, caves,
+cellars, and deeper levels, north of it, far enough apart that no place sees
+another, as [Game Design](GAME_DESIGN.md) decides under Buildings And
+Underground. A transition is the only way between two places; the manifest
+format is in [Game Content](../content/README.md#world-manifest).
+
+1. `SimulationWorkerConfig.Places` carries the places and transitions of the
+   validated manifest as a `WorldPlaceLayout`; the shared `WorldPlaces` lookups
+   answer where a point lies. A config without a manifest has no places, which
+   puts every position in a place.
+2. The collision streaming keeps the arrival of every transition end loaded
+   from the start, so a transition never waits for a chunk.
+3. The place transitions phase, at `SimulationTickOrder.PlaceTransitions` after
+   movement and before the player grid, finds every living player whose
+   position lies in the volume of a transition end. A lingering body and a dead
+   player stay.
+4. The player stands on the ground at the arrival of the other end, facing its
+   yaw, as an admin teleport places it: `PlayerMovementSimulation` builds the
+   state, and an arrival without walkable ground moves nobody, counts a failed
+   transition, and logs one warning per transition end.
+5. The player loses its target, as a cleared target does, and every combatant
+   that attacks it, player or Mob, loses its target, as when the player died, and
+   gets the usual combat state for it. The Mobs also forget the damage the player
+   dealt, so a Mob that fought it takes another attacker or turns home at its
+   next think. Projectiles in flight fly on, and an open world interaction closes
+   at the next revalidation because the player is out of range.
+6. Every viewer but the owner gets one `EntityDespawn` with the reason
+   `transition`, and the interest manager forgets those viewers; the interest
+   refresh brings the player to the viewers at the arrival.
+7. The owner gets `OwnerPlaceTransition` with the transition, the arrival end,
+   and the server tick of the move, and its owner snapshots carry the new
+   position from that tick on.
+
+A saved position that lies in no place is not restored, as
+[Character Place And Vitals](SERVICE_FEATURES.md#character-place-and-vitals)
+describes. Actors never take a transition, so every placed actor stands and
+patrols in one place; `WorldActorPlaces` checks that against the manifest in
+`tools/WorldActorCompiler` and when the worker loads the spawns, as
+[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md#world-places) describes.
 
 ### Authoritative In-World Item Mutation
 

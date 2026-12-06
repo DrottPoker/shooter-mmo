@@ -5,12 +5,12 @@ using Mmorpg.SimulationWorker.WorldCollision;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Keeps the collision chunks around the players, the World spawn, the moving Mobs, and the places
-// that a join or a teleport waits for loaded. The store plans only when an anchor changed its
-// chunk, loads on its background loader, and takes the finished chunks in here; then the waiting
-// joins and teleports whose places are loaded go back to the completion queue. No file is read
-// here. Without a streaming store it does nothing, but its duration is still recorded.
-// Loop-confined.
+// Keeps the collision chunks around the players, the World spawn, the arrivals of the transitions,
+// the moving Mobs, and the places that a join or a teleport waits for loaded. The store plans
+// only when an anchor changed its chunk, loads on its background loader, and takes the finished
+// chunks in here; then the waiting joins and teleports whose places are loaded go back to the
+// completion queue. No file is read here. Without a streaming store it does nothing, but its
+// duration is still recorded. Loop-confined.
 internal sealed class CollisionStreamingTickPhase(
     SimulationWorkerConfig config,
     MobSystem mobs,
@@ -19,6 +19,9 @@ internal sealed class CollisionStreamingTickPhase(
     RealtimePerformanceMetrics performanceMetrics)
 {
     private readonly List<SimulationVector3> anchorBuffer = [];
+
+    // The arrival of every transition end, always loaded, so a transition never waits for a chunk.
+    private readonly SimulationVector3[] arrivalAnchors = ArrivalAnchorsOf(config.Places);
 
     public void AddTickPhase(SimulationTickPhases phases)
     {
@@ -53,9 +56,26 @@ internal sealed class CollisionStreamingTickPhase(
             config.MovementSpawn.X,
             config.MovementSpawn.Y,
             config.MovementSpawn.Z));
+        anchorBuffer.AddRange(arrivalAnchors);
         mobs.CopyCollisionAnchorsTo(anchorBuffer);
         gate.AddAnchorsTo(anchorBuffer);
         collisionStreamingStore.Refresh(anchorBuffer);
         gate.ReleaseLoadedPlaces();
+    }
+
+    private static SimulationVector3[] ArrivalAnchorsOf(WorldPlaceLayout places)
+    {
+        var anchors = new SimulationVector3[places.TransitionCount * 2];
+        for (var transition = 0; transition < places.TransitionCount; transition++)
+        {
+            for (var end = 0; end < 2; end++)
+            {
+                var arrival = places.Arrival(transition, end);
+                anchors[(transition * 2) + end] =
+                    new SimulationVector3(arrival.X, arrival.Y, arrival.Z);
+            }
+        }
+
+        return anchors;
     }
 }

@@ -204,6 +204,9 @@ public sealed record SimulationWorkerConfig(
 
     public ItemInteractionConfig ItemInteraction { get; init; } = ItemInteractionConfig.Empty;
 
+    // The places of the configured World and the transitions between them, from its manifest.
+    public WorldPlaceLayout Places { get; init; } = WorldPlaceLayout.Unrestricted;
+
     public const string DefaultActorCatalogPath = "WorldData/Actors/core.actor-catalog.json";
     public const string DefaultItemCatalogPath = "WorldData/Items/core.item-catalog.json";
     public const string DefaultQuestCatalogPath = "WorldData/Quests/core.quest-catalog.json";
@@ -1007,6 +1010,7 @@ public sealed record SimulationWorkerConfig(
                 collisionLoadRadiusChunks,
                 collisionUnloadRadiusChunks),
             ItemInteraction = itemInteraction,
+            Places = WorldPlaceLayout.FromManifest(worldManifest!),
             ActorCatalogPath = ResolveOutputPath(section["ActorCatalogPath"], DefaultActorCatalogPath),
             ActorSpawnsPath = WorldManifestFileStore.ResolveActorSpawnsPath(
                 worldDataPath!,

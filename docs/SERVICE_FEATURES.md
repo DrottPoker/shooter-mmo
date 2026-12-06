@@ -938,8 +938,11 @@ worker or runtime id is `invalid_simulation_worker_identity`.
 
 SimulationWorker restores the state when it creates a joining character's
 entity. The position and yaw count only when the saved World is the Shard's
-World and the saved collision revision is the one the worker runs; otherwise the
-character starts at the World spawn. Health and mana count in any World, within
+World, the saved collision revision is the one the worker runs, and the saved
+position lies in one of the World's places, as the
+[World manifest](../content/README.md#world-manifest) lists them; otherwise the
+character starts at the World spawn, so a place that a later manifest removed
+never strands a character. Health and mana count in any World, within
 1 to the character's maximum health and 0 to its maximum mana, which the stats
 of the gear it joins with set before the state is restored, as
 [Target-Based Combat](#target-based-combat) describes, so health saved above
@@ -1649,8 +1652,8 @@ movement tiers of the snapshots do not depend on it.
 - Collision loads within `CollisionStreaming:LoadRadiusChunks` chunks, 2 by
   default, of every streaming anchor and unloads outside `UnloadRadiusChunks`,
   3 by default, which gives streaming hysteresis. The anchors are the players,
-  the World spawn, walking Mobs, and the places that a join or an admin
-  teleport waits for.
+  the World spawn, the arrival of every transition end, walking Mobs, and the
+  places that a join or an admin teleport waits for.
 - The chunks around the World spawn load before the realtime loop starts.
   After that the worker never reads, hashes, or decodes a chunk on the loop:
   the streaming store's loader does that on one background task, in request

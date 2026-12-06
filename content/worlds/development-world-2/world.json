@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "worldId": "development-world-2",
   "displayName": "Development World 2",
   "clientSceneName": "DevelopmentWorld2",
@@ -10,6 +10,20 @@
     "minimumZ": -190.0,
     "maximumZ": 190.0
   },
+  "undergroundStartZ": 1000.0,
+  "places": [
+    {
+      "id": "surface",
+      "kind": "surface",
+      "bounds": {
+        "minimumX": -190.0,
+        "maximumX": 190.0,
+        "minimumZ": -190.0,
+        "maximumZ": 190.0
+      }
+    }
+  ],
+  "transitions": [],
   "spawn": {
     "x": 0.0,
     "y": 0.0,

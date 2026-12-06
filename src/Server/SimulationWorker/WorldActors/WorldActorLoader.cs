@@ -6,7 +6,8 @@ using Mmorpg.WorldData.Actors;
 namespace Mmorpg.SimulationWorker.WorldActors;
 
 // Loads the shared actor catalog and the configured World's spawns, and checks that the spawns
-// fit the catalog: the compiled files are separate, so a stale spawn file must fail here.
+// fit the catalog and the World's places: the compiled files are deployed apart from world.json
+// and from each other, so a stale spawn file must fail here and stop the worker at start.
 public static class WorldActorLoader
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -22,13 +23,14 @@ public static class WorldActorLoader
     public static WorldActorRuntime Load(SimulationWorkerConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return Load(config.ActorCatalogPath, config.ActorSpawnsPath, config.WorldId);
+        return Load(config.ActorCatalogPath, config.ActorSpawnsPath, config.WorldId, config.Places);
     }
 
     internal static WorldActorRuntime Load(
         string catalogPath,
         string spawnsPath,
-        string expectedWorldId)
+        string expectedWorldId,
+        WorldPlaceLayout places)
     {
         var catalog = Read<WorldActorCatalogRuntimeDocument>(
             catalogPath,
@@ -37,13 +39,17 @@ public static class WorldActorLoader
             spawnsPath,
             "World actor spawn data");
         var runtime = new WorldActorRuntime(catalog, spawns);
-        Validate(runtime, expectedWorldId);
+        Validate(runtime, expectedWorldId, places);
         return runtime;
     }
 
-    internal static void Validate(WorldActorRuntime runtime, string expectedWorldId)
+    internal static void Validate(
+        WorldActorRuntime runtime,
+        string expectedWorldId,
+        WorldPlaceLayout places)
     {
         ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(places);
         try
         {
             WorldActorCompiler.ValidateRuntime(runtime);
@@ -60,6 +66,18 @@ public static class WorldActorLoader
         {
             throw new InvalidDataException(
                 "World actor runtime data is incompatible with the configured world.");
+        }
+
+        try
+        {
+            places.ValidateActors(runtime.Spawns);
+        }
+        catch (WorldActorValidationException exception)
+        {
+            throw new InvalidDataException(
+                "World actor runtime data does not fit the places of the configured World: "
+                    + exception.Message,
+                exception);
         }
     }
 

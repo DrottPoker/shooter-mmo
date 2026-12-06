@@ -102,6 +102,10 @@ internal sealed class RealtimeServerHarnessOptions
 
     // Replaces the default two seconds that a disconnect waits for its acknowledged reason.
     public TimeSpan? GracefulDisconnectMaximum { get; init; }
+
+    // The places of the World and the transitions between them; without it every position is in a
+    // place and there is no transition.
+    public WorldPlaceLayout? Places { get; init; }
 }
 
 // A character with the label of its join ticket, from which RealtimeTestTickets derives the
@@ -651,7 +655,8 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
             GracefulDisconnectMaximum = options.GracefulDisconnectMaximum
                 ?? TimeSpan.FromMilliseconds(SimulationWorkerConfig.DefaultGracefulDisconnectMaximumMilliseconds),
             UncertainOperationRetryHorizon = options.UncertainOperationRetryHorizon
-                ?? TimeSpan.FromSeconds(SimulationWorkerConfig.DefaultUncertainOperationRetryHorizonSeconds)
+                ?? TimeSpan.FromSeconds(SimulationWorkerConfig.DefaultUncertainOperationRetryHorizonSeconds),
+            Places = options.Places ?? WorldPlaceLayout.Unrestricted
         };
     }
 

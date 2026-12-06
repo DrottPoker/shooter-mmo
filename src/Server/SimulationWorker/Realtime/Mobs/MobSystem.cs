@@ -188,6 +188,17 @@ internal sealed class MobSystem : IMobSnapshotSource
         }
     }
 
+    // A player that left for another place is no attacker any more: every Mob forgets the damage
+    // it took from it, so a Mob whose target combat cleared takes another attacker or turns home
+    // on its next think, without waiting for the leash or the give-up time.
+    public void ForgetAttacker(ulong playerEntityId)
+    {
+        foreach (var agent in ordered)
+        {
+            agent.Combatant.DamageLedger.Remove(playerEntityId);
+        }
+    }
+
     public void ProcessTick(PlayerSpatialGrid players)
     {
         ArgumentNullException.ThrowIfNull(players);

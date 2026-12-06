@@ -20,6 +20,12 @@ internal static class SimulationTickOrder
     // entity id order, so every later phase sees this tick's player positions.
     public const int Movement = 200;
 
+    // Moves the living players that stand in the volume of a transition end to the arrival of the
+    // other end, after movement, so a character that stepped into a volume this tick is moved this
+    // tick, and before the player grid, so the grid, the world actors, the Mobs, and combat see the
+    // new position.
+    public const int PlaceTransitions = 250;
+
     // Rebuilds the grid of the moved player positions that the world actor and Mob phases
     // look players up in.
     public const int PlayerGrid = 300;

@@ -1077,7 +1077,9 @@ which `tools/Test-Load.ps1` runs before the worker starts, writes it into
    the ground by the worker, but a resource node stands at the height of its
    spawn and its collision is baked there. So each node of a group becomes its
    own spawn point, `<world>.load_<name>.node<n>`, at the height of the ground
-   under it on the World without the variant's nodes.
+   under it on the World without the variant's nodes. Every area with its
+   patrol, and every group, must lie in one place of the World's `world.json`,
+   as the actor compiler requires, and a failure names the area.
 2. It runs the real World actor and World collision compilers, their own entry
    points, on that content into `world-variant/generated`, beside a copy of the
    compiled item catalog that the actor compiler reads.

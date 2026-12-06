@@ -19,6 +19,7 @@ public sealed class RealtimeFeatureRegistrationTests
             [
                 "collision streaming",
                 "movement",
+                "place transitions",
                 "player grid",
                 "world actors",
                 "mobs",
@@ -39,6 +40,7 @@ public sealed class RealtimeFeatureRegistrationTests
             [
                 SimulationTickOrder.CollisionStreaming,
                 SimulationTickOrder.Movement,
+                SimulationTickOrder.PlaceTransitions,
                 SimulationTickOrder.PlayerGrid,
                 SimulationTickOrder.WorldActors,
                 SimulationTickOrder.Mobs,

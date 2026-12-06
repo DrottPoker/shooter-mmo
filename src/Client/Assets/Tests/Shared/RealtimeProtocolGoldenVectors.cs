@@ -469,6 +469,11 @@ namespace Mmorpg.SharedTests
                 "00 ea 03 00 00 0d 0c 0b 0a 01 0d 0c 0b 0a 02 00 " +
                 "00 48 41 00 00 00 80 00 00 50 c0 ff ff 7f 7f 01 " +
                 "00 00 00 ff ff 7f ff",
+            ["Movement/OwnerPlaceTransition/end 0 at the last tick"] =
+                "01 00 61 00 ff ff ff ff",
+            ["Movement/OwnerPlaceTransition/typical"] =
+                "0d 00 63 65 6c 6c 61 72 2d 73 74 61 69 72 73 01 " +
+                "04 03 02 01",
             ["Movement/OwnerSimulationSnapshot/boundary"] =
                 "ff ff ff ff 00 00 00 00 01 00 00 00 00 00 00 80 " +
                 "01 00 00 00 ff ff 7f 7f ff ff 7f ff 01 00 00 80 " +

@@ -33,7 +33,8 @@ content/
     definitions/<quest-id>.json     one quest definition per file
   worlds/<world-id>/
     world.json                      World manifest read by both services: id, display name,
-                                    client scene, ground height, playable bounds, and spawn
+                                    client scene, ground height, bounds, places, transitions,
+                                    and spawn
     actor-spawns.json               spawn points, groups, areas, and patrol paths
     collision.json                  collision source baked from the World scene
 ```
@@ -67,6 +68,10 @@ development Worlds themselves, their scenes, and their layouts are described in
   SimulationWorker cannot start a World without all three.
 - `actor-spawns.json` must declare the `worldId` of its directory, and the World
   directory name must equal the manifest `worldId`.
+- Every placed actor stands in a place of its World's `world.json`, and every
+  point of its patrol lies in that same place, as
+  [World Places](../docs/NPC_AND_MOB_SYSTEM_DESIGN.md#world-places) describes.
+  The actor compiler fails otherwise.
 - The item, actor, and quest compilers, and the services that load
   `combat-rules.json`, `appearance.json`, and `progression-rules.json`, parse strictly: unknown properties, duplicate
   properties, comments, trailing commas, and missing required values fail.
@@ -89,6 +94,71 @@ development Worlds themselves, their scenes, and their layouts are described in
 The item authoring contract is described in [items/README.md](items/README.md).
 The actor and spawn model is described in
 [NPC And Mob System Design](../docs/NPC_AND_MOB_SYSTEM_DESIGN.md).
+
+## World Manifest
+
+`world.json` is format 3, `WorldManifestFormat.Version` in the WorldData
+runtime, and `WorldManifestValidator` checks it in GameService, in the
+SimulationWorker, and in the Unity World builder. The game rule behind places is
+decided in [Game Design](../docs/GAME_DESIGN.md) under Buildings And
+Underground; this section is the file format.
+
+- `bounds` is the rectangle on x and z that holds every place, at most 65535 m
+  from the origin. Movement and routes stay inside it.
+- `places` lists the parts of the map a character can be in, each with a unique
+  `id`, a `kind` of `surface` or `underground`, and its own `bounds` inside the
+  World bounds. Places never overlap or touch, and a World has at least one
+  surface place.
+- `undergroundStartZ` divides the map: every surface place ends at least 600 m
+  south of it, and every underground place lies north of it, at least 200 m
+  from every other underground place.
+- `spawn` lies inside a surface place.
+- `transitions` is the only way between places and may be empty. A transition
+  has a unique `id` and exactly two `ends`. Each end names its `placeId`, a
+  `volume`, an axis-aligned box inside that place, and an `arrival` with a
+  position inside that place and a `yawDegrees`. A character whose position is
+  inside the volume of one end stands at the arrival of the other end in the
+  same tick. Volumes never overlap, and every arrival lies at least 1 m outside
+  every volume, so a character that arrives is not sent back.
+- Every height, the ground height, the spawn, the volumes, and the arrivals,
+  stays within 511 m of 0, which the snapshot record carries.
+
+Both development Worlds have one surface place over their whole bounds and no
+transition. A World with a cellar below its surface looks like this:
+
+```json
+{
+    "formatVersion": 3,
+    "worldId": "example-world",
+    "displayName": "Example World",
+    "clientSceneName": "ExampleWorld",
+    "groundHeight": 0.0,
+    "bounds": { "minimumX": -200.0, "maximumX": 200.0, "minimumZ": -200.0, "maximumZ": 1000.0 },
+    "undergroundStartZ": 800.0,
+    "places": [
+        { "id": "surface", "kind": "surface", "bounds": { "minimumX": -200.0, "maximumX": 200.0, "minimumZ": -200.0, "maximumZ": 200.0 } },
+        { "id": "cellar", "kind": "underground", "bounds": { "minimumX": -50.0, "maximumX": 50.0, "minimumZ": 800.0, "maximumZ": 900.0 } }
+    ],
+    "transitions": [
+        {
+            "id": "cellar-stairs",
+            "ends": [
+                {
+                    "placeId": "surface",
+                    "volume": { "minimumX": 10.0, "maximumX": 12.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": 10.0, "maximumZ": 12.0 },
+                    "arrival": { "x": 8.0, "y": 0.0, "z": 11.0, "yawDegrees": 270.0 }
+                },
+                {
+                    "placeId": "cellar",
+                    "volume": { "minimumX": -2.0, "maximumX": 0.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": 850.0, "maximumZ": 852.0 },
+                    "arrival": { "x": 2.0, "y": 0.0, "z": 851.0, "yawDegrees": 90.0 }
+                }
+            ]
+        }
+    ],
+    "spawn": { "x": 0.0, "y": 0.0, "z": 0.0, "yawDegrees": 0.0 }
+}
+```
 
 ## Examine Text And Menu Options
 

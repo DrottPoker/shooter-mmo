@@ -482,6 +482,7 @@ of every message type, generated from the schema:
 | 47 | `OwnerProgressionChanged` | Progression | Server to client | Owner | Reliable ordered |
 | 48 | `EntityLeveledUp` | Progression | Server to client | World | Reliable ordered |
 | 49 | `OwnerCharacterStats` | Combat | Server to client | Owner | Reliable ordered |
+| 50 | `OwnerPlaceTransition` | Movement | Server to client | Owner | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 and the owner channel 3, as [Channels](#channels) describes, and the client
@@ -505,7 +506,7 @@ a lost packet of one stream never holds back the others:
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
-| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
+| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -524,6 +525,7 @@ between them go on different channels. The dependencies are:
 | `WorldInteractionClosed` | The `WorldInteractionOpened` of its interaction, or the client would keep an interaction open that the worker closed |
 | `OwnerProgressionChanged` | The `OwnerItemStateChanged` of the same operation; the `QuestLogChanged` and the result of that operation need it in turn, so the client knows the level and experience a reward or a kill brought when it shows them |
 | `OwnerCharacterStats` | Nothing: every sheet is whole and replaces the one before. It leaves in the same tick as the `OwnerCombatState` with the new maximum health, which the world channel carries, so a lost packet can delay one of the two a little |
+| `OwnerPlaceTransition` | Nothing: it names its server tick, and the unreliable owner snapshots from that tick on carry the new position whatever order they arrive in. The `EntityDespawn` that the other viewers get goes on the world channel to them, never to the owner |
 | `QuestLogChanged`, `QuestIntentResult` | The `OwnerItemStateChanged` and the `OwnerProgressionChanged` of the same operation, and the earlier quest log changes by revision |
 | `EntityLeveledUp` | The `EntitySpawn` of the player it names, so the client knows whom it shows the level-up on |
 | `CorpseViewStateChunk`, `CorpseViewClosed` | The `CorpseInteractionResult` that opened or changed the view, and the earlier chunks of the view |
@@ -601,7 +603,7 @@ is lost: what GameService committed is read again on the next join.
   error-code limit, so a new code needs no new protocol version. The stable
   codes are listed in [Realtime Codes](SERVICE_FEATURES.md#realtime-codes).
   `EntityDespawn.Reason` and `WorldActorDespawn.Reason` are informational, such
-  as `out_of_interest`, `left_shard`, `teleported`, or `died`.
+  as `out_of_interest`, `left_shard`, `teleported`, `transition`, or `died`.
 
 ### The Reason In The Disconnect
 
@@ -665,6 +667,19 @@ Without a path, the index and the blocked ticks must be 0. A remote
 carries the tick and snapshot rates, the walk speed, turn rate, falling, the
 World bounds and ground height, and the character capsule and motor settings
 that the client predicts with.
+
+`OwnerPlaceTransition` (50, protocol 50) tells the owner that the worker moved
+its character through a transition between two places of the World, as
+[Places And Transitions](PROJECT_ARCHITECTURE.md#places-and-transitions)
+describes. `TransitionId` is the transition's id in the World manifest, up to
+`MaximumIdentifierLength` (128) characters and not blank, `ArrivalEnd` the
+index, 0 or 1, of the end at whose arrival the character now stands, and
+`ServerTick` the tick of the move; the owner snapshots from that tick on carry
+the new position. The worker sends it in the tick of the move, and the other
+viewers get an `EntityDespawn` with the reason `transition` instead. The client
+handles it while joined, drops it while leaving, and holds it while a join waits
+for its answer; today it only raises the movement channel's
+`OwnerPlaceTransitionReceived` event.
 
 ## Replication Messages
 

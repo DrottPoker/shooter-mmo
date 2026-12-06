@@ -583,6 +583,10 @@ public sealed class SimulationBotSession
             case RealtimeMessageType.OwnerCharacterStats:
                 Decode<RealtimeOwnerCharacterStats>(packet, "invalid_owner_character_stats", RealtimeProtocol.TryDecodeOwnerCharacterStats, out _);
                 break;
+            case RealtimeMessageType.OwnerPlaceTransition:
+                // The snapshots after it carry the bot's new position.
+                Decode<RealtimeOwnerPlaceTransition>(packet, "invalid_owner_place_transition", RealtimeProtocol.TryDecodeOwnerPlaceTransition, out _);
+                break;
             case RealtimeMessageType.GameServiceAvailabilityChanged:
                 if (Decode<bool>(packet, "invalid_game_service_availability", RealtimeProtocol.TryDecodeGameServiceAvailabilityChanged, out var available))
                 {

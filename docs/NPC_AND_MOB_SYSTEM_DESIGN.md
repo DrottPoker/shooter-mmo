@@ -368,6 +368,19 @@ Every spawn references one actor definition and one World. It owns a stable spaw
 definition id, transform or area, optional patrol reference, activation settings,
 and respawn settings. Spawn content never stores a network entity id.
 
+### World Places
+
+An actor never takes a transition between the places of its World, so every
+placed actor stands in a place of the [World manifest](../content/README.md#world-manifest),
+and every point of its patrol lies in that same place. `WorldActorPlaces.Validate`
+checks each compiled spawn instance and its patrol points against the
+manifest's places, edges included, and fails with an error that names the actor,
+the spawn, and the point. `tools/WorldActorCompiler` runs it for every World it
+compiles, against that World's `world.json`, and SimulationWorker runs it when
+it loads its World's spawns, so a spawn file compiled for other places stops the
+worker at start. The Unity actor tools meet the same check before a save,
+because their validation runs that compiler on a copy of the content.
+
 When a SimulationWorker activates an assignment, it reconstructs normal actor
 baseline state from the compiled spawn definitions. Each live instance receives
 a fresh runtime actor id and network entity id scoped to that worker runtime.

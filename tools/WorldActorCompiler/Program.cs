@@ -89,16 +89,20 @@ static WorldActorCatalogRuntimeDocument CompileCatalog(
     }
 }
 
+// Every placed actor must stand and patrol in one place of its World's manifest.
 static WorldActorSpawnRuntimeDocument CompileSpawns(
     WorldActorCatalogRuntimeDocument catalog,
     string contentRoot,
     string worldId)
 {
+    var manifest = WorldActorContent.LoadManifest(contentRoot, worldId);
     try
     {
-        return WorldActorCompiler.CompileSpawns(
+        var spawns = WorldActorCompiler.CompileSpawns(
             catalog,
             WorldActorContent.LoadSpawns(contentRoot, worldId));
+        WorldActorPlaces.Validate(spawns, manifest);
+        return spawns;
     }
     catch (WorldActorValidationException exception)
     {

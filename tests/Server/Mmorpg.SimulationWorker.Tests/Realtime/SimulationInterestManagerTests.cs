@@ -134,6 +134,39 @@ public sealed class SimulationInterestManagerTests
         Assert.Equal([7ul], manager.Refresh(1, 1).Entered);
     }
 
+    // An entity that went through a transition leaves the view of every connection but the one
+    // that controls it, which names them ascending; it stays in the index, so a refresh brings it
+    // into the views around its position again. An entity that nobody controls leaves every view.
+    [Fact]
+    public void ForgettingTheViewersOfAnEntityKeepsItForItsControllerAndInTheIndex()
+    {
+        var manager = new SimulationInterestManager(Config);
+        manager.Synchronize([
+            new SimulationInterestEntity(1, 0f, 0f),
+            new SimulationInterestEntity(2, 10f, 0f),
+            new SimulationInterestEntity(3, 20f, 0f),
+            new SimulationInterestEntity(4, 30f, 0f)
+        ]);
+        manager.Refresh(9, 3);
+        manager.Refresh(7, 1);
+        manager.Refresh(5, 2);
+        Assert.Equal(12, manager.ViewerPairCount);
+
+        Assert.Equal([5, 9], manager.ForgetViewers(1));
+        Assert.Equal([1ul, 2ul, 3ul, 4ul], manager.GetVisibleOrdered(7));
+        Assert.Equal([2ul, 3ul, 4ul], manager.GetVisibleOrdered(5));
+        Assert.Equal([2ul, 3ul, 4ul], manager.GetVisibleOrdered(9));
+        Assert.Equal(10, manager.ViewerPairCount);
+        Assert.Empty(manager.ForgetViewers(1));
+
+        Assert.Equal([5, 7, 9], manager.ForgetViewers(4));
+        Assert.False(manager.IsVisibleToAnyConnection(4));
+        Assert.Equal(7, manager.ViewerPairCount);
+
+        Assert.Equal([1ul, 4ul], manager.Refresh(5, 2).Entered);
+        Assert.Equal([1ul, 2ul, 3ul, 4ul], manager.GetVisibleOrdered(5));
+    }
+
     // The connection's own entity comes before every other, also when another entity stands at
     // the very place, so a connection never lacks the entity that it controls.
     [Fact]

@@ -5,7 +5,8 @@ using Mmorpg.GameProtocol;
 
 namespace Mmorpg.SharedTests
 {
-    // Movement input and paths, movement settings, player state, and the owner snapshot.
+    // Movement input and paths, movement settings, player state, the owner snapshot, and the owner's
+    // place transition.
     public static partial class RealtimeProtocolGolden
     {
         private const uint QuietNaNBits = 0x7FC00000;
@@ -248,6 +249,47 @@ namespace Mmorpg.SharedTests
                     3,
                     PlayerStateModel(velocityY: float.PositiveInfinity),
                     new RealtimeMovementPathProgress(0, 0, 0))));
+            RegisterOwnerPlaceTransition(r);
+        }
+
+        // The owner's character went through a transition to the arrival of one of its two ends.
+        private static void RegisterOwnerPlaceTransition(Registry r)
+        {
+            const RealtimeMessageType transition = RealtimeMessageType.OwnerPlaceTransition;
+            r.Vector(
+                "Movement/OwnerPlaceTransition/typical",
+                transition,
+                () => RealtimeProtocol.EncodeOwnerPlaceTransition(new RealtimeOwnerPlaceTransition("cellar-stairs", 1, 0x01020304)));
+            r.Vector(
+                "Movement/OwnerPlaceTransition/end 0 at the last tick",
+                transition,
+                () => RealtimeProtocol.EncodeOwnerPlaceTransition(new RealtimeOwnerPlaceTransition("a", 0, uint.MaxValue)));
+
+            r.Accepts("Movement/OwnerPlaceTransition/baseline", PlaceTransitionWire("cellar-stairs", 1, 7));
+            r.Accepts(
+                "Movement/OwnerPlaceTransition/an id at its limit",
+                PlaceTransitionWire(Repeat("a", RealtimeProtocolLimits.MaximumIdentifierLength), 0, 7));
+            r.Rejects("Movement/OwnerPlaceTransition/end 2", PlaceTransitionWire("cellar-stairs", 2, 7));
+            r.Rejects("Movement/OwnerPlaceTransition/an empty id", PlaceTransitionWire(string.Empty, 0, 7));
+            r.Rejects("Movement/OwnerPlaceTransition/a blank id", PlaceTransitionWire(" ", 0, 7));
+            r.Rejects(
+                "Movement/OwnerPlaceTransition/an id above its limit",
+                PlaceTransitionWire(Repeat("a", RealtimeProtocolLimits.MaximumIdentifierLength + 1), 0, 7));
+            r.Rejects(
+                "Movement/OwnerPlaceTransition/missing tick",
+                Wire.Message(transition).Text("cellar-stairs").U8(1));
+            r.RejectsEncode("Movement/OwnerPlaceTransition/null transition", () => RealtimeProtocol.EncodeOwnerPlaceTransition(null));
+            r.RejectsEncode(
+                "Movement/OwnerPlaceTransition/end 2",
+                () => RealtimeProtocol.EncodeOwnerPlaceTransition(new RealtimeOwnerPlaceTransition("cellar-stairs", 2, 7)));
+            r.RejectsEncode(
+                "Movement/OwnerPlaceTransition/an empty id",
+                () => RealtimeProtocol.EncodeOwnerPlaceTransition(new RealtimeOwnerPlaceTransition(string.Empty, 0, 7)));
+        }
+
+        private static Wire PlaceTransitionWire(string transitionId, byte arrivalEnd, uint serverTick)
+        {
+            return Wire.Message(RealtimeMessageType.OwnerPlaceTransition).Text(transitionId).U8(arrivalEnd).U32(serverTick);
         }
 
         // Movement settings reach the wire only inside JoinAccepted.

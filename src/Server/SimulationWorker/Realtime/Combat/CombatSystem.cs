@@ -205,6 +205,22 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         authority.Detach(session);
     }
 
+    // The player went through a transition to another place and leaves the fights of its old
+    // place: it loses its target, as a ClearTarget intent clears it, and every combatant that
+    // attacks it, player or Mob, loses its target, as when the player died. The Mobs also forget
+    // the damage it dealt, so none takes it again as an attacker. Projectiles in flight fly on.
+    public void OnPlayerChangedPlace(PlayerSimulationEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (combatants.TryGet(entity.NetworkEntityId, out var combatant) && combatant.IsAlive)
+        {
+            SetTarget(combatant, 0);
+        }
+
+        combatants.ClearTargetsOn(entity.NetworkEntityId);
+        mobs.ForgetAttacker(entity.NetworkEntityId);
+    }
+
     public void OnPlayerEntityRemoved(RealtimePeerContext context, ActiveSimulationSession session, ulong entityId)
     {
         if (combatants.Remove(entityId, out _))
