@@ -81,7 +81,7 @@ questions. Numbers are starting values for tuning, not final balance.
 | Races | Humans only for now |
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
-| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; large caves have no ceiling and lie apart from the surface |
+| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, keep their walls whole, and lie in an underground area apart from the surface, reached through transitions |
 | Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
 | Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
@@ -626,24 +626,88 @@ RuneScape does, opened above the character.
 - Short tunnels, arcades, and overhangs keep their ceiling, which fades like a
   roof while the character is below it. Ground above a tunnel that must fade is
   a mesh, not terrain.
-- Large caves and dungeons have an open top: their walls end in darkness and
-  they have no ceiling. They lie where nothing is above them, not below the
-  ground they are entered from, and a transition at the cave mouth leads there.
-  A cave right below the surface would need the whole hill hidden, and would
-  put the players above and below it in the same interest area and under the
-  same pointer.
+- Large caves, mines, cellars, and dungeons have an open top: they have no
+  ceiling, and darkness takes its place. They lie where nothing is above them,
+  not below the ground they are entered from, and a transition leads there. A
+  cave right below the surface would need the whole hill hidden, and would put
+  the players above and below it in the same interest area and under the same
+  pointer.
+- A World is one flat map with one coordinate system, and the map has two
+  parts: the surface, where characters walk outdoors, and the underground
+  area, which begins at a border far away from the surface. Nothing lies
+  between the two, no ground and no way. The underground area is neither a
+  level below the World nor a World of its own, only a part of the map that
+  lies further away.
+- Every cave, cellar, and deeper level is an underground place of its own
+  somewhere in the underground area, with empty darkness between it and every
+  other place. Where a place lies has nothing to do with where its entrance
+  lies on the surface: two caves that are entered 30 m apart lie at least
+  200 m apart.
+- An underground place lies at least 600 m from the surface, which is further
+  than the camera sees, and at least 200 m from every other underground place,
+  which is further than the fog lets a player see and than the server sends
+  characters. So a player in a place sees that place only, with black around
+  it, and never the surface, another place, or a character in another place.
+- A transition is the only thing that connects places. It has two ends, each
+  on the surface or in an underground place, and the server moves a character
+  that walks into one end to the arrival point of the other. A cave within a
+  cave is therefore a transition between two underground places. The move
+  stays within the World: no change of Worlds and no loading screen.
+- A transition looks like an opening that ends in darkness, such as a mine
+  mouth, a stair, a shaft, or a cellar hatch, and walking into the darkness
+  goes through. A click on the opening offers going through as its first
+  option and walks the character there. The picture fades to black, stays
+  black until the client has arrived, and fades in again. The camera keeps its
+  angle to the direction of travel.
+- The walls of an underground place stay whole. Nothing is cut, lowered, or
+  faded: the outer side of a wall is black and reaches down into the darkness,
+  and a stone edge tops it. So the walls of a building are cut and those of
+  its cellar are not, because the cellar is an underground place. The camera
+  passes through everything underground instead of being pulled in.
+- The ground of an underground place rises and falls as it does on the
+  surface, under the same movement rules: slopes, steps, stairs, ramps,
+  ledges, and bridges. Differences in height that lie beside each other belong
+  to one place. What would lie right below something else becomes a place of
+  its own with a transition, because the camera looks from above. A steep edge
+  inside a place covers the character like a wall, so the height of a wall
+  applies to it too.
+- An underground place is lit by a black background, black fog that ends
+  sight, a faint cool light from straight above that gives bodies their
+  shadow, warm lights from torches and fires, and a faint light around the
+  player's own character.
+- Darkness is presentation only. It hides nobody: the server sends the
+  characters near a player as it does outdoors, and SimulationWorker knows
+  nothing about what a client lights.
+- A character may go through a transition while it fights, and loses its own
+  target. A Mob never follows through a transition, and a Mob that chased the
+  character goes home at once. A projectile in flight still hits.
+- A character that dies underground respawns at the World's spawn, and its
+  corpse stays where it fell. A character that logs out underground comes back
+  there, under the same rule as on the surface. A dead character and a body
+  that its player left behind do not go through a transition.
+- A chasm is edged with stone higher than a step, so no character walks out
+  into the darkness.
 
 ### Proposed
 
-- An underground place is a part of the same World, set aside from the surface,
-  so the transition moves the character within the World instead of changing
-  Worlds. Instances may use the same transition later.
+- The walls of an underground place are 3 to 4 m high at most, so they cover
+  little from the camera's lowest angle.
+- The fog ends sight at about 70 m. The picture fades to black in 0.25 s and
+  fades in again in 0.35 s.
+- If a wall or pillar covers the player's own character too often, the single
+  piece that covers it fades in a small area. Nothing else underground fades.
+- Instances may use the same transition later.
 - Single things that cover the character outdoors, such as a tree crown or a
   cliff, fade in a small area around the line from the camera to the character.
 
 ### Open
 
 - May a player choose to hide every roof all the time, as in RuneScape?
+- Is a character protected when it arrives through a transition? A character
+  that waits at the arrival point can strike the newcomer while that player's
+  picture is still black.
+- May a transition have a condition, such as a key, a character level, or a
+  finished quest?
 
 ## Combat Model
 
