@@ -132,6 +132,8 @@ public sealed class WorldManifestTests
     [InlineData("underground places too close", "Underground places 'cave-a' and 'cave-b' must lie at least 200 m apart.")]
     [InlineData("spawn in no place", "Spawn must be inside a surface place.")]
     [InlineData("spawn underground", "Spawn must be inside a surface place.")]
+    [InlineData("spawn in a volume", "Spawn must lie at least 1 m outside the volume of transition 'cellar-stairs'.")]
+    [InlineData("spawn near a volume", "Spawn must lie at least 1 m outside the volume of transition 'cellar-stairs'.")]
     [InlineData("one end", "Transition 'cellar-stairs' must have exactly 2 ends.")]
     [InlineData("unknown place id", "Transition 'cellar-stairs' end 1 names a place that does not exist.")]
     [InlineData("volume outside its place", "Transition 'cellar-stairs' end 0 volume must be inside place 'surface'.")]
@@ -260,6 +262,14 @@ public sealed class WorldManifestTests
             case "spawn underground":
                 manifest.spawn.x = -250f;
                 manifest.spawn.z = 750f;
+                break;
+            case "spawn in a volume":
+                manifest.spawn.x = 11f;
+                manifest.spawn.z = 11f;
+                break;
+            case "spawn near a volume":
+                manifest.spawn.x = 12.5f;
+                manifest.spawn.z = 11f;
                 break;
             case "one end":
                 stairs.ends = [stairs.ends[0]];

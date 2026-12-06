@@ -280,6 +280,45 @@ public sealed class SimulationWorkerConfigurationValidationTests
             StringComparison.Ordinal);
     }
 
+    // Underground places keep out of each other's sight only by their spacing, so a World with an
+    // underground place needs an interest exit radius below it; a World without one does not.
+    [Theory]
+    [InlineData(true, "199.9", false)]
+    [InlineData(true, "200", true)]
+    [InlineData(false, "200", false)]
+    public void SimulationWorkerRejectsAnInterestThatReachesFromOneUndergroundPlaceToTheNext(
+        bool underground,
+        string exitRadius,
+        bool rejected)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "shooter-mmo-underground-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = WorkerSettings();
+            settings["SimulationWorker:WorldDataPath"] = root;
+            settings["SimulationWorker:InterestManagement:ExitRadius"] = exitRadius;
+            WriteWorld(root, "development-world-1", underground);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+            if (!rejected)
+            {
+                Assert.Equal(underground, SimulationWorkerConfig.FromConfiguration(configuration).Places.HasUndergroundPlace);
+                return;
+            }
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => SimulationWorkerConfig.FromConfiguration(configuration));
+            Assert.Contains(
+                "SimulationWorker:InterestManagement:ExitRadius must be less than 200 m, the least distance between two underground places, because the World has an underground place",
+                exception.Message,
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void SimulationWorkerRejectsAnInterestRefreshIntervalLongerThanOneSecond()
     {
@@ -618,6 +657,45 @@ public sealed class SimulationWorkerConfigurationValidationTests
             ["SimulationWorker:Movement:MaximumSubstepDistance"] = "0.1",
             ["SimulationWorker:Movement:MaximumPenetrationIterations"] = "6"
         };
+    }
+
+    // A World whose surface reaches 31 m from the origin, with a cellar in the underground area
+    // when asked for.
+    private static void WriteWorld(string root, string worldId, bool underground)
+    {
+        var cellar = underground
+            ? """
+              ,
+                  {
+                    "id": "cellar",
+                    "kind": "underground",
+                    "bounds": { "minimumX": -20.0, "maximumX": 20.0, "minimumZ": 1010.0, "maximumZ": 1050.0 }
+                  }
+              """
+            : string.Empty;
+        var directory = Directory.CreateDirectory(Path.Combine(root, worldId)).FullName;
+        File.WriteAllText(
+            Path.Combine(directory, "world.json"),
+            $$"""
+            {
+              "formatVersion": 3,
+              "worldId": "{{worldId}}",
+              "displayName": "Underground Test World",
+              "clientSceneName": "UndergroundTestWorld",
+              "groundHeight": 0.0,
+              "bounds": { "minimumX": -31.0, "maximumX": 31.0, "minimumZ": -31.0, "maximumZ": 1100.0 },
+              "undergroundStartZ": 1000.0,
+              "places": [
+                {
+                  "id": "surface",
+                  "kind": "surface",
+                  "bounds": { "minimumX": -31.0, "maximumX": 31.0, "minimumZ": -31.0, "maximumZ": 31.0 }
+                }{{cellar}}
+              ],
+              "transitions": [],
+              "spawn": { "x": 0.0, "y": 0.0, "z": 0.0, "yawDegrees": 0.0 }
+            }
+            """);
     }
 
     private static string WorldDataRootPath()

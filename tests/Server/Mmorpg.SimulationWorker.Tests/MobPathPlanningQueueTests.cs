@@ -61,7 +61,8 @@ public sealed class MobPathPlanningQueueTests
                     locomotion,
                     brain,
                     [],
-                    3)
+                    3,
+                    placeIndex: 0)
                 {
                     HasMovement = true,
                     Movement = PlayerMovementSimulation.CreateInitialState(

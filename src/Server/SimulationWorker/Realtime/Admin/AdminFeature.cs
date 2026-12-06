@@ -21,7 +21,7 @@ internal static class AdminFeature
             core.DevelopmentAdmin,
             core.Peers,
             core.Sender,
-            core.Presence,
+            core.Relocation,
             combat.Combat,
             core.CollisionWorld,
             core.CollisionChunks,

@@ -11,8 +11,9 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // Transitions between places over real UDP: a living player that steps into the volume of a
 // transition end stands at the other end's arrival in the same tick, its owner hears of it, the
 // viewers of its old place lose it, the viewers at the arrival get it, and its fights and world
-// interactions of the old place end. The transitions of PlaceTestLayouts lie on the flat ground
-// of the harness World.
+// interactions of the old place end. A respawn or an admin teleport into another place leaves
+// the old place the same way, and a Mob fights only players in its own place. The transitions of
+// PlaceTestLayouts lie on the flat ground of the harness World.
 public sealed class RealtimePlaceTransitionTests
 {
     private const string FailedArrivalTemplate =
@@ -145,6 +146,159 @@ public sealed class RealtimePlaceTransitionTests
             "the wolf to turn home");
         var archerState = States(client).Last(value => value.EntityId == archerEntityId);
         Assert.Equal(0ul, archerState.TargetEntityId);
+    }
+
+    [Fact]
+    public async Task AnArrowThatLandsAfterItsShooterChangedPlaceHurtsTheMobWhichFightsOnlyInItsOwnPlace()
+    {
+        var wolves = RealtimeMobAiTests.WolvesAt(
+            [9f],
+            damage: 1,
+            aggression: WorldActorAggressionIds.Defensive,
+            positionsZ: [12f]);
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            EnableWorldActors = true,
+            WorldActorDocument = wolves,
+            ItemCatalog = TestCatalog(minimumDamage: 1, maximumDamage: 1, range: 25f),
+            CombatRules = TestRules(respawnSeconds: 30f),
+            PlayerVersusPlayer = true,
+            CombatRandom = new LowestRoll(),
+            Places = PlaceTestLayouts.WestAndEast(PlaceTestLayouts.Gate)
+        });
+        var shooter = harness.AddCharacter("Leaving Shooter") with
+        {
+            Equipment = ArcherEquipment(50),
+            SavedState = Saved(harness, 9f, -7.5f)
+        };
+        var guard = harness.AddCharacter("Staying Guard") with
+        {
+            Equipment = ArcherEquipment(50),
+            SavedState = Saved(harness, 7f, 12f)
+        };
+        harness.GameService.AddCharacter(shooter);
+        harness.GameService.AddCharacter(guard);
+        await harness.StartAsync();
+        var guardClient = await harness.JoinAsync(guard);
+        var shooterClient = await harness.JoinAsync(shooter);
+        var shooterEntityId = shooterClient.JoinAccepted!.ControlledEntityId;
+        var guardEntityId = guardClient.JoinAccepted!.ControlledEntityId;
+        var wolf = await WaitForWolfAsync(harness, guardClient);
+
+        // The arrow flies 19.5 m at 30 m/s, about 20 ticks, while the shooter steps 0.5 m into
+        // the gate and leaves for the west.
+        shooterClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.EntityId));
+        await harness.PollUntilAsync(
+            () => Events(shooterClient).Any(value => value.Kind == RealtimeCombatEventKind.AttackReleased
+                && value.SourceEntityId == shooterEntityId),
+            "the shooter's arrow");
+        await new Walker(harness, shooterClient).WalkUntilAsync(1, 9f, -9f, () => Transitions(shooterClient).Count == 1);
+        var transitionTick = Transitions(shooterClient)[0].ServerTick;
+        await harness.PollUntilAsync(
+            () => Events(guardClient).Any(value => IsHitOn(value, shooterEntityId, wolf.EntityId)),
+            "the arrow to hit the wolf");
+        var hit = EventBatches(guardClient)
+            .First(batch => batch.Events.Any(value => IsHitOn(value, shooterEntityId, wolf.EntityId)));
+        Assert.True(hit.ServerTick > transitionTick);
+        Assert.Equal(1, hit.Events.First(value => IsHitOn(value, shooterEntityId, wolf.EntityId)).Damage);
+
+        // The shooter stands in another place, so the wolf neither takes it as its target nor
+        // chases it.
+        await harness.PollForAsync(TimeSpan.FromMilliseconds(500));
+        Assert.DoesNotContain(
+            States(guardClient),
+            value => value.EntityId == wolf.EntityId && value.TargetEntityId == shooterEntityId);
+
+        // An attacker beside it in its own place becomes its target.
+        guardClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.EntityId));
+        await harness.PollUntilAsync(
+            () => States(guardClient).Any(value => value.EntityId == wolf.EntityId && value.TargetEntityId == guardEntityId),
+            "the wolf to fight the guard");
+        Assert.DoesNotContain(
+            States(guardClient),
+            value => value.EntityId == wolf.EntityId && value.TargetEntityId == shooterEntityId);
+    }
+
+    [Fact]
+    public async Task TheViewersOfAPlayerWhoRespawnsInAnotherPlaceLoseItOnceAndGetNoSpawn()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            ItemCatalog = TestCatalog(minimumDamage: 500, maximumDamage: 500),
+            CombatRules = TestRules(respawnSeconds: 0.5f),
+            PlayerVersusPlayer = true,
+            CombatRandom = new LowestRoll(),
+            Places = PlaceTestLayouts.WestAndEast(),
+            InterestManagement = new InterestManagementConfig(4f, 8f, 10f)
+        });
+        var victim = harness.AddCharacter("Eastern Victim") with { SavedState = Saved(harness, 10f, 0f) };
+        var watcher = harness.AddCharacter("Eastern Watcher") with { SavedState = Saved(harness, 10f, 2f) };
+        var archer = harness.AddCharacter("Eastern Archer") with
+        {
+            Equipment = ArcherEquipment(50),
+            SavedState = Saved(harness, 10f, -2f)
+        };
+        harness.GameService.AddCharacter(victim);
+        harness.GameService.AddCharacter(watcher);
+        harness.GameService.AddCharacter(archer);
+        await harness.StartAsync();
+        var watcherClient = await harness.JoinAsync(watcher);
+        var archerClient = await harness.JoinAsync(archer);
+        var victimClient = await harness.JoinAsync(victim);
+        var victimEntityId = victimClient.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(
+            () => watcherClient.Spawns.Any(spawn => spawn.EntityId == victimEntityId)
+                && archerClient.Spawns.Any(spawn => spawn.EntityId == victimEntityId),
+            "the watcher and the archer to see the victim");
+
+        archerClient.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), victimEntityId));
+        await harness.PollUntilAsync(
+            () => OwnerStates(victimClient).Any(value => value.LifeState == RealtimeCombatLifeState.Alive && value.LifeSequence == 2),
+            "the victim to respawn at the spawn in the west");
+        await harness.PollForAsync(TimeSpan.FromMilliseconds(500));
+
+        var respawned = victimClient.OwnerSnapshots[^1].State;
+        Assert.Equal((0f, -1f), (respawned.PositionX, respawned.PositionZ));
+        foreach (var viewer in new[] { watcherClient, archerClient })
+        {
+            var despawn = Assert.Single(viewer.Despawns, value => value.EntityId == victimEntityId);
+            Assert.Equal(CombatSystem.RespawnedReason, despawn.Reason);
+            Assert.Single(viewer.Spawns, spawn => spawn.EntityId == victimEntityId);
+        }
+    }
+
+    [Fact]
+    public async Task TheViewersOfAPlayerWhomAnAdminTeleportMovesIntoAnotherPlaceLoseItOnceAndGetNoSpawn()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            EnableAdminTools = true,
+            Places = PlaceTestLayouts.WestAndEast(),
+            InterestManagement = new InterestManagementConfig(4f, 8f, 10f)
+        });
+        var traveller = harness.AddCharacter("Teleported Traveller") with { SavedState = Saved(harness, -2f, 0f) };
+        var watcher = harness.AddCharacter("Western Watcher") with { SavedState = Saved(harness, -2f, 2f) };
+        harness.GameService.AddCharacter(traveller);
+        harness.GameService.AddCharacter(watcher);
+        await harness.StartAsync();
+        var watcherClient = await harness.JoinAsync(watcher);
+        var owner = await harness.JoinAsync(traveller);
+        var entityId = owner.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(
+            () => watcherClient.Spawns.Any(spawn => spawn.EntityId == entityId),
+            "the watcher to see the traveller");
+
+        owner.Send(RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateTeleport(Guid.NewGuid(), 10f, 0.05f, 6f)));
+        await harness.PollUntilAsync(
+            () => watcherClient.Despawns.Any(despawn => despawn.EntityId == entityId)
+                && owner.OwnerSnapshots.Any(snapshot => Math.Abs(snapshot.State.PositionX - 10f) < 0.001f),
+            "the teleport into the east");
+        await harness.PollForAsync(TimeSpan.FromMilliseconds(500));
+
+        var despawn = Assert.Single(watcherClient.Despawns, value => value.EntityId == entityId);
+        Assert.Equal(AdminIntentHandler.TeleportedReason, despawn.Reason);
+        Assert.Single(watcherClient.Spawns, spawn => spawn.EntityId == entityId);
+        Assert.DoesNotContain(owner.Despawns, value => value.EntityId == entityId);
     }
 
     [Fact]
@@ -312,6 +466,20 @@ public sealed class RealtimePlaceTransitionTests
             0f,
             100,
             100);
+    }
+
+    private static IReadOnlyList<RealtimeCombatEventBatch> EventBatches(RealtimeRecordingClient client)
+    {
+        return client.Decode<RealtimeCombatEventBatch>(
+            RealtimeMessageType.CombatEventBatch,
+            RealtimeProtocol.TryDecodeCombatEventBatch);
+    }
+
+    private static bool IsHitOn(RealtimeCombatEvent value, ulong sourceEntityId, ulong targetEntityId)
+    {
+        return value.Kind == RealtimeCombatEventKind.Hit
+            && value.SourceEntityId == sourceEntityId
+            && value.TargetEntityId == targetEntityId;
     }
 
     private static bool IsInBrokenVolume(RealtimeRecordingClient client)

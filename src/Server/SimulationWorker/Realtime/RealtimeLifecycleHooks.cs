@@ -28,6 +28,7 @@ internal sealed class RealtimeLifecycleHooks
     private readonly List<Action<RealtimePeerContext, ActiveSimulationSession, PlayerSimulationEntity>> connectionEnded = [];
     private readonly List<Action<RealtimePeerContext, ActiveSimulationSession, ulong>> playerRemoved = [];
     private readonly List<Action<IRealtimePeerConnection, ulong>> spawnSent = [];
+    private readonly List<Action<PlayerSimulationEntity>> playerChangedPlace = [];
 
     public IReadOnlyList<Func<ActiveSimulationSession, PlayerPlace?>> PlayerPlacements => playerPlacements;
 
@@ -38,6 +39,8 @@ internal sealed class RealtimeLifecycleHooks
     public IReadOnlyList<Action<RealtimePeerContext, ActiveSimulationSession, ulong>> PlayerRemoved => playerRemoved;
 
     public IReadOnlyList<Action<IRealtimePeerConnection, ulong>> SpawnSent => spawnSent;
+
+    public IReadOnlyList<Action<PlayerSimulationEntity>> PlayerChangedPlace => playerChangedPlace;
 
     // Asked where the new entity of a joining session starts; a reconnect that keeps its entity
     // asks none. The first placement that returns a place wins; without one the player starts at
@@ -79,6 +82,14 @@ internal sealed class RealtimeLifecycleHooks
     {
         ArgumentNullException.ThrowIfNull(hook);
         spawnSent.Add(hook);
+    }
+
+    // Hears every living player that the relocation moved into another place or through a
+    // transition, after the move and before its viewers lose it.
+    public void AddPlayerChangedPlace(Action<PlayerSimulationEntity> hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        playerChangedPlace.Add(hook);
     }
 
     public PlayerPlace? PlaceNewPlayer(ActiveSimulationSession session)
@@ -136,6 +147,14 @@ internal sealed class RealtimeLifecycleHooks
         foreach (var hook in spawnSent)
         {
             hook(peer, entityId);
+        }
+    }
+
+    public void RaisePlayerChangedPlace(PlayerSimulationEntity entity)
+    {
+        foreach (var hook in playerChangedPlace)
+        {
+            hook(entity);
         }
     }
 }

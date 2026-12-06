@@ -381,6 +381,13 @@ it loads its World's spawns, so a spawn file compiled for other places stops the
 worker at start. The Unity actor tools meet the same check before a save,
 because their validation runs that compiler on a copy of the content.
 
+A Mob fights only in the place of its spawn: it takes a target from its damage
+ledger or by detection, and keeps it, only while that player stands in its
+place. A projectile that lands after its shooter left the place still deals its
+damage and tags the Mob, but the Mob does not go after the shooter. How a
+player leaves a place is in
+[Places And Transitions](PROJECT_ARCHITECTURE.md#places-and-transitions).
+
 When a SimulationWorker activates an assignment, it reconstructs normal actor
 baseline state from the compiled spawn definitions. Each live instance receives
 a fresh runtime actor id and network entity id scoped to that worker runtime.

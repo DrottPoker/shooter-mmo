@@ -31,9 +31,14 @@ internal sealed class MobAgent(
     MobLocomotion locomotion,
     WorldActorBrainProfileDefinition brain,
     IReadOnlyList<WorldActorPatrolPointDefinition> patrol,
-    uint thinkIntervalTicks)
+    uint thinkIntervalTicks,
+    int placeIndex)
 {
     public Combatant Combatant { get; } = combatant;
+
+    // The place of the World that holds the Mob's spawn. Actors never change place, so it is
+    // fixed, and the Mob fights only players in it.
+    public int PlaceIndex { get; } = placeIndex;
 
     public WorldActorRuntimeState Actor { get; } = combatant.Actor!;
 

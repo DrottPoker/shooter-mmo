@@ -9,12 +9,14 @@ using Mmorpg.WorldData.Worlds;
 namespace Mmorpg.SimulationWorker.Realtime;
 
 // Moves every living player that stands in the volume of a transition end to the arrival of the
-// other end, facing the arrival's yaw, in the tick it stepped in. The move is a teleport: the
-// player leaves the fights of its old place, every viewer but the owner loses it with one despawn,
-// the viewers at the arrival get it through the next interest refresh, and the owner gets an
-// OwnerPlaceTransition in the same tick. An arrival without walkable ground moves nobody; it is
-// counted each time and logged once per transition end. A lingering body and a dead player stay.
-// The transitions are copied into arrays once, so a tick allocates nothing. Loop-confined.
+// other end, facing the arrival's yaw, in the tick it stepped in. The move goes through the
+// player relocation and always leaves the place: the player leaves the fights of its old place,
+// every viewer but the owner loses it with one despawn, the viewers at the arrival get it through
+// the next interest refresh, and the owner gets an OwnerPlaceTransition in the same tick. The
+// worker checks the ground of every arrival before it starts; should an arrival still have none,
+// the phase moves nobody to it, counts each try, and logs once per transition end. A lingering
+// body and a dead player stay. The arrivals are copied into an array once, so a tick without a
+// move allocates nothing. Loop-confined.
 internal sealed class PlaceTransitionTickPhase
 {
     public const string Name = "place transitions";
@@ -27,7 +29,7 @@ internal sealed class PlaceTransitionTickPhase
     private readonly CollisionChunkGate collisionChunks;
     private readonly LingeringBodies bodies;
     private readonly CombatSystem combat;
-    private readonly EntityPresenceReplicator presence;
+    private readonly PlayerRelocation relocation;
     private readonly ConnectionEntityBindingRegistry connectionBindings;
     private readonly RealtimePeerRegistry peers;
     private readonly RealtimePeerSender sender;
@@ -47,7 +49,7 @@ internal sealed class PlaceTransitionTickPhase
         CollisionChunkGate collisionChunks,
         LingeringBodies bodies,
         CombatSystem combat,
-        EntityPresenceReplicator presence,
+        PlayerRelocation relocation,
         ConnectionEntityBindingRegistry connectionBindings,
         RealtimePeerRegistry peers,
         RealtimePeerSender sender,
@@ -60,7 +62,7 @@ internal sealed class PlaceTransitionTickPhase
         this.collisionChunks = collisionChunks;
         this.bodies = bodies;
         this.combat = combat;
-        this.presence = presence;
+        this.relocation = relocation;
         this.connectionBindings = connectionBindings;
         this.peers = peers;
         this.sender = sender;
@@ -140,9 +142,7 @@ internal sealed class PlaceTransitionTickPhase
             return;
         }
 
-        entity.Movement.Teleport(state);
-        combat.OnPlayerChangedPlace(entity);
-        presence.DespawnForViewers(entity, DespawnReason);
+        relocation.Move(entity, state, DespawnReason, throughTransition: true);
         if (connectionBindings.TryGetConnectionId(entity.NetworkEntityId, out var connectionId)
             && peers.TryGetAuthenticatedPeer(connectionId, out _, out var peer))
         {

@@ -96,13 +96,13 @@ internal sealed class EntityPresenceReplicator(
         }
     }
 
-    // A player that went through a transition leaves every connection that saw it at once, all
-    // but its own, without a spawn at its new place: the interest refresh brings it into the views
-    // around its arrival.
+    // A player that changed place leaves every connection that saw it at once, all but its own,
+    // without a spawn at its new place, and its interest entry moves there in the same step: the
+    // interest refresh brings it into the views around its new position.
     public void DespawnForViewers(PlayerSimulationEntity entity, string reason)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        foreach (var connectionId in interestManager.ForgetViewers(entity.NetworkEntityId))
+        foreach (var connectionId in interestManager.ForgetViewers(RealtimeStateMapper.ToInterestEntity(entity)))
         {
             if (peers.TryGetAuthenticatedPeer(connectionId, out _, out var peer))
             {

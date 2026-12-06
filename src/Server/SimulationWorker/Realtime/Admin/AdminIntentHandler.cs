@@ -31,7 +31,7 @@ internal sealed class AdminIntentHandler(
     DevelopmentAdminOptions options,
     RealtimePeerRegistry peers,
     RealtimePeerSender sender,
-    EntityPresenceReplicator presence,
+    PlayerRelocation relocation,
     CombatSystem combat,
     ICollisionWorld collisionWorld,
     CollisionChunkGate collisionChunks,
@@ -387,9 +387,10 @@ internal sealed class AdminIntentHandler(
         }
     }
 
-    // Moves a living player onto walkable ground at the destination, standing still, and shows
-    // it there to everyone who sees it, as a respawn does. While the collision chunks of the
-    // destination still load, it waits for them and sends no result yet.
+    // Moves a living player onto walkable ground at the destination, standing still, through the
+    // relocation, as a respawn does: inside one place everyone who sees it sees it there, and
+    // into another place it leaves its old place. While the collision chunks of the destination
+    // still load, it waits for them and sends no result yet.
     private RealtimeError? Teleport(
         RealtimePeerContext context,
         PlayerSimulationEntity entity,
@@ -440,8 +441,7 @@ internal sealed class AdminIntentHandler(
             waitingTeleports[entityId] = teleports with { NewestOperationId = intent.OperationId };
         }
 
-        entity.Movement.Teleport(state);
-        presence.RespawnEntityForViewers(entity, TeleportedReason);
+        relocation.Move(entity, state, TeleportedReason, throughTransition: false);
         return null;
     }
 

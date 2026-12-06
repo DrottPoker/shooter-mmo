@@ -13,7 +13,7 @@ internal static class PlacesFeature
             core.CollisionChunks,
             core.Bodies,
             combat.Combat,
-            core.Presence,
+            core.Relocation,
             core.ConnectionBindings,
             core.Peers,
             core.Sender,

@@ -152,19 +152,49 @@ public sealed class SimulationInterestManagerTests
         manager.Refresh(5, 2);
         Assert.Equal(12, manager.ViewerPairCount);
 
-        Assert.Equal([5, 9], manager.ForgetViewers(1));
+        Assert.Equal([5, 9], manager.ForgetViewers(new SimulationInterestEntity(1, 0f, 0f)));
         Assert.Equal([1ul, 2ul, 3ul, 4ul], manager.GetVisibleOrdered(7));
         Assert.Equal([2ul, 3ul, 4ul], manager.GetVisibleOrdered(5));
         Assert.Equal([2ul, 3ul, 4ul], manager.GetVisibleOrdered(9));
         Assert.Equal(10, manager.ViewerPairCount);
-        Assert.Empty(manager.ForgetViewers(1));
+        Assert.Empty(manager.ForgetViewers(new SimulationInterestEntity(1, 0f, 0f)));
 
-        Assert.Equal([5, 7, 9], manager.ForgetViewers(4));
+        Assert.Equal([5, 7, 9], manager.ForgetViewers(new SimulationInterestEntity(4, 30f, 0f)));
         Assert.False(manager.IsVisibleToAnyConnection(4));
         Assert.Equal(7, manager.ViewerPairCount);
 
         Assert.Equal([1ul, 4ul], manager.Refresh(5, 2).Entered);
         Assert.Equal([1ul, 2ul, 3ul, 4ul], manager.GetVisibleOrdered(5));
+    }
+
+    // The forget moves the entity to its new place in the same step, so neither a refresh nor an
+    // entity added before the next index update pairs it at the place it left.
+    [Fact]
+    public void AnEntityWhoseViewersAreForgottenStandsAtItsNewPositionAtOnce()
+    {
+        var manager = new SimulationInterestManager(Config);
+        manager.Synchronize([
+            new SimulationInterestEntity(1, 0f, 0f),
+            new SimulationInterestEntity(2, 1000f, 0f),
+            new SimulationInterestEntity(3, 10f, 0f)
+        ]);
+        manager.Refresh(7, 1);
+        manager.Refresh(5, 2);
+        manager.Refresh(9, 3);
+        Assert.Contains(3ul, manager.GetVisible(7));
+        Assert.DoesNotContain(3ul, manager.GetVisible(5));
+
+        Assert.Equal([7], manager.ForgetViewers(new SimulationInterestEntity(3, 1000f, 10f)));
+
+        // A newcomer at the old place is not paired with the entity that left it.
+        Assert.Equal([7], manager.AddEntity(new SimulationInterestEntity(4, 5f, 0f)));
+        Assert.DoesNotContain(3ul, manager.Refresh(7, 1).Entered);
+        Assert.DoesNotContain(3ul, manager.GetVisible(7));
+        Assert.Contains(3ul, manager.Refresh(5, 2).Entered);
+        var moved = manager.Refresh(9, 3);
+        Assert.Contains(1ul, moved.Exited);
+        Assert.DoesNotContain(4ul, manager.GetVisible(9));
+        Assert.Contains(2ul, manager.GetVisible(9));
     }
 
     // The connection's own entity comes before every other, also when another entity stands at

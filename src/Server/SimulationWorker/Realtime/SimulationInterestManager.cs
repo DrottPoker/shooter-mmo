@@ -759,14 +759,16 @@ public sealed class SimulationInterestManager
     }
 
     // Takes the entity out of the view of every connection that sees it but the one that controls
-    // it, as when the entity went through a transition to another place: the entity and its
-    // controller stay in the index, so the interest refresh brings the entity into the views
-    // around its new position. Returns the connections that saw it, ascending.
-    public IReadOnlyList<int> ForgetViewers(ulong entityId)
+    // it, and moves it to its new position in the same step, as when it changed place: the entity
+    // and its controller stay in the index, so a join, an added entity, or the interest refresh
+    // finds it at its new position, never at the old one. Returns the connections that saw it,
+    // ascending.
+    public IReadOnlyList<int> ForgetViewers(SimulationInterestEntity entity)
     {
+        UpdateEntity(entity);
         return RemoveViewers(
-            entityId,
-            connectionIdsByControlledEntityId.TryGetValue(entityId, out var controller) ? controller : null);
+            entity.EntityId,
+            connectionIdsByControlledEntityId.TryGetValue(entity.EntityId, out var controller) ? controller : null);
     }
 
     // Removes the entity's viewer pairs, which name every connection that sees it, except the

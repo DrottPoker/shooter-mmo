@@ -3,24 +3,64 @@ using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.SimulationWorker.Config;
 
-// Where a character may be in the configured World: its id, its places, and the transitions
-// between them, copied from the validated manifest. A config built without a manifest, as most tests build one,
-// has no places, which puts every position in a place, and no transition. Immutable; every lookup
-// scans the arrays copied once, through the shared WorldPlaces lookups, without allocating.
+// Where a character may be in the configured World: its places and the transitions between
+// them, copied from the validated manifest into flat value arrays, so the lookups that run for
+// every player on every tick scan structs and never allocate. The lookups answer as the shared
+// WorldPlaces lookups do, edges included; each is linear in the places or the transition ends.
+// A config built without a manifest, as most tests build one, has no places, which puts every
+// position in one place, and no transition. Immutable.
 public sealed class WorldPlaceLayout
 {
-    private readonly WorldManifestDocument? places;
+    private readonly WorldManifestDocument? manifest;
+    private readonly PlaceRectangle[] places;
+    private readonly TransitionVolume[] volumes;
+    private readonly string[] transitionIds;
+    private readonly WorldPlaceArrival[] arrivals;
 
-    private WorldPlaceLayout(WorldManifestDocument? places)
+    private WorldPlaceLayout(WorldManifestDocument? manifest)
     {
-        this.places = places;
+        this.manifest = manifest;
+        if (manifest is null)
+        {
+            places = [];
+            volumes = [];
+            transitionIds = [];
+            arrivals = [];
+            return;
+        }
+
+        places = [.. manifest.places.Select(place => new PlaceRectangle(
+            place.bounds.minimumX,
+            place.bounds.maximumX,
+            place.bounds.minimumZ,
+            place.bounds.maximumZ))];
+        HasUndergroundPlace = manifest.places.Any(place =>
+            string.Equals(place.kind, WorldPlaceKinds.Underground, StringComparison.Ordinal));
+        transitionIds = [.. manifest.transitions.Select(transition => transition.id)];
+        var ends = manifest.transitions.SelectMany(transition => transition.ends).ToArray();
+        volumes = [.. ends.Select(end => new TransitionVolume(
+            end.volume.minimumX,
+            end.volume.maximumX,
+            end.volume.minimumY,
+            end.volume.maximumY,
+            end.volume.minimumZ,
+            end.volume.maximumZ))];
+        arrivals = [.. ends.Select(end => new WorldPlaceArrival(
+            end.arrival.x,
+            end.arrival.y,
+            end.arrival.z,
+            end.arrival.yawDegrees))];
     }
 
     public static WorldPlaceLayout Unrestricted { get; } = new(null);
 
-    public int TransitionCount => places?.transitions.Length ?? 0;
+    public int TransitionCount => transitionIds.Length;
 
-    // The manifest must hold a valid World; only its places and transitions are kept.
+    // Whether a place of the World lies in the underground area.
+    public bool HasUndergroundPlace { get; }
+
+    // The manifest must hold a valid World. The layout keeps a copy of its id, places, and
+    // transitions, so a later change to the manifest object changes nothing here.
     public static WorldPlaceLayout FromManifest(WorldManifestDocument manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -32,7 +72,13 @@ public sealed class WorldPlaceLayout
             {
                 id = place.id,
                 kind = place.kind,
-                bounds = Copy(place.bounds)
+                bounds = new WorldBoundsDocument
+                {
+                    minimumX = place.bounds.minimumX,
+                    maximumX = place.bounds.maximumX,
+                    minimumZ = place.bounds.minimumZ,
+                    maximumZ = place.bounds.maximumZ
+                }
             })],
             transitions = [.. manifest.transitions.Select(transition => new WorldTransitionDocument
             {
@@ -61,10 +107,47 @@ public sealed class WorldPlaceLayout
         });
     }
 
+    // The index of the place that holds the point, -1 when it lies in no place, and 0 for every
+    // point of a layout without places.
+    public int PlaceOf(float x, float z)
+    {
+        if (manifest is null)
+        {
+            return 0;
+        }
+
+        for (var index = 0; index < places.Length; index++)
+        {
+            if (places[index].Contains(x, z))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     // Whether the point lies in a place of the World, edges included.
     public bool IsInPlace(float x, float z)
     {
-        return places is null || WorldPlaces.FindPlace(places, x, z) >= 0;
+        return PlaceOf(x, z) >= 0;
+    }
+
+    // Whether the point lies in the place of that index; a place index below 0 holds no point.
+    public bool IsInPlace(int placeIndex, float x, float z)
+    {
+        if (manifest is null)
+        {
+            return placeIndex >= 0;
+        }
+
+        return placeIndex >= 0 && placeIndex < places.Length && places[placeIndex].Contains(x, z);
+    }
+
+    // Whether both points lie in one place; always true without places.
+    public bool AreInSamePlace(float firstX, float firstZ, float secondX, float secondZ)
+    {
+        return IsInPlace(PlaceOf(firstX, firstZ), secondX, secondZ);
     }
 
     // Throws WorldActorValidationException when a placed actor of the World stands or patrols
@@ -72,53 +155,76 @@ public sealed class WorldPlaceLayout
     public void ValidateActors(WorldActorSpawnRuntimeDocument spawns)
     {
         ArgumentNullException.ThrowIfNull(spawns);
-        if (places is not null)
+        if (manifest is not null)
         {
-            WorldActorPlaces.Validate(spawns, places);
+            WorldActorPlaces.Validate(spawns, manifest);
         }
     }
 
     // The transition end whose volume holds the point; volumes never overlap.
     public bool TryFindTransitionEnd(float x, float y, float z, out int transitionIndex, out int endIndex)
     {
-        if (places is null)
+        for (var index = 0; index < volumes.Length; index++)
         {
-            transitionIndex = -1;
-            endIndex = -1;
-            return false;
+            if (volumes[index].Contains(x, y, z))
+            {
+                transitionIndex = index / WorldPlaces.TransitionEndCount;
+                endIndex = index % WorldPlaces.TransitionEndCount;
+                return true;
+            }
         }
 
-        return WorldPlaces.TryFindTransitionEnd(places, x, y, z, out transitionIndex, out endIndex);
+        transitionIndex = -1;
+        endIndex = -1;
+        return false;
     }
 
     public string TransitionId(int transitionIndex)
     {
-        return Transition(transitionIndex).id;
+        RequireTransition(transitionIndex);
+        return transitionIds[transitionIndex];
     }
 
     // Where a character stands and faces after it arrived at the end.
     public WorldPlaceArrival Arrival(int transitionIndex, int endIndex)
     {
-        var arrival = Transition(transitionIndex).ends[endIndex].arrival;
-        return new WorldPlaceArrival(arrival.x, arrival.y, arrival.z, arrival.yawDegrees);
+        RequireTransition(transitionIndex);
+        ArgumentOutOfRangeException.ThrowIfNegative(endIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(endIndex, WorldPlaces.TransitionEndCount);
+        return arrivals[(transitionIndex * WorldPlaces.TransitionEndCount) + endIndex];
     }
 
-    private WorldTransitionDocument Transition(int transitionIndex)
+    private void RequireTransition(int transitionIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(transitionIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(transitionIndex, TransitionCount);
-        return places!.transitions[transitionIndex];
     }
 
-    private static WorldBoundsDocument Copy(WorldBoundsDocument bounds)
+    private readonly record struct PlaceRectangle(float MinimumX, float MaximumX, float MinimumZ, float MaximumZ)
     {
-        return new WorldBoundsDocument
+        public bool Contains(float x, float z)
         {
-            minimumX = bounds.minimumX,
-            maximumX = bounds.maximumX,
-            minimumZ = bounds.minimumZ,
-            maximumZ = bounds.maximumZ
-        };
+            return x >= MinimumX && x <= MaximumX && z >= MinimumZ && z <= MaximumZ;
+        }
+    }
+
+    private readonly record struct TransitionVolume(
+        float MinimumX,
+        float MaximumX,
+        float MinimumY,
+        float MaximumY,
+        float MinimumZ,
+        float MaximumZ)
+    {
+        public bool Contains(float x, float y, float z)
+        {
+            return x >= MinimumX
+                && x <= MaximumX
+                && y >= MinimumY
+                && y <= MaximumY
+                && z >= MinimumZ
+                && z <= MaximumZ;
+        }
     }
 }
 

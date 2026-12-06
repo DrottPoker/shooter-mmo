@@ -87,6 +87,9 @@ internal sealed record RealtimeCoreServices
 
     public required EntityPresenceReplicator Presence { get; init; }
 
+    // Puts a player somewhere else without walking, and leaves its place when the move does.
+    public required PlayerRelocation Relocation { get; init; }
+
     public required AuthorityOperationScheduler AuthorityScheduler { get; init; }
 
     // Session plumbing: the committed carry state, the off-loop join and release, the teardown

@@ -292,6 +292,8 @@ public sealed record SimulationWorkerConfig(
             }
         }
 
+        var placeLayout = worldManifest is null ? null : WorldPlaceLayout.FromManifest(worldManifest);
+
         var udpPort = PositiveInt(
             First(section["UdpPort"], configuration["SIMULATION_WORKER_UDP_PORT"]),
             "SimulationWorker:UdpPort",
@@ -811,6 +813,17 @@ public sealed record SimulationWorkerConfig(
             errors.Add("SimulationWorker interest management requires bounded positive radii, a positive cell size, an exit radius greater than or equal to the enter radius, and no more than 64 searched cells per axis direction.");
         }
 
+        // Places keep out of each other's sight only by distance, so the interest of a player in
+        // one underground place must not reach the next one.
+        if (interestExitRadius >= WorldPlaceRules.MinimumUndergroundSpacing
+            && placeLayout?.HasUndergroundPlace == true)
+        {
+            errors.Add(
+                "SimulationWorker:InterestManagement:ExitRadius must be less than "
+                + WorldPlaceRules.MinimumUndergroundSpacing.ToString(CultureInfo.InvariantCulture)
+                + " m, the least distance between two underground places, because the World has an underground place and a player in one would see into the next.");
+        }
+
         if (interestRefreshIntervalSnapshots > snapshotRateHz)
         {
             errors.Add(
@@ -1010,7 +1023,7 @@ public sealed record SimulationWorkerConfig(
                 collisionLoadRadiusChunks,
                 collisionUnloadRadiusChunks),
             ItemInteraction = itemInteraction,
-            Places = WorldPlaceLayout.FromManifest(worldManifest!),
+            Places = placeLayout!,
             ActorCatalogPath = ResolveOutputPath(section["ActorCatalogPath"], DefaultActorCatalogPath),
             ActorSpawnsPath = WorldManifestFileStore.ResolveActorSpawnsPath(
                 worldDataPath!,

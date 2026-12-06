@@ -234,6 +234,7 @@ internal static class RealtimeServerComposition
             Peers = peers,
             Sender = sender,
             Presence = presence,
+            Relocation = new PlayerRelocation(config.Places, presence, registries.Hooks),
             AuthorityScheduler = new AuthorityOperationScheduler(peers, availability),
             CarrySync = new CarryStateSynchronizer(
                 host.ItemStateStore,

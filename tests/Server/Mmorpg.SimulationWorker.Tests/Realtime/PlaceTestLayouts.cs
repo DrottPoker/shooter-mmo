@@ -5,13 +5,15 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
 // Places and transitions on the 30 m flat ground of the harness World, whose movement bounds
 // reach 14 m from the origin and whose spawn is (0, 0, -1). The test World is too small for an
-// underground place, so both ends of every transition lie in the one surface place, which the
-// manifest allows; the worker treats such a transition as any other.
+// underground place, so the transitions join surface places: most join the one surface place to
+// itself, which the manifest allows and the worker treats as any other transition, and the gate
+// joins two surface places side by side.
 internal static class PlaceTestLayouts
 {
     public const string StairsId = "test-stairs";
     public const string BrokenId = "test-broken";
     public const string DoorId = "test-door";
+    public const string GateId = "test-gate";
 
     // Stepping into the box around (9, -9) arrives at (-6, 0, 9) facing 90 degrees; stepping into
     // the box around (-9, 9) arrives at (6, 0, -9) facing 180 degrees.
@@ -64,6 +66,37 @@ internal static class PlaceTestLayouts
         return Surface(14f, transitions);
     }
 
+    // The stairs between the two places of WestAndEast: stepping into the box around (9, -9) in
+    // the east arrives at (-6, 0, 9) in the west, and stepping into the box around (-9, 9) in the
+    // west arrives at (6, 0, -9) in the east.
+    public static WorldTransitionDocument Gate => Transition(
+        GateId,
+        End(8f, 10f, -10f, -8f, arrivalX: 6f, arrivalY: 0f, arrivalZ: -9f, yaw: 180f, placeId: "east"),
+        End(-10f, -8f, 8f, 10f, arrivalX: -6f, arrivalY: 0f, arrivalZ: 9f, yaw: 90f, placeId: "west"));
+
+    // Two surface places: the west one up to x = 1, which holds the spawn, and the east one from
+    // x = 2, with the transitions.
+    public static WorldPlaceLayout WestAndEast(params WorldTransitionDocument[] transitions)
+    {
+        return WorldPlaceLayout.FromManifest(new WorldManifestDocument
+        {
+            formatVersion = WorldManifestFormat.Version,
+            worldId = RealtimeServerHarness.WorldId,
+            displayName = "Place Test World",
+            clientSceneName = "PlaceTestWorld",
+            groundHeight = 0f,
+            bounds = Bounds(-14f, 14f),
+            undergroundStartZ = 1000f,
+            places =
+            [
+                new WorldPlaceDocument { id = "west", kind = WorldPlaceKinds.Surface, bounds = Bounds(-14f, 1f) },
+                new WorldPlaceDocument { id = "east", kind = WorldPlaceKinds.Surface, bounds = Bounds(2f, 14f) }
+            ],
+            transitions = transitions,
+            spawn = new WorldSpawnDocument { x = 0f, y = 0f, z = -1f, yawDegrees = 0f }
+        });
+    }
+
     private static WorldBoundsDocument Bounds(float minimumX, float maximumX)
     {
         return new WorldBoundsDocument { minimumX = minimumX, maximumX = maximumX, minimumZ = -14f, maximumZ = 14f };
@@ -83,11 +116,12 @@ internal static class PlaceTestLayouts
         float arrivalX,
         float arrivalY,
         float arrivalZ,
-        float yaw)
+        float yaw,
+        string placeId = "surface")
     {
         return new WorldTransitionEndDocument
         {
-            placeId = "surface",
+            placeId = placeId,
             volume = new WorldVolumeDocument
             {
                 minimumX = minimumX,

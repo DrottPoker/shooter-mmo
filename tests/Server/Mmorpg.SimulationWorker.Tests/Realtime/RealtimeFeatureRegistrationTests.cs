@@ -192,6 +192,9 @@ public sealed class RealtimeFeatureRegistrationTests
         Assert.Equal(
             [typeof(CombatReplicator)],
             hooks.SpawnSent.Select(hook => hook.Method.DeclaringType));
+        Assert.Equal(
+            [typeof(CombatSystem)],
+            hooks.PlayerChangedPlace.Select(hook => hook.Method.DeclaringType));
     }
 
     [Fact]
