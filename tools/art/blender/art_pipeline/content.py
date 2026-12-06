@@ -534,11 +534,18 @@ def _scene() -> dict:
             "simplifySubdivisionRender": scene.render.simplify_subdivision_render}
 
 
+def _light(light: bpy.types.Light) -> dict:
+    """What the export records of a building's light: its type, color, power, and reach."""
+    return {"type": light.type, "color": np.array(light.color, np.float64), "energy": light.energy,
+            "customDistance": light.use_custom_distance, "cutoffDistance": light.cutoff_distance}
+
+
 def _model_parts(objects: list[bpy.types.Object], variant_prefixes: bool = False, armatures: bool = False) -> dict:
     """The parts of a model stage: shape, with the scene settings the export reads, uv, and
     materials. An armature's custom properties belong to its skeleton. With armatures the shape also
     holds the armature modifiers and the weights they read, and every mesh as the export writes it
-    with everything applied, for an asset without a weights part."""
+    with everything applied, for an asset without a weights part. A building's light holds what the
+    export records of it, so an asset without lights keeps its fingerprints."""
     shape = {}
     for obj in objects:
         entry = {"object": _object(obj, properties=obj.type != "ARMATURE", armatures=armatures)}
@@ -547,6 +554,8 @@ def _model_parts(objects: list[bpy.types.Object], variant_prefixes: bool = False
             # Without a rig stage the export applies everything, so the applied mesh is content too.
             if armatures:
                 entry["evaluated"] = _evaluated_mesh(obj)
+        elif obj.type == "LIGHT":
+            entry["light"] = _light(obj.data)
         shape[obj.name] = entry
     uv = {obj.name: _uvs(obj) for obj in objects if obj.type == "MESH"}
     return {"shape": {"objects": shape, "scene": _scene()}, "uv": uv, "materials": _materials(objects, variant_prefixes)}

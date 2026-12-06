@@ -3515,6 +3515,21 @@
         },
         {
             "StableId": "",
+            "SourcePath": "DevelopmentWorld2/Environment/Town/PilotKeep/PilotKeep/Storey_1_Upper/Upper_Stand/Col_Box_Upper_Stand#BoxCollider0",
+            "LayerMask": 3,
+            "CenterX": -24.400001525878906,
+            "CenterY": 4.049999713897705,
+            "CenterZ": 18.899999618530273,
+            "HalfExtentX": 0.19999992847442627,
+            "HalfExtentY": 0.44999998807907104,
+            "HalfExtentZ": 0.20000004768371582,
+            "RotationX": 0.0,
+            "RotationY": 1.0,
+            "RotationZ": 0.0,
+            "RotationW": -4.371138828673793e-8
+        },
+        {
+            "StableId": "",
             "SourcePath": "DevelopmentWorld2/Environment/Town/PilotKeep/PilotKeep/Storey_1_Upper/Wall_1_East/Wall_1_East_Upper/Col_Box_Wall_1_East_01#BoxCollider0",
             "LayerMask": 3,
             "CenterX": -28.700000762939453,

@@ -820,7 +820,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // URP Lit everywhere, except the body materials that paint layers paint over, which use
-        // the skin shader, URP Lit with paint layers, the Debug menu's line material, which is
+        // the skin shader, URP Lit with paint layers, the building cutaway's fade variants, on its
+        // fade shader, the Debug menu's line material, which is
         // URP Unlit so its lines keep their colors in any light, the materials inside
         // TextMesh Pro font assets, which use its shaders, and the built-in material of a font
         // file.
@@ -880,6 +881,13 @@ namespace Mmorpg.Client.Tests.EditMode
                                 ? WaterAssets.ParticleShaderName
                                 : WaterAssets.ShaderName),
                         path);
+                    continue;
+                }
+
+                // The cutaway's fade variants exist for their shader variants in a build.
+                if (path.StartsWith(BuildingCutawayFadeVariants.Folder + "/", System.StringComparison.Ordinal))
+                {
+                    Assert.That(material.shader, Is.SameAs(AssetDatabase.LoadAssetAtPath<Shader>(BuildingCutawayControllerTests.FadeShaderPath)), path);
                     continue;
                 }
 

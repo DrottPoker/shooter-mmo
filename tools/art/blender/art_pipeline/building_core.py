@@ -8,7 +8,9 @@ Wall_<n>_<Name> and partitions Partition_<n>_<Name>, each turned about Z only wi
 child <wall>_Upper, what the cutaway hides, and anything else it draws. Collider proxies Col_Box_<Name>,
 a box in its own space, and Col_Mesh_<Name>, a mesh with faces, may sit anywhere below a storey, and
 every wall has one below its upper part. Footprints and proxies have no material, are never drawn, and
-do not count toward the triangle budget. validate.py reads the Export collection into Node records
+do not count toward the triangle budget. Point lights Light_<Name> may sit anywhere below a storey,
+at most MAX_LIGHTS_PER_STOREY below one, each with a power and a reach and no children; one below a
+wall's upper part goes out with the wall. validate.py reads the Export collection into Node records
 and adds what building_errors finds. Only the standard library."""
 
 import re
@@ -22,6 +24,10 @@ COLLIDER_PREFIX = "Col_"
 BOX_PREFIX = "Col_Box_"
 MESH_PREFIX = "Col_Mesh_"
 FOOTPRINT_PREFIX = "Footprint_"
+LIGHT_PREFIX = "Light_"
+LIGHT_PATTERN = re.compile(r"^Light_[A-Za-z0-9][A-Za-z0-9_]*$")
+# URP lights an object with at most four additional lights, and a storey's floor is one object.
+MAX_LIGHTS_PER_STOREY = 4
 TOLERANCE = 1e-4
 
 
@@ -29,7 +35,8 @@ TOLERANCE = 1e-4
 class Node:
     """One object of the Export collection: its name, its type as Blender names it, its parent's name
     (None for a root), its matrix in its parent's space as four rows, and for a mesh its face count, its
-    material slots, its modifiers, and the vertices in its own space that a rule reads."""
+    material slots, its modifiers, and the vertices in its own space that a rule reads; for a light its
+    type as Blender names it, its power in watts, and its reach, the custom distance, or 0 without one."""
     name: str
     type: str
     parent: str | None
@@ -39,12 +46,21 @@ class Node:
     materials: int = 0
     modifiers: int = 0
     vertices: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
+    light_type: str = ""
+    power: float = 0.0
+    reach: float = 0.0
 
 
 def is_proxy(name: str) -> bool:
     """A footprint or a collider proxy: read on import, never drawn, outside the triangle budget and
     the material rules."""
     return name.startswith(COLLIDER_PREFIX) or name.startswith(FOOTPRINT_PREFIX)
+
+
+def drawn(name: str, building: bool) -> bool:
+    """Whether a review sheet draws an exported object: every one, except a building's footprints and
+    collider proxies, which the game never draws either."""
+    return not (building and is_proxy(name))
 
 
 def _unrotated(matrix: tuple[tuple[float, ...], ...]) -> bool:
@@ -138,9 +154,15 @@ def building_errors(nodes: list[Node]) -> list[str]:
                 stack.append(child.name)
 
     footprints: dict[int, list[Node]] = {number: [] for number in storeys}
+    lights: dict[int, list[str]] = {number: [] for number in storeys}
     for node in sorted(nodes, key=lambda n: n.name):
         parent = by_name.get(node.parent) if node.parent is not None else None
         number = storey_of.get(node.name)
+
+        if node.type == "LIGHT" or node.name.startswith(LIGHT_PREFIX):
+            errors.extend(_light_errors(node, number, children.get(node.name, [])))
+            if number is not None and node.type == "LIGHT":
+                lights[number].append(node.name)
 
         if node.name.startswith(FOOTPRINT_PREFIX):
             match = FOOTPRINT_PATTERN.match(node.name)
@@ -203,4 +225,28 @@ def building_errors(nodes: list[Node]) -> list[str]:
     for number, storey in sorted(storeys.items()):
         if len(footprints[number]) != 1:
             errors.append(f'The storey "{storey.name}" needs one footprint, Footprint_{number}, its outline seen from above.')
+        if len(lights[number]) > MAX_LIGHTS_PER_STOREY:
+            errors.append(f'The storey "{storey.name}" holds {len(lights[number])} lights; URP lights an object with at most '
+                          f"{MAX_LIGHTS_PER_STOREY}, and a storey's floor is one object.")
+    return errors
+
+
+def _light_errors(node: Node, storey: int | None, children: list[Node]) -> list[str]:
+    """The problems of a light, or of an object named like one: a point light Light_<Name> below a
+    storey, with a power, a reach, and no children."""
+    if node.type != "LIGHT":
+        return [f'"{node.name}" is a {node.type}; an object named Light_<Name> is a point light.']
+    errors = []
+    if not LIGHT_PATTERN.match(node.name):
+        errors.append(f'The light "{node.name}" must be named Light_<Name>.')
+    if node.light_type != "POINT":
+        errors.append(f'The light "{node.name}" is a {node.light_type} light; a building holds point lights only.')
+    if node.reach <= 0.0:
+        errors.append(f'The light "{node.name}" needs Custom Distance on with a positive distance, its reach in Unity.')
+    if node.power <= 0.0:
+        errors.append(f'The light "{node.name}" needs a positive power.')
+    if storey is None:
+        errors.append(f'The light "{node.name}" must lie below a storey.')
+    if children:
+        errors.append(f'The light "{node.name}" must have no children.')
     return errors

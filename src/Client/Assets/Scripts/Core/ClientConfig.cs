@@ -48,9 +48,14 @@ namespace Mmorpg.Client.Core
         [SerializeField] private Material waterSprayMaterial;
 
         // The shader of the runtime copies through which the parts of a building fade away, URP
-        // Lit with a dither; no material asset uses it. Referencing it here puts it into the
-        // client content.
+        // Lit with a dither. Referencing it here puts it into the client content.
         [SerializeField] private Shader buildingCutawayFadeShader;
+
+        // One material on that shader per keyword set of the materials that can fade, such as
+        // _EMISSION and the set without keywords, so a player build keeps the variants the
+        // runtime copies draw with. The Editor's BuildingCutawayFadeVariants writes them; nothing
+        // draws with them.
+        [SerializeField] private Material[] buildingCutawayFadeVariants = new Material[0];
 
         public int RequestTimeoutSeconds
         {
@@ -115,6 +120,11 @@ namespace Mmorpg.Client.Core
         public Shader BuildingCutawayFadeShader
         {
             get { return buildingCutawayFadeShader; }
+        }
+
+        public IReadOnlyList<Material> BuildingCutawayFadeVariants
+        {
+            get { return buildingCutawayFadeVariants; }
         }
 
         // The handle keeps the configuration and the catalog it references loaded. The owner

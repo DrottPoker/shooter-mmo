@@ -16,6 +16,8 @@ STAGES = {"static": ("model",), "skinned": ("model", "rig", "animation"), "anima
 # What each kind exports up to its rig stage, and from it on. The model stage of a skinned asset
 # leaves an armature to the rig stage's rules.
 OBJECT_TYPES = {"static": {"MESH", "EMPTY"}, "skinned": {"MESH", "EMPTY", "ARMATURE"}, "animations": {"ARMATURE"}}
+# A building may also hold point lights, Light_<Name>, which building_core.py checks.
+BUILDING_OBJECT_TYPES = {"MESH", "EMPTY", "LIGHT"}
 RIGGED_OBJECT_TYPES = {"MESH", "ARMATURE"}
 # Kinds with an armature from their first stage on.
 ARMATURE_KINDS = {"animations"}
@@ -133,6 +135,8 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
     rigged = "rig" in reached or kind in ARMATURE_KINDS
     if "rig" in reached:
         allowed_types = RIGGED_OBJECT_TYPES
+    elif building:
+        allowed_types = BUILDING_OBJECT_TYPES
 
     objects = export_objects()
     for obj in objects:
@@ -187,20 +191,25 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
 
 def _building_nodes(objects: list[bpy.types.Object]) -> list[building_core.Node]:
     """The Export collection as the building rules read it: every object's matrix in its parent's
-    space, and the vertices of the footprints and collider proxies."""
+    space, the vertices of the footprints and collider proxies, and what a light is and how far it
+    reaches."""
     exported = set(objects)
     nodes = []
     for obj in objects:
         parent = obj.parent if obj.parent in exported else None
         matrix = parent.matrix_world.inverted() @ obj.matrix_world if parent is not None else obj.matrix_world
         mesh = obj.data if obj.type == "MESH" else None
+        light = obj.data if obj.type == "LIGHT" else None
         read = mesh is not None and building_core.is_proxy(obj.name)
         nodes.append(building_core.Node(
             name=obj.name, type=obj.type, parent=parent.name if parent is not None else None,
             matrix=tuple(tuple(row) for row in matrix),
             faces=len(mesh.polygons) if mesh is not None else 0,
             materials=len(obj.material_slots), modifiers=len(obj.modifiers),
-            vertices=tuple(tuple(v.co) for v in mesh.vertices) if read else ()))
+            vertices=tuple(tuple(v.co) for v in mesh.vertices) if read else (),
+            light_type=light.type if light is not None else "",
+            power=float(light.energy) if light is not None else 0.0,
+            reach=float(light.cutoff_distance) if light is not None and light.use_custom_distance else 0.0))
     return nodes
 
 

@@ -8,35 +8,37 @@
     "triangleBudget": 8000,
     "content": {
         "version": 1,
-        "sourceSha256": "3aad2d208c1009d09d2056fbaccf1dfa371309ac77e5449ccc856042a10336b1",
+        "sourceSha256": "3f45ee6bba67c66e9405ed309e41fa647e62ee8f7966e009be48aeb5338006a4",
         "stages": {
-            "model": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
+            "model": "ea2ea171a4a62a9bbf4df94a663ca8f034e157400735c031b7c89ebb9bd82029"
         },
         "parts": {
-            "materials": "f3fb64378268c9c3a62b98517d34fc3777904dd959601354f375ebd0aa215f8b",
-            "shape": "b7f9c5fa0e3e9882eefa139892130671f2f07e4223362da940f92ee04b20ec00",
-            "uv": "3aab17169028f1294628680662c4eb86f94e75f1660c61eccb859037711c9cdb"
+            "materials": "c5abeeefe50417eea02fe09bc01c80932f46989d18200b0f10a91964482c9980",
+            "shape": "9e2a1b1e2db92380fca18255e1af3044ec7f239dd0b922bbd491a6ea797929ff",
+            "uv": "44adca5060070bddeee340f101fc232f020ed12bd68c778626d71f11950ff46e"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-06",
-            "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860"
+            "contentSha256": "ea2ea171a4a62a9bbf4df94a663ca8f034e157400735c031b7c89ebb9bd82029"
         }
     },
     "export": {
-        "contentSha256": "e94dc86bc0270d9d88bb34b45b3672f17031c2aed330c0126e5d438339ad0860",
-        "targetSha256": "ec1ef2dc824678911faf2f15ca1cf1f40de07bf2dd3e0517a0e887acb9b9c1d6",
+        "contentSha256": "ea2ea171a4a62a9bbf4df94a663ca8f034e157400735c031b7c89ebb9bd82029",
+        "targetSha256": "df75c2309812924a210ae6585d7460e9b46054aa821722ee890ab23f1bf26918",
         "materials": [
             {
                 "name": "M_PilotKeep_Cloth",
-                "baseColor": "#CB5959",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_Cloth",
                 "metallic": 0.0,
                 "smoothness": 0.15
             },
             {
                 "name": "M_PilotKeep_Floor",
-                "baseColor": "#BCAD9B",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_Floor",
                 "metallic": 0.0,
                 "smoothness": 0.15
             },
@@ -44,32 +46,76 @@
                 "name": "M_PilotKeep_Glow",
                 "baseColor": "#FFDA95",
                 "metallic": 0.0,
-                "smoothness": 0.15
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
             },
             {
                 "name": "M_PilotKeep_Roof",
-                "baseColor": "#8195AD",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_Roof",
                 "metallic": 0.0,
                 "smoothness": 0.15
             },
             {
                 "name": "M_PilotKeep_Stone",
-                "baseColor": "#CECBC4",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_Stone",
                 "metallic": 0.0,
                 "smoothness": 0.15
             },
             {
                 "name": "M_PilotKeep_StoneDark",
-                "baseColor": "#AAA8A6",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_StoneDark",
                 "metallic": 0.0,
                 "smoothness": 0.15
             },
             {
                 "name": "M_PilotKeep_Wood",
-                "baseColor": "#A68665",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_PilotKeep_Wood",
                 "metallic": 0.0,
                 "smoothness": 0.15
             }
+        ],
+        "textures": [
+            {
+                "name": "T_PilotKeep_Cloth",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_Cloth.png",
+                "sha256": "479013a238b34e5fc629372c6cc8b4de34ac622fe4627e881c97c42e70b5274a"
+            },
+            {
+                "name": "T_PilotKeep_Floor",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_Floor.png",
+                "sha256": "b98cb7cdea434dd76a3bd9eeeab68e5e97ff9e380936977712ef674ad086183b"
+            },
+            {
+                "name": "T_PilotKeep_Roof",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_Roof.png",
+                "sha256": "62764ceac7ba3a8b7f34a416c3cc7e39c5eb33eff311ea428409c9c5ee4e8a36"
+            },
+            {
+                "name": "T_PilotKeep_Stone",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_Stone.png",
+                "sha256": "a418b6c3ad7090517aaef73f71ee8fcb245e9d96531d4b889f45bc027677b178"
+            },
+            {
+                "name": "T_PilotKeep_StoneDark",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_StoneDark.png",
+                "sha256": "e447b88abc5c45cdd07fbe11841e09f629a537389e04bea9e96f5942ed0de329"
+            },
+            {
+                "name": "T_PilotKeep_Wood",
+                "target": "src/Client/Assets/Art/Textures/Buildings/T_PilotKeep_Wood.png",
+                "sha256": "0c4464921ed70bffca5c3de946fd01c6a5d5bc2ed07e84119e5c1acc0ce5f0f9"
+            }
+        ],
+        "lights": [
+            { "name": "Light_GateTorch", "color": "#FFDDAD", "intensity": 1.0, "range": 5.0 },
+            { "name": "Light_HallLantern", "color": "#FFDDAD", "intensity": 1.5, "range": 6.0 },
+            { "name": "Light_HallTable", "color": "#FFDDAD", "intensity": 2.0, "range": 5.0 },
+            { "name": "Light_TowerTable", "color": "#FFDDAD", "intensity": 2.0, "range": 5.0 },
+            { "name": "Light_UpperStand", "color": "#FFDDAD", "intensity": 2.0, "range": 6.0 }
         ]
     }
 }

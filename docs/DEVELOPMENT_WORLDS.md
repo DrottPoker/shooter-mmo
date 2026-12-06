@@ -166,6 +166,9 @@ and Y north, stands at `(-22 - x, 23 - y)` in the World:
 | Straight stairs | X `-21.9` to `-27.4`, Z `26.1` to `27.4` | Eleven 0.327 m steps with 0.5 m treads, rising westward to a landing at 3.6 m, a rail on their open side |
 | Upper floor | Floor at 3.6 m | The railing along the stair well ends 1.5 m before the east wall, at the top tread; a chamber behind a partition at 45 degrees, and the tower door, 2.6 m high |
 | Tower | Center `(-29, 18)`, 3.6 m outer radius | Curved stairs of eleven steps along its wall from the upper floor to its top room at 7.2 m, the top room's floor open over the whole stairs, and its cone roof |
+| Upper floor stand | X `-24.6` to `-24.2`, Z `18.7` to `19.1`, 0.9 m high | A wooden stand behind the gate wall that collides, with a candle on it |
+| Lights | The gate torch at `(-21.35, 2.1, 17.2)` outside the gate and the hall lantern at `(-24.8, 2.2, 19.4)` inside it, both on the gate wall's upper part; the hall table's candle light at `(-25.8, 1.5, 22.8)`; the stand's at `(-24.4, 5.1, 18.9)`; the tower table's at `(-27.7, 8.7, 18)` | Warm point lights without shadows: the torch at intensity 1 and 5 m range, the lantern at 1.5 and 6 m, the candles at 2 and 5 or 6 m, so a wall beside one is lit warm without blowing out and a candle lights a pool on its table. The torch and the lantern go out while the gate wall is cut, the others while their storey is hidden. The candles glow in `M_PilotKeep_Glow` |
+| Look | Every wall, roof, floor, and piece of wood | [Tiling textures](ART_PIPELINE.md#buildings) painted stroke by stroke: light stone courses of 0.55 m that run unbroken around the tower and start above each storey's dark base course, blue slates whose rows run on around the cone, floor boards, planks, and red cloth. A cut wall's top shows one row of stones |
 | Sign | `(-18, 0, 14)` | `KEEP`, east of the gate |
 
 ### Movement Course
@@ -567,12 +570,18 @@ describes. These rules apply to every World scene.
   non-convex `MeshCollider`. The client switches the colliders of a hidden part
   off and passes a ground click through each box of it, a mesh by the bounds of
   its mesh, and the bake reads them as World collision like any other. Give
-  every part a URP Lit material of the palette, so it fades.
-  Until a shader variant collection keeps the fade shader's variants for
-  material keywords, use Lit materials without maps, as the palette's are: a
-  normal map, an emission, or an alpha clip would fade with the wrong variant in
-  a player build, as the limits of
-  [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
+  every part a URP Lit material of the palette, so it fades. A glowing
+  material, with an emission, fades in a player build too, through the fade
+  shader's variant materials of
+  [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). The art
+  pipeline makes no material with a normal map, a mask map, or an alpha clip, so
+  none is supported; such a material would need its own keyword set among the
+  variants.
+- A light hangs below the part it belongs to and goes out while that part is
+  hidden: a lantern on a wall below the wall's upper part, a candle's light
+  below its storey. A storey holds at most four lights, as
+  [Buildings](ART_PIPELINE.md#buildings) explains, and a light casts no shadow,
+  so it shines through walls and floors; keep its range within its room.
 - Names below one parent are unique, because the bake names each box by its
   path in the hierarchy.
 - The builders make a building with helpers of `DevelopmentWorldBuilder`.
@@ -587,8 +596,8 @@ describes. These rules apply to every World scene.
   as its footprint, adds the `BuildingCutaway` to the building's group,
   configures it, and stops the rebuild when it does not validate.
 - A building from Blender follows the convention of
-  [Buildings](ART_PIPELINE.md#buildings), and its import makes its colliders and
-  its configured `BuildingCutaway`, so the builder places the imported model
+  [Buildings](ART_PIPELINE.md#buildings), and its import makes its colliders,
+  its lights, and its configured `BuildingCutaway`, so the builder places the imported model
   whole: `PrefabUtility.InstantiatePrefab` below the collision root, placed and
   turned, with nothing added or removed. `Finish` makes it static like the rest.
   The pilot keep is placed so by `DevelopmentWorld2Builder`, whose rebuild stops

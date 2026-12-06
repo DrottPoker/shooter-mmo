@@ -102,6 +102,8 @@ $script:ArtNamePattern = '^[A-Za-z][A-Za-z0-9_]*$'
 $script:ArtShaPattern = '^[0-9a-f]{64}$'
 $script:ArtDatePattern = '^\d{4}-\d{2}-\d{2}$'
 $script:ArtPartPattern = '^[A-Za-z][A-Za-z0-9]*(:[A-Za-z][A-Za-z0-9_]*)?$'
+# A building's point light, as building_core.py names it.
+$script:ArtLightPattern = '^Light_[A-Za-z0-9][A-Za-z0-9_]*$'
 
 function Get-ArtRelativePath([string]$Path) {
     $full = [System.IO.Path]::GetFullPath($Path)
@@ -375,6 +377,26 @@ function ConvertTo-ArtClipRecords($Records, [string[]]$Clips) {
 
     if ($result.Count -ne $Clips.Count) {
         return $null
+    }
+
+    return , $result.ToArray()
+}
+
+function ConvertTo-ArtLightRecords($Records) {
+    # Returns a building's light records as one array, empty when there are none, or $null when any
+    # entry is malformed or a duplicate: each names a point light Light_<Name> with its sRGB color
+    # (#RRGGBB) and a positive intensity and range.
+    $result = New-Object System.Collections.Generic.List[object]
+    $names = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($record in @($Records | Where-Object { $null -ne $_ })) {
+        $name = [string]$record.name
+        if ($name -cnotmatch $script:ArtLightPattern -or [string]$record.color -cnotmatch '^#[0-9A-F]{6}$' -or
+            -not (Test-ArtNumber $record.intensity) -or $record.intensity -le 0 -or
+            -not (Test-ArtNumber $record.range) -or $record.range -le 0 -or -not $names.Add($name)) {
+            return $null
+        }
+
+        $result.Add([ordered]@{ name = $name; color = [string]$record.color; intensity = [double]$record.intensity; range = [double]$record.range })
     }
 
     return , $result.ToArray()
@@ -2546,6 +2568,9 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $materials = ConvertTo-ArtMaterialRecords $json.export.materials
         $textureFolder = Get-ArtTextureFolder $target
         $textures = ConvertTo-ArtTextureRecords $json.export.textures $textureFolder
+        # Only a building has lights; an export without them leaves the list out.
+        $hasLights = $null -ne $json.export.PSObject.Properties['lights']
+        $lights = if ($hasLights) { ConvertTo-ArtLightRecords $json.export.lights } else { , @() }
         $clipRecords = $null
         if ([string]$json.kind -eq "skinned") {
             $clipRecords = ConvertTo-ArtClipRecords $json.export.clips $clips
@@ -2579,6 +2604,12 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         elseif ([string]$json.kind -ne "skinned" -and $null -ne $json.export.clips) {
             $problems.Add("only the export of a skinned asset has clips")
         }
+        elseif ($hasLights -and -not $building) {
+            $problems.Add("only the export of a building has lights")
+        }
+        elseif ($null -eq $lights) {
+            $problems.Add("export.lights must list every light of the building once with its name Light_<Name>, color (#RRGGBB), and a positive intensity and range")
+        }
         elseif ($null -ne $json.export.PSObject.Properties["dataSha256"] -and
             ([string]$json.kind -ne "skinned" -or [string]$json.export.dataSha256 -cnotmatch $script:ArtShaPattern)) {
             $problems.Add("only the export of a skinned asset with an editable body has a dataSha256, the hash of its topology $(Get-ArtDataTarget $target)")
@@ -2604,6 +2635,7 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
                 materials = $materials
                 textures = $textures
                 clips = $clipRecords
+                lights = $lights
             }
 
             # A record that no longer fits the manifest, such as after a change of its variants,
@@ -2661,13 +2693,24 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
     }
 }
 
-function Add-ArtClipLines($Lines, $ClipRecords) {
+function Add-ArtClipLines($Lines, $ClipRecords, [string]$Comma = "") {
     $Lines.Add('        "clips": [')
     for ($i = 0; $i -lt $ClipRecords.Count; $i++) {
         $clip = $ClipRecords[$i]
         $comma = if ($i -lt $ClipRecords.Count - 1) { "," } else { "" }
         $loop = if ($clip.loop) { "true" } else { "false" }
         $Lines.Add("            { `"name`": `"$($clip.name)`", `"frames`": $($clip.frames), `"loop`": $loop }$comma")
+    }
+    $Lines.Add("        ]$Comma")
+}
+
+function Add-ArtLightLines($Lines, $LightRecords) {
+    # A building's point lights, one per line, sorted by name as the export reports them.
+    $Lines.Add('        "lights": [')
+    for ($i = 0; $i -lt $LightRecords.Count; $i++) {
+        $light = $LightRecords[$i]
+        $comma = if ($i -lt $LightRecords.Count - 1) { "," } else { "" }
+        $Lines.Add("            { `"name`": `"$($light.name)`", `"color`": `"$($light.color)`", `"intensity`": $(Format-ArtNumber $light.intensity), `"range`": $(Format-ArtNumber $light.range) }$comma")
     }
     $Lines.Add("        ]")
 }
@@ -2798,16 +2841,21 @@ function Write-ArtAssetManifest($Manifest) {
         }
         $textures = @($Manifest.Export.textures)
         $clipRecords = @($Manifest.Export.clips | Where-Object { $null -ne $_ })
-        # Only painted materials have textures and only skinned assets have clips, so the
-        # records of other assets stay as they are.
-        $more = $textures.Count -gt 0 -or $clipRecords.Count -gt 0
+        $lightRecords = @($Manifest.Export.lights | Where-Object { $null -ne $_ })
+        # Only painted materials have textures, only skinned assets have clips, and only buildings
+        # have lights, so the records of other assets stay as they are.
+        $more = $textures.Count -gt 0 -or $clipRecords.Count -gt 0 -or $lightRecords.Count -gt 0
         Add-ArtMaterialLines $lines @($Manifest.Export.materials) $(if ($more) { "," } else { "" })
         if ($textures.Count -gt 0) {
-            Add-ArtTextureLines $lines $textures $(if ($clipRecords.Count -gt 0) { "," } else { "" })
+            Add-ArtTextureLines $lines $textures $(if ($clipRecords.Count -gt 0 -or $lightRecords.Count -gt 0) { "," } else { "" })
         }
 
         if ($clipRecords.Count -gt 0) {
-            Add-ArtClipLines $lines $clipRecords
+            Add-ArtClipLines $lines $clipRecords $(if ($lightRecords.Count -gt 0) { "," } else { "" })
+        }
+
+        if ($lightRecords.Count -gt 0) {
+            Add-ArtLightLines $lines $lightRecords
         }
         $lines.Add("    }")
     }

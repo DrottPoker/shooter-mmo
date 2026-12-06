@@ -9,23 +9,31 @@ namespace Mmorpg.Client.Editor
 {
     // The import step of a building, a static model below Assets/Art/Models/Buildings that follows
     // the building rules of docs/ART_PIPELINE.md: its collider proxies become colliders without a
-    // renderer, its footprints are read and removed, and the model root gets a BuildingCutaway
-    // configured from its storeys and walls. ArtModelImportRules runs it after the model imported.
+    // renderer, its Light_<Name> objects get the point lights of its export record, its footprints
+    // are read and removed, and the model root gets a BuildingCutaway configured from its storeys
+    // and walls. ArtModelImportRules runs it after the model imported.
     public static class BuildingModelImport
     {
         public const string BoxPrefix = "Col_Box_";
         public const string MeshPrefix = "Col_Mesh_";
+        public const string LightPrefix = "Light_";
         public const string UpperSuffix = "_Upper";
 
         private static readonly Regex StoreyPattern = new Regex(@"^Storey_(0|[1-9][0-9]*)_", RegexOptions.CultureInvariant);
         private static readonly Regex FootprintPattern = new Regex(@"^Footprint_(0|[1-9][0-9]*)$", RegexOptions.CultureInvariant);
         private static readonly Regex WallPattern = new Regex(@"^(Wall|Partition)_(0|[1-9][0-9]*)_", RegexOptions.CultureInvariant);
 
-        // Turns the imported hierarchy below the model root into a building that collides and
-        // opens. Returns an empty string, or what keeps it from being one.
-        public static string Apply(GameObject modelRoot)
+        // Turns the imported hierarchy below the model root into a building that collides, shines,
+        // and opens. Returns an empty string, or what keeps it from being one.
+        public static string Apply(GameObject modelRoot, IReadOnlyList<ArtLightRecord> lights)
         {
             var model = modelRoot.transform;
+            var lightError = AddLights(model, lights);
+            if (lightError.Length > 0)
+            {
+                return lightError;
+            }
+
             foreach (var transform in model.GetComponentsInChildren<Transform>(true))
             {
                 if (transform.name.StartsWith(BoxPrefix, StringComparison.Ordinal))
@@ -109,6 +117,62 @@ namespace Mmorpg.Client.Editor
             }
 
             return new BuildingCutawayStorey(storey, model.InverseTransformPoint(storey.position).y, footprint.ToArray(), walls.ToArray());
+        }
+
+        // Gives every Light_<Name> object the realtime point light of its record. The importer makes
+        // the Light from the FBX, but Blender's light carries watts, which mean nothing to URP, so
+        // every value is set from the record. Returns an empty string, or the object without a
+        // record or the record without an object.
+        private static string AddLights(Transform model, IReadOnlyList<ArtLightRecord> lights)
+        {
+            var records = new Dictionary<string, ArtLightRecord>(StringComparer.Ordinal);
+            foreach (var record in lights ?? Array.Empty<ArtLightRecord>())
+            {
+                if (!records.TryAdd(record.name, record))
+                {
+                    return "The export record lists the light " + record.name + " twice.";
+                }
+            }
+
+            var placed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var transform in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (!transform.name.StartsWith(LightPrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!records.TryGetValue(transform.name, out var record))
+                {
+                    return transform.name + " has no record in the export's lights; export the building again.";
+                }
+
+                if (!ColorUtility.TryParseHtmlString(record.color, out var color))
+                {
+                    return "The light " + record.name + " has no valid color.";
+                }
+
+                var light = transform.GetComponent<Light>();
+                if (light == null)
+                {
+                    light = transform.gameObject.AddComponent<Light>();
+                }
+
+                light.type = LightType.Point;
+                light.useColorTemperature = false;
+                light.color = color;
+                light.intensity = record.intensity;
+                light.range = record.range;
+                light.shadows = LightShadows.None;
+                light.lightmapBakeType = LightmapBakeType.Realtime;
+                light.renderMode = LightRenderMode.Auto;
+                placed.Add(transform.name);
+            }
+
+            var missing = records.Keys.Where(name => !placed.Contains(name)).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+            return missing.Length == 0
+                ? string.Empty
+                : "The export's lights " + string.Join(", ", missing) + " have no object in the model.";
         }
 
         // The world direction of a wall's Blender +Y, which the baked axis conversion makes its

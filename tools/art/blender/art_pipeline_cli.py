@@ -36,8 +36,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from art_pipeline import (bodies, body_files, cage, check_cache, clip_video, cloth_core, content, content_core,  # noqa: E402
                           coverage, garment, library, manifest_io, paint, poses, preview, reference, skinned, texture)
 from art_pipeline import skeleton as skeleton_definition  # noqa: E402
-from art_pipeline.export import (clip_records, export_fbx, export_textures, material_records, parse_variants,  # noqa: E402
-                                  variant_errors)
+from art_pipeline.export import (clip_records, export_fbx, export_textures, light_records, material_records,  # noqa: E402
+                                  parse_variants, variant_errors)
 from art_pipeline.scene import ArtPipelineError, new_static_file, parse_args  # noqa: E402
 from art_pipeline.validate import validate  # noqa: E402
 
@@ -107,6 +107,8 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--output", required=True, help="PNG file to write.")
     command.add_argument("--cell-size", type=int, default=420)
     command.add_argument("--kind", default="static")
+    command.add_argument("--building", action="store_true",
+                         help="A building, whose sheet leaves out its footprints and collider proxies.")
     command.add_argument("--garment", help="The name of a garment, whose sheet also shows what it covers.")
     command.add_argument("--band", help="The band of a garment.")
     command.add_argument("--covers-nothing", action="store_true", help="The garment hides nothing under it.")
@@ -656,7 +658,7 @@ def main() -> int:
             path = preview.render_clip_sheet(os.path.abspath(args.output), args.cell_size, _held_attachments(args))
             print(f"ART_PREVIEW {path}")
             return 0
-        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size)
+        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building)
         print(f"ART_PREVIEW {path}")
         return 0
     if args.command == "reference":
@@ -780,7 +782,7 @@ def main() -> int:
             # What the garment cage and garments read from the body, so a change of only its images
             # leaves them as they are.
             print(f"ART_FIT {body_files.fingerprint(bpy.data.objects[roots[0]], bodies.source_body(roots[0]))}")
-        export_fbx(args.kind, args.target)
+        export_fbx(args.kind, args.target, building=args.building)
         # A body with an editable mesh exports its topology, which garments refer to.
         if editable:
             data = os.path.splitext(args.target)[0] + ".json"
@@ -790,6 +792,9 @@ def main() -> int:
             print(f"ART_PAINT_LAYOUT {paint.body_fingerprint(roots[0])}")
         for record in material_records():
             print(f"ART_MATERIAL {json.dumps(record, separators=(',', ':'))}")
+        if args.building:
+            for record in light_records():
+                print(f"ART_LIGHT {json.dumps(record, separators=(',', ':'))}")
         if args.textures:
             for name, path in export_textures(args.textures, variants):
                 print(f"ART_TEXTURE {json.dumps({'name': name, 'path': path}, separators=(',', ':'))}")

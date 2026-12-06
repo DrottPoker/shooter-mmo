@@ -14,11 +14,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from blender_source import REPOSITORY_ROOT, load  # noqa: E402
 
 scene = load("art_pipeline/scene.py", "ArtPipelineError")
-validate = load("art_pipeline/validate.py", "STAGES", "OBJECT_TYPES", "RIGGED_OBJECT_TYPES", "ARMATURE_KINDS",
+validate = load("art_pipeline/validate.py", "STAGES", "OBJECT_TYPES", "BUILDING_OBJECT_TYPES", "RIGGED_OBJECT_TYPES",
+                "ARMATURE_KINDS",
                 "TEXTURED_KINDS", "NAME_PATTERN", "MATERIAL_PATTERN", "GRIP_ROOT", "TOLERANCE", "EMISSION_INPUTS",
                 "_is_identity_scale", "_is_at_origin")
-export = load("art_pipeline/export.py", "OBJECT_TYPES", "ANIMATED_KINDS", "PNG_SIGNATURE", "FBX_TIME", "parse_variants",
-              "_linear_to_srgb", "_emission", "_image_file_name")
+export = load("art_pipeline/export.py", "OBJECT_TYPES", "BUILDING_OBJECT_TYPES", "ANIMATED_KINDS", "PNG_SIGNATURE",
+              "FBX_TIME", "UNITY_INTENSITY_PER_WATT", "parse_variants", "_linear_to_srgb", "_emission", "light_record",
+              "_image_file_name")
 poses = load("art_pipeline/poses.py", "exact_rest")
 ART = REPOSITORY_ROOT / "art"
 
@@ -114,10 +116,42 @@ class ColorTests(unittest.TestCase):
                             self.assertRegex(material[key], r"^#[0-9A-F]{6}$")
 
 
+class LightRecordTests(unittest.TestCase):
+    def test_a_light_records_its_srgb_color_its_power_as_intensity_and_its_reach_as_range(self):
+        self.assertEqual(export.UNITY_INTENSITY_PER_WATT, 0.01)
+        self.assertEqual(export.light_record("Light_Lantern", (1.0, 0.2140411, 0.0), 500.0, 6.0),
+                         {"name": "Light_Lantern", "color": "#FF7F00", "intensity": 5.0, "range": 6.0})
+
+    def test_the_numbers_are_rounded_like_a_material_s(self):
+        record = export.light_record("Light_Candle", (1.0, 1.0, 1.0), 123.456, 4.567)
+        self.assertEqual((record["intensity"], record["range"]), (1.23, 4.57))
+
+    def test_the_recorded_lights_belong_to_buildings_and_are_sorted_by_name(self):
+        for name, manifest in manifests().items():
+            lights = (manifest.get("export") or {}).get("lights")
+            if lights is None:
+                continue
+            with self.subTest(asset=name):
+                self.assertTrue(manifest["target"].startswith("src/Client/Assets/Art/Models/Buildings/"))
+                self.assertEqual([light["name"] for light in lights], sorted(light["name"] for light in lights))
+                for light in lights:
+                    self.assertRegex(light["name"], r"^Light_[A-Za-z0-9][A-Za-z0-9_]*$")
+                    self.assertRegex(light["color"], r"^#[0-9A-F]{6}$")
+                    self.assertGreater(light["intensity"], 0.0)
+                    self.assertGreater(light["range"], 0.0)
+
+
 class KindAndStageTests(unittest.TestCase):
     def test_every_kind_blender_checks_has_the_objects_it_may_export(self):
         self.assertEqual(set(validate.STAGES), set(validate.OBJECT_TYPES))
         self.assertTrue(set(validate.STAGES) <= set(export.OBJECT_TYPES))
+
+    def test_only_a_building_exports_lights_with_its_static_objects(self):
+        self.assertEqual(export.BUILDING_OBJECT_TYPES, export.OBJECT_TYPES["static"] | {"LIGHT"})
+        self.assertEqual(validate.BUILDING_OBJECT_TYPES, export.BUILDING_OBJECT_TYPES)
+        for kind, types_of_kind in {**export.OBJECT_TYPES, **validate.OBJECT_TYPES}.items():
+            with self.subTest(kind=kind):
+                self.assertNotIn("LIGHT", types_of_kind)
 
     def test_a_rigged_asset_exports_no_empties_and_a_library_nothing_but_its_armature(self):
         self.assertEqual(validate.RIGGED_OBJECT_TYPES, {"MESH", "ARMATURE"})

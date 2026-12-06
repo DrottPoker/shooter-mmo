@@ -11,13 +11,14 @@ namespace Mmorpg.Client.Editor
 {
     // What follows an export in the Unity project, so no menu command is needed between
     // Export-ArtAsset.ps1 and the game. Apply, the whole follow-up, imports the exported files, creates
-    // the project materials they lack, gives the garment materials the dyes of their textures, updates
+    // the project materials they lack, updates the cutaway's fade variant materials, gives the
+    // garment materials the dyes of their textures, updates
     // the appearance catalogs with their content and Addressables entries, writes the cloth fixtures
     // when the bodies or garments they capture changed, and saves the assets; tools/art/Update-UnityArt.ps1
     // runs it in the Editor that has the project open, through the Unity CLI, or else in batch mode
     // through ApplyFromCommandLine. An open Editor runs the light part by itself once after the import
-    // that brought the models, their data, or textures, also in Play Mode: the materials, the dyes, and
-    // the catalogs, without a forced refresh and without capturing the cloth, so a garment whose masks
+    // that brought the models, their data, or textures, also in Play Mode: the materials, the fade
+    // variants, the dyes, and the catalogs, without a forced refresh and without capturing the cloth, so a garment whose masks
     // change without its model changes its catalogs too. Both write only what differs, so a run with
     // nothing to do changes no file; any other batch run, such as the CI tests, leaves the committed
     // materials and catalogs as they are. See docs/ART_PIPELINE.md.
@@ -34,6 +35,8 @@ namespace Mmorpg.Client.Editor
         {
             public IReadOnlyList<string> CreatedMaterials = Array.Empty<string>();
             public IReadOnlyList<string> DyedMaterials = Array.Empty<string>();
+            // The cutaway fade variant materials and ClientConfig, when they changed.
+            public IReadOnlyList<string> FadeVariants = Array.Empty<string>();
             public int CatalogChanges;
             // Whether the run was the whole follow-up, which also checks the cloth fixtures.
             public bool Whole;
@@ -41,7 +44,8 @@ namespace Mmorpg.Client.Editor
             // The hash of the Addressables settings that the run computed and emptied again, or null.
             public string EmptiedSettingsHash;
 
-            public bool WroteAnything => CreatedMaterials.Count > 0 || DyedMaterials.Count > 0 || CatalogChanges > 0 || WroteClothFixtures;
+            public bool WroteAnything => CreatedMaterials.Count > 0 || DyedMaterials.Count > 0 || FadeVariants.Count > 0
+                || CatalogChanges > 0 || WroteClothFixtures;
 
             // One line per thing it wrote, or one that says nothing needed writing.
             public IEnumerable<string> Lines()
@@ -54,6 +58,11 @@ namespace Mmorpg.Client.Editor
                 if (DyedMaterials.Count > 0)
                 {
                     yield return "Gave the garment materials " + string.Join(", ", DyedMaterials) + " the dyes of their textures.";
+                }
+
+                if (FadeVariants.Count > 0)
+                {
+                    yield return "Updated the cutaway fade variants " + string.Join(", ", FadeVariants) + ".";
                 }
 
                 if (CatalogChanges > 0)
@@ -129,6 +138,7 @@ namespace Mmorpg.Client.Editor
                 }
 
                 result.CreatedMaterials = ArtMaterialCreator.CreateMissingMaterials();
+                result.FadeVariants = BuildingCutawayFadeVariants.Update();
                 result.DyedMaterials = ArtMaterialCreator.GiveDyesToGarmentMaterials();
                 result.CatalogChanges = ArtAppearanceCatalogs.UpdateAll();
                 if (whole)

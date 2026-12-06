@@ -366,6 +366,8 @@ namespace Mmorpg.Client.Editor
         public ArtMaterialRecord[] materials = Array.Empty<ArtMaterialRecord>();
         public ArtTextureRecord[] textures = Array.Empty<ArtTextureRecord>();
         public ArtClipRecord[] clips = Array.Empty<ArtClipRecord>();
+        // A building's point lights, sorted by name.
+        public ArtLightRecord[] lights = Array.Empty<ArtLightRecord>();
         // A paint layer's smoothness and metallic.
         public float smoothness = -1f;
         public float metallic = -1f;
@@ -384,6 +386,17 @@ namespace Mmorpg.Client.Editor
         public float smoothness = -1f;
         // A glowing material's sRGB emission color, or empty.
         public string emission = string.Empty;
+    }
+
+    // A building's point light: the name of its Light_<Name> object, its sRGB color, its URP
+    // intensity, and its range in meters.
+    [Serializable]
+    public sealed class ArtLightRecord
+    {
+        public string name = string.Empty;
+        public string color = string.Empty;
+        public float intensity;
+        public float range;
     }
 
     // A garment's model for one body: the body's label, such as Male, the model, and its data.

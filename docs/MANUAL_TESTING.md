@@ -1251,14 +1251,19 @@ its door facing the spawn, and a town guard stands on its upper floor;
     from Blender, and look at it from the square with the camera behind the
     character. Expected result: the keep stands closed, a stone keep with an
     angled corner, a round tower with a cone roof, and the `KEEP` sign east of
-    the gate, and the camera stays at its distance.
+    the gate, and the camera stays at its distance. Its walls show painted
+    stone blocks in courses over a dark base course, which run unbroken from
+    the gate wall around the tower and repeat without a smeared or stretched
+    edge; the roofs show rows of blue slates that run on around the cone
+    without a seam between its facets.
 11. Walk through the gate into the hall, then turn the camera a full turn at a
     pitch of about 40 degrees. Expected result: within about 0.2 seconds the
     roof, the upper floor, and the tower above the ground floor fade away; the
     outer walls and the tower pieces on the camera's side drop to their dark
     base and the far ones stand, and the partition to the west room is cut while
     it lies between the camera and the character. The table, the benches, and
-    the stairs stay.
+    the stairs stay. A fading wall keeps its stones while it fades, a cut
+    wall's top shows one row of stones, and the floor shows its boards.
 12. Walk through the partition's doorway into the west room and out through the
     postern in the angled wall, with the camera behind the character. Expected
     result: the camera stays at its distance through the postern and outside,
@@ -1269,6 +1274,21 @@ its door facing the spawn, and a town guard stands on its upper floor;
     railing's end onto the upper floor without stopping, then through the tower
     door and up the curved stairs along the tower wall without stopping, and
     into the top room at 7.2 m.
+14. Stand in the square before the gate with the camera behind the character,
+    then walk into the hall and turn the camera until the gate wall is cut.
+    Expected result: outside, the torch east of the gate lights the wall around
+    the gate warm, with the stones still readable and no wall blown out to
+    white. Inside, the lantern lights the hall near the gate and the
+    candle on the hall table glows with a small warm light around the table.
+    While the gate wall is cut, the torch and the lantern go out and the
+    table candle's light stays; when the wall stands again, both shine again.
+15. With the character in the hall, where the upper floor and the tower top
+    room are hidden, look at the hall floor below the stand and the tower table.
+    Expected result: no light of their candles reaches the hall, since a hidden
+    storey's lights are out. Walk up the straight stairs: as the upper floor
+    fades in, the candle on the stand fades in with it, glowing through the fade
+    and not popping in after it, and its light shines on the stand. Walking back
+    down, the candle fades away with the storey.
 
 Throughout, the camera is not pulled in by a hidden roof or a cut wall, and the
 character walks into, through, and out of the house as it does outdoors. The

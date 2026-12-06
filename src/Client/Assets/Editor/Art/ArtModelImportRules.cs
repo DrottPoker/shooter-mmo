@@ -30,6 +30,8 @@ namespace Mmorpg.Client.Editor
         // theirs, which cuts holes, lace, and torn edges.
         public const string PaintTextureFolder = TextureFolder + "/Paint";
         public const string GarmentTextureFolder = TextureFolder + "/Garments";
+        // A building's textures are tiles that its UVs repeat over its walls, roofs, and floors.
+        public const string BuildingTextureFolder = TextureFolder + "/Buildings";
         // A dyeable garment texture's dye mask, whose channels are data, not colors.
         public const string DyeMaskSuffix = "_Dye.png";
         public const int MaximumTextureSize = 2048;
@@ -42,7 +44,7 @@ namespace Mmorpg.Client.Editor
 
         public override uint GetVersion()
         {
-            return 13;
+            return 14;
         }
 
         public static bool AppliesTo(string assetPath)
@@ -305,9 +307,21 @@ namespace Mmorpg.Client.Editor
             return IsPaintTexture(assetPath) ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
         }
 
+        public static bool IsBuildingTexture(string assetPath)
+        {
+            return assetPath.StartsWith(BuildingTextureFolder + "/", StringComparison.Ordinal);
+        }
+
+        // A building's tile repeats; every other texture lies once over its UV layout and is clamped,
+        // so its edges never bleed into each other.
+        public static TextureWrapMode WrapModeOf(string assetPath)
+        {
+            return IsBuildingTexture(assetPath) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        }
+
         public static void ApplyTextureSettings(TextureImporter importer, bool alpha = false,
             int maximumSize = MaximumTextureSize, TextureImporterNPOTScale nonPowerOfTwo = TextureImporterNPOTScale.ToNearest,
-            bool data = false)
+            bool data = false, TextureWrapMode wrapMode = TextureWrapMode.Clamp)
         {
             importer.textureType = TextureImporterType.Default;
             importer.textureShape = TextureImporterShape.Texture2D;
@@ -319,7 +333,7 @@ namespace Mmorpg.Client.Editor
             importer.alphaIsTransparency = alpha;
             importer.mipmapEnabled = true;
             importer.isReadable = false;
-            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.wrapMode = wrapMode;
             importer.filterMode = FilterMode.Trilinear;
             importer.maxTextureSize = maximumSize;
             importer.npotScale = nonPowerOfTwo;
@@ -397,11 +411,16 @@ namespace Mmorpg.Client.Editor
             else
             {
                 ApplyStaticModelSettings(importer);
+                // A building's lights: BuildingModelImport sets every value from the export record.
+                // The importer makes the Light itself, since a Light added to an empty node after
+                // the import made two imports of the same file differ.
+                importer.importLights = manifest != null && manifest.IsBuilding;
             }
         }
 
-        // A building's proxies become its colliders and its storeys and walls its cutaway; an import
-        // whose cutaway does not validate fails.
+        // A building's proxies become its colliders, its light objects the lights of its export
+        // record, and its storeys and walls its cutaway; an import whose lights do not match the
+        // record or whose cutaway does not validate fails.
         private void OnPostprocessModel(GameObject root)
         {
             if (!AppliesTo(assetPath))
@@ -418,7 +437,7 @@ namespace Mmorpg.Client.Editor
             string error;
             try
             {
-                error = BuildingModelImport.Apply(root);
+                error = BuildingModelImport.Apply(root, manifest.export != null ? manifest.export.lights : null);
             }
             catch (InvalidOperationException exception)
             {
@@ -436,7 +455,7 @@ namespace Mmorpg.Client.Editor
             if (AppliesToTexture(assetPath))
             {
                 ApplyTextureSettings((TextureImporter)assetImporter, KeepsAlpha(assetPath), MaximumTextureSizeOf(assetPath),
-                    NonPowerOfTwoOf(assetPath), IsDyeMask(assetPath));
+                    NonPowerOfTwoOf(assetPath), IsDyeMask(assetPath), WrapModeOf(assetPath));
             }
         }
 
