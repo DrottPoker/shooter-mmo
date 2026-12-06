@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 49,
+    "version": 50,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -3530,6 +3530,31 @@
           "type": "i32",
           "description": "The character's Gear Power in tenths: the sum of the Gear Power of its equipped items, each once whatever its quantity. It may be negative."
         }
+      ]
+    },
+    {
+      "name": "OwnerPlaceTransition",
+      "id": 50,
+      "family": "Movement",
+      "direction": "serverToClient",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "The recipient's character went through a transition of the World: the worker moved it from the volume of one end to the arrival point of the other. The owner snapshots from ServerTick on carry the new position.",
+      "parameter": "transition",
+      "fields": [
+        {
+          "name": "TransitionId",
+          "type": "string",
+          "maxLength": "MaximumIdentifierLength",
+          "description": "The id of the transition in the World manifest."
+        },
+        {
+          "name": "ArrivalEnd",
+          "type": "u8",
+          "maximum": 1,
+          "description": "The index of the end, in the transition's ends, at whose arrival point the character stands."
+        },
+        { "name": "ServerTick", "type": "u32", "description": "The server tick in which the worker moved the character." }
       ]
     }
   ]

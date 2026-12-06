@@ -253,7 +253,12 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The stat sheet of the recipient's character: every stat and its Gear Power, as the server computed them. The worker sends it after every JoinAccepted and whenever the stats or the Gear Power changed, with the owner combat state of the same tick, so the client never computes a stat or a Gear Power itself.
         /// </summary>
-        OwnerCharacterStats = 49
+        OwnerCharacterStats = 49,
+
+        /// <summary>
+        /// The recipient's character went through a transition of the World: the worker moved it from the volume of one end to the arrival point of the other. The owner snapshots from ServerTick on carry the new position.
+        /// </summary>
+        OwnerPlaceTransition = 50
     }
 
     /// <summary>
@@ -437,7 +442,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 49;
+        public const ushort Version = 50;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -602,7 +607,8 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.GameServiceAvailabilityChanged, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerProgressionChanged, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.EntityLeveledUp, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerCharacterStats, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerCharacterStats, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerPlaceTransition, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>
