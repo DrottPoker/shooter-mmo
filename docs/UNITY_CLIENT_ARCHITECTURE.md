@@ -4405,6 +4405,20 @@ nothing, and at the camera's largest distance and lowest pitch 130. In the
 pictures of these states the shadows of bodies outside the picture fall into it
 at every edge.
 
+In the IL2CPP player at 1920 by 1080, measured with
+`tools/Measure-ClientCrowd.ps1 -Only Standing -Bots 200,400` on 2026-12-06 on
+an Intel Core Ultra 7 270K Plus with an NVIDIA GeForce RTX 5070, once at the
+commit before the rule and once with it, each run undisturbed by other
+programs:
+
+| Bots | Frame p50 / p95 / p99 before | Frame p50 / p95 / p99 with the rule |
+| ---: | --- | --- |
+| 200 | 4.2 / 5.5 / 7.1 ms | 3.5 / 4.8 / 6.1 ms |
+| 400 | 7.6 / 9.4 / 10.9 ms | 6.3 / 8.1 / 9.3 ms |
+
+That machine is not the one of the crowd baseline above, so these numbers
+compare only with each other.
+
 #### Far Bodies, Tried And Measured
 
 What another player's body far from the camera costs was measured on
