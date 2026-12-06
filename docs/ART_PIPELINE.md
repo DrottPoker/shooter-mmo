@@ -331,7 +331,7 @@ only you run Claude Code, and save your work before a live session.
 | `art/Attachments/<Name>/<Name>.blend` | An [attachment](#attachments): a static model below its root `Grip`, held on a socket, such as a sword or a shield, or a [skinned one](#skinned-attachments) whose armature is `Grip`, such as a bow. |
 | `art/Projectiles/<Name>/<Name>.blend` | A [projectile](#projectiles): a static model that flies, such as an arrow, its point at the origin. |
 | `art/Buildings/<Name>/<Name>.blend` | A [building](#buildings): a static model with storeys, walls, footprints, and collider proxies, which collides and opens above the character. |
-| `tools/art/blender/building_build` | The scripts that build a building's file from its plan, every vertex placed by the script, such as `pilot_keep.py`; see [Make A Building](#make-a-building). |
+| `tools/art/blender/building_build` | The scripts that build a building's file from its plan, every vertex placed by the script, such as `pilot_keep.py`, and the painter of its tiling textures, `tiles.py`; see [Make A Building](#make-a-building). |
 | `tools/art/blender/art_pipeline/building_core.py` | The [building rules](#buildings) on plain data with the standard library only, which `validate.py` runs on a building and the Python tests run without Blender. |
 | `src/Client/Assets/Editor/Art/BuildingModelImport.cs` | The import step of a building: its collider proxies become colliders, its footprints are read and removed, and its model root gets a configured `BuildingCutaway`; see [Buildings](#buildings). |
 | `art/Cages/<Skeleton>/<Skeleton>.blend` | The [garment cage](#garment-cage) of a skeleton: the net of fixed topology that garments are made on, fitted to every body of the skeleton, with its standard lines. |
@@ -1229,6 +1229,13 @@ until the reviewer changes them here.
   Paint only when the whole model is built, so the painting is done once, over
   the final UVs: the model is still built one part at a time, each part
   accepted before the next, and painted when the last part is accepted.
+
+  A building is the exception, a method the reviewer approved on 2026-12-06: it
+  is colored with one tiling texture per material, a tile painted stroke by
+  stroke by a script, whose UVs its generator lays in meters over the tile's
+  size, because a texture of its own over a whole building would have far too
+  few texels per meter. Props and creatures keep the rule. See
+  [Buildings](#buildings).
 - **Even density.** Spread the polygons evenly over the whole model, with only
   as many more as a detail needs where it matters, such as the face, the paws,
   or the joints.
@@ -1318,7 +1325,8 @@ asset that breaks one of these rules:
   instead feed the Base Color straight from one Image Texture whose image is
   packed into the `.blend` file, such as a painted body or a hand-painted prop,
   read through the mesh's active UV map, which every mesh with that material
-  must have.
+  must have. A building has several such images, one tile per material, which
+  its UVs repeat; its Image Textures use the extension `REPEAT`, as Unity does.
 - The exported triangles stay within `triangleBudget`.
 - Every variant image is packed into the file as a PNG of the same size as the
   image of its material, so it fits the material's UV layout.
@@ -1400,7 +1408,8 @@ with bone Y as the primary axis, and every action as its own take, sampled at
 every frame without simplification. Blender names each take
 `<armature>|<action>`. The images of its painted materials are written below
 `src/Client/Assets/Art/Textures/<Category>` as the PNG bytes packed in the
-`.blend` file, and a texture that an earlier export wrote and this one does not
+`.blend` file, one PNG per image also when several materials have one each, as a
+building's do, and a texture that an earlier export wrote and this one does not
 is removed. The variant images are written the same way. An animation library
 exports its armature and its clips the same way, without meshes.
 
@@ -1498,7 +1507,9 @@ visible body parts.
 
 Every PNG below `Assets/Art/Textures` imports as an sRGB texture with mipmaps,
 without alpha, not readable, clamped, trilinear, at most 2048 px, with high
-quality compression. The images of paint layers and garments, below
+quality compression. A building's tiles, below `Textures/Buildings`, repeat
+instead of being clamped (`ArtModelImportRules.WrapModeOf`), because its UVs lay
+each tile many times over a wall, a roof, or a floor. The images of paint layers and garments, below
 `Textures/Paint` and `Textures/Garments`, keep their alpha, but a garment's dye
 mask, `T_Garment_<Name>_Dye`, imports without alpha and as linear data, not
 sRGB, because the shader reads how far each channel dyes as it is stored. A
@@ -4647,6 +4658,7 @@ own, as `cloth_core.py` is, and the old module imports it back.
 | `test_cli.py` | The arguments of `art_pipeline_cli.py` and the steps of `human_base_cli.py` against how the PowerShell scripts call them and read their result lines, and the PowerShell rules that tie a texture's masks to the content of the templates under its template and that name a wrong split's entry and key; that no command of a garment or a texture takes an animation library and no script records, compares, stages, or builds one for them; the fingerprints and `-NoCache` that the scripts pass to the cache of the garment checks, and their line of seconds; that an export's records name the content of the other assets, not their exports; the Blender processes that `Invoke-ArtBlenderJobs` runs at once, with the environment and the result handling of `Invoke-ArtBlender` and their arguments quoted, and an export that plans a wave before it runs it and writes each `asset.json` whole; the `stage` command, which takes an export's arguments with its staging folder, writes the bytes the export writes by a rename, and writes no model and no image; and that `Build-Art.ps1` records no approval and starts only the pipeline's own scripts, and `Update-UnityArt.ps1` the follow-up's method. |
 | `test_check_cache.py` | The [cache of the garment checks](#cache-of-the-garment-checks): keys that change with the content of the template and of a template of a lower layer, a body's fit, `band`, `recipe`, the cage, a texture, the stage, and a source file of the pipeline, and none when a fingerprint is missing, and that no key names a clip; entries that read back as exactly what was written and none when broken, also while several runs write and read one entry at once; the count of poses, the rest pose and the ten test poses, that a check with nothing to follow reports without stepping; and `coverage.checks` with stand-ins for Blender: the order of the checks, the faces the rest rule hides, which every body hides and the pair check follows, a pair that cannot meet, which computes no cover of the inner template and follows nothing, and a second run that takes every unit from the cache. It needs numpy. |
 | `test_building.py` | The [building rules](#buildings) of `building_core.py`: the root and its storeys, their numbers, order, and turn, one flat footprint per storey, the box and mesh collider proxies with a box's eight corners, proxies below a storey without a material, and walls turned about Z only with one upper part that holds a collider; every `art/Buildings/*/asset.json`, static with one root and exported below `Models/Buildings`; and the PowerShell lines that mark a building by its folder and pass `--building`. |
+| `test_building_tiles.py` | The tiling textures of a [building](#buildings), `building_build/tiles.py`: a stroke that leaves one edge of the tile comes in at the opposite edge, painting a tile twice gives the same pixels, every tile of the keep is 1024 px square and its edges continue each other (the mean difference across a seam is at most the 99th percentile of the neighbour pairs inside the tile, which a tile cut short fails), and the stone tiles show whole courses above a wall base. It needs numpy. |
 | `test_manifest_io.py` | `manifest_io.read_json`, which every reader of an `asset.json` in the pipeline uses: it reads the file again while Windows refuses it during a replace, for a few seconds, then raises, and raises any other error at once. |
 | `test_game_view.py` | The [game views](#game-views): what a body draws of the garments it wears, rule for rule as the client's `PlayerBodyMeshPlan`, the hidden slots, the hair under headwear and its shape key, the order, the cover layers, the pull-in, the faces left out, the paint layers a body shows with the underwear it always wears, the category without case, at most four on a material, and the split of a face from its first corner, and every committed garment data read as the catalog reads it; the rule of the classes against hand-made cloth and skin, a quad that pokes through, one a millimeter under, one beside the cloth's edge, one beyond the reach or behind the body's own surface, a transparent place, contact with cloth of another part of the body against through with its own, and a garment's turned edges, which can be marked and are no cloth; the camera that frames a figure, and the exact counts of a class picture; the standard set, which shows every template and texture in outfits a player wears, every pair of templates that can meet together, and frames of the clips with their phases, below 600 views; the baseline, one line per view of the set; the code of the key, which covers every module the renderer runs; and how the scripts run the renderer, its job file, the shared cache root, the committed key, the gate of the baseline, one rule for the class of a change in `-Check` and on the review page, the hook in `Verify-ArtAssets.ps1`, the measurement in `Build-Art.ps1`, and its drawing of the changed views with staged data before its exports, with the index of pictures only from the exported data and the page after the verification. It needs numpy. |
 | `test_retarget_pose.py` | How a body that is not the rig takes a clip in the [game views](#game-views): a body equal to the rig gets the rig's pose exactly, a scaled one the scaled pose with the centre of mass where the scaled rig's lies, a body whose reference pose differs keeps the turn from its own reference, across the swing between the reference directions on a leg and without it on an arm, the local poses that give the posed bones back, the avatar skeleton of a `.fbx.meta` read in Blender's axes and refused where it does not fit the armature, and on `fixtures/retarget_game_poses.json`, four clip frames recorded from the game on 2026-11-23, the female within 10 mm of the game's bone heads in each. The fixture stays a recording of that day: after a change of a body, the rig, or one of its clips, the capture from the game holds the model to the new content. It needs numpy. |
@@ -5314,6 +5326,57 @@ Distance in meters. The factor is a first calibration, tuned by eye in the game,
 since Blender's watts and URP's intensity share no unit, so Unity takes no value
 of the light from the FBX.
 
+A building is colored with tiling textures, the
+[exception](#modeling-rules) the reviewer approved on 2026-12-06: each material
+but a glowing one gets one square tile of 1024 px, painted stroke by stroke by
+a script, which repeats over the building. The keep's painter is
+`tools/art/blender/building_build/tiles.py`, pure Python with numpy: its `Canvas`
+lays strokes that wrap around the tile, so what leaves one edge comes in at the
+other, and its table `KEEP_TILES` gives each painted material its painter, its
+tile's size in meters, and the height of its courses of stones. The keep's
+tiles:
+
+| Material | Image | Tile | What it shows |
+| --- | --- | --- | --- |
+| `M_PilotKeep_Stone` | `T_PilotKeep_Stone` | 3.3 m | Six courses of 0.55 m of light stone blocks with mortar, cracks, and chipped corners, so a storey's wall above its base shows six whole courses. |
+| `M_PilotKeep_StoneDark` | `T_PilotKeep_StoneDark` | 1.2 m | Four courses of 0.3 m of dark stone, so a wall's base is one course. |
+| `M_PilotKeep_Wood` | `T_PilotKeep_Wood` | 1 m | Five planks with grain, knots, and joints. |
+| `M_PilotKeep_Floor` | `T_PilotKeep_Floor` | 2 m | Eight nailed floor boards. |
+| `M_PilotKeep_Roof` | `T_PilotKeep_Roof` | 1.5 m | Five rows of blue slates, each row over the one below. |
+| `M_PilotKeep_Cloth` | `T_PilotKeep_Cloth` | 0.5 m | Woven red cloth with soft folds. |
+
+The generator packs each tile into the file as `T_<Material without M_>`, a PNG
+fed by an Image Texture with the extension `REPEAT` into the Base Color, and
+gives every drawn part exactly one UV map, `UVMap`, in meters over the tile's
+size of each face's material (1 m for a material without a tile), because Unity
+reads only the first UV channel. Its `Part` has a layout that its builder sets,
+so no rule is guessed from a name:
+
+- A vertical face: u along the face, v the height above the storey's floor less
+  the wall base of 0.3 m, so every storey's courses start at the base. On a
+  cylinder around the tower (the layouts `round` and `tower`), u runs around the
+  tower with a whole number of tiles in a turn, so the courses run around it
+  unbroken.
+- A flat face: u east, v north.
+- A sloped face: u along its eave, v up the slope.
+- The top and bottom faces of a straight wall (`wall`) or a piece of the tower
+  (`tower`): u along the wall as on its first face, around the tower for a
+  tower piece, and v across the wall, so its thickness is exactly one course,
+  and a cut wall's top reads as one row of stones.
+- The tower's cone (`cone`): u around the tower with a whole number of tiles in
+  a turn at the eave and v up the slope from the eave, so the rows of slates run
+  on across the cone's facets.
+
+u runs to the right as a face is seen from its front, so no face shows its tile
+mirrored. Collider proxies and footprints have no material and no UV map. In
+Unity the tiles repeat, as [Unity Import Rules](#unity-import-rules) says, and
+the export records each painted material with its `baseMap` and a white
+`baseColor`. A base map adds no shader keyword, so a part with a tile fades on
+the cutaway's copy with its map and tiling and needs no
+[fade variant](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). `test_building_tiles.py`
+holds the tiles' wrap, their size, and that painting one twice gives the same
+pixels.
+
 In Unity, `ArtModelImportRules` runs `BuildingModelImport` after a building's
 model imported. It gives every `Col_Box_` object a `BoxCollider` from its mesh's
 bounds and every `Col_Mesh_` object a non-convex `MeshCollider` of its mesh,
@@ -5331,7 +5394,9 @@ while it hides the part. The model keeps the static import settings and
 stays unreadable: the [collision bake](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow)
 reads a mesh collider's mesh in the Editor all the same, and a player build cooks
 it at build time. `BuildingModelImportTests` holds the import of every building
-and the keep's storeys, walls, normals, colliders, and lights.
+and the keep's storeys, walls, normals, colliders, lights, and tiles: each
+painted material's repeating base map under a white Base Color, one UV channel
+on every drawn mesh, and a wall whose UVs span more than one tile.
 
 A World scene places the imported model whole, as a prefab instance below its
 collision root, so its colliders bake into the World's collision and its cutaway
@@ -5354,7 +5419,8 @@ check them; the World's route tests do once the building is placed.
    root; more roots or a socket stop the command.
 2. Build the storeys below the root by the rules above, by hand or with a
    script in `tools/art/blender/building_build` that places every vertex, as the
-   keep's does:
+   keep's does, and paints its tiles and lays its UVs as
+   [Buildings](#buildings) describes:
 
    ```powershell
    & $env:BLENDER_PATH --background --factory-startup art/Buildings/PilotKeep/PilotKeep.blend --python tools/art/blender/building_build/pilot_keep.py
@@ -5363,20 +5429,29 @@ check them; the World's route tests do once the building is placed.
 
    Expected result: the keep's script saves the file and prints `PILOT_KEEP
    objects 250, drawn meshes 102, triangles 5876, box colliders 122, mesh
-   colliders 12, lights 5, bad names []`, and the content record shows the
-   `model` stage as changed.
+   colliders 12, lights 5, painted images 6, bad names []`, and the content
+   record shows the `model` stage as changed. Delete the `.blend1` backup Blender
+   leaves next to the file.
 3. Render the review sheet and, when the reviewer approves, approve the `model`
    stage and export as in
    [Review, Approve, And Export An Asset](#review-approve-and-export-an-asset).
+   The sheet of a building shows it as the game draws it, with its tiles and
+   lights and without its footprints and collider proxies, which
+   `Render-ArtPreview.ps1` leaves out for any asset below `art/Buildings`.
    Expected result: the validation lists no building error, and when Unity gets
    focus it imports `Assets/Art/Models/Buildings/<Name>.fbx` with its colliders,
-   its lights, and its `BuildingCutaway`, creates the materials below
-   `Assets/Art/Materials/Buildings`, and `BuildingModelImportTests` passes.
+   its lights, and its `BuildingCutaway`, imports its tiles below
+   `Assets/Art/Textures/Buildings` repeating, creates the materials below
+   `Assets/Art/Materials/Buildings`, and `BuildingModelImportTests` passes. A
+   material that already exists keeps its values, so when a material changes,
+   such as a flat one that gets a tile, delete it in Unity and run the follow-up,
+   as [Unity Import Rules](#unity-import-rules) describes.
 4. Place it in a World, as
    [Building Authoring](DEVELOPMENT_WORLDS.md#building-authoring) describes, and
-   rebuild and bake the World. Commit the `.blend` file, `asset.json`, the FBX,
-   the materials, the builder, the scene, the bake, and their `.meta` files
-   together.
+   rebuild and bake the World; a change that keeps the shapes, such as new
+   tiles, leaves the bake as it is. Commit the `.blend` file, `asset.json`, the
+   FBX, the tiles, the materials, the builder, the scene, the bake, and their
+   `.meta` files together.
 
 ## UI Art
 
@@ -5574,7 +5649,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Attachments/OakStaff` | `static` | `Grip` | The Oak Staff, the first magic weapon, held on `main_hand`, about 1.7 m: a knotted oak staff with a silver-shod foot, a leather grip between two silver bands, a twig with two oak leaves, and four roots that hold a glowing blue crystal, whose material glows. Flat material colors. `holdClip` `HoldStaff`, `attackClip` `Cast`, released at 0.15 s, its `launchPoint` the crystal. |
 | `art/Attachments/TrainingShortbow` | `skinned` | `Grip` | The bow of the Training Shortbow, held on `off_hand` in the left hand: an ash recurve with a dark laminated back, a dark oak riser with a brass oak leaf, a cross-laced leather grip, a sight window with a shelf on the left, horn tips with a carved spiral, and a linen string with a red serving, 1.23 m from tip to tip, hand-painted on one UV layout. On the `Bow` skeleton with its clip `Draw` from brace to full draw. `holdClip` `HoldBow`, `attackClip` `BowShot`, released at 0.8 s, its `launchPoint` at the arrow pass 7 cm above the grip, and `drawLength` 0.62 m. |
 | `art/Attachments/WoodcuttingAxe` | `static` | `Grip` | The tool of the Woodcutting Axe, held on `main_hand` with both hands while chopping, 90 cm: an oak haft with a leather wrap in seven bands where the left hand holds it and a golden acorn as its butt knob, and a bearded iron head with a bright honed edge 21 cm long, its top horn sweeping up and its beard hanging toward the hands, with a lobed oak leaf inlaid in gold on each cheek. Flat material colors. `useClip` `Chop`, `offHandGrip` 33 cm down the haft. |
-| `art/Buildings/PilotKeep` | `static` | `PilotKeep` | The pilot keep, the first [building](#buildings), built by `tools/art/blender/building_build/pilot_keep.py` from its plan: a stone keep 14 by 10 m with an angled south-west corner and a round tower of 3.6 m radius on its north-east corner, 0.6 m outer walls, a slate roof, and a cone on the tower. The ground floor has the gate in the north wall, a hall with a table, benches, and straight stairs up along its south wall, a partition with a doorway to the west room, and a postern in the angled wall; the upper floor at 3.6 m has a chamber behind a partition at 45 degrees and the tower door; curved stairs in the tower climb to its top room at 7.2 m. Four storeys, the tower's roof last, 121 box and 12 mesh collider proxies, the mesh ones the stair rail, the upper floor, the curved stairs, the gables, the tower's floor, its cone, and the two pieces of the roof that the tower and the angled wall cut; each roof slope's rectangle is a tilted box. Flat material colors. Development World 2 places it in its town; see [Town](DEVELOPMENT_WORLDS.md#town). |
+| `art/Buildings/PilotKeep` | `static` | `PilotKeep` | The pilot keep, the first [building](#buildings), built by `tools/art/blender/building_build/pilot_keep.py` from its plan: a stone keep 14 by 10 m with an angled south-west corner and a round tower of 3.6 m radius on its north-east corner, 0.6 m outer walls, a slate roof, and a cone on the tower. The ground floor has the gate in the north wall, a hall with a table, benches, and straight stairs up along its south wall, a partition with a doorway to the west room, and a postern in the angled wall; the upper floor at 3.6 m has a chamber behind a partition at 45 degrees and the tower door; curved stairs in the tower climb to its top room at 7.2 m. Four storeys, the tower's roof last, 122 box and 12 mesh collider proxies, the mesh ones the stair rail, the upper floor, the curved stairs, the gables, the tower's floor, its cone, and the two pieces of the roof that the tower and the angled wall cut; each roof slope's rectangle is a tilted box. Five point lights: the gate torch and the hall lantern on the gate wall, and the candles on the hall table, the upper stand, and the tower table. Six [tiling textures](#buildings) painted stroke by stroke by `tiles.py`: light stone in courses on the walls, dark stone on the wall bases, wood, floor boards, blue slates, and red cloth; the candle and lantern glow flat. Development World 2 places it in its town; see [Town](DEVELOPMENT_WORLDS.md#town). |
 | `art/Cages/Humanoid` | `cage` | none | The garment cage of the `Humanoid` skeleton, made from the male body and fitted to the male and the female, with a figure scale of 60 mm and the standard lines; see [Garment Cage](#garment-cage). |
 | `art/Characters/Human_Female` | `skinned` | `Female` | The female human base body, built by `tools/art/blender/human_build`; see [Human Base Characters](#human-base-characters). 1.70 m, in an A-pose with the arms 45 degrees out, with its source body, ten body parts, eyeballs, teeth, and tongue, an unmirrored UV map, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Blush` and `Freckles` and the eyes `Teal` and `Hazel`. |
 | `art/Characters/Human_Male` | `skinned` | `Male` | The male human base body, built like the female, 1.79 m, with the same pose and topology as the female, its source body, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Stubble` and `Clean` and the eyes `Teal` and `Brown`. It is the default body model. |

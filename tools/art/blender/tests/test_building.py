@@ -155,6 +155,15 @@ class BuildingRuleTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertFalse(building_core.is_proxy(name))
 
+    def test_a_review_sheet_leaves_out_only_a_building_s_proxies(self):
+        for name in ("Footprint_0", "Col_Box_Step01", "Col_Mesh_Floor"):
+            with self.subTest(name=name):
+                self.assertFalse(building_core.drawn(name, building=True))
+                self.assertTrue(building_core.drawn(name, building=False))
+        for name in ("Keep", "Wall_0_North_Upper", "Light_Lantern", "Footprints"):
+            with self.subTest(name=name):
+                self.assertTrue(building_core.drawn(name, building=True))
+
     def test_a_point_light_may_hang_on_a_wall_or_stand_anywhere_below_a_storey(self):
         on_wall = lamp()
         in_room = lamp("Light_Table", "Storey_0_Ground")

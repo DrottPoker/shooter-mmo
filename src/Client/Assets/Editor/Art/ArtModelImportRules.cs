@@ -30,6 +30,8 @@ namespace Mmorpg.Client.Editor
         // theirs, which cuts holes, lace, and torn edges.
         public const string PaintTextureFolder = TextureFolder + "/Paint";
         public const string GarmentTextureFolder = TextureFolder + "/Garments";
+        // A building's textures are tiles that its UVs repeat over its walls, roofs, and floors.
+        public const string BuildingTextureFolder = TextureFolder + "/Buildings";
         // A dyeable garment texture's dye mask, whose channels are data, not colors.
         public const string DyeMaskSuffix = "_Dye.png";
         public const int MaximumTextureSize = 2048;
@@ -305,9 +307,21 @@ namespace Mmorpg.Client.Editor
             return IsPaintTexture(assetPath) ? TextureImporterNPOTScale.None : TextureImporterNPOTScale.ToNearest;
         }
 
+        public static bool IsBuildingTexture(string assetPath)
+        {
+            return assetPath.StartsWith(BuildingTextureFolder + "/", StringComparison.Ordinal);
+        }
+
+        // A building's tile repeats; every other texture lies once over its UV layout and is clamped,
+        // so its edges never bleed into each other.
+        public static TextureWrapMode WrapModeOf(string assetPath)
+        {
+            return IsBuildingTexture(assetPath) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        }
+
         public static void ApplyTextureSettings(TextureImporter importer, bool alpha = false,
             int maximumSize = MaximumTextureSize, TextureImporterNPOTScale nonPowerOfTwo = TextureImporterNPOTScale.ToNearest,
-            bool data = false)
+            bool data = false, TextureWrapMode wrapMode = TextureWrapMode.Clamp)
         {
             importer.textureType = TextureImporterType.Default;
             importer.textureShape = TextureImporterShape.Texture2D;
@@ -319,7 +333,7 @@ namespace Mmorpg.Client.Editor
             importer.alphaIsTransparency = alpha;
             importer.mipmapEnabled = true;
             importer.isReadable = false;
-            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.wrapMode = wrapMode;
             importer.filterMode = FilterMode.Trilinear;
             importer.maxTextureSize = maximumSize;
             importer.npotScale = nonPowerOfTwo;
@@ -441,7 +455,7 @@ namespace Mmorpg.Client.Editor
             if (AppliesToTexture(assetPath))
             {
                 ApplyTextureSettings((TextureImporter)assetImporter, KeepsAlpha(assetPath), MaximumTextureSizeOf(assetPath),
-                    NonPowerOfTwoOf(assetPath), IsDyeMask(assetPath));
+                    NonPowerOfTwoOf(assetPath), IsDyeMask(assetPath), WrapModeOf(assetPath));
             }
         }
 

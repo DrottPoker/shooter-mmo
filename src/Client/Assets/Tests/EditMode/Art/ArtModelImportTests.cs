@@ -613,6 +613,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(importer.isReadable, Is.False, path);
                 Assert.That(importer.maxTextureSize, Is.EqualTo(ArtModelImportRules.MaximumTextureSizeOf(path)), path);
                 Assert.That(importer.npotScale, Is.EqualTo(ArtModelImportRules.NonPowerOfTwoOf(path)), path);
+                // A building's tiles repeat; every other texture is clamped.
+                Assert.That(importer.wrapMode, Is.EqualTo(ArtModelImportRules.WrapModeOf(path)), path);
                 // Paint layers keep their alpha, where the paint covers the skin, and garments theirs,
                 // where they are cut.
                 var alpha = ArtModelImportRules.KeepsAlpha(path);

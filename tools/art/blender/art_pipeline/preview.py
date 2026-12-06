@@ -1,6 +1,7 @@
 """Renders a review sheet for an asset: one row per exported root object, seen from four
 sides at the game camera pitch, plus a fifth view with a 1.8 m mannequin for scale. Only
-the Export collection is rendered, on a dark green ground. The sheet of an attachment shows it alone
+the Export collection is rendered, without a building's footprints and collider proxies, on a dark
+green ground. The sheet of an attachment shows it alone
 and held on its socket by the bodies of an animation library. The sheet of an animation library
 shows every clip on the bodies of its Reference collection instead: two rows of frames per clip,
 from the front right and from the back left, with the tools used in a clip held in its rows. The sheet of a garment shows it on every body, at rest
@@ -19,7 +20,7 @@ from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
-from . import bodies, cage, cloth, coverage, garment, paint, poses
+from . import bodies, building_core, cage, cloth, coverage, garment, paint, poses
 from .scene import ArtPipelineError, descendants, export_objects, root_objects
 
 YAWS = (35.0, 125.0, 215.0, 305.0)
@@ -158,10 +159,12 @@ def _save(sheet: np.ndarray, output: str) -> str:
     return output
 
 
-def render_sheet(output: str, cell: int) -> str:
+def render_sheet(output: str, cell: int, building: bool = False) -> str:
+    """The sheet of a static asset. A building's footprints and collider proxies are left out, as
+    the game leaves them out, so the sheet shows the building as it is drawn."""
     os.makedirs(os.path.dirname(output), exist_ok=True)
     scene = bpy.context.scene
-    exported = export_objects()
+    exported = [o for o in export_objects() if building_core.drawn(o.name, building)]
     roots = root_objects()
     for obj in scene.objects:
         obj.hide_render = obj not in exported
@@ -177,7 +180,7 @@ def render_sheet(output: str, cell: int) -> str:
     sheet = np.zeros((cell * len(roots), cell * columns, 4), dtype=np.float32)
     with tempfile.TemporaryDirectory() as scratch:
         for row, root in enumerate(roots):
-            visible = set(descendants(root))
+            visible = set(descendants(root)) & set(exported)
             for obj in exported:
                 obj.hide_render = obj not in visible
             low, high = _bounds(list(visible))

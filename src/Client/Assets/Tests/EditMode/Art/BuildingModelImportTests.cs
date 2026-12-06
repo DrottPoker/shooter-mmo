@@ -11,8 +11,8 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // A building's model imports as a building that collides and opens: BuildingModelImport turns
     // its collider proxies into colliders without a renderer, gives its light objects the lights of
-    // its export record, reads its footprints, and configures its BuildingCutaway; see
-    // docs/ART_PIPELINE.md, Buildings.
+    // its export record, reads its footprints, and configures its BuildingCutaway; its materials
+    // repeat the painted tiles of its record; see docs/ART_PIPELINE.md, Buildings.
     public sealed class BuildingModelImportTests
     {
         private const string KeepAsset = "art/Buildings/PilotKeep";
@@ -165,6 +165,46 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(lights.Single(light => light.name == "Light_HallTable").transform.parent.name, Is.EqualTo("Storey_0_Ground"));
             Assert.That(lights.Single(light => light.name == "Light_UpperStand").transform.parent.name, Is.EqualTo("Storey_1_Upper"));
             Assert.That(lights.Single(light => light.name == "Light_TowerTable").transform.parent.name, Is.EqualTo("Storey_2_Top"));
+        }
+
+        [Test]
+        public void TheKeepIsPaintedWithTilesThatItsUVsRepeat()
+        {
+            var manifest = ArtAssetManifests.LoadAsset(KeepAsset);
+            var model = ModelOf(manifest);
+
+            // Every material but the glow has its painted tile, which repeats, under a white Base Color.
+            var painted = manifest.export.materials.Where(record => !string.IsNullOrEmpty(record.baseMap)).ToArray();
+            Assert.That(
+                painted.Select(record => record.name),
+                Is.EquivalentTo(new[]
+                {
+                    "M_PilotKeep_Cloth", "M_PilotKeep_Floor", "M_PilotKeep_Roof", "M_PilotKeep_Stone",
+                    "M_PilotKeep_StoneDark", "M_PilotKeep_Wood",
+                }));
+            foreach (var record in painted)
+            {
+                var material = ArtModelImportRules.FindProjectMaterial(record.name);
+                Assert.That(material, Is.Not.Null, record.name);
+                var baseMap = material.GetTexture("_BaseMap");
+                Assert.That(baseMap, Is.Not.Null, record.name);
+                Assert.That(baseMap.name, Is.EqualTo(record.baseMap), record.name);
+                Assert.That(baseMap.wrapMode, Is.EqualTo(TextureWrapMode.Repeat), record.name);
+                Assert.That(material.GetColor("_BaseColor"), Is.EqualTo(Color.white), record.name);
+            }
+
+            // Every drawn mesh has one UV channel, which the tile's material reads, and no second one.
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = filter.sharedMesh;
+                Assert.That(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0), Is.True, filter.name);
+                Assert.That(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1), Is.False, filter.name);
+            }
+
+            // The UVs are laid in meters over the tile, so a wall repeats its tile along its length.
+            var wall = model.GetComponentsInChildren<MeshFilter>(true).Single(filter => filter.name == "Wall_0_North_Upper");
+            var uvs = wall.sharedMesh.uv;
+            Assert.That(uvs.Max(uv => uv.x) - uvs.Min(uv => uv.x), Is.GreaterThan(1f));
         }
 
         [Test]

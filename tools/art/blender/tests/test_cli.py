@@ -141,6 +141,15 @@ class ParserTests(unittest.TestCase):
         args = parse("preview", "--output", "sheet.png", "--layer", "210")
         self.assertEqual((args.output, args.cell_size, args.kind, args.layer), ("sheet.png", 420, "static", 210))
 
+    def test_the_sheet_of_a_building_is_told_so_and_only_a_building_s(self):
+        self.assertFalse(parse("preview", "--output", "sheet.png").building)
+        self.assertTrue(parse("preview", "--output", "sheet.png", "--building").building)
+        script = powershell("Render-ArtPreview.ps1")
+        self.assertRegex(script, r'elseif \(\$manifest\.Building\) \{\s*(#[^\n]*\n\s*)?\$arguments \+= @\("--building"\)')
+        self.assertIn("preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building)",
+                      source_text("art_pipeline_cli.py"))
+        self.assertIn("building_core.drawn(o.name, building)", source_text("art_pipeline/preview.py"))
+
     def test_the_commands_that_run_without_an_open_file_name_their_file(self):
         for command, required in (("new-static", ["--file", "--roots"]),
                                   ("garment-create", ["--file", "--garment", "--manifest", "--cage-manifest", "--cage-content"]),

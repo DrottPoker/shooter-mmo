@@ -2340,7 +2340,10 @@ its fade ends, and without the shader every part switches at once. A URP
 upgrade needs the copy compared with the package's Lit again, and
 `RuntimePresentationTests` checks that it has every property of Lit.
 A copy keeps the keywords of its source, such as `_EMISSION` with the emission
-color of a glowing candle, so it fades as it was drawn.
+color of a glowing candle, so it fades as it was drawn. It also keeps its base
+map with its tiling and offset, such as a building's
+[tiling texture](ART_PIPELINE.md#buildings), which the fade shader samples like
+URP Lit; a base map adds no keyword, so it needs no fade variant of its own.
 
 A player build keeps only the shader variants that a material in the build
 uses, and the runtime copies exist only in the game. So `ClientConfig`

@@ -257,6 +257,36 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void APaintedPartFadesOnACopyWithTheSameMapAndTiling()
+        {
+            var tile = new Texture2D(4, 4) { wrapMode = TextureWrapMode.Repeat };
+            var painted = new Material(Shader.Find(BuildingCutawayController.FadingShaderName));
+            painted.SetTexture("_BaseMap", tile);
+            painted.SetTextureScale("_BaseMap", new Vector2(2f, 3f));
+            painted.SetTextureOffset("_BaseMap", new Vector2(0.25f, 0.5f));
+            try
+            {
+                Cube("RoofSlab").sharedMaterial = painted;
+                Initialize(fadeShader);
+
+                Present(GroundEast, Overhead, Fade * 0.5f);
+                var copy = Cube("RoofSlab").sharedMaterial;
+                Assert.That(copy, Is.Not.SameAs(painted));
+                Assert.That(copy.shader, Is.SameAs(fadeShader));
+                Assert.That(copy.GetTexture("_BaseMap"), Is.SameAs(tile));
+                Assert.That(copy.GetTextureScale("_BaseMap"), Is.EqualTo(new Vector2(2f, 3f)));
+                Assert.That(copy.GetTextureOffset("_BaseMap"), Is.EqualTo(new Vector2(0.25f, 0.5f)));
+                Assert.That(copy.GetFloat(BuildingCutawayController.FadeProperty), Is.EqualTo(0.5f).Within(0.001f));
+            }
+            finally
+            {
+                Send("OnDestroy");
+                Object.DestroyImmediate(painted);
+                Object.DestroyImmediate(tile);
+            }
+        }
+
+        [Test]
         public void WithoutTheFadeShaderPartsSwitchAtOnce()
         {
             Initialize(null);

@@ -57,6 +57,12 @@ def is_proxy(name: str) -> bool:
     return name.startswith(COLLIDER_PREFIX) or name.startswith(FOOTPRINT_PREFIX)
 
 
+def drawn(name: str, building: bool) -> bool:
+    """Whether a review sheet draws an exported object: every one, except a building's footprints and
+    collider proxies, which the game never draws either."""
+    return not (building and is_proxy(name))
+
+
 def _unrotated(matrix: tuple[tuple[float, ...], ...]) -> bool:
     return all(abs(matrix[row][column] - (1.0 if row == column else 0.0)) <= TOLERANCE
                for row in range(3) for column in range(3))

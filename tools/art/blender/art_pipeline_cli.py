@@ -107,6 +107,8 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--output", required=True, help="PNG file to write.")
     command.add_argument("--cell-size", type=int, default=420)
     command.add_argument("--kind", default="static")
+    command.add_argument("--building", action="store_true",
+                         help="A building, whose sheet leaves out its footprints and collider proxies.")
     command.add_argument("--garment", help="The name of a garment, whose sheet also shows what it covers.")
     command.add_argument("--band", help="The band of a garment.")
     command.add_argument("--covers-nothing", action="store_true", help="The garment hides nothing under it.")
@@ -656,7 +658,7 @@ def main() -> int:
             path = preview.render_clip_sheet(os.path.abspath(args.output), args.cell_size, _held_attachments(args))
             print(f"ART_PREVIEW {path}")
             return 0
-        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size)
+        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building)
         print(f"ART_PREVIEW {path}")
         return 0
     if args.command == "reference":

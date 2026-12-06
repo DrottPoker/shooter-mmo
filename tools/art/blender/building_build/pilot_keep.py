@@ -19,13 +19,24 @@ hierarchy is the building convention of docs/ART_PIPELINE.md:
       Light_<Name>               a point light: its color, power, and reach go to Unity
       everything else            stays while the storey shows
 Every outline is given in the storey's space and every vertex is placed by this script.
+
+The keep is colored with one tiling texture per material, painted by tiles.py. Every drawn part has
+one UV map, UVMap, laid in meters over the tile's size: see Part.uvs.
 """
 import math
+import os
 import sys
+import tempfile
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+import numpy as np
+from mathutils import Matrix, Vector, geometry
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from tiles import KEEP_TILES, image_name, srgb8  # noqa: E402
 
 T = 0.6                     # outer wall thickness
 PT = 0.4                    # partition thickness
@@ -51,24 +62,66 @@ for old in list(bpy.data.meshes):
         bpy.data.meshes.remove(old)
 
 
-def material(name, color, glow=0.0):
-    """A flat material; one that glows shines in its own color, which Unity makes its emission."""
+TILE_OF = {}                # a painted material's tile, by the material's name
+
+
+def painted_image(name, pixels):
+    """The image of a painted tile, packed into the file as a PNG the way paint.py stores one: from
+    memory, with a path relative to the file. A second run paints the same image again."""
+    height, width = pixels.shape[:2]
+    image = bpy.data.images.get(name) or bpy.data.images.new(name, width, height, alpha=False)
+    if tuple(image.size) != (width, height):
+        image.scale(width, height)
+    image.colorspace_settings.name = "sRGB"
+    rgba = np.ones((height, width, 4), np.float32)
+    rgba[:, :, :3] = srgb8(pixels) / 255.0
+    image.pixels.foreach_set(rgba.ravel())
+    image.update()
+    with tempfile.TemporaryDirectory() as scratch:
+        path = os.path.join(scratch, name + ".png")
+        image.filepath_raw = path
+        image.file_format = "PNG"
+        image.save()
+        with open(path, "rb") as f:
+            png = f.read()
+    image.filepath_raw = "//%s.png" % name
+    image.pack(data=png, data_len=len(png))
+    image.source = "FILE"
+    return image
+
+
+def material(name, color=(1.0, 1.0, 1.0), glow=0.0, tile=None):
+    """A material of one color, or with a tile, whose painted image repeats over the Base Color. One
+    that glows shines in its own color, which Unity makes its emission."""
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    nodes = mat.node_tree.nodes
+    bsdf = nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Metallic"].default_value = 0.0
     bsdf.inputs["Roughness"].default_value = 0.85
     bsdf.inputs["Emission Color"].default_value = (*color, 1.0) if glow > 0.0 else (1.0, 1.0, 1.0, 1.0)
     bsdf.inputs["Emission Strength"].default_value = glow
+    if tile is not None:
+        node = next((n for n in nodes if n.type == "TEX_IMAGE"), None) or nodes.new("ShaderNodeTexImage")
+        node.image = painted_image(image_name(name), tile.painter())
+        node.extension = "REPEAT"
+        node.interpolation = "Linear"
+        node.location = (bsdf.location.x - 320.0, bsdf.location.y)
+        mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+        TILE_OF[name] = tile
     return mat
 
 
-STONE = material("M_PilotKeep_Stone", (0.62, 0.60, 0.55))
-STONE_DARK = material("M_PilotKeep_StoneDark", (0.40, 0.39, 0.38))
-WOOD = material("M_PilotKeep_Wood", (0.38, 0.24, 0.13))
-ROOF = material("M_PilotKeep_Roof", (0.22, 0.30, 0.42))
-FLOOR = material("M_PilotKeep_Floor", (0.50, 0.42, 0.33))
-CLOTH = material("M_PilotKeep_Cloth", (0.60, 0.10, 0.10))
+def painted(name):
+    return material(name, tile=KEEP_TILES[name])
+
+
+STONE = painted("M_PilotKeep_Stone")
+STONE_DARK = painted("M_PilotKeep_StoneDark")
+WOOD = painted("M_PilotKeep_Wood")
+ROOF = painted("M_PilotKeep_Roof")
+FLOOR = painted("M_PilotKeep_Floor")
+CLOTH = painted("M_PilotKeep_Cloth")
 GLOW = material("M_PilotKeep_Glow", (1.0, 0.70, 0.30), 1.0)
 FLAME = (1.0, 0.72, 0.42)   # the color of every light in the keep
 
@@ -114,16 +167,26 @@ def solid(verts, faces, clean=False):
 PARTS = []
 
 
-class Part:
-    """One mesh object, filled with shapes given in the storey's space."""
+def turned(angles):
+    """Angles in radians, each turned by whole turns to lie within half a turn of the first."""
+    return [angles[0] + (a - angles[0] + math.pi) % (2.0 * math.pi) - math.pi for a in angles]
 
-    def __init__(self, name, parent, placement=None):
+
+class Part:
+    """One mesh object, filled with shapes given in the storey's space.
+
+    Its layout says how its UVs are laid (see uvs): "plain", "round" for a part around the tower,
+    "wall" for a straight wall with its frame (a point on its first face, the direction out of that
+    face, and its thickness), "tower" for a piece of the tower wall, and "cone" for the tower roof."""
+
+    def __init__(self, name, parent, placement=None, layout="plain", frame=None):
         self.mesh = bpy.data.meshes.new(name)
         self.obj = bpy.data.objects.new(name, self.mesh)
         EXPORT.objects.link(self.obj)
         self.obj.parent = parent
         if placement is not None:
             self.obj.matrix_basis = storey_matrix(parent).inverted() @ placement
+        self.layout, self.frame = layout, frame
         self.verts, self.faces, self.slots, self.materials = [], [], [], []
         PARTS.append(self)
 
@@ -152,12 +215,80 @@ class Part:
         (x0, y0, z0), (x1, y1, z1) = lo, hi
         return self.prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, mat)
 
+    def uvs(self, face, mat):
+        """A face's UVs, one per corner, in meters over its material's tile, from the corners in the
+        storey's space (1 m for a material without a tile):
+          a vertical face: u along the face, v the height above the wall base, so every storey's wall
+            above its base shows whole courses; on a cylinder around the tower ("round", "tower"), u
+            around the tower, a whole number of tiles in a turn;
+          a flat face: u east, v north;
+          a sloped face: u along its eave, v up the slope;
+          the top and bottom faces of a "wall" or "tower": u along the wall, v across it, so the
+            thickness is one course of its stones;
+          the "cone": u around the tower, a whole number of tiles in a turn at the eave, v up the
+            slope from the eave.
+        u is to the right as the face is seen from its front, so nothing is mirrored."""
+        points = [Vector(self.verts[i]) for i in face]
+        tile = TILE_OF.get(mat.name)
+        size = tile.meters if tile is not None else 1.0
+        n = geometry.normal(points)
+        if abs(n.z) > 0.95:
+            if self.layout in ("wall", "tower") and tile is not None and tile.course is not None:
+                return self.across(points, n.z > 0.0, size, tile.course / size)
+            return [(p.x / size, p.y / size) for p in points]
+        if abs(n.z) < 0.05:
+            if self.layout in ("round", "tower"):
+                radii = [(p.xy - TC).length for p in points]
+                if max(radii) - min(radii) < 0.01 and min(radii) > 1.0:
+                    turns = round(2.0 * math.pi * radii[0] / size)
+                    # Seen from inside the tower, u runs the other way round.
+                    middle = sum(points, Vector((0.0, 0.0, 0.0))) / len(points)
+                    side = 1.0 if n.xy.dot(middle.xy - TC) > 0.0 else -1.0
+                    angles = turned([math.atan2(p.y - TC.y, p.x - TC.x) for p in points])
+                    return [(side * a / (2.0 * math.pi) * turns, (p.z - BASE) / size) for a, p in zip(angles, points)]
+            t = Vector((-n.y, n.x)).normalized()
+            return [(p.xy.dot(t) / size, (p.z - BASE) / size) for p in points]
+        if self.layout == "cone":
+            turns = round(2.0 * math.pi * (TR_OUT + EAVE) / size)
+            fall = math.sqrt(1.0 - n.z * n.z)
+            eave = [i for i, p in enumerate(points) if (p.xy - TC).length > 0.01]
+            angles = turned([math.atan2(points[i].y - TC.y, points[i].x - TC.x) for i in eave])
+            u = [None] * len(points)
+            for i, a in zip(eave, angles):
+                u[i] = a / (2.0 * math.pi) * turns
+            # The apex lies on every facet; each gives it the middle of its own eave.
+            apex = sum(u[i] for i in eave) / len(eave)
+            return [(apex if value is None else value, p.z / fall / size) for value, p in zip(u, points)]
+        t = Vector((0.0, 0.0, 1.0)).cross(n).normalized()
+        s = n.cross(t)
+        return [(p.dot(t) / size, p.dot(s) / size) for p in points]
+
+    def across(self, points, top, size, course):
+        """The UVs of a wall's top or bottom face: u along the wall as on its first face, around the
+        tower for a tower piece; v from 0 at the first face to one course at the other."""
+        if self.layout == "tower":
+            turns = round(2.0 * math.pi * TR_OUT / size)
+            angles = turned([math.atan2(p.y - TC.y, p.x - TC.x) for p in points])
+            uvs = [(a / (2.0 * math.pi) * turns, (TR_OUT - (p.xy - TC).length) / (TR_OUT - TR_IN) * course)
+                   for a, p in zip(angles, points)]
+        else:
+            origin, out, depth = self.frame
+            t = Vector((-out.y, out.x))
+            uvs = [(p.xy.dot(t) / size, (origin - p.xy).dot(out) / depth * course) for p in points]
+        # Seen from below, v runs the other way, so the face is not mirrored.
+        return uvs if top else [(u, course - v) for u, v in uvs]
+
     def finish(self):
         inverse = storey_matrix(self.obj).inverted()
         self.mesh.from_pydata([tuple(inverse @ Vector(v)) for v in self.verts], [], self.faces)
         for mat in self.materials:
             self.mesh.materials.append(mat)
         self.mesh.polygons.foreach_set("material_index", self.slots)
+        if self.materials:
+            # A drawn part's one UV map; collider proxies and footprints have no material and none.
+            layer = self.mesh.uv_layers.new(name="UVMap")
+            layer.data.foreach_set("uv", [value for face, slot in zip(self.faces, self.slots)
+                                          for uv in self.uvs(face, self.materials[slot]) for value in uv])
         self.mesh.update()
 
 
@@ -262,10 +393,11 @@ def straight(storey, name, face_a, face_b, back_a, back_b, openings=(), kind="Wa
     middle = (fa + fb) * 0.5
     turn = Matrix.Rotation(math.atan2(d.y, d.x), 4, "Z")
     full = "%s_%s_%s" % (kind, storey_index(storey), name)
-    base = Part(full, storey, Matrix.Translation((middle.x, middle.y, 0.0)) @ turn)
-    upper = Part(full + "_Upper", base.obj)
     half = length * 0.5
     depth = -left.dot(ba - fa)
+    frame = (fa.copy(), left.copy(), depth)
+    base = Part(full, storey, Matrix.Translation((middle.x, middle.y, 0.0)) @ turn, "wall", frame)
+    upper = Part(full + "_Upper", base.obj, layout="wall", frame=frame)
     back0, back1 = d.dot(ba - fa) - half, d.dot(bb - fa) - half
 
     def at(x, y):
@@ -318,8 +450,8 @@ def curved(storey, name, a0, a1, exterior, door=None, slit=False, height=H):
     mid = math.radians(center)
     full = "%s_%s_%s" % ("Wall" if exterior else "Partition", storey_index(storey), name)
     base = Part(full, storey, Matrix.Translation((TC.x + TR_OUT * math.cos(mid), TC.y + TR_OUT * math.sin(mid), 0.0))
-                @ Matrix.Rotation(mid - math.pi * 0.5, 4, "Z"))
-    upper = Part(full + "_Upper", base.obj)
+                @ Matrix.Rotation(mid - math.pi * 0.5, 4, "Z"), "tower")
+    upper = Part(full + "_Upper", base.obj, layout="tower")
     solids = [(a0, a1, 0.0)]
     if door is not None:
         d0, d1 = center - 18.0, center + 18.0
@@ -440,10 +572,10 @@ prop("Ground_Torch", ground_walls["North"].obj, (-0.75, 5.0, 1.8), (-0.55, 5.2, 
 prop("Ground_Shelf", hall.obj, (-1.3, 2.0, 1.5), (-0.95, 4.0, 1.6), WOOD, False)
 # The lantern's and the torch's lights hang on the gate wall and go out when it is cut; the
 # candle on the table stands on the floor, so the hall keeps a light.
-light("HallLantern", ground_walls["North"].obj, (2.8, 3.9, 2.2), 500.0, 6.0)
-light("GateTorch", ground_walls["North"].obj, (-0.65, 5.45, 2.1), 400.0, 5.0)
+light("HallLantern", ground_walls["North"].obj, (2.8, 3.6, 2.2), 150.0, 6.0)
+light("GateTorch", ground_walls["North"].obj, (-0.65, 5.8, 2.1), 100.0, 5.0)
 prop("Ground_TableCandle", ground, (3.7, 0.1, 0.9), (3.9, 0.3, 1.2), GLOW, False)
-light("HallTable", ground, (3.8, 0.2, 1.5), 300.0, 5.0)
+light("HallTable", ground, (3.8, 0.2, 1.5), 200.0, 5.0)
 
 # ---- Storey 1: the upper floor --------------------------------------------------
 upper = empty("Storey_1_Upper", root, (0.0, 0.0, H))
@@ -467,10 +599,10 @@ straight(upper, "Chamber", line_hit(front, along, *north_face), line_hit(front, 
 prop("Upper_Bed", upper, (-6.2, 3.1, 0.0), (-4.2, 4.2, 0.6), CLOTH)
 prop("Upper_Stand", upper, (2.2, 3.9, 0.0), (2.6, 4.3, 0.9), WOOD)
 prop("Upper_StandCandle", upper, (2.3, 4.0, 0.9), (2.5, 4.2, 1.2), GLOW, False)
-light("UpperStand", upper, (2.4, 4.1, 1.5), 400.0, 6.0)
+light("UpperStand", upper, (2.4, 4.1, 1.5), 200.0, 6.0)
 # A curved stair along the tower wall to the tower's top room: 11 risers of 13
 # degrees, counterclockwise from 300 degrees, with a rail on the inner side.
-for tower_stairs in (Part("Upper_TowerStairs", upper), Part("Col_Mesh_Upper_TowerStairs", upper)):
+for tower_stairs in (Part("Upper_TowerStairs", upper, layout="round"), Part("Col_Mesh_Upper_TowerStairs", upper)):
     wood = WOOD if tower_stairs.obj.name == "Upper_TowerStairs" else None
     for step in range(11):
         b0, height = 300.0 + step * 13.0, (step + 1) * RISE
@@ -526,7 +658,7 @@ for name, outline in GABLES:
     Part("Col_Mesh_Top_Gable" + name, gables.obj).prism(outline, 0.0, slope, None, True)
 # The tower's floor, open over the whole stairs from 300 to 83 degrees, with
 # railings: a character needs headroom from the first step it climbs under it.
-for tower_floor in (Part("Top_TowerFloor", top), Part("Col_Mesh_Top_TowerFloor", top)):
+for tower_floor in (Part("Top_TowerFloor", top, layout="round"), Part("Col_Mesh_Top_TowerFloor", top)):
     visible = tower_floor.obj.name == "Top_TowerFloor"
     tower_floor.prism(sector(TR_CORE, TR_OUT - 0.05, 83.0, 300.0), -SLAB, 0.0, FLOOR if visible else None)
     tower_floor.prism(arc(TR_CORE, 0.0, 352.5), -SLAB, 0.0, FLOOR if visible else None)
@@ -534,7 +666,7 @@ for tower_floor in (Part("Top_TowerFloor", top), Part("Col_Mesh_Top_TowerFloor",
     tower_floor.prism(sector(TR_CORE, TR_IN, 298.0, 300.0), 0.0, 1.0, WOOD if visible else None)
 prop("Top_TowerTable", top, (5.2, 4.4, 0.0), (6.2, 5.6, 0.9), WOOD)
 prop("Top_TowerCandle", top, (5.6, 4.9, 0.9), (5.8, 5.1, 1.2), GLOW, False)
-light("TowerTable", top, (5.7, 5.0, 1.5), 300.0, 5.0)
+light("TowerTable", top, (5.7, 5.0, 1.5), 200.0, 5.0)
 tower_walls(top, False)
 
 # ---- Storey 3: the tower's roof ---------------------------------------------------
@@ -543,7 +675,7 @@ footprint(cap, tower_outline)
 rim = arc(TR_OUT + EAVE, 0.0, 337.5, 22.5)
 cone = ([(x, y, 0.0) for x, y in rim] + [(TC.x, TC.y, 4.2)],
         [tuple(range(len(rim)))] + [(i, (i + 1) % len(rim), len(rim)) for i in range(len(rim))])
-Part("TowerRoof_Cone", cap).add(*cone, ROOF)
+Part("TowerRoof_Cone", cap, layout="cone").add(*cone, ROOF)
 Part("Col_Mesh_TowerRoof_Cone", cap).add(*cone)
 
 for part in PARTS:
@@ -557,10 +689,13 @@ triangles = 0
 for obj in drawn:
     obj.data.calc_loop_triangles()
     triangles += len(obj.data.loop_triangles)
+images = {node.image.name for obj in drawn for slot in obj.material_slots
+          for node in slot.material.node_tree.nodes if node.type == "TEX_IMAGE"}
 print("PILOT_KEEP objects %d, drawn meshes %d, triangles %d, box colliders %d, mesh colliders %d, lights %d, "
-      "bad names %s" % (
+      "painted images %d, bad names %s" % (
           len(names), len(drawn), triangles, sum(name.startswith("Col_Box_") for name in names),
-          sum(name.startswith("Col_Mesh_") for name in names), sum(name.startswith("Light_") for name in names), bad))
+          sum(name.startswith("Col_Mesh_") for name in names), sum(name.startswith("Light_") for name in names),
+          len(images), bad))
 
 if bpy.data.filepath:
     bpy.ops.wm.save_mainfile()
