@@ -32,8 +32,8 @@ namespace Mmorpg.WorldData.Worlds
         // than the worker's interest reaches.
         public const float MinimumUndergroundSpacing = 200f;
 
-        // From an arrival point to the nearest transition volume, in meters, so a character that
-        // arrives stands outside every volume.
+        // From an arrival point or the World spawn to the nearest transition volume, in meters,
+        // so a character that arrives or starts stands outside every volume.
         public const float MinimumArrivalClearance = 1f;
     }
 
@@ -285,6 +285,21 @@ namespace Mmorpg.WorldData.Worlds
             }
 
             ValidateTransitions(document);
+            foreach (var transition in document.transitions)
+            {
+                foreach (var end in transition.ends)
+                {
+                    // A character that starts or respawns must not go through a transition.
+                    if (Distance(end.volume, document.spawn.x, document.spawn.y, document.spawn.z)
+                        < WorldPlaceRules.MinimumArrivalClearance)
+                    {
+                        throw new WorldManifestValidationException(
+                            "Spawn must lie at least "
+                            + Meters(WorldPlaceRules.MinimumArrivalClearance)
+                            + " outside the volume of transition '" + transition.id + "'.");
+                    }
+                }
+            }
         }
 
         private static void ValidatePlaces(WorldManifestDocument document)

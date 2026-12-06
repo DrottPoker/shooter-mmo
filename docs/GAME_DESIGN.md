@@ -680,8 +680,13 @@ RuneScape does, opened above the character.
   nothing about what a client lights.
 - A character may go through a transition while it fights. It loses its own
   target, and every character and Mob that attacks it loses its target too. A
-  Mob never follows through a transition, and a Mob that chased the character
-  goes home at once. A projectile in flight still hits.
+  Mob never follows through a transition and never fights a character in
+  another place: a Mob that chased the character turns to another attacker
+  beside it or goes home, without waiting for its leash. A projectile in
+  flight still hits, but its hit does not bring the Mob after a character that
+  has left.
+- A character that changes place in any other way, such as a respawn from
+  underground at the World's spawn, leaves its old place under the same rules.
 - A character that dies underground respawns at the World's spawn, and its
   corpse stays where it fell. A character that logs out underground comes back
   there, under the same rule as on the surface. A dead character and a body
