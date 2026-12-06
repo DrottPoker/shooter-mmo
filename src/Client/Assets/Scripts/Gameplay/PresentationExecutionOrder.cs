@@ -25,6 +25,10 @@ namespace Mmorpg.Client.Gameplay
 
         public const int Camera = 100;
 
+        // Bodies cast the sun's shadow or not in LateUpdate, after the camera moved, so they cast
+        // for this frame's views before anything draws.
+        public const int BodyShadows = 105;
+
         // Cloth chains move in LateUpdate, after the Animator posed the bodies and the camera moved,
         // so the cloth is laid for the bodies this frame's camera sees.
         public const int Cloth = 110;

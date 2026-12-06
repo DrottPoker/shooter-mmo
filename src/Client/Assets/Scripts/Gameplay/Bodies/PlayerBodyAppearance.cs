@@ -25,7 +25,8 @@ namespace Mmorpg.Client.Gameplay
     // clips, and images come from the PlayerBodyContent of the shared meshes or materials: the body
     // counts as a user of the content of the look it shows and wears only what of it is ready, so
     // whoever shows a look waits for its content first. The lids of a combined body blink, and stay
-    // closed while it lies dead, through the one EyelidScheduler while the body is enabled in play.
+    // closed while it lies dead, through the one EyelidScheduler while the body is enabled in play,
+    // and its combined renderer casts the sun's shadow through the one BodyShadowScheduler.
     [DisallowMultipleComponent]
     public sealed class PlayerBodyAppearance : MonoBehaviour
     {
@@ -109,6 +110,11 @@ namespace Mmorpg.Client.Gameplay
         {
             get { return combinedRenderer; }
         }
+
+        // Whether the combined body casts the sun's shadow also where no view can see it, as a body on
+        // a stage that a camera of its own draws, shadow included; set before CombineParts.
+        // Otherwise BodyShadowScheduler decides while the body is enabled in play.
+        public bool ShadowWhenUnseen { get; set; }
 
         // The lids of the body, which blink and close in death, found when it is combined; null
         // before CombineParts and for a body without lid bones.
@@ -320,6 +326,7 @@ namespace Mmorpg.Client.Gameplay
             }
 
             ShowEyelids();
+            ScheduleShadow();
             Grip();
         }
 
@@ -541,11 +548,23 @@ namespace Mmorpg.Client.Gameplay
         {
             gripPending = true;
             ShowEyelids();
+            ScheduleShadow();
         }
 
         private void OnDisable()
         {
             EyelidScheduler.Unregister(eyelids);
+            BodyShadowScheduler.Remove(combinedRenderer);
+        }
+
+        // The combined renderer of an enabled body casts the sun's shadow only while it can reach a
+        // view, unless the body casts it also where no view sees it.
+        private void ScheduleShadow()
+        {
+            if (combinedRenderer != null && isActiveAndEnabled && !ShadowWhenUnseen)
+            {
+                BodyShadowScheduler.Add(transform, combinedRenderer);
+            }
         }
 
         // The lids of an enabled body blink in play, or stay closed while it lies dead.

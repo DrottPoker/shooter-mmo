@@ -268,10 +268,14 @@ from the pipeline asset, so the quality level decides it; a quality set on the
 light itself would override it. In the town of Development World 2 a frame
 draws about twice the shadow casters with three cascades as with one, 459
 against 219 from the spawn, since a house or a wall that reaches into two
-cascades is drawn into both. A body is small beside a cascade and mostly falls
-into one. The cost with a crowd has not been measured since the cascades came;
-the measurements under [Far Bodies, Tried And Measured](#far-bodies-tried-and-measured)
-are of one cascade.
+cascades is drawn into both. With a crowd it is the bodies: in the stress arena
+with 400 bots, measured on 2026-12-06 in the Editor's Play Mode at 1166 by 526
+pixels with the default camera at the spawn, a frame drew about 10,000 shadow
+casters, so a body is drawn into two to three cascades, and the sun's shadow
+cost 2.8 ms of a 13.0 ms frame. A body therefore casts the sun's shadow only
+while it can reach a view, as
+[Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view)
+describes.
 
 The URP global settings reference `Assets/DefaultVolumeProfile.asset` as the
 default volume profile, with the neutral values URP creates, so a fresh Library
@@ -2563,6 +2567,7 @@ Characters move in `Update`. Then, in this order:
 | 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
 | 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
 | 100 | `Camera` | `OrbitCameraController` follows the player: it decides its pose unless the cutaway already did this frame, then resolves its collision |
+| 105 | `BodyShadows` | `BodyShadowScheduler` lets each body cast the sun's shadow or not for this frame's views, as [Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view) describes |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
 | 120 | `Eyelids` | `EyelidScheduler` turns the eyelids of the bodies that blink or close their eyes in death |
 | 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, and `TemporaryCombatHud` places health bars and damage numbers |
@@ -4326,13 +4331,103 @@ Open: bring 400 bodies in view back to 60 frames per second at the 95th
 percentile and to arrivals without frames over 33.3 ms on the rebuilt bodies,
 and find why `development` measures slower than on 2026-11-17.
 
+#### Body Shadows Within Reach Of A View
+
+Unity animates and skins a body whose renderer casts a shadow whenever that
+renderer lands in the sun's shadow culling, whether or not any view shows the
+shadow, and draws it into every cascade it reaches. `BodyShadowScheduler` lets a
+body cast the sun's shadow only while that shadow can reach the picture of a
+view, so a body that no camera sees and whose shadow no camera sees is drawn
+into no cascade, and its Animator and skinning rest as those of a body out of
+view do.
+
+- **The rule.** Once a frame, after the camera moved
+  ([Presentation Order](#presentation-order)), a body casts while the frustum
+  of one view meets the box that encloses its box and the same box moved along
+  the sun's direction by the shadow's reach (`ShadowReachesView`). The reach is
+  `ShadowDrop` (8 m) divided by how steeply the sun falls, at most
+  `LongestReach` (40 m), and 40 m when the light does not point down. 8 m
+  covers a body of 2 m standing up to 6 m above the ground its shadow falls on,
+  such as on a balcony; 40 m bounds the box for a low sun.
+- **The boxes.** A player's body is measured by the 4 m cube of
+  `ClothChainScheduler.ViewBounds`, which also holds a swinging cloak and a body
+  lying dead. A Mob is measured by the box around its renderers when its view
+  is made, relative to its root and padded by `CreaturePadding` (1 m) on every
+  side for its clips, so a large creature is covered.
+- **Who registers.** `PlayerBodyAppearance` registers its combined renderer
+  while the body is enabled in play: the local player, the remote players, the
+  character preview's body, and any other body that combines.
+  `WorldActorPresentationController` registers the renderers of a Mob's view
+  when it makes the view and removes them when it destroys it. Corpses do not
+  register: they have no Animator and no skinning. A body with
+  `ShadowWhenUnseen` set before it combines does not register either: the
+  bodies of the warm-up stage, whose camera draws their shadow passes where no
+  view of play looks. A renderer registers with
+  its own `shadowCastingMode`, gets it back when it leaves, when its body is
+  disabled, or when the scheduler is disabled, and is never touched when it
+  registered without a shadow.
+- **The views** are those the cloth is laid for, the main view and the enabled
+  views besides it, such as the character preview's camera, and in the Editor
+  every Scene view that drew within the last second, so a developer who looks
+  around in the Scene view during Play Mode sees every shadow. The sun is the
+  active scene's Sun Source (`RenderSettings.sun`), which every World scene
+  sets to its directional light. Without a view, or without a Sun Source that
+  is an enabled directional light that casts shadows, every body casts as it
+  registered. The rule follows the sun only, so a local light that cast
+  shadows would need a reach of its own; none does today.
+- **The switch.** `BodyShadowScheduler.Active` (true) set to false gives every
+  body its own mode back from the next frame, as for a measurement. Nothing in
+  the game sets it; the profiler marker `BodyShadowScheduler.Step` shows the
+  scheduler's cost, and `BodyShadowScheduler.Count` and `Unseen` count the
+  registered renderers and those that cast nothing now.
+
+What it gave in the Editor's Play Mode on 2026-12-06, in the stress arena with
+400 bots and 4 wolves, the Game view at 1166 by 526 pixels, quality `PC`, and
+the default camera at the spawn, 300 frames per state in the order off, on,
+off again, on again, in one session (Editor numbers, not those of a player
+build):
+
+| State | Frame | Main thread | Render thread | GPU | Draw calls | Shadow casters | Visible skinned | `Animators.Update` | `DirectorUpdateAnimationEnd` | `MeshSkinning.Update` | `BodyShadowScheduler.Step` | Renderers without a shadow |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| off | 13.40 ms | 10.22 ms | 3.10 ms | 1.51 ms | 12,364 | 10,000 | 405 | 1.63 ms | 1.19 ms | 0.80 ms | - | 0 of 406 |
+| on | 11.82 ms | 9.43 ms | 2.43 ms | 1.10 ms | 8,620 | 6,271 | 255 | 1.28 ms | 0.83 ms | 0.50 ms | 0.26 ms | 151 of 406 |
+| off again | 13.45 ms | 10.35 ms | 3.11 ms | 1.57 ms | 12,128 | 10,130 | 404 | 1.65 ms | 1.21 ms | 0.80 ms | - | 0 of 406 |
+| on again | 12.16 ms | 9.66 ms | 2.54 ms | 1.18 ms | 8,442 | 6,760 | 271 | 1.30 ms | 0.85 ms | 0.53 ms | 0.26 ms | 135 of 406 |
+
+The times are averages; the draw calls come from a second pass of the same
+four states in the same session, since the first pass read a counter that
+stays at 0. On, the frame is about 1.4 ms shorter, the main thread about
+0.7 ms, the render thread about 0.6 ms, and the GPU about 0.4 ms; a frame draws
+about 35 percent fewer shadow casters and skins about a third fewer bodies. The
+scheduler's own step costs 0.26 ms on average and 0.32 to 0.34 ms at the 95th
+percentile for 406 renderers. Turned by 180 degrees, 171 renderers cast
+nothing, and at the camera's largest distance and lowest pitch 130. In the
+pictures of these states the shadows of bodies outside the picture fall into it
+at every edge.
+
+In the IL2CPP player at 1920 by 1080, measured with
+`tools/Measure-ClientCrowd.ps1 -Only Standing -Bots 200,400` on 2026-12-06 on
+an Intel Core Ultra 7 270K Plus with an NVIDIA GeForce RTX 5070, once at the
+commit before the rule and once with it, each run undisturbed by other
+programs:
+
+| Bots | Frame p50 / p95 / p99 before | Frame p50 / p95 / p99 with the rule |
+| ---: | --- | --- |
+| 200 | 4.2 / 5.5 / 7.1 ms | 3.5 / 4.8 / 6.1 ms |
+| 400 | 7.6 / 9.4 / 10.9 ms | 6.3 / 8.1 / 9.3 ms |
+
+That machine is not the one of the crowd baseline above, so these numbers
+compare only with each other.
+
 #### Far Bodies, Tried And Measured
 
 What another player's body far from the camera costs was measured on
-2026-11-17, and neither rule below is built. Every number is of this machine in
-the stress arena with 400 standing bots and the default camera at the spawn,
-where 70 to 85 of the 400 bodies stand beyond 40 m from the camera and none
-beyond 60 m, so a rule for far bodies touches a fifth of the crowd at most there.
+2026-11-17, and one shadow draw per body on 2026-12-06; none of the rules below
+is built. Every number is of the stress arena with 400 standing bots and the
+default camera at the spawn, where 70 to 85 of the 400 bodies stand beyond 40 m
+from the camera and none beyond 60 m, so a rule for far bodies touches a fifth
+of the crowd at most there. The measurements of 2026-11-17 are of the machine
+of the baseline above.
 
 - **The frame's split.** In the Editor's Play Mode at 948 by 603 pixels,
   averaged over 400 frames of three runs, the main thread took 15.3 to 15.6 ms
@@ -4377,6 +4472,28 @@ beyond 60 m, so a rule for far bodies touches a fifth of the crowd at most there
   and the far bodies are a fifth of the crowd at most, so their triangles are
   not what the frame pays for: mesh levels of detail have no case on this
   machine.
+- **One shadow draw per body.** A body draws its shadow once per submesh, eleven
+  to sixteen draws per cascade it reaches in the bodies looked at. A prototype in the Editor's Play
+  Mode on 2026-12-06, on an Intel Core Ultra 7 270K Plus with an NVIDIA GeForce
+  RTX 5070 at 1166 by 526 pixels, gave every combined mesh one more submesh over
+  its whole index buffer, drawn with one shared material that keeps only the
+  shadow pass, and turned the shadow pass off on every other material. In two
+  runs of 300 frames per state against the mean of two baselines, it took the
+  shadow casters from about 10,000 to about 960 and the draw calls from about
+  12,500 to about 3,300; the shadow draws on the render job threads from 6.1 to
+  6.4 ms to 1.3 to 1.4 ms, the render thread by 1.5 ms, the GPU by 0.65 to
+  0.70 ms, the main thread by 0.44 to 0.77 ms, and the frame by 0.65 to
+  1.12 ms. It does not move the Animators or the skinning, since the body still
+  casts. It is not built, for three reasons: a submesh that overlaps the others
+  logs Unity's warning that sharing part of an index buffer will be deprecated,
+  once per existing submesh, so it needs its own copy of the indices; the hair
+  and every garment draw their shadow with alpha clipping and two-sided
+  (`Mmorpg/Garment`), so one shadow material gives them a solid shadow where
+  their texture is cut out and none from a face turned away from the sun; and
+  the garment texture arrays that
+  [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md#putting-a-character-together-in-unity)
+  plans, the next lever named above, cut the same draws in the camera and the
+  shadow pass alike.
 
 #### The Long Frames After The Entry
 

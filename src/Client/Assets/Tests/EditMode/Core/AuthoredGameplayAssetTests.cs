@@ -769,6 +769,35 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // BodyShadowScheduler follows the scene's Sun Source, so a World scene names its sun. The
+        // scene is made active for the read, since RenderSettings are those of the active scene.
+        [TestCase(DevelopmentWorld1ScenePath)]
+        [TestCase(DevelopmentWorld2ScenePath)]
+        public void TheWorldsSunSourceIsItsDirectionalLightThatCastsShadows(string scenePath)
+        {
+            WithScene(scenePath, scene =>
+            {
+                var suns = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                    .Where(light => light.type == LightType.Directional && light.shadows != LightShadows.None)
+                    .ToArray();
+                Assert.That(suns, Has.Length.EqualTo(1));
+                var active = SceneManager.GetActiveScene();
+                SceneManager.SetActiveScene(scene);
+                try
+                {
+                    Assert.That(RenderSettings.sun, Is.SameAs(suns[0]));
+                }
+                finally
+                {
+                    if (active.IsValid() && active.isLoaded)
+                    {
+                        SceneManager.SetActiveScene(active);
+                    }
+                }
+            });
+        }
+
         [Test]
         public void EveryAuthoredActorArchetypeHasAPresentationPrefab()
         {

@@ -715,6 +715,10 @@ namespace Mmorpg.Client.WorldActors
             if (view is MobView mob)
             {
                 mob.ConfigureMovement(realtimeMovement != null ? realtimeMovement.MovementSession : null);
+
+                // Measured as it stands before Initialize, which hides a dead Mob; a corpse is not
+                // made here and casts as its prefab does.
+                BodyShadowScheduler.AddCreature(presentation.transform);
             }
 
             view.Initialize(actor);
@@ -759,6 +763,11 @@ namespace Mmorpg.Client.WorldActors
             }
 
             var creature = view is MobView mob ? mob.Creature : null;
+            if (view is MobView)
+            {
+                BodyShadowScheduler.Remove(view.transform);
+            }
+
             if (creature != null && creature.IsDead)
             {
                 falls.Add(new CreatureFall(

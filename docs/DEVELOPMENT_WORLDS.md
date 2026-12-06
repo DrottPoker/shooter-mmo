@@ -347,7 +347,11 @@ Every World scene has three root objects:
   builders change nothing in `Gameplay` apart from the `PlayerSpawn` transform.
 - One `Directional Light`, the sun, with soft shadows whose quality the
   pipeline asset of the quality level sets; see
-  [the shadow maps](UNITY_CLIENT_ARCHITECTURE.md#packages-and-rendering).
+  [the shadow maps](UNITY_CLIENT_ARCHITECTURE.md#packages-and-rendering). The
+  scene's Sun Source (Lighting window, `RenderSettings.sun`) is this light,
+  since the bodies' shadows follow it, as
+  [Body Shadows Within Reach Of A View](UNITY_CLIENT_ARCHITECTURE.md#body-shadows-within-reach-of-a-view)
+  describes.
 
 A World scene contains no LocalPlayer instance and no camera. After an accepted
 join, `WorldSceneContext` creates one LocalPlayer from the assigned prefab at

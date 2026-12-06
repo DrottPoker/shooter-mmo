@@ -811,6 +811,31 @@ the spawn pad in the middle of the walled arena.
    town. Expected result: the shadows of the houses stay smooth out to the town
    walls, and no line across the ground shows where the shadows get coarser.
 
+### Crowd Shadows At The Edge Of The Picture
+
+A body casts the sun's shadow only while that shadow can reach the picture, as
+[Body Shadows Within Reach Of A View](UNITY_CLIENT_ARCHITECTURE.md#body-shadows-within-reach-of-a-view)
+describes.
+
+1. Start the stress arena worker, start 200 to 400 development bots on it as
+   [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) describes, and join
+   `Local Stress Arena` in the Unity Editor's Play Mode.
+2. Turn the camera slowly, then quickly, all the way around, and watch the
+   shadows of the bodies that stand just outside the picture, at its bottom and
+   side edges. Expected result: their shadows fall into the picture as soon as
+   it shows the ground they fall on; no shadow appears late, pops in, or is
+   missing, also not at the first frame after a quick turn.
+3. Zoom out to the camera's largest distance at its lowest pitch and turn
+   again. Expected result: the same, also for the bodies far away.
+4. Open the Scene view next to the Game view and look around the crowd in it.
+   Expected result: every body in the Scene view casts its shadow there.
+
+The game has no switch for the rule. For a comparison, run a C# file with
+`unity command eval_file` in the Editor's Play Mode that sets
+`Mmorpg.Client.Gameplay.BodyShadowScheduler.Active = false;`, and one that sets
+it back to `true`. Expected result: with the rule off, every body casts, and the
+picture shows no shadow that it lacked with the rule on.
+
 ### Content Text From The Text Tables
 
 The client shows item, quest, and actor text from the text tables, as

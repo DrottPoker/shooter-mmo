@@ -52,7 +52,8 @@ namespace Mmorpg.Client.Tests.EditMode
             typeof(WorldLabels),
             typeof(ClothChainScheduler),
             typeof(ClothChainSolver),
-            typeof(EyelidScheduler)
+            typeof(EyelidScheduler),
+            typeof(BodyShadowScheduler)
         };
 
         // Static fields whose type could hold state but that hold none, or must outlive a play.
