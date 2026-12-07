@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "ce8596f55536287f4dce4669d510d7096820edaaa765236a529f3081c7429e25",
+  "revision": "75abc8a8dbea18e259389c45592a224226a77ddf2cb54f7d594e9cbbaf5f19b9",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -1587,6 +1587,22 @@
     {
       "key": "ui/quests/tracker-ready",
       "text": "Ready to turn in"
+    },
+    {
+      "key": "ui/transitions/hatch-down",
+      "text": "Climb down the hatch"
+    },
+    {
+      "key": "ui/transitions/hatch-down-examine",
+      "text": "A hatch in the floor. Steps lead down into the dark."
+    },
+    {
+      "key": "ui/transitions/stairs-up",
+      "text": "Climb up the stairs"
+    },
+    {
+      "key": "ui/transitions/stairs-up-examine",
+      "text": "Stairs that lead up into the dark."
     },
     {
       "key": "ui/vendor/balance",

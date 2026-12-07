@@ -657,6 +657,48 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // The scene's places are the manifest's, field by field, on Gameplay/Places without a
+        // collider, and every transition end names the look of its opening.
+        [TestCase(DevelopmentWorld1ScenePath, "development-world-1")]
+        [TestCase(DevelopmentWorld2ScenePath, "development-world-2")]
+        public void TheScenesPlacesAreTheManifestsWithAnOpeningForEveryEnd(string scenePath, string worldId)
+        {
+            var manifest = DevelopmentWorldBuilder.LoadManifest(worldId);
+            WithScene(scenePath, scene =>
+            {
+                var authoring = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<WorldPlacesAuthoring>(true))
+                    .Single();
+                Assert.That(authoring.name, Is.EqualTo("Places"));
+                Assert.That(authoring.transform.parent, Is.EqualTo(FindGameObject(scene, "Gameplay").transform));
+                Assert.That(authoring.GetComponentsInChildren<Collider>(true), Is.Empty);
+                Assert.That(authoring.TryValidate(out var error), Is.True, error);
+
+                Assert.That(authoring.PlaceCount, Is.EqualTo(manifest.places.Length));
+                for (var index = 0; index < manifest.places.Length; index++)
+                {
+                    Assert.That(JsonUtility.ToJson(authoring.Place(index)), Is.EqualTo(JsonUtility.ToJson(manifest.places[index])), manifest.places[index].id);
+                }
+
+                Assert.That(authoring.TransitionCount, Is.EqualTo(manifest.transitions.Length));
+                for (var index = 0; index < manifest.transitions.Length; index++)
+                {
+                    Assert.That(JsonUtility.ToJson(authoring.Transition(index)), Is.EqualTo(JsonUtility.ToJson(manifest.transitions[index])), manifest.transitions[index].id);
+                    for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+                    {
+                        Assert.That(authoring.OpeningKind(index, end), Is.Not.EqualTo(TransitionOpeningKind.None), manifest.transitions[index].id + " end " + end);
+                    }
+                }
+
+                if (worldId == DevelopmentWorld2Builder.WorldId)
+                {
+                    var cellar = authoring.TransitionIndex(DevelopmentWorld2Builder.CellarTransitionId);
+                    Assert.That(authoring.OpeningKind(cellar, 0), Is.EqualTo(TransitionOpeningKind.HatchDown));
+                    Assert.That(authoring.OpeningKind(cellar, 1), Is.EqualTo(TransitionOpeningKind.StairsUp));
+                }
+            });
+        }
+
         // A building that does not validate never opens, and the cutaway switches the
         // colliders of hidden parts and takes the space they fill from their boxes, so a storey
         // collides only with enabled solid boxes or non-convex meshes. A non-convex mesh's box

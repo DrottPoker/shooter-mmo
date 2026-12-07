@@ -73,6 +73,7 @@ largest, is split by area:
 | `Gameplay/Eyelids` | The eyelids of the bodies, their blink schedule, and its scheduler |
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
 | `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, its frame's decision, `WorldCutaway`, the boxes of the hidden parts, the ground ray past them, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) |
+| `Gameplay/Places` | The change of place: `PlaceTransitionPresenter` with its rules in `PlaceTransitionCover`, `WorldPlaceEnvironment`, `SceneLighting`, and `UndergroundEnvironment`; see [Places And Transitions](#places-and-transitions) |
 | `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
@@ -101,7 +102,7 @@ in the shared WorldData package at `src/Shared/WorldData/Editor`.
 
 | Folder | Holds |
 | --- | --- |
-| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Cutaway`, `Items`, `Movement`, `Networking`, `Progression`, `Protocol`, `Quests`, and `WorldActors` |
+| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Cutaway`, `Items`, `Movement`, `Networking`, `Places`, `Progression`, `Protocol`, `Quests`, and `WorldActors` |
 | `Tests/EditMode/Fixtures` | Test-owned fixtures: a collision world, an item catalog, actor content, the quest catalog, and a copy of the quest content |
 | `Tests/Shared` | The assembly `Mmorpg.SharedTests`: test sources that the .NET test projects compile too and that the EditMode and PlayMode tests run, the PlayMode tests also in a built player |
 | `Tests/PlayMode` | The PlayMode assembly; `Player` holds the goldens that run in a built player |
@@ -343,7 +344,11 @@ World scene
   |   +-- runtime LocalPlayer instance after an accepted join, set in LocalPlayerSource
   |   +-- runtime remote player views, each a root of the World scene
   |   +-- PlayerBodyContent, PlayerBodyMeshes, PlayerBodyMaterials, PlayerCorpseBodies
+  +-- Places with WorldPlacesAuthoring (scene-authored by the world builder)
   +-- runtime components that ClientBootstrap adds:
+      +-- PlaceTransitionPresenter with the scene's WorldPlacesAuthoring
+      +-- WorldPlaceEnvironment (the light of an underground place)
+      +-- WorldCover (runtime uGUI of the UI kit, black while the place changes)
       +-- BuildingCutawayController with the scene's WorldCutaway, which its readers share
       +-- WorldMenuController
       +-- WorldActorPresentationController and CorpsePresentationController
@@ -400,6 +405,7 @@ World pointer input
   |   +-- WorldPointerPicker, every target under the pointer, nearest first
   |   +-- CombatTargetingController (Combat, first: Attack)
   |   +-- WorldInteractionTargetingController (WorldInteraction: capabilities, Loot)
+  |   +-- PlaceTransitionMenu (WorldInteraction: the way through an opening, Examine)
   |   +-- itself (WalkAndExamine: Walk here, Examine)
   |   +-- TemporaryAdminMenu while it is open (Teleport here)
   +-- TemporaryWorldContextMenu (replaceable runtime uGUI)
@@ -1702,6 +1708,7 @@ sets a canvas order. From the bottom up:
 | `EntryScreen` | 100 | `TemporaryEntryScreen`: the content check, LoginMenu, and CharacterSelect |
 | `WorldNameplates` | 200 | `WorldNameplates` |
 | `WorldQuestMarkers` | 300 | `WorldQuestMarkers` |
+| `WorldCover` | 350 | `WorldCover`: the black over the World while the local player changes place |
 | `Hud` | 400 | `TemporaryCombatHud` |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
@@ -1717,8 +1724,9 @@ sets a canvas order. From the bottom up:
 | `DeathOverlay` | 1400 | The death overlay, a nested canvas of the combat HUD |
 | `ReconnectNotice` | 1500 | `ReconnectNotice` |
 
-No two layers tie. The nameplates, the quest markers, the HUD, the tracker, the
-game messages, and both notices have no raycaster, so they take no click.
+No two layers tie. The nameplates, the quest markers, the place cover, the HUD,
+the tracker, the game messages, and both notices have no raycaster, so they take
+no click.
 
 **The stack.** A window, menu, or panel of a stacked layer registers with
 `Register` and gets a `UiStackEntry` with a canvas of its own: a `UiWindow` adds
@@ -2165,8 +2173,11 @@ Camera's field of view at runtime.
 
 A non-allocating spherecast from the pivot pulls the camera in front of
 obstructions at once and eases it back out, and it filters the local player
-hierarchy. Scrolling over interface does not zoom. The cursor is never locked or
-hidden.
+hierarchy. While `CollisionEnabled` is off the camera skips the spherecast and
+stands at its wanted distance, as in an underground place, whose walls it
+passes. `RotateYaw` turns it around the player by degrees, as after a
+transition; see [Places And Transitions](#places-and-transitions). Scrolling over
+interface does not zoom. The cursor is never locked or hidden.
 
 A frame of the camera has two steps. `DecidePose` reads the input, eases the
 zoom, and sets the pose: `FocusPosition`, the pivot where the spherecast
@@ -2555,6 +2566,119 @@ The cutaway is Provisional, with these limits:
   `BuildingCutawayFadeVariants` adds once such a material is a building's or the
   palette's.
 
+### Places And Transitions
+
+A World is split into places joined by transitions, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides:
+the worker moves a character that stands in the volume of a transition end to
+the arrival of the other end and sends its owner `OwnerPlaceTransition`, as
+[Realtime Protocol](REALTIME_PROTOCOL.md) describes. The client shows the change
+under a black cover, turns the camera, and lights an underground place dark.
+
+**The scene's places.** `WorldPlacesAuthoring` (`Scripts/Worlds`) on
+`Gameplay/Places` holds the places and transitions of the World's `world.json`
+and one `TransitionOpeningKind` per end, at index `transition * 2 + end`:
+`HatchDown` or `StairsUp`, which names the option and the Examine text of the
+opening. The world builder writes it on every rebuild, as
+[Development Worlds](DEVELOPMENT_WORLDS.md#world-scene-composition) describes;
+an EditMode test checks it field by field against the manifest. It has no
+collider and asks the shared `WorldPlaces` lookups of the worker: `FindPlace`
+and `TryFindTransitionEnd`. A scene without it counts as one surface: nothing
+covers, and the light stays the scene's.
+
+**The presenter.** `PlaceTransitionPresenter` (`Gameplay/Places`) runs in
+`LateUpdate` at `Place`, after the characters moved and before the cutaway and
+the camera. Its movement handlers only note the message and the newest owner
+snapshot's tick, because their order against the local player's own snapshot
+handler is not fixed. Each frame it feeds the plain class `PlaceTransitionCover`
+the place of the character's presented position and whether the predicted
+position stands in an end's volume, and raises `PlaceChanged` when the place
+changed, also for the first place of a new local player. The cover's alpha goes
+from 0, clear, to 1, black:
+
+1. The predicted position enters an end's volume: it rises over 0.25 s.
+2. `OwnerPlaceTransition` arrives: 1 at once.
+3. The place of the presented position changes, for any reason, such as an
+   admin teleport: 1 at once. The first place after a new local player is taken
+   without a cover, since the World entry covers it.
+4. It fades out over 0.35 s once one of these holds: a pending message's tick
+   reached an owner snapshot and a frame passed since, so the hard snap is on
+   the transform under the black; the place changed without a message and 0.3 s
+   passed; or 3 s passed since the cover began, whatever else. After that
+   give-up rule 1 waits until the predicted position left every volume.
+5. A new trigger while it fades takes it back up by its own rule.
+
+A rule that fires draws black in the same frame, and a release fades from the
+frame after, so the frame in which the character first shows in the other place
+is black. While the alpha is above 0 a pointer capture on `WorldInputFocus`
+keeps the pointer from the World. A new movement session forgets a pending
+message, whose ticks no longer count.
+
+When the message arrives the presenter turns the camera with `RotateYaw` by
+`TurnDegrees`: the arrival yaw minus the entered end's arrival yaw plus 180
+degrees, so the camera keeps its angle to the direction of travel. A character
+that walks into an end walks against that end's arrival yaw, and comes out of
+the other facing its arrival yaw. On a change of place it sets the camera's
+`CollisionEnabled` off in an underground place, whose walls the camera passes,
+and on again on the surface.
+
+**The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
+`SceneLighting` when it starts, and on `PlaceChanged` applies
+`UndergroundEnvironment` in an underground place and restores the remembered
+values exactly on the surface:
+
+| Value | Underground |
+| --- | --- |
+| Player camera | Clears to a solid black |
+| Fog | Linear, black, from 35 m to 70 m |
+| Ambient light | Flat, `(0.55, 0.59, 0.70)`, with the ambient probe of that color in linear space |
+| Reflection intensity | 0 |
+| Sun | Points straight down, color `(0.62, 0.70, 0.85)`, intensity 0.7 |
+| Own light | A point light of its own 2.6 m above the character's feet, color `(1, 0.86, 0.68)`, range 10 m, intensity 1.6, without shadows |
+
+The values were tuned by eye in the keep's cellar: with a weaker ambient light a
+character away from every lamp is a black figure, because the light from
+straight above reaches only its head and shoulders.
+
+The sun stays `RenderSettings.sun`, enabled and casting shadows, so the bodies
+keep their shadows; the World keeps exactly one shadow-casting directional
+light. A new local player's camera gets the clear of the current place, and a
+camera that the place leaves gets its own clear back. Destroyed while its scene
+is active, the component restores the surface. A player build keeps only the
+linear fog variants: `GraphicsSettings` strips fog by a custom setting with only
+`Linear` kept, which an EditMode test pins.
+
+**The cover.** `WorldCover` (`Scripts/Ui`) is one stretched black `Image` without
+raycast target on a canvas of the `WorldCover` layer, 350, over the World, the
+nameplates, and the quest markers and under the HUD. It draws the presenter's
+alpha at `ScreenAnchoredInterface`, and its canvas is inactive at alpha 0.
+
+**The opening's menu.** `PlaceTransitionMenu` (`WorldActors`) is a world menu
+provider at `WorldMenuOrder.WorldInteraction`. The pointer picker knows only
+server actors and players, so it finds the opening through the ground point
+under the pointer: inside the horizontal rectangle of an end's volume grown by
+0.5 m, and from 0.5 m below the volume's bottom up to its top. It adds the way
+through, `ui/transitions/hatch-down` or `ui/transitions/stairs-up`, with
+`WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
+takes it, and an Examine option with the opening's `-examine` text. Going
+through walks with `MoveTo` to the ground under the middle of the volume; the
+worker moves the character once it stands in the volume, and the menu sends
+nothing. While the cover shows it offers and runs nothing, and combat blocks the
+menu of a dead character.
+
+Ownership: `ClientBootstrap` finds the scene's `WorldPlacesAuthoring`, warns
+when it does not validate, and adds `PlaceTransitionPresenter`,
+`WorldPlaceEnvironment`, and `WorldCover` to every World scene before the
+cutaway, and `PlaceTransitionMenu` after the `WorldMenuController`.
+
+Known limits:
+
+- The Examine option of an opening reads only `Examine`, since an opening has no
+  name text.
+- `ClientMeasurements` treats a change of place like any other jump: the snap
+  counts as a hard snap and a correction, and the presented jump as an
+  unexplained jump. An admin teleport counts the same.
+
 ### Presentation Order
 
 `PresentationExecutionOrder` fixes the late presentation order of a frame.
@@ -2564,13 +2688,14 @@ Characters move in `Update`. Then, in this order:
 | ---: | --- | --- |
 | 50 | `Locomotion` | `CharacterLocomotionAnimator` reads how far its body moved, after every character moved and before the Animator evaluates |
 | 60 | `Projectiles` | `CombatProjectilePresentation` places arrows and bolts in `LateUpdate`, after the bodies posed their hands and drew their strings |
+| 80 | `Place` | `PlaceTransitionPresenter` decides the place cover, turns the camera after a transition, and switches its collision; `WorldPlaceEnvironment` puts on the light of the place and moves the player's own light, so the frame that first draws a new place has its cover, light, and camera |
 | 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
 | 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
 | 100 | `Camera` | `OrbitCameraController` follows the player: it decides its pose unless the cutaway already did this frame, then resolves its collision |
 | 105 | `BodyShadows` | `BodyShadowScheduler` lets each body cast the sun's shadow or not for this frame's views, as [Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view) describes |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
 | 120 | `Eyelids` | `EyelidScheduler` turns the eyelids of the bodies that blink or close their eyes in death |
-| 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, and `TemporaryCombatHud` places health bars and damage numbers |
+| 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, `TemporaryCombatHud` places health bars and damage numbers, and `WorldCover` draws the place cover's alpha of this frame |
 
 Without a fixed order Unity could place screen-anchored interface with the
 previous frame's camera, and a bar would trail the head it belongs to and jitter
@@ -4690,8 +4815,9 @@ the pointer is over the world it builds the menu for the pointer ray:
   nothing active.
 - Each `IWorldMenuProvider` adds `WorldMenuOption` values in `WorldMenuOrder`,
   whichever registered first: `CombatTargetingController` (Combat, first),
-  `WorldInteractionTargetingController` (WorldInteraction), and the controller
-  itself (WalkAndExamine). A provider may block the whole menu, as combat does
+  `WorldInteractionTargetingController` and `PlaceTransitionMenu`
+  (WorldInteraction; see [Places And Transitions](#places-and-transitions)), and
+  the controller itself (WalkAndExamine). A provider may block the whole menu, as combat does
   while the character is dead.
 - `WorldMenuBuilder.Finish` sorts the options stably: the target options by
   target, nearest first, then Walk here, then Examine for each target, so

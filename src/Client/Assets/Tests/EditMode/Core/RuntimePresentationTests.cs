@@ -151,6 +151,21 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(concealmentOrder, Is.LessThan(ExecutionOrder(typeof(WorldQuestMarkers))));
         }
 
+        // The place presenter and its environment act after the characters moved and before the
+        // cutaway and the camera, so the camera turns and passes walls in the frame of the change,
+        // and the cover draws the presenter's alpha of the same frame.
+        [Test]
+        public void ThePlaceIsPresentedBeforeTheCutawayAndTheCamera()
+        {
+            var placeOrder = ExecutionOrder(typeof(PlaceTransitionPresenter));
+
+            Assert.That(ExecutionOrder(typeof(WorldPlaceEnvironment)), Is.EqualTo(placeOrder));
+            Assert.That(placeOrder, Is.GreaterThan(ExecutionOrder(typeof(CharacterLocomotionAnimator))));
+            Assert.That(placeOrder, Is.LessThan(ExecutionOrder(typeof(BuildingCutawayController))));
+            Assert.That(placeOrder, Is.LessThan(ExecutionOrder(typeof(OrbitCameraController))));
+            Assert.That(ExecutionOrder(typeof(WorldCover)), Is.GreaterThan(placeOrder));
+        }
+
         private static int ExecutionOrder(Type type)
         {
             var attribute = type.GetCustomAttribute<DefaultExecutionOrder>();

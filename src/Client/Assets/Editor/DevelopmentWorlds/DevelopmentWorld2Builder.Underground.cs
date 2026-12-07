@@ -1,4 +1,5 @@
 using System;
+using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using UnityEngine;
 
@@ -11,6 +12,9 @@ namespace Mmorpg.Client.Editor
     public static partial class DevelopmentWorld2Builder
     {
         public const string CellarPlaceId = "keep-cellar-upper";
+
+        // The transition of world.json between the hatch and the cellar's stair.
+        public const string CellarTransitionId = "keep-cellar-hatch";
 
         // The hatch square on the floor of the keep's east room, open toward +Z. The
         // transition volume of the hatch is this square inset by 0.3 m.
@@ -65,6 +69,7 @@ namespace Mmorpg.Client.Editor
             builder.Box(hatch, "CellarHatchCurbEast",
                 new Vector3(square.xMax + (HatchCurbWidth * 0.5f), HatchCurbHeight * 0.5f, curbZ),
                 new Vector3(HatchCurbWidth, HatchCurbHeight, curbLength), masonry);
+            builder.NameOpening(CellarTransitionId, square.center, TransitionOpeningKind.HatchDown);
         }
 
         // The upper cellar below the keep, empty: a masonry room whose walls' outer faces lie on
@@ -120,6 +125,10 @@ namespace Mmorpg.Client.Editor
 
             builder.Stairs(cellar, "CellarStair", (stairWest + stairEast) * 0.5f, CellarStairWidth, stairFoot,
                 CellarStairSteps, CellarStairRise, CellarStairTread, masonry);
+            builder.NameOpening(
+                CellarTransitionId,
+                new Vector2((stairWest + stairEast) * 0.5f, stairTop - (CellarStairTread * 0.5f)),
+                TransitionOpeningKind.StairsUp);
 
             // Black panels close the stair's top: one on the north wall above it, one on the west
             // wall beside its upper steps, and one along their open east side, so no character or

@@ -14,28 +14,61 @@ using Object = UnityEngine.Object;
 
 namespace Mmorpg.Client.Tests.PlayMode
 {
-    // Development World 1 with a context that a scripted worker joined, ready to enter, and the
-    // players the worker sends into view. The content loads through Addressables, which in the
-    // Editor's asset database mode takes a simulated 0.1 s a load.
+    // A Development World with a context that a scripted worker joined, ready to enter, and the
+    // players the worker sends into view: Development World 1 by default, or Development World 2
+    // with the player at a position of the test's. The content loads through Addressables, which in
+    // the Editor's asset database mode takes a simulated 0.1 s a load.
     internal sealed class ScriptedWorld : IDisposable
     {
-        private const string WorldId = "development-world-1";
+        public const string DevelopmentWorld2Scene = "DevelopmentWorld2";
+
         private const string ShardId = "local-shard-1";
         private const string CharacterId = "00000000-0000-4000-8000-000000002003";
         private static readonly ClientSettings Settings = new ClientSettings("http://127.0.0.1:9", 10, 10, 5);
 
+        private readonly string worldId;
+        private readonly string sceneName;
+        private readonly Rect bounds;
+        private readonly RealtimePlayerState joinState;
         private GameObject hubObject;
         private RealtimeSimulationClient hub;
+
+        public ScriptedWorld()
+            : this(
+                "development-world-1",
+                SceneNames.DevelopmentWorld1,
+                Rect.MinMaxRect(-14f, -14f, 14f, 14f),
+                new RealtimePlayerState(0f, 0f, -1f, 0f, 0f, 0f, 0f, true))
+        {
+        }
+
+        // The bounds are the World manifest's, in X and Z.
+        public ScriptedWorld(string worldId, string sceneName, Rect bounds, RealtimePlayerState joinState)
+        {
+            this.worldId = worldId;
+            this.sceneName = sceneName;
+            this.bounds = bounds;
+            this.joinState = joinState;
+        }
 
         public WorldSceneContext Context { get; private set; }
 
         public ScriptedRealtimeTransport Transport { get; private set; }
 
+        // Who the context's local player is.
+        public LocalPlayerSource LocalPlayers { get; private set; }
+
+        // The movement channel of the scripted worker's session.
+        public IRealtimeMovementChannel Movement
+        {
+            get { return hub.Movement; }
+        }
+
         public IEnumerator Load(PresentationBudget budget)
         {
             PlayModeClient.Session.SignOut();
             yield return PlayModeClient.WaitForContent();
-            var sceneLoad = ClientSceneLoader.LoadWorldScene(SceneNames.DevelopmentWorld1);
+            var sceneLoad = ClientSceneLoader.LoadWorldScene(sceneName);
             yield return sceneLoad;
             Assert.That(sceneLoad.Status, Is.EqualTo(AsyncOperationStatus.Succeeded));
             yield return null;
@@ -55,7 +88,8 @@ namespace Mmorpg.Client.Tests.PlayMode
             ActiveSimulationSessionResponse joined = null;
             yield return hub.Session.Join(Placement(collisionRevision), value => joined = value, error => Assert.Fail(error.ToDiagnostic()));
             session.EnterWorld(joined);
-            Context.Initialize(session, hub.Session, hub.Movement, hub.Players, hub.Looks, hub.Admin, new LocalPlayerSource(),
+            LocalPlayers = new LocalPlayerSource();
+            Context.Initialize(session, hub.Session, hub.Movement, hub.Players, hub.Looks, hub.Admin, LocalPlayers,
                 new WorldInputFocus(), null, null, null, budget);
             Context.enabled = true;
         }
@@ -129,17 +163,17 @@ namespace Mmorpg.Client.Tests.PlayMode
             }
         }
 
-        private static string CollisionRevision()
+        private string CollisionRevision()
         {
-            Assert.That(UnityWorldCollisionLoader.TryCreateStream(WorldId, out var stream, out var error), Is.True, error);
+            Assert.That(UnityWorldCollisionLoader.TryCreateStream(worldId, out var stream, out var error), Is.True, error);
             return stream.CollisionWorld.Revision;
         }
 
-        private static JoinShardResponse Placement(string collisionRevision)
+        private JoinShardResponse Placement(string collisionRevision)
         {
             return new JoinShardResponse
             {
-                shard = new ShardResponse { id = ShardId, worldId = WorldId },
+                shard = new ShardResponse { id = ShardId, worldId = worldId },
                 endpoint = new SimulationEndpointResponse
                 {
                     workerId = "worker-1",
@@ -157,7 +191,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             };
         }
 
-        private static RealtimeJoinAccepted Accepted(string collisionRevision)
+        private RealtimeJoinAccepted Accepted(string collisionRevision)
         {
             return new RealtimeJoinAccepted(
                 "00000000-0000-4000-8000-000000002101",
@@ -165,7 +199,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 CharacterId,
                 "Content Hero",
                 ShardId,
-                WorldId,
+                worldId,
                 7,
                 GameSimulationCompatibility.Revision,
                 collisionRevision,
@@ -173,8 +207,11 @@ namespace Mmorpg.Client.Tests.PlayMode
                 "2026-11-17T22:00:00.0000000Z",
                 false,
                 new RealtimeCarryState(0, 0, 200),
-                new RealtimeMovementSettings(30, 15, 5f, 720f, -24f, 55f, -2f, 0f, -14f, 14f, -14f, 14f, 0.35f, 2f, 0.35f, 45f, 0.4f, 0.1f, 6),
-                new RealtimePlayerState(0f, 0f, -1f, 0f, 0f, 0f, 0f, true),
+                new RealtimeMovementSettings(
+                    30, 15, 5f, 720f, -24f, 55f, -2f, 0f,
+                    bounds.xMin, bounds.xMax, bounds.yMin, bounds.yMax,
+                    0.35f, 2f, 0.35f, 45f, 0.4f, 0.1f, 6),
+                joinState,
                 new RealtimeShardRules(false));
         }
     }

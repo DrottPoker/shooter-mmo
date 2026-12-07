@@ -730,7 +730,10 @@ login and character screens below `ui/login/` and `ui/characters/`, the status
 texts of the combat HUD below `ui/combat/`, the experience bar and the level-up
 banner below `ui/progression/`, and the world menu, its game
 messages, the errors of the world interaction controller, and the notice over
-a World whose connection is restored below `ui/world/`. The literals of the `Temporary` panels and of the F2 Debug and F3
+a World whose connection is restored below `ui/world/`, and the world menu's
+options and Examine texts of a transition's openings below `ui/transitions/`,
+one pair per opening kind, such as `ui/transitions/hatch-down` and
+`ui/transitions/hatch-down-examine`. The literals of the `Temporary` panels and of the F2 Debug and F3
 Admin menus stay English by decision. A technical failure of the API and
 realtime clients, the World scene catalog, or the catalog loaders shows the
 text of its code from the messages, as [Messages](#messages) describes.

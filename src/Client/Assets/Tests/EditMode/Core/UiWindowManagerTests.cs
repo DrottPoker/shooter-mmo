@@ -80,6 +80,11 @@ namespace Mmorpg.Client.Tests.EditMode
 
             // The order the player sees, bottom up.
             Assert.That(UiLayers.SortingOrder(UiLayer.WorldNameplates), Is.LessThan(UiLayers.SortingOrder(UiLayer.Hud)));
+
+            // The place cover hides the World and the marks over it, never the HUD.
+            Assert.That(UiLayers.SortingOrder(UiLayer.WorldCover), Is.EqualTo(350));
+            Assert.That(UiLayers.SortingOrder(UiLayer.WorldQuestMarkers), Is.LessThan(UiLayers.SortingOrder(UiLayer.WorldCover)));
+            Assert.That(UiLayers.SortingOrder(UiLayer.WorldCover), Is.LessThan(UiLayers.SortingOrder(UiLayer.Hud)));
             Assert.That(UiLayers.SortingOrder(UiLayer.Hud), Is.LessThan(UiLayers.SortingOrder(UiLayer.Panels)));
             Assert.That(UiLayers.SortingOrder(UiLayer.Windows), Is.LessThan(UiLayers.SortingOrder(UiLayer.Menus)));
             Assert.That(UiLayers.SortingOrder(UiLayer.ContextMenu), Is.LessThan(UiLayers.SortingOrder(UiLayer.Dialogs)));

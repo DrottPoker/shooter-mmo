@@ -357,8 +357,10 @@ The transition `keep-cellar-hatch` joins them:
 | Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top |
 | Outer side | Black skins 0.05 m outside each wall, from 0.05 m below the wall top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from outside and below at every camera angle while the wall tops stay masonry |
 
-The cellar is lit by the scene's sun for now, and the client shows nothing of a
-change of place yet; see [Moving Between Places](GAME_FEATURES.md#moving-between-places).
+The builder names the look of each end's opening, which the client's menu
+offers: the hatch is `HatchDown` and the cellar stair `StairsUp`. The client
+darkens the cellar and covers the change of place in black; see
+[Moving Between Places](GAME_FEATURES.md#moving-between-places).
 
 ### Resource Node Placements
 
@@ -384,9 +386,13 @@ Every World scene has three root objects:
   `WorldCollisionAuthoring`, and every collider below it that the bake reads is
   World collision.
 - `Gameplay`, with `PlayerSpawn`, placed at the spawn of the World's
-  `world.json`, and a `WorldSceneContext` object whose component references the
-  `LocalPlayer.prefab` and `RemotePlayer.prefab` assets and `PlayerSpawn`. The
-  builders change nothing in `Gameplay` apart from the `PlayerSpawn` transform.
+  `world.json`, a `WorldSceneContext` object whose component references the
+  `LocalPlayer.prefab` and `RemotePlayer.prefab` assets and `PlayerSpawn`, and
+  `Places`, whose `WorldPlacesAuthoring` holds the places and transitions of
+  `world.json` and the look of every transition end's opening, as
+  [Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
+  describes. It has no collider. The builders change nothing in `Gameplay`
+  apart from the `PlayerSpawn` transform and `Places`.
 - One `Directional Light`, the sun, with soft shadows whose quality the
   pipeline asset of the quality level sets; see
   [the shadow maps](UNITY_CLIENT_ARCHITECTURE.md#packages-and-rendering). The
@@ -413,8 +419,12 @@ environment completely. A builder opens its scene, configures
 `WorldCollisionAuthoring` on the `Environment` root (the World id, chunk size
 `32`, the root itself as collision root, and layer mask `3`), replaces every
 child of `Environment`, moves `Gameplay/PlayerSpawn` to the spawn and facing in
-the World's `world.json`, marks the environment static, the water bodies without
-`Batching Static`, and saves the scene. It
+the World's `world.json`, writes the places and transitions of `world.json` to
+`Gameplay/Places` with the opening kind that the layout names for every
+transition end, marks the environment static, the water bodies without
+`Batching Static`, and saves the scene. A layout that builds a transition end
+names its opening with `NameOpening`; a rebuild that leaves an end without a
+kind fails. It
 never touches other `Gameplay` content and never changes actor content. A
 builder writes a palette material only when its color, texture, or smoothness
 changes, and then in the form the shader's Inspector keeps, since URP Lit

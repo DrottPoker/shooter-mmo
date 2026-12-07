@@ -1371,32 +1371,47 @@ client, as [Add A Second Client](#add-a-second-client) describes, and let its
 character stand in the keep's room east of the hall, the one with the chest.
 
 1. Walk through the keep's gate and the hall's partition doorway into the room
-   east of the hall, and click the black square on its floor, west of the
-   chest.
-2. In the cellar, click around the room, then click beyond each wall.
-3. Click the top of the stair against the cellar's north wall.
-4. With the second client watching, walk onto the hatch again.
-5. In the cellar, press F2, click `Leave Shard`, wait at least 25 seconds, and
+   east of the hall, and right-click the black square on its floor, west of the
+   chest. Choose `Examine`, then right-click it again and close the menu.
+2. Left-click the black square, and watch the screen and the HUD.
+3. In the cellar, click around the room, then click beyond each wall, and turn
+   the camera with the middle mouse button so that it looks from beyond a wall.
+4. Right-click the top of the stair against the cellar's north wall, then
+   left-click it.
+5. With the second client watching, walk onto the hatch again.
+6. In the cellar, press F2, click `Leave Shard`, wait at least 25 seconds, and
    click `Enter World` again. Then walk up the stair.
 
 Expected result:
 
-- In step 1 the character walks onto the square from its open north side,
-  past the stone curb on its other sides, and stands at once on the floor of
-  a grey stone room in front of a stair, facing into the room. The screen does
-  not fade: the picture jumps, and the room is lit by the same sun as the
-  surface.
-- In step 2 the character walks anywhere on the cellar's floor, and a click
-  beyond a wall walks it to the wall and stops. Seen from above, the room's
-  outside is black and the wall tops are stone.
-- In step 3 the character walks up the stair and stands at once in the keep,
-  just north of the hatch, facing away from it. It never steps from the stair
-  onto a wall top.
-- In step 4 the second client sees the first character vanish on the hatch,
-  without walking away, and does not see it in the cellar. When it comes back
-  up the stair, the second client sees it appear north of the hatch.
-- In step 5 the character enters in the cellar where it left, not at the
-  spawn, and the stair still leads back to the keep.
+- In step 1 the menu shows `Climb down the hatch` first, then `Walk here` and
+  `Examine`, and `Examine` writes
+  `A hatch in the floor. Steps lead down into the dark.` in the game messages.
+- In step 2 the character walks onto the square from its open north side, past
+  the stone curb on its other sides. As it steps in, the picture fades to black
+  within a quarter of a second while the HUD stays readable, and fades in on
+  the floor of a grey stone room in front of a stair, the character facing into
+  the room and the camera at the same angle behind it as before. The picture
+  never shows the keep and the cellar mixed, and never jumps without the black.
+  The cellar is dark: a black background, a faint cool light from straight
+  above with the character's shadow below it, and a faint warm light around the
+  character. The black fog starts 35 m away, beyond the small room.
+- In step 3 the character walks anywhere on the cellar's floor, and a click
+  beyond a wall walks it to the wall and stops. The camera passes through the
+  walls instead of being pulled in front of them, and the room's outside is
+  black and the wall tops are stone.
+- In step 4 the menu shows `Climb up the stairs` first and `Examine` says
+  `Stairs that lead up into the dark.`. The left click walks the character up
+  the stair; the picture fades to black, and fades in with the character in the
+  keep just north of the hatch, facing away from it, in daylight as before. It
+  never steps from the stair onto a wall top.
+- In step 5 the second client sees the first character vanish on the hatch,
+  without walking away, and does not see it in the cellar, and its own picture
+  does not fade. When the first comes back up the stair, the second client sees
+  it appear north of the hatch.
+- In step 6 the character enters in the cellar where it left, not at the
+  spawn, without a fade of its own but in the cellar's darkness, and the stair
+  still leads back to the keep.
 
 ### Water
 

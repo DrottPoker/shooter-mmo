@@ -14,6 +14,11 @@ namespace Mmorpg.Client.Gameplay
         // bodies posed their hands and drew their strings there.
         public const int Projectiles = 60;
 
+        // A change of place covers the picture, turns the camera, switches its collision, and puts
+        // on the place's light before the cutaway and the camera decide, so the frame that draws a
+        // new place already has the cover, the light, and the camera of that place.
+        public const int Place = 80;
+
         // The building cutaway asks the camera for this frame's pose and opens what stands in its
         // way. The camera resolves its collision afterwards in the same frame, and its spherecast
         // passes the parts the cutaway hid.
