@@ -61,10 +61,10 @@ namespace Mmorpg.Client.Editor
 
         public Material SignBoard { get; private set; }
 
-        // Grey stone of underground rooms and of the cellar hatch's curb.
+        // Grey stone of underground rooms.
         public Material Masonry { get; private set; }
 
-        // Unlit black: the void outside underground rooms and the opening of a hatch.
+        // Unlit black: the void outside underground rooms and the dark that an opening ends in.
         public Material Void { get; private set; }
 
         // Unlit warm yellow: the flame of a torch or a candle.

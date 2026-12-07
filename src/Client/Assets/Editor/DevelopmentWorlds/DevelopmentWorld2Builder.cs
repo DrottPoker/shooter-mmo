@@ -63,7 +63,7 @@ namespace Mmorpg.Client.Editor
             WorldBuilderLive.Paused = true;
             try
             {
-                builder.BuildGroundAndBoundaries(GroundSize, 6f, NorthWallStartX, WestWallEndZ);
+                builder.BuildGroundAndBoundaries(GroundSize, 6f, NorthWallStartX, WestWallEndZ, KeepCellarHole);
                 BuildTown(builder);
                 BuildRoads(builder);
                 BuildMovementCourse(builder);
@@ -94,7 +94,9 @@ namespace Mmorpg.Client.Editor
         {
             var town = builder.Group(builder.Environment, "Town");
             var palette = builder.Palette;
-            builder.Decal(town, "TownSquare", Vector2.zero, new Vector2(TownHalfSize * 2f, TownHalfSize * 2f), palette.Plaza);
+            // The square is open over the keep's cellar stair, as the ground below it is.
+            builder.DecalAroundHole(
+                town, "TownSquare", Vector2.zero, new Vector2(TownHalfSize * 2f, TownHalfSize * 2f), palette.Plaza, KeepCellarHole);
             builder.Decal(town, "SpawnPad", new Vector2(0f, -12f), new Vector2(6f, 6f), palette.Marker, 1);
             builder.FloorLabel(town, "SpawnLabel", new Vector2(0f, -16f), 0f, "SPAWN", 0.8f);
             BuildTownWalls(builder, town);
@@ -104,7 +106,7 @@ namespace Mmorpg.Client.Editor
             builder.Sign(town, "MiraSign", new Vector3(-6f, 0f, 3f), 0f, "MIRA\nTrade, bank, recovery,\ninsurance, quests");
 
             BuildKeep(builder, town);
-            BuildKeepCellarHatch(builder, town);
+            BuildKeepCellarEntry(builder, town);
             BuildArcade(builder, town);
             BuildOpenHouse(builder, town);
             BuildTestHouse(builder, town);

@@ -572,8 +572,8 @@ storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
 transitions between them, with three open-topped underground places in
-Development World 2, the pilot keep's upper cellar, reached through a hatch,
-and its lower cellar, a crypt with a raised part reached down a stairwell in
+Development World 2, the pilot keep's upper cellar, reached down a stone stair
+through the keep's floor, and its lower cellar, a crypt with a raised part reached down a stairwell in
 the upper cellar's floor, the first level reached from another level, and a
 large mine of terrain below the quarry, entered through a mine mouth and left
 up a shaft to another spot of the surface, whose low rock walls, ledge, and

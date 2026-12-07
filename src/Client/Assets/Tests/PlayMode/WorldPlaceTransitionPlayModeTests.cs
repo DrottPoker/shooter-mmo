@@ -13,29 +13,29 @@ using Object = UnityEngine.Object;
 namespace Mmorpg.Client.Tests.PlayMode
 {
     // A change of place in Development World 2 on a scripted worker: the player goes down the keep's
-    // cellar hatch with the worker's message before its snapshot, and comes back up with the
+    // cellar stair with the worker's message before its snapshot, and comes back up with the
     // snapshot before the message. In the frame the character first shows in the other place the
     // cover is black, and it clears afterwards; underground the fog is on, the camera clears black
     // and passes walls, and the sun is still the shadow-casting Sun Source; back on the surface
     // everything is as it was.
     public sealed class WorldPlaceTransitionPlayModeTests
     {
-        private const string TransitionId = "keep-cellar-hatch";
+        private const string TransitionId = "keep-cellar-entry";
         private const uint DownTick = 1000;
         private const uint UpTick = 1100;
 
-        private static readonly Vector3 HatchArrival = new Vector3(-18.75f, 0f, 22.75f);
+        private static readonly Vector3 EntryArrival = new Vector3(-16.6f, 0f, 19.4f);
         private static readonly Vector3 StairArrival = new Vector3(1.75f, 0f, 1008.25f);
 
         [UnityTest]
         [Timeout(60000)]
-        public IEnumerator ThePlayerGoesDownTheHatchAndBackUnderTheCover()
+        public IEnumerator ThePlayerGoesDownTheCellarStairAndBackUnderTheCover()
         {
             var world = new ScriptedWorld(
                 "development-world-2",
                 DevelopmentWorld2Scene,
                 Rect.MinMaxRect(-190f, -190f, 190f, 1014f),
-                new RealtimePlayerState(HatchArrival.x, HatchArrival.y, HatchArrival.z, 0f, 0f, 0f, 0f, true));
+                new RealtimePlayerState(EntryArrival.x, EntryArrival.y, EntryArrival.z, 0f, 0f, 0f, 0f, true));
             yield return world.Load(null);
             GameObject root = null;
             try
@@ -80,7 +80,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                     RealtimeProtocol.OwnerChannel);
                 yield return Until(() => presenter.IsCovered, "the message never covered the World");
                 Assert.That(presenter.CoverAlpha, Is.EqualTo(1f));
-                Assert.That(presenter.IsUnderground, Is.False, "the character still stands at the hatch");
+                Assert.That(presenter.IsUnderground, Is.False, "the character still stands at the stair");
                 probe.Watch(underground: true);
                 world.Transport.Deliver(
                     RealtimeProtocol.EncodeOwnerSimulationSnapshot(Snapshot(1000, DownTick, StairArrival, 180f)),
@@ -106,7 +106,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 // Up: the snapshot first, then the message of its tick.
                 probe.Watch(underground: false);
                 world.Transport.Deliver(
-                    RealtimeProtocol.EncodeOwnerSimulationSnapshot(Snapshot(1001, UpTick, HatchArrival, 0f)),
+                    RealtimeProtocol.EncodeOwnerSimulationSnapshot(Snapshot(1001, UpTick, EntryArrival, 180f)),
                     RealtimeProtocol.UnreliableReceiveChannel,
                     DeliveryMethod.Unreliable);
                 yield return Until(() => probe.Seen, "the character never showed on the surface again");
