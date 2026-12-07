@@ -496,8 +496,9 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
 A World's surface and its underground rooms are separate places, joined only
 by transitions, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-In Development World 2 a black hatch on the floor of the pilot keep leads to
-the keep's upper cellar, and a stair in the cellar leads back. The upper cellar
+In Development World 2 a stone stair that descends through the floor of the
+pilot keep's room east of its hall into the dark leads to the keep's upper
+cellar, and a stair in the cellar leads back. The upper cellar
 is a storeroom with barrels, crates, a table, and stools, behind a stone
 partition whose gateway stands open; beyond it a stairwell in the floor leads
 down to the lower cellar, a crypt with tombs, two pillars, and a raised part
@@ -510,9 +511,12 @@ lead to a shaft whose ladder climbs to open ground in the World's south-east
 corner; a side drift holds five Iron Veins. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
-- A character that walks onto the hatch stands at once on the cellar floor in
-  front of the stair, and one that walks up the stair stands at once in the
-  keep beside the hatch.
+- A character walks down the keep's cellar stair from its head; a stone curb
+  along its open side and its far end keeps it from stepping in from the side,
+  and nobody falls into the well. On the two lowest steps it stands at once on
+  the cellar floor in front of the stair, and one that walks up that stair
+  stands at once in the keep in front of the cellar stair's head, facing away
+  from it.
 - In the upper cellar the character walks through the gateway and down the
   stairwell from its north end; the curb along its other sides keeps it from
   stepping in from the side. On the two lowest steps it stands at once on the
@@ -521,27 +525,27 @@ corner; a side drift holds five Iron Veins. See
 - In the lower cellar three steps lead onto the raised part; beside them its
   edge is too high to climb. The barrels, crates, table, stools, tombs, and
   altar are too high to step onto.
-- A left click on the hatch or its curb climbs down: the character walks onto
-  it. The right-click menu offers `Climb down the hatch` and `Examine`, which
-  says `A hatch in the floor. Steps lead down into the dark.`. On any step of a
-  stair up the same offers `Climb up the stairs` and `Stairs that lead up into
-  the dark.`, and on any visible step, curb, or black side of the stairwell
-  `Climb down the stairs` and `Stairs that lead down into the dark.`. Each walks
-  the character to the end of the way through.
+- A left click on any step, the sill, or a curb of the keep's cellar stair
+  climbs down: the character walks down to its lowest steps. The right-click
+  menu offers `Climb down the stairs` and `Examine`, which says `Stairs that
+  lead down into the dark.`, and so does any visible step, curb, or black side
+  of the upper cellar's stairwell. On any step of a stair up the same offers
+  `Climb up the stairs` and `Stairs that lead up into the dark.`. Each walks the
+  character to the end of the way through.
 - In the mine the character walks the passages, which climb and fall gently,
   and up the ramp onto the ledge; the ledge's edge toward the hall and the rock
   walls are too high to climb. A stone curb on both rims of the chasm and the
   bridge's rails keep everyone from falling in, so the chasm is crossed only on
   the bridge.
 - A left click on a mine's frame, on the ground inside it, or on the shaft's
-  top takes the way through, as on the hatch. The right-click menu offers
+  top takes the way through, as on a stair. The right-click menu offers
   `Enter the mine` at the mine mouth, `Leave the mine` at the frame inside, which
   leads back to the quarry, `Climb up the ladder` at the shaft's foot, and
   `Climb down the ladder` at the shaft's top on the surface, each with its
   `Examine` text, such as `A timber frame in the rock. A mine leads into the
   dark.`.
-- As the character steps into the hatch, onto a stair's top, or onto the
-  stairwell's lowest steps the picture fades to black within a quarter of a
+- As the character steps onto the lowest steps of the keep's cellar stair or
+  the stairwell, or onto a stair's top, the picture fades to black within a quarter of a
   second, and it stays black until the
   character stands in the new place, then fades in over about a third of a
   second. The camera keeps its angle to the way the character walked. The HUD

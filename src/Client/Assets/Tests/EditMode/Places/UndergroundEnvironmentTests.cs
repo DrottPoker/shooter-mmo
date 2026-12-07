@@ -130,12 +130,12 @@ namespace Mmorpg.Client.Tests.EditMode
             places.Configure(
                 manifest.places,
                 manifest.transitions,
-                new[] { TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp },
+                new[] { TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp },
                 System.Array.Empty<Bounds>());
             var instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath));
             objects.Add(instance);
             var player = instance.GetComponent<LocalPlayerController>();
-            player.transform.position = new Vector3(-18.75f, 0f, 22.75f);
+            player.transform.position = new Vector3(-16.6f, 0f, 19.4f);
             var playerCamera = player.PlayerCamera.Camera;
             playerCamera.clearFlags = CameraClearFlags.Skybox;
             playerCamera.backgroundColor = Color.blue;
@@ -176,7 +176,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(RenderSettings.sun, Is.SameAs(sun));
                 Assert.That(sun.shadows, Is.EqualTo(LightShadows.Soft));
 
-                player.transform.position = new Vector3(-18.75f, 0f, 22.75f);
+                player.transform.position = new Vector3(-16.6f, 0f, 19.4f);
                 Send(presenter, "LateUpdate");
                 Send(environment, "LateUpdate");
                 Assert.That(environment.IsUnderground, Is.False);

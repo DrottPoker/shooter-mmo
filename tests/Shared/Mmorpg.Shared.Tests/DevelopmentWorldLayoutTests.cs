@@ -19,13 +19,29 @@ public sealed class DevelopmentWorldLayoutTests
 {
     private const string StressArena = "development-world-1";
     private const string TestWorld = "development-world-2";
-    private const string CellarHatchId = "keep-cellar-hatch";
+    private const string CellarEntryId = "keep-cellar-entry";
     private const string CellarStairId = "keep-cellar-stair";
     private const string CellarPlaceId = "keep-cellar-upper";
     private const string LowerCellarPlaceId = "keep-cellar-lower";
     private const string MineMouthId = "quarry-mine-mouth";
     private const string MineShaftId = "quarry-mine-shaft";
     private const string MinePlaceId = "quarry-mine";
+
+    // The keep's cellar stair as DevelopmentWorld2Builder.Underground.cs places it from the
+    // keep's model: the well of its six steps, which descend toward +Z from its head, the lowest
+    // step's top, and the hole in the World's ground over the well, its curbs, its sill, and its
+    // lining. The keep's partition between its hall and its east room stands on X -20.5, with
+    // its doorway at Z 22 to 24.
+    private const float KeepCellarWellWestX = -17.6f;
+    private const float KeepCellarWellEastX = -15.6f;
+    private const float KeepCellarWellSouthZ = 20.4f;
+    private const float KeepCellarWellNorthZ = 23.4f;
+    private const float KeepCellarLowestStep = -1.98f;
+    private const float KeepCellarHoleWestX = -17.9f;
+    private const float KeepCellarHoleEastX = -15.3f;
+    private const float KeepCellarHoleSouthZ = 20.2f;
+    private const float KeepCellarHoleNorthZ = 23.7f;
+    private const float KeepPartitionX = -20.5f;
 
     // The mine's numbers as DevelopmentWorld2Builder.Mine.cs builds them: the top of the rock
     // stands MineWallHeight above the floor beside it, and the chasm lies across the upper
@@ -79,12 +95,12 @@ public sealed class DevelopmentWorldLayoutTests
         }
     }
 
-    // Both ends of every transition: of the keep's cellar hatch, of the stair between the two
+    // Both ends of every transition: of the keep's cellar stair, of the stair between the two
     // cellars, of the mine mouth, and of the mine's shaft. A character arrives on the floor on
     // clear ground, grounded at once, and in the place of its end.
     [Theory]
-    [InlineData(CellarHatchId, 0)]
-    [InlineData(CellarHatchId, 1)]
+    [InlineData(CellarEntryId, 0)]
+    [InlineData(CellarEntryId, 1)]
     [InlineData(CellarStairId, 0)]
     [InlineData(CellarStairId, 1)]
     [InlineData(MineMouthId, 0)]
@@ -106,17 +122,15 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.Equal(end.placeId, manifest.places[WorldPlaces.FindPlace(manifest, arrival.X, arrival.Z)].id);
     }
 
-    // From outside the keep's gate through its hall and the partition's doorway into the east
-    // room and onto the middle of the hatch, past its open side; and in each cellar from the
-    // arrival at its stair's foot up to the lower of its top two steps, the middle of the
-    // stair's volume across its width. The planner keeps its clearance from the north wall,
-    // which the top step touches, so routes end on the step below it, where the body already
-    // rests on the top step's edge. Each route ends inside the transition volume of its end.
+    // In each cellar from the arrival at its stair's foot up to the lower of its top two steps,
+    // the middle of the stair's volume across its width. The planner keeps its clearance from
+    // the north wall, which the top step touches, so routes end on the step below it, where the
+    // body already rests on the top step's edge. Each route ends inside the transition volume of
+    // its end.
     [Theory]
-    [InlineData("the keep's cellar hatch from outside its gate", CellarHatchId, 0, -23f, 0f, 15f, 0f, 20f)]
-    [InlineData("the top of the cellar stair from its foot", CellarHatchId, 1, 1.75f, 0f, 1008.25f, 2.97f, 1012.75f)]
+    [InlineData("the top of the cellar stair from its foot", CellarEntryId, 1, 1.75f, 0f, 1008.25f, 2.97f, 1012.75f)]
     [InlineData("the top of the lower cellar's stair from its foot", CellarStairId, 1, 1.75f, 0f, 1226.25f, 2.97f, 1230.75f)]
-    public void KeepCellarHatchAndStairsAreReachedByWalking(
+    public void KeepCellarStairsAreReachedByWalking(
         string target,
         string transitionId,
         int endIndex,
@@ -133,6 +147,117 @@ public sealed class DevelopmentWorldLayoutTests
         var (_, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), destination);
 
         AssertInTheVolume(manifest, transitionId, endIndex, final, target);
+    }
+
+    // From outside the keep's gate through its hall and the partition's doorway into the east
+    // room, round the south end of the curb on the well's west side, and down the cellar stair to
+    // its fifth step, the middle of its volume across its width. As in the upper cellar's
+    // stairwell, the planner keeps its clearance from the far end, so the route ends on the step
+    // above the lowest, which the volume covers too. The character goes down into the well only
+    // at its head, past the curbs that close its sides and its far end.
+    [Fact]
+    public void KeepCellarStairIsReachedThroughTheKeep()
+    {
+        var manifest = LoadManifest(TestWorld);
+        var settings = SettingsFor(TestWorld);
+        var volume = Transition(manifest, CellarEntryId).ends[0].volume;
+        var start = new SimulationVector3(-23f, 0f, 15f);
+        var destination = new SimulationVector3((volume.minimumX + volume.maximumX) * 0.5f, -1.32f, KeepCellarWellNorthZ - 0.75f);
+
+        var (plan, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, "the keep's cellar stair", start, destination);
+
+        AssertInTheVolume(manifest, CellarEntryId, 0, final, "the keep's cellar stair");
+        var path = new MovementPath(1, plan.Waypoints.ToArray());
+        var state = PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, start.X, start.Y, start.Z, 0f);
+        var passedTheDoorway = false;
+        var enteredTheWell = false;
+        for (uint tick = 1; tick <= 3_000 && state.PathProgress.NextWaypointIndex < path.Count; tick++)
+        {
+            state = PlayerMovementSimulation.Step(state, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
+            if (MathF.Abs(state.PositionX - KeepPartitionX) < 0.3f)
+            {
+                Assert.InRange(state.PositionZ, 22f, 24f);
+                passedTheDoorway = true;
+            }
+
+            if (state.PositionY < -0.05f)
+            {
+                Assert.InRange(state.PositionX, KeepCellarWellWestX, KeepCellarWellEastX);
+                Assert.InRange(state.PositionZ, KeepCellarWellSouthZ, KeepCellarWellNorthZ);
+                if (!enteredTheWell)
+                {
+                    Assert.True(state.PositionZ < KeepCellarWellSouthZ + 0.6f, $"The route entered the well at z {state.PositionZ}, not at its head.");
+                    Assert.True(passedTheDoorway, "The route entered the well before it passed the partition's doorway.");
+                    enteredTheWell = true;
+                }
+            }
+        }
+
+        Assert.True(enteredTheWell, "The route never went down into the well.");
+    }
+
+    // Nobody falls into the keep's cellar stair: below every point of the World ground's hole
+    // there is collision no lower than the lowest step, and around the well, on the curbs, the
+    // sill, and the lining, no lower than the ground. The rays start just above the curbs, below
+    // the keep's upper floor.
+    [Fact]
+    public void KeepCellarHoleIsFilledEverywhere()
+    {
+        var world = DevelopmentWorld2.Value;
+        var buffer = new CollisionQueryBuffer();
+        const float sample = 0.1f;
+        const float edge = 0.001f;
+        var columns = (int)MathF.Round((KeepCellarHoleEastX - KeepCellarHoleWestX) / sample);
+        var rows = (int)MathF.Round((KeepCellarHoleNorthZ - KeepCellarHoleSouthZ) / sample);
+        for (var column = 0; column <= columns; column++)
+        {
+            for (var row = 0; row <= rows; row++)
+            {
+                var x = KeepCellarHoleWestX + (column * sample);
+                var z = KeepCellarHoleSouthZ + (row * sample);
+                Assert.True(
+                    CollisionRaycast.TryRaycast(
+                        world,
+                        new SimulationVector3(x, 0.6f, z),
+                        new SimulationVector3(0f, -1f, 0f),
+                        10f,
+                        CollisionLayers.CharacterMovement,
+                        buffer,
+                        out var hit),
+                    $"Nothing collides below ({x}, {z}) in the keep's cellar hole.");
+                var inTheWell = x > KeepCellarWellWestX + edge && x < KeepCellarWellEastX - edge
+                    && z > KeepCellarWellSouthZ + edge && z < KeepCellarWellNorthZ - edge;
+                var besideTheWell = x < KeepCellarWellWestX - edge || x > KeepCellarWellEastX + edge
+                    || z < KeepCellarWellSouthZ - edge || z > KeepCellarWellNorthZ + edge;
+                Assert.True(hit.Point.Y >= KeepCellarLowestStep - 0.02f, $"The collision below ({x}, {z}) is at {hit.Point.Y}.");
+                if (besideTheWell)
+                {
+                    Assert.True(hit.Point.Y >= -0.001f, $"The collision beside the well at ({x}, {z}) is at {hit.Point.Y}, below the ground.");
+                }
+                else if (inTheWell)
+                {
+                    Assert.True(hit.Point.Y < -0.3f, $"The well at ({x}, {z}) is filled up to {hit.Point.Y}.");
+                }
+            }
+        }
+    }
+
+    // Nobody enters the keep's cellar stair from the side: a straight walk at the well from the
+    // west stops at the curb along its west side, and one from the north at its far curb,
+    // without falling.
+    [Theory]
+    [InlineData("the curb on the well's west side", -19.5f, 22f, -16.6f, 22f)]
+    [InlineData("the curb at the well's far end", -16.6f, 25.5f, -16.6f, 22f)]
+    public void KeepCellarStairIsNotEnteredFromTheSide(string stop, float startX, float startZ, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+
+        var walked = AssertWalksUntilBlocked(settings, new SimulationVector3(startX, 0f, startZ), new SimulationVector3(x, -1f, z));
+
+        Assert.True(walked.PositionY > -0.05f, $"The walk at {stop} fell to {walked.PositionY}.");
+        Assert.True(
+            walked.PositionX < KeepCellarWellWestX - 0.3f || walked.PositionZ > KeepCellarWellNorthZ + 0.3f,
+            $"The walk at {stop} ended at ({walked.PositionX}, {walked.PositionZ}), over the well.");
     }
 
     // In the upper cellar from the arrival at the stair's foot through the partition's gateway
@@ -822,7 +947,8 @@ public sealed class DevelopmentWorldLayoutTests
     // partition's door into the chamber, through the tower door on the upper floor, up the
     // curved stairs to the tower's top room at 7.2 m, all of it from outside the gate, across
     // the top room under the keep's roof, whose collider ends at the tower, and in through the
-    // postern in the angled wall to the west room.
+    // postern in the angled wall to the west room. The west room's destination is a point in
+    // the open room, 1.5 m north of the cellar stair's far curb and clear of the chest.
     [Theory]
     [InlineData("the keep's hall through its gate", -23f, 0f, 15f, -23f, 0f, 21f)]
     [InlineData("the keep's stair landing up its straight stairs", -23f, 0f, 21f, -27.75f, 3.6f, 26.75f)]
@@ -832,7 +958,7 @@ public sealed class DevelopmentWorldLayoutTests
     [InlineData("the keep's top room up its curved stairs", -24.5f, 3.6f, 22.5f, -27.75f, 7.2f, 16.25f)]
     [InlineData("the keep's top room from outside its gate", -23f, 0f, 15f, -27.75f, 7.2f, 16.25f)]
     [InlineData("across the keep's top room beside the roof", -27.75f, 7.2f, 16.25f, -27.25f, 7.2f, 19.25f)]
-    [InlineData("the keep's west room through its postern", -15f, 0f, 28f, -17.5f, 0f, 24f)]
+    [InlineData("the keep's west room through its postern", -15f, 0f, 28f, -18.5f, 0f, 25.2f)]
     public void PilotKeepIsWalkedThroughAndUpBothStairs(
         string target,
         float startX,

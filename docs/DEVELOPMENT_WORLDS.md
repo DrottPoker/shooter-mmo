@@ -73,8 +73,8 @@ in both:
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
-| Grey stone | Masonry: the floors, walls, partitions, stairs, platforms, pillars, tombs, and altars of an underground room, and the curb of a hatch or a stairwell |
-| Black, unlit | The void: a hatch's or a shaft's opening, the sides and bottom of a stairwell, the panel and niche of a mine's frame, and the outer side of an underground room, which casts and receives no shadows. The top of the mine's rock and its chasm are a black terrain layer |
+| Grey stone | Masonry: the floors, walls, partitions, stairs, platforms, pillars, tombs, and altars of an underground room, and the curb of a stairwell |
+| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stairwell, the panel and niche of a mine's frame, and the outer side of an underground room, which casts and receives no shadows. The top of the mine's rock and its chasm are a black terrain layer |
 | Earth brown | The floor of the mine's terrain |
 | Warm yellow, unlit | The flame of a torch or a candle |
 
@@ -178,7 +178,7 @@ and Y north, stands at `(-22 - x, 23 - y)` in the World:
 | Lights | The gate torch at `(-21.35, 2.1, 17.2)` outside the gate and the hall lantern at `(-24.8, 2.2, 19.4)` inside it, both on the gate wall's upper part; the hall table's candle light at `(-25.8, 1.5, 22.8)`; the stand's at `(-24.4, 5.1, 18.9)`; the tower table's at `(-27.7, 8.7, 18)` | Warm point lights without shadows: the torch at intensity 1 and 5 m range, the lantern at 1.5 and 6 m, the candles at 2 and 5 or 6 m, so a wall beside one is lit warm without blowing out and a candle lights a pool on its table. The torch and the lantern go out while the gate wall is cut, the others while their storey is hidden. The candles glow in `M_PilotKeep_Glow` |
 | Look | Every wall, roof, floor, and piece of wood | [Tiling textures](ART_PIPELINE.md#buildings) painted stroke by stroke: light stone courses of 0.55 m that run unbroken around the tower and start above each storey's dark base course, blue slates whose rows run on around the cone, floor boards, planks, and red cloth. A cut wall's top shows one row of stones |
 | Sign | `(-18, 0, 14)` | `KEEP`, east of the gate |
-| Cellar hatch | X `-19.8` to `-17.8`, Z `19` to `21`, in the room east of the hall, the model's west room | Built by the builder, not part of the model, in the group `KeepCellarHatch` below `Town`; described under [Underground Area](#underground-area) |
+| Cellar stair | The well X `-17.6` to `-15.6`, Z `20.4` to `23.4`, along the east wall of the room east of the hall, the model's west room | A stone stair of the model that descends through the floor toward +Z, away from the default camera, with its curbs; the World's ground leaves a hole over it, and the builder adds the dark it ends in, in the group `KeepCellarEntry` below `Town`; described under [Underground Area](#underground-area) |
 
 ### Movement Course
 
@@ -358,8 +358,8 @@ Four transitions join them:
 
 | Transition | End | Place | Volume | Arrival |
 | --- | --- | --- | --- | --- |
-| `keep-cellar-hatch` | Hatch | `surface` | X `-19.5` to `-18.1`, Y `0` to `2`, Z `19.3` to `20.7` | `(-18.75, 0, 22.75)`, yaw `0`, north of the hatch in the keep's west room |
-| `keep-cellar-hatch` | Cellar stair | `keep-cellar-upper` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1012.5` to `1013.5` | `(1.75, 0, 1008.25)`, yaw `180`, on the floor in front of the stair's foot |
+| `keep-cellar-entry` | Keep's cellar stair | `surface` | X `-17.6` to `-15.6`, Y `-2.2` to `-1`, Z `22.4` to `23.4` | `(-16.6, 0, 19.4)`, yaw `180`, in front of the stair's head in the keep's room east of the hall, facing away from it |
+| `keep-cellar-entry` | Cellar stair | `keep-cellar-upper` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1012.5` to `1013.5` | `(1.75, 0, 1008.25)`, yaw `180`, on the floor in front of the stair's foot |
 | `keep-cellar-stair` | Stairwell | `keep-cellar-upper` | X `17.5` to `19.5`, Y `-2.2` to `-1`, Z `1002` to `1003` | `(18.5, 0, 1006.5)`, yaw `0`, on the floor north of the stairwell's entry |
 | `keep-cellar-stair` | Lower cellar stair | `keep-cellar-lower` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1230.5` to `1231.5` | `(1.75, 0, 1226.25)`, yaw `180`, on the floor in front of the stair's foot |
 | `quarry-mine-mouth` | Mine mouth | `surface` | X `114.35` to `115.75`, Y `0` to `2.2`, Z `-90.95` to `-89.05` | `(111.85, 0, -90)`, yaw `270`, 2.5 m west of the volume in the quarry |
@@ -367,12 +367,22 @@ Four transitions join them:
 | `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.05` to `415.95`, Y `6.8` to `9.2`, Z `1120.35` to `1121.75` | `(415, 7, 1117.85)`, yaw `180`, 2.5 m south of the volume in the shaft's room |
 | `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -162.3)`, yaw `0`, 2 m north of the volume on the open side |
 
+The way down is the stone stair of the keep's model in the floor of its room
+east of the hall, the model's west room, which follows [Buildings](ART_PIPELINE.md#buildings) for a part that
+reaches below the ground:
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Steps | The well X `-17.6` to `-15.6`, Z `20.4` to `23.4` | Six steps of 0.33 m rise and 0.5 m tread descend toward +Z from the head at Z `20.4`, the first's top at -0.33, the sixth's at -1.98 between Z `22.9` and `23.4`, each solid down to -2.5 with a box collider of the model. The volume covers the two lowest steps and reaches above the fourth's top, as a stairwell's does |
+| Sill, curbs, and lining | Z `20.2` to `20.4` before the head; X `-17.9` to `-17.6` along the west side and Z `23.4` to `23.7` at the far end; X `-15.6` to `-15.3` along the east side | The sill's top is the ground's. The curbs, 0.3 m wide and 0.5 m above the floor, higher than a step, close the west side and the far end, so the well is entered only at its head; on the east side the lining below the keep's wall continues the wall's inner face down |
+| Hole | X `-17.9` to `-15.3`, Z `20.2` to `23.7` | The World's ground leaves it open over the well, the sill, the curbs, and the lining, whose colliders fill it, as [World Scene Composition](#world-scene-composition) describes |
+| Dark | X `-17.6` to `-15.6`, Y `-2.5` to `0`, Z `23.4` to `23.7` | A `Void` box that collides below the far curb, built by the builder in the group `KeepCellarEntry` below `Town`, so the stair ends in black |
+
 Both cellars share one room: the floor, the walls, the stair up against the
 west wall, its panels, and the black outside.
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Hatch | A 2 m black square, X `-19.8` to `-17.8`, Z `19` to `21`, on the floor of that room | A `Void` decal that does not collide, so a character walks onto it; its volume is the square inset by 0.3 m. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, closes the west, south, and east sides; the open north side faces the arrival |
 | Floor | The place's rectangle, top at 0, 0.5 m thick | Masonry pieces of at most 8 m; the upper cellar's floor leaves the stairwell open, in parts west and east of it over the whole depth and south and north of it between them |
 | Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m; the room's colliders together cover exactly the place's rectangle |
 | Stair up | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from 4.5 m south of the north wall's inner face up to it: Z `1009` to `1013.5` above, `1227` to `1231.5` below | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the other end's arrival |
@@ -459,7 +469,7 @@ mine mouth in the quarry is the same frame against the east rock wall, with rock
 so in daylight it reads as a mouth in an outcrop of the wall. The
 volumes in the mine reach 0.2 m below the floor, since a terrain stores its
 heights in 16 bits and a character on it stands up to a millimeter below the
-authored height. The shaft's top on the surface is like the cellar hatch: a
+authored height. The shaft's top on the surface is a hatch: a
 black 2 m square, X `164` to `166`, Z `-166` to `-164`, with a timber curb 0.3 m
 wide and 0.5 m high on its west, south, and east sides, a low sill on its open
 north side, and a ladder's top 1 m high.
@@ -472,14 +482,14 @@ the hairpin, the chasm, and the shaft are dark. The most lights on one tile are
 the three of the hall on the tile X `332` to `364`, Z `1032` to `1064`.
 
 The builder names the look of each end's opening, which the client's menu
-offers: the hatch is `HatchDown`, the stairwell `StairsDown`, both stairs
+offers: the keep's cellar stair and the stairwell are `StairsDown`, both stairs
 up `StairsUp`, the mine mouth `MineEntrance`, the mine's entry `MineExit`, the
 shaft's foot `LadderUp`, and the shaft's top `LadderDown`. Their click areas, as
 [Underground Room Authoring](#underground-room-authoring) defines them:
 
 | Opening | Click area |
 | --- | --- |
-| Hatch | X `-20.1` to `-17.5`, Y `-0.1` to `0.6`, Z `18.7` to `21` |
+| Keep's cellar stair | X `-17.9` to `-15.6`, Y `-2.5` to `0.6`, Z `20.2` to `23.7` |
 | Upper cellar's stair up | X `0` to `2.7`, Y `0` to `5.3`, Z `1009` to `1014` |
 | Stairwell | X `17.2` to `19.7`, Y `-2.7` to `0.6`, Z `1001.7` to `1005.2` |
 | Lower cellar's stair up | X `0` to `2.7`, Y `0` to `5.3`, Z `1227` to `1232` |
@@ -530,6 +540,20 @@ Every World scene has three root objects:
   since the bodies' shadows follow it, as
   [Body Shadows Within Reach Of A View](UNITY_CLIENT_ARCHITECTURE.md#body-shadows-within-reach-of-a-view)
   describes.
+
+The ground is the child `Ground` of `Environment`: one box of the World's
+ground size around the origin, 0.5 m thick with its top at 0, in the World's
+ground material, whose grid texture tiles once every 4 m over the box's top
+face. Where a stair descends below the ground, `BuildGroundAndBoundaries` takes
+a hole, and `Ground` is a group of four boxes around it instead, `GroundWest`
+and `GroundEast` over the whole depth and `GroundSouth` and `GroundNorth`
+between them, which together cover exactly what the one box covers. Each piece
+keeps a `BoxCollider` of its size, which the bake reads, and draws its own copy
+of the cube mesh, stored in the scene and not as an asset, whose top-face UVs
+are the one box's UVs at the same world position, so every grid line stays on
+its world coordinate and runs on unbroken across the seams. Development World 2
+leaves the hole over the pilot keep's cellar stair; Development World 1 has
+none.
 
 A World scene contains no LocalPlayer instance and no camera. After an accepted
 join, `WorldSceneContext` creates one LocalPlayer from the assigned prefab at
@@ -688,12 +712,19 @@ simulation:
   the tower door on its upper floor, one up the tower's curved stairs to its top
   room at 7.2 m, one from outside the gate all the way to that top room, one
   across the top room on the side of the keep's roof, where the roof's collider
-  ends at the tower, and one through the postern into its west room.
-- The arrivals of both ends of the keep's cellar hatch and of the stair between
+  ends at the tower, and one through the postern into its west room, to a point
+  1.5 m north of the cellar stair's far curb.
+- The arrivals of both ends of the keep's cellar entry and of the stair between
   the cellars stand on clear ground, a character placed there is grounded at
   once, and each lies in the place of its end. A route from outside the keep's
-  gate ends in the hatch's volume, and in each cellar one from the arrival up
-  the stair ends in the stair's volume. In the upper cellar a route from the
+  gate through the hall and the partition's doorway, round the south end of the
+  curb, goes down into the keep's cellar stair only at its head and ends in its
+  volume on the fifth step. Below every point of the ground's hole, sampled
+  every 0.1 m, collision lies no lower than the lowest step, and on the sill,
+  the curbs, and the lining no lower than the ground; a straight walk at the
+  well from the west and from the north stops at a curb without falling. In
+  each cellar a route from the arrival up the stair ends in the stair's volume.
+  In the upper cellar a route from the
   arrival passes the partition's gateway and goes down into the stairwell only
   at its north end, ending in its volume; in the lower cellar a route from the
   arrival goes up the steps onto the raised part, and a straight walk at the
@@ -744,8 +775,14 @@ outer wall's face in its storey's footprint, that Development World 2's test
 house, open house, arcade, and pilot keep open with their storeys and walls, the
 keep as its imported model without changes but its place and static flags, that
 Development World 2 has the tunnel's and the keep's twelve mesh colliders, none
-convex, that the keep's cellar hatch and both cellars match the transitions of
-the manifest (the hatch's volume inside its square, a curb higher than a step,
+convex, that its ground's four pieces tile the one box's square without overlap,
+leave exactly the hole over the keep's cellar stair, and draw on their top faces
+the one box's UVs at the same world position, read from the cube primitive's own
+top face, that the keep's cellar stair and both cellars match the transitions of
+the manifest (the keep's six step colliders in the builder's well, the hole over
+the well with its sill, curbs, and lining, the volume on the two lowest steps
+behind curbs higher than a step, the black collidable dark below the far curb,
+nothing flat on the ground drawn over the hole but the keep's own open floor,
 each stair's volume on its top two treads, the stairwell's on its two lowest
 steps behind a curb higher than a step and black collidable sides, each room's
 colliders covering exactly its place, masonry pieces of at most 8 m, and black
@@ -892,8 +929,8 @@ a terrain room at the end of this section.
   place, and each arrival lies at least 1 m from every volume, as the
   manifest's validation requires, on walkable floor, which the worker checks at
   its start. The builder reads the room's rectangle from the manifest, and the
-  Unity tests check the hatch, the stairs, and the stairwell against the
-  transitions' volumes.
+  Unity tests check the keep's cellar stair, the stairs, and the stairwell
+  against the transitions' volumes.
 - The floor's top is at 0. Walls are 3 m high and 0.5 m thick and stand inside
   the place's rectangle, so the room's colliders together cover exactly that
   rectangle and nothing collides outside its place. The room has no ceiling.
@@ -919,6 +956,16 @@ a terrain room at the end of this section.
   collide, so nobody leaves the steps and nothing shows the room's underside,
   and a curb higher than a step runs on the floor along every open side but
   the entry. The route planner walks down it like any staircase.
+- A stair down from the surface inside a building from Blender, such as the
+  pilot keep's cellar stair, follows the same rules, but the model builds the
+  steps, the curbs, and the lining with their colliders, as
+  [Buildings](ART_PIPELINE.md#buildings) describes. The builder passes the hole
+  over them to `BuildGroundAndBoundaries`, so the World's ground leaves it open,
+  and adds the dark the stair ends in, a `Void` box that collides below the far
+  curb. Its click area is the well with its curbs and the dark, from the well's
+  bottom to above the curbs. A decal that covers the hole, such as the town's
+  square, is laid with `DecalAroundHole`, as four pieces around it, since a
+  whole decal would draw over the stair.
 - A hatch on the surface is a `Void` decal that does not collide, with its
   volume inset 0.3 m from its edges, and a curb higher than a step on every side
   but the one that faces its arrival, so a character steps onto it from that

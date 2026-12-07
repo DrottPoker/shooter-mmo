@@ -241,7 +241,7 @@ namespace Mmorpg.Client.Editor
             builder.NameOpening(MineMouthTransitionId, frame.Ground, TransitionOpeningKind.MineEntrance, frame.Area);
         }
 
-        // The shaft's top on the open ground in the World's south-east corner, like the cellar
+        // The shaft's top on the open ground in the World's south-east corner, a
         // hatch: a black square with a timber curb higher than a step on three sides, open
         // toward +Z, a low sill on that side, and the top of the ladder against the south curb.
         private static void BuildQuarryMineShaftTop(DevelopmentWorldBuilder builder)

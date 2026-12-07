@@ -23,12 +23,12 @@ namespace Mmorpg.Client.Tests.EditMode
         private const string LocalPlayerPrefabPath = "Assets/Prefabs/Player/LocalPlayer.prefab";
         private const string TransitionId = DevelopmentWorld2Builder.CellarTransitionId;
 
-        private static readonly Vector3 OnTheSurface = new Vector3(-18.75f, 0f, 22.75f);
+        private static readonly Vector3 OnTheSurface = new Vector3(-16.6f, 0f, 19.4f);
         private static readonly Vector3 InTheCellar = new Vector3(1.75f, 0f, 1008.25f);
 
-        // The click areas the world builder names: the hatch's square with its curb, each whole
-        // stair up, and the stairwell with its curbs and black sides.
-        private static readonly Bounds HatchArea = Area(-20.1f, -0.1f, 18.7f, -17.5f, 0.6f, 21f);
+        // The click areas the world builder names: the keep's cellar stair with its curbs and the
+        // dark it ends in, each whole stair up, and the stairwell with its curbs and black sides.
+        private static readonly Bounds KeepStairArea = Area(-17.9f, -2.5f, 20.2f, -15.6f, 0.6f, 23.7f);
         private static readonly Bounds CellarStairArea = Area(0f, 0f, 1009f, 2.7f, 5.3f, 1014f);
         private static readonly Bounds StairwellArea = Area(17.2f, -2.7f, 1001.7f, 19.7f, 0.6f, 1005.2f);
         private static readonly Bounds LowerCellarStairArea = Area(0f, 0f, 1227f, 2.7f, 5.3f, 1232f);
@@ -59,14 +59,14 @@ namespace Mmorpg.Client.Tests.EditMode
                 manifest.transitions,
                 new[]
                 {
-                    TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp,
+                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp,
                     TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp,
                     TransitionOpeningKind.MineEntrance, TransitionOpeningKind.MineExit,
                     TransitionOpeningKind.LadderUp, TransitionOpeningKind.LadderDown
                 },
                 new[]
                 {
-                    HatchArea, CellarStairArea, StairwellArea, LowerCellarStairArea,
+                    KeepStairArea, CellarStairArea, StairwellArea, LowerCellarStairArea,
                     MineMouthArea, MineEntryArea, MineShaftArea, MineShaftTopArea
                 });
             Assert.That(places.TryValidate(out var error), Is.True, error);
@@ -154,7 +154,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Send(presenter, "LateUpdate");
 
             var expected = PlaceTransitionPresenter.TurnDegrees(90f, transition.ends[0].arrival.yawDegrees);
-            Assert.That(expected, Is.EqualTo(-90f).Within(0.001f));
+            // From the test's yaw 90 to the keep's arrival, yaw 180, facing away from the stair.
+            Assert.That(expected, Is.EqualTo(90f).Within(0.001f));
             Assert.That(Mathf.DeltaAngle(before + expected, orbit.Yaw), Is.EqualTo(0f).Within(0.001f));
             Assert.That(presenter.CoverAlpha, Is.EqualTo(1f));
 
@@ -244,23 +245,24 @@ namespace Mmorpg.Client.Tests.EditMode
             menu.Initialize(places, presenter, null, localPlayers, messages, texts);
             var builder = new WorldMenuBuilder();
             var transition = places.TransitionIndex(TransitionId);
-            var hatch = places.Volume(transition, 0);
+            var entry = places.Volume(transition, 0);
             var stair = places.Volume(transition, 1);
-            var hatchFloor = new Vector3((hatch.minimumX + hatch.maximumX) * 0.5f, 0f, (hatch.minimumZ + hatch.maximumZ) * 0.5f);
 
+            // The keep's cellar stair: its fifth step, below the floor of the keep's east room.
+            var keepStep = new Vector3((entry.minimumX + entry.maximumX) * 0.5f, -1.65f, entry.minimumZ + 0.25f);
             builder.Begin(default(Ray), null);
-            menu.AddOptionsAt(builder, hatchFloor);
+            menu.AddOptionsAt(builder, keepStep);
             builder.Add(WorldMenuOption.ForWalk(menu, 99, "Walk here", default(Ray)));
             builder.Finish();
             Assert.That(builder.Options.Count, Is.EqualTo(3));
-            Assert.That(builder.Default.Label, Is.EqualTo("Climb down the hatch"));
+            Assert.That(builder.Default.Label, Is.EqualTo("Climb down the stairs"));
             Assert.That(builder.Options[1].Label, Is.EqualTo("Walk here"));
             var examine = builder.Options[2];
             Assert.That(examine.IsPassive, Is.True);
             Assert.That(examine.Label, Is.EqualTo("Examine"));
             Assert.That(menu.ExecuteWorldMenuOption(examine), Is.True);
             Assert.That(messages.Messages[messages.Messages.Count - 1].Text,
-                Is.EqualTo("A hatch in the floor. Steps lead down into the dark."));
+                Is.EqualTo("Stairs that lead down into the dark."));
 
             // The stair's opening: its top treads, found from the ground under the pointer.
             builder.Begin(default(Ray), null);
@@ -288,7 +290,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Send(presenter, "LateUpdate");
             Assert.That(presenter.IsCovered, Is.True);
             builder.Begin(default(Ray), null);
-            menu.AddOptionsAt(builder, hatchFloor);
+            menu.AddOptionsAt(builder, keepStep);
             Assert.That(builder.Options, Is.Empty);
             var count = messages.Messages.Count;
             Assert.That(menu.ExecuteWorldMenuOption(examine), Is.False);
@@ -300,25 +302,36 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AnOpeningIsFoundInItsClickArea()
         {
-            var hatchTransition = places.TransitionIndex(TransitionId);
+            var entryTransition = places.TransitionIndex(TransitionId);
             var stairTransition = places.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId);
             var rise = DevelopmentWorld2Builder.CellarStairRise;
             var tread = DevelopmentWorld2Builder.CellarStairTread;
-
-            // The hatch: its square and its curb, not 0.3 m outside the curb.
-            var square = DevelopmentWorld2Builder.CellarHatch;
             var curb = DevelopmentWorld2Builder.HatchCurbWidth;
             var curbTop = DevelopmentWorld2Builder.HatchCurbHeight;
-            AssertFound(new Vector3(square.center.x, 0f, square.center.y), hatchTransition, 0);
-            AssertFound(new Vector3(square.xMin - (curb * 0.5f), curbTop, square.center.y), hatchTransition, 0);
-            AssertFound(new Vector3(square.center.x, curbTop, square.yMin - (curb * 0.5f)), hatchTransition, 0);
-            AssertNotFound(new Vector3(square.xMin - curb - 0.3f, 0f, square.center.y));
-            AssertNotFound(new Vector3(square.xMax + curb + 0.3f, 0f, square.center.y));
-            AssertNotFound(new Vector3(square.center.x, 0f, square.yMin - curb - 0.3f));
+
+            // The keep's cellar stair: each of its six steps, which descend toward +Z, its sill,
+            // the tops of the curb on its west side and at its far end, not the floor 0.3 m outside
+            // them or in front of the sill.
+            var keepWell = DevelopmentWorld2Builder.KeepCellarWell;
+            var lining = DevelopmentWorld2Builder.KeepCellarLining;
+            for (var step = 0; step < DevelopmentWorld2Builder.KeepCellarSteps; step++)
+            {
+                AssertFound(
+                    new Vector3(keepWell.center.x, -rise * (step + 1), keepWell.yMin + (tread * (step + 0.5f))),
+                    entryTransition,
+                    0);
+            }
+
+            AssertFound(new Vector3(keepWell.center.x, 0f, keepWell.yMin - (DevelopmentWorld2Builder.KeepCellarSill * 0.5f)), entryTransition, 0);
+            AssertFound(new Vector3(keepWell.xMin - (lining * 0.5f), DevelopmentWorld2Builder.KeepCellarCurbHeight, keepWell.center.y), entryTransition, 0);
+            AssertFound(new Vector3(keepWell.center.x, DevelopmentWorld2Builder.KeepCellarCurbHeight, keepWell.yMax + (lining * 0.5f)), entryTransition, 0);
+            AssertNotFound(new Vector3(keepWell.xMin - lining - 0.3f, 0f, keepWell.center.y));
+            AssertNotFound(new Vector3(keepWell.center.x, 0f, keepWell.yMax + lining + 0.3f));
+            AssertNotFound(new Vector3(keepWell.center.x, 0f, keepWell.yMin - DevelopmentWorld2Builder.KeepCellarSill - 0.3f));
 
             // Each stair up: its first step, its top step, and the black panel it ends in, not the
             // floor 0.3 m in front of it.
-            var stairs = new[] { (hatchTransition, 1), (stairTransition, 1) };
+            var stairs = new[] { (entryTransition, 1), (stairTransition, 1) };
             foreach (var (stairOf, end) in stairs)
             {
                 var volume = places.Volume(stairOf, end);

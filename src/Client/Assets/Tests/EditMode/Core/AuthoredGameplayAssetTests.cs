@@ -30,6 +30,9 @@ namespace Mmorpg.Client.Tests.EditMode
         private const string DevelopmentWorld2ScenePath =
             "Assets/Scenes/DevelopmentWorld2.unity";
 
+        // The box colliders of the cellar stair in the pilot keep's model.
+        private const string KeepCellarPrefix = "Col_Box_Ground_CellarStairs_";
+
         [Test]
         public void PlayerControlsDefinesRequiredGameplayActions()
         {
@@ -472,7 +475,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(wall.GetComponent<BoxCollider>().bounds.max.z, Is.LessThan(manifest.undergroundStartZ), wallName);
                 }
 
-                var ground = FindGameObject(scene, "Ground").GetComponent<BoxCollider>().bounds;
+                var ground = GroundBounds(environment);
                 Assert.That(ground.max.y, Is.EqualTo(manifest.groundHeight).Within(0.0001f));
                 Assert.That(ground.min.x, Is.LessThanOrEqualTo(bounds.minimumX - 1f));
                 Assert.That(ground.max.x, Is.GreaterThanOrEqualTo(bounds.maximumX + 1f));
@@ -503,7 +506,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 foreach (var zone in new[]
                          {
                              "Town", "Roads", "MovementCourse", "Highlands", "CombatRange", "InterestRoad",
-                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarHatch",
+                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarEntry",
                              DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName,
                              DevelopmentWorld2Builder.MineGroupName, DevelopmentWorld2Builder.MineMouthGroupName,
                              DevelopmentWorld2Builder.MineShaftTopGroupName
@@ -592,8 +595,9 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
-        // The keep's cellar hatch and both cellars match the transitions of world.json: the
-        // hatch's volume is its square inset by 0.3 m, each stair's covers its top two steps, the
+        // The keep's cellar stair and both cellars match the transitions of world.json: the keep's
+        // stair lies in the builder's well and hole, and its volume covers its two lowest steps
+        // behind curbs higher than a step, each cellar stair's covers its top two steps, the
         // stairwell's its two lowest steps behind a curb higher than a step and black collidable
         // sides, each cellar's walls stand on its place's rectangle in pieces of at most 8 m, and
         // its black skin only shows.
@@ -613,18 +617,87 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(stairTransition.ends[1].placeId, Is.EqualTo(lowerPlace.id));
             WithScene(DevelopmentWorld2ScenePath, scene =>
             {
-                var hatch = transition.ends[0].volume;
-                var square = DevelopmentWorld2Builder.CellarHatch;
-                Assert.That(hatch.minimumX, Is.EqualTo(square.xMin + 0.3f).Within(0.001f));
-                Assert.That(hatch.maximumX, Is.EqualTo(square.xMax - 0.3f).Within(0.001f));
-                Assert.That(hatch.minimumZ, Is.EqualTo(square.yMin + 0.3f).Within(0.001f));
-                Assert.That(hatch.maximumZ, Is.EqualTo(square.yMax - 0.3f).Within(0.001f));
-                Assert.That(FindGameObject(scene, "KeepCellarHatch").transform.parent.name, Is.EqualTo("Town"));
-                Assert.That(FindGameObject(scene, "CellarHatchOpening").GetComponent<Collider>(), Is.Null);
-                foreach (var curb in new[] { "CellarHatchCurbWest", "CellarHatchCurbSouth", "CellarHatchCurbEast" })
+                // The keep's cellar stair: the model's six steps, which descend toward +Z, lie in
+                // the builder's well, the hole in the ground covers the well with its curbs, sill,
+                // and lining, the volume covers the two lowest steps, and the dark at the far end
+                // is black and collides below the far curb.
+                var entry = transition.ends[0].volume;
+                var keepWell = DevelopmentWorld2Builder.KeepCellarWell;
+                var hole = DevelopmentWorld2Builder.KeepCellarHole;
+                var keepSteps = Enumerable.Range(1, DevelopmentWorld2Builder.KeepCellarSteps)
+                    .Select(step => FindGameObject(scene, KeepCellarPrefix + "Step" + step.ToString("00")).GetComponent<BoxCollider>().bounds)
+                    .ToArray();
+                for (var step = 0; step < keepSteps.Length; step++)
                 {
-                    var bounds = FindGameObject(scene, curb).GetComponent<BoxCollider>().bounds;
+                    var bounds = keepSteps[step];
+                    Assert.That(bounds.min.x, Is.EqualTo(keepWell.xMin).Within(0.001f), "step " + (step + 1));
+                    Assert.That(bounds.max.x, Is.EqualTo(keepWell.xMax).Within(0.001f), "step " + (step + 1));
+                    Assert.That(bounds.min.z, Is.EqualTo(keepWell.yMin + (DevelopmentWorld2Builder.CellarStairTread * step)).Within(0.001f), "step " + (step + 1));
+                    Assert.That(bounds.max.z, Is.EqualTo(keepWell.yMin + (DevelopmentWorld2Builder.CellarStairTread * (step + 1))).Within(0.001f), "step " + (step + 1));
+                    Assert.That(bounds.max.y, Is.EqualTo(-DevelopmentWorld2Builder.CellarStairRise * (step + 1)).Within(0.001f), "step " + (step + 1));
+                    Assert.That(bounds.min.y, Is.EqualTo(DevelopmentWorld2Builder.KeepCellarBottom).Within(0.001f), "step " + (step + 1));
+                }
+
+                var lining = PiecesBounds(scene, new[] { "Sill", "CurbEast", "CurbSouth", "LiningWest" }
+                    .Select(piece => KeepCellarPrefix + piece).ToArray());
+                Assert.That(hole.xMin, Is.EqualTo(lining.min.x).Within(0.001f));
+                Assert.That(hole.xMax, Is.EqualTo(lining.max.x).Within(0.001f));
+                Assert.That(hole.yMin, Is.EqualTo(lining.min.z).Within(0.001f));
+                Assert.That(hole.yMax, Is.EqualTo(lining.max.z).Within(0.001f));
+                foreach (var curb in new[] { "CurbEast", "CurbSouth" })
+                {
+                    var bounds = FindGameObject(scene, KeepCellarPrefix + curb).GetComponent<BoxCollider>().bounds;
                     Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
+                }
+
+                var lowestStep = keepSteps[keepSteps.Length - 1];
+                var aboveLowestStep = keepSteps[keepSteps.Length - 2];
+                Assert.That(entry.minimumX, Is.EqualTo(lowestStep.min.x).Within(0.001f));
+                Assert.That(entry.maximumX, Is.EqualTo(lowestStep.max.x).Within(0.001f));
+                Assert.That(entry.minimumZ, Is.EqualTo(aboveLowestStep.min.z).Within(0.001f));
+                Assert.That(entry.maximumZ, Is.EqualTo(lowestStep.max.z).Within(0.001f));
+                Assert.That(entry.minimumY, Is.LessThan(lowestStep.max.y - 0.1f));
+                Assert.That(entry.maximumY, Is.InRange(aboveLowestStep.max.y + 0.01f, 0f));
+                Assert.That(entry.maximumY, Is.GreaterThan(keepSteps[keepSteps.Length - 3].max.y));
+
+                Assert.That(FindGameObject(scene, "KeepCellarEntry").transform.parent.name, Is.EqualTo("Town"));
+                var dark = FindGameObject(scene, "CellarEntryDark");
+                Assert.That(AssetDatabase.GetAssetPath(dark.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath));
+                var darkBounds = dark.GetComponent<BoxCollider>().bounds;
+                var farCurb = FindGameObject(scene, KeepCellarPrefix + "CurbSouth").GetComponent<BoxCollider>().bounds;
+                Assert.That(darkBounds.min.x, Is.EqualTo(farCurb.min.x).Within(0.001f));
+                Assert.That(darkBounds.max.x, Is.EqualTo(farCurb.max.x).Within(0.001f));
+                Assert.That(darkBounds.min.z, Is.EqualTo(farCurb.min.z).Within(0.001f));
+                Assert.That(darkBounds.max.z, Is.EqualTo(farCurb.max.z).Within(0.001f));
+                Assert.That(darkBounds.max.y, Is.EqualTo(farCurb.min.y).Within(0.001f));
+                Assert.That(darkBounds.min.y, Is.EqualTo(DevelopmentWorld2Builder.KeepCellarBottom).Within(0.001f));
+
+                // Nothing flat on the ground is drawn over the hole, such as a decal of the town,
+                // which would cover the stair. The keep's own floor is open over the well. A
+                // triangle counts by its own extent, since a ring such as the seabed surrounds
+                // the hole without covering it.
+                foreach (var renderer in scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MeshRenderer>()))
+                {
+                    var flat = renderer.bounds;
+                    var mesh = renderer.GetComponent<MeshFilter>()?.sharedMesh;
+                    if (mesh == null || renderer.name == "Ground_Floor" || flat.size.y > 0.1f || flat.max.y < -0.1f || flat.min.y > 0.3f)
+                    {
+                        continue;
+                    }
+
+                    var vertices = mesh.vertices.Select(vertex => renderer.transform.TransformPoint(vertex)).ToArray();
+                    var triangles = mesh.triangles;
+                    for (var index = 0; index < triangles.Length; index += 3)
+                    {
+                        var a = vertices[triangles[index]];
+                        var b = vertices[triangles[index + 1]];
+                        var c = vertices[triangles[index + 2]];
+                        Assert.That(
+                            Mathf.Max(a.x, b.x, c.x) <= hole.xMin + 0.001f || Mathf.Min(a.x, b.x, c.x) >= hole.xMax - 0.001f
+                                || Mathf.Max(a.z, b.z, c.z) <= hole.yMin + 0.001f || Mathf.Min(a.z, b.z, c.z) >= hole.yMax - 0.001f,
+                            Is.True,
+                            renderer.name + " lies over the hole of the keep's cellar stair.");
+                    }
                 }
 
                 AssertStairHoldsItsVolume(scene, DevelopmentWorld2Builder.CellarPrefix, transition.ends[1].volume);
@@ -670,6 +743,106 @@ namespace Mmorpg.Client.Tests.EditMode
                 AssertCellarRoom(scene, DevelopmentWorld2Builder.CellarGroupName, prefix, place.bounds);
                 AssertCellarRoom(scene, DevelopmentWorld2Builder.LowerCellarGroupName, DevelopmentWorld2Builder.LowerCellarPrefix, lowerPlace.bounds);
             });
+        }
+
+        // Development World 2's ground leaves the hole over the keep's cellar stair: four boxes
+        // below the group Ground, each 0.5 m thick with its top at 0, tile the one box's square
+        // without overlap and leave exactly the hole, and the top face of each draws the UVs that
+        // the one box's top face had at the same world position, so the meter grid runs on across
+        // the seams. The test reads the directions of the cube primitive's top face UVs from the
+        // primitive itself.
+        [Test]
+        public void DevelopmentWorldTwoGroundLeavesTheCellarHoleWithAnUnbrokenGrid()
+        {
+            var size = DevelopmentWorld2Builder.GroundSize;
+            var half = size * 0.5f;
+            var hole = DevelopmentWorld2Builder.KeepCellarHole;
+
+            // The one box's top face UV is an affine function of its local X and Z, here fitted
+            // to three corners of the primitive's top face and checked on the fourth.
+            var primitive = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var cube = primitive.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(primitive);
+            var top = Enumerable.Range(0, cube.vertexCount).Where(index => cube.normals[index].y > 0.5f).ToArray();
+            Assert.That(top.Length, Is.EqualTo(4));
+            Vector2 Corner(float x, float z) => cube.uv[top.Single(index =>
+                Mathf.Approximately(cube.vertices[index].x, x) && Mathf.Approximately(cube.vertices[index].z, z))];
+            var origin = Corner(-0.5f, -0.5f);
+            var alongX = Corner(0.5f, -0.5f) - origin;
+            var alongZ = Corner(-0.5f, 0.5f) - origin;
+            Assert.That(Vector2.Distance(Corner(0.5f, 0.5f), origin + alongX + alongZ), Is.LessThan(0.0001f));
+            Vector2 OldUv(float worldX, float worldZ) =>
+                origin + (alongX * ((worldX / size) + 0.5f)) + (alongZ * ((worldZ / size) + 0.5f));
+
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var ground = FindGameObject(scene, "Environment").transform.Find(DevelopmentWorldBuilder.GroundName);
+                Assert.That(ground.GetComponent<Collider>(), Is.Null);
+                var pieces = ground.GetComponentsInChildren<BoxCollider>(true);
+                Assert.That(pieces.Length, Is.EqualTo(4));
+                var rects = new List<Rect>();
+                foreach (var piece in pieces)
+                {
+                    var bounds = piece.bounds;
+                    Assert.That(bounds.max.y, Is.EqualTo(0f).Within(0.0001f), piece.name);
+                    Assert.That(bounds.size.y, Is.EqualTo(DevelopmentWorldBuilder.GroundThickness).Within(0.0001f), piece.name);
+                    Assert.That(bounds.min.x, Is.GreaterThanOrEqualTo(-half - 0.001f), piece.name);
+                    Assert.That(bounds.max.x, Is.LessThanOrEqualTo(half + 0.001f), piece.name);
+                    Assert.That(bounds.min.z, Is.GreaterThanOrEqualTo(-half - 0.001f), piece.name);
+                    Assert.That(bounds.max.z, Is.LessThanOrEqualTo(half + 0.001f), piece.name);
+                    var rect = Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z);
+                    Assert.That(OverlapDepth(rect, hole), Is.LessThan(0.001f), piece.name + " covers the hole");
+                    rects.Add(rect);
+
+                    // Every top face vertex has the one box's UV at its world position.
+                    var transform = piece.transform;
+                    var mesh = piece.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.That(AssetDatabase.Contains(mesh), Is.False, piece.name + " keeps its mesh in the scene");
+                    Assert.That(piece.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(
+                        AssetDatabase.LoadAssetAtPath<Material>(DevelopmentWorldPalette.MaterialDirectory + "/M_DevelopmentWorld2_Ground.mat")), piece.name);
+                    var vertices = mesh.vertices;
+                    var normals = mesh.normals;
+                    var uvs = mesh.uv;
+                    var topVertices = 0;
+                    for (var index = 0; index < vertices.Length; index++)
+                    {
+                        if (normals[index].y <= 0.5f)
+                        {
+                            continue;
+                        }
+
+                        topVertices++;
+                        var world = transform.TransformPoint(vertices[index]);
+                        Assert.That(Vector2.Distance(uvs[index], OldUv(world.x, world.z)), Is.LessThan(0.00001f),
+                            piece.name + " at " + world.ToString("F2"));
+                    }
+
+                    Assert.That(topVertices, Is.EqualTo(4), piece.name);
+                }
+
+                for (var first = 0; first < rects.Count; first++)
+                {
+                    for (var second = first + 1; second < rects.Count; second++)
+                    {
+                        Assert.That(OverlapDepth(rects[first], rects[second]), Is.LessThan(0.001f), pieces[first].name + " and " + pieces[second].name);
+                    }
+                }
+
+                // Inside the square, without overlap, and off the hole: the pieces leave exactly
+                // the hole when their areas add up to the square's without it.
+                var area = rects.Sum(rect => (double)rect.width * rect.height);
+                Assert.That(area, Is.EqualTo(((double)size * size) - ((double)hole.width * hole.height)).Within(0.05));
+            });
+        }
+
+        // How far two rectangles reach into each other: the narrower side of their overlap, 0 when
+        // they only touch. Unlike the area it does not grow with a shared edge's length, along
+        // which float rounding 190 m from the origin leaves a sliver of a few micrometers.
+        private static float OverlapDepth(Rect first, Rect second)
+        {
+            var width = Mathf.Min(first.xMax, second.xMax) - Mathf.Max(first.xMin, second.xMin);
+            var depth = Mathf.Min(first.yMax, second.yMax) - Mathf.Max(first.yMin, second.yMin);
+            return width > 0f && depth > 0f ? Mathf.Min(width, depth) : 0f;
         }
 
         // Every light of the two cellars and the mine is a realtime point light without shadows
@@ -739,7 +912,7 @@ namespace Mmorpg.Client.Tests.EditMode
         // tiles cover the place unrotated, share their edge heights, and paint floor, rock, and a
         // matte black; its pillars are as high as the rock; its chasm's curbs and the bridge's
         // rails are higher than a step; each framed opening's floor is its end's volume; and the
-        // shaft's top is a black square with a curb higher than a step, like the cellar hatch.
+        // shaft's top is a hatch, a black square with a curb higher than a step.
         [Test]
         public void DevelopmentWorldTwoMineMatchesItsTransitions()
         {
@@ -968,21 +1141,26 @@ namespace Mmorpg.Client.Tests.EditMode
                 if (worldId == DevelopmentWorld2Builder.WorldId)
                 {
                     var cellar = authoring.TransitionIndex(DevelopmentWorld2Builder.CellarTransitionId);
-                    Assert.That(authoring.OpeningKind(cellar, 0), Is.EqualTo(TransitionOpeningKind.HatchDown));
+                    Assert.That(authoring.OpeningKind(cellar, 0), Is.EqualTo(TransitionOpeningKind.StairsDown));
                     Assert.That(authoring.OpeningKind(cellar, 1), Is.EqualTo(TransitionOpeningKind.StairsUp));
                     var stair = authoring.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId);
                     Assert.That(authoring.OpeningKind(stair, 0), Is.EqualTo(TransitionOpeningKind.StairsDown));
                     Assert.That(authoring.OpeningKind(stair, 1), Is.EqualTo(TransitionOpeningKind.StairsUp));
 
-                    // Each click area covers the pieces of its opening: the hatch's curb from
-                    // below the floor to above the curb, each stair up from the floor to above its
-                    // top step, and the stairwell's steps, curbs, and black sides to above the
+                    // Each click area covers the pieces of its opening: the keep's cellar stair's
+                    // steps, sill, the curbs on its open side and at its far end, and the dark
+                    // below that curb, to above the curbs; each stair up from the floor to above
+                    // its top step; and the stairwell's steps, curbs, and black sides to above the
                     // curbs.
                     var clearance = DevelopmentWorld2Builder.OpeningAreaClearance;
                     var cellarPrefix = DevelopmentWorld2Builder.CellarPrefix;
                     var lowerPrefix = DevelopmentWorld2Builder.LowerCellarPrefix;
-                    var hatchCurb = PiecesBounds(scene, "CellarHatchCurbWest", "CellarHatchCurbSouth", "CellarHatchCurbEast");
-                    AssertArea(authoring.OpeningArea(cellar, 0), hatchCurb, clearance, clearance, "hatch");
+                    var keepStair = Enumerable.Range(1, DevelopmentWorld2Builder.KeepCellarSteps).Select(step => "Step" + step.ToString("00"))
+                        .Concat(new[] { "Sill", "CurbEast", "CurbSouth" })
+                        .Select(piece => KeepCellarPrefix + piece)
+                        .Append("CellarEntryDark")
+                        .ToArray();
+                    AssertArea(authoring.OpeningArea(cellar, 0), PiecesBounds(scene, keepStair), 0f, clearance, "keep's cellar stair");
                     var stairPieces = Enumerable.Range(1, DevelopmentWorld2Builder.CellarStairSteps).Select(step => "Stair" + step.ToString("00"))
                         .Concat(new[] { "StairEndPanel", "StairWestPanel", "StairEastPanel" }).ToArray();
                     AssertArea(authoring.OpeningArea(cellar, 1), PiecesBounds(scene, stairPieces.Select(piece => cellarPrefix + piece).ToArray()), 0f, clearance, "upper stair");
@@ -1035,6 +1213,22 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // The bounds of the colliders of the named pieces together.
+        // The World's ground, the Environment root's child named Ground: the bounds of its one box
+        // or of the pieces around a hole together. Found below the root, since a building may have
+        // a storey of the same name.
+        private static Bounds GroundBounds(GameObject environment)
+        {
+            var ground = environment.transform.Find(DevelopmentWorldBuilder.GroundName);
+            Assert.That(ground, Is.Not.Null);
+            return ground.GetComponentsInChildren<BoxCollider>(true)
+                .Select(collider => collider.bounds)
+                .Aggregate((all, next) =>
+                {
+                    all.Encapsulate(next);
+                    return all;
+                });
+        }
+
         private static Bounds PiecesBounds(Scene scene, params string[] names)
         {
             return names
@@ -1529,7 +1723,7 @@ namespace Mmorpg.Client.Tests.EditMode
             WithScene(scenePath, scene =>
             {
                 var environment = FindGameObject(scene, "Environment");
-                var ground = FindGameObject(scene, "Ground").GetComponent<BoxCollider>().bounds;
+                var ground = GroundBounds(environment);
 
                 // The chunks the surface's ground covers, and on top those of every underground
                 // place, whose room fills its rectangle.

@@ -49,6 +49,14 @@ RIDGE, EAVE = 2.9, 0.4
 RISE = H / 11.0             # 11 risers of 0.327 m per storey
 TREAD = 0.5
 ARC_BOX = 15.0              # the widest piece of a curved wall that one box collider stands for
+# The stair down to the cellar, in the west room along the west wall: its well, the y of its
+# head in the north, and six steps that descend southward below the ground.
+CELLAR_X0, CELLAR_X1 = -6.4, -4.4
+CELLAR_HEAD, CELLAR_STEPS, CELLAR_RISE = 2.6, 6, 0.33
+CELLAR_FOOT = CELLAR_HEAD - CELLAR_STEPS * TREAD
+CELLAR_BOTTOM = -2.5        # how far down the well's pieces reach
+CURB, CURB_HEIGHT = 0.3, 0.5  # the well's lining, which stands above the floor as a curb
+SILL = 0.2                  # the stone sill before the first step
 
 scene = bpy.context.scene
 EXPORT = bpy.data.collections.get("Export")
@@ -542,7 +550,11 @@ root = empty("PilotKeep")
 # The World's ground carries the characters here; the floor only covers it.
 ground = empty("Storey_0_Ground", root, (0.0, 0.0, 0.0))
 footprint(ground, keep_outline)
-Part("Ground_Floor", ground).prism(inset(keep_outline, 0.05), -0.05, 0.02, FLOOR)
+# The floor is open over the cellar stair's well and its lining, from the west edge.
+ground_slab = inset(keep_outline, 0.05)
+cellar_well = [(ground_slab[0][0], CELLAR_HEAD), (CELLAR_X1 + CURB, CELLAR_HEAD),
+               (CELLAR_X1 + CURB, CELLAR_FOOT - CURB), (ground_slab[0][0], CELLAR_FOOT - CURB)]
+Part("Ground_Floor", ground).prism(ground_slab[:1] + cellar_well + ground_slab[1:], -0.05, 0.02, FLOOR)
 ground_walls = keep_walls(ground, True)
 # A wall that stands below the floor of the storey above ends under that floor.
 tower_walls(ground, True, H - SLAB)
@@ -559,11 +571,33 @@ for step in range(11):
     rail = ((x0, -3.1, 0.0), (x0 + TREAD, -3.0, min(height + 1.0, H)))
     stairs.block(*rail, WOOD)
     stairs_rail.block(*rail)
+# The stair down to the cellar. The World's ground leaves a hole here, which these pieces
+# fill: the steps, solid down to the well's bottom, a sill before the first step, and the
+# well's lining, which stands above the floor as a curb higher than a step on the open side
+# and at the far end. Below the far end's curb the World closes the well with the dark that
+# the stair ends in.
+cellar_stairs = Part("Ground_CellarStairs", ground)
+for step in range(CELLAR_STEPS):
+    y1, top = CELLAR_HEAD - step * TREAD, -(step + 1) * CELLAR_RISE
+    lo, hi = (CELLAR_X0, y1 - TREAD, CELLAR_BOTTOM), (CELLAR_X1, y1, top)
+    cellar_stairs.block(lo, hi, STONE_DARK)
+    collision_block("Ground_CellarStairs_Step%02d" % (step + 1), cellar_stairs.obj, lo, hi)
+# The sill's top is the ground's height; it is drawn up to the floor that covers it.
+cellar_stairs.block((CELLAR_X0, CELLAR_HEAD, CELLAR_BOTTOM), (CELLAR_X1, CELLAR_HEAD + SILL, -0.05), STONE_DARK)
+collision_block("Ground_CellarStairs_Sill", cellar_stairs.obj,
+                (CELLAR_X0, CELLAR_HEAD, CELLAR_BOTTOM), (CELLAR_X1, CELLAR_HEAD + SILL, 0.0))
+prop("Ground_CellarStairs_CurbEast", ground, (CELLAR_X1, CELLAR_FOOT - CURB, CELLAR_BOTTOM),
+     (CELLAR_X1 + CURB, CELLAR_HEAD + SILL, CURB_HEIGHT), STONE_DARK)
+prop("Ground_CellarStairs_CurbSouth", ground, (CELLAR_X0, CELLAR_FOOT - CURB, 0.0),
+     (CELLAR_X1, CELLAR_FOOT, CURB_HEIGHT), STONE_DARK)
+# The lining below the west wall, whose inner face it continues downward.
+prop("Ground_CellarStairs_LiningWest", ground, (CELLAR_X0 - CURB, CELLAR_FOOT - CURB, CELLAR_BOTTOM),
+     (CELLAR_X0, CELLAR_HEAD + SILL, 0.0), STONE_DARK)
 # What stands on the floor stays when a wall is cut; what hangs on a wall goes with its upper part.
 prop("Ground_Table", ground, (2.6, -0.4, 0.0), (5.0, 0.8, 0.9), WOOD)
 prop("Ground_BenchNorth", ground, (2.8, 1.1, 0.0), (4.8, 1.5, 0.5), WOOD)
 prop("Ground_BenchSouth", ground, (2.8, -1.1, 0.0), (4.8, -0.7, 0.5), WOOD)
-prop("Ground_Chest", ground, (-6.2, 2.5, 0.0), (-5.2, 3.9, 0.8), WOOD)
+prop("Ground_Chest", ground, (-2.7, -4.3, 0.0), (-1.7, -2.9, 0.8), WOOD)
 prop("Ground_CrateLarge", ground, (7.6, 6.0, 0.0), (8.6, 7.0, 1.0), WOOD)
 prop("Ground_CrateSmall", ground, (8.3, 4.6, 0.0), (9.0, 5.3, 0.7), WOOD)
 prop("Ground_Banner", ground_walls["North"].obj, (-3.2, 4.35, 1.2), (-2.2, 4.4, 3.0), CLOTH, False)

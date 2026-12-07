@@ -55,23 +55,23 @@
   ],
   "transitions": [
     {
-      "id": "keep-cellar-hatch",
+      "id": "keep-cellar-entry",
       "ends": [
         {
           "placeId": "surface",
           "volume": {
-            "minimumX": -19.5,
-            "maximumX": -18.1,
-            "minimumY": 0.0,
-            "maximumY": 2.0,
-            "minimumZ": 19.3,
-            "maximumZ": 20.7
+            "minimumX": -17.6,
+            "maximumX": -15.6,
+            "minimumY": -2.2,
+            "maximumY": -1.0,
+            "minimumZ": 22.4,
+            "maximumZ": 23.4
           },
           "arrival": {
-            "x": -18.75,
+            "x": -16.6,
             "y": 0.0,
-            "z": 22.75,
-            "yawDegrees": 0.0
+            "z": 19.4,
+            "yawDegrees": 180.0
           }
         },
         {

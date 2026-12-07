@@ -43,6 +43,11 @@ namespace Mmorpg.Client.Editor
         // The name of the scene's places object below the Gameplay root.
         public const string PlacesName = "Places";
 
+        // The World's ground below the Environment root, a box or the group of the pieces around
+        // a hole, and its thickness below its top at 0.
+        public const string GroundName = "Ground";
+        public const float GroundThickness = 0.5f;
+
         // The look of every transition end's opening, which the World's builder names where it
         // builds the opening, at WorldPlacesAuthoring.OpeningIndex.
         private readonly TransitionOpeningKind[] openings;
@@ -266,18 +271,30 @@ namespace Mmorpg.Client.Editor
             EditorUtility.SetDirty(places);
         }
 
-        // A one meter thick boundary wall whose inner faces lie on the rectangle of the surface
-        // place, the first place of kind surface; the World's bounds also hold the underground
-        // area. Where deep sea is the edge of the World, the north wall can start east of the
-        // west bound and the west wall end south of the north bound, both out in the deep water.
+        // The ground, a square box of the ground size around the origin, GroundThickness thick
+        // with its top at 0, and a one meter thick boundary wall whose inner faces lie on the
+        // rectangle of the surface place, the first place of kind surface; the World's bounds
+        // also hold the underground area. Where deep sea is the edge of the World, the north wall
+        // can start east of the west bound and the west wall end south of the north bound, both
+        // out in the deep water. With a hole, such as over a stair that descends below the
+        // ground, the ground is four pieces around it instead; see BuildGroundAroundHole.
         public void BuildGroundAndBoundaries(
             float groundSize,
             float wallHeight,
             float northWallStartX = float.NegativeInfinity,
-            float westWallEndZ = float.PositiveInfinity)
+            float westWallEndZ = float.PositiveInfinity,
+            Rect? groundHole = null)
         {
-            Box(Environment, "Ground", new Vector3(0f, -0.25f, 0f),
-                new Vector3(groundSize, 0.5f, groundSize), Palette.Ground);
+            if (groundHole == null)
+            {
+                Box(Environment, GroundName, new Vector3(0f, -GroundThickness * 0.5f, 0f),
+                    new Vector3(groundSize, GroundThickness, groundSize), Palette.Ground);
+            }
+            else
+            {
+                BuildGroundAroundHole(groundSize, groundHole.Value);
+            }
+
             var boundaries = Group(Environment, "Boundaries");
             var bounds = SurfaceBounds(Manifest);
             var width = bounds.maximumX - bounds.minimumX + 2f;
@@ -296,6 +313,84 @@ namespace Mmorpg.Client.Editor
                 new Vector3(1f, wallHeight, depth), Palette.Boundary);
             Box(boundaries, "WestWall", new Vector3(bounds.minimumX - 0.5f, wallHeight * 0.5f, (westStart + westEnd) * 0.5f),
                 new Vector3(1f, wallHeight, westEnd - westStart), Palette.Boundary);
+        }
+
+        // The ground around a hole: a group named Ground with four boxes, west and east of the
+        // hole over the whole depth and south and north of it between them, which together cover
+        // exactly what the one box covers. Each piece draws its own copy of the cube whose top face
+        // has the UVs that the one box's top face has at the same world position, so the meter
+        // grid of the ground's material runs on unbroken across the seams. The copies are stored
+        // in the scene, not as assets. Each piece keeps the BoxCollider of its size, which the
+        // collision bake reads.
+        private void BuildGroundAroundHole(float groundSize, Rect hole)
+        {
+            var half = groundSize * 0.5f;
+            if (hole.xMin <= -half || hole.xMax >= half || hole.yMin <= -half || hole.yMax >= half
+                || hole.width <= 0f || hole.height <= 0f)
+            {
+                throw new InvalidOperationException("The hole in the ground must lie inside it.");
+            }
+
+            var ground = Group(Environment, GroundName);
+            GroundPiece(ground, GroundName + "West", Rect.MinMaxRect(-half, -half, hole.xMin, half), groundSize);
+            GroundPiece(ground, GroundName + "East", Rect.MinMaxRect(hole.xMax, -half, half, half), groundSize);
+            GroundPiece(ground, GroundName + "South", Rect.MinMaxRect(hole.xMin, -half, hole.xMax, hole.yMin), groundSize);
+            GroundPiece(ground, GroundName + "North", Rect.MinMaxRect(hole.xMin, hole.yMax, hole.xMax, half), groundSize);
+        }
+
+        private void GroundPiece(Transform ground, string name, Rect piece, float groundSize)
+        {
+            var box = Box(ground, name, new Vector3(piece.center.x, -GroundThickness * 0.5f, piece.center.y),
+                new Vector3(piece.width, GroundThickness, piece.height), Palette.Ground);
+            var filter = box.GetComponent<MeshFilter>();
+            var cube = filter.sharedMesh;
+            var mesh = UnityEngine.Object.Instantiate(cube);
+            mesh.name = name;
+            var vertices = mesh.vertices;
+            var normals = mesh.normals;
+            var uvs = mesh.uv;
+            for (var index = 0; index < vertices.Length; index++)
+            {
+                if (normals[index].y > 0.5f)
+                {
+                    var worldX = piece.center.x + (vertices[index].x * piece.width);
+                    var worldZ = piece.center.y + (vertices[index].z * piece.height);
+                    uvs[index] = CubeTopUv(cube, new Vector2(worldX / groundSize, worldZ / groundSize));
+                }
+            }
+
+            mesh.uv = uvs;
+            filter.sharedMesh = mesh;
+        }
+
+        // The UV of a cube mesh's top face at a point of the face in the cube's local X and Z,
+        // each from -0.5 to 0.5, interpolated between the face's four corners, so it holds
+        // whichever way the cube's UVs run.
+        public static Vector2 CubeTopUv(Mesh cube, Vector2 local)
+        {
+            var corners = new Vector2[4];
+            var found = 0;
+            var vertices = cube.vertices;
+            var normals = cube.normals;
+            var uvs = cube.uv;
+            for (var index = 0; index < vertices.Length; index++)
+            {
+                if (normals[index].y > 0.5f)
+                {
+                    var corner = (vertices[index].x > 0f ? 1 : 0) + (vertices[index].z > 0f ? 2 : 0);
+                    corners[corner] = uvs[index];
+                    found |= 1 << corner;
+                }
+            }
+
+            if (found != 0b1111)
+            {
+                throw new InvalidOperationException(cube.name + " has no top face with four corners.");
+            }
+
+            var s = local.x + 0.5f;
+            var t = local.y + 0.5f;
+            return Vector2.Lerp(Vector2.Lerp(corners[0], corners[1], s), Vector2.Lerp(corners[2], corners[3], s), t);
         }
 
         // The rectangle of the World's first surface place, which the boundary walls enclose.
@@ -657,6 +752,37 @@ namespace Mmorpg.Client.Editor
                 material,
                 false,
                 yaw);
+        }
+
+        // A decal laid around a hole in the ground, such as the town's square around a stair that
+        // descends below it: a group of its name with four decals, west and east of the hole
+        // over the decal's whole depth and south and north of it between them.
+        public Transform DecalAroundHole(
+            Transform parent,
+            string name,
+            Vector2 center,
+            Vector2 size,
+            Material material,
+            Rect hole,
+            int layer = 0)
+        {
+            var area = new Rect(center - (size * 0.5f), size);
+            if (hole.xMin <= area.xMin || hole.xMax >= area.xMax || hole.yMin <= area.yMin || hole.yMax >= area.yMax)
+            {
+                throw new InvalidOperationException("The hole of the decal " + name + " must lie inside it.");
+            }
+
+            var group = Group(parent, name);
+            DecalPiece(group, name + "West", Rect.MinMaxRect(area.xMin, area.yMin, hole.xMin, area.yMax), material, layer);
+            DecalPiece(group, name + "East", Rect.MinMaxRect(hole.xMax, area.yMin, area.xMax, area.yMax), material, layer);
+            DecalPiece(group, name + "South", Rect.MinMaxRect(hole.xMin, area.yMin, hole.xMax, hole.yMin), material, layer);
+            DecalPiece(group, name + "North", Rect.MinMaxRect(hole.xMin, hole.yMax, hole.xMax, area.yMax), material, layer);
+            return group;
+        }
+
+        private void DecalPiece(Transform group, string name, Rect piece, Material material, int layer)
+        {
+            Decal(group, name, piece.center, piece.size, material, layer);
         }
 
         // A box whose top is a walkable slope rising along local +Z. Its top surface starts

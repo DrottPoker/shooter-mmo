@@ -6,18 +6,19 @@ using UnityEngine;
 namespace Mmorpg.Client.Editor
 {
     // The underground area of Development World 2, north of the manifest's undergroundStartZ,
-    // and its way in: a cellar hatch in the pilot keep's east room, the upper cellar, a
-    // storeroom with a stairwell down through its floor, and the lower cellar, a crypt with a
-    // raised part, joined by the transitions keep-cellar-hatch and keep-cellar-stair of
-    // world.json. Nothing of a place shows the other, so each cellar is a closed masonry room
-    // whose outside is black from every side, lit by torches and candles.
+    // and its way in: the stone stair down through the floor of the pilot keep's east room, the
+    // upper cellar, a storeroom with a stairwell down through its floor, and the lower cellar, a
+    // crypt with a raised part, joined by the transitions keep-cellar-entry and
+    // keep-cellar-stair of world.json. Nothing of a place shows the other, so each cellar is a
+    // closed masonry room whose outside is black from every side, lit by torches and candles.
     public static partial class DevelopmentWorld2Builder
     {
         public const string CellarPlaceId = "keep-cellar-upper";
         public const string LowerCellarPlaceId = "keep-cellar-lower";
 
-        // The transition of world.json between the hatch and the upper cellar's stair.
-        public const string CellarTransitionId = "keep-cellar-hatch";
+        // The transition of world.json between the keep's cellar stair and the upper cellar's
+        // stair.
+        public const string CellarTransitionId = "keep-cellar-entry";
 
         // The transition of world.json between the upper cellar's stairwell and the lower
         // cellar's stair.
@@ -30,9 +31,30 @@ namespace Mmorpg.Client.Editor
         public const string CellarPrefix = "Cellar";
         public const string LowerCellarPrefix = "LowerCellar";
 
-        // The hatch square on the floor of the keep's east room, open toward +Z. The
-        // transition volume of the hatch is this square inset by 0.3 m.
-        public static readonly Rect CellarHatch = Rect.MinMaxRect(-19.8f, 19f, -17.8f, 21f);
+        // The cellar stair of the keep's model in the floor of its east room, the model's west
+        // room, in world space. These mirror the CELLAR_ constants of
+        // tools/art/blender/building_build/pilot_keep.py through the keep's place and turn, which
+        // put a point (x, y) of the model at (-22 - x, 23 - y): the well holds six steps of the
+        // cellar's rise and tread that descend toward +Z from its head at yMin, the sixth 1.98 m
+        // below the ground at its foot, each solid down to KeepCellarBottom. Before the head lies
+        // a sill whose top is the ground's, west of the well the model's curb, east of it the
+        // lining below the keep's wall, and past the foot the far curb, each KeepCellarLining
+        // wide; the curbs stand KeepCellarCurbHeight above the floor. The transition volume
+        // covers the two lowest steps.
+        public static readonly Rect KeepCellarWell = Rect.MinMaxRect(-17.6f, 20.4f, -15.6f, 23.4f);
+        public const int KeepCellarSteps = 6;
+        public const float KeepCellarBottom = -2.5f;
+        public const float KeepCellarLining = 0.3f;
+        public const float KeepCellarSill = 0.2f;
+        public const float KeepCellarCurbHeight = 0.5f;
+
+        // The hole in the World's ground over the well, its sill, its curbs, and its lining, which
+        // the model's colliders and the dark at the far end fill.
+        public static Rect KeepCellarHole => Rect.MinMaxRect(
+            KeepCellarWell.xMin - KeepCellarLining,
+            KeepCellarWell.yMin - KeepCellarSill,
+            KeepCellarWell.xMax + KeepCellarLining,
+            KeepCellarWell.yMax + KeepCellarLining);
 
         // An underground room's walls are 3 m high and 0.5 m thick, and every masonry piece is
         // at most 8 m on a side.
@@ -84,11 +106,12 @@ namespace Mmorpg.Client.Editor
         public const float CandleIntensity = 1.5f;
         public const int MaximumLightsPerPiece = 3;
 
+        // The curb of a stairwell or of the shaft's top, higher than a step.
         public const float HatchCurbWidth = 0.3f;
         public const float HatchCurbHeight = 0.5f;
 
-        // An opening's click area reaches this far above the top of its pieces, and a hatch's this
-        // far below the floor too.
+        // An opening's click area reaches this far above the top of its pieces, and the area of an
+        // opening on the floor, such as the shaft's top, this far below the floor too.
         public const float OpeningAreaClearance = 0.1f;
 
         // The black skin outside the walls reaches this far below the floor and stops this far
@@ -104,38 +127,41 @@ namespace Mmorpg.Client.Editor
         private const float StairPanelHeight = 2.2f;
         private const float StairPanelThickness = 0.2f;
 
-        // The hatch of the keep's cellar, on the floor of the keep's east room, which is the
-        // World's ground box: a black square with a stone curb, higher than a step, on its
-        // west, south, and east sides. The keep's model stays as it is imported.
-        private static void BuildKeepCellarHatch(DevelopmentWorldBuilder builder, Transform town)
+        // The game side of the keep's cellar stair, which the keep's model builds with its
+        // colliders: the World's ground leaves KeepCellarHole open for it, and here the dark that
+        // the stair ends in, a black box that collides below the model's far curb, from the
+        // well's bottom up to the ground, and the stair's opening. The keep's model stays as it
+        // is imported.
+        private static void BuildKeepCellarEntry(DevelopmentWorldBuilder builder, Transform town)
         {
-            var hatch = builder.Group(town, "KeepCellarHatch");
-            var masonry = builder.Palette.Masonry;
-            var square = CellarHatch;
-            DevelopmentWorldBuilder.CastNoShadows(
-                builder.Decal(hatch, "CellarHatchOpening", square.center, square.size, builder.Palette.Void, 2));
-            var south = square.yMin - HatchCurbWidth;
-            var curbZ = (south + square.yMax) * 0.5f;
-            var curbLength = square.yMax - south;
-            builder.Box(hatch, "CellarHatchCurbWest",
-                new Vector3(square.xMin - (HatchCurbWidth * 0.5f), HatchCurbHeight * 0.5f, curbZ),
-                new Vector3(HatchCurbWidth, HatchCurbHeight, curbLength), masonry);
-            builder.Box(hatch, "CellarHatchCurbSouth",
-                new Vector3(square.center.x, HatchCurbHeight * 0.5f, square.yMin - (HatchCurbWidth * 0.5f)),
-                new Vector3(square.width, HatchCurbHeight, HatchCurbWidth), masonry);
-            builder.Box(hatch, "CellarHatchCurbEast",
-                new Vector3(square.xMax + (HatchCurbWidth * 0.5f), HatchCurbHeight * 0.5f, curbZ),
-                new Vector3(HatchCurbWidth, HatchCurbHeight, curbLength), masonry);
+            var well = KeepCellarWell;
+            if (!Mathf.Approximately(well.height, KeepCellarSteps * CellarStairTread))
+            {
+                throw new InvalidOperationException("The keep's cellar well must hold its steps.");
+            }
 
-            // The click area: the square with its curb, open toward +Z.
+            var entry = builder.Group(town, "KeepCellarEntry");
+            builder.VoidBox(entry, "CellarEntryDark",
+                new Vector3(well.center.x, KeepCellarBottom * 0.5f, well.yMax + (KeepCellarLining * 0.5f)),
+                new Vector3(well.width, -KeepCellarBottom, KeepCellarLining),
+                true);
+
+            // The click area: the well with the model's curb west of it, its sill, and its far
+            // curb, from the well's bottom to above the curbs. Its ground point is the edge
+            // between the two lowest steps.
+            var hole = KeepCellarHole;
             var area = new Bounds();
             area.SetMinMax(
-                new Vector3(square.xMin - HatchCurbWidth, -OpeningAreaClearance, south),
-                new Vector3(square.xMax + HatchCurbWidth, HatchCurbHeight + OpeningAreaClearance, square.yMax));
-            builder.NameOpening(CellarTransitionId, square.center, TransitionOpeningKind.HatchDown, area);
+                new Vector3(hole.xMin, KeepCellarBottom, hole.yMin),
+                new Vector3(well.xMax, KeepCellarCurbHeight + OpeningAreaClearance, hole.yMax));
+            builder.NameOpening(
+                CellarTransitionId,
+                new Vector2(well.center.x, well.yMax - CellarStairTread),
+                TransitionOpeningKind.StairsDown,
+                area);
         }
 
-        // The upper cellar below the keep: the room with its stair up to the hatch, a storeroom
+        // The upper cellar below the keep: the room with its stair up to the keep, a storeroom
         // west of a partition with a gateway, and east of it a stairwell down to the lower
         // cellar. Lanes stay free from the stair's foot to the gateway and from the gateway to
         // the stairwell's entry, and nothing stands within 1.5 m of an arrival.
