@@ -68,15 +68,15 @@ in both:
 | Bright green | A movement test the character gets through |
 | Bright red | A movement test the character must not get through |
 | Brown grey | Rock |
-| Dark brown and dark green | Tree trunks and crowns; the dark brown is also the wood of a cellar: barrels, crates, a table, stools, a gate, and torch handles, and of the mine: its frames, ladders, the bridge, and the shaft top's curb |
+| Dark brown and dark green | Tree trunks and crowns; the dark brown is also the wood of the mine: its frames, ladders, the bridge, the shaft top's curb, and torch handles |
 | Water | The stylized water materials of [Water](ART_PIPELINE.md#water) |
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
-| Grey stone | Masonry: the floors, walls, partitions, stairs, platforms, pillars, tombs, and altars of an underground room, and the curb of a stairwell |
+| Grey stone | Masonry: the curbs along the mine's chasm. The keep's cellars are models from Blender with their own painted stone and wood; see [Underground Area](#underground-area) |
 | Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stairwell, the panel and niche of a mine's frame, the panels at the top of a cellar's stair, drawn toward the room only, and the outer side of an underground room below its floor's top, which casts and receives no shadows. The mine's chasm is a black terrain layer, and the top of its rock is a hole in the terrain |
 | Earth brown | The floor of the mine's terrain |
-| Warm yellow, unlit | The flame of a torch or a candle |
+| Warm yellow, unlit | The flame of a torch in the mine |
 
 Signs on two posts name every zone and test station, and floor labels give the
 measured values, such as `0.34 m` or `42 deg`. Labels are world-space TextMesh
@@ -350,7 +350,7 @@ cellar to the lower. The mine is the first place with two ways to the surface.
 | Place | Kind | Area | Contents |
 | --- | --- | --- | --- |
 | `surface` | surface | X/Z `-190` to `190` | Everything above; the boundary walls stand around it |
-| `keep-cellar-upper` | underground | X `0` to `20`, Z `1000` to `1014` | The pilot keep's upper cellar: a storeroom, a partition with a gateway, and a stairwell down |
+| `keep-cellar-upper` | underground | X `0` to `20`, Z `1000` to `1014` | The pilot keep's upper cellar: a storeroom, a wall across the room with an arched gateway, and a stairwell down |
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1232` | The lower cellar, a crypt with a raised part, 206 m north of the upper cellar |
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, a natural room of terrain: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
 
@@ -378,48 +378,60 @@ reaches below the ground:
 | Hole | X `-17.9` to `-15.3`, Z `20.2` to `23.7` | The World's ground leaves it open over the well, the sill, the curbs, and the lining, whose colliders fill it, as [World Scene Composition](#world-scene-composition) describes |
 | Dark | X `-17.6` to `-15.6`, Y `-2.5` to `0`, Z `23.4` to `23.7` | A `Void` box that collides below the far curb, built by the builder in the group `KeepCellarEntry` below `Town`, so the stair ends in black |
 
-Both cellars share one room: the floor, the walls, the stair up against the
-west wall, its panels, and the black outside.
+Each cellar is an [underground room](ART_PIPELINE.md#underground-rooms) from
+Blender, `art/Underground/KeepCellarUpper` and `art/Underground/KeepCellarLower`,
+which `tools/art/blender/underground_build/keep_cellar.py` builds. The builder
+places the imported model whole in the room's group, `KeepCellarUpper` or
+`KeepCellarLower` below `Environment`: its root on the place's south-west
+corner, not turned, with nothing added or removed. The model brings the stone,
+the wood, and the lights, and the builder adds the dark around it and the
+openings, as [Underground Room Authoring](#underground-room-authoring)
+describes. Both cellars share:
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Floor | The place's rectangle, top at 0, 0.5 m thick | Masonry pieces of at most 8 m; the upper cellar's floor leaves the stairwell open, in parts west and east of it over the whole depth and south and north of it between them |
-| Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m, each drawn on its face toward the room only: the north wall's faces -Z, the south wall's +Z, the west wall's +X, and the east wall's -X. So the walls on the camera's side and every wall top are not drawn, and the camera sees into the room over them. They collide whole, and the room's colliders together cover exactly the place's rectangle |
-| Stair up | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from 4.5 m south of the north wall's inner face up to it: Z `1009` to `1013.5` above, `1227` to `1231.5` below | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the other end's arrival |
-| Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top. Each is drawn on its face toward the stair only: the end panel's faces -Z, the west and east panels' +X |
-| Outer side | Black skins 0.05 m outside each wall, from the floor's top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from below at every camera angle and the dark below the floor shows where a near wall is not drawn |
+| Floor | The place's rectangle, top at 0 | The model's: drawn stone flags inside the walls, and box colliders 0.5 m deep under the whole place, in pieces of at most 8 m. The upper cellar's floor leaves the stairwell open; the lower cellar's is drawn west of the raised part, whose top is a floor of its own |
+| Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | The model's `Wall_<Side><nn>`, pieces of at most 8 m: each a flat stone face with a darker base course, drawn toward the room only, the north wall's facing -Z, the south wall's +Z, the west wall's +X, and the east wall's -X, with its whole box `Col_Box_<Side><nn>` behind it, which carries the `OneSidedWall`. So the walls on the camera's side and every wall top are not drawn, and the camera sees into the room over them. The north and south walls' boxes reach to the place's corners, so the room's colliders together cover exactly the place's rectangle |
+| Stair up | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from 4.5 m south of the north wall's inner face up to it: Z `1009` to `1013.5` above, `1227` to `1231.5` below | The model's, each step solid down to the floor with its box `Col_Box_Stair_Step<nn>`. Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the other end's arrival |
+| Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | The builder's `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top. Each is drawn on its face toward the stair only: the end panel's faces -Z, the west and east panels' +X |
+| Outer side | Black skins 0.05 m outside each wall, from the floor's top down to 30 m below the floor, and a black slab under the floor's colliders | The builder's `Void` boxes without colliders that cast and receive no shadows, so the room looks black from below at every camera angle and the dark below the floor shows where a near wall is not drawn |
 
 The upper cellar:
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Partition | X `11.75` to `12.25`, 3 m high, from the south wall to the north wall, with a gateway at Z `1006` to `1008` open from the floor to the wall top | Two masonry pieces of 5.5 m, drawn on every side, so the partition stands whole and hides what is behind it. Two wooden gate leaves, 1 m long, 2 m high, and 0.1 m thick, stand swung open against its east side, at Z `1005` to `1006` and `1008` to `1009`, and collide |
-| Storeroom | West of the partition | Wooden barrels of 0.8 by 1 by 0.8 m, three in the south-west corner and three along the north wall at X `4.2` to `5.9`, crates of 1.2 m with smaller ones on top at `(8, 1012.8)` and `(10.6, 1001.2)` and one of 1 m at `(9.5, 1012.9)`, a 2 by 1 m table 0.84 m high at `(6, 1002.5)`, and two stools 0.45 m high beside it; all collide, none can be climbed |
-| Stairwell | X `17.5` to `19.5`, Z `1002` to `1005`, against the east wall, entered from the north | Six masonry steps of 0.33 m rise and 0.5 m tread descend toward -Z, the first's top at -0.33 between Z `1005` and `1004.5`, the sixth's at -1.98 between Z `1002.5` and `1002`, each a block down to -2.5. Black `Void` sides 0.2 m thick from the floor slab's underside at -0.5 down to -2.7, and a black bottom under the steps, all collide, so nobody leaves the steps and nothing shows the room's underside. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, runs along the well's west side from its south end to the entry and along its south end, so nobody steps into the well from the side. Its volume covers the two lowest steps |
+| Wall across the room | X `11.75` to `12.25`, 3 m high, from the south wall to the north wall, with an arched gateway at Z `1006` to `1008` | The model's `InnerWallSouth`, `InnerWallNorth`, and `InnerWallArch`, stone drawn on every side under a coping, so the wall stands whole and hides what is behind it. The gateway is open from the floor up to the arch, 2.3 m at its sides and 2.7 m in its middle, and the arch's collider starts 2.3 m up. The two leaves of an iron gate, 1 m long, 2 m high, and 0.1 m thick, stand swung open against its east side, at Z `1005` to `1006` and `1008` to `1009`, and collide |
+| Storeroom | West of that wall | Wooden barrels 0.8 m wide and 1 m high, three in the south-west corner and three along the north wall at X `4.2` to `5.9`, plank crates of 1.2 m with smaller ones on top at `(8, 1012.8)` and `(10.6, 1001.2)` and one of 1 m at `(9.5, 1012.9)`, a 2 by 1 m table 0.84 m high at `(6, 1002.5)`, which collides as one box, and two stools 0.45 m high beside it; all collide, none can be climbed |
+| Stairwell | X `17.5` to `19.5`, Z `1002` to `1005`, against the east wall, entered from the north | Six stone steps of the model, 0.33 m rise and 0.5 m tread, descend toward -Z, the first's top at -0.33 between Z `1005` and `1004.5`, the sixth's at -1.98 between Z `1002.5` and `1002`, each a block down to -2.5. A stone curb of the model, 0.3 m wide and 0.5 m high, higher than a step, runs along the well's west side from its south end to the entry and along its south end, so nobody steps into the well from the side. The builder adds black `Void` sides 0.2 m thick from the floor colliders' underside at -0.5 down to -2.7 and a black bottom under the steps, all collidable, so nobody leaves the steps and nothing shows the room's underside. Its volume covers the two lowest steps |
 | Lanes | | Nothing stands within 1.5 m of an arrival but the room's walls and the stair at the cellar stair's arrival, and lanes at least 1.5 m wide stay free from the stair's foot to the gateway and from the gateway to the stairwell's entry |
 
 The lower cellar:
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Raised part | X `16` to `23.5` across the room's whole depth, top at 0.99 | Two masonry pieces of 5.5 m. Three masonry steps of 0.33 m rise and 0.5 m tread lead up to it from the west between X `14.5` and `16`, 6 m wide at Z `1223` to `1229`; beside them the edge is a 0.99 m ledge that nobody climbs |
-| Altar | X `19.5` to `20.5`, Z `1224.9` to `1227.1`, on the raised part, 0.9 m high | Masonry |
-| Tombs | Four of 2.2 by 0.8 by 1 m along the south and north walls of the lower part, centered at X `5` and `11.5` and 0.6 m from the walls' inner faces | Masonry |
-| Pillars | Two of 0.8 by 0.8 m, 3 m high, at `(8, 1223.5)` and `(8, 1228.5)` | Masonry, there to judge how much a pillar hides |
+| Raised part | X `16` to `23.5` across the room's whole depth, top at 0.99 | The model's `Platform01` and `Platform02`, two stone pieces of 5.5 m. Three stone steps of 0.33 m rise and 0.5 m tread lead up to it from the west between X `14.5` and `16`, 6 m wide at Z `1223` to `1229`; beside them the edge is a 0.99 m ledge that nobody climbs |
+| Altar | X `19.5` to `20.5`, Z `1224.9` to `1227.1`, on the raised part, 0.9 m high | Stone, a block between a base and a top slab |
+| Tombs | Four of 2.2 by 0.8 by 1 m along the south and north walls of the lower part, centered at X `5` and `11.5` and 0.6 m from the walls' inner faces | Stone, each on a plinth under a ridged lid |
+| Pillars | Two of 0.8 by 0.8 m, 3 m high, at `(8, 1223.5)` and `(8, 1228.5)` | Stone, an eight-sided shaft between a base and a capital, there to judge how much a pillar hides |
 
-Both cellars are lit by warm point lights without shadows, the only light
-underground besides the client's own; see
-[Underground Room Authoring](#underground-room-authoring) for the light rule:
+Both cellars are lit by the model's warm point lights without shadows, the only
+light underground besides the client's own; see
+[Underground Room Authoring](#underground-room-authoring) for the light rule.
+Their values come from `keep_cellar.py` through the export record: the color
+`FLAME`, (1.0, 0.62, 0.30) in Blender, which the export records in sRGB as
+`#FFCE95` and Unity imports as (1.00, 0.81, 0.58), and the power times 0.01 as
+the intensity:
 
 | Light | Position | Light |
 | --- | --- | --- |
-| Upper cellar torches | On the south wall at X `3.5` and the north wall at X `6.8` in the storeroom, and on the east wall at Z `1008.5` beside the stairwell | Color `(1.00, 0.62, 0.30)`, range 7 m, intensity 3, the flame 1.9 m above the floor and 0.3 m out from the wall |
-| Upper cellar candle | On the table at `(6.5, 1002.6)` | The torch's color, range 3.5 m, intensity 1.5, 0.2 m above the table |
-| Lower cellar torches | On the south and north walls at X `9`, beside the pillars | As the upper cellar's torches |
+| Upper cellar torches | On iron stands on the floor, 0.3 m from the south wall at X `3.5` and from the north wall at X `6.8` in the storeroom, and from the east wall at Z `1008.5` beside the stairwell | Range 7 m, intensity 3, the flame 1.9 m above the floor; each stand, 0.34 m square and 1.76 m high, collides |
+| Upper cellar candle | In an iron candlestick on the table at `(6.5, 1002.6)` | Range 3.5 m, intensity 1.5, the light 0.4 m above the table |
+| Lower cellar torches | On iron stands 0.3 m from the south and north walls at X `9`, beside the pillars | As the upper cellar's torches |
 | Lower cellar candles | On the altar, 0.6 m south and north of its middle | As the upper cellar's candle |
 
-At most three of these lights reach any lit piece of a room: the most is three
-on two floor pieces of the storeroom, and two in the lower cellar.
+At most three of these lights reach any drawn piece of a room, which
+`keep_cellar.py` checks when it builds a room and the Unity tests check in the
+scene.
 
 #### The Mine
 
@@ -443,7 +455,10 @@ cellar's near walls. The baked collision leaves the holes out too, as
 describes, so nothing collides above the rock's top inside the place, and
 nobody stands there, since the rock's side rises steeper than a character
 climbs. A chunk of the mine that holds nothing but holes holds no collision and
-is not baked, so Development World 2 bakes 159 chunks. The cells along the
+is not baked. Development World 2 bakes 161 chunks: two of them, west of the
+two cellars, hold nothing but the cellars' west walls, whose boxes are turned a
+quarter turn in their model and so reach a ten-millionth of a meter past the
+chunk edge that the places' west sides lie on. The cells along the
 rock's side, with a corner below its top, stay, and the ends of the chasm's
 curbs that reach into the rock stand in open cells of its top. Three layers paint the terrain: a
 brown floor on the open area, the shared rock on the steep sides, and a black
@@ -618,7 +633,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 159 chunks; the revision is a SHA-256 of
+bodies and their deep water edges in 161 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
 rewrites three files with serialization noise only: the tunnel arch mesh
@@ -737,9 +752,9 @@ simulation:
   the curbs, and the lining no lower than the ground; a straight walk at the
   well from the west and from the north stops at a curb without falling. In
   each cellar a route from the arrival up the stair ends in the stair's volume.
-  In the upper cellar a route from the
-  arrival passes the partition's gateway and goes down into the stairwell only
-  at its north end, ending in its volume; in the lower cellar a route from the
+  In the upper cellar a route from the arrival passes the gateway in the wall
+  across the room and goes down into the stairwell only at its north end,
+  ending in its volume; in the lower cellar a route from the
   arrival goes up the steps onto the raised part, and a straight walk at the
   ledge beside the steps stops below it. Both cellars are closed: a route from
   the floor to 5 m beyond each wall ends inside the room, and from a stair's
@@ -799,13 +814,18 @@ the manifest (the keep's six step colliders in the builder's well, the hole over
 the well with its sill, curbs, and lining, the volume on the two lowest steps
 behind curbs higher than a step, the black collidable dark below the far curb,
 nothing flat on the ground drawn over the hole but the keep's own open floor,
-each stair's volume on its top two treads, the stairwell's on its two lowest
-steps behind a curb higher than a step and black collidable sides, each room's
-colliders covering exactly its place, masonry pieces of at most 8 m, the outer
-walls and the stair's panels drawn on their face toward the room only, each
-with a shared one-face mesh of the scene and a whole box collider, the
-partition drawn on every side, and black skins without colliders or shadows
-that end at the floor's top), that a click at a 40 degree pitch from
+each cellar's model as it is imported on its place's south-west corner, the
+model's stair steps where the builder's constants put them with the stair's
+volume on its top two treads, the model's stairwell steps in the builder's well
+on its black bottom with the volume on the two lowest behind the model's curbs
+higher than a step and the builder's black collidable sides, each room's
+colliders covering exactly its place, drawn floor, wall, and platform pieces of
+at most 8 m with the room's own materials, the model's outer walls drawn on
+their face toward the room only on the face of their whole box, the stair's
+panels likewise, each with a shared one-face mesh of the scene and a whole box
+collider, the wall across the upper cellar drawn on every side, and black skins
+without colliders or shadows that end at the floor's top), that a click at a 40
+degree pitch from
 outside each wall of the upper cellar passes the wall and reaches the
 floor behind it, where without the one-sided walls it would end on the wall,
 that the mine matches its transitions (its
@@ -942,13 +962,14 @@ margin:
 
 ## Underground Room Authoring
 
-An underground room is an open-topped greybox place in the underground area, as
+An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 Both of the keep's cellars in [Underground Area](#underground-area) follow these
-rules, and one routine of the builder, `BuildUndergroundRoom`, builds the room
-of each: the floor with an optional stairwell hole, the walls, the stair up to a
-transition with its panels, and the black outside. The mine follows the rules of
-a terrain room at the end of this section.
+rules. Each is a model from Blender, and one routine of the builder,
+`BuildUndergroundRoom`, places the model of each and builds the dark around it:
+the panels at the top of the stair up, the black outside with an optional
+stairwell hole, and the stair's opening. The mine follows the rules of a
+terrain room at the end of this section.
 
 - Add the place and its transition to the World's `world.json` first: the
   place's rectangle lies north of `undergroundStartZ` and inside the bounds, at
@@ -956,48 +977,60 @@ a terrain room at the end of this section.
   place, and each arrival lies at least 1 m from every volume, as the
   manifest's validation requires, on walkable floor, which the worker checks at
   its start. The builder reads the room's rectangle from the manifest, and the
-  Unity tests check the keep's cellar stair, the stairs, and the stairwell
-  against the transitions' volumes.
+  Unity tests check the keep's cellar stair, the model's stairs, and its
+  stairwell against the transitions' volumes and against the constants of
+  `DevelopmentWorld2Builder.Underground.cs` that mirror the model's generator.
 - The floor's top is at 0. Walls are 3 m high and 0.5 m thick and stand inside
   the place's rectangle, so the room's colliders together cover exactly that
   rectangle and nothing collides outside its place. The room has no ceiling.
-- Build the floor, the walls, partitions, and platforms of `Masonry` boxes of at
-  most 8 m on a side.
-- Build every outer wall with `DevelopmentWorldBuilder.OneSidedBox`, drawn on
-  its face toward the room only: the north wall's faces -Z, the south wall's
-  +Z, the west wall's +X, and the east wall's -X. The box keeps its whole
-  collider and gets a `OneSidedWall` component that names the drawn face; its
-  mesh is one face of the cube primitive, shared per direction as
-  `OneSidedFace_PosX`, `NegX`, `PosZ`, or `NegZ` and stored in the scene. Back
-  faces are culled, so a wall seen from behind and every wall top are not
-  drawn, and the camera sees into the room over the walls on its side with
-  nothing lowered or faded at runtime. A click passes such a wall everywhere
-  but on its drawn face seen from the front, as
+- Build the room as an [underground room](ART_PIPELINE.md#underground-rooms)
+  model from Blender whose root is the south-west corner of the place on the
+  floor's top: the floor, the walls, partitions, platforms, stairs, curbs,
+  furniture, and lights with their colliders, each drawn floor, wall, or
+  platform piece at most 8 m on a side. The builder places the imported model
+  whole with `PrefabUtility.InstantiatePrefab` in the room's group below the
+  Environment root, on that corner and not turned, as it places a building from
+  Blender, and stops the rebuild when the model is missing or has no
+  `OneSidedWall`, so it was not imported as an underground room.
+- Every outer wall is drawn on its face toward the room only: the north wall's
+  faces -Z, the south wall's +Z, the west wall's +X, and the east wall's -X. In
+  the model it is a `Wall_<Name>` that draws one flat face and its child box
+  `Col_Box_<Name>`, whose whole collider stays and which the import gives a
+  `OneSidedWall` that names the drawn face. Back faces are culled, so a wall
+  seen from behind and every wall top are not drawn, and the camera sees into
+  the room over the walls on its side with nothing lowered or faded at runtime.
+  A click passes such a wall everywhere but on its drawn face seen from the
+  front, as
   [Underground Clicks](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
-  describes. A wall inside the room, such as a partition, is a whole `Box`,
-  drawn on every side, so it hides what is behind it.
-- The outside of the room below the floor is black: `Void` boxes 0.05 m outside
-  every wall, from the floor's top down to 30 m below the floor, and a `Void`
-  slab under the floor, without colliders and without casting or receiving
-  shadows (`DevelopmentWorldBuilder.VoidBox`). From below the room looks black
-  at every camera angle, and where a near wall is not drawn the dark below the
-  floor shows beyond the floor's edge.
+  describes. A wall inside the room, such as the one across the upper cellar,
+  is drawn on every side, so it hides what is behind it.
+- The outside of the room below the floor is black: `Void` boxes of the builder
+  0.05 m outside every wall, from the floor's top down to 30 m below the floor,
+  and a `Void` slab under the floor's colliders, without colliders and without
+  casting or receiving shadows (`DevelopmentWorldBuilder.VoidBox`). From below
+  the room looks black at every camera angle, and where a near wall is not
+  drawn the dark below the floor shows beyond the floor's edge.
 - A stair that leads to a transition rises against a wall up to its top, with
   the rises and treads of a building's staircase, and holds the transition's
-  volume on its top treads, higher than the foot can reach from the floor. Close
-  its top with `Void` panels that collide, up to 2.2 m above the wall top, on the wall above it and
-  on both sides of its top treads, so nobody and no Mob steps from the stair onto
-  a wall top. Build the panels with `OneSidedBox` too, drawn on their face
-  toward the stair only.
+  volume on its top treads, higher than the foot can reach from the floor. The
+  model builds its steps; the builder closes its top with `Void` panels that
+  collide, up to 2.2 m above the wall top, on the wall above it and on both
+  sides of its top treads, so nobody and no Mob steps from the stair onto a
+  wall top. It builds the panels with `DevelopmentWorldBuilder.OneSidedBox`,
+  drawn on their face toward the stair only: a box that keeps its whole
+  collider and gets a `OneSidedWall`, whose mesh is one face of the cube
+  primitive, shared per direction as `OneSidedFace_PosX`, `NegX`, `PosZ`, or
+  `NegZ` and stored in the scene.
 - A stair that leads down to a transition is a stairwell: a hole in the floor
   against a wall, entered from one end, with the rises and treads of a
   building's staircase descending from the floor, their edges on multiples of
   0.5 m. Its volume covers the two lowest steps and reaches above the third
   lowest's top, since a body on the step above the lowest still rests on that
-  edge. Below the floor slab its sides and its bottom are `Void` boxes that
-  collide, so nobody leaves the steps and nothing shows the room's underside,
-  and a curb higher than a step runs on the floor along every open side but
-  the entry. The route planner walks down it like any staircase.
+  edge. The model builds the steps and a curb higher than a step on the floor
+  along every open side but the entry; below the floor's colliders the
+  builder's `Void` boxes close its sides and its bottom and collide, so nobody
+  leaves the steps and nothing shows the room's underside. The route planner
+  walks down it like any staircase.
 - A stair down from the surface inside a building from Blender, such as the
   pilot keep's cellar stair, follows the same rules, but the model builds the
   steps, the curbs, and the lining with their colliders, as
@@ -1033,22 +1066,25 @@ a terrain room at the end of this section.
   1.5 m wide, as a building's door, and a raised part is reached by steps whose
   edge beside them is higher than a step. Furniture that collides is higher than
   a step, so nobody climbs onto it.
-- Light a room with `DevelopmentWorldBuilder.WallTorch` and `Candle`: a realtime
-  point light without shadows or a cookie in a holder that does not collide, a
-  wooden handle on an arm and a flame box for a torch, a flame box for a candle,
-  the flame in the palette's unlit `Flame`. The values are the named constants
-  of `DevelopmentWorld2Builder.Underground.cs`. A light without shadows shines
-  through walls and floors, and URP draws at most four additional lights per
-  object, so at most three of a room's lights may reach any lit piece of it: a
-  light reaches a piece when the sphere of its range meets the piece's bounds.
-  The fourth light on a piece is the player's own, which
+- Light a room with the model's lights: realtime point lights without shadows
+  or a cookie, which the import makes from the export record, in holders that
+  stand free, such as a torch on an iron stand, since what hangs on an outer
+  wall hangs in the air wherever the wall is not drawn. A light without shadows
+  shines through walls and floors, and URP draws at most four additional
+  lights per object, so at most three of a room's lights may reach any lit
+  piece of it: a light reaches a piece when the sphere of its range meets the
+  piece's bounds. The fourth light on a piece is the player's own, which
   [the client](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) adds
   underground. Place and size the lights, and split pieces where needed, so the
-  rule holds; the unlit void and flames take no light and do not count. The
-  scene keeps exactly one directional light, the sun.
-- Name every object of the room after the room, with the room's prefix, such as
-  `CellarFloorWest_0_0`, `CellarWallNorth_1`, or `LowerCellarPillar01`, never
-  `Ground` or a boundary wall's name, which the tests read as the surface's.
+  rule holds; the generator checks it, and so do the Unity tests in the scene.
+  The unlit void takes no light and does not count, while a model's glowing
+  flame is lit and counts. The scene keeps exactly one directional light, the
+  sun.
+- Name every object the builder adds to a room with the room's prefix, such as
+  `CellarVoidNorth` or `LowerCellarStairEndPanel`, never `Ground` or a boundary
+  wall's name, which the tests read as the surface's. The model's objects keep
+  the names of the room convention, alike in both rooms, so the tests find them
+  below the room's group.
 
 A natural room, such as the [mine](#the-mine), is an underground terrain room:
 its ground is a terrain whose steep sides are the walls. The rules above hold
@@ -1323,7 +1359,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 159 chunks, at the revisions the bake reported, and
+`development-world-2` with 161 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

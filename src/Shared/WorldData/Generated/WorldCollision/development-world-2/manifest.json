@@ -1,7 +1,7 @@
 {
     "FormatVersion": 3,
     "WorldId": "development-world-2",
-    "Revision": "07292f2d95e5414d7746a632938dc0a9e12df55eaad1f9e76d09bbe9ae6973f9",
+    "Revision": "ca64710820dd12ea5fb648b2997660ad13d66e5f7f66d645b475d00a31ad5a1d",
     "ChunkSize": 32.0,
     "Chunks": [
         {
@@ -666,6 +666,26 @@
         },
         {
             "X": -1,
+            "Z": 31,
+            "ResourceName": "chunk_n1_p31",
+            "Sha256": "0f0001f24cf8eb79c7037d254a648333f386979497dd0a1283afcf0644fe13b4",
+            "MinimumX": -32.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 0.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": -1,
+            "Z": 38,
+            "ResourceName": "chunk_n1_p38",
+            "Sha256": "b69e6b64c3f0829934a8e644a237ded97428a6680a2237b841d4d6afb4aa7ba5",
+            "MinimumX": -32.0,
+            "MinimumZ": 1216.0,
+            "MaximumX": 0.0,
+            "MaximumZ": 1248.0
+        },
+        {
+            "X": -1,
             "Z": -6,
             "ResourceName": "chunk_n1_n6",
             "Sha256": "091bc8ad429a8f28e025311ca13747e24a0aa4d067f298a693d9fbad457104d0",
@@ -788,7 +808,7 @@
             "X": 0,
             "Z": 31,
             "ResourceName": "chunk_p0_p31",
-            "Sha256": "69d4cc9fed9af683164ae12daa906634cc0456e4ff61a53b8cbf49234c3eb8c0",
+            "Sha256": "7004bca6adbd0275f3e4e1e7e63e3f94df2011890b24bdf8e7e60a0ca1b2b277",
             "MinimumX": 0.0,
             "MinimumZ": 992.0,
             "MaximumX": 32.0,
@@ -798,7 +818,7 @@
             "X": 0,
             "Z": 38,
             "ResourceName": "chunk_p0_p38",
-            "Sha256": "3e2da93554ac8ea46f9df7b3060f354decfe6b542a2e6d41cff059d3ec3bfb3a",
+            "Sha256": "ccdb9e9aa91c920aaff7cf736bf4ac5ede9f1fb1a39c16bdb7c5542862cb2116",
             "MinimumX": 0.0,
             "MinimumZ": 1216.0,
             "MaximumX": 32.0,

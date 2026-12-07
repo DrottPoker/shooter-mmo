@@ -498,9 +498,10 @@ by transitions, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 In Development World 2 a stone stair that descends through the floor of the
 pilot keep's room east of its hall into the dark leads to the keep's upper
-cellar, and a stair in the cellar leads back. The upper cellar
-is a storeroom with barrels, crates, a table, and stools, behind a stone
-partition whose gateway stands open; beyond it a stairwell in the floor leads
+cellar, and a stair in the cellar leads back. Both cellars are rooms of painted
+stone and wood. The upper cellar is a storeroom with barrels, crates, a table,
+and stools, behind a stone wall with an arched gateway whose iron gate stands
+open; beyond it a stairwell in the floor leads
 down to the lower cellar, a crypt with tombs, two pillars, and a raised part
 with an altar, and a stair there leads back up. A timber frame in the quarry's
 east rock wall is the mouth of a mine, a large natural cave whose rock walls are
@@ -523,8 +524,8 @@ corner; a side drift holds five Iron Veins. See
   lower cellar's floor in front of its stair, and one that walks up that stair
   stands at once in the upper cellar beside the stairwell.
 - In the lower cellar three steps lead onto the raised part; beside them its
-  edge is too high to climb. The barrels, crates, table, stools, tombs, and
-  altar are too high to step onto.
+  edge is too high to climb. The barrels, crates, table, stools, tombs, altar,
+  and torch stands are too high to step onto.
 - A left click on any step, the sill, or a curb of the keep's cellar stair
   climbs down: the character walks down to its lowest steps. The right-click
   menu offers `Climb down the stairs` and `Examine`, which says `Stairs that
@@ -554,7 +555,7 @@ corner; a side drift holds five Iron Veins. See
 - The cellars and the mine are dark: everything beyond about 35 m fades into
   black fog, which is fully black at 70 m, the light falls faintly from
   straight above, and a faint warm light goes with the player's own character.
-  Torches on the walls and candles on the table and the altar light the rooms
+  Torches on iron stands and candles on the table and the altar light the rooms
   warmly around them; in the mine torches light only the way from the entry to
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
@@ -562,7 +563,7 @@ corner; a side drift holds five Iron Veins. See
 - A cellar's outer walls and the dark around the top of its stairs show only
   from inside the room, so the walls on the camera's side and the tops of all
   walls are open, and the player sees the whole floor over them from every
-  side. The walls on the far side stand, and so does the partition in the upper
+  side. The walls on the far side stand, and so does the wall across the upper
   cellar, which hides what is behind it. In the mine the top of the rock is
   open in the same way, so the camera sees the floor over the rock on its side.
   Nothing fades or drops while the camera turns. A click over an open wall
