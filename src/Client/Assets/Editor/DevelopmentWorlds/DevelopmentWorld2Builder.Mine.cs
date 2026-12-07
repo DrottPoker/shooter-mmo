@@ -14,15 +14,25 @@ namespace Mmorpg.Client.Editor
     // The mine is a natural room: its ground is a terrain of 4 x 4 tiles whose heights come from
     // one height function of world X and Z, the floor of an open area of halls and passages,
     // and outside it the top of the rock, MineWallHeight higher, whose steep side is the wall.
-    // The top itself is a terrain hole, so only the walls' sides are drawn and collide.
-    // Its parts are the entry, a lit passage to a hall with pillars and a ledge up a ramp, a
-    // dark passage that climbs to a hairpin bend, a chasm with a bridge, a side drift with Iron
-    // Veins, and the shaft. Every coordinate is in world meters.
+    // The top itself is a terrain hole, so only the walls' sides collide. The terrain is the
+    // collision only and is not drawn: meshes generated from the same heights draw the floor.
+    // What stands on the terrain is the mine's model from Blender, art/Underground/QuarryMine, which
+    // tools/art/blender/underground_build/quarry_mine.py builds from the plan in mine_plan.py:
+    // the rock's face along the open area, the pillars, the bridge and the chasm's curbs, the
+    // timber of the framed openings and of the sets along the passages, and the torches. The
+    // plan mirrors the constants and MineGround here. Its parts are the entry, a lit passage to a
+    // hall with pillars and a ledge up a ramp, a dark passage that climbs to a hairpin bend, a
+    // chasm with a bridge, a side drift with Iron Veins, and the shaft. Every coordinate is in
+    // world meters.
     public static partial class DevelopmentWorld2Builder
     {
         public const string MinePlaceId = "quarry-mine";
         public const string MineMouthTransitionId = "quarry-mine-mouth";
         public const string MineShaftTransitionId = "quarry-mine-shaft";
+
+        // The model of what stands on the mine's terrain, an underground room of the art
+        // pipeline without walls.
+        public const string MineAsset = "art/Underground/QuarryMine";
 
         // The groups of the mine, of its mouth below the quarry's group, and of the shaft's top,
         // and the prefixes of their objects' names.
@@ -49,18 +59,24 @@ namespace Mmorpg.Client.Editor
         public const float MineRampSlopeDegrees = 25f;
 
         // The terrain: tiles of MineTileSize with a sample every 0.5 m, their origins at
-        // MineTerrainBottom and MineTerrainHeight high, so the chasm can go deep.
+        // MineTerrainBottom and MineTerrainHeight high, so the chasm can go deep. It is not
+        // drawn, so its terrain data holds no layers and the smallest paint a terrain allows.
         public const int MineTiles = 4;
         public const float MineTileSize = 32f;
         public const int MineHeightmapResolution = 65;
         public const float MineTerrainBottom = -20f;
         public const float MineTerrainHeight = 40f;
-        private const int MineAlphamapResolution = 128;
+        private const int MineSmallestAlphamapResolution = 16;
         private const float MineSampleSpacing = 0.5f;
-        private const int MineTerrainGroupingId = 2;
 
-        // A cell steeper than this is painted as rock.
-        private const float MineRockSteepnessDegrees = 40f;
+        // A step of the rock's foot line is cut straight over at most this length, as STEP_CUT
+        // of mine_plan.py. Grid points are exact; MineFootTolerance only absorbs rounding.
+        private const float MineStepCut = 2f * MineSampleSpacing;
+        private const float MineFootTolerance = 1e-4f;
+
+        // A cell of the open area steeper than this, at the ledge's edge or the ramp's side, is
+        // no floor.
+        private const float MineSteepDegrees = 40f;
 
         // The entry at the west edge, against whose west face the frame of quarry-mine-mouth's
         // end 1 stands.
@@ -68,7 +84,9 @@ namespace Mmorpg.Client.Editor
         public static readonly Rect MineEntry = Rect.MinMaxRect(304f, 1061.5f, 315f, 1066.5f);
 
         // The hall with four pillars, and its ledge along the north wall, MineWallHeight above
-        // the floor, reached by a ramp against the east wall.
+        // the floor, reached by a ramp against the east wall. The pillars are the model's; they
+        // mirror PILLARS and PILLAR_SIZE of mine_plan.py, and the builder closes each one's top
+        // in black.
         public const float MineHallFloor = 4f;
         public static readonly Rect MineHall = Rect.MinMaxRect(334f, 1034f, 362f, 1056f);
         public const float MineLedgeEdgeZ = 1051.25f;
@@ -88,26 +106,20 @@ namespace Mmorpg.Client.Editor
         public const float MineShaftFloor = 7f;
         public static readonly Rect MineShaftRoom = Rect.MinMaxRect(408f, 1110f, 422f, 1122f);
 
-        // The chasm across the passage east of the hairpin, its bridge, the stone curbs on both
-        // rims, and the bridge's rails, as high as the curbs. The deck lies on the floor 1 m
-        // beyond each rim.
+        // The chasm across the passage east of the hairpin, and the top of the model's bridge
+        // over it, which lies on the floor beyond each rim. These mirror CHASM_WEST, CHASM_EAST,
+        // CHASM_DEPTH, and BRIDGE_TOP of mine_plan.py.
         public const float MineChasmWestX = 403.25f;
         public const float MineChasmEastX = 409.25f;
         public const float MineChasmDepth = 15f;
-        public const float MineBridgeWestX = 402f;
-        public const float MineBridgeEastX = 410.5f;
-        public const float MineBridgeSouthZ = 1064.5f;
-        public const float MineBridgeNorthZ = 1067.5f;
         public const float MineBridgeDeckTop = MineUpperFloor + 0.05f;
-        private const float MineBridgeDeckThickness = 0.2f;
-        public const float MineCurbHeight = 0.5f;
-        public const float MineCurbWidth = 0.5f;
-        public const float MineRailThickness = 0.1f;
 
         // A framed opening against a rock face: a black panel on the face, black cheeks that
         // make a niche MineNicheDepth deep in front of it, timber posts and a lintel at the
         // niche's mouth, and a black decal on its floor. The niche's floor is the transition
-        // volume, MineNicheVolumeHeight high.
+        // volume, MineNicheVolumeHeight high. Inside the mine the model holds the timber; these
+        // mirror FRAME_WIDTH, FRAME_HEIGHT, FRAME_POST, FRAME_LINTEL, and NICHE_DEPTH of
+        // mine_plan.py.
         public const float MineFrameWidth = 2.4f;
         public const float MineFrameHeight = 2.6f;
         public const float MineFramePost = 0.25f;
@@ -121,7 +133,8 @@ namespace Mmorpg.Client.Editor
         // below the floor.
         public const float MineVolumeBelowFloor = 0.2f;
 
-        // The middle of each frame's panel front on the floor, and the way the frame faces.
+        // The middle of each frame's panel front on the floor, and the way the frame faces. The
+        // entry's and the shaft's mirror ENTRY_FRAME and SHAFT_FRAME of mine_plan.py.
         public static readonly Vector3 MineMouthPanel = new Vector3(115.75f, 0f, -90f);
         public const float MineMouthYaw = 270f;
         public static readonly Vector3 MineEntryPanel = new Vector3(304.25f, MineEntryFloor, 1064f);
@@ -188,8 +201,22 @@ namespace Mmorpg.Client.Editor
             Top
         }
 
-        // The mine: its terrain, the hall's pillars, the chasm's bridge and curbs, the frames of
-        // the entry and the shaft, and the torches of its lit part.
+        // What a 0.5 m cell of the mine's terrain is, from its four samples, in this order: a
+        // cell with a sample in the chasm, a cell with a sample outside the open area (the
+        // rock's rising side or its top), floor, or a steep cell of the open area, steep across X
+        // (the ramp's side), across Z (the ledge's edge), or else a corner of the two.
+        internal enum MineCellKind
+        {
+            Floor,
+            Chasm,
+            Rock,
+            SteepAcrossX,
+            SteepAcrossZ,
+            SteepCorner
+        }
+
+        // The mine: its terrain, its floor, the model on it, the black tops of the model's
+        // pillars, and the dark of the entry's and the shaft's frames, whose timber is the model's.
         private static void BuildQuarryMine(DevelopmentWorldBuilder builder)
         {
             var place = Place(builder.Manifest, MinePlaceId).bounds;
@@ -202,36 +229,27 @@ namespace Mmorpg.Client.Editor
             var mine = builder.Group(builder.Environment, MineGroupName);
             var ground = new MineGround(place);
             ground.Validate();
-            BuildMineTerrain(mine, place, ground);
+            var tiles = BuildMineTerrain(mine, place, ground);
+            BuildMineFloor(mine, place, ground, tiles, builder.Palette.MineFloor);
 
-            var palette = builder.Palette;
+            // The model's root stands on the place's south-west corner on the World's ground
+            // height, as the plan's origin does. It brings the lit part's five torches; none
+            // stands in the drift or the far passages.
+            PlaceRoomModel(mine, MineAsset, place, false);
+
+            // Each pillar's top is black, as the rock's top beside it is a hole.
             for (var index = 0; index < MinePillars.Length; index++)
             {
                 var pillar = MinePillars[index];
-                var name = MinePrefix + "Pillar" + (index + 1).ToString("00");
-                builder.Box(mine, name, new Vector3(pillar.x, MineHallFloor + (MineWallHeight * 0.5f), pillar.y),
-                    new Vector3(MinePillarSize, MineWallHeight, MinePillarSize), palette.Rock);
-                builder.VoidBox(mine, name + "Top", new Vector3(pillar.x, MineHallFloor + MineWallHeight + 0.01f, pillar.y),
+                builder.VoidBox(mine, MinePrefix + "Pillar" + (index + 1).ToString("00") + "Top",
+                    new Vector3(pillar.x, MineHallFloor + MineWallHeight + 0.01f, pillar.y),
                     new Vector3(MinePillarSize, 0.02f, MinePillarSize));
             }
 
-            BuildMineChasm(builder, mine);
-
-            var entry = MineFrame(
-                builder, mine, MineEntryPrefix, MineEntryPanel, MineEntryYaw, false, false, MineVolumeBelowFloor, MineMouthTransitionId, 1);
+            var entry = MineFrame(builder, mine, MineEntryPrefix, MineEntryPanel, MineEntryYaw, false, MineVolumeBelowFloor, MineMouthTransitionId, 1);
             builder.NameOpening(MineMouthTransitionId, entry.Ground, TransitionOpeningKind.MineExit, entry.Area);
-            var shaft = MineFrame(
-                builder, mine, MineShaftPrefix, MineShaftPanel, MineShaftYaw, true, false, MineVolumeBelowFloor, MineShaftTransitionId, 0);
+            var shaft = MineFrame(builder, mine, MineShaftPrefix, MineShaftPanel, MineShaftYaw, false, MineVolumeBelowFloor, MineShaftTransitionId, 0);
             builder.NameOpening(MineShaftTransitionId, shaft.Ground, TransitionOpeningKind.LadderUp, shaft.Area);
-
-            // The lit part: one torch at the entry, one in the passage to the hall, and three in
-            // the hall, the last above the ledge. Each sits on a wall face where the rock's side
-            // reaches the torch's height; none in the drift or the far passages.
-            MineTorch(builder, mine, MinePrefix + "Torch01", new Vector2(311f, MineEntry.yMax), Vector3.back, MineEntryFloor);
-            MineTorch(builder, mine, MinePrefix + "Torch02", new Vector2(326f - (MinePassageWidth * 0.5f), 1050f), Vector3.right, MineEntryFloor);
-            MineTorch(builder, mine, MinePrefix + "Torch03", new Vector2(344f, MineHall.yMin), Vector3.forward, MineHallFloor);
-            MineTorch(builder, mine, MinePrefix + "Torch04", new Vector2(MineHall.xMax, 1042.5f), Vector3.left, MineHallFloor);
-            MineTorch(builder, mine, MinePrefix + "Torch05", new Vector2(345f, MineHall.yMax), Vector3.back, MineHallFloor + MineWallHeight);
         }
 
         // Which 0.5 m cells of the mine's place, by column from the west and row from the south,
@@ -251,11 +269,35 @@ namespace Mmorpg.Client.Editor
             return cells;
         }
 
+        // The kind of every 0.5 m cell of the mine's place, by column from the west and row from
+        // the south. Only a floor cell is drawn.
+        internal static MineCellKind[,] MineCells(WorldBoundsDocument place)
+        {
+            return new MineGround(place).CellKinds();
+        }
+
+        // The foot lines of the rock's side in world X and Z, closed, with the open area on their
+        // left: the line the model's rock face stands on, and where the drawn floor ends.
+        internal static List<Vector2[]> MineFootLines(WorldBoundsDocument place)
+        {
+            var origin = new Vector2(place.minimumX, place.minimumZ);
+            var lines = new MineGround(place).FootLines(out _);
+            foreach (var line in lines)
+            {
+                for (var index = 0; index < line.Length; index++)
+                {
+                    line[index] += origin;
+                }
+            }
+
+            return lines;
+        }
+
         // The mine mouth against the inner face of the quarry's east rock wall.
         private static void BuildQuarryMineMouth(DevelopmentWorldBuilder builder, Transform quarry)
         {
             var mouth = builder.Group(quarry, MineMouthGroupName);
-            var frame = MineFrame(builder, mouth, MineMouthPrefix, MineMouthPanel, MineMouthYaw, false, true, 0f, MineMouthTransitionId, 0);
+            var frame = MineFrame(builder, mouth, MineMouthPrefix, MineMouthPanel, MineMouthYaw, true, 0f, MineMouthTransitionId, 0);
             builder.NameOpening(MineMouthTransitionId, frame.Ground, TransitionOpeningKind.MineEntrance, frame.Area);
         }
 
@@ -314,60 +356,6 @@ namespace Mmorpg.Client.Editor
             builder.NameOpening(MineShaftTransitionId, square.center, TransitionOpeningKind.LadderDown, area);
         }
 
-        // The chasm's bridge: a wooden deck from floor to floor with rails along both sides, and
-        // a stone curb on each rim from the deck's rails into the rock on both sides.
-        private static void BuildMineChasm(DevelopmentWorldBuilder builder, Transform mine)
-        {
-            var wood = builder.Palette.Trunk;
-            var masonry = builder.Palette.Masonry;
-            var middleX = (MineBridgeWestX + MineBridgeEastX) * 0.5f;
-            var length = MineBridgeEastX - MineBridgeWestX;
-            builder.Box(mine, MinePrefix + "BridgeDeck",
-                new Vector3(middleX, MineBridgeDeckTop - (MineBridgeDeckThickness * 0.5f), (MineBridgeSouthZ + MineBridgeNorthZ) * 0.5f),
-                new Vector3(length, MineBridgeDeckThickness, MineBridgeNorthZ - MineBridgeSouthZ), wood);
-            var railY = MineBridgeDeckTop + (MineCurbHeight * 0.5f);
-            builder.Box(mine, MinePrefix + "BridgeRailSouth",
-                new Vector3(middleX, railY, MineBridgeSouthZ + (MineRailThickness * 0.5f)),
-                new Vector3(length, MineCurbHeight, MineRailThickness), wood);
-            builder.Box(mine, MinePrefix + "BridgeRailNorth",
-                new Vector3(middleX, railY, MineBridgeNorthZ - (MineRailThickness * 0.5f)),
-                new Vector3(length, MineCurbHeight, MineRailThickness), wood);
-
-            // Each curb runs from a rail 1 m into the rock, where the rock's side has risen above
-            // it, and reaches 0.5 m below the floor.
-            var passage = MinePassages[MineChasmPassage].Points[0].y;
-            var half = MinePassageWidth * 0.5f;
-            var southEnd = passage - half - 1f;
-            var northEnd = passage + half + 1f;
-            var curbBottom = MineUpperFloor - 0.5f;
-            var curbTop = MineUpperFloor + MineCurbHeight;
-            var curbs = new[]
-            {
-                ("West", MineChasmWestX - 0.25f - MineCurbWidth),
-                ("East", MineChasmEastX + 0.25f)
-            };
-            foreach (var (side, westX) in curbs)
-            {
-                var x = westX + (MineCurbWidth * 0.5f);
-                builder.Box(mine, MinePrefix + "ChasmCurb" + side + "South",
-                    new Vector3(x, (curbBottom + curbTop) * 0.5f, (southEnd + MineBridgeSouthZ) * 0.5f),
-                    new Vector3(MineCurbWidth, curbTop - curbBottom, MineBridgeSouthZ - southEnd), masonry);
-                builder.Box(mine, MinePrefix + "ChasmCurb" + side + "North",
-                    new Vector3(x, (curbBottom + curbTop) * 0.5f, (MineBridgeNorthZ + northEnd) * 0.5f),
-                    new Vector3(MineCurbWidth, curbTop - curbBottom, northEnd - MineBridgeNorthZ), masonry);
-            }
-        }
-
-        // A torch on a wall of the mine's rock, at the point of the open area's edge and facing
-        // into the room along the normal. The rock's side reaches the torch's height this far
-        // behind the edge, and the flame stands TorchArmLength in front of that.
-        private static void MineTorch(DevelopmentWorldBuilder builder, Transform mine, string name, Vector2 edge, Vector3 normal, float floor)
-        {
-            var behindTheEdge = MineWallRise * TorchHeight / MineWallHeight;
-            var flame = new Vector3(edge.x, floor + TorchHeight, edge.y) + (normal * (TorchArmLength - behindTheEdge));
-            builder.WallTorch(mine, name, flame, normal, TorchArmLength, TorchColor, TorchRange, TorchIntensity);
-        }
-
         private struct MineFramePlacement
         {
             public Vector2 Ground;
@@ -375,75 +363,61 @@ namespace Mmorpg.Client.Editor
         }
 
         // A framed opening on the floor at the middle of its panel's front, facing out of the
-        // rock along the yaw. Its niche's floor must be the volume of the transition's end, from
-        // the given depth below the floor. The click area covers the panel, the cheeks, the
-        // frame, the decal, and the ladder, from below the floor to above the frame. A frame in
-        // daylight takes a rock casing around its niche, which is not part of the click area.
-        // Underground the panel and the cheeks are drawn toward the niche only, like a room's
-        // walls, so they hide nothing while the camera is behind the opening; in daylight the
-        // casing covers them and they stand whole.
+        // rock along the yaw: the black panel, cheeks, and floor decal. Its niche's floor must be
+        // the volume of the transition's end, from the given depth below the floor. Underground
+        // the mine's model holds the timber at the niche's mouth and the shaft's ladder, and the
+        // panel and the cheeks are drawn toward the niche only, like a room's walls, so they hide
+        // nothing while the camera is behind the opening. The mouth in daylight builds its own
+        // timber and a rock casing around its niche, which covers the panel and the cheeks, so
+        // they stand whole. The click area covers the panel as it is drawn, the cheeks, the
+        // timber, and the floor, from below the floor to above the frame, but not the casing.
         private static MineFramePlacement MineFrame(
             DevelopmentWorldBuilder builder,
             Transform parent,
             string prefix,
             Vector3 panelFront,
             float yaw,
-            bool ladder,
-            bool rockCasing,
+            bool inDaylight,
             float volumeBelowFloor,
             string transitionId,
             int endIndex)
         {
             var frame = builder.Group(parent, prefix + "Frame", panelFront, yaw);
-            var wood = builder.Palette.Trunk;
             const float width = MineFrameWidth;
             const float height = MineFrameHeight;
             const float post = MineFramePost;
             const float depth = MineNicheDepth;
             var inside = width - (post * 2f);
             var side = (width - post) * 0.5f;
-            GameObject Dark(string name, Vector3 center, Vector3 size, Vector3 towardNiche)
+            void Dark(string name, Vector3 center, Vector3 size, Vector3 towardNiche)
             {
-                return rockCasing
-                    ? builder.VoidBox(frame, name, center, size, true)
-                    : DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(frame, name, center, size, towardNiche, builder.Palette.Void));
-            }
-
-            var pieces = new List<GameObject>
-            {
-                Dark(prefix + "Panel", new Vector3(0f, height * 0.5f, -MinePanelThickness * 0.5f),
-                    new Vector3(width, height, MinePanelThickness), Vector3.forward),
-                Dark(prefix + "CheekLeft", new Vector3(-side, height * 0.5f, depth * 0.5f),
-                    new Vector3(post, height, depth), Vector3.right),
-                Dark(prefix + "CheekRight", new Vector3(side, height * 0.5f, depth * 0.5f),
-                    new Vector3(post, height, depth), Vector3.left),
-                builder.Box(frame, prefix + "PostLeft", new Vector3(-side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
-                    new Vector3(post, height - MineFrameLintel, post), wood),
-                builder.Box(frame, prefix + "PostRight", new Vector3(side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
-                    new Vector3(post, height - MineFrameLintel, post), wood),
-                builder.Box(frame, prefix + "Lintel", new Vector3(0f, height - (MineFrameLintel * 0.5f), depth + (post * 0.5f)),
-                    new Vector3(width, MineFrameLintel, post), wood, false),
-                DevelopmentWorldBuilder.CastNoShadows(builder.Box(frame, prefix + "Floor", new Vector3(0f, 0.02f, depth * 0.5f),
-                    new Vector3(inside, 0.02f, depth), builder.Palette.Void, false))
-            };
-            if (ladder)
-            {
-                const float railX = 0.42f;
-                const float rail = 0.06f;
-                const float ladderZ = 0.04f;
-                pieces.Add(builder.Box(frame, prefix + "LadderRailLeft", new Vector3(-railX, height * 0.5f, ladderZ),
-                    new Vector3(rail, height, rail), wood, false));
-                pieces.Add(builder.Box(frame, prefix + "LadderRailRight", new Vector3(railX, height * 0.5f, ladderZ),
-                    new Vector3(rail, height, rail), wood, false));
-                for (var rung = 1; rung * 0.3f < height - 0.1f; rung++)
+                if (inDaylight)
                 {
-                    pieces.Add(builder.Box(frame, prefix + "LadderRung" + rung.ToString("00"), new Vector3(0f, rung * 0.3f, ladderZ),
-                        new Vector3((railX * 2f) - rail, 0.05f, 0.04f), wood, false));
+                    builder.VoidBox(frame, name, center, size, true);
+                }
+                else
+                {
+                    DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(frame, name, center, size, towardNiche, builder.Palette.Void));
                 }
             }
 
-            if (rockCasing)
+            Dark(prefix + "Panel", new Vector3(0f, height * 0.5f, -MinePanelThickness * 0.5f),
+                new Vector3(width, height, MinePanelThickness), Vector3.forward);
+            Dark(prefix + "CheekLeft", new Vector3(-side, height * 0.5f, depth * 0.5f), new Vector3(post, height, depth), Vector3.right);
+            Dark(prefix + "CheekRight", new Vector3(side, height * 0.5f, depth * 0.5f), new Vector3(post, height, depth), Vector3.left);
+            DevelopmentWorldBuilder.CastNoShadows(builder.Box(frame, prefix + "Floor", new Vector3(0f, 0.02f, depth * 0.5f),
+                new Vector3(inside, 0.02f, depth), builder.Palette.Void, false));
+
+            if (inDaylight)
             {
+                var wood = builder.Palette.Trunk;
+                builder.Box(frame, prefix + "PostLeft", new Vector3(-side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
+                    new Vector3(post, height - MineFrameLintel, post), wood);
+                builder.Box(frame, prefix + "PostRight", new Vector3(side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
+                    new Vector3(post, height - MineFrameLintel, post), wood);
+                builder.Box(frame, prefix + "Lintel", new Vector3(0f, height - (MineFrameLintel * 0.5f), depth + (post * 0.5f)),
+                    new Vector3(width, MineFrameLintel, post), wood, false);
+
                 // Rock around the niche's sides and over it, so in daylight the opening reads as
                 // a mouth in an outcrop of the rock face and not as a black box. It has no
                 // collider: the panel and the cheeks inside it collide.
@@ -466,15 +440,11 @@ namespace Mmorpg.Client.Editor
             volume.Encapsulate(panelFront + (rotation * new Vector3(inside * 0.5f, MineNicheVolumeHeight, depth)));
             RequireVolume(builder.Manifest, transitionId, endIndex, volume);
 
-            var area = pieces[0].GetComponent<Renderer>().bounds;
-            foreach (var piece in pieces)
-            {
-                area.Encapsulate(piece.GetComponent<Renderer>().bounds);
-            }
-
-            area.SetMinMax(
-                new Vector3(area.min.x, panelFront.y - OpeningAreaClearance, area.min.z),
-                new Vector3(area.max.x, panelFront.y + height + OpeningAreaClearance, area.max.z));
+            // The panel is drawn whole in daylight and on its front only underground; the
+            // timber reaches the niche's mouth, MineFramePost beyond the cheeks.
+            var back = inDaylight ? -MinePanelThickness : 0f;
+            var area = new Bounds(panelFront + (rotation * new Vector3(-width * 0.5f, -OpeningAreaClearance, back)), Vector3.zero);
+            area.Encapsulate(panelFront + (rotation * new Vector3(width * 0.5f, height + OpeningAreaClearance, depth + post)));
             return new MineFramePlacement
             {
                 Ground = new Vector2(volume.center.x, volume.center.z),
@@ -511,73 +481,50 @@ namespace Mmorpg.Client.Editor
             throw new InvalidOperationException("World '" + manifest.worldId + "' has no transition '" + transitionId + "'.");
         }
 
-        // The terrain tiles, each with its terrain data asset, their heights from the mine's
-        // ground, a hole on every cell of the rock's top, and the floor, rock, and black layers
-        // painted per cell; neighbors join them without a seam.
-        private static void BuildMineTerrain(Transform mine, WorldBoundsDocument place, MineGround ground)
+        // The terrain tiles, the mine's collision: each a TerrainCollider with its terrain data
+        // asset, its heights from the mine's ground, and a hole on every cell of the rock's top.
+        // Neighbors share their edge samples, so they meet without a seam. No Terrain draws
+        // them: a terrain's rising side would stand over the floor wherever the triangles of
+        // its stepped samples do not face along the rock, and back-face culling would not hide
+        // them. The floor meshes draw the floor instead.
+        private static TerrainData[,] BuildMineTerrain(Transform mine, WorldBoundsDocument place, MineGround ground)
         {
             EnsureTerrainDirectory();
-
-            // The black layer has no albedo and is fully metallic, so it has neither a diffuse nor a
-            // specular answer to any light and stays as black as the dark beyond the place.
-            var layers = new[]
-            {
-                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_MineFloor", new Color(0.40f, 0.35f, 0.29f)),
-                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Rock", RockLayerColor),
-                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_MineBlack", Color.black, 1f)
-            };
-            var cellLayers = ground.PaintCells();
-            var tiles = new Terrain[MineTiles, MineTiles];
-            var cellsPerTile = MineHeightmapResolution - 1;
-            for (var tileZ = 0; tileZ < MineTiles; tileZ++)
-            {
-                for (var tileX = 0; tileX < MineTiles; tileX++)
-                {
-                    var data = CreateOrUpdateMineTerrainData(tileX, tileZ, ground, cellLayers, layers);
-                    var terrainObject = Terrain.CreateTerrainGameObject(data);
-                    terrainObject.name = MinePrefix + "Terrain_" + tileX + "_" + tileZ;
-                    terrainObject.transform.SetParent(mine, false);
-                    terrainObject.transform.localPosition = new Vector3(
-                        place.minimumX + (tileX * MineTileSize),
-                        MineTerrainBottom,
-                        place.minimumZ + (tileZ * MineTileSize));
-                    var terrain = terrainObject.GetComponent<Terrain>();
-                    if (GraphicsSettings.currentRenderPipeline != null)
-                    {
-                        terrain.materialTemplate = GraphicsSettings.currentRenderPipeline.defaultTerrainMaterial;
-                    }
-
-                    terrain.groupingID = MineTerrainGroupingId;
-                    terrain.allowAutoConnect = true;
-                    terrain.heightmapPixelError = 1f;
-                    tiles[tileX, tileZ] = terrain;
-                }
-            }
-
-            if (cellsPerTile * MineTiles != ground.Cells)
+            if ((MineHeightmapResolution - 1) * MineTiles != ground.Cells)
             {
                 throw new InvalidOperationException("The mine's tiles must hold its ground's cells exactly.");
             }
 
+            var tiles = new TerrainData[MineTiles, MineTiles];
             for (var tileZ = 0; tileZ < MineTiles; tileZ++)
             {
                 for (var tileX = 0; tileX < MineTiles; tileX++)
                 {
-                    tiles[tileX, tileZ].SetNeighbors(
-                        tileX > 0 ? tiles[tileX - 1, tileZ] : null,
-                        tileZ < MineTiles - 1 ? tiles[tileX, tileZ + 1] : null,
-                        tileX < MineTiles - 1 ? tiles[tileX + 1, tileZ] : null,
-                        tileZ > 0 ? tiles[tileX, tileZ - 1] : null);
+                    var data = CreateOrUpdateMineTerrainData(tileX, tileZ, ground);
+                    var tile = new GameObject(MinePrefix + "Terrain_" + tileX + "_" + tileZ)
+                    {
+                        isStatic = true
+                    };
+                    tile.transform.SetParent(mine, false);
+                    tile.transform.localPosition = MineTileOrigin(place, tileX, tileZ);
+                    tile.AddComponent<TerrainCollider>().terrainData = data;
+                    tiles[tileX, tileZ] = data;
                 }
             }
+
+            return tiles;
         }
 
-        private static TerrainData CreateOrUpdateMineTerrainData(
-            int tileX,
-            int tileZ,
-            MineGround ground,
-            int[,] cellLayers,
-            TerrainLayer[] layers)
+        // The south-west corner of a tile of the mine's terrain at the terrain's bottom.
+        private static Vector3 MineTileOrigin(WorldBoundsDocument place, int tileX, int tileZ)
+        {
+            return new Vector3(
+                place.minimumX + (tileX * MineTileSize),
+                MineTerrainBottom,
+                place.minimumZ + (tileZ * MineTileSize));
+        }
+
+        private static TerrainData CreateOrUpdateMineTerrainData(int tileX, int tileZ, MineGround ground)
         {
             var name = "TD_DevelopmentWorld2_Mine_" + tileX + "_" + tileZ;
             var path = TerrainDirectory + "/" + name + ".asset";
@@ -592,7 +539,8 @@ namespace Mmorpg.Client.Editor
             }
 
             data.heightmapResolution = MineHeightmapResolution;
-            data.alphamapResolution = MineAlphamapResolution;
+            data.terrainLayers = Array.Empty<TerrainLayer>();
+            data.alphamapResolution = MineSmallestAlphamapResolution;
             data.size = new Vector3(MineTileSize, MineTerrainHeight, MineTileSize);
 
             // Neighboring tiles share their edge samples, so they meet without a seam.
@@ -610,9 +558,9 @@ namespace Mmorpg.Client.Editor
 
             data.SetHeights(0, 0, heights);
 
-            // Every cell on the top of the rock is a hole, one per heightmap cell, so nothing of
-            // the rock stands over its walls: a wall on the camera's side hides no floor, and a
-            // click reaches the floor behind it. The steep sides stay.
+            // Every cell on the top of the rock is a hole, one per heightmap cell, so nothing
+            // collides over the rock's top and a click reaches the floor behind a wall. The steep
+            // sides stay.
             if (data.holesResolution != cellsPerTile)
             {
                 throw new InvalidOperationException("The mine's terrain holes must match its heightmap cells.");
@@ -628,22 +576,335 @@ namespace Mmorpg.Client.Editor
             }
 
             data.SetHoles(0, 0, solid);
-            data.terrainLayers = layers;
+            EditorUtility.SetDirty(data);
+            return data;
+        }
 
-            // Each 0.5 m cell holds texelsPerCell by texelsPerCell texels of its layer.
-            var texelsPerCell = MineAlphamapResolution / cellsPerTile;
-            var alphamaps = new float[MineAlphamapResolution, MineAlphamapResolution, layers.Length];
-            for (var z = 0; z < MineAlphamapResolution; z++)
+        // The floor, one mesh per tile that holds floor, MineFloor_<x>_<z> at the tile's origin.
+        // Every floor cell is drawn with the two triangles the collision splits it into, at the
+        // heights the terrain data stores, so the drawn floor is the surface a character stands
+        // on. A cell that the foot line cuts a step's corner off is cut on that line, so the
+        // floor ends where the model's rock face stands. The meshes receive shadows, cast none,
+        // and have no collider: the terrain is the collision.
+        private static void BuildMineFloor(
+            Transform mine,
+            WorldBoundsDocument place,
+            MineGround ground,
+            TerrainData[,] tiles,
+            Material material)
+        {
+            var floor = new MineFloor(ground, tiles);
+            for (var tileZ = 0; tileZ < MineTiles; tileZ++)
             {
-                for (var x = 0; x < MineAlphamapResolution; x++)
+                for (var tileX = 0; tileX < MineTiles; tileX++)
                 {
-                    alphamaps[z, x, cellLayers[firstX + (x / texelsPerCell), firstZ + (z / texelsPerCell)]] = 1f;
+                    var name = "M_DevelopmentWorld2_MineFloor_" + tileX + "_" + tileZ;
+                    var path = TerrainDirectory + "/" + name + ".asset";
+                    var origin = MineTileOrigin(place, tileX, tileZ);
+                    var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                    if (!floor.Build(tileX, tileZ, new Vector2(origin.x, origin.z), out var vertices, out var normals, out var uvs, out var triangles))
+                    {
+                        if (mesh != null)
+                        {
+                            AssetDatabase.DeleteAsset(path);
+                        }
+
+                        continue;
+                    }
+
+                    if (mesh == null)
+                    {
+                        mesh = new Mesh
+                        {
+                            name = name
+                        };
+                        AssetDatabase.CreateAsset(mesh, path);
+                    }
+
+                    mesh.Clear();
+                    mesh.indexFormat = vertices.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
+                    mesh.SetVertices(vertices);
+                    mesh.SetNormals(normals);
+                    mesh.SetUVs(0, uvs);
+                    mesh.SetTriangles(triangles, 0);
+                    mesh.RecalculateBounds();
+                    EditorUtility.SetDirty(mesh);
+
+                    var floorObject = new GameObject(MinePrefix + "Floor_" + tileX + "_" + tileZ)
+                    {
+                        isStatic = true
+                    };
+                    floorObject.transform.SetParent(mine, false);
+                    floorObject.transform.localPosition = origin;
+                    floorObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var renderer = floorObject.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial = material;
+                    renderer.shadowCastingMode = ShadowCastingMode.Off;
+                    renderer.receiveShadows = true;
+                }
+            }
+        }
+
+        // The mine's floor as triangles: the heights the terrain data stores over the whole
+        // place, normals at every sample as a terrain has them, the kind of every cell, and the
+        // corners the foot line cuts off, each with the cells of its bounding box.
+        private sealed class MineFloor
+        {
+            // Within this of the cut, in meters, a corner of a triangle lies on it.
+            private const float OnCut = 1e-5f;
+
+            private readonly int samples;
+            private readonly float[,] heights;
+            private readonly Vector3[,] normals;
+            private readonly MineCellKind[,] kinds;
+            private readonly List<Vector2[]> cutOff;
+            private readonly Dictionary<(int X, int Z), List<int>> cutsByCell = new Dictionary<(int X, int Z), List<int>>();
+
+            public MineFloor(MineGround ground, TerrainData[,] tiles)
+            {
+                samples = ground.Cells + 1;
+                kinds = ground.CellKinds();
+                ground.FootLines(out cutOff);
+
+                // The heights as the bake reads them, above the terrain's bottom; neighboring
+                // tiles store their shared edge alike.
+                var cellsPerTile = MineHeightmapResolution - 1;
+                heights = new float[samples, samples];
+                for (var tileZ = 0; tileZ < MineTiles; tileZ++)
+                {
+                    for (var tileX = 0; tileX < MineTiles; tileX++)
+                    {
+                        var stored = tiles[tileX, tileZ].GetHeights(0, 0, MineHeightmapResolution, MineHeightmapResolution);
+                        for (var z = 0; z < MineHeightmapResolution; z++)
+                        {
+                            for (var x = 0; x < MineHeightmapResolution; x++)
+                            {
+                                heights[(tileX * cellsPerTile) + x, (tileZ * cellsPerTile) + z] = stored[z, x] * MineTerrainHeight;
+                            }
+                        }
+                    }
+                }
+
+                // A sample's normal is the mean of the floor triangles around it, weighted by
+                // their area and taken over the whole place, so tiles agree along their shared
+                // edges and a slope shades evenly. Only floor cells count: the rock's side and
+                // the chasm beside the floor must not tilt its edge.
+                normals = new Vector3[samples, samples];
+                Vector3 Point(int x, int z) => new Vector3(x * MineSampleSpacing, heights[x, z], z * MineSampleSpacing);
+                for (var z = 0; z < ground.Cells; z++)
+                {
+                    for (var x = 0; x < ground.Cells; x++)
+                    {
+                        if (kinds[x, z] != MineCellKind.Floor)
+                        {
+                            continue;
+                        }
+
+                        var lowLow = Point(x, z);
+                        var highHigh = Point(x + 1, z + 1);
+                        var first = Vector3.Cross(Point(x, z + 1) - lowLow, highHigh - lowLow);
+                        var second = Vector3.Cross(highHigh - lowLow, Point(x + 1, z) - lowLow);
+                        normals[x, z] += first + second;
+                        normals[x + 1, z + 1] += first + second;
+                        normals[x, z + 1] += first;
+                        normals[x + 1, z] += second;
+                    }
+                }
+
+                for (var z = 0; z < samples; z++)
+                {
+                    for (var x = 0; x < samples; x++)
+                    {
+                        normals[x, z] = normals[x, z].normalized;
+                    }
+                }
+
+                // Each cut-off triangle's corners lie on samples, so its bounding box holds
+                // whole cells, and inside it the floor beyond the cut is exactly the triangle.
+                for (var index = 0; index < cutOff.Count; index++)
+                {
+                    var triangle = cutOff[index];
+                    var minimum = Vector2.Min(Vector2.Min(triangle[0], triangle[1]), triangle[2]) / MineSampleSpacing;
+                    var maximum = Vector2.Max(Vector2.Max(triangle[0], triangle[1]), triangle[2]) / MineSampleSpacing;
+                    foreach (var corner in triangle)
+                    {
+                        var sample = corner / MineSampleSpacing;
+                        if (Mathf.Abs(sample.x - Mathf.Round(sample.x)) > MineFootTolerance
+                            || Mathf.Abs(sample.y - Mathf.Round(sample.y)) > MineFootTolerance)
+                        {
+                            throw new InvalidOperationException("A corner the mine's foot line cuts off does not lie on its samples: " + corner + ".");
+                        }
+                    }
+
+                    for (var z = Mathf.RoundToInt(minimum.y); z < Mathf.RoundToInt(maximum.y); z++)
+                    {
+                        for (var x = Mathf.RoundToInt(minimum.x); x < Mathf.RoundToInt(maximum.x); x++)
+                        {
+                            if (!cutsByCell.TryGetValue((x, z), out var cuts))
+                            {
+                                cutsByCell[(x, z)] = cuts = new List<int>();
+                            }
+
+                            cuts.Add(index);
+                        }
+                    }
                 }
             }
 
-            data.SetAlphamaps(0, 0, alphamaps);
-            EditorUtility.SetDirty(data);
-            return data;
+            // The floor of a tile in meters from its origin, whose world X and Z are given:
+            // false when the tile holds no floor.
+            public bool Build(
+                int tileX,
+                int tileZ,
+                Vector2 origin,
+                out List<Vector3> vertices,
+                out List<Vector3> vertexNormals,
+                out List<Vector2> uvs,
+                out List<int> triangles)
+            {
+                var cellsPerTile = MineHeightmapResolution - 1;
+                var firstX = tileX * cellsPerTile;
+                var firstZ = tileZ * cellsPerTile;
+                var meshVertices = new List<Vector3>();
+                var meshNormals = new List<Vector3>();
+                var meshUvs = new List<Vector2>();
+                var meshTriangles = new List<int>();
+                var sampleIndices = new Dictionary<(int X, int Z), int>();
+                vertices = meshVertices;
+                vertexNormals = meshNormals;
+                uvs = meshUvs;
+                triangles = meshTriangles;
+
+                int Add(Vector3 position, Vector3 normal)
+                {
+                    meshVertices.Add(position);
+                    meshNormals.Add(normal);
+                    meshUvs.Add(new Vector2(origin.x + position.x, origin.y + position.z));
+                    return meshVertices.Count - 1;
+                }
+
+                // A corner on a sample is shared by every triangle that uses it.
+                FloorCorner Sample(int x, int z)
+                {
+                    if (!sampleIndices.TryGetValue((x, z), out var index))
+                    {
+                        var position = new Vector3((x - firstX) * MineSampleSpacing, heights[x, z], (z - firstZ) * MineSampleSpacing);
+                        sampleIndices[(x, z)] = index = Add(position, normals[x, z]);
+                    }
+
+                    return new FloorCorner(meshVertices[index], meshNormals[index], index);
+                }
+
+                var tileOffset = new Vector2(firstX, firstZ) * MineSampleSpacing;
+                for (var z = firstZ; z < firstZ + cellsPerTile; z++)
+                {
+                    for (var x = firstX; x < firstX + cellsPerTile; x++)
+                    {
+                        if (kinds[x, z] != MineCellKind.Floor)
+                        {
+                            continue;
+                        }
+
+                        // The collision splits every cell along the diagonal from its lowest to
+                        // its highest sample coordinates, the triangles (x, z), (x, z + 1),
+                        // (x + 1, z + 1) and (x, z), (x + 1, z + 1), (x + 1, z), wound clockwise
+                        // seen from above: CollisionHeightfieldAuthoringEntry.ToCollisionTriangles
+                        // in src/Shared/GameSimulation/Runtime/Collision/CollisionWorldCompiler.cs.
+                        cutsByCell.TryGetValue((x, z), out var cuts);
+                        var lowLow = Sample(x, z);
+                        var lowHigh = Sample(x, z + 1);
+                        var highHigh = Sample(x + 1, z + 1);
+                        var highLow = Sample(x + 1, z);
+                        foreach (var corners in new[] { new[] { lowLow, lowHigh, highHigh }, new[] { lowLow, highHigh, highLow } })
+                        {
+                            var polygon = new List<FloorCorner>(corners);
+                            for (var index = 0; cuts != null && index < cuts.Count && polygon.Count >= 3; index++)
+                            {
+                                polygon = Cut(polygon, cutOff[cuts[index]], tileOffset);
+                            }
+
+                            // The cut polygon is convex and keeps the triangle's winding.
+                            for (var corner = 1; corner + 1 < polygon.Count; corner++)
+                            {
+                                var a = polygon[0];
+                                var b = polygon[corner];
+                                var c = polygon[corner + 1];
+                                var area = ((b.Position.z - a.Position.z) * (c.Position.x - b.Position.x))
+                                    - ((b.Position.x - a.Position.x) * (c.Position.z - b.Position.z));
+                                if (area <= OnCut * OnCut)
+                                {
+                                    continue;
+                                }
+
+                                meshTriangles.Add(a.Index >= 0 ? a.Index : Add(a.Position, a.Normal));
+                                meshTriangles.Add(b.Index >= 0 ? b.Index : Add(b.Position, b.Normal));
+                                meshTriangles.Add(c.Index >= 0 ? c.Index : Add(c.Position, c.Normal));
+                            }
+                        }
+                    }
+                }
+
+                return meshTriangles.Count > 0;
+            }
+
+            // The part of a convex polygon on the open side of a cut-off triangle's third side,
+            // the foot line from its first to its last corner, which has the open area on its
+            // left. A new corner lies on the polygon's side, so it keeps the height of its
+            // triangle's plane, and takes the normal interpolated along that side.
+            private static List<FloorCorner> Cut(List<FloorCorner> polygon, Vector2[] triangle, Vector2 tileOffset)
+            {
+                var from = triangle[0] - tileOffset;
+                var to = triangle[2] - tileOffset;
+                var length = Vector2.Distance(from, to);
+                float Side(FloorCorner corner)
+                {
+                    var point = new Vector2(corner.Position.x, corner.Position.z);
+                    var distance = (((to.x - from.x) * (point.y - to.y)) - ((to.y - from.y) * (point.x - to.x))) / length;
+                    return Mathf.Abs(distance) <= OnCut ? 0f : distance;
+                }
+
+                var kept = new List<FloorCorner>(polygon.Count + 1);
+                for (var index = 0; index < polygon.Count; index++)
+                {
+                    var current = polygon[index];
+                    var next = polygon[(index + 1) % polygon.Count];
+                    var currentSide = Side(current);
+                    var nextSide = Side(next);
+                    if (currentSide >= 0f)
+                    {
+                        kept.Add(current);
+                    }
+
+                    if ((currentSide > 0f && nextSide < 0f) || (currentSide < 0f && nextSide > 0f))
+                    {
+                        var t = currentSide / (currentSide - nextSide);
+                        kept.Add(new FloorCorner(
+                            Vector3.Lerp(current.Position, next.Position, t),
+                            Vector3.Lerp(current.Normal, next.Normal, t).normalized,
+                            -1));
+                    }
+                }
+
+                return kept;
+            }
+        }
+
+        // A corner of the floor in meters from its tile's origin, with its normal and its index
+        // in the mesh, or -1 before it is added.
+        private readonly struct FloorCorner
+        {
+            public FloorCorner(Vector3 position, Vector3 normal, int index)
+            {
+                Position = position;
+                Normal = normal;
+                Index = index;
+            }
+
+            public Vector3 Position { get; }
+
+            public Vector3 Normal { get; }
+
+            public int Index { get; }
         }
 
         // A passage of the mine: its center line and its floor's control points.
@@ -801,18 +1062,19 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // The layer of every cell: black where the chasm or the rock's top is, rock where
-            // the cell is steep, and floor elsewhere in the open area.
-            public int[,] PaintCells()
+            // The kind of every cell, as MineCellKind orders them. A cell is steep when its
+            // corners' heights differ by more than MineSteepDegrees allows, and steep across X or
+            // across Z when only the samples along that axis do.
+            public MineCellKind[,] CellKinds()
             {
-                var steep = MineSampleSpacing * Mathf.Tan(MineRockSteepnessDegrees * Mathf.Deg2Rad);
-                var layers = new int[Cells, Cells];
+                var steep = MineSampleSpacing * Mathf.Tan(MineSteepDegrees * Mathf.Deg2Rad);
+                var cells = new MineCellKind[Cells, Cells];
                 for (var z = 0; z < Cells; z++)
                 {
                     for (var x = 0; x < Cells; x++)
                     {
                         var anyChasm = false;
-                        var anyOpen = false;
+                        var allOpen = true;
                         var lowest = float.MaxValue;
                         var highest = float.MinValue;
                         for (var corner = 0; corner < 4; corner++)
@@ -820,23 +1082,39 @@ namespace Mmorpg.Client.Editor
                             var cornerX = x + (corner & 1);
                             var cornerZ = z + (corner >> 1);
                             anyChasm |= chasm[cornerX, cornerZ];
-                            anyOpen |= kinds[cornerX, cornerZ] == MineSampleKind.Open;
+                            allOpen &= kinds[cornerX, cornerZ] == MineSampleKind.Open;
                             lowest = Mathf.Min(lowest, heights[cornerX, cornerZ]);
                             highest = Mathf.Max(highest, heights[cornerX, cornerZ]);
                         }
 
-                        if (anyChasm || IsRockTop(x, z))
+                        if (anyChasm)
                         {
-                            layers[x, z] = 2;
+                            cells[x, z] = MineCellKind.Chasm;
+                        }
+                        else if (!allOpen)
+                        {
+                            cells[x, z] = MineCellKind.Rock;
+                        }
+                        else if (highest - lowest <= steep)
+                        {
+                            cells[x, z] = MineCellKind.Floor;
                         }
                         else
                         {
-                            layers[x, z] = anyOpen && highest - lowest <= steep ? 0 : 1;
+                            var acrossX = Mathf.Max(
+                                Mathf.Abs(heights[x + 1, z] - heights[x, z]),
+                                Mathf.Abs(heights[x + 1, z + 1] - heights[x, z + 1])) > steep;
+                            var acrossZ = Mathf.Max(
+                                Mathf.Abs(heights[x, z + 1] - heights[x, z]),
+                                Mathf.Abs(heights[x + 1, z + 1] - heights[x + 1, z])) > steep;
+                            cells[x, z] = acrossX == acrossZ
+                                ? MineCellKind.SteepCorner
+                                : acrossX ? MineCellKind.SteepAcrossX : MineCellKind.SteepAcrossZ;
                         }
                     }
                 }
 
-                return layers;
+                return cells;
             }
 
             // Whether the cell lies on the top of the rock: all four of its corners do. The
@@ -847,6 +1125,164 @@ namespace Mmorpg.Client.Editor
                     && kinds[x + 1, z] == MineSampleKind.Top
                     && kinds[x, z + 1] == MineSampleKind.Top
                     && kinds[x + 1, z + 1] == MineSampleKind.Top;
+            }
+
+            // The foot of the rock's side as closed lines with the open area on their left, in
+            // meters from the place's south-west corner, and the triangles each line cuts off. This
+            // mirrors contours() and STEP_CUT of mine_plan.py, on whose lines the model's rock face
+            // stands: the edge of the level cells, whose four samples lie in the open area, without
+            // its collinear points, and each step's convex corner cut straight.
+            public List<Vector2[]> FootLines(out List<Vector2[]> cutOff)
+            {
+                // Each side of a level cell that has no level cell beyond it, run with the cell on
+                // its left.
+                var following = new Dictionary<(int X, int Z), List<(int X, int Z)>>();
+                void Side(int beyondX, int beyondZ, (int X, int Z) start, (int X, int Z) end)
+                {
+                    if (IsLevel(beyondX, beyondZ))
+                    {
+                        return;
+                    }
+
+                    if (!following.TryGetValue(start, out var ends))
+                    {
+                        following[start] = ends = new List<(int X, int Z)>();
+                    }
+
+                    ends.Add(end);
+                }
+
+                for (var x = 0; x < Cells; x++)
+                {
+                    for (var z = 0; z < Cells; z++)
+                    {
+                        if (IsLevel(x, z))
+                        {
+                            Side(x, z - 1, (x, z), (x + 1, z));
+                            Side(x + 1, z, (x + 1, z), (x + 1, z + 1));
+                            Side(x, z + 1, (x + 1, z + 1), (x, z + 1));
+                            Side(x - 1, z, (x, z + 1), (x, z));
+                        }
+                    }
+                }
+
+                Vector2 Point((int X, int Z) sample) => new Vector2(sample.X, sample.Z) * MineSampleSpacing;
+                var lines = new List<Vector2[]>();
+                cutOff = new List<Vector2[]>();
+                while (following.Count > 0)
+                {
+                    var start = (X: int.MaxValue, Z: int.MaxValue);
+                    foreach (var key in following.Keys)
+                    {
+                        start = key.CompareTo(start) < 0 ? key : start;
+                    }
+
+                    var traced = new List<Vector2>();
+                    (int X, int Z)? previous = null;
+                    var current = start;
+                    do
+                    {
+                        traced.Add(Point(current));
+                        var ends = following[current];
+
+                        // Where two level cells touch at a corner only, the line stays with its own
+                        // cell: it turns left.
+                        var choice = 0;
+                        for (var index = 1; previous.HasValue && index < ends.Count; index++)
+                        {
+                            var from = Point(previous.Value);
+                            if (Turn(from, Point(current), Point(ends[index])) > Turn(from, Point(current), Point(ends[choice])))
+                            {
+                                choice = index;
+                            }
+                        }
+
+                        var next = ends[choice];
+                        ends.RemoveAt(choice);
+                        if (ends.Count == 0)
+                        {
+                            following.Remove(current);
+                        }
+
+                        previous = current;
+                        current = next;
+                    }
+                    while (current != start);
+
+                    var line = Corners(traced);
+                    var cut = new List<Vector2>();
+                    var removed = false;
+                    for (var index = 0; index < line.Count; index++)
+                    {
+                        var point = line[index];
+                        var before = line[(index + line.Count - 1) % line.Count];
+                        var after = line[(index + 1) % line.Count];
+                        var sideBefore = Vector2.Distance(before, point);
+                        var sideAfter = Vector2.Distance(point, after);
+                        removed = Turn(before, point, after) > 0f
+                            && Mathf.Min(sideBefore, sideAfter) <= MineSampleSpacing + MineFootTolerance
+                            && !removed;
+                        if (!removed)
+                        {
+                            cut.Add(point);
+                            continue;
+                        }
+
+                        // The corner of a step: the line leaves its sides at most MineStepCut from
+                        // the corner, and the triangle between is cut off.
+                        Vector2 Leave(Vector2 end, float side)
+                        {
+                            if (side <= MineStepCut + MineFootTolerance)
+                            {
+                                return end;
+                            }
+
+                            var left = point + ((end - point) / side * MineStepCut);
+                            cut.Add(left);
+                            return left;
+                        }
+
+                        var first = Leave(before, sideBefore);
+                        cutOff.Add(new[] { first, point, Leave(after, sideAfter) });
+                    }
+
+                    lines.Add(Corners(cut).ToArray());
+                }
+
+                return lines;
+            }
+
+            // A cell whose four samples lie in the open area, where the terrain is level unless it
+            // steps inside the open area.
+            private bool IsLevel(int x, int z)
+            {
+                return x >= 0 && x < Cells && z >= 0 && z < Cells
+                    && kinds[x, z] == MineSampleKind.Open
+                    && kinds[x + 1, z] == MineSampleKind.Open
+                    && kinds[x, z + 1] == MineSampleKind.Open
+                    && kinds[x + 1, z + 1] == MineSampleKind.Open;
+            }
+
+            // A closed line without the points where it runs straight on.
+            private static List<Vector2> Corners(List<Vector2> line)
+            {
+                var corners = new List<Vector2>();
+                for (var index = 0; index < line.Count; index++)
+                {
+                    var turn = Turn(line[(index + line.Count - 1) % line.Count], line[index], line[(index + 1) % line.Count]);
+                    if (Mathf.Abs(turn) > MineFootTolerance)
+                    {
+                        corners.Add(line[index]);
+                    }
+                }
+
+                return corners;
+            }
+
+            // Positive where the way from a over b to c turns left: twice the triangle's area.
+            private static float Turn(Vector2 a, Vector2 b, Vector2 c)
+            {
+                return ((b.x - a.x) * (c.y - b.y)) - ((b.y - a.y) * (c.x - b.x));
             }
 
             private void CheckFloorStep(int x, int z, int nextX, int nextZ, float passageRise, float rampRise)

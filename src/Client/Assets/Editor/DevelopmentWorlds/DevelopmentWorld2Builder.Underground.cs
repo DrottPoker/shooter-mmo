@@ -89,16 +89,9 @@ namespace Mmorpg.Client.Editor
         private const float StairwellBottom = -2.5f;
         private const float StairwellVoidThickness = 0.2f;
 
-        // The torches of the mine, with the values of the cellar's torches in keep_cellar.py:
-        // FLAME, TORCH_WATTS through the export's 0.01 per watt, TORCH_REACH, TORCH_HEIGHT, and
-        // TORCH_GAP. At most MaximumLightsPerPiece lights reach any lit piece of an underground
-        // room, so the player's own light is the fourth of URP's four lights per object; it
-        // mirrors MAXIMUM_LIGHTS of room.py.
-        public static readonly Color TorchColor = new Color(1.00f, 0.62f, 0.30f);
-        public const float TorchRange = 7f;
-        public const float TorchIntensity = 3f;
-        public const float TorchHeight = 1.9f;
-        public const float TorchArmLength = 0.3f;
+        // At most MaximumLightsPerPiece lights reach any lit piece of an underground room, so the
+        // player's own light is the fourth of URP's four lights per object; it mirrors
+        // MAXIMUM_LIGHTS of room.py.
         public const int MaximumLightsPerPiece = 3;
 
         // The curb of a stairwell or of the shaft's top, higher than a step. The stairwell's
@@ -250,17 +243,7 @@ namespace Mmorpg.Client.Editor
             const float wall = CellarWallThickness;
             const float height = CellarWallHeight;
 
-            // The model stays as it is imported, but its place.
-            var path = ArtAssetManifests.LoadAsset(asset).UnityTargetPath;
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (model == null || model.GetComponentInChildren<OneSidedWall>(true) == null)
-            {
-                throw new InvalidOperationException(path + " must be imported as an underground room.");
-            }
-
-            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, room);
-            instance.transform.localPosition = new Vector3(minX, 0f, minZ);
-            instance.transform.localRotation = Quaternion.identity;
+            PlaceRoomModel(room, asset, place, true);
 
             // The model's stair rises north from its foot to the north wall's inner face, where its
             // top step ends at the wall top.
@@ -321,6 +304,24 @@ namespace Mmorpg.Client.Editor
                 Rect.MinMaxRect(minX - VoidSkin, minZ - VoidSkin, maxX + VoidSkin, maxZ + VoidSkin),
                 floorHole, -FloorThickness - VoidSkin, -FloorThickness);
             return room;
+        }
+
+        // An underground room's model from Blender, placed whole in the room's group with its root
+        // on the place's south-west corner at the World's ground height, not turned, and staying
+        // as it is imported. A walled room must bring a OneSidedWall, or it was not imported as an
+        // underground room; a room over a World's terrain, such as the mine, has no wall.
+        private static void PlaceRoomModel(Transform group, string asset, WorldBoundsDocument place, bool walled)
+        {
+            var path = ArtAssetManifests.LoadAsset(asset).UnityTargetPath;
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (model == null || (walled && model.GetComponentInChildren<OneSidedWall>(true) == null))
+            {
+                throw new InvalidOperationException(path + " must be imported as an underground room.");
+            }
+
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, group);
+            instance.transform.localPosition = new Vector3(place.minimumX, 0f, place.minimumZ);
+            instance.transform.localRotation = Quaternion.identity;
         }
 
         // A black horizontal slab between two heights, without colliders or shadows, around an

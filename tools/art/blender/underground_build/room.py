@@ -71,8 +71,9 @@ def place(obj, parent, placement=None):
 class Part:
     """One mesh object, filled with shapes given in the room's space.
 
-    Its layout says how the UVs of its upright faces are laid (see uvs): "plain" with u along the
-    face and v up, "staves" with u up and v along the face, for wood whose grain stands."""
+    Its layout says how its UVs are laid (see uvs): "plain" with u along an upright face and v up,
+    "staves" with u up and v along the face, for wood whose grain stands, and "north" with u north
+    on a flat face, for timber that lies from south to north."""
 
     def __init__(self, name, parent, placement=None, layout="plain"):
         self.mesh = bpy.data.meshes.new(name)
@@ -80,12 +81,17 @@ class Part:
         place(self.obj, parent, placement)
         self.layout = layout
         self.verts, self.faces, self.slots, self.materials, self.smooth = [], [], [], [], []
+        self.given = []
         PARTS.append(self)
 
-    def add(self, verts, faces, mat=None, clean=False, closed=True, smooth=False):
+    def add(self, verts, faces, mat=None, clean=False, closed=True, smooth=False, uvs=None):
         """A shape. An open one keeps the winding of its faces as given: each is seen from the side
-        where its corners run counterclockwise."""
+        where its corners run counterclockwise. An open shape may give its faces' UVs itself, in
+        meters, one per corner of each face, where a texture must run on over faces that do not lie
+        in one plane, as along the rock of a mine."""
         if closed:
+            if uvs is not None:
+                raise ValueError("Only an open shape gives its own UVs.")
             verts, faces = solid(verts, faces, clean)
         offset = len(self.verts)
         self.verts += [tuple(v) for v in verts]
@@ -94,6 +100,7 @@ class Part:
             self.materials.append(mat)
         self.slots += [self.materials.index(mat) if mat is not None else 0] * len(faces)
         self.smooth += [smooth] * len(faces)
+        self.given += list(uvs) if uvs is not None else [None] * len(faces)
         return self
 
     def prism(self, outline, z0, z1, mat=None, clean=False):
@@ -152,7 +159,7 @@ class Part:
         without a tile), from the corners in the room's space:
           an upright face: u along the face, v the height above the tile's base, so a wall above
             its base course shows whole courses; for "staves" the two change places;
-          a flat face: u east, v north;
+          a flat face: u east, v north; for "north" u north, v west;
           a sloped face: u along its lower edge, v up the slope.
         u is to the right as the face is seen from its front, so nothing is mirrored."""
         points = [Vector(self.verts[i]) for i in face]
@@ -161,6 +168,8 @@ class Part:
         base = tile.base if tile is not None else 0.0
         n = geometry.normal(points)
         if abs(n.z) > 0.95:
+            if self.layout == "north":
+                return [(p.y / size, -p.x / size) for p in points]
             return [(p.x / size, p.y / size) for p in points]
         if abs(n.z) < 0.05:
             t = Vector((-n.y, n.x)).normalized()
@@ -170,6 +179,14 @@ class Part:
         t = Vector((0.0, 0.0, 1.0)).cross(n).normalized()
         s = n.cross(t)
         return [(p.dot(t) / size, p.dot(s) / size) for p in points]
+
+    def laid(self, face, mat, given):
+        """A face's UVs: those it was given, in meters, over its material's tile, or those of uvs."""
+        if given is None:
+            return self.uvs(face, mat)
+        tile = TILE_OF.get(mat.name)
+        size = tile.meters if tile is not None else 1.0
+        return [(u / size, v / size) for u, v in given]
 
     def finish(self):
         inverse = room_matrix(self.obj).inverted()
@@ -183,8 +200,8 @@ class Part:
         if self.materials:
             # A drawn part's one UV map; collider proxies have no material and none.
             layer = self.mesh.uv_layers.new(name="UVMap")
-            layer.data.foreach_set("uv", [value for face, slot in zip(self.faces, self.slots)
-                                          for uv in self.uvs(face, self.materials[slot]) for value in uv])
+            layer.data.foreach_set("uv", [value for face, slot, given in zip(self.faces, self.slots, self.given)
+                                          for uv in self.laid(face, self.materials[slot], given) for value in uv])
         self.mesh.update()
 
 

@@ -1,0 +1,91 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/Underground/QuarryMine.fbx",
+    "rootObjects": [
+        "QuarryMine"
+    ],
+    "triangleBudget": 9000,
+    "content": {
+        "version": 1,
+        "sourceSha256": "1df384a4ad97703814e382edfd64b6ef9a07207e49dbf8298d178106fc014312",
+        "stages": {
+            "model": "bd997199aa83506b1fb944ac01b6ac612c07e8ef56c8922f8262e008b6e9a826"
+        },
+        "parts": {
+            "materials": "582ca5c688e12c696704d685b1bd97c316c7a6cd6052fbff88cc52d41470e687",
+            "shape": "7cf2c072ee1866b28dd9e72688dc1a9033cab0ff9757afa79a1b67f36e853bd8",
+            "uv": "de6deea24000c861f55b60840ceaecbbf5d4d08e2fbaf768193ea94a59da9bd8"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-07",
+            "contentSha256": "bd997199aa83506b1fb944ac01b6ac612c07e8ef56c8922f8262e008b6e9a826"
+        }
+    },
+    "export": {
+        "contentSha256": "bd997199aa83506b1fb944ac01b6ac612c07e8ef56c8922f8262e008b6e9a826",
+        "targetSha256": "c734059682c4dbae033f8cdd1deef4356229641112ae22215f8b7f601c6dc8dc",
+        "materials": [
+            {
+                "name": "M_QuarryMine_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
+            },
+            {
+                "name": "M_QuarryMine_Iron",
+                "baseColor": "#4B4B50",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_QuarryMine_Rock",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_QuarryMine_Rock",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_QuarryMine_Stone",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_QuarryMine_Stone",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_QuarryMine_Wood",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_QuarryMine_Wood",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_QuarryMine_Rock",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_QuarryMine_Rock.png",
+                "sha256": "e1e7526ab19cf93bde9c0ff6699c05f28a0ffb71759d0be179d2736214428405"
+            },
+            {
+                "name": "T_QuarryMine_Stone",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_QuarryMine_Stone.png",
+                "sha256": "d6e19bdcb87dd5c991d7923cd6e1ef229e7d46221e1181b05a6e09a6432dc202"
+            },
+            {
+                "name": "T_QuarryMine_Wood",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_QuarryMine_Wood.png",
+                "sha256": "371daf7fcb00cce8fc614379db2eb2e0fc4ae2edf91734f5801fd09039895196"
+            }
+        ],
+        "lights": [
+            { "name": "Light_Torch01", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch02", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch03", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch04", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch05", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 }
+        ]
+    }
+}

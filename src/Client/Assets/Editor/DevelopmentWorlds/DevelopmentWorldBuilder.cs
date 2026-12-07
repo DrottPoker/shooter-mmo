@@ -524,50 +524,6 @@ namespace Mmorpg.Client.Editor
             return mesh;
         }
 
-        // A realtime point light without shadows and without a cookie, such as a torch's or a
-        // candle's. It casts no shadow, so it shines through walls and floors.
-        public static Light PointLight(Transform parent, string name, Vector3 position, Color color, float range, float intensity)
-        {
-            var owner = new GameObject(name)
-            {
-                isStatic = true
-            };
-            owner.transform.SetParent(parent, false);
-            owner.transform.localPosition = position;
-            var light = owner.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.lightmapBakeType = LightmapBakeType.Realtime;
-            light.shadows = LightShadows.None;
-            light.cookie = null;
-            light.color = color;
-            light.range = range;
-            light.intensity = intensity;
-            return light;
-        }
-
-        // A torch on a wall: a wooden handle on an arm from the wall and a flame box, with a point
-        // light in the flame. The flame stands at the given point, armLength out from the wall
-        // along the wall's normal into the room. Nothing of it collides.
-        public Light WallTorch(
-            Transform parent,
-            string name,
-            Vector3 flame,
-            Vector3 wallNormal,
-            float armLength,
-            Color color,
-            float range,
-            float intensity)
-        {
-            var torch = Group(parent, name, flame);
-            var across = new Vector3(Mathf.Abs(wallNormal.x), 0f, Mathf.Abs(wallNormal.z));
-            var thin = Vector3.one - across;
-            Box(torch, "Handle", new Vector3(0f, -0.22f, 0f), new Vector3(0.06f, 0.26f, 0.06f), Palette.Trunk, false);
-            Box(torch, "Arm", (wallNormal * (-armLength * 0.5f)) + new Vector3(0f, -0.3f, 0f),
-                (across * armLength) + (thin * 0.05f), Palette.Trunk, false);
-            CastNoShadows(Box(torch, "Flame", Vector3.zero, new Vector3(0.14f, 0.18f, 0.14f), Palette.Flame, false));
-            return PointLight(torch, "Light", Vector3.zero, color, range, intensity);
-        }
-
         public static GameObject CastNoShadows(GameObject box)
         {
             var renderer = box.GetComponent<MeshRenderer>();

@@ -15,11 +15,11 @@ namespace Mmorpg.Client.Editor
 
         // The black of the void around underground rooms, the one palette material that is unlit.
         public const string VoidMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Void.mat";
-
-        // The warm glow of a torch's or a candle's flame, unlit like the void, so it shines in
-        // any light.
-        public const string FlameMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Flame.mat";
         public const string UnlitShaderName = "Universal Render Pipeline/Unlit";
+
+        // The lit earth brown that the mine's floor meshes draw with.
+        public const string MineFloorMaterialName = "M_DevelopmentWorld_MineFloor";
+        public const string MineFloorMaterialPath = MaterialDirectory + "/" + MineFloorMaterialName + ".mat";
 
         // One texture tile covers four meters: thin lines every meter, a strong line every four.
         public const float GridTileMeters = 4f;
@@ -61,14 +61,11 @@ namespace Mmorpg.Client.Editor
 
         public Material SignBoard { get; private set; }
 
-        // Grey stone of underground rooms.
-        public Material Masonry { get; private set; }
+        // The earth brown of the mine's floor meshes.
+        public Material MineFloor { get; private set; }
 
         // Unlit black: the void outside underground rooms and the dark that an opening ends in.
         public Material Void { get; private set; }
-
-        // Unlit warm yellow: the flame of a torch or a candle.
-        public Material Flame { get; private set; }
 
         // The ground material is per World, because its grid tiling follows the ground size.
         public static DevelopmentWorldPalette Create(string worldId, float groundSize)
@@ -94,9 +91,8 @@ namespace Mmorpg.Client.Editor
                 Marker = CreateOrUpdateMaterial("M_DevelopmentWorld_Marker", new Color(0.26f, 0.72f, 0.82f)),
                 SignPost = CreateOrUpdateMaterial("M_DevelopmentWorld_SignPost", new Color(0.30f, 0.22f, 0.14f)),
                 SignBoard = CreateOrUpdateMaterial("M_DevelopmentWorld_SignBoard", new Color(0.12f, 0.13f, 0.15f)),
-                Masonry = CreateOrUpdateMaterial("M_DevelopmentWorld_Masonry", new Color(0.40f, 0.39f, 0.37f)),
-                Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true),
-                Flame = CreateOrUpdateMaterial("M_DevelopmentWorld_Flame", new Color(1.00f, 0.78f, 0.42f), unlit: true)
+                MineFloor = CreateOrUpdateMaterial(MineFloorMaterialName, new Color(0.40f, 0.35f, 0.29f)),
+                Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true)
             };
         }
 
