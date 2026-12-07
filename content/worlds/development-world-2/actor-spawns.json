@@ -76,6 +76,78 @@
             "patrolPathId": ""
         },
         {
+            "id": "development_world_2.mine_wolf_middle",
+            "actorId": "mob.feral_wolf",
+            "x": 344.0,
+            "y": 4.0,
+            "z": 1042.5,
+            "yawDegrees": 270.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_wolf_east",
+            "actorId": "mob.feral_wolf",
+            "x": 353.0,
+            "y": 4.0,
+            "z": 1038.0,
+            "yawDegrees": 270.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_wolf_north",
+            "actorId": "mob.feral_wolf",
+            "x": 344.0,
+            "y": 4.0,
+            "z": 1049.0,
+            "yawDegrees": 270.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_vein_01",
+            "actorId": "resource.iron_vein",
+            "x": 365.5,
+            "y": 2.0,
+            "z": 1009.5,
+            "yawDegrees": 0.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_vein_02",
+            "actorId": "resource.iron_vein",
+            "x": 371.0,
+            "y": 2.0,
+            "z": 1008.5,
+            "yawDegrees": 0.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_vein_03",
+            "actorId": "resource.iron_vein",
+            "x": 377.0,
+            "y": 2.0,
+            "z": 1008.5,
+            "yawDegrees": 0.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_vein_04",
+            "actorId": "resource.iron_vein",
+            "x": 382.5,
+            "y": 2.0,
+            "z": 1009.5,
+            "yawDegrees": 0.0,
+            "patrolPathId": ""
+        },
+        {
+            "id": "development_world_2.mine_vein_05",
+            "actorId": "resource.iron_vein",
+            "x": 382.5,
+            "y": 2.0,
+            "z": 1015.0,
+            "yawDegrees": 0.0,
+            "patrolPathId": ""
+        },
+        {
             "id": "development_world_2.grove_oak_north",
             "actorId": "resource.oak_tree",
             "x": 38.0,

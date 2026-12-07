@@ -571,10 +571,13 @@ everything above the character's storey or, on the way up a stair, above the
 storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
-transitions between them, with two open-topped underground places in
+transitions between them, with three open-topped underground places in
 Development World 2, the pilot keep's upper cellar, reached through a hatch,
 and its lower cellar, a crypt with a raised part reached down a stairwell in
-the upper cellar's floor, the first level reached from another level; the fade
+the upper cellar's floor, the first level reached from another level, and a
+large mine of terrain below the quarry, entered through a mine mouth and left
+up a shaft to another spot of the surface, whose low rock walls, ledge, and
+chasm with a bridge are the first natural underground room; the fade
 through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own

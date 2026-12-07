@@ -1,7 +1,7 @@
 {
     "FormatVersion": 3,
     "WorldId": "development-world-2",
-    "Revision": "44b2e081fb754c6078576a41412dd58269f42f21b4c18a127d0c03bd485faa69",
+    "Revision": "543954e401f0748a89018fca11748de89965fe3c28f5c557eb394e63b18812fd",
     "ChunkSize": 32.0,
     "Chunks": [
         {
@@ -1198,7 +1198,7 @@
             "X": 3,
             "Z": -3,
             "ResourceName": "chunk_p3_n3",
-            "Sha256": "5a6f1b9be846c97535e47b9b5f4f108d79ed9d8488f9292659b13db7f28a034c",
+            "Sha256": "798d604c8af02e17e1e927c745b920807b161d8365b5a10746541ab7fb1bf631",
             "MinimumX": 96.0,
             "MinimumZ": -96.0,
             "MaximumX": 128.0,
@@ -1408,7 +1408,7 @@
             "X": 5,
             "Z": -6,
             "ResourceName": "chunk_p5_n6",
-            "Sha256": "ff4946247999584918c64dfb97ad158e49dbcb3a351d68295fc4932ac57eedd9",
+            "Sha256": "55cfbe0f301ab9a8a91c24cfde33ea4f844dd556c2b052fd8839f7914a1a0489",
             "MinimumX": 160.0,
             "MinimumZ": -192.0,
             "MaximumX": 192.0,
@@ -1463,6 +1463,256 @@
             "MinimumZ": -32.0,
             "MaximumX": 192.0,
             "MaximumZ": 0.0
+        },
+        {
+            "X": 9,
+            "Z": 31,
+            "ResourceName": "chunk_p9_p31",
+            "Sha256": "243feccff5eaa736ef287fc5da14ab06303eff0fd5650539983e18bc3260847b",
+            "MinimumX": 288.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 320.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": 9,
+            "Z": 32,
+            "ResourceName": "chunk_p9_p32",
+            "Sha256": "44cbbde7a59e200aa88b210c013e43125764efc203bc6dae11e59522d0ee51c6",
+            "MinimumX": 288.0,
+            "MinimumZ": 1024.0,
+            "MaximumX": 320.0,
+            "MaximumZ": 1056.0
+        },
+        {
+            "X": 9,
+            "Z": 33,
+            "ResourceName": "chunk_p9_p33",
+            "Sha256": "3cff303139126d426abfd30bf5c4338772cd1a692a507bda7607f4e18796f7ee",
+            "MinimumX": 288.0,
+            "MinimumZ": 1056.0,
+            "MaximumX": 320.0,
+            "MaximumZ": 1088.0
+        },
+        {
+            "X": 9,
+            "Z": 34,
+            "ResourceName": "chunk_p9_p34",
+            "Sha256": "58b14cb01a838ae0692336f9d08119267a342ccc2ca0c76b7bb50beb2c62df99",
+            "MinimumX": 288.0,
+            "MinimumZ": 1088.0,
+            "MaximumX": 320.0,
+            "MaximumZ": 1120.0
+        },
+        {
+            "X": 9,
+            "Z": 35,
+            "ResourceName": "chunk_p9_p35",
+            "Sha256": "2c9f6267c3bb7e8abb61694461cf03c61fa097de71f6d0c486449fd494f24b3a",
+            "MinimumX": 288.0,
+            "MinimumZ": 1120.0,
+            "MaximumX": 320.0,
+            "MaximumZ": 1152.0
+        },
+        {
+            "X": 10,
+            "Z": 31,
+            "ResourceName": "chunk_p10_p31",
+            "Sha256": "a34ed11a4b63aef576a3b5286721134b4691c185536618d869ace768779acec7",
+            "MinimumX": 320.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 352.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": 10,
+            "Z": 32,
+            "ResourceName": "chunk_p10_p32",
+            "Sha256": "5ed1a09c9d67b7b028f1638aa621b30fffcaa4f560c7c621cddd8599b8c6377a",
+            "MinimumX": 320.0,
+            "MinimumZ": 1024.0,
+            "MaximumX": 352.0,
+            "MaximumZ": 1056.0
+        },
+        {
+            "X": 10,
+            "Z": 33,
+            "ResourceName": "chunk_p10_p33",
+            "Sha256": "7b04458e9c330491a9042bbd9d419cc707809287cb41f6288b9582c8b020996b",
+            "MinimumX": 320.0,
+            "MinimumZ": 1056.0,
+            "MaximumX": 352.0,
+            "MaximumZ": 1088.0
+        },
+        {
+            "X": 10,
+            "Z": 34,
+            "ResourceName": "chunk_p10_p34",
+            "Sha256": "600b964f703f4cce97f3338def9ee16386f71342fbca9e6da3325bd31414f95d",
+            "MinimumX": 320.0,
+            "MinimumZ": 1088.0,
+            "MaximumX": 352.0,
+            "MaximumZ": 1120.0
+        },
+        {
+            "X": 10,
+            "Z": 35,
+            "ResourceName": "chunk_p10_p35",
+            "Sha256": "503a43c8bfadac2b993964bc45c033e64c84acd7609e8ca36135106091cd8fed",
+            "MinimumX": 320.0,
+            "MinimumZ": 1120.0,
+            "MaximumX": 352.0,
+            "MaximumZ": 1152.0
+        },
+        {
+            "X": 11,
+            "Z": 31,
+            "ResourceName": "chunk_p11_p31",
+            "Sha256": "8d9f2f57481511684c9cc3a289bad3d7c3a714f8039f324efc22cb3b3bfa2c5f",
+            "MinimumX": 352.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 384.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": 11,
+            "Z": 32,
+            "ResourceName": "chunk_p11_p32",
+            "Sha256": "1895c7694656ce8fbfb8bddb0b970c0180bdf6b26a99e51ce40a461eb73b9165",
+            "MinimumX": 352.0,
+            "MinimumZ": 1024.0,
+            "MaximumX": 384.0,
+            "MaximumZ": 1056.0
+        },
+        {
+            "X": 11,
+            "Z": 33,
+            "ResourceName": "chunk_p11_p33",
+            "Sha256": "d7be3b1c1f7d2d9956e2b1c0b35eeca1a058df883479d3162a9f70fb5d7f6987",
+            "MinimumX": 352.0,
+            "MinimumZ": 1056.0,
+            "MaximumX": 384.0,
+            "MaximumZ": 1088.0
+        },
+        {
+            "X": 11,
+            "Z": 34,
+            "ResourceName": "chunk_p11_p34",
+            "Sha256": "8ba388cbb3fc54a15dcfc56a9ee777505059f1427c87542293eb0fc9e4ff52a8",
+            "MinimumX": 352.0,
+            "MinimumZ": 1088.0,
+            "MaximumX": 384.0,
+            "MaximumZ": 1120.0
+        },
+        {
+            "X": 11,
+            "Z": 35,
+            "ResourceName": "chunk_p11_p35",
+            "Sha256": "45443a61944fb7851596ada73db8921d58c9b7e4be068cc759318a5a729b233b",
+            "MinimumX": 352.0,
+            "MinimumZ": 1120.0,
+            "MaximumX": 384.0,
+            "MaximumZ": 1152.0
+        },
+        {
+            "X": 12,
+            "Z": 31,
+            "ResourceName": "chunk_p12_p31",
+            "Sha256": "93ae077e4ec5879655768a73b06d0f45887ab650d0f94929757a4e2cfbd980c4",
+            "MinimumX": 384.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": 12,
+            "Z": 32,
+            "ResourceName": "chunk_p12_p32",
+            "Sha256": "00d2245f7e5848c54be90afe2c05add2744390ac7fc038bc395001b3f928b839",
+            "MinimumX": 384.0,
+            "MinimumZ": 1024.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1056.0
+        },
+        {
+            "X": 12,
+            "Z": 33,
+            "ResourceName": "chunk_p12_p33",
+            "Sha256": "bd0737eee13036dd882dee301220782b3d9649b98492b4a40e13518ae5d2d794",
+            "MinimumX": 384.0,
+            "MinimumZ": 1056.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1088.0
+        },
+        {
+            "X": 12,
+            "Z": 34,
+            "ResourceName": "chunk_p12_p34",
+            "Sha256": "0f6c66e563f111478cfb69a55f7137b98553efa73948c38d15956d7a37a80e64",
+            "MinimumX": 384.0,
+            "MinimumZ": 1088.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1120.0
+        },
+        {
+            "X": 12,
+            "Z": 35,
+            "ResourceName": "chunk_p12_p35",
+            "Sha256": "ba613eaad1b992b70c1d68b7a5b02aa339ba75d95b49cd0bc6ab08e14e98fbd7",
+            "MinimumX": 384.0,
+            "MinimumZ": 1120.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1152.0
+        },
+        {
+            "X": 13,
+            "Z": 31,
+            "ResourceName": "chunk_p13_p31",
+            "Sha256": "542f96a6f372f293dbba07b89d671569073f748379c2e111f90e21a74e994e5b",
+            "MinimumX": 416.0,
+            "MinimumZ": 992.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1024.0
+        },
+        {
+            "X": 13,
+            "Z": 32,
+            "ResourceName": "chunk_p13_p32",
+            "Sha256": "96c2c817fe9258639e1a392d02bd545bf7531398fb5a52040ef9375ddb28febf",
+            "MinimumX": 416.0,
+            "MinimumZ": 1024.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1056.0
+        },
+        {
+            "X": 13,
+            "Z": 33,
+            "ResourceName": "chunk_p13_p33",
+            "Sha256": "c001d3b3c67b9accdeed6f2beaa290a2bea530652fa89c5975702b9c16eb2265",
+            "MinimumX": 416.0,
+            "MinimumZ": 1056.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1088.0
+        },
+        {
+            "X": 13,
+            "Z": 34,
+            "ResourceName": "chunk_p13_p34",
+            "Sha256": "9e35af47c8782f04ee0b4b0aa84ba997451ef6edb2391d2f9ffcefbc204f7915",
+            "MinimumX": 416.0,
+            "MinimumZ": 1088.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1120.0
+        },
+        {
+            "X": 13,
+            "Z": 35,
+            "ResourceName": "chunk_p13_p35",
+            "Sha256": "eaa4c7e30f69ee84a0541cd5901cf6242661743f6d57245ea8aeb6a45e5f41fc",
+            "MinimumX": 416.0,
+            "MinimumZ": 1120.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1152.0
         }
     ]
 }

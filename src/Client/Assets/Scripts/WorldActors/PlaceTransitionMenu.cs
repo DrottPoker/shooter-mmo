@@ -62,6 +62,14 @@ namespace Mmorpg.Client.WorldActors
                     return texts.Get("ui/transitions/stairs-up");
                 case TransitionOpeningKind.StairsDown:
                     return texts.Get("ui/transitions/stairs-down");
+                case TransitionOpeningKind.MineEntrance:
+                    return texts.Get("ui/transitions/mine-entrance");
+                case TransitionOpeningKind.MineExit:
+                    return texts.Get("ui/transitions/mine-exit");
+                case TransitionOpeningKind.LadderUp:
+                    return texts.Get("ui/transitions/ladder-up");
+                case TransitionOpeningKind.LadderDown:
+                    return texts.Get("ui/transitions/ladder-down");
                 default:
                     return string.Empty;
             }
@@ -78,6 +86,14 @@ namespace Mmorpg.Client.WorldActors
                     return texts.Get("ui/transitions/stairs-up-examine");
                 case TransitionOpeningKind.StairsDown:
                     return texts.Get("ui/transitions/stairs-down-examine");
+                case TransitionOpeningKind.MineEntrance:
+                    return texts.Get("ui/transitions/mine-entrance-examine");
+                case TransitionOpeningKind.MineExit:
+                    return texts.Get("ui/transitions/mine-exit-examine");
+                case TransitionOpeningKind.LadderUp:
+                    return texts.Get("ui/transitions/ladder-up-examine");
+                case TransitionOpeningKind.LadderDown:
+                    return texts.Get("ui/transitions/ladder-down-examine");
                 default:
                     return string.Empty;
             }

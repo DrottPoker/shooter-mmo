@@ -501,7 +501,13 @@ the keep's upper cellar, and a stair in the cellar leads back. The upper cellar
 is a storeroom with barrels, crates, a table, and stools, behind a stone
 partition whose gateway stands open; beyond it a stairwell in the floor leads
 down to the lower cellar, a crypt with tombs, two pillars, and a raised part
-with an altar, and a stair there leads back up. See
+with an altar, and a stair there leads back up. A timber frame in the quarry's
+east rock wall is the mouth of a mine, a large natural cave whose rock walls are
+only 2.5 m high, so the camera sees over them: a lit passage leads to a hall with
+four pillars, three Feral Wolves, and a ledge up a ramp, and from there dark
+passages climb 5 m to a sharp bend, cross a deep chasm on a wooden bridge, and
+lead to a shaft whose ladder climbs to open ground in the World's south-east
+corner; a side drift holds five Iron Veins. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character that walks onto the hatch stands at once on the cellar floor in
@@ -522,6 +528,18 @@ with an altar, and a stair there leads back up. See
   the dark.`, and on any visible step, curb, or black side of the stairwell
   `Climb down the stairs` and `Stairs that lead down into the dark.`. Each walks
   the character to the end of the way through.
+- In the mine the character walks the passages, which climb and fall gently,
+  and up the ramp onto the ledge; the ledge's edge toward the hall and the rock
+  walls are too high to climb. A stone curb on both rims of the chasm and the
+  bridge's rails keep everyone from falling in, so the chasm is crossed only on
+  the bridge.
+- A left click on a mine's frame, on the ground inside it, or on the shaft's
+  top takes the way through, as on the hatch. The right-click menu offers
+  `Enter the mine` at the mine mouth, `Leave the mine` at the frame inside, which
+  leads back to the quarry, `Climb up the ladder` at the shaft's foot, and
+  `Climb down the ladder` at the shaft's top on the surface, each with its
+  `Examine` text, such as `A timber frame in the rock. A mine leads into the
+  dark.`.
 - As the character steps into the hatch, onto a stair's top, or onto the
   stairwell's lowest steps the picture fades to black within a quarter of a
   second, and it stays black until the
@@ -529,16 +547,20 @@ with an altar, and a stair there leads back up. See
   second. The camera keeps its angle to the way the character walked. The HUD
   stays readable over the black, and a click meanwhile does nothing in the
   World.
-- The cellars are dark: everything beyond about 35 m fades into black fog,
-  which is fully black at 70 m, the light falls faintly from straight above,
-  and a faint warm light goes with the player's own character. Torches on the
-  walls and candles on the table and the altar light the rooms warmly around
-  them. The camera passes through the cellars' walls instead of being pulled in
-  by them. Back on the surface the daylight is as it was.
+- The cellars and the mine are dark: everything beyond about 35 m fades into
+  black fog, which is fully black at 70 m, the light falls faintly from
+  straight above, and a faint warm light goes with the player's own character.
+  Torches on the walls and candles on the table and the altar light the rooms
+  warmly around them; in the mine torches light only the way from the entry to
+  the hall and the hall itself, and the parts beyond are dark. The camera
+  passes through the walls underground instead of being pulled in by them. Back on
+  the surface the daylight is as it was.
 - Other players see a character that goes through vanish, and see it appear
-  where it arrives once it comes within their view. The cellars' walls keep
-  everyone inside.
-- A character that leaves the game in a cellar comes back in that cellar.
+  where it arrives once it comes within their view. The cellars' and the
+  mine's walls keep everyone inside.
+- A character that leaves the game in a cellar or the mine comes back there.
+- A character that dies underground respawns at the World spawn in the town, as
+  after any [death](#death).
 - A Mob never follows through a transition, and a character that goes through
   loses its target and its attackers.
 - An admin teleport into another place goes black at once and fades in after
@@ -1068,7 +1090,8 @@ no trading between players. The pricing rules are in
 ## Gathering
 
 - Iron Veins and Oak Trees are resource nodes. Development World 2 has seven
-  Iron Veins in the quarry southeast of the town and four Oak Trees in the oak
+  Iron Veins in the quarry southeast of the town, five more in the side drift
+  of the mine below it, and four Oak Trees in the oak
   grove south of the town, and Development World 1 has nine Iron Veins east of
   the spawn.
 - An Iron Vein is grey faceted rock with chunky rust-orange iron ore that shows

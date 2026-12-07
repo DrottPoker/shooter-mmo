@@ -129,7 +129,7 @@ public sealed class WorldActorCompilerTests
         var runtime = WorldActorTestData.CompileWorld("development-world-2");
 
         Assert.Equal(8, runtime.Catalog.Actors.Length);
-        Assert.Equal(26, runtime.Spawns.SpawnInstances.Length);
+        Assert.Equal(34, runtime.Spawns.SpawnInstances.Length);
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.feral_alpha");
         Assert.Equal(3, runtime.Spawns.SpawnInstances.Count(value => value.ActorId == "mob.grey_wolf"));
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "resource.iron_vein");

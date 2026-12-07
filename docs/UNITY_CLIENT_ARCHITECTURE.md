@@ -2578,8 +2578,8 @@ under a black cover, turns the camera, and lights an underground place dark.
 **The scene's places.** `WorldPlacesAuthoring` (`Scripts/Worlds`) on
 `Gameplay/Places` holds the places and transitions of the World's `world.json`
 and one `TransitionOpeningKind` per end, at index `transition * 2 + end`:
-`HatchDown`, `StairsUp`, or `StairsDown`, which names the option and the
-Examine text of the opening. Beside the kind it holds each end's click area at
+`HatchDown`, `StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`,
+or `LadderDown`, which names the option and the Examine text of the opening. Beside the kind it holds each end's click area at
 the same index, read through `OpeningArea`: a world space `Bounds` around
 everything the player sees as the opening. The click area is presentation only;
 it is not in `world.json`, and the worker does not know it. `TryValidate`
@@ -2670,7 +2670,8 @@ tolerance of 0.05 m. The ground point comes from a ray cast against the baked
 collision, so a ray into a stairwell ends on a step, a curb, or a black side,
 and a ray at a stair up on a step or on one of the black panels it ends in, all
 inside the area. It adds the way through, `ui/transitions/hatch-down`,
-`ui/transitions/stairs-up`, or `ui/transitions/stairs-down`, with
+`stairs-up`, `stairs-down`, `mine-entrance`, `mine-exit`, `ladder-up`, or
+`ladder-down` below `ui/transitions/`, with
 `WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
 takes it, and an Examine option with the opening's `-examine` text. Going
 through walks with `MoveTo` to the ground under the middle of the volume, which
@@ -4682,6 +4683,39 @@ Profiler with Deep Profile off. `ClothChainScheduler.LateUpdate` and
 `WorldSceneContext.Update` show the costs above, and the profiler marker
 `ClothChainScheduler.Step` shows the cloth; set `ClothChainScheduler.Budget` to
 compare budgets.
+
+#### The Pointer Ray Over Terrain
+
+`WorldMenuController` builds the menu under the pointer every frame, and its
+providers ask for the ground point under the pointer through
+`LocalPlayerController.TryFindGroundPoint`, a collision raycast. Baked terrain
+is two triangles per height cell, about 131 000 in the
+[mine](DEVELOPMENT_WORLDS.md#the-mine) of Development World 2. When a raycast
+asked the collision world once for every shape in the box around the whole ray,
+a slanting pointer ray over the mine sorted and tested most of them, and
+`WorldMenuController.Update` took 6.3 ms of a frame. `CollisionRaycast` now
+searches the ray in stretches from the near end, as
+[Project Architecture](PROJECT_ARCHITECTURE.md) describes for the shared
+simulation, and finds the same entry.
+
+Measured on 2026-12-07 in the Editor's Play Mode on an Intel Core Ultra 7 270K
+Plus with an NVIDIA GeForce RTX 5070, with no game running, the character
+standing for 30 seconds per place with `ClientMeasurements` recording and no
+other player in the World. The Editor's numbers do not compare with the Player
+baselines above; they compare the places with each other:
+
+| Place | Frame avg / p95 / p99 before | Frame avg / p95 / p99 with the stretches |
+| --- | --- | --- |
+| Mine, on the ledge over the lit hall | 8.1 / 9.3 / 10.2 ms | 2.0 / 2.3 / 2.7 ms |
+| Mine, at the bridge in the dark part | 8.9 / 10.2 / 11.2 ms | 1.9 / 2.2 / 2.6 ms |
+| Surface, at the spawn in the town | 2.0 / 2.4 / 2.8 ms | 1.9 / 2.2 / 2.6 ms |
+| Surface, in the quarry | 1.8 / 2.2 / 2.5 ms | 1.8 / 2.1 / 2.5 ms |
+| Upper cellar, 9 seconds | 1.8 / 2.1 / 2.6 ms | not measured again |
+
+With the stretches the mine's 16 terrain tiles and five torches cost a frame
+about what the surface costs. Before them, 9 seconds with the mine's terrain not
+drawn gave 8.7 ms a frame against 8.9 ms with it drawn, which showed that the
+drawing was not the cost.
 
 ## World Actor And Interaction Client
 

@@ -6,7 +6,7 @@
   "groundHeight": 0.0,
   "bounds": {
     "minimumX": -190.0,
-    "maximumX": 190.0,
+    "maximumX": 428.0,
     "minimumZ": -190.0,
     "maximumZ": 1232.0
   },
@@ -40,6 +40,16 @@
         "maximumX": 24.0,
         "minimumZ": 1220.0,
         "maximumZ": 1232.0
+      }
+    },
+    {
+      "id": "quarry-mine",
+      "kind": "underground",
+      "bounds": {
+        "minimumX": 300.0,
+        "maximumX": 428.0,
+        "minimumZ": 1000.0,
+        "maximumZ": 1128.0
       }
     }
   ],
@@ -118,6 +128,84 @@
             "y": 0.0,
             "z": 1226.25,
             "yawDegrees": 180.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "quarry-mine-mouth",
+      "ends": [
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": 114.35,
+            "maximumX": 115.75,
+            "minimumY": 0.0,
+            "maximumY": 2.2,
+            "minimumZ": -90.95,
+            "maximumZ": -89.05
+          },
+          "arrival": {
+            "x": 111.85,
+            "y": 0.0,
+            "z": -90.0,
+            "yawDegrees": 270.0
+          }
+        },
+        {
+          "placeId": "quarry-mine",
+          "volume": {
+            "minimumX": 304.25,
+            "maximumX": 305.65,
+            "minimumY": 3.8,
+            "maximumY": 6.2,
+            "minimumZ": 1063.05,
+            "maximumZ": 1064.95
+          },
+          "arrival": {
+            "x": 308.15,
+            "y": 4.0,
+            "z": 1064.0,
+            "yawDegrees": 90.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "quarry-mine-shaft",
+      "ends": [
+        {
+          "placeId": "quarry-mine",
+          "volume": {
+            "minimumX": 414.05,
+            "maximumX": 415.95,
+            "minimumY": 6.8,
+            "maximumY": 9.2,
+            "minimumZ": 1120.35,
+            "maximumZ": 1121.75
+          },
+          "arrival": {
+            "x": 415.0,
+            "y": 7.0,
+            "z": 1117.85,
+            "yawDegrees": 180.0
+          }
+        },
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": 164.3,
+            "maximumX": 165.7,
+            "minimumY": 0.0,
+            "maximumY": 2.0,
+            "minimumZ": -165.7,
+            "maximumZ": -164.3
+          },
+          "arrival": {
+            "x": 165.0,
+            "y": 0.0,
+            "z": -162.3,
+            "yawDegrees": 0.0
           }
         }
       ]

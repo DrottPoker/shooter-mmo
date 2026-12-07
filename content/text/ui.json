@@ -1595,6 +1595,38 @@
       "text": "A hatch in the floor. Steps lead down into the dark."
     },
     {
+      "key": "ui/transitions/ladder-down",
+      "text": "Climb down the ladder"
+    },
+    {
+      "key": "ui/transitions/ladder-down-examine",
+      "text": "A ladder in a shaft that leads down into the dark."
+    },
+    {
+      "key": "ui/transitions/ladder-up",
+      "text": "Climb up the ladder"
+    },
+    {
+      "key": "ui/transitions/ladder-up-examine",
+      "text": "A ladder that leads up a shaft to daylight."
+    },
+    {
+      "key": "ui/transitions/mine-entrance",
+      "text": "Enter the mine"
+    },
+    {
+      "key": "ui/transitions/mine-entrance-examine",
+      "text": "A timber frame in the rock. A mine leads into the dark."
+    },
+    {
+      "key": "ui/transitions/mine-exit",
+      "text": "Leave the mine"
+    },
+    {
+      "key": "ui/transitions/mine-exit-examine",
+      "text": "A timber frame in the rock. The way back out of the mine."
+    },
+    {
       "key": "ui/transitions/stairs-down",
       "text": "Climb down the stairs"
     },

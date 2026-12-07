@@ -14,6 +14,10 @@ namespace Mmorpg.Client.Editor
         public static readonly Vector3 HighlandsSize = new Vector3(128f, 40f, 128f);
 
         private const string TerrainDirectory = "Assets/Art/Terrain/DevelopmentWorld2";
+
+        // The rock layer that every terrain of the World shares.
+        private static readonly Color RockLayerColor = new Color(0.45f, 0.42f, 0.38f);
+
         private const int HighlandsHeightmapResolution = 129;
         private const int HighlandsAlphamapResolution = 128;
         private const float HighlandsBaseHeight = 0.02f;
@@ -35,16 +39,7 @@ namespace Mmorpg.Client.Editor
         private static void BuildHighlands(DevelopmentWorldBuilder builder)
         {
             var highlands = builder.Group(builder.Environment, "Highlands");
-            if (!AssetDatabase.IsValidFolder("Assets/Art/Terrain"))
-            {
-                AssetDatabase.CreateFolder("Assets/Art", "Terrain");
-            }
-
-            if (!AssetDatabase.IsValidFolder(TerrainDirectory))
-            {
-                AssetDatabase.CreateFolder("Assets/Art/Terrain", "DevelopmentWorld2");
-            }
-
+            EnsureTerrainDirectory();
             var terrainData = CreateOrUpdateTerrainData();
             var terrainObject = Terrain.CreateTerrainGameObject(terrainData);
             terrainObject.name = "HighlandsTerrain";
@@ -60,6 +55,19 @@ namespace Mmorpg.Client.Editor
             BuildPortal(builder, highlands, "SouthTunnelPortal", TunnelStartZ);
             BuildPortal(builder, highlands, "NorthTunnelPortal", TunnelEndZ - PortalDepth);
             builder.Sign(highlands, "HighlandsSign", new Vector3(56f, 0f, 62f), 45f, "HIGHLANDS\nHills, cliffs, tunnel");
+        }
+
+        private static void EnsureTerrainDirectory()
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Art/Terrain"))
+            {
+                AssetDatabase.CreateFolder("Assets/Art", "Terrain");
+            }
+
+            if (!AssetDatabase.IsValidFolder(TerrainDirectory))
+            {
+                AssetDatabase.CreateFolder("Assets/Art/Terrain", "DevelopmentWorld2");
+            }
         }
 
         private static TerrainData CreateOrUpdateTerrainData()
@@ -94,7 +102,7 @@ namespace Mmorpg.Client.Editor
             terrainData.terrainLayers = new[]
             {
                 CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Grass", new Color(0.36f, 0.47f, 0.33f)),
-                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Rock", new Color(0.45f, 0.42f, 0.38f))
+                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Rock", RockLayerColor)
             };
             terrainData.SetAlphamaps(0, 0, CreateHighlandsAlphamaps(terrainData));
             EditorUtility.SetDirty(terrainData);
@@ -174,7 +182,7 @@ namespace Mmorpg.Client.Editor
             return alphamaps;
         }
 
-        private static TerrainLayer CreateOrUpdateTerrainLayer(string name, Color color)
+        private static TerrainLayer CreateOrUpdateTerrainLayer(string name, Color color, float metallic = 0f)
         {
             var texturePath = TerrainDirectory + "/" + name + "_Albedo.asset";
             var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
@@ -212,7 +220,7 @@ namespace Mmorpg.Client.Editor
             layer.diffuseTexture = texture;
             layer.tileSize = new Vector2(8f, 8f);
             layer.smoothness = 0f;
-            layer.metallic = 0f;
+            layer.metallic = metallic;
             EditorUtility.SetDirty(layer);
             return layer;
         }
