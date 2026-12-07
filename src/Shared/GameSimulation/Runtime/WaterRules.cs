@@ -14,6 +14,12 @@ namespace Mmorpg.GameSimulation
         // Deeper water stops movement at its edge, about chest deep.
         public const float BlockDepth = 1.2f;
 
+        // Solid shapes further apart than this, seen from above, belong to separate grounds, such
+        // as the surface of a World and an underground place far from it. The deep water edges
+        // are made per ground, so it must stay below the distance that the World manifest keeps
+        // between places, WorldPlaceRules.MinimumUndergroundSpacing.
+        public const float SeparateGroundDistance = 150f;
+
         // A water surface this far above the feet still counts, which covers a character
         // that fell into deep water.
         public const float SurfaceSearchHeight = 4f;
