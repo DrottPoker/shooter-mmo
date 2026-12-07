@@ -167,7 +167,7 @@ namespace Mmorpg.Client.Tests.EditMode
             try
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(BuildingCutawayControllerTests.FadeShaderPath);
-                controller.Initialize(new WorldCutaway(), null, new[] { keep.Building }, shader);
+                controller.Initialize(new WorldCutaway(), null, new[] { keep.Building }, null, shader);
                 controller.Present(TowerRoom, CutawayTestBuilding.Focus(TowerRoom), new Vector3(14f, 9f, 0f), Fade);
                 Assert.That(torch.enabled, Is.False, "the east side faces the camera");
                 controller.Present(TowerRoom, CutawayTestBuilding.Focus(TowerRoom), new Vector3(-4f, 9f, 0f), Fade);

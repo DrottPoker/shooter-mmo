@@ -72,9 +72,9 @@ largest, is split by area:
 | `Gameplay/Cloth` | The cloth chains on the bodies with their solver and scheduler; the cloth math itself is the assembly `Mmorpg.Client.Cloth` |
 | `Gameplay/Eyelids` | The eyelids of the bodies, their blink schedule, and its scheduler |
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
-| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, its frame's decision, `WorldCutaway`, the boxes of the hidden parts, `OneSidedWalls`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
+| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, the frame's decisions of its buildings and rooms, `BuildingCutawayDecision` and `RoomCutawayDecision`, `WorldCutaway`, the boxes of the hidden parts, `OneSidedWalls`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
 | `Gameplay/Places` | The change of place: `PlaceTransitionPresenter` with its rules in `PlaceTransitionCover`, `WorldPlaceEnvironment`, `SceneLighting`, and `UndergroundEnvironment`; see [Places And Transitions](#places-and-transitions) |
-| `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, and `BuildingCutawayRules` |
+| `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, `RoomCutaway`, those of an underground room whose pieces are cut, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
@@ -141,11 +141,11 @@ layers from the bottom up:
 | `Mmorpg.Client.Cloth` | `ClothPose`, the cloth's target pose on plain data, `ClothSprings`, the springs that swing the cloth on it, `ClothWorld` and its Burst jobs, `ClothMath`, and the cloth's data types | none |
 | `Mmorpg.Client.Api` | `ApiClient`, HTTP contracts, `ApiError` | none |
 | `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves the content set at start | Api |
-| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
+| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
 | `Mmorpg.Client.Networking` | `RealtimeSimulationClient` with its transport `IRealtimeTransport` and `LiteNetLibRealtimeTransport`, and its parts: `RealtimeSession` with `IRealtimeSession`, `RealtimeMessageTable`, `RealtimePresenceRegistry`, a channel per feature such as `IRealtimeCorpseChannel`, `RealtimeDiagnostics` with `IRealtimeDiagnostics`, `RealtimeSender`, and `RealtimeConnection`; `NetworkMovementSession`, `ClientSessionRecovery`, `WorldExit`, and `ProgressionClientState`, which the items, quests, and UI read the character's level from | Api, Core, Worlds |
 | `Mmorpg.Client.Items` | Inventory, corpse, and vendor client state, prediction, and rules, the item catalog, presentation catalog loading | Api, Core, Networking |
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
-| `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
+| `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway of buildings and underground rooms, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
 | `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
 | `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, combat targeting and approach, the combatant view locator, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
@@ -652,7 +652,9 @@ has none, because it runs the code of its own project.
   build processor of the Editor, writes that file into
   `Assets/Content/Config` before the Addressables content build of every player
   build and deletes it afterwards, so it never exists in the project
-  otherwise, and Git ignores it. `ClientPlayerBuild` names the environment and
+  otherwise, and Git ignores it. A build that fails or is cancelled leaves the
+  file behind, so `ClientBuildFile` also deletes it as soon as the Editor has
+  no build running, and when the Editor loads its scripts. `ClientPlayerBuild` names the environment and
   the stamp that `tools/Build-Client.ps1` asks for, and adds the two versions
   of the code that it builds; any other build, from
   `File > Build Profiles` or a test player, bakes `local` with the commit of the
@@ -2202,7 +2204,9 @@ stands in or comes close to, or that stands in the camera's way, as
 the storeys above the highest storey that shows and the roof fade away, and so
 do the walls of the storeys that show that face the camera or stand between
 the camera and the character. Opening a building is presentation only; the
-baked collision keeps every part.
+baked collision keeps every part. The same controller also cuts the pieces of
+an underground room that the character stands in, as **The rooms** below
+describes.
 
 A building that opens has a `BuildingCutaway` on its root, in
 `Mmorpg.Client.Worlds`. It holds values only, in the building's local space: the
@@ -2266,15 +2270,16 @@ The rules' constants, all in metres or seconds:
 Ownership:
 
 - `ClientBootstrap` adds a `BuildingCutawayController` to every World scene with
-  the scene's `BuildingCutaway` components, the `LocalPlayerSource`, a new
-  `WorldCutaway`, and the fade shader from `ClientConfig`. A building that does
-  not validate is left out with a warning.
+  the scene's `BuildingCutaway` and `RoomCutaway` components, collected in the
+  same walk of the scene, the `LocalPlayerSource`, a new `WorldCutaway`, and the
+  fade shader from `ClientConfig`. A building or a room that does not validate
+  is left out with a warning.
 - The controller alone writes the `WorldCutaway`, the scene's one record of what
   is hidden: every open building with its storey (`OpenBuildingCount`,
   `OpenBuilding`, `OpenStorey`), `HidesAnything`, the boxes of the hidden
-  parts, and a `Revision` that changes with the hidden set. Its readers get it
-  through `Initialize`: `WorldSceneContext` hands it to the local player, and
-  `CutawayConcealment` reads it.
+  parts, of the buildings and the rooms, and a `Revision` that changes with the
+  hidden set. Its readers get it through `Initialize`: `WorldSceneContext`
+  hands it to the local player, and `CutawayConcealment` reads it.
 - `BuildingCutawayDecision`, a plain class, decides the frame for every
   building on its own and keeps each building's level and cut walls of the
   frame before. It collects the boxes of each building's enabled non-trigger
@@ -2293,11 +2298,14 @@ Ownership:
   the exact distance between the segment and the triangle, zero where it
   crosses the face; a degenerate triangle counts as its longest edge. The box
   rejects a line far from them with one test, and a call allocates nothing.
+- `RoomCutawayDecision`, a plain class beside it, decides the frame for every
+  room on its own, as **The rooms** below describes, and keeps each room's
+  open state and the pieces cut by themselves the frame before.
 
-A part is a storey root or a wall's cut root. A renderer or an enabled collider
-belongs to the innermost part root above it, and a part below another part, such
-as a wall of a hidden storey, is hidden and passable with it. Each frame, in
-`LateUpdate` at `Cutaway`:
+A part is a storey root, a wall's cut root, or the cut root of a room's piece. A
+renderer or an enabled collider belongs to the innermost part root above it,
+and a part below another part, such as a wall of a hidden storey, is hidden and
+passable with it. Each frame, in `LateUpdate` at `Cutaway`:
 
 1. The controller reads the character's rendered position from
    `LocalPlayerSource`, calls the camera's `DecidePose`, and reads its
@@ -2404,6 +2412,70 @@ as a wall of a hidden storey, is hidden and passable with it. Each frame, in
    when the part's look becomes Hidden and come back when it leaves Hidden, so a
    torch on a cut wall or a lamp on a hidden storey stops lighting the room.
    Showing everything again restores them.
+
+**The rooms.** An underground room whose walls are cut has a `RoomCutaway` on
+its root, in `Mmorpg.Client.Worlds`. It holds values only, in the room's local
+space: its footprint and its pieces. The footprint is the room's area seen from
+above, as triangles in the local XZ plane, three points each in any winding,
+out to the back faces of its outer walls. A piece is a length of wall, a
+partition, a corner post, or a pillar. It has a cut root, which holds what the
+cut hides above the base that stays, and the colliders below the cut root are
+the space the piece takes in plan. A length of the room's outer wall is
+exterior and also has a point on its back face, the face toward the rock, and
+the unit normal of that face out of the room; a partition, a post, and a pillar
+have neither. A piece also names the pieces of the same room, by index, whose
+cut also cuts it (`Joins`), so a corner post that joins the two walls meeting
+at it is cut with either, and a cut run of wall ends on a cut post.
+`TryValidate` checks the values: the footprint is whole triangles, at least
+one; every piece has a cut root below the room, not the room's root itself,
+with an enabled non-trigger collider below it; every exterior piece has a unit
+normal; and every join names another piece of the room. A room without pieces
+is valid.
+
+`RoomCutawayDecision` numbers its parts, the pieces' cut roots, room by room in
+the order of each room's pieces, and collects the boxes of the enabled
+non-trigger colliders below each cut root once, when it is made. In the same
+frame as the buildings, each room decides for itself:
+
+1. The room is open while its footprint covers the character's position in the
+   room's local space (`FootprintContains`), at any height. There is no
+   approach distance and no margin to leave it by: a character enters and
+   leaves an underground room through a place transition.
+2. In a room that is not open no piece is cut, and every piece forgets that it
+   was cut.
+3. In an open room a piece is cut by itself for one of the two reasons that cut
+   a building's wall: it is exterior and the camera is beyond the plane of its
+   back face (`IsOuterWallFacingCamera`), by `CameraSideMargin`, 0.1 m, to cut
+   a standing piece and up to the face to keep a cut one; or, seen from above,
+   the segment from `FocusPosition` to `DesiredPosition` passes within
+   `CameraPathMargin`, 0.3 m, of the box of a collider below its cut root
+   (`CutawayBox.TouchesInPlan`).
+4. A piece is hidden while it is cut by itself or a piece it joins is. Joins do
+   not chain: a piece hidden only through a join hides none of the pieces that
+   join it. The cut of the frame before, which keeps an outer wall cut up to
+   its face, is the piece's own cut, never one through a join.
+
+A hidden piece is also passable; a room has no other passable part. `Decide`
+returns true when an open room or the hidden set changed, `Clear` closes every
+room and forgets every cut, and neither allocates.
+
+The controller holds both decisions. Its parts are the buildings' parts in
+their decision's order and then the rooms' parts in theirs, so the room part
+`n` is the controller's part `Decision.PartCount + n`, and no room part lies
+below another part. `Rooms` gives the rooms' decision beside `Decision`. Each
+frame the controller asks both decisions and applies the result when either
+changed, and showing everything clears both. A room's piece goes through the
+same part code as a building's wall: while it is hidden its colliders are off,
+it fades to its shadow over `FadeSeconds`, the lights below it are off, and its
+boxes are among the hidden boxes of the `WorldCutaway`, whose `HidesAnything`
+counts it, so the camera, the pointer, and the ground click pass it as they
+pass a cut wall. A room conceals no one: `Conceals` and the open buildings are
+about the buildings' storeys alone.
+
+No room configures a `RoomCutaway` yet, so no room's piece is cut in the game.
+The underground rooms that exist still open toward the camera through their
+one-sided walls, as [Places And Transitions](#places-and-transitions)
+describes.
 
 The parts reach the queries of the World in three ways:
 
@@ -2558,6 +2630,8 @@ The cutaway is Provisional, with these limits:
 - Nameplates behind walls or floors that are not hidden still show.
 - Only cutaway buildings open. A building without a `BuildingCutaway`, the
   terrain, sign posts, and other single things still pull the camera in.
+- A room opens only for the character in its footprint, so a room next to it
+  that stands in the camera's way stays whole. No room has a `RoomCutaway` yet.
 - A hidden part that cannot fade, on another shader than URP Lit or without the
   fade shader, keeps URP's shadow bias, so the faces it lies flush against show
   shadow acne.
@@ -2732,7 +2806,7 @@ Characters move in `Update`. Then, in this order:
 | 50 | `Locomotion` | `CharacterLocomotionAnimator` reads how far its body moved, after every character moved and before the Animator evaluates |
 | 60 | `Projectiles` | `CombatProjectilePresentation` places arrows and bolts in `LateUpdate`, after the bodies posed their hands and drew their strings |
 | 80 | `Place` | `PlaceTransitionPresenter` decides the place cover, turns the camera after a transition, and switches its collision; `WorldPlaceEnvironment` puts on the light of the place and moves the player's own light, so the frame that first draws a new place has its cover, light, and camera |
-| 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
+| 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings and rooms are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
 | 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
 | 100 | `Camera` | `OrbitCameraController` follows the player: it decides its pose unless the cutaway already did this frame, then resolves its collision |
 | 105 | `BodyShadows` | `BodyShadowScheduler` lets each body cast the sun's shadow or not for this frame's views, as [Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view) describes |

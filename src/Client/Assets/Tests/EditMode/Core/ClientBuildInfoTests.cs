@@ -123,6 +123,28 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(File.Exists(Path.Combine(Application.dataPath, "Content", ClientAddresses.ClientBuild)), Is.False);
         }
 
+        // A build that failed or was cancelled leaves the baked file behind; the Editor deletes it
+        // once no build runs.
+        [Test]
+        public void ABakedFileThatABuildLeftIsDeletedWhenNoBuildRuns()
+        {
+            var path = Path.Combine(Application.dataPath, "Content", ClientAddresses.ClientBuild);
+            try
+            {
+                ClientBuildFile.Write(ClientBuildFile.DefaultBuild(ClientBuildKind.Development));
+                Assert.That(File.Exists(path), Is.True);
+
+                Assert.That(ClientBuildFile.DeleteLeftover(), Is.True);
+
+                Assert.That(File.Exists(path), Is.False);
+                Assert.That(File.Exists(path + ".meta"), Is.False);
+            }
+            finally
+            {
+                ClientBuildFile.Delete();
+            }
+        }
+
         // A built client says which servers it fits: the stamp that the build step makes carries the
         // protocol version and simulation revision of the code that is being built, and the baked
         // file holds them.

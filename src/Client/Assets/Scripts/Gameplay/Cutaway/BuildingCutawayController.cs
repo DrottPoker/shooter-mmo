@@ -7,13 +7,15 @@ using UnityEngine.Rendering;
 namespace Mmorpg.Client.Gameplay
 {
     // Opens the buildings that the local player's character stands in or that stand in the
-    // camera's way, as Buildings And Underground in docs/GAME_DESIGN.md decides. Each frame it
-    // asks the player's camera for this frame's pose, BuildingCutawayDecision decides from the
-    // character's rendered position, the camera's focus, and the position the camera wants which
-    // buildings are open and which of their parts are hidden, and this controller shows it. The
-    // camera resolves its collision later in the same frame, with the passable parts out of its
-    // way. A part is a storey root or a wall's cut root, with the renderers, colliders, and
-    // lights below it, found once; a part below another part is hidden and passable with it.
+    // camera's way, and the underground rooms it stands in, as Buildings And Underground in
+    // docs/GAME_DESIGN.md decides. Each frame it asks the player's camera for this frame's pose,
+    // BuildingCutawayDecision and RoomCutawayDecision decide from the character's rendered
+    // position, the camera's focus, and the position the camera wants which buildings and rooms
+    // are open and which of their parts are hidden, and this controller shows it. The camera
+    // resolves its collision later in the same frame, with the passable parts out of its way. A
+    // part is a storey root, a wall's cut root, or a room piece's cut root, with the renderers,
+    // colliders, and lights below it, found once: the buildings' parts first, then the rooms'.
+    // A part below another part of a building is hidden and passable with it.
     // The colliders of a passable part go off at once, so the camera and the pointer pass it: a
     // hidden part, and a storey that shows early above the one the character stands on, whose
     // floor, railings, and props would otherwise come between the camera and the character. A
@@ -40,6 +42,7 @@ namespace Mmorpg.Client.Gameplay
         private WorldCutaway state = new WorldCutaway();
         private LocalPlayerSource localPlayer;
         private BuildingCutawayDecision decision = new BuildingCutawayDecision(null);
+        private RoomCutawayDecision roomDecision = new RoomCutawayDecision(null);
         private Part[] parts = new Part[0];
         private Shader fadeShader;
 
@@ -67,13 +70,19 @@ namespace Mmorpg.Client.Gameplay
             get { return decision; }
         }
 
+        // The rooms' decision; its part n is the controller's part Decision.PartCount + n.
+        public RoomCutawayDecision Rooms
+        {
+            get { return roomDecision; }
+        }
+
         // Whether parts fade, which needs the cutaway fade shader.
         public bool CanFade
         {
             get { return fadeShader != null && fadeShader.isSupported; }
         }
 
-        // The parts in the decision's order.
+        // The buildings' parts in their decision's order, then the rooms' parts in theirs.
         public int PartCount
         {
             get { return parts.Length; }
@@ -103,11 +112,13 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Called by the composition root before the component is activated, with the World scene's
-        // buildings. A building that does not validate is left out with a warning.
+        // buildings and rooms. A building or a room that does not validate is left out with a
+        // warning.
         public void Initialize(
             WorldCutaway cutaway,
             LocalPlayerSource player,
             IReadOnlyList<BuildingCutaway> buildings,
+            IReadOnlyList<RoomCutaway> rooms,
             Shader cutawayFadeShader)
         {
             ShowEverything();
@@ -136,8 +147,30 @@ namespace Mmorpg.Client.Gameplay
                 }
             }
 
+            var validRooms = new List<RoomCutaway>();
+            for (var index = 0; rooms != null && index < rooms.Count; index++)
+            {
+                var room = rooms[index];
+                if (room == null)
+                {
+                    continue;
+                }
+
+                if (room.TryValidate(out var error))
+                {
+                    validRooms.Add(room);
+                }
+                else
+                {
+                    ClientLog.Warning(
+                        ClientLogCategory.Client,
+                        "The room " + room.name + " does not open: " + error);
+                }
+            }
+
             decision = new BuildingCutawayDecision(valid);
-            parts = CollectParts(decision);
+            roomDecision = new RoomCutawayDecision(validRooms);
+            parts = CollectParts(decision, roomDecision);
         }
 
         private void LateUpdate()
@@ -176,7 +209,9 @@ namespace Mmorpg.Client.Gameplay
         // orbits, and the position the camera wants, and moves every fade by the frame's time.
         public void Present(Vector3 characterPosition, Vector3 cameraFocus, Vector3 cameraPosition, float deltaTime)
         {
-            if (decision.Decide(characterPosition, cameraFocus, cameraPosition))
+            var changed = decision.Decide(characterPosition, cameraFocus, cameraPosition);
+            changed |= roomDecision.Decide(characterPosition, cameraFocus, cameraPosition);
+            if (changed)
             {
                 ApplyDecision();
             }
@@ -184,10 +219,11 @@ namespace Mmorpg.Client.Gameplay
             AdvanceLooks(deltaTime);
         }
 
-        // Closes every building and shows every part at once.
+        // Closes every building and room and shows every part at once.
         public void ShowEverything()
         {
             var changed = decision.Clear();
+            changed |= roomDecision.Clear();
             if (!changed && !showsAnyCut)
             {
                 return;
@@ -216,12 +252,19 @@ namespace Mmorpg.Client.Gameplay
         {
             hiddenBoxes.Clear();
             var anyHidden = false;
+            var buildingParts = decision.PartCount;
             for (var index = 0; index < parts.Length; index++)
             {
                 var part = parts[index];
-                var hidden = decision.IsHidden(index) || (part.Parent >= 0 && parts[part.Parent].Hidden);
+
+                // A room's hidden piece is passable; a room has no other passable part.
+                var decidedHidden = index < buildingParts
+                    ? decision.IsHidden(index)
+                    : roomDecision.IsHidden(index - buildingParts);
+                var decidedPassable = index < buildingParts ? decision.IsPassable(index) : decidedHidden;
+                var hidden = decidedHidden || (part.Parent >= 0 && parts[part.Parent].Hidden);
                 part.Hidden = hidden;
-                var passable = decision.IsPassable(index) || (part.Parent >= 0 && parts[part.Parent].Passable);
+                var passable = decidedPassable || (part.Parent >= 0 && parts[part.Parent].Passable);
                 if (passable != part.Passable)
                 {
                     part.Passable = passable;
@@ -453,24 +496,38 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
-        // Every part with the renderers, the enabled colliders, and the lights that belong to it
-        // and to no part below it.
-        private static Part[] CollectParts(BuildingCutawayDecision buildings)
+        // Every part, the buildings' first and the rooms' after them, with the renderers, the
+        // enabled colliders, and the lights that belong to it and to no part below it.
+        private static Part[] CollectParts(BuildingCutawayDecision buildings, RoomCutawayDecision rooms)
         {
-            var partOfRoot = new Dictionary<Transform, int>();
+            var roots = new Transform[buildings.PartCount + rooms.PartCount];
+            var parents = new int[roots.Length];
             for (var index = 0; index < buildings.PartCount; index++)
             {
-                var root = buildings.PartRoot(index);
+                roots[index] = buildings.PartRoot(index);
+                parents[index] = buildings.ParentOf(index);
+            }
+
+            for (var index = 0; index < rooms.PartCount; index++)
+            {
+                roots[buildings.PartCount + index] = rooms.PartRoot(index);
+                parents[buildings.PartCount + index] = -1;
+            }
+
+            var partOfRoot = new Dictionary<Transform, int>();
+            for (var index = 0; index < roots.Length; index++)
+            {
+                var root = roots[index];
                 if (root != null && !partOfRoot.ContainsKey(root))
                 {
                     partOfRoot.Add(root, index);
                 }
             }
 
-            var collected = new Part[buildings.PartCount];
+            var collected = new Part[roots.Length];
             for (var index = 0; index < collected.Length; index++)
             {
-                var root = buildings.PartRoot(index);
+                var root = roots[index];
                 var renderers = new List<Renderer>();
                 var colliders = new List<Collider>();
                 var boxes = new List<CutawayBox>();
@@ -510,7 +567,7 @@ namespace Mmorpg.Client.Gameplay
 
                 collected[index] = new Part(
                     root,
-                    buildings.ParentOf(index),
+                    parents[index],
                     renderers.ToArray(),
                     colliders.ToArray(),
                     boxes.ToArray(),
@@ -556,7 +613,7 @@ namespace Mmorpg.Client.Gameplay
 
             public Transform Root { get; }
 
-            // The part this one lies below, or -1.
+            // The part this one lies below, or -1, which every room part has.
             public int Parent { get; }
 
             public Renderer[] Renderers { get; }

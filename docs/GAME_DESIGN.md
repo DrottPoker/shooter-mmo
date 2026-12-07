@@ -81,7 +81,7 @@ questions. Numbers are starting values for tuning, not final balance.
 | Races | Humans only for now |
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
-| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, draw their outer walls toward the room only, and lie in an underground area apart from the surface, reached through transitions |
+| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, are built of pieces whose walls are cut down toward the camera as a building's are, and lie in an underground area apart from the surface, reached through transitions |
 | Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
 | Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
@@ -583,10 +583,14 @@ look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own
 character, as
 [Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.
-Planned: the fade of single things that cover the character outdoors, such as
-trees and cliffs, and tunnels under terrain whose ground fades. Today a tunnel
-under terrain and everything outdoors stay solid in the picture, and only pull
-the camera in front of them.
+Planned: underground rooms built of pieces from a kit, whose walls are cut
+down toward the camera; the fade of single things that cover the character
+outdoors, such as trees and cliffs; and tunnels under terrain whose ground
+fades. Today the client can cut the pieces of such a room, but the three
+underground places are not built of pieces yet: they draw their outer walls
+toward the room only, so a wall seen from behind is not drawn and nothing of
+them is lowered. A tunnel under terrain and everything outdoors stay solid in
+the picture, and only pull the camera in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides
@@ -671,17 +675,29 @@ RuneScape does, opened above the character.
   option and walks the character there. The picture fades to black, stays
   black until the client has arrived, and fades in again. The camera keeps its
   angle to the direction of travel.
-- The outer walls of an underground place, and the dark around a stair, are
-  drawn toward the room only. A wall seen from behind is not drawn, so the
-  camera's side of a room is open and the player sees in over it, and the top
-  of a wall and of the rock around a room is open darkness. Nothing is lowered
-  or faded at runtime: what shows follows from which side the camera looks at,
-  so the walls of a building are cut by the building's opening and those of
-  its cellar need nothing of the kind. A wall inside a room, such as a
-  partition between two parts of it, is drawn on both sides, stands whole, and
-  hides what is behind it. A click through an open wall reaches the floor
-  behind it. The walls stay whole in the collision. The camera passes through
-  everything underground instead of being pulled in.
+- The walls of an underground place are bodies with a thickness, as a
+  building's are, and not faces: every wall is 2.5 m high, a built wall is
+  0.4 m thick and rock 0.6 m, and each has a base of 0.3 m. Rock has an uneven
+  top, back, and base around those measures. A face drawn toward the room
+  only looks whole while it is flat, but a rugged rock face seen along itself
+  shows some of its folds and not others, as shards.
+- An underground room is built of pieces from a kit on a grid of 2 m: lengths
+  of wall, partitions, corner posts, pillars, stairs, openings, and props. A
+  new room is a small map of where its floor is and takes no new art.
+- Each piece of a room's walls is cut down to its base on its own, by the two
+  rules that cut a building's wall: a piece of the outer wall while the camera
+  is behind it, and any piece, also a partition or a pillar, while it stands
+  between the camera and the character, within 0.3 m of the line between
+  them seen from above. A corner post is cut with a piece that meets at it,
+  so a cut run of wall ends cleanly. A cut piece fades as a building's wall
+  does and its base stays, so the camera's side of a room is a low kerb the
+  player sees in over. Only the room the character stands in is cut.
+- The top of a wall and the rock around a room are open darkness, and the
+  dark around a stair is drawn toward the room only. A click through a cut
+  piece reaches the floor behind it. The walls stay whole in the collision.
+  The camera passes through everything underground instead of being pulled
+  in. No light hangs on the part of a wall that is cut: torches stand on the
+  floor, so cutting a wall never changes the light of the room.
 - The ground of an underground place rises and falls as it does on the
   surface, under the same movement rules: slopes, steps, stairs, ramps,
   ledges, and bridges. Differences in height that lie beside each other belong
@@ -714,13 +730,10 @@ RuneScape does, opened above the character.
 
 ### Proposed
 
-- The walls of an underground place are 3 to 4 m high at most, so a wall
-  inside a room and a steep edge cover little from the camera's lowest angle.
 - The fog ends sight at about 70 m. The picture fades to black in 0.25 s and
   fades in again in 0.35 s.
-- If a wall inside a room, a pillar, or a steep edge covers the player's own
-  character too often, the single piece that covers it fades in a small area.
-  Nothing else underground fades.
+- If a steep edge inside a place covers the player's own character too often,
+  it fades in a small area around the character.
 - Instances may use the same transition later.
 - Single things that cover the character outdoors, such as a tree crown or a
   cliff, fade in a small area around the line from the camera to the character.
