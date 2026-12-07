@@ -2,7 +2,8 @@
 sides at the game camera pitch, plus a fifth view with a 1.8 m mannequin for scale. Only
 the Export collection is rendered, without a building's footprints and collider proxies, on a dark
 green ground; an underground room shows without its collider proxies and as the game draws it
-underground, over black and without a face from behind.
+underground, over black and without a face from behind, and an underground kit likewise, each
+piece alone in its row with its own light.
 The sheet of an attachment shows it alone
 and held on its socket by the bodies of an animation library. The sheet of an animation library
 shows every clip on the bodies of its Reference collection instead: two rows of frames per clip,
@@ -22,7 +23,7 @@ from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
-from . import bodies, building_core, cage, cloth, coverage, garment, paint, poses, underground_core
+from . import bodies, building_core, cage, cloth, coverage, garment, paint, poses, underground_core, underground_kit_core
 from .scene import ArtPipelineError, descendants, export_objects, root_objects
 
 YAWS = (35.0, 125.0, 215.0, 305.0)
@@ -211,23 +212,28 @@ def _light_underground(scene: bpy.types.Scene, sun: bpy.types.Object, objects: l
             light.data.use_shadow = False
 
 
-def render_sheet(output: str, cell: int, building: bool = False, underground_room: bool = False) -> str:
+def render_sheet(output: str, cell: int, building: bool = False, underground_room: bool = False,
+                 underground_kit: bool = False) -> str:
     """The sheet of a static asset. A building's footprints and collider proxies are left out, as
     the game leaves them out, so the sheet shows the building as it is drawn. So are an underground
     room's collider proxies, and a room shows as the game draws it underground: no face from
     behind, as the game culls back faces, so the sheet looks into the room over the walls on the
     camera's side, over black without a ground, in the light of an underground place with its own
-    point lights. The file is not saved."""
+    point lights. An underground kit shows the same way without its collider proxies: no face from
+    behind, so an open face that is wound the wrong way is missing in the sheet as it is in the
+    game; a row shows its piece alone, so only that piece's own light shines in it. The file is not
+    saved."""
     os.makedirs(os.path.dirname(output), exist_ok=True)
     scene = bpy.context.scene
     exported = [o for o in export_objects() if building_core.drawn(o.name, building)
-                and not (underground_room and underground_core.is_proxy(o.name))]
+                and not (underground_room and underground_core.is_proxy(o.name))
+                and not (underground_kit and underground_kit_core.is_proxy(o.name))]
     roots = root_objects()
     for obj in scene.objects:
         obj.hide_render = obj not in exported
 
     camera, sun = _studio(scene, cell)
-    if underground_room:
+    if underground_room or underground_kit:
         _cull_back_faces(scene, exported)
         _light_underground(scene, sun, exported)
     else:

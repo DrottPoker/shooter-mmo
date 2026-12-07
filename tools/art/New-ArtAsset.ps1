@@ -16,7 +16,8 @@ param(
     # The new asset folder art/<Category>/<Name>, such as art/WorldActors/Resource_CopperVein,
     # art/Animations/Human_Combat, art/Paint/ChainShirt, art/Cages/Humanoid, art/Garments/Shirt, or
     # art/GarmentTextures/LinenShirt. A static asset below art/Buildings is a building, and one below
-    # art/Underground an underground room, each with one root.
+    # art/Underground an underground room, each with one root; one below art/UndergroundKits is an
+    # underground kit with one root per piece.
     [Parameter(Mandatory = $true)]
     [string]$Asset,
     # static: the names of the top-level objects the game code expects, such as Available, Depleted.
@@ -471,6 +472,9 @@ switch ($Kind) {
         }
         elseif ($manifest.UndergroundRoom) {
             Write-Host "Build the room below $($Roots[0]) in the Export collection by the rules of an underground room (docs/ART_PIPELINE.md, Underground Rooms), then review, approve, and export it as docs/ART_PIPELINE.md describes under Make An Underground Room."
+        }
+        elseif ($manifest.UndergroundKit) {
+            Write-Host "Build each piece below its root $($Roots -join ', ') in the Export collection by the rules of an underground kit (docs/ART_PIPELINE.md, Underground Kits), then review, approve, and export it as docs/ART_PIPELINE.md describes under Make An Underground Kit."
         }
         else {
             Write-Host "Model below the roots $($Roots -join ', ') in the Export collection, then review, approve, and export it as docs/ART_PIPELINE.md describes under Add A New Asset."

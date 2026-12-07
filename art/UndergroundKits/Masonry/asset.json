@@ -1,0 +1,128 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/UndergroundKits/Masonry.fbx",
+    "rootObjects": [
+        "Wall",
+        "WallB",
+        "Partition",
+        "PartitionB",
+        "Post",
+        "Pillar",
+        "Arch",
+        "GateLeaf",
+        "Stair05",
+        "Stair10",
+        "StairUp",
+        "StairDown",
+        "Floor",
+        "Torch",
+        "Barrel",
+        "Barrels",
+        "Crate",
+        "CrateStack",
+        "Table",
+        "Stool",
+        "Tomb",
+        "Altar"
+    ],
+    "triangleBudget": 4000,
+    "content": {
+        "version": 1,
+        "sourceSha256": "85e0b8cdad660684090d6d8c3dd8b155a420a049d56474c3e723cb92f0ddffd0",
+        "stages": {
+            "model": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851"
+        },
+        "parts": {
+            "materials": "ec0e8a510d9c0ee35759189c5c9cd1567c673ae89a5f442bc3787c70ccbf1795",
+            "shape": "998c891ad1c1bee2ba1be6a1cb5979678bb34fc080ce2a296da2e4c66bcb439b",
+            "uv": "ad8847140eaff5d1b28b4efb94842d14d6f179c11574426f209d58ffb4ae07ec"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-07",
+            "contentSha256": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851"
+        }
+    },
+    "export": {
+        "contentSha256": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851",
+        "targetSha256": "7dd096c35f448f3605e5373edb47228d3c705892cdbe1071f8ee368bc003f92f",
+        "materials": [
+            {
+                "name": "M_Masonry_Floor",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Masonry_Floor",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Masonry_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
+            },
+            {
+                "name": "M_Masonry_Iron",
+                "baseColor": "#4B4B50",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Masonry_Stone",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Masonry_Stone",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Masonry_StoneDark",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Masonry_StoneDark",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Masonry_Wax",
+                "baseColor": "#E7DFC8",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Masonry_Wood",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Masonry_Wood",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_Masonry_Floor",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Masonry_Floor.png",
+                "sha256": "7b7c0ca12ceb1fbbf37c79e8608022414daac6b629e46980466c7180e7f5a7bc"
+            },
+            {
+                "name": "T_Masonry_Stone",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Masonry_Stone.png",
+                "sha256": "1e00ad3fc395147ccb8facf158954a082c53f55de80098a5521d4055abefb6b8"
+            },
+            {
+                "name": "T_Masonry_StoneDark",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Masonry_StoneDark.png",
+                "sha256": "03620ccc3b7afb288f3add19279bd5236610fd3bc1ce468949b2a2884a59d48b"
+            },
+            {
+                "name": "T_Masonry_Wood",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Masonry_Wood.png",
+                "sha256": "0c4464921ed70bffca5c3de946fd01c6a5d5bc2ed07e84119e5c1acc0ce5f0f9"
+            }
+        ],
+        "lights": [
+            { "name": "Light_Altar", "color": "#FF9E4C", "intensity": 2.2, "range": 4.0 },
+            { "name": "Light_Table", "color": "#FF9E4C", "intensity": 1.5, "range": 3.5 },
+            { "name": "Light_Torch", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 }
+        ]
+    }
+}

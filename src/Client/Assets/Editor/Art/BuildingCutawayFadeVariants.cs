@@ -12,8 +12,9 @@ namespace Mmorpg.Client.Editor
     // of its URP Lit materials on Mmorpg/BuildingCutawayFade, which keep the keywords of their
     // source, such as _EMISSION. A player build keeps only the variants a material in the build
     // uses, so ClientConfig references one material asset on the fade shader per keyword set of
-    // the materials that can fade: the project materials of every exported building and the
-    // Development World palette's, on URP Lit. The set without keywords is one of them: the
+    // the materials that can fade: the project materials of every exported building and every
+    // exported underground kit, whose pieces the cutaway of a room fades, and the Development World
+    // palette's, on URP Lit. The set without keywords is one of them: the
     // shader's own reference keeps no variant once a material in the build uses another one. Each
     // is a copy of the first material with its set, without its base map, named after the set
     // below Assets/Art/Materials/Cutaway. The art follow-up runs Update after it creates the
@@ -41,11 +42,11 @@ namespace Mmorpg.Client.Editor
                 : "Updated the cutaway fade variants: " + string.Join(", ", changed) + ".");
         }
 
-        // The materials that can fade, buildings first, without repeats.
+        // The materials that can fade, buildings first, then underground kits, without repeats.
         public static IReadOnlyList<Material> FadingMaterials()
         {
             var materials = new List<Material>();
-            foreach (var manifest in ArtAssetManifests.Buildings())
+            foreach (var manifest in ArtAssetManifests.Buildings().Concat(ArtAssetManifests.UndergroundKits()))
             {
                 materials.AddRange(manifest.export.materials.Select(record => ArtModelImportRules.FindProjectMaterial(record.name)));
             }

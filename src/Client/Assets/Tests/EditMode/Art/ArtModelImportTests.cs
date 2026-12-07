@@ -72,9 +72,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(importer.bakeAxisConversion, Is.True, path);
                 Assert.That(importer.preserveHierarchy, Is.True, path);
                 Assert.That(importer.importCameras, Is.False, path);
-                // Only a building or an underground room imports its lights, whose values its import
-                // sets from the record.
-                Assert.That(importer.importLights, Is.EqualTo(manifest.IsBuilding || manifest.IsUndergroundRoom), path);
+                // Only a building, an underground room, or an underground kit imports its lights, whose
+                // values its import sets from the record.
+                Assert.That(importer.importLights, Is.EqualTo(manifest.IsBuilding || manifest.IsUndergroundRoom || manifest.IsUndergroundKit), path);
                 Assert.That(importer.importVisibility, Is.False, path);
                 // Only hair keeps its shape keys, its form under headwear.
                 Assert.That(importer.importBlendShapes, Is.EqualTo(ArtModelImportRules.HasShapeKeys(manifest)), path);
@@ -621,7 +621,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(importer.isReadable, Is.False, path);
                 Assert.That(importer.maxTextureSize, Is.EqualTo(ArtModelImportRules.MaximumTextureSizeOf(path)), path);
                 Assert.That(importer.npotScale, Is.EqualTo(ArtModelImportRules.NonPowerOfTwoOf(path)), path);
-                // The tiles of a building or an underground room repeat; every other texture is clamped.
+                // The tiles of a building, an underground room, or an underground kit repeat; every
+                // other texture is clamped.
                 Assert.That(importer.wrapMode, Is.EqualTo(ArtModelImportRules.WrapModeOf(path)), path);
                 // Paint layers keep their alpha, where the paint covers the skin, and garments theirs,
                 // where they are cut.
@@ -686,17 +687,18 @@ namespace Mmorpg.Client.Tests.EditMode
                     roots.All(root => model.transform.Find(root) != null),
                     Is.True,
                     path + " lacks a root object of its manifest");
-                // Only the import of a building or an underground room adds colliders, on its
-                // collider proxies; see BuildingModelImportTests and UndergroundRoomModelImportTests.
-                var lit = manifest.IsBuilding || manifest.IsUndergroundRoom;
+                // Only the import of a building, an underground room, or an underground kit adds
+                // colliders, on its collider proxies; see BuildingModelImportTests,
+                // UndergroundRoomModelImportTests, and UndergroundKitModelImportTests.
+                var lit = manifest.IsBuilding || manifest.IsUndergroundRoom || manifest.IsUndergroundKit;
                 if (!lit)
                 {
                     Assert.That(model.GetComponentsInChildren<Collider>(true), Is.Empty, path);
                 }
 
                 Assert.That(model.GetComponentsInChildren<Camera>(true), Is.Empty, path);
-                // Only the import of a building or an underground room adds lights, exactly those of
-                // its export record.
+                // Only the import of a building, an underground room, or an underground kit adds
+                // lights, exactly those of its export record.
                 Assert.That(
                     model.GetComponentsInChildren<Light>(true).Select(light => light.name).OrderBy(name => name, System.StringComparer.Ordinal),
                     Is.EqualTo(lit ? manifest.export.lights.Select(light => light.name) : Enumerable.Empty<string>()),

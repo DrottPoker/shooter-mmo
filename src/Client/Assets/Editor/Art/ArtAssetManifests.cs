@@ -36,6 +36,10 @@ namespace Mmorpg.Client.Editor
         // toward the room only; see IsUndergroundRoom.
         public const string UndergroundFolder = "art/Underground";
 
+        // The folder of the underground kits, static assets of pieces that rooms are built of; see
+        // IsUndergroundKit.
+        public const string UndergroundKitFolder = "art/UndergroundKits";
+
         // asset.json targets are repository paths; Unity asset paths start at Assets/.
         public const string ClientProjectPrefix = "src/Client/";
 
@@ -113,6 +117,15 @@ namespace Mmorpg.Client.Editor
             return ManifestPaths()
                 .Select(Load)
                 .Where(manifest => manifest.IsUndergroundRoom && manifest.IsExported)
+                .ToArray();
+        }
+
+        // The exported underground kits.
+        public static ArtAssetManifest[] UndergroundKits()
+        {
+            return ManifestPaths()
+                .Select(Load)
+                .Where(manifest => manifest.IsUndergroundKit && manifest.IsExported)
                 .ToArray();
         }
 
@@ -301,6 +314,18 @@ namespace Mmorpg.Client.Editor
             }
         }
 
+        // An underground kit, a static asset below art/UndergroundKits, as
+        // tools/art/ArtPipelineCommon.ps1 marks it: its import adds its colliders, its lights, and the
+        // values of its cut pieces.
+        public bool IsUndergroundKit
+        {
+            get
+            {
+                return string.Equals(kind, "static", StringComparison.Ordinal)
+                    && AssetPath.StartsWith(ArtAssetManifests.UndergroundKitFolder + "/", StringComparison.Ordinal);
+            }
+        }
+
         public string UnityTargetPath
         {
             get { return ArtAssetManifests.ToUnityPath(target); }
@@ -390,7 +415,7 @@ namespace Mmorpg.Client.Editor
         public ArtMaterialRecord[] materials = Array.Empty<ArtMaterialRecord>();
         public ArtTextureRecord[] textures = Array.Empty<ArtTextureRecord>();
         public ArtClipRecord[] clips = Array.Empty<ArtClipRecord>();
-        // A building's point lights, sorted by name.
+        // The point lights of a building, an underground room, or an underground kit, sorted by name.
         public ArtLightRecord[] lights = Array.Empty<ArtLightRecord>();
         // A paint layer's smoothness and metallic.
         public float smoothness = -1f;

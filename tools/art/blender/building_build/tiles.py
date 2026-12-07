@@ -26,17 +26,19 @@ def tone(color, factor, warm=0.0):
 
 
 class Canvas:
-    """A square tile, y up, in linear color. A stroke that leaves one edge comes in at the other."""
+    """A square tile, y up, in linear color. A stroke that leaves one edge comes in at the other.
+    size: the tile's size in pixels, for a tile that covers more meters than the others."""
 
-    def __init__(self, base, seed):
-        self.px = np.empty((N, N, 3), np.float32)
+    def __init__(self, base, seed, size=N):
+        self.size = size
+        self.px = np.empty((size, size, 3), np.float32)
         self.px[:] = base
         self.rng = random.Random(seed)
 
     def stroke(self, points, radius, color, opacity=1.0, hardness=0.6, taper=0.0):
         """One brush stroke along a line of points: flat inside, soft at its edge, thinner at its ends."""
         xs, ys = [p[0] for p in points], [p[1] for p in points]
-        if len(points) > 2 and max(max(xs) - min(xs), max(ys) - min(ys)) + 2 * radius + 4 > N - 4:
+        if len(points) > 2 and max(max(xs) - min(xs), max(ys) - min(ys)) + 2 * radius + 4 > self.size - 4:
             # A stroke about as wide as the tile is painted in halves, so its pixels modulo the tile
             # never repeat within one half.
             middle = len(points) // 2
@@ -62,7 +64,7 @@ class Canvas:
             dab = np.clip((r - distance) / (r * (1.0 - hardness) + 0.75), 0.0, 1.0)
             np.maximum(mask[b0:b1, a0:a1], dab, out=mask[b0:b1, a0:a1])
         # The stroke's pixels taken modulo the tile: what leaves one edge comes in at the other.
-        index = np.ix_(np.arange(y_lo, y_hi) % N, np.arange(x_lo, x_hi) % N)
+        index = np.ix_(np.arange(y_lo, y_hi) % self.size, np.arange(x_lo, x_hi) % self.size)
         alpha = (mask * opacity)[:, :, None]
         self.px[index] = self.px[index] * (1.0 - alpha) + np.asarray(color, np.float32) * alpha
 
@@ -126,7 +128,7 @@ def paint_block(c, x0, y0, x1, y1, color, gap, crack=None, chip=None, rough=1.0)
 
 def paint_courses(c, color, size_m, course_m, courses, gap, rough=1.0):
     """Courses of stones. courses: (start, [(length, tone, warm, crack, chip)]) with lengths in meters."""
-    scale = N / size_m
+    scale = c.size / size_m
     for index, (start, blocks) in enumerate(courses):
         x = start * scale
         for length, factor, warm, crack, chip in blocks:
@@ -144,19 +146,19 @@ def paint_plank(c, y0, y1, color, joints, knots, gap, nails=False):
     rows = int(math.ceil((height - 2 * r) / (r * 0.75))) + 1
     for row in range(rows):
         y = y0 + r + (height - 2 * r) * row / (rows - 1)
-        c.stroke(c.line(0.0, y, N, y, r * 0.2), r, tone(color, 1.0 + rng.uniform(-0.07, 0.07)), 1.0, 0.75)
+        c.stroke(c.line(0.0, y, c.size, y, r * 0.2), r, tone(color, 1.0 + rng.uniform(-0.07, 0.07)), 1.0, 0.75)
     for _ in range(6):
         y = rng.uniform(y0 + 4.0, y1 - 4.0)
-        start = rng.uniform(0.0, N)
+        start = rng.uniform(0.0, c.size)
         c.stroke(c.line(start, y, start + rng.uniform(250.0, 700.0), y + rng.uniform(-5.0, 5.0), 2.5), 1.7,
                  tone(color, 0.68), 0.5, 0.5, 0.8)
     for _ in range(3):
         y = rng.uniform(y0 + 4.0, y1 - 4.0)
-        start = rng.uniform(0.0, N)
+        start = rng.uniform(0.0, c.size)
         c.stroke(c.line(start, y, start + rng.uniform(200.0, 500.0), y + rng.uniform(-4.0, 4.0), 2.0), 2.2,
                  tone(color, 1.18), 0.35, 0.4, 0.8)
-    c.stroke(c.line(0.0, y1 - 2.5, N, y1 - 2.5, 0.8), 2.6, tone(color, 1.25), 0.55, 0.5)
-    c.stroke(c.line(0.0, y0 + 3.0, N, y0 + 3.0, 0.8), 3.2, tone(color, 0.58), 0.65, 0.5)
+    c.stroke(c.line(0.0, y1 - 2.5, c.size, y1 - 2.5, 0.8), 2.6, tone(color, 1.25), 0.55, 0.5)
+    c.stroke(c.line(0.0, y0 + 3.0, c.size, y0 + 3.0, 0.8), 3.2, tone(color, 0.58), 0.65, 0.5)
     for x, size in knots:
         knot_y = (y0 + y1) * 0.5 + rng.uniform(-0.15, 0.15) * height
         for ring, (factor, alpha) in enumerate(((0.75, 0.45), (0.62, 0.5))):

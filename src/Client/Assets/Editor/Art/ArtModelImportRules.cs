@@ -19,8 +19,9 @@ namespace Mmorpg.Client.Editor
     // model is skinned to its body's armature without an avatar of its own, because the character
     // it is put on animates it. An attachment's model is static and readable, because the body that
     // holds it combines it. A building's model is static and gets its colliders and its cutaway from
-    // BuildingModelImport after it imported, and an underground room's its colliders and one-sided
-    // walls from UndergroundRoomModelImport.
+    // BuildingModelImport after it imported, an underground room's its colliders and one-sided walls
+    // from UndergroundRoomModelImport, and an underground kit's its colliders and the values of its
+    // cut pieces from UndergroundKitModelImport.
     public sealed class ArtModelImportRules : AssetPostprocessor
     {
         public const string ModelFolder = "Assets/Art/Models";
@@ -35,6 +36,8 @@ namespace Mmorpg.Client.Editor
         public const string BuildingTextureFolder = TextureFolder + "/Buildings";
         // So are an underground room's.
         public const string UndergroundRoomTextureFolder = TextureFolder + "/Underground";
+        // And an underground kit's.
+        public const string UndergroundKitTextureFolder = TextureFolder + "/UndergroundKits";
         // A dyeable garment texture's dye mask, whose channels are data, not colors.
         public const string DyeMaskSuffix = "_Dye.png";
         public const int MaximumTextureSize = 2048;
@@ -320,11 +323,18 @@ namespace Mmorpg.Client.Editor
             return assetPath.StartsWith(UndergroundRoomTextureFolder + "/", StringComparison.Ordinal);
         }
 
-        // The tile of a building or an underground room repeats; every other texture lies once over
-        // its UV layout and is clamped, so its edges never bleed into each other.
+        public static bool IsUndergroundKitTexture(string assetPath)
+        {
+            return assetPath.StartsWith(UndergroundKitTextureFolder + "/", StringComparison.Ordinal);
+        }
+
+        // The tile of a building, an underground room, or an underground kit repeats; every other
+        // texture lies once over its UV layout and is clamped, so its edges never bleed into each other.
         public static TextureWrapMode WrapModeOf(string assetPath)
         {
-            return IsBuildingTexture(assetPath) || IsUndergroundRoomTexture(assetPath) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            return IsBuildingTexture(assetPath) || IsUndergroundRoomTexture(assetPath) || IsUndergroundKitTexture(assetPath)
+                ? TextureWrapMode.Repeat
+                : TextureWrapMode.Clamp;
         }
 
         public static void ApplyTextureSettings(TextureImporter importer, bool alpha = false,
@@ -375,8 +385,8 @@ namespace Mmorpg.Client.Editor
             importer.importVisibility = false;
             importer.importBlendShapes = false;
             // Presentation never takes part in physics; gameplay colliders come from the server. The
-            // colliders of a building or an underground room come from its proxies, which its import
-            // reads.
+            // colliders of a building, an underground room, or an underground kit come from its
+            // proxies, which its import reads.
             importer.addCollider = false;
             importer.isReadable = false;
             importer.meshCompression = ModelImporterMeshCompression.Off;
@@ -420,18 +430,32 @@ namespace Mmorpg.Client.Editor
             else
             {
                 ApplyStaticModelSettings(importer);
-                // The lights of a building or an underground room: its import sets every value from
-                // the export record. The importer makes the Light itself, since a Light added to an
-                // empty node after the import made two imports of the same file differ.
-                importer.importLights = manifest != null && (manifest.IsBuilding || manifest.IsUndergroundRoom);
+                // The lights of a building, an underground room, or an underground kit: its import
+                // sets every value from the export record. The importer makes the Light itself, since
+                // a Light added to an empty node after the import made two imports of the same file
+                // differ.
+                importer.importLights = manifest != null && (manifest.IsBuilding || manifest.IsUndergroundRoom || manifest.IsUndergroundKit);
             }
+        }
+
+        // The failure of an import of a building, an underground room, or an underground kit.
+        private static string FailureOf(ArtAssetManifest manifest)
+        {
+            if (manifest.IsBuilding)
+            {
+                return " is no building that opens: ";
+            }
+
+            return manifest.IsUndergroundRoom ? " is no underground room: " : " is no underground kit: ";
         }
 
         // A building's proxies become its colliders, its light objects the lights of its export
         // record, and its storeys and walls its cutaway; an import whose lights do not match the
         // record or whose cutaway does not validate fails. An underground room gets its colliders
         // and lights the same way and a OneSidedWall on the box of every outer wall; an import whose
-        // lights do not match the record or whose wall has no box fails.
+        // lights do not match the record or whose wall has no box fails. An underground kit gets its
+        // colliders and lights the same way and an UndergroundKitPiece on every cut piece; an import
+        // whose lights do not match the record or whose piece does not validate fails.
         private void OnPostprocessModel(GameObject root)
         {
             if (!AppliesTo(assetPath))
@@ -440,7 +464,7 @@ namespace Mmorpg.Client.Editor
             }
 
             var manifest = ArtAssetManifests.ForModel(assetPath);
-            if (manifest == null || !(manifest.IsBuilding || manifest.IsUndergroundRoom))
+            if (manifest == null || !(manifest.IsBuilding || manifest.IsUndergroundRoom || manifest.IsUndergroundKit))
             {
                 return;
             }
@@ -449,9 +473,18 @@ namespace Mmorpg.Client.Editor
             string error;
             try
             {
-                error = manifest.IsBuilding
-                    ? BuildingModelImport.Apply(root, lights)
-                    : UndergroundRoomModelImport.Apply(root, lights);
+                if (manifest.IsBuilding)
+                {
+                    error = BuildingModelImport.Apply(root, lights);
+                }
+                else if (manifest.IsUndergroundRoom)
+                {
+                    error = UndergroundRoomModelImport.Apply(root, lights);
+                }
+                else
+                {
+                    error = UndergroundKitModelImport.Apply(root, lights);
+                }
             }
             catch (InvalidOperationException exception)
             {
@@ -460,7 +493,7 @@ namespace Mmorpg.Client.Editor
 
             if (!string.IsNullOrEmpty(error))
             {
-                context.LogImportError(assetPath + (manifest.IsBuilding ? " is no building that opens: " : " is no underground room: ") + error);
+                context.LogImportError(assetPath + FailureOf(manifest) + error);
             }
         }
 

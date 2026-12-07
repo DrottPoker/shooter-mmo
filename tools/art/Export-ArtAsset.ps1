@@ -429,10 +429,10 @@ function Complete-ArtModelJob($Job) {
         throw "Blender reported invalid texture records for $($Manifest.Name)."
     }
 
-    # The point lights of a building or an underground room, which only they report.
+    # The point lights of a building, an underground room, or an underground kit, which only they report.
     $lights = ConvertTo-ArtLightRecords @($results | Where-Object { $_ -like "ART_LIGHT *" } |
             ForEach-Object { $_.Substring("ART_LIGHT ".Length) | ConvertFrom-Json })
-    if ($null -eq $lights -or ($lights.Count -gt 0 -and -not ($Manifest.Building -or $Manifest.UndergroundRoom))) {
+    if ($null -eq $lights -or ($lights.Count -gt 0 -and -not ($Manifest.Building -or $Manifest.UndergroundRoom -or $Manifest.UndergroundKit))) {
         throw "Blender reported invalid light records for $($Manifest.Name)."
     }
 

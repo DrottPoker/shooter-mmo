@@ -70,10 +70,14 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--clips", default="", help="Comma-separated animation clip names of a skinned asset.")
         command.add_argument("--rig-source", help="The .blend file of the rig an animation library is authored on.")
         command.add_argument("--rig-root", help="The armature in the rig source.")
-        command.add_argument("--building", action="store_true",
-                             help="A static asset below art/Buildings, which follows the building rules.")
-        command.add_argument("--underground-room", action="store_true",
-                             help="A static asset below art/Underground, which follows the rules of an underground room.")
+        # A static asset is at most one of a building, an underground room, and an underground kit.
+        place = command.add_mutually_exclusive_group()
+        place.add_argument("--building", action="store_true",
+                           help="A static asset below art/Buildings, which follows the building rules.")
+        place.add_argument("--underground-room", action="store_true",
+                           help="A static asset below art/Underground, which follows the rules of an underground room.")
+        place.add_argument("--underground-kit", action="store_true",
+                           help="A static asset below art/UndergroundKits, which follows the rules of an underground kit.")
         command.add_argument("--variants", help='Other images of painted materials, "M_A=T_1+T_2;M_B=T_3".')
         command.add_argument("--paint", help="The name of a paint layer.")
         command.add_argument("--part", help="The painted material part of a paint layer, such as Body.")
@@ -109,10 +113,14 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--output", required=True, help="PNG file to write.")
     command.add_argument("--cell-size", type=int, default=420)
     command.add_argument("--kind", default="static")
-    command.add_argument("--building", action="store_true",
-                         help="A building, whose sheet leaves out its footprints and collider proxies.")
-    command.add_argument("--underground-room", action="store_true",
-                         help="An underground room, whose sheet leaves out its collider proxies and draws no face from behind.")
+    place = command.add_mutually_exclusive_group()
+    place.add_argument("--building", action="store_true",
+                       help="A building, whose sheet leaves out its footprints and collider proxies.")
+    place.add_argument("--underground-room", action="store_true",
+                       help="An underground room, whose sheet leaves out its collider proxies and draws no face from behind.")
+    place.add_argument("--underground-kit", action="store_true",
+                       help="An underground kit, whose sheet leaves out its collider proxies and shows each piece alone "
+                            "in the light of an underground place.")
     command.add_argument("--garment", help="The name of a garment, whose sheet also shows what it covers.")
     command.add_argument("--band", help="The band of a garment.")
     command.add_argument("--covers-nothing", action="store_true", help="The garment hides nothing under it.")
@@ -662,7 +670,8 @@ def main() -> int:
             path = preview.render_clip_sheet(os.path.abspath(args.output), args.cell_size, _held_attachments(args))
             print(f"ART_PREVIEW {path}")
             return 0
-        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building, args.underground_room)
+        path = preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building, args.underground_room,
+                                    args.underground_kit)
         print(f"ART_PREVIEW {path}")
         return 0
     if args.command == "reference":
@@ -771,7 +780,7 @@ def main() -> int:
     errors, triangles = validate(args.kind, args.roots.split(","), args.triangle_budget, args.stage, args.skeleton,
                                  [c for c in args.clips.split(",") if c],
                                  os.path.abspath(args.rig_source) if args.rig_source else None, args.rig_root,
-                                 args.building, args.underground_room)
+                                 args.building, args.underground_room, args.underground_kit)
     variants = parse_variants(args.variants)
     errors += variant_errors(variants)
     for error in errors:
@@ -786,7 +795,9 @@ def main() -> int:
             # What the garment cage and garments read from the body, so a change of only its images
             # leaves them as they are.
             print(f"ART_FIT {body_files.fingerprint(bpy.data.objects[roots[0]], bodies.source_body(roots[0]))}")
-        export_fbx(args.kind, args.target, lights=args.building or args.underground_room)
+        # Only a building, an underground room, and an underground kit carry lights.
+        lit = args.building or args.underground_room or args.underground_kit
+        export_fbx(args.kind, args.target, lights=lit)
         # A body with an editable mesh exports its topology, which garments refer to.
         if editable:
             data = os.path.splitext(args.target)[0] + ".json"
@@ -796,7 +807,7 @@ def main() -> int:
             print(f"ART_PAINT_LAYOUT {paint.body_fingerprint(roots[0])}")
         for record in material_records():
             print(f"ART_MATERIAL {json.dumps(record, separators=(',', ':'))}")
-        if args.building or args.underground_room:
+        if lit:
             for record in light_records():
                 print(f"ART_LIGHT {json.dumps(record, separators=(',', ':'))}")
         if args.textures:

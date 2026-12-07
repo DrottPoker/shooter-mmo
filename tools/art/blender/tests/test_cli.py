@@ -146,7 +146,8 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(parse("preview", "--output", "sheet.png", "--building").building)
         script = powershell("Render-ArtPreview.ps1")
         self.assertRegex(script, r'elseif \(\$manifest\.Building\) \{\s*(#[^\n]*\n\s*)?\$arguments \+= @\("--building"\)')
-        self.assertIn("preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building, args.underground_room)",
+        self.assertIn("preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building, args.underground_room,\n"
+                      "                                    args.underground_kit)",
                       source_text("art_pipeline_cli.py"))
         self.assertIn("building_core.drawn(o.name, building)", source_text("art_pipeline/preview.py"))
 
@@ -165,8 +166,37 @@ class ParserTests(unittest.TestCase):
         common = powershell("ArtPipelineCommon.ps1")
         self.assertRegex(common, r'elseif \(\$Manifest\.UndergroundRoom\) \{\s*\$arguments \+= @\("--underground-room"\)')
         cli_source = source_text("art_pipeline_cli.py")
-        self.assertIn("export_fbx(args.kind, args.target, lights=args.building or args.underground_room)", cli_source)
-        self.assertIn("if args.building or args.underground_room:\n            for record in light_records():", cli_source)
+        self.assertIn("lit = args.building or args.underground_room or args.underground_kit\n"
+                      "        export_fbx(args.kind, args.target, lights=lit)", cli_source)
+        self.assertIn("if lit:\n            for record in light_records():", cli_source)
+
+    def test_the_sheet_of_an_underground_kit_is_told_so_and_only_a_kit_s(self):
+        self.assertFalse(parse("preview", "--output", "sheet.png").underground_kit)
+        self.assertTrue(parse("preview", "--output", "sheet.png", "--underground-kit").underground_kit)
+        script = powershell("Render-ArtPreview.ps1")
+        self.assertRegex(script, r'elseif \(\$manifest\.UndergroundKit\) \{\s*(#[^\n]*\n\s*)*\$arguments \+= @\("--underground-kit"\)')
+        preview = source_text("art_pipeline/preview.py")
+        self.assertIn("underground_kit and underground_kit_core.is_proxy(o.name)", preview)
+        # A kit shows as the game draws it: no face from behind, in the light of an underground place.
+        self.assertIn("    if underground_room or underground_kit:\n        _cull_back_faces(scene, exported)\n"
+                      "        _light_underground(scene, sun, exported)", preview)
+
+    def test_the_validation_and_export_of_an_underground_kit_are_told_so(self):
+        self.assertTrue(parse("validate", "--kind", "static", "--roots", "Wall,Post", "--underground-kit").underground_kit)
+        self.assertFalse(parse("export", "--kind", "static", "--roots", "Wall", "--target", "x.fbx").underground_kit)
+        common = powershell("ArtPipelineCommon.ps1")
+        self.assertRegex(common, r'elseif \(\$Manifest\.UndergroundKit\) \{\s*\$arguments \+= @\("--underground-kit"\)')
+        cli_source = source_text("art_pipeline_cli.py")
+        self.assertIn("args.building, args.underground_room, args.underground_kit)", cli_source)
+        self.assertIn("$Manifest.Building -or $Manifest.UndergroundRoom -or $Manifest.UndergroundKit",
+                      powershell("Export-ArtAsset.ps1"))
+
+    def test_a_building_an_underground_room_and_an_underground_kit_exclude_each_other(self):
+        flags = ("--building", "--underground-room", "--underground-kit")
+        for first, second in ((a, b) for i, a in enumerate(flags) for b in flags[i + 1:]):
+            for command in (("validate", "--kind", "static", "--roots", "Wall"), ("preview", "--output", "sheet.png")):
+                with self.subTest(command=command[0], flags=(first, second)), self.assertRaises(SystemExit):
+                    parse(*command, first, second)
 
     def test_the_commands_that_run_without_an_open_file_name_their_file(self):
         for command, required in (("new-static", ["--file", "--roots"]),
