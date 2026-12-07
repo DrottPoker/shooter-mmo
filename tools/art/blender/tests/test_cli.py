@@ -146,9 +146,27 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(parse("preview", "--output", "sheet.png", "--building").building)
         script = powershell("Render-ArtPreview.ps1")
         self.assertRegex(script, r'elseif \(\$manifest\.Building\) \{\s*(#[^\n]*\n\s*)?\$arguments \+= @\("--building"\)')
-        self.assertIn("preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building)",
+        self.assertIn("preview.render_sheet(os.path.abspath(args.output), args.cell_size, args.building, args.underground_room)",
                       source_text("art_pipeline_cli.py"))
         self.assertIn("building_core.drawn(o.name, building)", source_text("art_pipeline/preview.py"))
+
+    def test_the_sheet_of_an_underground_room_is_told_so_and_only_a_room_s(self):
+        self.assertFalse(parse("preview", "--output", "sheet.png").underground_room)
+        self.assertTrue(parse("preview", "--output", "sheet.png", "--underground-room").underground_room)
+        script = powershell("Render-ArtPreview.ps1")
+        self.assertRegex(script, r'elseif \(\$manifest\.UndergroundRoom\) \{\s*(#[^\n]*\n\s*)*\$arguments \+= @\("--underground-room"\)')
+        preview = source_text("art_pipeline/preview.py")
+        self.assertIn("underground_room and underground_core.is_proxy(o.name)", preview)
+        self.assertIn("_cull_back_faces(scene, exported)", preview)
+
+    def test_the_validation_and_export_of_an_underground_room_are_told_so(self):
+        self.assertTrue(parse("validate", "--kind", "static", "--roots", "Room", "--underground-room").underground_room)
+        self.assertFalse(parse("export", "--kind", "static", "--roots", "Room", "--target", "x.fbx").underground_room)
+        common = powershell("ArtPipelineCommon.ps1")
+        self.assertRegex(common, r'elseif \(\$Manifest\.UndergroundRoom\) \{\s*\$arguments \+= @\("--underground-room"\)')
+        cli_source = source_text("art_pipeline_cli.py")
+        self.assertIn("export_fbx(args.kind, args.target, lights=args.building or args.underground_room)", cli_source)
+        self.assertIn("if args.building or args.underground_room:\n            for record in light_records():", cli_source)
 
     def test_the_commands_that_run_without_an_open_file_name_their_file(self):
         for command, required in (("new-static", ["--file", "--roots"]),

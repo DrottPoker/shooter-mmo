@@ -2327,6 +2327,18 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $problems.Add("a building is a static asset with one root object, the empty at its origin, and no socket")
     }
 
+    # An underground room, such as a room of the keep's cellar, is a static asset below
+    # art/Underground, exported below Models/Underground, with one root object; its file follows the
+    # rules of an underground room of docs/ART_PIPELINE.md, which the validation checks, and Unity
+    # gives it colliders and one-sided walls on import.
+    $undergroundRoom = (Split-Path -Leaf (Split-Path -Parent $AssetDirectory)) -ceq "Underground"
+    if ($undergroundRoom -ne $target.StartsWith("$script:ArtModelFolder/Underground/", [System.StringComparison]::Ordinal)) {
+        $problems.Add("an underground room lies below art/Underground and exports below $script:ArtModelFolder/Underground, and no other asset does either")
+    }
+    elseif ($undergroundRoom -and ($kind -cne "static" -or @($roots).Count -ne 1 -or $null -ne $json.PSObject.Properties['socket'])) {
+        $problems.Add("an underground room is a static asset with one root object, the empty at its origin, and no socket")
+    }
+
     # A tool, such as a pickaxe, is an attachment held only while a body uses it: it names the clip of
     # an animation library of its socket's skeleton that the body plays meanwhile, and a tool held in
     # both hands names where on it the other hand holds it, in the socket's axes. So does a weapon that
@@ -2568,7 +2580,7 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $materials = ConvertTo-ArtMaterialRecords $json.export.materials
         $textureFolder = Get-ArtTextureFolder $target
         $textures = ConvertTo-ArtTextureRecords $json.export.textures $textureFolder
-        # Only a building has lights; an export without them leaves the list out.
+        # Only a building or an underground room has lights; an export without them leaves the list out.
         $hasLights = $null -ne $json.export.PSObject.Properties['lights']
         $lights = if ($hasLights) { ConvertTo-ArtLightRecords $json.export.lights } else { , @() }
         $clipRecords = $null
@@ -2604,11 +2616,11 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         elseif ([string]$json.kind -ne "skinned" -and $null -ne $json.export.clips) {
             $problems.Add("only the export of a skinned asset has clips")
         }
-        elseif ($hasLights -and -not $building) {
-            $problems.Add("only the export of a building has lights")
+        elseif ($hasLights -and -not ($building -or $undergroundRoom)) {
+            $problems.Add("only the export of a building or an underground room has lights")
         }
         elseif ($null -eq $lights) {
-            $problems.Add("export.lights must list every light of the building once with its name Light_<Name>, color (#RRGGBB), and a positive intensity and range")
+            $problems.Add("export.lights must list every light of the model once with its name Light_<Name>, color (#RRGGBB), and a positive intensity and range")
         }
         elseif ($null -ne $json.export.PSObject.Properties["dataSha256"] -and
             ([string]$json.kind -ne "skinned" -or [string]$json.export.dataSha256 -cnotmatch $script:ArtShaPattern)) {
@@ -2672,6 +2684,7 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         RootObjects = [string[]]$roots
         TriangleBudget = $triangleBudget
         Building = $building
+        UndergroundRoom = $undergroundRoom
         Socket = $socket
         UseClip = $useClip
         OffHandGrip = $offHandGrip
@@ -2705,7 +2718,8 @@ function Add-ArtClipLines($Lines, $ClipRecords, [string]$Comma = "") {
 }
 
 function Add-ArtLightLines($Lines, $LightRecords) {
-    # A building's point lights, one per line, sorted by name as the export reports them.
+    # The point lights of a building or an underground room, one per line, sorted by name as the
+    # export reports them.
     $Lines.Add('        "lights": [')
     for ($i = 0; $i -lt $LightRecords.Count; $i++) {
         $light = $LightRecords[$i]
@@ -2842,8 +2856,8 @@ function Write-ArtAssetManifest($Manifest) {
         $textures = @($Manifest.Export.textures)
         $clipRecords = @($Manifest.Export.clips | Where-Object { $null -ne $_ })
         $lightRecords = @($Manifest.Export.lights | Where-Object { $null -ne $_ })
-        # Only painted materials have textures, only skinned assets have clips, and only buildings
-        # have lights, so the records of other assets stay as they are.
+        # Only painted materials have textures, only skinned assets have clips, and only buildings and
+        # underground rooms have lights, so the records of other assets stay as they are.
         $more = $textures.Count -gt 0 -or $clipRecords.Count -gt 0 -or $lightRecords.Count -gt 0
         Add-ArtMaterialLines $lines @($Manifest.Export.materials) $(if ($more) { "," } else { "" })
         if ($textures.Count -gt 0) {
@@ -3584,6 +3598,9 @@ function Get-ArtValidationArguments($Manifest, [string]$Stage) {
 
     if ($Manifest.Building) {
         $arguments += @("--building")
+    }
+    elseif ($Manifest.UndergroundRoom) {
+        $arguments += @("--underground-room")
     }
 
     if ($script:ArtAnimatedKinds -contains $Manifest.Kind) {

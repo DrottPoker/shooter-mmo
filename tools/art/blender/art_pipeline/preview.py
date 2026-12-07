@@ -1,7 +1,9 @@
 """Renders a review sheet for an asset: one row per exported root object, seen from four
 sides at the game camera pitch, plus a fifth view with a 1.8 m mannequin for scale. Only
 the Export collection is rendered, without a building's footprints and collider proxies, on a dark
-green ground. The sheet of an attachment shows it alone
+green ground; an underground room shows without its collider proxies and as the game draws it
+underground, over black and without a face from behind.
+The sheet of an attachment shows it alone
 and held on its socket by the bodies of an animation library. The sheet of an animation library
 shows every clip on the bodies of its Reference collection instead: two rows of frames per clip,
 from the front right and from the back left, with the tools used in a clip held in its rows. The sheet of a garment shows it on every body, at rest
@@ -20,7 +22,7 @@ from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
-from . import bodies, building_core, cage, cloth, coverage, garment, paint, poses
+from . import bodies, building_core, cage, cloth, coverage, garment, paint, poses, underground_core
 from .scene import ArtPipelineError, descendants, export_objects, root_objects
 
 YAWS = (35.0, 125.0, 215.0, 305.0)
@@ -159,21 +161,80 @@ def _save(sheet: np.ndarray, output: str) -> str:
     return output
 
 
-def render_sheet(output: str, cell: int, building: bool = False) -> str:
+def _cull_back_faces(scene: bpy.types.Scene, objects: list[bpy.types.Object]) -> None:
+    """Draws the objects' faces from the front only, and lets a face cast a shadow only toward its
+    front, as URP's Lit pass and shadow pass cull back faces; Workbench, the fallback, culls too."""
+    scene.display.shading.show_backface_culling = True
+    for material in {slot.material for obj in objects if obj.type == "MESH" for slot in obj.material_slots
+                     if slot.material is not None}:
+        material.use_backface_culling = True
+        if hasattr(material, "use_backface_culling_shadow"):
+            material.use_backface_culling_shadow = True
+
+
+# The light of an underground place as UndergroundEnvironment in the client sets it: a flat ambient
+# and a faint cool sun from straight above, in sRGB. URP's diffuse has no 1/pi, so a Unity
+# intensity is pi times a Blender sun's strength.
+UNDERGROUND_AMBIENT_SRGB = (0.55, 0.59, 0.70)
+UNDERGROUND_SUN_SRGB = (0.62, 0.70, 0.85)
+UNDERGROUND_SUN_STRENGTH = 0.7 * math.pi
+
+
+def _light_underground(scene: bpy.types.Scene, sun: bpy.types.Object, objects: list[bpy.types.Object]) -> None:
+    """Lights a room as the game lights an underground place: black behind it, the flat ambient
+    for every ray but the camera's, a sun from straight above, and the room's own point lights
+    without shadows, as the import makes them. The studio sun goes out."""
+    world = scene.world
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    output = next(n for n in nodes if n.type == "OUTPUT_WORLD")
+    ambient = next(n for n in nodes if n.type == "BACKGROUND")
+    ambient.inputs["Color"].default_value = tuple(_srgb_to_linear(c) for c in UNDERGROUND_AMBIENT_SRGB) + (1.0,)
+    ambient.inputs["Strength"].default_value = 1.0
+    black = nodes.new("ShaderNodeBackground")
+    black.inputs["Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    path = nodes.new("ShaderNodeLightPath")
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(path.outputs["Is Camera Ray"], mix.inputs["Fac"])
+    links.new(ambient.outputs["Background"], mix.inputs[1])
+    links.new(black.outputs["Background"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], output.inputs["Surface"])
+
+    sun.hide_render = True
+    data = bpy.data.lights.new("PreviewUndergroundSun", "SUN")
+    data.energy = UNDERGROUND_SUN_STRENGTH
+    data.color = tuple(_srgb_to_linear(c) for c in UNDERGROUND_SUN_SRGB)
+    data.angle = math.radians(8.0)
+    # Blender's sun shines down its local -Z, so unturned it points straight down.
+    _add_object(scene, "PreviewUndergroundSun", data)
+    for light in objects:
+        if light.type == "LIGHT":
+            light.data.use_shadow = False
+
+
+def render_sheet(output: str, cell: int, building: bool = False, underground_room: bool = False) -> str:
     """The sheet of a static asset. A building's footprints and collider proxies are left out, as
-    the game leaves them out, so the sheet shows the building as it is drawn."""
+    the game leaves them out, so the sheet shows the building as it is drawn. So are an underground
+    room's collider proxies, and a room shows as the game draws it underground: no face from
+    behind, as the game culls back faces, so the sheet looks into the room over the walls on the
+    camera's side, over black without a ground, in the light of an underground place with its own
+    point lights. The file is not saved."""
     os.makedirs(os.path.dirname(output), exist_ok=True)
     scene = bpy.context.scene
-    exported = [o for o in export_objects() if building_core.drawn(o.name, building)]
+    exported = [o for o in export_objects() if building_core.drawn(o.name, building)
+                and not (underground_room and underground_core.is_proxy(o.name))]
     roots = root_objects()
     for obj in scene.objects:
         obj.hide_render = obj not in exported
 
     camera, sun = _studio(scene, cell)
-    ground_mesh = bpy.data.meshes.new("PreviewGround")
-    ground_mesh.from_pydata([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [], [(0, 1, 2, 3)])
-    ground_mesh.materials.append(_flat_material("PreviewGround", GROUND_SRGB))
-    _add_object(scene, "PreviewGround", ground_mesh)
+    if underground_room:
+        _cull_back_faces(scene, exported)
+        _light_underground(scene, sun, exported)
+    else:
+        ground_mesh = bpy.data.meshes.new("PreviewGround")
+        ground_mesh.from_pydata([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [], [(0, 1, 2, 3)])
+        ground_mesh.materials.append(_flat_material("PreviewGround", GROUND_SRGB))
+        _add_object(scene, "PreviewGround", ground_mesh)
     mannequin = _add_mannequin(scene, _flat_material("PreviewMannequin", MANNEQUIN_SRGB))
 
     columns = len(YAWS) + 1

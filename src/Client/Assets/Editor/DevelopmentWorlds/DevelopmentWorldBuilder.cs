@@ -568,15 +568,6 @@ namespace Mmorpg.Client.Editor
             return PointLight(torch, "Light", Vector3.zero, color, range, intensity);
         }
 
-        // A candle standing on a surface: a small flame box with a point light just above it.
-        // Nothing of it collides.
-        public Light Candle(Transform parent, string name, Vector3 standsOn, Color color, float range, float intensity)
-        {
-            var candle = Group(parent, name, standsOn);
-            CastNoShadows(Box(candle, "Flame", new Vector3(0f, 0.075f, 0f), new Vector3(0.06f, 0.15f, 0.06f), Palette.Flame, false));
-            return PointLight(candle, "Light", new Vector3(0f, 0.2f, 0f), color, range, intensity);
-        }
-
         public static GameObject CastNoShadows(GameObject box)
         {
             var renderer = box.GetComponent<MeshRenderer>();

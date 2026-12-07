@@ -180,7 +180,11 @@ packages, whose versions the build stamp holds. It also holds the import side of
 pipeline, such as `ArtModelImportRules`, the import rules for every model the art
 pipeline exports to `Assets/Art/Models`, `BuildingModelImport`, the import step
 that gives a building's model its colliders and its configured `BuildingCutaway`
-(see [Buildings](ART_PIPELINE.md#buildings)), and `ArtAppearanceCatalogs`, which
+(see [Buildings](ART_PIPELINE.md#buildings)), `UndergroundRoomModelImport`, the
+import step that gives an underground room's model its colliders and a
+`OneSidedWall` on the box of every outer wall (see
+[Underground Rooms](ART_PIPELINE.md#underground-rooms)), both with the collider
+and light code of `StaticModelParts`, and `ArtAppearanceCatalogs`, which
 writes the appearance catalogs of the exported bodies; see
 [Unity Import Rules](ART_PIPELINE.md#unity-import-rules). For the
 [capture of the game views](ART_PIPELINE.md#capturing-the-views-from-the-game),
@@ -2639,7 +2643,9 @@ at the top of its stair are drawn on their face toward the room only, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
 describes, so back-face culling leaves the camera's side of the room open and
 nothing at runtime lowers or fades them. Each carries a `OneSidedWall`
-(`Scripts/Worlds`) that names its drawn face in local space. The baked
+(`Scripts/Worlds`) that names its drawn face in local space, set by the World
+builder or, for a [room from Blender](ART_PIPELINE.md#underground-rooms), by
+its model's import. The baked
 collision holds their whole boxes, so a pointer ray would end on a wall that
 the player does not see. `OneSidedWalls` (`Gameplay/Cutaway`) holds the box of
 every such wall's `BoxCollider` with its drawn face in world space, and

@@ -1,0 +1,102 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/Underground/KeepCellarLower.fbx",
+    "rootObjects": [
+        "KeepCellarLower"
+    ],
+    "triangleBudget": 2500,
+    "content": {
+        "version": 1,
+        "sourceSha256": "9aee60eedb3f6a3e7710f3cbc06fc26064c46940a21060ac003b44e8b5b2c295",
+        "stages": {
+            "model": "afd8f750c040e6fa5e5e8f47f6e8835bb96531fbc9892cdef04a329503ac57a0"
+        },
+        "parts": {
+            "materials": "64bf3fee286622000bb627aa774deb0b93ce2d944de48403d96a3233794b3c9a",
+            "shape": "c760d1079f5daa9eab31d19bbd7fd14a13795c6c026f71d4e9d2fb0680fb7e4f",
+            "uv": "22876c67dc0fd905401dc194e1285270bca46ee0a74f793e56e9ff2afc665e03"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-07",
+            "contentSha256": "afd8f750c040e6fa5e5e8f47f6e8835bb96531fbc9892cdef04a329503ac57a0"
+        }
+    },
+    "export": {
+        "contentSha256": "afd8f750c040e6fa5e5e8f47f6e8835bb96531fbc9892cdef04a329503ac57a0",
+        "targetSha256": "d50be3cff904505ff4cf5090a67e5a7478c792a327497daea6c4cc818b890ffd",
+        "materials": [
+            {
+                "name": "M_KeepCellarLower_Floor",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarLower_Floor",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarLower_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
+            },
+            {
+                "name": "M_KeepCellarLower_Iron",
+                "baseColor": "#4B4B50",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarLower_Stone",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarLower_Stone",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarLower_StoneDark",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarLower_StoneDark",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarLower_Wax",
+                "baseColor": "#E7DFC8",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarLower_Wood",
+                "baseColor": "#A68665",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_KeepCellarLower_Floor",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarLower_Floor.png",
+                "sha256": "c0d77f4cc3e84bd050bac6af996344f4b556283de436d81b41b94ba5fef7c37c"
+            },
+            {
+                "name": "T_KeepCellarLower_Stone",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarLower_Stone.png",
+                "sha256": "d21677d1cd77e29100759e882592a1fa257e89e469992daa48ddb2ab8230e697"
+            },
+            {
+                "name": "T_KeepCellarLower_StoneDark",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarLower_StoneDark.png",
+                "sha256": "27a70d90f564510cbd2c44354d047dc8f12c8a99e999f83350e54b6734a2d0c5"
+            }
+        ],
+        "lights": [
+            { "name": "Light_Candle01", "color": "#FFCE95", "intensity": 1.5, "range": 3.5 },
+            { "name": "Light_Candle02", "color": "#FFCE95", "intensity": 1.5, "range": 3.5 },
+            { "name": "Light_Torch01", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch02", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 }
+        ]
+    }
+}

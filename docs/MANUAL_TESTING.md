@@ -1377,10 +1377,12 @@ character stand in the keep's room east of the hall, the one with the chest.
    a lower step, and the black end below the floor in turn and close each menu.
 2. Left-click the stair's top step, and watch the screen and the HUD.
 3. In the upper cellar, click around the storeroom, onto the barrels, the
-   crates, and the table, then click beyond each wall. Turn the camera with the
+   crates, the table, and a torch stand, then click beyond each wall. Turn the
+   camera with the
    middle mouse button once around the room, and at each side click the floor
    just inside the wall nearest the camera.
-4. Walk through the open gateway in the stone partition into the east part.
+4. Walk through the arched gateway in the stone wall across the room into the
+   east part.
    Right-click the stairwell against the east wall and choose `Examine`, then
    right-click its curb, a higher step, and a black side of the well in turn
    and close each menu, and finally left-click any step that the camera shows.
@@ -1409,26 +1411,29 @@ Expected result:
   over the curb, and down the steps, and the stair ends in black. On the two
   lowest steps the picture fades to black within a quarter of a second while
   the HUD stays readable, and fades in on
-  the floor of a grey stone room in front of a stair, the character facing into
+  the stone-flagged floor of a room of painted stone in front of a stone stair,
+  the character facing into
   the room and the camera at the same angle behind it as before. The picture
   never shows the keep and the cellar mixed, and never jumps without the black.
   The cellar is dark: a black background, a faint cool light from straight
   above with the character's shadow below it, and a faint warm light around the
-  character. Two torches on the storeroom's walls and a candle on its table
-  light it warmly; the east part has one torch beside the stairwell. The black
+  character. Two torches on iron stands along the storeroom's walls and a candle
+  on its table light it warmly; the east part has one torch beside the
+  stairwell. The black
   fog starts 35 m away, beyond the small room.
 - In step 3 the character walks anywhere on the floor between the furniture,
-  and a click on a barrel, a crate, or the table walks it beside it, never onto
-  it. A click beyond a far wall walks it to the wall and stops, and a click
+  and a click on a barrel, a crate, the table, or a torch stand walks it beside
+  it, never onto it. A click beyond a far wall walks it to the wall and stops, and a click
   beyond the wall nearest the camera, where no floor lies, does not move it.
   The camera passes through the walls instead of being pulled in front of
   them. From every side the wall nearest the camera and the tops of all walls
   are not drawn, so the whole floor shows, with the dark beyond its edge on
-  the camera's side; the far walls stand with their stone faces, and the
-  partition stands whole from both sides and hides what is behind it. Nothing
+  the camera's side; the far walls stand with their stone faces, and the wall
+  across the room stands whole from both sides and hides what is behind it. Nothing
   fades or drops while the camera turns. A click on the floor just inside the
   nearest wall walks the character there.
-- In step 4 the character passes the gateway between the two open gate leaves.
+- In step 4 the character passes under the gateway's arch between the two open
+  iron gate leaves.
   The menu on the stairwell shows `Climb down the stairs` first and `Examine`
   says `Stairs that lead down into the dark.`; the menus on the curb, the
   higher step, and the black side also show `Climb down the stairs` first,

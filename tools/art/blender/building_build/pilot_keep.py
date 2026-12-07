@@ -21,21 +21,24 @@ hierarchy is the building convention of docs/ART_PIPELINE.md:
 Every outline is given in the storey's space and every vertex is placed by this script.
 
 The keep is colored with one tiling texture per material, painted by tiles.py. Every drawn part has
-one UV map, UVMap, laid in meters over the tile's size: see Part.uvs.
+one UV map, UVMap, laid in meters over the tile's size: see Part.uvs. The generic pieces, the Export
+collection, painted images, materials, empties, closed shapes, and box meshes, come from
+model_build/shapes.py.
 """
 import math
 import os
 import sys
-import tempfile
 
-import bmesh
 import bpy
-import numpy as np
 from mathutils import Matrix, Vector, geometry
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# The generic pieces that the generators of static models share.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "model_build"))
 
+from shapes import EXPORT, box_mesh, empty, painted_image, solid  # noqa: E402
+import shapes  # noqa: E402
 from tiles import KEEP_TILES, image_name, srgb8  # noqa: E402
 
 T = 0.6                     # outer wall thickness
@@ -58,66 +61,16 @@ CELLAR_BOTTOM = -2.5        # how far down the well's pieces reach
 CURB, CURB_HEIGHT = 0.3, 0.5  # the well's lining, which stands above the floor as a curb
 SILL = 0.2                  # the stone sill before the first step
 
-scene = bpy.context.scene
-EXPORT = bpy.data.collections.get("Export")
-if EXPORT is None:
-    EXPORT = bpy.data.collections.new("Export")
-    scene.collection.children.link(EXPORT)
-for old in list(EXPORT.all_objects):
-    bpy.data.objects.remove(old, do_unlink=True)
-for old in list(bpy.data.meshes):
-    if old.users == 0:
-        bpy.data.meshes.remove(old)
-
-
 TILE_OF = {}                # a painted material's tile, by the material's name
-
-
-def painted_image(name, pixels):
-    """The image of a painted tile, packed into the file as a PNG the way paint.py stores one: from
-    memory, with a path relative to the file. A second run paints the same image again."""
-    height, width = pixels.shape[:2]
-    image = bpy.data.images.get(name) or bpy.data.images.new(name, width, height, alpha=False)
-    if tuple(image.size) != (width, height):
-        image.scale(width, height)
-    image.colorspace_settings.name = "sRGB"
-    rgba = np.ones((height, width, 4), np.float32)
-    rgba[:, :, :3] = srgb8(pixels) / 255.0
-    image.pixels.foreach_set(rgba.ravel())
-    image.update()
-    with tempfile.TemporaryDirectory() as scratch:
-        path = os.path.join(scratch, name + ".png")
-        image.filepath_raw = path
-        image.file_format = "PNG"
-        image.save()
-        with open(path, "rb") as f:
-            png = f.read()
-    image.filepath_raw = "//%s.png" % name
-    image.pack(data=png, data_len=len(png))
-    image.source = "FILE"
-    return image
 
 
 def material(name, color=(1.0, 1.0, 1.0), glow=0.0, tile=None):
     """A material of one color, or with a tile, whose painted image repeats over the Base Color. One
     that glows shines in its own color, which Unity makes its emission."""
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    nodes = mat.node_tree.nodes
-    bsdf = nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-    bsdf.inputs["Metallic"].default_value = 0.0
-    bsdf.inputs["Roughness"].default_value = 0.85
-    bsdf.inputs["Emission Color"].default_value = (*color, 1.0) if glow > 0.0 else (1.0, 1.0, 1.0, 1.0)
-    bsdf.inputs["Emission Strength"].default_value = glow
-    if tile is not None:
-        node = next((n for n in nodes if n.type == "TEX_IMAGE"), None) or nodes.new("ShaderNodeTexImage")
-        node.image = painted_image(image_name(name), tile.painter())
-        node.extension = "REPEAT"
-        node.interpolation = "Linear"
-        node.location = (bsdf.location.x - 320.0, bsdf.location.y)
-        mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
-        TILE_OF[name] = tile
-    return mat
+    if tile is None:
+        return shapes.material(name, color, glow)
+    TILE_OF[name] = tile
+    return shapes.material(name, color, glow, painted_image(image_name(name), tile.painter(), srgb8))
 
 
 def painted(name):
@@ -134,15 +87,6 @@ GLOW = material("M_PilotKeep_Glow", (1.0, 0.70, 0.30), 1.0)
 FLAME = (1.0, 0.72, 0.42)   # the color of every light in the keep
 
 
-def empty(name, parent=None, loc=(0.0, 0.0, 0.0)):
-    obj = bpy.data.objects.new(name, None)
-    obj.empty_display_size = 0.3
-    EXPORT.objects.link(obj)
-    obj.parent = parent
-    obj.location = loc
-    return obj
-
-
 def storey_matrix(obj):
     """The object's matrix in the space of its storey."""
     matrix = Matrix.Identity(4)
@@ -150,26 +94,6 @@ def storey_matrix(obj):
         matrix = obj.matrix_basis @ matrix
         obj = obj.parent
     return matrix
-
-
-def solid(verts, faces, clean=False):
-    """One closed shape with its faces turned outward and its larger faces as triangles."""
-    bm = bmesh.new()
-    corners = [bm.verts.new(v) for v in verts]
-    for face in faces:
-        bm.faces.new([corners[i] for i in face])
-    if clean:
-        # A sloped top that meets the bottom leaves doubled vertices and empty faces.
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
-        bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0001)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    large = [face for face in bm.faces if len(face.verts) > 4]
-    if large:
-        bmesh.ops.triangulate(bm, faces=large)
-    bm.verts.index_update()
-    result = ([tuple(v.co) for v in bm.verts], [tuple(v.index for v in face.verts) for face in bm.faces])
-    bm.free()
-    return result
 
 
 PARTS = []
@@ -302,13 +226,7 @@ class Part:
 
 def collision_box(name, parent, placement, half):
     """A box collider: a box around its own origin, placed by a matrix in the storey's space."""
-    hx, hy, hz = half
-    verts = [(x, y, z) for z in (-hz, hz) for y in (-hy, hy) for x in (-hx, hx)]
-    faces = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
-    verts, faces = solid(verts, faces)
-    mesh = bpy.data.meshes.new("Col_Box_" + name)
-    mesh.from_pydata(verts, [], faces)
-    obj = bpy.data.objects.new("Col_Box_" + name, mesh)
+    obj = bpy.data.objects.new("Col_Box_" + name, box_mesh("Col_Box_" + name, half))
     EXPORT.objects.link(obj)
     obj.parent = parent
     obj.matrix_basis = storey_matrix(parent).inverted() @ placement

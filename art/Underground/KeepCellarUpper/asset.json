@@ -1,0 +1,108 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/Underground/KeepCellarUpper.fbx",
+    "rootObjects": [
+        "KeepCellarUpper"
+    ],
+    "triangleBudget": 5000,
+    "content": {
+        "version": 1,
+        "sourceSha256": "8210a72feef016ec2d587c5b3925902dda5e3dc6de2c8091cc3109e43397fcc0",
+        "stages": {
+            "model": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2"
+        },
+        "parts": {
+            "materials": "53755865d2534d682d601cd1e8467cba617f99bc7077c1f8d7bcdd0c97ff1ac6",
+            "shape": "e4f0607961c43023829fc7895362f3c3ec8d592eb0fed9e4d828ef4aca06a2b4",
+            "uv": "fc4dc4f831b301f9a07c29a5181732640fdc8183fdc2ef347375cc7c00935165"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-07",
+            "contentSha256": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2"
+        }
+    },
+    "export": {
+        "contentSha256": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2",
+        "targetSha256": "5c506221eac1ddd06f5ce94ed36960aab707ffd203c87ddd4c72f1fe982b0c5f",
+        "materials": [
+            {
+                "name": "M_KeepCellarUpper_Floor",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarUpper_Floor",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarUpper_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
+            },
+            {
+                "name": "M_KeepCellarUpper_Iron",
+                "baseColor": "#4B4B50",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarUpper_Stone",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarUpper_Stone",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarUpper_StoneDark",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarUpper_StoneDark",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarUpper_Wax",
+                "baseColor": "#E7DFC8",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_KeepCellarUpper_Wood",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_KeepCellarUpper_Wood",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_KeepCellarUpper_Floor",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarUpper_Floor.png",
+                "sha256": "7b7c0ca12ceb1fbbf37c79e8608022414daac6b629e46980466c7180e7f5a7bc"
+            },
+            {
+                "name": "T_KeepCellarUpper_Stone",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarUpper_Stone.png",
+                "sha256": "474ef24065c3ecc6525134930e118c10041e6f098205f5a1a70ed0a2db3f6f31"
+            },
+            {
+                "name": "T_KeepCellarUpper_StoneDark",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarUpper_StoneDark.png",
+                "sha256": "03620ccc3b7afb288f3add19279bd5236610fd3bc1ce468949b2a2884a59d48b"
+            },
+            {
+                "name": "T_KeepCellarUpper_Wood",
+                "target": "src/Client/Assets/Art/Textures/Underground/T_KeepCellarUpper_Wood.png",
+                "sha256": "0c4464921ed70bffca5c3de946fd01c6a5d5bc2ed07e84119e5c1acc0ce5f0f9"
+            }
+        ],
+        "lights": [
+            { "name": "Light_Candle01", "color": "#FFCE95", "intensity": 1.5, "range": 3.5 },
+            { "name": "Light_Torch01", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch02", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch03", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 }
+        ]
+    }
+}
