@@ -61,6 +61,7 @@ public sealed class RealtimeMetricNamesTests
         "simulation_worker.simulation.collision_streaming.pending_steps",
         "simulation_worker.simulation.interest.duration",
         "simulation_worker.simulation.movement.duration",
+        "simulation_worker.simulation.place_transitions",
         "simulation_worker.simulation.snapshot.entity_updates_deferred",
         "simulation_worker.simulation.snapshot.packets_encoded",
         "simulation_worker.simulation.snapshot.packets_sent",

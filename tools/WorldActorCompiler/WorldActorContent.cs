@@ -1,6 +1,7 @@
 using Mmorpg.Tools.ContentPipeline;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Content;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.WorldActorCompiler;
 
@@ -63,6 +64,33 @@ public static class WorldActorContent
         }
 
         return spawns;
+    }
+
+    // The World's world.json, validated, so its spawns can be checked against its places.
+    public static WorldManifestDocument LoadManifest(string contentRoot, string worldId)
+    {
+        var path = Path.Combine(
+            ContentLayout.WorldDirectory(contentRoot, worldId),
+            WorldManifestFormat.FileName);
+        var manifest = StrictContentJson.DeserializeFile<WorldManifestDocument>(
+            path,
+            "World manifest");
+        if (!string.Equals(manifest.worldId, worldId, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"World manifest '{path}' must declare worldId '{worldId}'.");
+        }
+
+        try
+        {
+            WorldManifestValidator.Validate(manifest);
+        }
+        catch (WorldManifestValidationException exception)
+        {
+            throw new InvalidDataException($"World manifest '{path}': {exception.Message}", exception);
+        }
+
+        return manifest;
     }
 
     public static string[] ListWorldIds(string contentRoot)

@@ -401,6 +401,37 @@ namespace Mmorpg.GameProtocol
         public RealtimeMovementPathProgress PathProgress { get; }
     }
 
+    /// <summary>
+    /// The recipient's character went through a transition of the World: the worker moved it from the volume of one end to the arrival point of the other. The owner snapshots from ServerTick on carry the new position.
+    /// </summary>
+    public sealed partial class RealtimeOwnerPlaceTransition
+    {
+        public RealtimeOwnerPlaceTransition(
+            string transitionId,
+            byte arrivalEnd,
+            uint serverTick)
+        {
+            TransitionId = transitionId;
+            ArrivalEnd = arrivalEnd;
+            ServerTick = serverTick;
+        }
+
+        /// <summary>
+        /// The id of the transition in the World manifest.
+        /// </summary>
+        public string TransitionId { get; }
+
+        /// <summary>
+        /// The index of the end, in the transition's ends, at whose arrival point the character stands.
+        /// </summary>
+        public byte ArrivalEnd { get; }
+
+        /// <summary>
+        /// The server tick in which the worker moved the character.
+        /// </summary>
+        public uint ServerTick { get; }
+    }
+
     // Encoding, decoding, and validation of the Movement family.
     public static partial class RealtimeProtocol
     {
@@ -663,6 +694,90 @@ namespace Mmorpg.GameProtocol
             writer.WriteByte(pathProgressNextWaypointIndex);
             writer.WriteByte(pathProgressBlockedTicks);
             return writer.Position;
+        }
+
+        /// <summary>
+        /// The recipient's character went through a transition of the World: the worker moved it from the volume of one end to the arrival point of the other. The owner snapshots from ServerTick on carry the new position.
+        /// </summary>
+        public static byte[] EncodeOwnerPlaceTransition(RealtimeOwnerPlaceTransition transition)
+        {
+            if (!IsValidOwnerPlaceTransition(transition))
+            {
+                throw new ArgumentException("Owner place transition is invalid.", nameof(transition));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.OwnerPlaceTransition, SizeOfOwnerPlaceTransition(transition));
+            WriteOwnerPlaceTransition(ref writer, transition);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeOwnerPlaceTransition(byte[] data, out RealtimeOwnerPlaceTransition transition, out string error)
+        {
+            transition = null;
+            if (!TryStartPacket(data, RealtimeMessageType.OwnerPlaceTransition, out var reader, out error)
+                || !TryReadOwnerPlaceTransition(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidOwnerPlaceTransition(decoded))
+            {
+                error = "Owner place transition is invalid.";
+                return false;
+            }
+
+            transition = decoded;
+            return true;
+        }
+
+        private static void WriteOwnerPlaceTransition(ref PacketWriter writer, RealtimeOwnerPlaceTransition value)
+        {
+            writer.WriteString(value.TransitionId);
+            writer.WriteByte(value.ArrivalEnd);
+            writer.WriteUInt32(value.ServerTick);
+        }
+
+        private static int SizeOfOwnerPlaceTransition(RealtimeOwnerPlaceTransition value)
+        {
+            var size = 5;
+            size += StringSize(value.TransitionId);
+            return size;
+        }
+
+        private static bool TryReadOwnerPlaceTransition(ref PacketReader reader, out RealtimeOwnerPlaceTransition value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadString(MaximumIdentifierLength, out var transitionId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var arrivalEnd, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadUInt32(out var serverTick, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeOwnerPlaceTransition(transitionId, arrivalEnd, serverTick);
+            return true;
+        }
+
+        private static bool IsValidOwnerPlaceTransition(RealtimeOwnerPlaceTransition value)
+        {
+            if (value == null
+                || string.IsNullOrWhiteSpace(value.TransitionId)
+                || value.TransitionId.Length > MaximumIdentifierLength
+                || value.ArrivalEnd > 1)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private static void WritePlayerState(ref PacketWriter writer, RealtimePlayerState value)

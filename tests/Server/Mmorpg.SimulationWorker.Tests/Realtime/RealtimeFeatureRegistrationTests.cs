@@ -19,6 +19,7 @@ public sealed class RealtimeFeatureRegistrationTests
             [
                 "collision streaming",
                 "movement",
+                "place transitions",
                 "player grid",
                 "world actors",
                 "mobs",
@@ -39,6 +40,7 @@ public sealed class RealtimeFeatureRegistrationTests
             [
                 SimulationTickOrder.CollisionStreaming,
                 SimulationTickOrder.Movement,
+                SimulationTickOrder.PlaceTransitions,
                 SimulationTickOrder.PlayerGrid,
                 SimulationTickOrder.WorldActors,
                 SimulationTickOrder.Mobs,
@@ -190,6 +192,9 @@ public sealed class RealtimeFeatureRegistrationTests
         Assert.Equal(
             [typeof(CombatReplicator)],
             hooks.SpawnSent.Select(hook => hook.Method.DeclaringType));
+        Assert.Equal(
+            [typeof(CombatSystem)],
+            hooks.PlayerChangedPlace.Select(hook => hook.Method.DeclaringType));
     }
 
     [Fact]

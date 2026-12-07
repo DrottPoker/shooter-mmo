@@ -63,6 +63,39 @@ public sealed class RealtimeCharacterPersistenceTests
         }
     }
 
+    // A saved place outside every place of the World, such as one that a manifest change took
+    // away, is not used; a saved place inside one still is.
+    [Fact]
+    public async Task ASavedPlaceOutsideEveryPlaceOfTheWorldStartsAtTheSpawnWithTheSavedVitals()
+    {
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            CombatRules = TestRules(),
+            Places = PlaceTestLayouts.Surface(placeMaximumX: 5f)
+        });
+        var outside = harness.AddCharacter("Placeless Hero") with
+        {
+            SavedState = Saved(harness, 8f, 2.25f, yaw: 90f, health: 37, mana: 12)
+        };
+        harness.GameService.AddCharacter(outside);
+        var inside = harness.AddCharacter("Placed Hero") with
+        {
+            SavedState = Saved(harness, 3.5f, 2.25f, yaw: 90f, health: 64, mana: 0)
+        };
+        harness.GameService.AddCharacter(inside);
+        await harness.StartAsync();
+
+        var outsideClient = await harness.JoinAsync(outside);
+        var insideClient = await harness.JoinAsync(inside);
+
+        var start = outsideClient.JoinAccepted!.InitialPlayerState;
+        Assert.Equal((0f, 0f, -1f, 0f), (start.PositionX, start.PositionY, start.PositionZ, start.YawDegrees));
+        await harness.PollUntilAsync(() => OwnerStates(outsideClient).Any(), "the owner combat state");
+        Assert.Equal((37, 12), (OwnerStates(outsideClient)[^1].Health, OwnerStates(outsideClient)[^1].Mana));
+        var placed = insideClient.JoinAccepted!.InitialPlayerState;
+        Assert.Equal((3.5f, 0f, 2.25f, 90f), (placed.PositionX, placed.PositionY, placed.PositionZ, placed.YawDegrees));
+    }
+
     // Combat gives the joining character the stats of its gear before the saved vitals are
     // restored, so health and mana saved above the base maximums come back as they were while the
     // gear that gives them is on, and stop at the base maximums without it.

@@ -7,6 +7,7 @@ using Mmorpg.Tools.SimulationBotClient;
 using Mmorpg.Tools.WorldActorCompiler;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Content;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
@@ -87,6 +88,7 @@ public static class StressWorldVariant
         var settings = MovementSettings(repositoryRoot, Path.Combine(worldDirectory, "world.json"));
         var spawns = WorldActorContent.LoadSpawns(repositoryContent, worldId);
         AddVariantActors(spawns, variant, new PlayingGroundProbe(checkedInCollision, settings));
+        RequireOnePlaceEach(variant, WorldActorContent.LoadManifest(content, worldId));
         File.WriteAllText(
             ContentLayout.ActorSpawnsPath(content, worldId),
             StrictContentJson.Serialize(spawns));
@@ -198,6 +200,54 @@ public static class StressWorldVariant
     // The worker stands a resource node exactly where its spawn says, and its collision is
     // baked there, so a node may not be further from the ground than this.
     private const float NodeGroundTolerance = 0.05f;
+
+    // An actor never leaves its place, so every variant area with its patrol, and every group,
+    // lies in one place of the World. The actor compiler refuses it otherwise, but by instance,
+    // so the area is named here first.
+    private static void RequireOnePlaceEach(WorldVariantScenario variant, WorldManifestDocument manifest)
+    {
+        foreach (var area in variant.Areas)
+        {
+            RequireOnePlace(
+                area.Name,
+                manifest,
+                [
+                    (area.Area.MinimumX, area.Area.MinimumZ),
+                    (area.Area.MaximumX, area.Area.MaximumZ),
+                    .. area.Patrol.Select(point => (point.X, point.Z))
+                ]);
+        }
+
+        foreach (var group in variant.Groups)
+        {
+            var halfWidth = (group.Columns - 1) / 2f * group.Spacing;
+            var halfDepth = (group.Rows - 1) / 2f * group.Spacing;
+            RequireOnePlace(
+                group.Name,
+                manifest,
+                [
+                    (group.CenterX - halfWidth, group.CenterZ - halfDepth),
+                    (group.CenterX + halfWidth, group.CenterZ + halfDepth)
+                ]);
+        }
+    }
+
+    // Places are rectangles, so two opposite corners of an area in one place hold all of it.
+    private static void RequireOnePlace(
+        string name,
+        WorldManifestDocument manifest,
+        IReadOnlyList<(float X, float Z)> points)
+    {
+        var place = WorldPlaces.FindPlace(manifest, points[0].X, points[0].Z);
+        foreach (var (x, z) in points)
+        {
+            if (place < 0 || WorldPlaces.FindPlace(manifest, x, z) != place)
+            {
+                throw new StressGeneratorOptionException(
+                    $"The variant area '{name}' reaches ({Format(x)}, {Format(z)}), outside the place of World '{manifest.worldId}' where it starts; its actors and their patrol must lie in one place.");
+            }
+        }
+    }
 
     private static void AddVariantActors(
         WorldActorSpawnAuthoringDocument spawns,

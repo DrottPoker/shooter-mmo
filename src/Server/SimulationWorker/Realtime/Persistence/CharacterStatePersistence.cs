@@ -359,7 +359,9 @@ internal sealed class CharacterStatePersistence(
     // A state this worker captured for the session is newer than the one GameService returned:
     // GameService gives a reconnect what it saved before the session's entity went, also the
     // place and health of a body whose death committed since. A saved place counts only in this
-    // World with the collision this worker runs; the saved health and mana count everywhere.
+    // World with the collision this worker runs, and only inside one of the World's places, so a
+    // place that a manifest change removed starts the character at the World spawn; the saved
+    // health and mana count everywhere.
     private RestoredState? Resolve(ActiveSimulationSession session)
     {
         if (finalStates.TryGet(session.CharacterId, session.SimulationSessionId, out var captured))
@@ -380,7 +382,8 @@ internal sealed class CharacterStatePersistence(
             saved.Health,
             saved.Mana);
         var restoresPosition = string.Equals(saved.WorldId, config.WorldId, StringComparison.Ordinal)
-            && string.Equals(saved.CollisionRevision, collisionRevision, StringComparison.Ordinal);
+            && string.Equals(saved.CollisionRevision, collisionRevision, StringComparison.Ordinal)
+            && config.Places.IsInPlace(saved.PositionX, saved.PositionZ);
         return new RestoredState(state, restoresPosition, restoresPosition ? state : null);
     }
 

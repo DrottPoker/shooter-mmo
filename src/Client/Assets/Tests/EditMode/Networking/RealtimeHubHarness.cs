@@ -346,6 +346,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 snapshot);
             Hub.Movement.CarryStateChanged += carry =>
                 Record("CarryStateChanged " + carry.ItemStateRevision, "CarryStateChanged", carry);
+            Hub.Movement.OwnerPlaceTransitionReceived += transition => Record(
+                "OwnerPlaceTransitionReceived " + transition.TransitionId + " " + transition.ArrivalEnd + " " + transition.ServerTick,
+                "OwnerPlaceTransitionReceived",
+                transition);
             Hub.Items.ItemOperationCompleted += result => Record("ItemOperationCompleted", "ItemOperationCompleted", result);
             Hub.Corpses.CorpsePresenceChunkReceived += chunk =>
                 Record("CorpsePresenceChunkReceived", "CorpsePresenceChunkReceived", chunk);

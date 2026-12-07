@@ -59,6 +59,7 @@ internal sealed class MobSystem : IMobSnapshotSource
     private readonly Action<MobAgent, MovementPathPlan> applyPlan;
     private readonly Func<PlayerSimulationEntity, bool> isDetectable;
     private SimulationVector3 detectingEye;
+    private int detectingPlace;
 
     public MobSystem(
         SimulationWorkerConfig config,
@@ -126,7 +127,8 @@ internal sealed class MobSystem : IMobSnapshotSource
             ? activity.ActiveTickRateHz
             : 10f;
         var interval = (uint)Math.Max(1, (int)MathF.Round(config.MovementSimulation.TickRateHz / Math.Max(0.1f, rate)));
-        var agent = new MobAgent(mob, locomotion, brain, patrol, interval);
+        var placeIndex = config.Places.PlaceOf(actor.Spawn.X, actor.Spawn.Z);
+        var agent = new MobAgent(mob, locomotion, brain, patrol, interval, placeIndex);
         agents.Add(mob.EntityId, agent);
         var index = ordered.BinarySearch(agent, AgentOrder.Instance);
         ordered.Insert(index < 0 ? ~index : index, agent);
@@ -185,6 +187,17 @@ internal sealed class MobSystem : IMobSnapshotSource
         if (agents.TryGetValue(entityId, out var agent))
         {
             agent.LastEngagementTick = serverTick;
+        }
+    }
+
+    // A player that left for another place is no attacker any more: every Mob forgets the damage
+    // it took from it, so a Mob whose target combat cleared takes another attacker or turns home
+    // on its next think, without waiting for the leash or the give-up time.
+    public void ForgetAttacker(ulong playerEntityId)
+    {
+        foreach (var agent in ordered)
+        {
+            agent.Combatant.DamageLedger.Remove(playerEntityId);
         }
     }
 
@@ -328,14 +341,16 @@ internal sealed class MobSystem : IMobSnapshotSource
     // The attacker that dealt the most damage and is still valid, then the nearest player
     // an aggressive brain detects in range with line of sight. An attack always starts a
     // fight, whatever the brain's aggression, also one the Mob dodged: its attacker stands in
-    // the ledger with no damage.
+    // the ledger with no damage. Only a player in the Mob's own place is valid, so a
+    // projectile that lands after its shooter left does not bring the Mob after it.
     private bool TrySelectTarget(MobAgent agent, PlayerSpatialGrid players, out ulong target)
     {
         target = 0;
         var bestDamage = long.MinValue;
         foreach (var (attacker, damage) in agent.Combatant.DamageLedger)
         {
-            if (!TryGetLivingPlayer(attacker, out _)
+            if (!TryGetLivingPlayer(attacker, out var candidate)
+                || !IsInPlaceOf(agent, candidate)
                 || damage < bestDamage
                 || (damage == bestDamage && attacker > target))
             {
@@ -358,6 +373,7 @@ internal sealed class MobSystem : IMobSnapshotSource
 
         var position = agent.Position;
         detectingEye = EyeOf(agent.Combatant);
+        detectingPlace = agent.PlaceIndex;
         var detected = players.FindNearest(
             position.X,
             position.Z,
@@ -370,8 +386,17 @@ internal sealed class MobSystem : IMobSnapshotSource
     // One cached filter for detection, so thinking does not allocate.
     private bool IsDetectable(PlayerSimulationEntity player)
     {
+        var position = player.Movement.State.Position;
         return TryGetLivingPlayer(player.NetworkEntityId, out var candidate)
+            && config.Places.IsInPlace(detectingPlace, position.X, position.Z)
             && lineOfSight.HasLineOfSight(detectingEye, BoundsOf(candidate).Center);
+    }
+
+    // Whether the player stands in the Mob's place, the only place it fights in.
+    private bool IsInPlaceOf(MobAgent agent, Combatant player)
+    {
+        var position = player.Player!.Movement.State.Position;
+        return config.Places.IsInPlace(agent.PlaceIndex, position.X, position.Z);
     }
 
     private void Engage(MobAgent agent, ulong target, uint serverTick)
@@ -391,7 +416,8 @@ internal sealed class MobSystem : IMobSnapshotSource
     private void Fight(MobAgent agent, PlayerSpatialGrid players, uint serverTick)
     {
         var mob = agent.Combatant;
-        if (!TryGetLivingPlayer(mob.TargetEntityId, out var target))
+        // A target that is gone, dead, or in another place is no target any more.
+        if (!TryGetLivingPlayer(mob.TargetEntityId, out var target) || !IsInPlaceOf(agent, target))
         {
             if (!TrySelectTarget(agent, players, out var next))
             {

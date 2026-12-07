@@ -938,8 +938,11 @@ worker or runtime id is `invalid_simulation_worker_identity`.
 
 SimulationWorker restores the state when it creates a joining character's
 entity. The position and yaw count only when the saved World is the Shard's
-World and the saved collision revision is the one the worker runs; otherwise the
-character starts at the World spawn. Health and mana count in any World, within
+World, the saved collision revision is the one the worker runs, and the saved
+position lies in one of the World's places, as the
+[World manifest](../content/README.md#world-manifest) lists them; otherwise the
+character starts at the World spawn, so a place that a later manifest removed
+never strands a character. Health and mana count in any World, within
 1 to the character's maximum health and 0 to its maximum mana, which the stats
 of the gear it joins with set before the state is restored, as
 [Target-Based Combat](#target-based-combat) describes, so health saved above
@@ -1399,6 +1402,16 @@ observers. Each peer has a visibility set:
 
 - The enter radius, 128 m by default, adds entities.
 - A larger exit radius, 144 m by default, prevents boundary flapping.
+- The places of a World keep out of each other's sight only by distance, as
+  [Places And Transitions](PROJECT_ARCHITECTURE.md#places-and-transitions)
+  describes, so the interest of a player in one underground place must not
+  reach the next. When the World has an underground place, an exit radius of
+  200 m or more, `WorldPlaceRules.MinimumUndergroundSpacing`, is a
+  configuration error that stops the worker at start.
+- A player that leaves its place, through a transition, a respawn, or an admin
+  teleport, is despawned for its viewers, and its entry moves to its new
+  position in the same step, so the next refresh shows it only at its new
+  place.
 - Visibility changes emit reliable spawn or despawn. The refresh runs on the
   tick before each snapshot tick, so its spawns leave one tick before the
   snapshot that carries the first record of their entities, and each spawn
@@ -1649,10 +1662,12 @@ movement tiers of the snapshots do not depend on it.
 - Collision loads within `CollisionStreaming:LoadRadiusChunks` chunks, 2 by
   default, of every streaming anchor and unloads outside `UnloadRadiusChunks`,
   3 by default, which gives streaming hysteresis. The anchors are the players,
-  the World spawn, walking Mobs, and the places that a join or an admin
-  teleport waits for.
-- The chunks around the World spawn load before the realtime loop starts.
-  After that the worker never reads, hashes, or decodes a chunk on the loop:
+  the World spawn, the arrival of every transition end, walking Mobs, and the
+  places that a join or an admin teleport waits for.
+- The chunks around the World spawn and around the arrival of every transition
+  end load before the realtime loop starts, and an arrival without walkable
+  ground on them stops the worker with an error that names the transition and
+  the end. After that the worker never reads, hashes, or decodes a chunk on the loop:
   the streaming store's loader does that on one background task, in request
   order, and the collision streaming phase only starts the loads of chunks
   that became required, takes the finished chunks in, and unloads what left
@@ -2008,6 +2023,10 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   [Reconnect Token Rotation](#reconnect-token-rotation) describes. After the
   respawn delay, and once the death committed, the character respawns at the
   World spawn with full health and mana, and every viewer receives its respawn.
+  A character that died in another place than the spawn's leaves that place, as
+  [Places And Transitions](PROJECT_ARCHITECTURE.md#places-and-transitions)
+  describes: its viewers there get one despawn with the reason `respawned` and
+  no spawn.
 - A combatant is in combat until the combat timeout after its last attack or
   hit. A living character out of combat regenerates health and mana every
   second up to its maximum. Mana is owner state: only `OwnerCombatState`
@@ -2204,7 +2223,8 @@ startup outside the Development environment, is on in the worker's
   - `Teleport` moves a living character onto walkable ground at a point inside
     the World bounds, standing still, and despawns and spawns it again for
     everyone who sees it, as a respawn does, with the despawn reason
-    `teleported`. When the collision chunks around the destination are not
+    `teleported`. A teleport into another place leaves the old one, as a
+    transition does: its viewers there get only the despawn. When the collision chunks around the destination are not
     loaded, it waits for them and answers on a later tick, once the player
     stands there; meanwhile the player plays on where it was. A teleport that
     moves the character, or begins to wait, while an older one still waits
@@ -3208,7 +3228,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `Admission:MaxUnauthenticatedPeers`, `MaxUnauthenticatedPeersPerAddress` | `256`, `8` | Remote peers that have not joined yet |
 | `Admission:ConnectionAttemptsPerAddressPerSecond`, `ConnectionAttemptBurstPerAddress` | `5`, `20` | New connections per remote address |
 | `Admission:MaxReliableQueuedPackets` | `1024` | Reliable packets that wait behind the 64 unacknowledged ones LiteNetLib sends per channel, of every reliable channel together, before a disconnect; at least 512, since entities enter a view only while the queue holds less than half of it, as [Interest Management](#interest-management) describes |
-| `InterestManagement:CellSize`, `EnterRadius`, `ExitRadius` | `64`, `128`, `144` m | Spatial hash and visibility hysteresis; a positive cell size of at most 4,096 m, a positive enter radius, an exit radius from the enter radius to 10,000 m, and at most 64 cells per axis direction |
+| `InterestManagement:CellSize`, `EnterRadius`, `ExitRadius` | `64`, `128`, `144` m | Spatial hash and visibility hysteresis; a positive cell size of at most 4,096 m, a positive enter radius, an exit radius from the enter radius to 10,000 m, below 200 m when the World has an underground place, and at most 64 cells per axis direction |
 | `InterestManagement:RefreshIntervalSnapshots` | `3` | Snapshots between two refreshes of one connection's visibility, at most one second of snapshots |
 | `InterestManagement:NearRadius`, `NearExitRadius` | `50`, `58` m | The near tier of a viewer's visible entities and its hysteresis; the exit radius at least the near radius and at most the enter radius |
 | `InterestManagement:DetailRadius`, `DetailExitRadius` | `70`, `78` m | The detail of a viewer's visible entities and its hysteresis, as [Detail Radius](#detail-radius) describes; the detail radius at least the near radius, and the exit radius at least the detail radius and at most the interest exit radius |

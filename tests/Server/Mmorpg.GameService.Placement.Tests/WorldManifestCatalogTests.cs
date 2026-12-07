@@ -35,6 +35,22 @@ public sealed class WorldManifestCatalogTests
                 minimumZ = -10f,
                 maximumZ = 10f
             },
+            undergroundStartZ = 1000f,
+            places =
+            [
+                new WorldPlaceDocument
+                {
+                    id = "surface",
+                    kind = WorldPlaceKinds.Surface,
+                    bounds = new WorldBoundsDocument
+                    {
+                        minimumX = -10f,
+                        maximumX = 10f,
+                        minimumZ = -10f,
+                        maximumZ = 10f
+                    }
+                }
+            ],
             spawn = new WorldSpawnDocument()
         };
     }

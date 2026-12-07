@@ -113,6 +113,12 @@ public sealed record RealtimePerformanceMetricsSnapshot(
 
     // Steps that players and Mobs skipped because collision chunks around them still loaded.
     public long CollisionPendingSteps { get; init; }
+
+    // Players that went through a transition, and players in a transition volume that stayed
+    // because the arrival has no walkable ground.
+    public long PlaceTransitionsMoved { get; init; }
+
+    public long PlaceTransitionsFailed { get; init; }
 }
 
 public sealed record RealtimeNamedDurationSummary(string Name, RealtimeDurationSummary Summary);
@@ -123,6 +129,10 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     public const string TickPhaseTag = "phase";
     public const string TickPhasePartTag = "part";
     public const string LoopStepTag = "step";
+    public const string PlaceTransitionResultTag = "result";
+
+    private static readonly KeyValuePair<string, object?> PlaceTransitionMovedTag = new(PlaceTransitionResultTag, "moved");
+    private static readonly KeyValuePair<string, object?> PlaceTransitionFailedTag = new(PlaceTransitionResultTag, "failed");
 
     private readonly Meter meter = new(MeterName);
     private readonly Histogram<double> tickPhaseHistogram;
@@ -152,6 +162,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     private readonly Counter<long> snapshotEntityUpdateDeferredCounter;
     private readonly Counter<long> loopFailureCounter;
     private readonly Counter<long> collisionPendingStepCounter;
+    private readonly Counter<long> placeTransitionCounter;
     private readonly ObservableGauge<int> corpseMutationBacklogGauge;
     private readonly ObservableGauge<int> activeCorpseMutationGauge;
     private readonly DurationAccumulator networkPoll = new();
@@ -187,6 +198,8 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     private long loopStepFailures;
     private long loopIsolatedFailures;
     private long collisionPendingSteps;
+    private long placeTransitionsMoved;
+    private long placeTransitionsFailed;
 
     public RealtimePerformanceMetrics()
         : this(null)
@@ -226,6 +239,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         loopFailureCounter = meter.CreateCounter<long>("simulation_worker.loop.failures");
         collisionPendingStepCounter = meter.CreateCounter<long>(
             "simulation_worker.simulation.collision_streaming.pending_steps");
+        placeTransitionCounter = meter.CreateCounter<long>("simulation_worker.simulation.place_transitions");
         meter.CreateObservableGauge(
             "simulation_worker.loop.completed_operations.backlog",
             () => Volatile.Read(ref completedOperationBacklog));
@@ -369,6 +383,20 @@ public sealed class RealtimePerformanceMetrics : IDisposable
     {
         Interlocked.Increment(ref collisionPendingSteps);
         collisionPendingStepCounter.Add(1);
+    }
+
+    // A player that went through a transition to the arrival of its other end.
+    public void RecordPlaceTransitionMoved()
+    {
+        Interlocked.Increment(ref placeTransitionsMoved);
+        placeTransitionCounter.Add(1, PlaceTransitionMovedTag);
+    }
+
+    // A player in a transition volume that stayed because the arrival has no walkable ground.
+    public void RecordPlaceTransitionFailed()
+    {
+        Interlocked.Increment(ref placeTransitionsFailed);
+        placeTransitionCounter.Add(1, PlaceTransitionFailedTag);
     }
 
     public void RecordTickResynchronization()
@@ -519,7 +547,9 @@ public sealed class RealtimePerformanceMetrics : IDisposable
             LoopBusyMilliseconds = loopBusyMilliseconds,
             SimulationTickCpu = simulationTickCpu.CaptureAndReset(),
             SimulationTickNotRunning = simulationTickNotRunning.CaptureAndReset(),
-            CollisionPendingSteps = Interlocked.Exchange(ref collisionPendingSteps, 0)
+            CollisionPendingSteps = Interlocked.Exchange(ref collisionPendingSteps, 0),
+            PlaceTransitionsMoved = Interlocked.Exchange(ref placeTransitionsMoved, 0),
+            PlaceTransitionsFailed = Interlocked.Exchange(ref placeTransitionsFailed, 0)
         };
     }
 

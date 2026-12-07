@@ -501,6 +501,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 gearPowerTenths);
         }
 
+        public static RealtimeOwnerPlaceTransition PlaceTransition()
+        {
+            return new RealtimeOwnerPlaceTransition("cellar-stairs", 1, 120);
+        }
+
         public static RealtimeOwnerSimulationSnapshot OwnerSnapshot(uint snapshotSequence, uint serverTick)
         {
             return new RealtimeOwnerSimulationSnapshot(

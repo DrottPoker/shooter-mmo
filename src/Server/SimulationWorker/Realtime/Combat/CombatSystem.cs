@@ -31,6 +31,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     // cancel it; a new attack needs the range itself.
     internal const float WindupRangeLeeway = 0.25f;
 
+    // The reason of the despawn that the viewers of a player get when it respawns.
+    public const string RespawnedReason = "respawned";
+
     private static readonly RealtimeRejection DeliveryRejection = new(
         "invalid_combat_delivery",
         "Combat intents require the reliable ordered control channel.");
@@ -44,6 +47,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     private readonly SimulationEntityRegistry entityRegistry;
     private readonly ConnectionEntityBindingRegistry connectionBindings;
     private readonly EntityPresenceReplicator presence;
+    private readonly PlayerRelocation relocation;
     private readonly WorldActorStore? worldActorStore;
     private readonly CombatantRegistry combatants;
     private readonly CombatReplicator replicator;
@@ -79,6 +83,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         SimulationEntityRegistry entityRegistry,
         ConnectionEntityBindingRegistry connectionBindings,
         EntityPresenceReplicator presence,
+        PlayerRelocation relocation,
         WorldActorStore? worldActorStore,
         IReadOnlyList<WorldActorCombatProfileDefinition> combatProfiles,
         CombatantRegistry combatants,
@@ -107,6 +112,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         this.entityRegistry = entityRegistry;
         this.connectionBindings = connectionBindings;
         this.presence = presence;
+        this.relocation = relocation;
         this.worldActorStore = worldActorStore;
         this.combatants = combatants;
         this.replicator = replicator;
@@ -203,6 +209,24 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         authority.Detach(session);
+    }
+
+    // A player-changed-place hook: the relocation moved the player into another place, through a
+    // transition, a respawn, or an admin teleport, and it leaves the fights of its old place. It
+    // loses its target, as a ClearTarget intent clears it, and every combatant that attacks it,
+    // player or Mob, loses its target, as when the player died. The Mobs also forget the damage
+    // it dealt. Projectiles in flight fly on and still hit, but a Mob takes as its target only a
+    // player in its own place.
+    public void OnPlayerChangedPlace(PlayerSimulationEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (combatants.TryGet(entity.NetworkEntityId, out var combatant) && combatant.IsAlive)
+        {
+            SetTarget(combatant, 0);
+        }
+
+        combatants.ClearTargetsOn(entity.NetworkEntityId);
+        mobs.ForgetAttacker(entity.NetworkEntityId);
     }
 
     public void OnPlayerEntityRemoved(RealtimePeerContext context, ActiveSimulationSession session, ulong entityId)
@@ -949,13 +973,6 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         combatant.ApplyStats(stats);
-        player.Movement.Teleport(PlayerMovementSimulation.CreateInitialState(
-            config.MovementSimulation,
-            collisionWorld,
-            config.MovementSpawn.X,
-            config.MovementSpawn.Y,
-            config.MovementSpawn.Z,
-            config.MovementSpawn.YawDegrees));
         combatant.Health = combatant.MaximumHealth;
         combatant.Mana = combatant.MaximumMana;
         combatant.LifeState = RealtimeCombatLifeState.Alive;
@@ -965,7 +982,18 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         combatant.InCombat = false;
         combatant.InCombatUntilTick = clock.ServerTick;
         combatant.MarkStateChanged();
-        presence.RespawnEntityForViewers(player, "respawned");
+        // Alive first, so a respawn into another place leaves the old one as a living player.
+        relocation.Move(
+            player,
+            PlayerMovementSimulation.CreateInitialState(
+                config.MovementSimulation,
+                collisionWorld,
+                config.MovementSpawn.X,
+                config.MovementSpawn.Y,
+                config.MovementSpawn.Z,
+                config.MovementSpawn.YawDegrees),
+            RespawnedReason,
+            throughTransition: false);
     }
 
     private void UpdateCombatFlag(Combatant combatant, uint serverTick)

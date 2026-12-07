@@ -152,6 +152,7 @@ internal sealed class CombatFeature
             core.EntityRegistry,
             core.ConnectionBindings,
             core.Presence,
+            core.Relocation,
             core.WorldActorStore,
             dependencies.WorldActors?.Catalog.CombatProfiles ?? Array.Empty<WorldActorCombatProfileDefinition>(),
             combatants,
@@ -180,6 +181,7 @@ internal sealed class CombatFeature
         hooks.AddPlayerRemoved(Combat.OnPlayerEntityRemoved);
         hooks.AddPlayerJoined(Combat.OnPlayerJoined);
         hooks.AddConnectionEnded(Combat.OnConnectionEnded);
+        hooks.AddPlayerChangedPlace(Combat.OnPlayerChangedPlace);
         core.Registries.ShutdownSteps.Add(RealtimeShutdownOrder.Combat, "combat", Combat.Clear);
     }
 
