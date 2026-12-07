@@ -678,8 +678,11 @@ index, 0 or 1, of the end at whose arrival the character now stands, and
 the new position. The worker sends it in the tick of the move, and the other
 viewers get an `EntityDespawn` with the reason `transition` instead. The client
 handles it while joined, drops it while leaving, and holds it while a join waits
-for its answer; today it only raises the movement channel's
-`OwnerPlaceTransitionReceived` event.
+for its answer, and raises the movement channel's
+`OwnerPlaceTransitionReceived` event, on which the client covers the World and
+turns the camera, as
+[Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
+describes.
 
 ## Replication Messages
 

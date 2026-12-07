@@ -1587,6 +1587,22 @@
       "text": "Ready to turn in"
     },
     {
+      "key": "ui/transitions/hatch-down",
+      "text": "Climb down the hatch"
+    },
+    {
+      "key": "ui/transitions/hatch-down-examine",
+      "text": "A hatch in the floor. Steps lead down into the dark."
+    },
+    {
+      "key": "ui/transitions/stairs-up",
+      "text": "Climb up the stairs"
+    },
+    {
+      "key": "ui/transitions/stairs-up-examine",
+      "text": "Stairs that lead up into the dark."
+    },
+    {
       "key": "ui/vendor/balance",
       "text": "You have {amount}"
     },

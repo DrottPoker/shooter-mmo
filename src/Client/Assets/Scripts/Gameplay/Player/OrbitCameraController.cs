@@ -78,6 +78,10 @@ namespace Mmorpg.Client.Gameplay
             get { return zoomDistance; }
         }
 
+        // Whether geometry pulls the camera in. Off, the camera stands at its wanted distance and
+        // passes through everything, as underground, where the walls stay whole.
+        public bool CollisionEnabled { get; set; } = true;
+
         // Where the camera wants to be this frame, before geometry pulls it in: the building
         // cutaway decides from it what to open. The camera's position before its first pose.
         public Vector3 DesiredPosition
@@ -171,6 +175,14 @@ namespace Mmorpg.Client.Gameplay
             inputFocus = focus;
         }
 
+        // Turns the camera around the player by the degrees, as after a transition, so it keeps
+        // its angle to the direction of travel.
+        public void RotateYaw(float degrees)
+        {
+            InitializePose();
+            yaw = Mathf.Repeat(yaw + degrees, 360f);
+        }
+
         public Ray ScreenPointToRay(Vector2 screenPosition)
         {
             return Camera.ScreenPointToRay(new Vector3(screenPosition.x, screenPosition.y, 0f));
@@ -254,6 +266,11 @@ namespace Mmorpg.Client.Gameplay
 
         private float ResolveCollisionDistance(Vector3 focus, Vector3 direction, float desiredDistance)
         {
+            if (!CollisionEnabled)
+            {
+                return desiredDistance;
+            }
+
             var hitCount = Physics.SphereCastNonAlloc(
                 focus,
                 collisionRadius,

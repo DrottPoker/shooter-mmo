@@ -613,11 +613,26 @@ namespace Mmorpg.Client.App
             var presentationBudget = new PresentationBudget();
             var contexts = new List<WorldSceneContext>();
             var buildings = new List<BuildingCutaway>();
+            WorldPlacesAuthoring places = null;
             foreach (var root in scene.GetRootGameObjects())
             {
                 contexts.AddRange(root.GetComponentsInChildren<WorldSceneContext>(true));
                 buildings.AddRange(root.GetComponentsInChildren<BuildingCutaway>(true));
+                places = places != null ? places : root.GetComponentInChildren<WorldPlacesAuthoring>(true);
             }
+
+            if (places != null && !places.TryValidate(out var placesError))
+            {
+                ClientLog.Warning(ClientLogCategory.Client, "The places of the scene " + scene.name + " are not valid: " + placesError);
+            }
+
+            // A change of place covers the World, turns the camera, and lights the new place.
+            var placePresenter = AddSceneComponentIfMissing<PlaceTransitionPresenter>(
+                presenter => presenter.Initialize(places, localPlayer, realtime.Movement, inputFocus));
+            AddSceneComponentIfMissing<WorldPlaceEnvironment>(
+                environment => environment.Initialize(placePresenter, localPlayer));
+            AddSceneComponentIfMissing<WorldCover>(
+                cover => cover.Initialize(placePresenter));
 
             // The buildings open above the local player's storey; the scene's readers share what
             // the controller hides, also when the scene already had the controller.
@@ -662,6 +677,8 @@ namespace Mmorpg.Client.App
                 marker => marker.Initialize(localPlayer, runtimePrimitiveMaterial));
             var worldMenu = AddSceneComponentIfMissing<WorldMenuController>(
                 menu => menu.Initialize(worldActorController, localPlayer, gameMessages, texts));
+            AddSceneComponentIfMissing<PlaceTransitionMenu>(
+                menu => menu.Initialize(places, placePresenter, worldMenu, localPlayer, gameMessages, texts));
 
             // A release build has no Admin menu at all; the worker refuses its commands outside
             // the Development environment anyway.

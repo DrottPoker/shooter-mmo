@@ -96,10 +96,10 @@ namespace Mmorpg.Client.Tests.PlayMode
             pending.Clear();
         }
 
-        // The worker sends a packet, which the next poll raises.
-        public void Deliver(byte[] packet, byte channel)
+        // The worker sends a packet, which the next poll raises; owner snapshots come unreliable.
+        public void Deliver(byte[] packet, byte channel, DeliveryMethod deliveryMethod = DeliveryMethod.ReliableOrdered)
         {
-            pending.Add(() => Received?.Invoke(packet, channel, DeliveryMethod.ReliableOrdered));
+            pending.Add(() => Received?.Invoke(packet, channel, deliveryMethod));
         }
 
         // The line drops: the next poll reports the timeout, as LiteNetLib does.

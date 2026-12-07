@@ -502,17 +502,31 @@ back; see [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character that walks onto the hatch stands at once on the cellar floor in
   front of the stair, and one that walks up the stair stands at once in the
-  keep beside the hatch. A click on the hatch or on the stair's top walks
-  there.
+  keep beside the hatch.
+- A left click on the hatch climbs down: the character walks onto it. The
+  right-click menu offers `Climb down the hatch` and `Examine`, which says
+  `A hatch in the floor. Steps lead down into the dark.`. On the stair's top
+  treads the same offers `Climb up the stairs` and `Stairs that lead up into
+  the dark.`.
+- As the character steps into the hatch or onto the stair's top the picture
+  fades to black within a quarter of a second, and it stays black until the
+  character stands in the new place, then fades in over about a third of a
+  second. The camera keeps its angle to the way the character walked. The HUD
+  stays readable over the black, and a click meanwhile does nothing in the
+  World.
+- The cellar is dark: everything beyond about 35 m fades into black fog, which
+  is fully black at 70 m, the light falls faintly from straight above, and a
+  faint warm light goes with the player's own character. The camera passes
+  through the cellar's walls instead of being pulled in by them. Back on the
+  surface the daylight is as it was.
 - Other players see a character that goes through vanish, and see it appear
   where it arrives once it comes within their view. The cellar's walls keep
   everyone inside.
 - A character that leaves the game in the cellar comes back in the cellar.
 - A Mob never follows through a transition, and a character that goes through
   loses its target and its attackers.
-- The screen does not fade or darken yet: the picture jumps to the new place,
-  the cellar stands under the same sun as the surface, and the client shows no
-  sign of the change of place.
+- An admin teleport into another place goes black at once and fades in after
+  about a third of a second as well.
 
 ## Debug Menu (F2)
 

@@ -151,9 +151,21 @@ namespace Mmorpg.WorldData.Worlds
                 throw new ArgumentNullException(nameof(document));
             }
 
-            for (var index = 0; index < document.places.Length; index++)
+            return FindPlace(document.places, x, z);
+        }
+
+        // The index of the place whose rectangle holds the point, or -1 when the point lies in
+        // no place.
+        public static int FindPlace(WorldPlaceDocument[] places, float x, float z)
+        {
+            if (places == null)
             {
-                if (Contains(document.places[index].bounds, x, z))
+                throw new ArgumentNullException(nameof(places));
+            }
+
+            for (var index = 0; index < places.Length; index++)
+            {
+                if (Contains(places[index].bounds, x, z))
                 {
                     return index;
                 }
@@ -177,9 +189,27 @@ namespace Mmorpg.WorldData.Worlds
                 throw new ArgumentNullException(nameof(document));
             }
 
-            for (var transition = 0; transition < document.transitions.Length; transition++)
+            return TryFindTransitionEnd(document.transitions, x, y, z, out transitionIndex, out endIndex);
+        }
+
+        // The transition end whose volume holds the point. Volumes never overlap, so there is at
+        // most one.
+        public static bool TryFindTransitionEnd(
+            WorldTransitionDocument[] transitions,
+            float x,
+            float y,
+            float z,
+            out int transitionIndex,
+            out int endIndex)
+        {
+            if (transitions == null)
             {
-                var ends = document.transitions[transition].ends;
+                throw new ArgumentNullException(nameof(transitions));
+            }
+
+            for (var transition = 0; transition < transitions.Length; transition++)
+            {
+                var ends = transitions[transition].ends;
                 for (var end = 0; end < ends.Length; end++)
                 {
                     if (Contains(ends[end].volume, x, y, z))

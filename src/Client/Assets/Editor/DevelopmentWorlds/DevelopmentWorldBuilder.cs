@@ -14,9 +14,11 @@ using UnityEngine.SceneManagement;
 namespace Mmorpg.Client.Editor
 {
     // Shared greybox toolkit for the development World builders. A builder replaces every
-    // child of the scene's Environment root and places PlayerSpawn from the World manifest,
-    // so the manifest stays the only source of the spawn and the playable bounds. Gameplay
-    // and actor content are never changed.
+    // child of the scene's Environment root, places PlayerSpawn, and writes the places and
+    // transitions to Gameplay/Places from the World manifest, so the manifest stays the only
+    // source of the spawn, the playable bounds, and the places. The look of every transition
+    // end's opening is named by the builder that builds it. Other gameplay and actor content
+    // are never changed.
     internal sealed class DevelopmentWorldBuilder
     {
         public const float ChunkSize = 32f;
@@ -38,6 +40,13 @@ namespace Mmorpg.Client.Editor
         private const float LabelMetersPerUnit = 0.004f;
         private const float LabelLineSpacing = 1.15f;
 
+        // The name of the scene's places object below the Gameplay root.
+        public const string PlacesName = "Places";
+
+        // The look of every transition end's opening, which the World's builder names where it
+        // builds the opening, at WorldPlacesAuthoring.OpeningIndex.
+        private readonly TransitionOpeningKind[] openings;
+
         private DevelopmentWorldBuilder(
             Scene scene,
             GameObject environment,
@@ -48,6 +57,7 @@ namespace Mmorpg.Client.Editor
             Environment = environment.transform;
             Manifest = manifest;
             Palette = palette;
+            openings = new TransitionOpeningKind[manifest.transitions.Length * WorldPlaces.TransitionEndCount];
         }
 
         public Scene Scene { get; }
@@ -130,8 +140,41 @@ namespace Mmorpg.Client.Editor
             GameObjectUtility.SetStaticEditorFlags(owner, GameObjectUtility.GetStaticEditorFlags(owner) & ~flags);
         }
 
+        // Names the look of the opening of the transition end whose volume holds the point on the
+        // ground, seen from above; the builder of the opening calls it with a point inside it.
+        public void NameOpening(string transitionId, Vector2 groundPoint, TransitionOpeningKind kind)
+        {
+            for (var transition = 0; transition < Manifest.transitions.Length; transition++)
+            {
+                if (!string.Equals(Manifest.transitions[transition].id, transitionId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var ends = Manifest.transitions[transition].ends;
+                for (var end = 0; end < ends.Length; end++)
+                {
+                    var volume = ends[end].volume;
+                    if (groundPoint.x >= volume.minimumX
+                        && groundPoint.x <= volume.maximumX
+                        && groundPoint.y >= volume.minimumZ
+                        && groundPoint.y <= volume.maximumZ)
+                    {
+                        openings[WorldPlacesAuthoring.OpeningIndex(transition, end)] = kind;
+                        return;
+                    }
+                }
+
+                throw new InvalidOperationException(
+                    "No end of the transition '" + transitionId + "' lies at " + groundPoint + ".");
+            }
+
+            throw new InvalidOperationException("World '" + Manifest.worldId + "' has no transition '" + transitionId + "'.");
+        }
+
         public void Finish(string logTag)
         {
+            WritePlaces();
             foreach (var child in Environment.GetComponentsInChildren<Transform>(true))
             {
                 child.gameObject.isStatic = true;
@@ -176,6 +219,39 @@ namespace Mmorpg.Client.Editor
                 + " terrains, and "
                 + Environment.GetComponentsInChildren<WaterBody>(true).Length
                 + " water bodies. Actor content was not changed.");
+        }
+
+        // Writes the manifest's places and transitions with the named openings into the scene's
+        // places object below the Gameplay root, which the client reads at runtime. A transition
+        // end whose opening no builder named fails the rebuild.
+        private void WritePlaces()
+        {
+            var gameplay = FindGameObject(Scene, "Gameplay");
+            if (gameplay == null)
+            {
+                throw new InvalidOperationException(Scene.path + " must contain a Gameplay root.");
+            }
+
+            var placesObject = gameplay.transform.Find(PlacesName);
+            if (placesObject == null)
+            {
+                placesObject = new GameObject(PlacesName).transform;
+                placesObject.SetParent(gameplay.transform, false);
+            }
+
+            var places = placesObject.GetComponent<WorldPlacesAuthoring>();
+            if (places == null)
+            {
+                places = placesObject.gameObject.AddComponent<WorldPlacesAuthoring>();
+            }
+
+            places.Configure(Manifest.places, Manifest.transitions, (TransitionOpeningKind[])openings.Clone());
+            if (!places.TryValidate(out var error))
+            {
+                throw new InvalidOperationException(Scene.path + ": " + error);
+            }
+
+            EditorUtility.SetDirty(places);
         }
 
         // A one meter thick boundary wall whose inner faces lie on the rectangle of the surface
