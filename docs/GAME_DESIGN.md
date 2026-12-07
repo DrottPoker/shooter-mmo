@@ -81,7 +81,7 @@ questions. Numbers are starting values for tuning, not final balance.
 | Races | Humans only for now |
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
-| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, keep their walls whole, and lie in an underground area apart from the surface, reached through transitions |
+| Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, draw their outer walls toward the room only, and lie in an underground area apart from the surface, reached through transitions |
 | Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
 | Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
@@ -671,11 +671,17 @@ RuneScape does, opened above the character.
   option and walks the character there. The picture fades to black, stays
   black until the client has arrived, and fades in again. The camera keeps its
   angle to the direction of travel.
-- The walls of an underground place stay whole. Nothing is cut, lowered, or
-  faded: the outer side of a wall is black and reaches down into the darkness,
-  and a stone edge tops it. So the walls of a building are cut and those of
-  its cellar are not, because the cellar is an underground place. The camera
-  passes through everything underground instead of being pulled in.
+- The outer walls of an underground place, and the dark around a stair, are
+  drawn toward the room only. A wall seen from behind is not drawn, so the
+  camera's side of a room is open and the player sees in over it, and the top
+  of a wall and of the rock around a room is open darkness. Nothing is lowered
+  or faded at runtime: what shows follows from which side the camera looks at,
+  so the walls of a building are cut by the building's opening and those of
+  its cellar need nothing of the kind. A wall inside a room, such as a
+  partition between two parts of it, is drawn on both sides, stands whole, and
+  hides what is behind it. A click through an open wall reaches the floor
+  behind it. The walls stay whole in the collision. The camera passes through
+  everything underground instead of being pulled in.
 - The ground of an underground place rises and falls as it does on the
   surface, under the same movement rules: slopes, steps, stairs, ramps,
   ledges, and bridges. Differences in height that lie beside each other belong
@@ -708,12 +714,13 @@ RuneScape does, opened above the character.
 
 ### Proposed
 
-- The walls of an underground place are 3 to 4 m high at most, so they cover
-  little from the camera's lowest angle.
+- The walls of an underground place are 3 to 4 m high at most, so a wall
+  inside a room and a steep edge cover little from the camera's lowest angle.
 - The fog ends sight at about 70 m. The picture fades to black in 0.25 s and
   fades in again in 0.35 s.
-- If a wall or pillar covers the player's own character too often, the single
-  piece that covers it fades in a small area. Nothing else underground fades.
+- If a wall inside a room, a pillar, or a steep edge covers the player's own
+  character too often, the single piece that covers it fades in a small area.
+  Nothing else underground fades.
 - Instances may use the same transition later.
 - Single things that cover the character outdoors, such as a tree crown or a
   cliff, fade in a small area around the line from the camera to the character.

@@ -1102,7 +1102,92 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(renderer.GetComponent<Collider>(), Is.Null, renderer.name);
                 Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), renderer.name);
                 Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), renderer.name);
+                if (!renderer.name.StartsWith(prefix + "VoidBelow", System.StringComparison.Ordinal))
+                {
+                    // The skins around the walls end at the floor's top, so nothing of them
+                    // stands where a wall on the camera's side is not drawn.
+                    Assert.That(renderer.bounds.max.y, Is.EqualTo(0f).Within(0.001f), renderer.name);
+                }
             }
+
+            AssertOneSidedWalls(cellar, prefix, place);
+        }
+
+        // A cellar's walls on its boundary and the black panels of its stair's top are each
+        // drawn on their face toward the room only, the east panel on its face away from the
+        // stair: a OneSidedWall names that face, the drawn mesh is its two triangles, shared per
+        // face and kept in the scene, and the BoxCollider keeps the whole box. The partition
+        // inside the upper cellar stands whole.
+        private static void AssertOneSidedWalls(GameObject cellar, string prefix, WorldBoundsDocument place)
+        {
+            var expected = new[]
+            {
+                ("WallNorth_", Vector3.back), ("WallSouth_", Vector3.forward), ("WallWest_", Vector3.right), ("WallEast_", Vector3.left),
+                ("StairEndPanel", Vector3.back), ("StairWestPanel", Vector3.right), ("StairEastPanel", Vector3.right)
+            };
+            var walls = cellar.GetComponentsInChildren<OneSidedWall>(true);
+            var counted = 0;
+            foreach (var (part, face) in expected)
+            {
+                var pieces = walls.Where(wall => wall.name.StartsWith(prefix + part, System.StringComparison.Ordinal)).ToArray();
+                Assert.That(pieces, Is.Not.Empty, prefix + part);
+                counted += pieces.Length;
+                foreach (var wall in pieces)
+                {
+                    var worldFace = wall.transform.rotation * wall.Face;
+                    Assert.That(Vector3.Dot(worldFace, face), Is.GreaterThan(0.999f), wall.name);
+                    var collider = wall.GetComponent<BoxCollider>();
+                    Assert.That(collider, Is.Not.Null, wall.name);
+                    Assert.That(collider.center, Is.EqualTo(Vector3.zero), wall.name);
+                    Assert.That(collider.size, Is.EqualTo(Vector3.one), wall.name);
+                    var box = collider.bounds;
+                    Assert.That(box.min.x, Is.GreaterThanOrEqualTo(place.minimumX - 0.001f), wall.name);
+                    Assert.That(box.max.x, Is.LessThanOrEqualTo(place.maximumX + 0.001f), wall.name);
+                    Assert.That(box.min.z, Is.GreaterThanOrEqualTo(place.minimumZ - 0.001f), wall.name);
+                    Assert.That(box.max.z, Is.LessThanOrEqualTo(place.maximumZ + 0.001f), wall.name);
+
+                    // The drawn face lies on the box's side toward the room or, for the east
+                    // panel, away from the stair.
+                    var roomCenter = new Vector3((place.minimumX + place.maximumX) * 0.5f, box.center.y, (place.minimumZ + place.maximumZ) * 0.5f);
+                    Assert.That(Vector3.Dot(roomCenter - box.center, face), Is.GreaterThan(0f), wall.name + " faces away from the room");
+                    var mesh = wall.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.That(mesh.name, Is.EqualTo(DevelopmentWorldBuilder.OneSidedFacePrefix + FaceName(face)), wall.name);
+                    Assert.That(AssetDatabase.Contains(mesh), Is.False, wall.name + " keeps its mesh in the scene");
+                    var triangles = mesh.triangles;
+                    Assert.That(triangles.Length, Is.EqualTo(6), wall.name + " draws two triangles");
+                    var vertices = mesh.vertices.Select(vertex => wall.transform.TransformPoint(vertex)).ToArray();
+                    var reach = Vector3.Dot(box.extents, new Vector3(Mathf.Abs(face.x), Mathf.Abs(face.y), Mathf.Abs(face.z)));
+                    for (var index = 0; index < triangles.Length; index += 3)
+                    {
+                        var a = vertices[triangles[index]];
+                        var b = vertices[triangles[index + 1]];
+                        var c = vertices[triangles[index + 2]];
+                        Assert.That(Vector3.Dot(Vector3.Cross(b - a, c - a).normalized, face), Is.GreaterThan(0.999f), wall.name + " triangle " + (index / 3));
+                        foreach (var corner in new[] { a, b, c })
+                        {
+                            Assert.That(Vector3.Dot(corner - box.center, face), Is.EqualTo(reach).Within(0.001f), wall.name + " draws off its face");
+                        }
+                    }
+
+                    foreach (var normal in mesh.normals)
+                    {
+                        Assert.That(Vector3.Dot(wall.transform.TransformDirection(normal).normalized, face), Is.GreaterThan(0.999f), wall.name);
+                    }
+                }
+            }
+
+            Assert.That(walls.Length, Is.EqualTo(counted), "Only the boundary walls and the stair's panels are one-sided.");
+            foreach (var partition in cellar.GetComponentsInChildren<BoxCollider>(true)
+                         .Where(collider => collider.name.StartsWith(prefix + "Partition", System.StringComparison.Ordinal)))
+            {
+                Assert.That(partition.GetComponent<OneSidedWall>(), Is.Null, partition.name);
+                Assert.That(partition.GetComponent<MeshFilter>().sharedMesh.triangles.Length, Is.EqualTo(36), partition.name + " stands whole");
+            }
+        }
+
+        private static string FaceName(Vector3 face)
+        {
+            return face == Vector3.right ? "PosX" : face == Vector3.left ? "NegX" : face == Vector3.forward ? "PosZ" : "NegZ";
         }
 
         // The scene's places are the manifest's, field by field, on Gameplay/Places without a
@@ -1197,6 +1282,28 @@ namespace Mmorpg.Client.Tests.EditMode
                         RendererBounds(scene, new[] { "CurbWest", "CurbSouth", "CurbEast", "Sill", "LadderRailWest", "LadderRailEast" }
                             .Select(piece => DevelopmentWorld2Builder.MineShaftTopPrefix + piece).ToArray()),
                         clearance, clearance, "shaft's top");
+
+                    // Underground, a frame's panel and cheeks are drawn toward its niche only, so
+                    // they hide nothing while the camera is behind the opening. The mouth in
+                    // daylight stands whole inside its rock casing.
+                    var dark = new[] { "Panel", "CheekLeft", "CheekRight" };
+                    foreach (var prefix in new[] { DevelopmentWorld2Builder.MineEntryPrefix, DevelopmentWorld2Builder.MineShaftPrefix })
+                    {
+                        var niche = FindGameObject(scene, prefix + "Floor").GetComponent<Renderer>().bounds.center;
+                        foreach (var piece in dark)
+                        {
+                            var wall = FindGameObject(scene, prefix + piece).GetComponent<OneSidedWall>();
+                            Assert.That(wall, Is.Not.Null, prefix + piece);
+                            var toNiche = niche - wall.GetComponent<BoxCollider>().bounds.center;
+                            toNiche.y = 0f;
+                            Assert.That(Vector3.Dot(wall.transform.rotation * wall.Face, toNiche.normalized), Is.GreaterThan(0.5f), prefix + piece);
+                        }
+                    }
+
+                    foreach (var piece in dark)
+                    {
+                        Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthPrefix + piece).GetComponent<OneSidedWall>(), Is.Null, piece);
+                    }
                 }
 
                 // No two ends' click areas overlap.
@@ -1726,12 +1833,13 @@ namespace Mmorpg.Client.Tests.EditMode
                 var ground = GroundBounds(environment);
 
                 // The chunks the surface's ground covers, and on top those of every underground
-                // place, whose room fills its rectangle.
+                // place that its collision reaches: a built room fills its rectangle, and a
+                // terrain room reaches the chunks of its boxes and its cells that are no holes.
                 var chunkSize = DevelopmentWorldBuilder.ChunkSize;
                 var chunks = ChunksOf(ground.min.x, ground.max.x, ground.min.z, ground.max.z, chunkSize);
                 foreach (var place in manifest.places.Where(place => place.kind == WorldPlaceKinds.Underground))
                 {
-                    chunks += ChunksOf(place.bounds.minimumX, place.bounds.maximumX, place.bounds.minimumZ, place.bounds.maximumZ, chunkSize);
+                    chunks += UndergroundChunks(environment, place.bounds, chunkSize);
                 }
 
                 Assert.That(collisionWorld.ChunkCount, Is.EqualTo(chunks));
@@ -1862,10 +1970,13 @@ namespace Mmorpg.Client.Tests.EditMode
                     }
                 }
 
+                var checkedPoints = 0;
                 foreach (var point in points)
                 {
-                    foreach (var terrain in terrains.Where(terrain => Covers(terrain, point)))
+                    // A sample beside a hole, the top of the rock, has no collision there.
+                    foreach (var terrain in terrains.Where(terrain => Covers(terrain, point) && !TouchesAHole(terrain, point)))
                     {
+                        checkedPoints++;
                         var expected = terrain.transform.position.y + terrain.SampleHeight(point);
                         Assert.That(CollisionRaycast.TryRaycast(
                             collisionWorld,
@@ -1878,6 +1989,155 @@ namespace Mmorpg.Client.Tests.EditMode
                         Assert.That(hit.Point.Y, Is.EqualTo(expected).Within(0.001f), terrain.name + " at " + point);
                     }
                 }
+
+                Assert.That(checkedPoints, Is.GreaterThan(50), "Too few samples lie off the holes.");
+            });
+        }
+
+        // Whether a cell of the terrain that touches the point is a hole.
+        private static bool TouchesAHole(Terrain terrain, Vector3 point)
+        {
+            var data = terrain.terrainData;
+            var cells = data.holesResolution;
+            var origin = terrain.transform.position;
+            var cellX = (point.x - origin.x) / data.size.x * cells;
+            var cellZ = (point.z - origin.z) / data.size.z * cells;
+            for (var z = Mathf.FloorToInt(cellZ - 0.001f); z <= Mathf.FloorToInt(cellZ + 0.001f); z++)
+            {
+                for (var x = Mathf.FloorToInt(cellX - 0.001f); x <= Mathf.FloorToInt(cellX + 0.001f); x++)
+                {
+                    if (x >= 0 && z >= 0 && x < cells && z < cells && !data.GetHoles(x, z, 1, 1)[0, 0])
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // A click from the camera behind a wall of the upper cellar reaches the floor behind it:
+        // with the baked collision of Development World 2, a ray from above and outside each of
+        // the four outer walls, at the default pitch of 40 degrees, toward the floor 2 m inside
+        // the wall finds that floor with the scene's one-sided walls, and stops on the wall's
+        // outer face without them, since the collision still holds the wall's whole box.
+        [Test]
+        public void AClickReachesTheUpperCellarsFloorBehindEachOfItsWalls()
+        {
+            Assert.That(UnityWorldCollisionLoader.TryLoad("development-world-2", out var collisionWorld, out var error), Is.True, error);
+            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
+                .Single(candidate => candidate.id == DevelopmentWorld2Builder.CellarPlaceId).bounds;
+            const float pitch = 40f;
+            const float inside = 2f;
+            var wall = DevelopmentWorld2Builder.CellarWallThickness;
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var walls = new OneSidedWalls(scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<OneSidedWall>(true))
+                    .ToArray());
+                Assert.That(walls.Count, Is.GreaterThan(0));
+                var buffer = new CollisionQueryBuffer();
+
+                // Per wall: the camera's yaw, which looks across the wall into the room, the floor
+                // point 2 m inside the wall's inner face, away from the stair, the furniture, and
+                // the stairwell, and the outer face's coordinate along the view.
+                var views = new[]
+                {
+                    ("north", 180f, new Vector3(15f, 0f, place.maximumZ - wall - inside), place.maximumZ),
+                    ("south", 0f, new Vector3(15f, 0f, place.minimumZ + wall + inside), place.minimumZ),
+                    ("west", 90f, new Vector3(place.minimumX + wall + inside, 0f, 1006f), place.minimumX),
+                    ("east", 270f, new Vector3(place.maximumX - wall - inside, 0f, 1010f), place.maximumX)
+                };
+                foreach (var (side, yaw, floor, outerFace) in views)
+                {
+                    var direction = Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward;
+                    var ray = new Ray(floor - (direction * 20f), direction);
+                    Assert.That(
+                        CutawayGroundRay.TryCast(collisionWorld, null, walls, ray, 100f, CollisionLayers.CharacterMovement, buffer, out var point),
+                        Is.True,
+                        side);
+                    Assert.That(Vector3.Distance(point, floor), Is.LessThan(0.01f), side + " wall: the floor behind it, not " + point);
+
+                    Assert.That(
+                        CutawayGroundRay.TryCast(collisionWorld, null, null, ray, 100f, CollisionLayers.CharacterMovement, buffer, out point),
+                        Is.True,
+                        side);
+                    var across = side == "north" || side == "south" ? point.z : point.x;
+                    Assert.That(across, Is.EqualTo(outerFace).Within(0.01f), side + " wall without one-sided walls: its outer face, not " + point);
+                    Assert.That(point.y, Is.InRange(0.1f, DevelopmentWorld2Builder.CellarWallHeight), side);
+                }
+            });
+        }
+
+        // The top of the mine's rock is open: on every terrain tile exactly the cells whose four
+        // corners are the rock's top are holes, so no floor cell is one, and the baked collision
+        // has nothing over those cells near the rock's top, so nothing stands at or above the
+        // walls' top.
+        [Test]
+        public void TheMinesRockTopIsOpen()
+        {
+            Assert.That(UnityWorldCollisionLoader.TryLoad("development-world-2", out var collisionWorld, out var error), Is.True, error);
+            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
+                .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
+            var top = DevelopmentWorld2Builder.MineRockTopCells(place);
+            var cellsPerTile = DevelopmentWorld2Builder.MineHeightmapResolution - 1;
+            Assert.That(top.GetLength(0), Is.EqualTo(cellsPerTile * DevelopmentWorld2Builder.MineTiles));
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var topCells = 0;
+                var buffer = new CollisionQueryBuffer();
+                var cell = DevelopmentWorld2Builder.MineTileSize / cellsPerTile;
+                for (var tileZ = 0; tileZ < DevelopmentWorld2Builder.MineTiles; tileZ++)
+                {
+                    for (var tileX = 0; tileX < DevelopmentWorld2Builder.MineTiles; tileX++)
+                    {
+                        var name = DevelopmentWorld2Builder.MinePrefix + "Terrain_" + tileX + "_" + tileZ;
+                        var terrain = FindGameObject(scene, name).GetComponent<Terrain>();
+                        var data = terrain.terrainData;
+                        var terrainY = terrain.transform.position.y;
+                        Assert.That(data.holesResolution, Is.EqualTo(cellsPerTile), name);
+                        var solid = data.GetHoles(0, 0, cellsPerTile, cellsPerTile);
+                        for (var z = 0; z < cellsPerTile; z++)
+                        {
+                            for (var x = 0; x < cellsPerTile; x++)
+                            {
+                                var column = (tileX * cellsPerTile) + x;
+                                var row = (tileZ * cellsPerTile) + z;
+                                var center = new Vector3(place.minimumX + ((column + 0.5f) * cell), 0f, place.minimumZ + ((row + 0.5f) * cell));
+                                Assert.That(solid[z, x], Is.EqualTo(!top[column, row]), name + " at " + center);
+                                if (!top[column, row])
+                                {
+                                    continue;
+                                }
+
+                                // The rock's top at the cell is the lowest of its corners' heights,
+                                // which the hole keeps; only something lower, such as the end of a
+                                // chasm's curb, may stand in it.
+                                topCells++;
+                                var rockTop = terrainY + Mathf.Min(
+                                    Mathf.Min(data.GetHeight(x, z), data.GetHeight(x + 1, z)),
+                                    Mathf.Min(data.GetHeight(x, z + 1), data.GetHeight(x + 1, z + 1)));
+                                var found = CollisionRaycast.TryRaycast(
+                                    collisionWorld,
+                                    new SimulationVector3(center.x, 100f, center.z),
+                                    new SimulationVector3(0f, -1f, 0f),
+                                    200f,
+                                    CollisionLayers.All,
+                                    buffer,
+                                    out var hit);
+                                Assert.That(
+                                    !found || hit.Point.Y < rockTop - DevelopmentWorldBuilder.StepHeight,
+                                    Is.True,
+                                    "The baked collision holds a shape at the rock's top " + rockTop + " at " + center + ": " + hit.Point.Y);
+                            }
+                        }
+                    }
+                }
+
+                // The outer 3 m of the place are always top, and more of the rock is.
+                var cells = top.GetLength(0);
+                var inner = cells - (2 * Mathf.RoundToInt(DevelopmentWorld2Builder.MineClosedRim / cell));
+                Assert.That(topCells, Is.GreaterThan((cells * cells) - (inner * inner)));
             });
         }
 
@@ -1917,6 +2177,54 @@ namespace Mmorpg.Client.Tests.EditMode
             var chunksX = Mathf.FloorToInt((maximumX - 0.001f) / chunkSize) - Mathf.FloorToInt(minimumX / chunkSize) + 1;
             var chunksZ = Mathf.FloorToInt((maximumZ - 0.001f) / chunkSize) - Mathf.FloorToInt(minimumZ / chunkSize) + 1;
             return chunksX * chunksZ;
+        }
+
+        // The number of chunks that the collision of an underground place reaches: those of the
+        // box colliders inside its rectangle and of the cells of its terrains that are no holes,
+        // each placed as the bake places shapes.
+        private static int UndergroundChunks(GameObject environment, WorldBoundsDocument place, float chunkSize)
+        {
+            var chunks = new HashSet<(int X, int Z)>();
+            void Add(float minimumX, float maximumX, float minimumZ, float maximumZ)
+            {
+                for (var z = Mathf.FloorToInt(minimumZ / chunkSize); z <= Mathf.FloorToInt((maximumZ - 0.001f) / chunkSize); z++)
+                {
+                    for (var x = Mathf.FloorToInt(minimumX / chunkSize); x <= Mathf.FloorToInt((maximumX - 0.001f) / chunkSize); x++)
+                    {
+                        chunks.Add((x, z));
+                    }
+                }
+            }
+
+            bool Inside(Vector3 point) => point.x >= place.minimumX && point.x <= place.maximumX
+                && point.z >= place.minimumZ && point.z <= place.maximumZ;
+
+            foreach (var box in environment.GetComponentsInChildren<BoxCollider>(true).Where(box => Inside(box.bounds.center)))
+            {
+                Add(box.bounds.min.x, box.bounds.max.x, box.bounds.min.z, box.bounds.max.z);
+            }
+
+            foreach (var terrain in environment.GetComponentsInChildren<Terrain>(true).Where(terrain => Inside(terrain.GetPosition())))
+            {
+                var data = terrain.terrainData;
+                var cells = data.holesResolution;
+                var solid = data.GetHoles(0, 0, cells, cells);
+                var origin = terrain.GetPosition();
+                var cellX = data.size.x / cells;
+                var cellZ = data.size.z / cells;
+                for (var z = 0; z < cells; z++)
+                {
+                    for (var x = 0; x < cells; x++)
+                    {
+                        if (solid[z, x])
+                        {
+                            Add(origin.x + (x * cellX), origin.x + ((x + 1) * cellX), origin.z + (z * cellZ), origin.z + ((z + 1) * cellZ));
+                        }
+                    }
+                }
+            }
+
+            return chunks.Count;
         }
 
         private static void AssertInnerFace(

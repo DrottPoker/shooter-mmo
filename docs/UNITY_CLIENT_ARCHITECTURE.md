@@ -72,7 +72,7 @@ largest, is split by area:
 | `Gameplay/Cloth` | The cloth chains on the bodies with their solver and scheduler; the cloth math itself is the assembly `Mmorpg.Client.Cloth` |
 | `Gameplay/Eyelids` | The eyelids of the bodies, their blink schedule, and its scheduler |
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
-| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, its frame's decision, `WorldCutaway`, the boxes of the hidden parts, the ground ray past them, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) |
+| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, its frame's decision, `WorldCutaway`, the boxes of the hidden parts, `OneSidedWalls`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
 | `Gameplay/Places` | The change of place: `PlaceTransitionPresenter` with its rules in `PlaceTransitionCover`, `WorldPlaceEnvironment`, `SceneLighting`, and `UndergroundEnvironment`; see [Places And Transitions](#places-and-transitions) |
 | `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
@@ -2413,7 +2413,10 @@ The parts reach the queries of the World in three ways:
   parts. When a hit lies within 0.05 m of a hidden part's box, the ray goes on
   0.01 m behind the box's exit, at most 8 times. Each non-trigger collider of a
   part gives an oriented box: a `BoxCollider` exactly and a `MeshCollider` by
-  the bounds of its mesh. `CollisionRaycast` and the worker are unchanged.
+  the bounds of its mesh. The same ray passes the one-sided walls of an
+  underground room where they are not drawn, as
+  [Places And Transitions](#places-and-transitions) describes.
+  `CollisionRaycast` and the worker are unchanged.
 - **The characters.** `WorldCutaway.Conceals` tells whether a position stands
   on a hidden storey of any open building: from `ConcealMargin`, 0.2 m, below
   the lowest hidden floor, within the footprint of a hidden storey.
@@ -2631,6 +2634,23 @@ the other facing its arrival yaw. On a change of place it sets the camera's
 `CollisionEnabled` off in an underground place, whose walls the camera passes,
 and on again on the surface.
 
+**The open walls.** The outer walls of an underground room and the dark panels
+at the top of its stair are drawn on their face toward the room only, as
+[Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes, so back-face culling leaves the camera's side of the room open and
+nothing at runtime lowers or fades them. Each carries a `OneSidedWall`
+(`Scripts/Worlds`) that names its drawn face in local space. The baked
+collision holds their whole boxes, so a pointer ray would end on a wall that
+the player does not see. `OneSidedWalls` (`Gameplay/Cutaway`) holds the box of
+every such wall's `BoxCollider` with its drawn face in world space, and
+`CutawayGroundRay` asks it after the building cutaway: when a hit lies within
+0.05 m of a wall's box but not on its drawn face met from the front, the ray
+goes on 0.01 m behind the box's exit, within the same 8 passes. So a click over
+a near wall reaches the floor behind it, and a click on a far wall's drawn face
+ends there. A wall inside a room, such as a partition, is drawn on every side,
+has no `OneSidedWall`, and stops the ray as before. The walls never change
+while the scene is loaded, and a pass allocates nothing.
+
 **The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
 `SceneLighting` when it starts, and on `PlaceChanged` applies
 `UndergroundEnvironment` in an underground place and restores the remembered
@@ -2666,10 +2686,11 @@ alpha at `ScreenAnchoredInterface`, and its canvas is inactive at alpha 0.
 provider at `WorldMenuOrder.WorldInteraction`. The pointer picker knows only
 server actors and players, so it finds the opening through the ground point
 under the pointer: inside an end's click area, its faces included with a
-tolerance of 0.05 m. The ground point comes from a ray cast against the baked
-collision, so a ray into a stairwell ends on a step, a curb, or a black side,
-and a ray at a stair up on a step or on one of the black panels it ends in, all
-inside the area. It adds the way through, `ui/transitions/hatch-down`,
+tolerance of 0.05 m. The ground point comes from the ground click's ray
+against the baked collision, so a ray into a stairwell ends on a step, a curb,
+or a black side, and a ray at a stair up on a step or on the drawn face of one
+of the black panels it ends in, all inside the area; a ray that meets a panel
+from behind passes it, as [the open walls](#places-and-transitions) do. It adds the way through, `ui/transitions/hatch-down`,
 `stairs-up`, `stairs-down`, `mine-entrance`, `mine-exit`, `ladder-up`, or
 `ladder-down` below `ui/transitions/`, with
 `WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
@@ -2679,7 +2700,10 @@ may lie up to 0.5 m below the volume's bottom; the worker moves the character
 once it stands in the volume, and the menu sends nothing. While the cover shows
 it offers and runs nothing, and combat blocks the menu of a dead character.
 
-Ownership: `ClientBootstrap` finds the scene's `WorldPlacesAuthoring`, warns
+Ownership: `ClientBootstrap` collects every `OneSidedWall` below the scene's
+roots, inactive ones included, into one `OneSidedWalls` per World scene and
+passes it with the cutaway to each `WorldSceneContext`, which hands both to the
+local player's `TryFindGroundPoint`. It finds the scene's `WorldPlacesAuthoring`, warns
 when it does not validate, and adds `PlaceTransitionPresenter`,
 `WorldPlaceEnvironment`, and `WorldCover` to every World scene before the
 cutaway, and `PlaceTransitionMenu` after the `WorldMenuController`.
