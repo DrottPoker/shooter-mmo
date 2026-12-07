@@ -613,12 +613,14 @@ namespace Mmorpg.Client.App
             var presentationBudget = new PresentationBudget();
             var contexts = new List<WorldSceneContext>();
             var buildings = new List<BuildingCutaway>();
+            var rooms = new List<RoomCutaway>();
             var sceneWalls = new List<OneSidedWall>();
             WorldPlacesAuthoring places = null;
             foreach (var root in scene.GetRootGameObjects())
             {
                 contexts.AddRange(root.GetComponentsInChildren<WorldSceneContext>(true));
                 buildings.AddRange(root.GetComponentsInChildren<BuildingCutaway>(true));
+                rooms.AddRange(root.GetComponentsInChildren<RoomCutaway>(true));
                 sceneWalls.AddRange(root.GetComponentsInChildren<OneSidedWall>(true));
                 places = places != null ? places : root.GetComponentInChildren<WorldPlacesAuthoring>(true);
             }
@@ -636,10 +638,11 @@ namespace Mmorpg.Client.App
             AddSceneComponentIfMissing<WorldCover>(
                 cover => cover.Initialize(placePresenter));
 
-            // The buildings open above the local player's storey; the scene's readers share what
-            // the controller hides, also when the scene already had the controller.
+            // The buildings open above the local player's storey and the rooms it stands in; the
+            // scene's readers share what the controller hides, also when the scene already had
+            // the controller.
             var cutaway = AddSceneComponentIfMissing<BuildingCutawayController>(
-                controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, buildingCutawayFadeShader)).State;
+                controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, rooms, buildingCutawayFadeShader)).State;
 
             // The walls of the underground rooms that are drawn toward the room only: a click
             // passes them wherever they are not drawn.

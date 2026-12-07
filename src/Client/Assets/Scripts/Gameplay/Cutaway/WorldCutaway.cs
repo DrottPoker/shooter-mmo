@@ -6,8 +6,10 @@ namespace Mmorpg.Client.Gameplay
 {
     // What the building cutaway hides right now in one World scene: the open buildings, each
     // with the storey the local player's character is level with, the storeys above it that
-    // are hidden, and the walls cut down between the camera and the character. A building is
-    // open while the character stands in it or while it stands in the camera's way. The
+    // are hidden, and the walls cut down between the camera and the character, and the pieces
+    // of the underground rooms that are cut. A building is open while the character stands in
+    // it or while it stands in the camera's way. A room's cut pieces show only among the hidden
+    // boxes and in HidesAnything; Conceals is about the buildings' storeys alone. The
     // composition root makes one per World scene and passes it to every reader;
     // BuildingCutawayController alone writes it.
     public sealed class WorldCutaway
@@ -21,7 +23,7 @@ namespace Mmorpg.Client.Gameplay
         private readonly List<CutawayBox> hiddenBoxes = new List<CutawayBox>();
         private readonly List<OpenBuildingState> openBuildings = new List<OpenBuildingState>();
 
-        // Whether any part of a building is hidden now.
+        // Whether any part of a building or a room is hidden now.
         public bool HidesAnything { get; private set; }
 
         // Changes whenever the hidden set changes.

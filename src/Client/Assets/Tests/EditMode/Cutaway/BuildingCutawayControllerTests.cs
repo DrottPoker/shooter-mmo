@@ -341,7 +341,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             using (var other = new CutawayTestBuilding(new Vector3(0f, 3f, -14f), Quaternion.identity))
             {
-                controller.Initialize(new WorldCutaway(), null, new[] { building.Building, other.Building }, fadeShader);
+                controller.Initialize(new WorldCutaway(), null, new[] { building.Building, other.Building }, null, fadeShader);
                 var upperEast = new Vector3(2f, CutawayTestBuilding.UpperFloor, 0f);
                 controller.Present(upperEast, CutawayTestBuilding.Focus(upperEast), new Vector3(2f, 10f, -24f), 0f);
 
@@ -494,7 +494,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private void Initialize(Shader shader)
         {
-            controller.Initialize(new WorldCutaway(), null, new[] { building.Building }, shader);
+            controller.Initialize(new WorldCutaway(), null, new[] { building.Building }, null, shader);
         }
 
         // Presents a frame with the camera orbiting the character's pivot.
