@@ -216,6 +216,22 @@ def light(name, parent, position, watts, reach, color):
     return obj
 
 
+def torch(root, name, position, iron, wood, glow, watts, reach, color, flame=1.9):
+    """A burning torch in an iron stand on the floor at a position, and its light in the flame, that
+    high above the floor. It stands free, so it looks the same from every side: what hangs on a wall
+    hangs in the air wherever the wall is not drawn."""
+    x, y, z = position
+    part = Part(name, root)
+    part.lathe((x, y), [(z, 0.17), (z + 0.03, 0.17), (z + 0.07, 0.04)], 8, iron)
+    part.lathe((x, y), [(z + 0.05, 0.022), (z + 1.58, 0.022)], 6, iron)
+    part.lathe((x, y), [(z + 1.56, 0.05), (z + 1.76, 0.115)], 8, iron)
+    part.lathe((x, y), [(z + 1.60, 0.04), (z + 1.82, 0.085)], 6, wood)
+    part.lathe((x, y), [(z + 1.80, 0.06), (z + 1.90, 0.10), (z + 1.99, 0.065), (z + 2.16, 0.005)], 6, glow)
+    collision_block(name, part.obj, (x - 0.17, y - 0.17, z), (x + 0.17, y + 0.17, z + 1.76))
+    light(name, part.obj, (x, y, z + flame), watts, reach, color)
+    return part
+
+
 def pieces(length):
     """How many equal pieces of at most MAXIMUM_PIECE a length is built of."""
     return max(1, math.ceil(length / MAXIMUM_PIECE - 0.0001))
