@@ -8,6 +8,7 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Editor
@@ -177,9 +178,10 @@ namespace Mmorpg.Client.Editor
                 + " water bodies. Actor content was not changed.");
         }
 
-        // A one meter thick boundary wall whose inner faces lie on the manifest bounds. Where
-        // deep sea is the edge of the World, the north wall can start east of the west bound
-        // and the west wall end south of the north bound, both out in the deep water.
+        // A one meter thick boundary wall whose inner faces lie on the rectangle of the surface
+        // place, the first place of kind surface; the World's bounds also hold the underground
+        // area. Where deep sea is the edge of the World, the north wall can start east of the
+        // west bound and the west wall end south of the north bound, both out in the deep water.
         public void BuildGroundAndBoundaries(
             float groundSize,
             float wallHeight,
@@ -189,7 +191,7 @@ namespace Mmorpg.Client.Editor
             Box(Environment, "Ground", new Vector3(0f, -0.25f, 0f),
                 new Vector3(groundSize, 0.5f, groundSize), Palette.Ground);
             var boundaries = Group(Environment, "Boundaries");
-            var bounds = Manifest.bounds;
+            var bounds = SurfaceBounds(Manifest);
             var width = bounds.maximumX - bounds.minimumX + 2f;
             var depth = bounds.maximumZ - bounds.minimumZ + 2f;
             var centerX = (bounds.minimumX + bounds.maximumX) * 0.5f;
@@ -206,6 +208,35 @@ namespace Mmorpg.Client.Editor
                 new Vector3(1f, wallHeight, depth), Palette.Boundary);
             Box(boundaries, "WestWall", new Vector3(bounds.minimumX - 0.5f, wallHeight * 0.5f, (westStart + westEnd) * 0.5f),
                 new Vector3(1f, wallHeight, westEnd - westStart), Palette.Boundary);
+        }
+
+        // The rectangle of the World's first surface place, which the boundary walls enclose.
+        public static WorldBoundsDocument SurfaceBounds(WorldManifestDocument manifest)
+        {
+            foreach (var place in manifest.places)
+            {
+                if (string.Equals(place.kind, WorldPlaceKinds.Surface, StringComparison.Ordinal))
+                {
+                    return place.bounds;
+                }
+            }
+
+            throw new InvalidOperationException("World '" + manifest.worldId + "' has no surface place.");
+        }
+
+        // A box in the palette's unlit black that casts and receives no shadow, such as the void
+        // around an underground room.
+        public GameObject VoidBox(Transform parent, string name, Vector3 center, Vector3 size, bool collidable = false)
+        {
+            return CastNoShadows(Box(parent, name, center, size, Palette.Void, collidable));
+        }
+
+        public static GameObject CastNoShadows(GameObject box)
+        {
+            var renderer = box.GetComponent<MeshRenderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return box;
         }
 
         public Transform Group(Transform parent, string name, Vector3 position = default, float yaw = 0f)

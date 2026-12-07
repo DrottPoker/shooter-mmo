@@ -48,29 +48,106 @@ public sealed class DevelopmentWorldLayoutTests
         {
             Assert.InRange(position.X, manifest.bounds.minimumX + 1f, manifest.bounds.maximumX - 1f);
             Assert.InRange(position.Z, manifest.bounds.minimumZ + 1f, manifest.bounds.maximumZ - 1f);
-            var buffer = new CollisionQueryBuffer();
-            Assert.True(
-                CollisionRaycast.TryRaycast(
-                    world,
-                    new SimulationVector3(position.X, position.Y + 3f, position.Z),
-                    new SimulationVector3(0f, -1f, 0f),
-                    6f,
-                    CollisionLayers.CharacterMovement,
-                    buffer,
-                    out var hit),
-                name + " has no ground below it.");
-            Assert.True(MathF.Abs(hit.Point.Y - position.Y) < 0.05f, $"{name} stands at {position.Y}, the ground is at {hit.Point.Y}.");
-
-            // A 0.6 m radius column above the step height must be free for any actor body.
-            var column = new CollisionQueryBuffer();
-            world.QueryShapes(
-                new CollisionAabb(
-                    new SimulationVector3(position.X - 0.6f, position.Y + 0.4f, position.Z - 0.6f),
-                    new SimulationVector3(position.X + 0.6f, position.Y + 1.8f, position.Z + 0.6f)),
-                CollisionLayers.CharacterMovement,
-                column);
-            Assert.True(column.Shapes.Count == 0, $"{name} at ({position.X}, {position.Z}) overlaps {column.Shapes.Count} collision shapes.");
+            AssertStandsOnClearGround(world, name, position);
         }
+    }
+
+    // Both ends of the keep's cellar hatch: a character arrives on the floor on clear ground,
+    // grounded at once, and in the place of its end.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void KeepCellarArrivalsStandOnClearGround(int endIndex)
+    {
+        var manifest = LoadManifest(TestWorld);
+        var end = CellarHatch(manifest).ends[endIndex];
+        var arrival = new SimulationVector3(end.arrival.x, end.arrival.y, end.arrival.z);
+
+        AssertStandsOnClearGround(LoadSceneCollision(TestWorld), "the arrival of end " + endIndex, arrival);
+        var state = PlayerMovementSimulation.CreateInitialState(
+            SettingsFor(TestWorld), DevelopmentWorld2.Value, arrival.X, arrival.Y, arrival.Z, end.arrival.yawDegrees);
+        Assert.True(state.IsGrounded, $"The arrival of end {endIndex} is not grounded.");
+        Assert.Equal(arrival.Y, state.PositionY, 3);
+        Assert.Equal(end.placeId, manifest.places[WorldPlaces.FindPlace(manifest, arrival.X, arrival.Z)].id);
+    }
+
+    // From outside the keep's gate through its hall and the partition's doorway into the east
+    // room and onto the middle of the hatch, past its open side; and in the cellar from the
+    // arrival at the stair's foot up to the lower of its top two steps, the middle of the
+    // stair's volume across its width. The planner keeps its clearance from the north wall,
+    // which the top step touches, so routes end on the step below it, where the body already
+    // rests on the top step's edge. Each route ends inside the transition volume of its end.
+    [Theory]
+    [InlineData("the keep's cellar hatch from outside its gate", 0, -23f, 0f, 15f, 0f, 20f)]
+    [InlineData("the top of the cellar stair from its foot", 1, 1.75f, 0f, 1008.25f, 2.97f, 1012.75f)]
+    public void KeepCellarHatchAndStairAreReachedByWalking(
+        string target,
+        int endIndex,
+        float startX,
+        float startY,
+        float startZ,
+        float y,
+        float z)
+    {
+        var manifest = LoadManifest(TestWorld);
+        var volume = CellarHatch(manifest).ends[endIndex].volume;
+        var destination = new SimulationVector3((volume.minimumX + volume.maximumX) * 0.5f, y, z);
+
+        var (_, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), destination);
+
+        Assert.True(
+            WorldPlaces.TryFindTransitionEnd(manifest, final.PositionX, final.PositionY, final.PositionZ, out _, out var reachedEnd)
+                && reachedEnd == endIndex,
+            $"The route to {target} ended at ({final.PositionX}, {final.PositionY}, {final.PositionZ}), outside the volume.");
+    }
+
+    // The upper cellar is closed: a route from its floor toward a point 5 m outside each wall
+    // ends inside the room. North of the room the World's bounds end, so that destination is
+    // clamped to them, and the route still ends inside.
+    [Theory]
+    [InlineData("south", 10f, 995f)]
+    [InlineData("north", 10f, 1019f)]
+    [InlineData("west", -5f, 1007f)]
+    [InlineData("east", 25f, 1007f)]
+    public void KeepCellarIsClosed(string side, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(10f, 0f, 1007f);
+
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, 0f, z));
+
+        Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route out of the {side} wall ended as {plan.Status}.");
+        var final = FollowToTheEnd(settings, start, plan);
+        Assert.Equal(0f, final.PositionY, 3);
+        AssertInsideTheCellar(final, "the route toward the " + side + " wall");
+    }
+
+    // Nobody climbs from the stair's top step onto a cellar wall: black panels close the top of
+    // the stair on the north wall, on the west wall beside it, and along its open side. A route
+    // to a wall top ends on the stair, and a straight walk off the top stops at the panels.
+    [Theory]
+    [InlineData("the north wall's top", 5f, 3f, 1013.75f)]
+    [InlineData("the north wall's top above the stair", 1.75f, 3f, 1013.75f)]
+    [InlineData("the west wall's top", 0.25f, 3f, 1010f)]
+    [InlineData("the west wall's top beside the stair", 0.25f, 3f, 1013.25f)]
+    public void KeepCellarStairTopCannotBePassed(string target, float x, float y, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(1.75f, 2.97f, 1013.25f);
+
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, y, z));
+
+        Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route to {target} ended as {plan.Status}.");
+        var planned = FollowToTheEnd(settings, start, plan);
+        AssertOnTheCellarStairOrFloor(planned, "the route to " + target);
+
+        // Straight on 3 m past the wall top, so the walk is blocked well before its end.
+        var deltaX = x - start.X;
+        var deltaZ = z - start.Z;
+        var length = MathF.Sqrt((deltaX * deltaX) + (deltaZ * deltaZ));
+        var beyond = new SimulationVector3(x + (deltaX / length * 3f), y, z + (deltaZ / length * 3f));
+        var walked = AssertWalksUntilBlocked(settings, start, beyond);
+        AssertOnTheCellarStairOrFloor(walked, "the walk to " + target);
     }
 
     // The compiled collision holds one box per resource node, on the movement layer only, so
@@ -620,6 +697,64 @@ public sealed class DevelopmentWorldLayoutTests
             var distance = MathF.Sqrt(MathF.Pow(outpost.X - x, 2f) + MathF.Pow(outpost.Z - z, 2f));
             Assert.True(distance > InterestExitRadius() + 16f, $"The outpost is only {distance} m from ({x}, {z}).");
         }
+    }
+
+    // A point stands on ground with a free 0.6 m radius column above the step height, room
+    // for any actor body, in the scene's own collision.
+    private static void AssertStandsOnClearGround(ICollisionWorld world, string name, SimulationVector3 position)
+    {
+        var buffer = new CollisionQueryBuffer();
+        Assert.True(
+            CollisionRaycast.TryRaycast(
+                world,
+                new SimulationVector3(position.X, position.Y + 3f, position.Z),
+                new SimulationVector3(0f, -1f, 0f),
+                6f,
+                CollisionLayers.CharacterMovement,
+                buffer,
+                out var hit),
+            name + " has no ground below it.");
+        Assert.True(MathF.Abs(hit.Point.Y - position.Y) < 0.05f, $"{name} stands at {position.Y}, the ground is at {hit.Point.Y}.");
+
+        var column = new CollisionQueryBuffer();
+        world.QueryShapes(
+            new CollisionAabb(
+                new SimulationVector3(position.X - 0.6f, position.Y + 0.4f, position.Z - 0.6f),
+                new SimulationVector3(position.X + 0.6f, position.Y + 1.8f, position.Z + 0.6f)),
+            CollisionLayers.CharacterMovement,
+            column);
+        Assert.True(column.Shapes.Count == 0, $"{name} at ({position.X}, {position.Z}) overlaps {column.Shapes.Count} collision shapes.");
+    }
+
+    private static WorldTransitionDocument CellarHatch(WorldManifestDocument manifest)
+    {
+        return manifest.transitions.Single(transition => transition.id == "keep-cellar-hatch");
+    }
+
+    // Follows a plan that may have no waypoint at all, when the start is the closest point.
+    private static PlayerMovementState FollowToTheEnd(
+        MovementSimulationSettings settings,
+        SimulationVector3 start,
+        MovementPathPlan plan)
+    {
+        return plan.Waypoints.Count == 0
+            ? PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, start.X, start.Y, start.Z, 0f)
+            : AssertFollowsToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
+    }
+
+    // Inside the walls of the upper cellar, whose outer faces lie on its place's rectangle.
+    private static void AssertInsideTheCellar(PlayerMovementState state, string what)
+    {
+        var place = LoadManifest(TestWorld).places.Single(candidate => candidate.id == "keep-cellar-upper").bounds;
+        Assert.InRange(state.PositionX, place.minimumX + 0.5f, place.maximumX - 0.5f);
+        Assert.InRange(state.PositionZ, place.minimumZ + 0.5f, place.maximumZ - 0.5f);
+        Assert.True(state.PositionY < 3f, $"{what} ended at height {state.PositionY}, on a wall.");
+    }
+
+    private static void AssertOnTheCellarStairOrFloor(PlayerMovementState state, string what)
+    {
+        AssertInsideTheCellar(state, what);
+        Assert.True(state.PositionY <= 2.97f + 0.15f, $"{what} ended at height {state.PositionY}, above the top step.");
     }
 
     // Walks straight at the destination until the motor blocks the path.

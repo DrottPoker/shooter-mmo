@@ -11,7 +11,8 @@ namespace Mmorpg.Client.Editor
     // the movement course, northeast the highlands terrain, east the combat range, west the
     // interest road to a distant outpost, southwest the wolf woods and the alpha lair,
     // southeast the quarry, south an open meadow, and northwest the waterside with a lake, a
-    // river, and the sea that ends the World in its corner.
+    // river, and the sea that ends the World in its corner. Far north, in the underground
+    // area, lies the cellar below the pilot keep.
     public static partial class DevelopmentWorld2Builder
     {
         public const string MenuPath =
@@ -72,6 +73,7 @@ namespace Mmorpg.Client.Editor
                 BuildQuarry(builder);
                 BuildMeadow(builder);
                 BuildWaterside(builder);
+                BuildKeepCellarUpper(builder);
                 builder.Finish("DEVELOPMENT WORLD 2");
             }
             finally
@@ -98,6 +100,7 @@ namespace Mmorpg.Client.Editor
             builder.Sign(town, "MiraSign", new Vector3(-6f, 0f, 3f), 0f, "MIRA\nTrade, bank, recovery,\ninsurance, quests");
 
             BuildKeep(builder, town);
+            BuildKeepCellarHatch(builder, town);
             BuildArcade(builder, town);
             BuildOpenHouse(builder, town);
             BuildTestHouse(builder, town);

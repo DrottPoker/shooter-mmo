@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Mmorpg.Client.Worlds;
+using Mmorpg.WorldData.Worlds;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -247,6 +250,9 @@ namespace Mmorpg.Client.Editor
 
         // The ground of a World is what its colliders cover: the collision root's, or the scene's
         // when it has no collision root.
+        // The colliders of the underground area, at or north of the World manifest's
+        // undergroundStartZ, are not the ground the World ends with, so a sea's horizon stays at
+        // the edge of the surface. A scene without a World or its manifest counts every collider.
         private static Rect? GroundEdge(Scene scene)
         {
             Bounds? ground = null;
@@ -254,6 +260,7 @@ namespace Mmorpg.Client.Editor
             {
                 var authoring = root.GetComponentInChildren<WorldCollisionAuthoring>(true);
                 var colliderRoot = authoring != null && authoring.CollisionRoot != null ? authoring.CollisionRoot : root.transform;
+                var undergroundStartZ = authoring != null ? UndergroundStartZ(authoring.WorldId) : null;
                 foreach (var collider in colliderRoot.GetComponentsInChildren<Collider>(false))
                 {
                     if (!collider.enabled || collider.isTrigger)
@@ -262,7 +269,8 @@ namespace Mmorpg.Client.Editor
                     }
 
                     var bounds = collider.bounds;
-                    if (bounds.size == Vector3.zero)
+                    if (bounds.size == Vector3.zero
+                        || (undergroundStartZ.HasValue && bounds.min.z >= undergroundStartZ.Value))
                     {
                         continue;
                     }
@@ -283,6 +291,29 @@ namespace Mmorpg.Client.Editor
             return ground.HasValue
                 ? Rect.MinMaxRect(ground.Value.min.x, ground.Value.min.z, ground.Value.max.x, ground.Value.max.z)
                 : (Rect?)null;
+        }
+
+        // Where the underground area of the World begins, or null when the World has no valid
+        // manifest in the repository's content.
+        private static float? UndergroundStartZ(string worldId)
+        {
+            if (string.IsNullOrEmpty(worldId))
+            {
+                return null;
+            }
+
+            try
+            {
+                return DevelopmentWorldBuilder.LoadManifest(worldId).undergroundStartZ;
+            }
+            catch (Exception exception) when (exception is IOException
+                || exception is ArgumentException
+                || exception is InvalidOperationException
+                || exception is UnauthorizedAccessException
+                || exception is WorldManifestValidationException)
+            {
+                return null;
+            }
         }
     }
 

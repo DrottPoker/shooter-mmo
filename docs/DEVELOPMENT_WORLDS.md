@@ -16,7 +16,7 @@ change that reference only while the shard is fully offline and drained; see
 | World ID | Unity scene | Purpose | Local shard | Playable bounds | Authoritative spawn |
 | --- | --- | --- | --- | --- | --- |
 | `development-world-1` | `DevelopmentWorld1` | Stress arena: many bots and clients on a small area | `local-shard-2`, `Local Stress Arena` | X/Z `-31` to `31` | `(0, 0, 0)`, yaw `0` |
-| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X/Z `-190` to `190` | `(0, 0, -12)`, yaw `0` |
+| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `190`, Z `-190` to `1014`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
 
 The checked-in SimulationWorker configuration requests `development-world-2`
 for `local-shard-1`, and its `StressArena` launch profile requests
@@ -34,9 +34,13 @@ Build Profiles contain only LoginMenu and CharacterSelect; see
 Both scenes are built by checked-in editor builders, so neither is edited by
 hand. Each World's content lives in `content/worlds/<WorldId>`:
 
-- `world.json` is the only source of the spawn and the playable bounds. The
-  builders read it to place `PlayerSpawn` and the boundary walls, and
-  SimulationWorker reads it to spawn characters and clamp movement. Its bounds
+- `world.json` is the only source of the spawn, the playable bounds, the
+  places, and the transitions between them. Its bounds hold every place: the
+  surface and, north of `undergroundStartZ`, each underground place. The
+  builders read it to place `PlayerSpawn`, to stand the boundary walls around
+  the surface place, and to build each underground room on its place, and
+  SimulationWorker reads it to spawn characters, clamp movement, and move a
+  character through a transition. Its bounds
   stay within 65,535 m of the origin on x and z, and its ground height and spawn
   within 511 m up or down, the range of the
   [Remote Entity Record](REALTIME_PROTOCOL.md#remote-entity-record); a manifest
@@ -69,6 +73,8 @@ in both:
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
+| Grey stone | Masonry: the floors, walls, and stairs of an underground room, and the curb of a hatch |
+| Black, unlit | The void: a hatch's opening and the outer side of an underground room, which casts and receives no shadows |
 
 Signs on two posts name every zone and test station, and floor labels give the
 measured values, such as `0.34 m` or `42 deg`. Labels are world-space TextMesh
@@ -170,6 +176,7 @@ and Y north, stands at `(-22 - x, 23 - y)` in the World:
 | Lights | The gate torch at `(-21.35, 2.1, 17.2)` outside the gate and the hall lantern at `(-24.8, 2.2, 19.4)` inside it, both on the gate wall's upper part; the hall table's candle light at `(-25.8, 1.5, 22.8)`; the stand's at `(-24.4, 5.1, 18.9)`; the tower table's at `(-27.7, 8.7, 18)` | Warm point lights without shadows: the torch at intensity 1 and 5 m range, the lantern at 1.5 and 6 m, the candles at 2 and 5 or 6 m, so a wall beside one is lit warm without blowing out and a candle lights a pool on its table. The torch and the lantern go out while the gate wall is cut, the others while their storey is hidden. The candles glow in `M_PilotKeep_Glow` |
 | Look | Every wall, roof, floor, and piece of wood | [Tiling textures](ART_PIPELINE.md#buildings) painted stroke by stroke: light stone courses of 0.55 m that run unbroken around the tower and start above each storey's dark base course, blue slates whose rows run on around the cone, floor boards, planks, and red cloth. A cut wall's top shows one row of stones |
 | Sign | `(-18, 0, 14)` | `KEEP`, east of the gate |
+| Cellar hatch | X `-19.8` to `-17.8`, Z `19` to `21`, in the room east of the hall, the model's west room | Built by the builder, not part of the model, in the group `KeepCellarHatch` below `Town`; described under [Underground Area](#underground-area) |
 
 ### Movement Course
 
@@ -318,6 +325,41 @@ every pair of surfaces meets without a seam, and the waterfall's column covers
 the end of the stream's surface with its flat top, as `WatersideJunctionTests`
 checks.
 
+### Underground Area
+
+The rooms below the surface lie in the underground area, north of
+`undergroundStartZ` `1000`, far beyond the surface's boundary walls, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
+Each room is a place of the World's `world.json`, and a transition is the only
+way between places: a character whose position enters the volume of one end
+stands at the arrival of the other end. The builder reads the places and the
+transition from `world.json` and builds the rooms on them in
+`DevelopmentWorld2Builder.Underground.cs`.
+
+| Place | Kind | Area | Contents |
+| --- | --- | --- | --- |
+| `surface` | surface | X/Z `-190` to `190` | Everything above; the boundary walls stand around it |
+| `keep-cellar-upper` | underground | X `0` to `20`, Z `1000` to `1014` | The pilot keep's upper cellar, an empty masonry room |
+
+The transition `keep-cellar-hatch` joins them:
+
+| End | Place | Volume | Arrival |
+| --- | --- | --- | --- |
+| Hatch | `surface` | X `-19.5` to `-18.1`, Y `0` to `2`, Z `19.3` to `20.7` | `(-18.75, 0, 22.75)`, yaw `0`, north of the hatch in the keep's west room |
+| Cellar stair | `keep-cellar-upper` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1012.5` to `1013.5` | `(1.75, 0, 1008.25)`, yaw `180`, on the floor in front of the stair's foot |
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Hatch | A 2 m black square, X `-19.8` to `-17.8`, Z `19` to `21`, on the floor of that room | A `Void` decal that does not collide, so a character walks onto it; its volume is the square inset by 0.3 m. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, closes the west, south, and east sides; the open north side faces the arrival |
+| Cellar floor | X `0` to `20`, Z `1000` to `1014`, top at 0 | Six masonry pieces, 0.5 m thick |
+| Cellar walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m; the room's colliders together cover exactly the place's rectangle |
+| Cellar stair | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from Z `1009` up to the north wall's inner face at `1013.5` | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the hatch's arrival |
+| Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top |
+| Outer side | Black skins 0.05 m outside each wall, from 0.05 m below the wall top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from outside and below at every camera angle while the wall tops stay masonry |
+
+The cellar is lit by the scene's sun for now, and the client shows nothing of a
+change of place yet; see [Moving Between Places](GAME_FEATURES.md#moving-between-places).
+
 ### Resource Node Placements
 
 Resource nodes are actors, so `actor-spawns.json` places them; the builders only
@@ -399,7 +441,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 144 chunks; the revision is a SHA-256 of
+bodies and their deep water edges in 145 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
 rewrites three files with serialization noise only: the tunnel arch mesh
@@ -507,6 +549,12 @@ simulation:
   room at 7.2 m, one from outside the gate all the way to that top room, one
   across the top room on the side of the keep's roof, where the roof's collider
   ends at the tower, and one through the postern into its west room.
+- Both arrivals of the keep's cellar hatch stand on clear ground, a character
+  placed there is grounded at once, and each lies in the place of its end. A
+  route from outside the keep's gate ends in the hatch's volume, and one from
+  the cellar's arrival up the stair ends in the stair's volume. The cellar is
+  closed: a route from its floor to 5 m beyond each wall ends inside the room,
+  and from the stair's top no route or straight walk reaches a wall top.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -517,8 +565,9 @@ simulation:
 - The outpost lies beyond the interest exit radius from the town.
 
 The Unity `AuthoredGameplayAssetTests` check that both scenes keep the World
-scene composition, that `PlayerSpawn` and the boundary walls match the manifest,
-that the labels are world-space text without raycasts, that every development
+scene composition, that `PlayerSpawn` matches the manifest and the boundary
+walls stand around its surface place, south of the underground area, that the
+labels are world-space text without raycasts, that every development
 World material is used, that every project material is in the form its shader's
 Inspector keeps, so selecting one never changes its file, that the waterside has
 its lake, river, sea, and stream without colliders, out of static batching, and
@@ -531,11 +580,16 @@ outer wall's face in its storey's footprint, that Development World 2's test
 house, open house, arcade, and pilot keep open with their storeys and walls, the
 keep as its imported model without changes but its place and static flags, that
 Development World 2 has the tunnel's and the keep's twelve mesh colliders, none
-convex, and that the checked-in bake
+convex, that the keep's cellar hatch and cellar match the transition of the
+manifest (the hatch's volume inside its square, a curb higher than a step, the
+stair's volume on its top two treads, the room's colliders covering exactly its
+place, masonry pieces of at most 8 m, and black skins without colliders or
+shadows), and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
-placed resource node. `CutawayWallBuilderTests` checks the builders' wall
-helper.
+placed resource node, in the chunks of the surface and of each underground
+place. `CutawayWallBuilderTests` checks the builders' wall helper, and
+`WorldBuilderTests` that the World's edge leaves out the underground area.
 
 ## Building Authoring
 
@@ -645,6 +699,43 @@ margin:
 - An NPC on an upper floor keeps the height of its spawn, while a Mob is put on
   the first surface below 20 m above its spawn, which would be the roof. Place
   NPCs, not Mobs, on upper floors.
+
+## Underground Room Authoring
+
+An underground room is an open-topped greybox place in the underground area, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
+The keep's upper cellar in [Underground Area](#underground-area) follows these
+rules:
+
+- Add the place and its transition to the World's `world.json` first: the
+  place's rectangle lies north of `undergroundStartZ` and inside the bounds,
+  each transition end's volume lies in its place, and each arrival lies at
+  least 1 m from every volume, as the manifest's validation requires, on
+  walkable floor, which the worker checks at its start. The builder reads the
+  room's rectangle from the manifest, and the Unity tests check the hatch and
+  the stair against the transition's volumes.
+- The floor's top is at 0. Walls are 3 m high and 0.5 m thick and stand inside
+  the place's rectangle, so the room's colliders together cover exactly that
+  rectangle and nothing collides outside its place. The room has no ceiling.
+- Build the floor and the walls of `Masonry` boxes of at most 8 m on a side.
+- The outside of the room is black: `Void` boxes 0.05 m outside every wall, from
+  0.05 m below the wall top down to 30 m below the floor, and a `Void` slab under
+  the floor, without colliders and without casting or receiving shadows
+  (`DevelopmentWorldBuilder.VoidBox`). From outside and from below the room
+  looks black at every camera angle; the wall tops stay masonry.
+- A stair that leads to a transition rises against a wall up to its top, with
+  the rises and treads of a building's staircase, and holds the transition's
+  volume on its top treads, higher than the foot can reach from the floor. Close
+  its top with `Void` panels that collide, up to 2.2 m above the wall top, on the wall above it and
+  on both sides of its top treads, so nobody and no Mob steps from the stair onto
+  a wall top.
+- A hatch on the surface is a `Void` decal that does not collide, with its
+  volume inset 0.3 m from its edges, and a curb higher than a step on every side
+  but the one that faces its arrival, so a character steps onto it from that
+  side only.
+- Name every object of the room after the room, such as `CellarFloor_0_0` or
+  `CellarWallNorth_1`, never `Ground` or a boundary wall's name, which the
+  tests read as the surface's.
 
 ## Terrain And Mesh Collision Authoring
 
@@ -773,7 +864,12 @@ water at once, because water shapes the water it meets:
   colliders below the collision root end, as a still surface over a seabed that
   only shows, and its waves calm down toward that edge. Its surface ends exactly
   at that edge, cutting the cells the edge crosses, however the sea is moved or
-  turned. Draw its outline out to that edge there.
+  turned. Draw its outline out to that edge there. A collider that lies wholly
+  in the underground area, from the `undergroundStartZ` of the World's
+  `world.json` north, which the World Builder finds through the World id of the
+  scene's `WorldCollisionAuthoring`, is not ground, so an underground room never
+  moves that edge; a scene without that component or manifest counts every
+  collider.
 - A shape that is not complete, such as a waterfall without a landing or a
   river with one point, shows nothing until it is. A disabled shape builds
   nothing, and what it made stays as it was: a disabled water shape keeps its
@@ -845,7 +941,11 @@ checks them before every bake.
   above the water, so it passes over the edges.
 - Where water bodies overlap, the highest surface counts. Water beyond the ground
   of the World gets no edges, so a sea can reach to the horizon as a mesh
-  without a `WaterBody`, which only shows.
+  without a `WaterBody`, which only shows. The ground is the box around the
+  solid shapes, and shapes that lie more than 150 m apart, such as the surface
+  and each underground place, are grounds of their own with a box each. So a
+  new place far away never changes the edges of the surface, and water over a
+  gap without a bed that is wider than 150 m gets no edges at the gap.
 - Give the renderer `M_Water`, or one variant of it for all of a zone's water,
   and give the mesh the data the water shader reads: the flow in the second
   texture coordinate, and in the vertex color red where the water foams, green
@@ -878,7 +978,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 144 chunks, at the revisions the bake reported, and
+`development-world-2` with 145 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

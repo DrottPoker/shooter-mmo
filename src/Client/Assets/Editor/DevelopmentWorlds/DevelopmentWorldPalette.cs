@@ -13,6 +13,10 @@ namespace Mmorpg.Client.Editor
         public const string MaterialDirectory = "Assets/Art/Materials/DevelopmentWorlds";
         public const string GridTexturePath = MaterialDirectory + "/T_DevelopmentWorld_GroundGrid.png";
 
+        // The black of the void around underground rooms, the one palette material that is unlit.
+        public const string VoidMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Void.mat";
+        public const string UnlitShaderName = "Universal Render Pipeline/Unlit";
+
         // One texture tile covers four meters: thin lines every meter, a strong line every four.
         public const float GridTileMeters = 4f;
         private const int GridTexturePixels = 256;
@@ -53,6 +57,12 @@ namespace Mmorpg.Client.Editor
 
         public Material SignBoard { get; private set; }
 
+        // Grey stone of underground rooms and of the cellar hatch's curb.
+        public Material Masonry { get; private set; }
+
+        // Unlit black: the void outside underground rooms and the opening of a hatch.
+        public Material Void { get; private set; }
+
         // The ground material is per World, because its grid tiling follows the ground size.
         public static DevelopmentWorldPalette Create(string worldId, float groundSize)
         {
@@ -76,7 +86,9 @@ namespace Mmorpg.Client.Editor
                 Sand = CreateOrUpdateMaterial("M_DevelopmentWorld_Sand", new Color(0.76f, 0.69f, 0.50f)),
                 Marker = CreateOrUpdateMaterial("M_DevelopmentWorld_Marker", new Color(0.26f, 0.72f, 0.82f)),
                 SignPost = CreateOrUpdateMaterial("M_DevelopmentWorld_SignPost", new Color(0.30f, 0.22f, 0.14f)),
-                SignBoard = CreateOrUpdateMaterial("M_DevelopmentWorld_SignBoard", new Color(0.12f, 0.13f, 0.15f))
+                SignBoard = CreateOrUpdateMaterial("M_DevelopmentWorld_SignBoard", new Color(0.12f, 0.13f, 0.15f)),
+                Masonry = CreateOrUpdateMaterial("M_DevelopmentWorld_Masonry", new Color(0.40f, 0.39f, 0.37f)),
+                Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true)
             };
         }
 
@@ -169,13 +181,14 @@ namespace Mmorpg.Client.Editor
             string name,
             Color color,
             Texture2D baseMap = null,
-            float tiling = 1f)
+            float tiling = 1f,
+            bool unlit = false)
         {
             var path = MaterialDirectory + "/" + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             var shaderName = GraphicsSettings.currentRenderPipeline == null
-                ? "Standard"
-                : "Universal Render Pipeline/Lit";
+                ? unlit ? "Unlit/Color" : "Standard"
+                : unlit ? UnlitShaderName : "Universal Render Pipeline/Lit";
             var shader = Shader.Find(shaderName);
             if (shader == null)
             {

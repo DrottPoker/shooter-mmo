@@ -491,6 +491,29 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
   cliffs, sign posts, and other things outdoors do not fade yet and still pull
   the camera in.
 
+## Moving Between Places
+
+A World's surface and its underground rooms are separate places, joined only
+by transitions, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
+In Development World 2 a black hatch on the floor of the pilot keep leads to
+the keep's upper cellar, an empty stone room, and a stair in the cellar leads
+back; see [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
+
+- A character that walks onto the hatch stands at once on the cellar floor in
+  front of the stair, and one that walks up the stair stands at once in the
+  keep beside the hatch. A click on the hatch or on the stair's top walks
+  there.
+- Other players see a character that goes through vanish, and see it appear
+  where it arrives once it comes within their view. The cellar's walls keep
+  everyone inside.
+- A character that leaves the game in the cellar comes back in the cellar.
+- A Mob never follows through a transition, and a character that goes through
+  loses its target and its attackers.
+- The screen does not fade or darken yet: the picture jumps to the new place,
+  the cellar stands under the same sun as the surface, and the client shows no
+  sign of the change of place.
+
 ## Debug Menu (F2)
 
 - F2 opens and closes the Debug menu in the top-right corner, and its `X` button
