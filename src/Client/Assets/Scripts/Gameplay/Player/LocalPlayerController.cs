@@ -45,6 +45,7 @@ namespace Mmorpg.Client.Gameplay
         private LocalPlayerNavigator navigator;
         private WorldInputFocus inputFocus;
         private WorldCutaway cutaway;
+        private OneSidedWalls oneSidedWalls;
         private MovementSimulationSettings networkSettings;
         private PlayerMovementState authoritativeState;
         private bool hasAuthoritativeState;
@@ -332,15 +333,18 @@ namespace Mmorpg.Client.Gameplay
             DisableServerAuthoritativeMovement();
         }
 
-        // The building cutaway of the World scene, whose hidden parts a click passes; null for none.
-        public void SetCutaway(WorldCutaway worldCutaway)
+        // What a click passes in the World scene: the hidden parts of its building cutaway, and
+        // its one-sided walls wherever they are not drawn. Either may be null for none.
+        public void SetCutaway(WorldCutaway worldCutaway, OneSidedWalls walls)
         {
             cutaway = worldCutaway;
+            oneSidedWalls = walls;
         }
 
         // Where a ray meets walkable ground. The raycast uses the same baked collision as the
         // planner and the worker, so world actors and their trigger bounds never stop it, and it
-        // passes the parts of a building that the cutaway hides.
+        // passes the parts of a building that the cutaway hides and the one-sided walls of an
+        // underground room that are not drawn from where the ray comes.
         public bool TryFindGroundPoint(Ray ray, out Vector3 point)
         {
             point = default(Vector3);
@@ -349,6 +353,7 @@ namespace Mmorpg.Client.Gameplay
                 && CutawayGroundRay.TryCast(
                     movementSession.CollisionWorld,
                     cutaway,
+                    oneSidedWalls,
                     ray,
                     MaximumClickDistance,
                     CollisionLayers.CharacterMovement,
