@@ -571,11 +571,14 @@ everything above the character's storey or, on the way up a stair, above the
 storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
-transitions between them, with one open-topped underground place, the pilot
-keep's upper cellar in Development World 2, reached through a hatch; the fade
+transitions between them, with two open-topped underground places in
+Development World 2, the pilot keep's upper cellar, reached through a hatch,
+and its lower cellar, a crypt with a raised part reached down a stairwell in
+the upper cellar's floor, the first level reached from another level; the fade
 through black over a move between places, with the camera's turn, and the dark
-look of an underground place, its black fog, its faint light from above, and
-the faint light around the player's own character, as
+look of an underground place, its black fog, its faint light from above, the
+warm light of torches and candles, and the faint light around the player's own
+character, as
 [Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.
 Planned: the fade of single things that cover the character outdoors, such as
 trees and cliffs, and tunnels under terrain whose ground fades. Today a tunnel

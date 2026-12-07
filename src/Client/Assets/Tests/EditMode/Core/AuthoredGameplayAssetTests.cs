@@ -503,7 +503,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 foreach (var zone in new[]
                          {
                              "Town", "Roads", "MovementCourse", "Highlands", "CombatRange", "InterestRoad",
-                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarHatch", "KeepCellarUpper"
+                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarHatch",
+                             DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName
                          })
                 {
                     Assert.That(FindGameObject(scene, zone), Is.Not.Null, zone);
@@ -587,19 +588,25 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
-        // The keep's cellar hatch and the upper cellar match the transition of world.json: the
-        // hatch's volume is its square inset by 0.3 m, the stair's covers its top two steps, the
-        // cellar's walls stand on its place's rectangle in pieces of at most 8 m, and its black
-        // skin only shows.
+        // The keep's cellar hatch and both cellars match the transitions of world.json: the
+        // hatch's volume is its square inset by 0.3 m, each stair's covers its top two steps, the
+        // stairwell's its two lowest steps behind a curb higher than a step and black collidable
+        // sides, each cellar's walls stand on its place's rectangle in pieces of at most 8 m, and
+        // its black skin only shows.
         [Test]
         public void DevelopmentWorldTwoCellarMatchesItsTransition()
         {
             var manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
-            var transition = manifest.transitions.Single(candidate => candidate.id == "keep-cellar-hatch");
+            var transition = manifest.transitions.Single(candidate => candidate.id == DevelopmentWorld2Builder.CellarTransitionId);
+            var stairTransition = manifest.transitions.Single(candidate => candidate.id == DevelopmentWorld2Builder.CellarStairTransitionId);
             var place = manifest.places.Single(candidate => candidate.id == DevelopmentWorld2Builder.CellarPlaceId);
+            var lowerPlace = manifest.places.Single(candidate => candidate.id == DevelopmentWorld2Builder.LowerCellarPlaceId);
             Assert.That(place.kind, Is.EqualTo(WorldPlaceKinds.Underground));
+            Assert.That(lowerPlace.kind, Is.EqualTo(WorldPlaceKinds.Underground));
             Assert.That(transition.ends[0].placeId, Is.EqualTo(manifest.places.First(candidate => candidate.kind == WorldPlaceKinds.Surface).id));
             Assert.That(transition.ends[1].placeId, Is.EqualTo(place.id));
+            Assert.That(stairTransition.ends[0].placeId, Is.EqualTo(place.id));
+            Assert.That(stairTransition.ends[1].placeId, Is.EqualTo(lowerPlace.id));
             WithScene(DevelopmentWorld2ScenePath, scene =>
             {
                 var hatch = transition.ends[0].volume;
@@ -616,49 +623,155 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
                 }
 
-                var stair = transition.ends[1].volume;
-                var top = FindGameObject(scene, "CellarStair09").GetComponent<BoxCollider>().bounds;
-                var belowTop = FindGameObject(scene, "CellarStair08").GetComponent<BoxCollider>().bounds;
-                var third = FindGameObject(scene, "CellarStair07").GetComponent<BoxCollider>().bounds;
-                Assert.That(stair.minimumX, Is.EqualTo(top.min.x).Within(0.001f));
-                Assert.That(stair.maximumX, Is.EqualTo(top.max.x).Within(0.001f));
-                Assert.That(stair.minimumZ, Is.EqualTo(belowTop.min.z).Within(0.001f));
-                Assert.That(stair.maximumZ, Is.EqualTo(top.max.z).Within(0.001f));
-                Assert.That(stair.minimumY, Is.InRange(third.max.y + 0.01f, belowTop.max.y - 0.01f));
-                Assert.That(stair.maximumY, Is.GreaterThanOrEqualTo(top.max.y + 2f));
+                AssertStairHoldsItsVolume(scene, DevelopmentWorld2Builder.CellarPrefix, transition.ends[1].volume);
+                AssertStairHoldsItsVolume(scene, DevelopmentWorld2Builder.LowerCellarPrefix, stairTransition.ends[1].volume);
 
-                var cellar = FindGameObject(scene, "KeepCellarUpper");
-                Assert.That(cellar.transform.parent.name, Is.EqualTo("Environment"));
-                var colliders = cellar.GetComponentsInChildren<BoxCollider>(true);
-                var room = colliders.Select(collider => collider.bounds).Aggregate((all, next) =>
+                // The stairwell: its volume covers the two lowest of its steps, which descend
+                // toward -Z from the floor, and below the floor the well is black and collides.
+                var well = stairTransition.ends[0].volume;
+                var prefix = DevelopmentWorld2Builder.CellarPrefix;
+                var steps = Enumerable.Range(1, DevelopmentWorld2Builder.StairwellSteps)
+                    .Select(step => FindGameObject(scene, prefix + "StairDown" + step.ToString("00")).GetComponent<BoxCollider>().bounds)
+                    .ToArray();
+                var lowest = steps[steps.Length - 1];
+                var aboveLowest = steps[steps.Length - 2];
+                var third = steps[steps.Length - 3];
+                Assert.That(steps[0].max.y, Is.EqualTo(-DevelopmentWorld2Builder.CellarStairRise).Within(0.001f));
+                Assert.That(steps[0].max.z, Is.EqualTo(DevelopmentWorld2Builder.CellarStairwell.yMax).Within(0.001f));
+                Assert.That(well.minimumX, Is.EqualTo(lowest.min.x).Within(0.001f));
+                Assert.That(well.maximumX, Is.EqualTo(lowest.max.x).Within(0.001f));
+                Assert.That(well.minimumZ, Is.EqualTo(lowest.min.z).Within(0.001f));
+                Assert.That(well.maximumZ, Is.EqualTo(aboveLowest.max.z).Within(0.001f));
+                Assert.That(well.minimumY, Is.LessThan(lowest.max.y - 0.1f));
+                // A body on the fifth step still rests on the fourth step's edge, so the volume
+                // reaches above the fourth step's top, and below the floor.
+                Assert.That(well.maximumY, Is.InRange(aboveLowest.max.y + 0.01f, 0f));
+                Assert.That(well.maximumY, Is.GreaterThan(third.max.y));
+                foreach (var curb in new[] { prefix + "StairwellCurbWest", prefix + "StairwellCurbSouth" })
                 {
-                    all.Encapsulate(next);
-                    return all;
-                });
-                Assert.That(room.min.x, Is.EqualTo(place.bounds.minimumX).Within(0.001f));
-                Assert.That(room.max.x, Is.EqualTo(place.bounds.maximumX).Within(0.001f));
-                Assert.That(room.min.z, Is.EqualTo(place.bounds.minimumZ).Within(0.001f));
-                Assert.That(room.max.z, Is.EqualTo(place.bounds.maximumZ).Within(0.001f));
-                foreach (var collider in colliders.Where(collider => collider.name.StartsWith("CellarFloor", System.StringComparison.Ordinal)
-                             || collider.name.StartsWith("CellarWall", System.StringComparison.Ordinal)))
-                {
-                    var size = collider.bounds.size;
-                    Assert.That(Mathf.Max(size.x, size.z), Is.LessThanOrEqualTo(DevelopmentWorld2Builder.CellarMaximumPiece + 0.001f), collider.name);
-                    Assert.That(collider.GetComponent<MeshRenderer>().sharedMaterial.name, Is.EqualTo("M_DevelopmentWorld_Masonry"), collider.name);
+                    var bounds = FindGameObject(scene, curb).GetComponent<BoxCollider>().bounds;
+                    Assert.That(bounds.min.y, Is.EqualTo(0f).Within(0.001f), curb);
+                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
                 }
 
-                foreach (var skin in new[] { "CellarVoidNorth", "CellarVoidSouth", "CellarVoidWest", "CellarVoidEast", "CellarVoidBelow" })
+                foreach (var side in new[] { "West", "East", "South", "North", "Bottom" })
                 {
-                    var renderer = FindGameObject(scene, skin).GetComponent<MeshRenderer>();
-                    Assert.That(renderer.GetComponent<Collider>(), Is.Null, skin);
-                    Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), skin);
-                    Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), skin);
+                    var name = prefix + "StairwellVoid" + side;
+                    var box = FindGameObject(scene, name);
+                    Assert.That(box.GetComponent<BoxCollider>(), Is.Not.Null, name);
+                    Assert.That(AssetDatabase.GetAssetPath(box.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), name);
+                    Assert.That(box.GetComponent<BoxCollider>().bounds.max.y, Is.LessThanOrEqualTo(-0.5f + 0.001f), name);
                 }
+
+                AssertCellarRoom(scene, DevelopmentWorld2Builder.CellarGroupName, prefix, place.bounds);
+                AssertCellarRoom(scene, DevelopmentWorld2Builder.LowerCellarGroupName, DevelopmentWorld2Builder.LowerCellarPrefix, lowerPlace.bounds);
             });
         }
 
+        // Every light of the two cellars is a realtime point light without shadows or a cookie,
+        // and at most three of them reach any lit piece of a room, so the player's own light is
+        // the fourth of URP's four lights per object. A light reaches a piece when the sphere of
+        // its range meets the piece's bounds; the unlit void and flames take no light. The scene
+        // keeps one directional light, the sun.
+        [Test]
+        public void DevelopmentWorldTwoCellarsKeepTheLightRule()
+        {
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                foreach (var groupName in new[] { DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName })
+                {
+                    var room = FindGameObject(scene, groupName);
+                    var lights = room.GetComponentsInChildren<Light>(true);
+                    Assert.That(lights, Is.Not.Empty, groupName);
+                    foreach (var light in lights)
+                    {
+                        Assert.That(light.type, Is.EqualTo(LightType.Point), light.transform.parent.name);
+                        Assert.That(light.shadows, Is.EqualTo(LightShadows.None), light.transform.parent.name);
+                        Assert.That(light.cookie, Is.Null, light.transform.parent.name);
+                        Assert.That(light.lightmapBakeType, Is.EqualTo(LightmapBakeType.Realtime), light.transform.parent.name);
+                    }
+
+                    var lit = room.GetComponentsInChildren<MeshRenderer>(true)
+                        .Where(renderer => renderer.sharedMaterial.shader.name != DevelopmentWorldPalette.UnlitShaderName)
+                        .ToArray();
+                    Assert.That(lit, Is.Not.Empty, groupName);
+                    foreach (var renderer in lit)
+                    {
+                        var bounds = renderer.bounds;
+                        var reaching = lights.Count(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range);
+                        Assert.That(reaching, Is.LessThanOrEqualTo(DevelopmentWorld2Builder.MaximumLightsPerPiece), renderer.name);
+                    }
+                }
+
+                Assert.That(
+                    scene.GetRootGameObjects()
+                        .SelectMany(root => root.GetComponentsInChildren<Light>(true))
+                        .Count(light => light.type == LightType.Directional),
+                    Is.EqualTo(1));
+            });
+        }
+
+        // A cellar's stair up holds its transition's volume on its top two steps.
+        private static void AssertStairHoldsItsVolume(Scene scene, string prefix, WorldVolumeDocument stair)
+        {
+            var top = FindGameObject(scene, prefix + "Stair09").GetComponent<BoxCollider>().bounds;
+            var belowTop = FindGameObject(scene, prefix + "Stair08").GetComponent<BoxCollider>().bounds;
+            var third = FindGameObject(scene, prefix + "Stair07").GetComponent<BoxCollider>().bounds;
+            Assert.That(stair.minimumX, Is.EqualTo(top.min.x).Within(0.001f), prefix);
+            Assert.That(stair.maximumX, Is.EqualTo(top.max.x).Within(0.001f), prefix);
+            Assert.That(stair.minimumZ, Is.EqualTo(belowTop.min.z).Within(0.001f), prefix);
+            Assert.That(stair.maximumZ, Is.EqualTo(top.max.z).Within(0.001f), prefix);
+            Assert.That(stair.minimumY, Is.InRange(third.max.y + 0.01f, belowTop.max.y - 0.01f), prefix);
+            Assert.That(stair.maximumY, Is.GreaterThanOrEqualTo(top.max.y + 2f), prefix);
+        }
+
+        // A cellar's room below the Environment root: its colliders together cover exactly its
+        // place's rectangle, its floor, walls, partition, and platform are masonry pieces of at
+        // most 8 m, and its black skin only shows.
+        private static void AssertCellarRoom(Scene scene, string groupName, string prefix, WorldBoundsDocument place)
+        {
+            var cellar = FindGameObject(scene, groupName);
+            Assert.That(cellar.transform.parent.name, Is.EqualTo("Environment"), groupName);
+            var colliders = cellar.GetComponentsInChildren<BoxCollider>(true);
+            var room = colliders.Select(collider => collider.bounds).Aggregate((all, next) =>
+            {
+                all.Encapsulate(next);
+                return all;
+            });
+            Assert.That(room.min.x, Is.EqualTo(place.minimumX).Within(0.001f), groupName);
+            Assert.That(room.max.x, Is.EqualTo(place.maximumX).Within(0.001f), groupName);
+            Assert.That(room.min.z, Is.EqualTo(place.minimumZ).Within(0.001f), groupName);
+            Assert.That(room.max.z, Is.EqualTo(place.maximumZ).Within(0.001f), groupName);
+            var masonry = colliders
+                .Where(collider => new[] { "Floor", "Wall", "Partition", "Platform" }
+                    .Any(part => collider.name.StartsWith(prefix + part, System.StringComparison.Ordinal)))
+                .ToArray();
+            Assert.That(masonry, Is.Not.Empty, groupName);
+            foreach (var collider in masonry)
+            {
+                var size = collider.bounds.size;
+                Assert.That(Mathf.Max(size.x, size.z), Is.LessThanOrEqualTo(DevelopmentWorld2Builder.CellarMaximumPiece + 0.001f), collider.name);
+                Assert.That(collider.GetComponent<MeshRenderer>().sharedMaterial.name, Is.EqualTo("M_DevelopmentWorld_Masonry"), collider.name);
+            }
+
+            var skins = cellar.GetComponentsInChildren<MeshRenderer>(true)
+                .Where(renderer => renderer.name.StartsWith(prefix + "Void", System.StringComparison.Ordinal))
+                .ToArray();
+            foreach (var side in new[] { "North", "South", "West", "East", "Below" })
+            {
+                Assert.That(skins.Any(skin => skin.name.StartsWith(prefix + "Void" + side, System.StringComparison.Ordinal)), Is.True, prefix + "Void" + side);
+            }
+
+            foreach (var renderer in skins)
+            {
+                Assert.That(renderer.GetComponent<Collider>(), Is.Null, renderer.name);
+                Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), renderer.name);
+                Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), renderer.name);
+            }
+        }
+
         // The scene's places are the manifest's, field by field, on Gameplay/Places without a
-        // collider, and every transition end names the look of its opening.
+        // collider, and every transition end names the look and the click area of its opening.
         [TestCase(DevelopmentWorld1ScenePath, "development-world-1")]
         [TestCase(DevelopmentWorld2ScenePath, "development-world-2")]
         public void TheScenesPlacesAreTheManifestsWithAnOpeningForEveryEnd(string scenePath, string worldId)
@@ -695,8 +808,65 @@ namespace Mmorpg.Client.Tests.EditMode
                     var cellar = authoring.TransitionIndex(DevelopmentWorld2Builder.CellarTransitionId);
                     Assert.That(authoring.OpeningKind(cellar, 0), Is.EqualTo(TransitionOpeningKind.HatchDown));
                     Assert.That(authoring.OpeningKind(cellar, 1), Is.EqualTo(TransitionOpeningKind.StairsUp));
+                    var stair = authoring.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId);
+                    Assert.That(authoring.OpeningKind(stair, 0), Is.EqualTo(TransitionOpeningKind.StairsDown));
+                    Assert.That(authoring.OpeningKind(stair, 1), Is.EqualTo(TransitionOpeningKind.StairsUp));
+
+                    // Each click area covers the pieces of its opening: the hatch's curb from
+                    // below the floor to above the curb, each stair up from the floor to above its
+                    // top step, and the stairwell's steps, curbs, and black sides to above the
+                    // curbs.
+                    var clearance = DevelopmentWorld2Builder.OpeningAreaClearance;
+                    var cellarPrefix = DevelopmentWorld2Builder.CellarPrefix;
+                    var lowerPrefix = DevelopmentWorld2Builder.LowerCellarPrefix;
+                    var hatchCurb = PiecesBounds(scene, "CellarHatchCurbWest", "CellarHatchCurbSouth", "CellarHatchCurbEast");
+                    AssertArea(authoring.OpeningArea(cellar, 0), hatchCurb, clearance, clearance, "hatch");
+                    var stairPieces = Enumerable.Range(1, DevelopmentWorld2Builder.CellarStairSteps).Select(step => "Stair" + step.ToString("00"))
+                        .Concat(new[] { "StairEndPanel", "StairWestPanel", "StairEastPanel" }).ToArray();
+                    AssertArea(authoring.OpeningArea(cellar, 1), PiecesBounds(scene, stairPieces.Select(piece => cellarPrefix + piece).ToArray()), 0f, clearance, "upper stair");
+                    AssertArea(authoring.OpeningArea(stair, 1), PiecesBounds(scene, stairPieces.Select(piece => lowerPrefix + piece).ToArray()), 0f, clearance, "lower stair");
+                    var well = Enumerable.Range(1, DevelopmentWorld2Builder.StairwellSteps)
+                        .Select(step => cellarPrefix + "StairDown" + step.ToString("00"))
+                        .Concat(new[] { "CurbWest", "CurbSouth", "VoidWest", "VoidEast", "VoidSouth", "VoidNorth", "VoidBottom" }.Select(piece => cellarPrefix + "Stairwell" + piece))
+                        .ToArray();
+                    AssertArea(authoring.OpeningArea(stair, 0), PiecesBounds(scene, well), 0f, clearance, "stairwell");
+                }
+
+                // No two ends' click areas overlap.
+                for (var first = 0; first < manifest.transitions.Length * WorldPlaces.TransitionEndCount; first++)
+                {
+                    for (var second = first + 1; second < manifest.transitions.Length * WorldPlaces.TransitionEndCount; second++)
+                    {
+                        var firstArea = authoring.OpeningArea(first / WorldPlaces.TransitionEndCount, first % WorldPlaces.TransitionEndCount);
+                        var secondArea = authoring.OpeningArea(second / WorldPlaces.TransitionEndCount, second % WorldPlaces.TransitionEndCount);
+                        Assert.That(firstArea.Intersects(secondArea), Is.False, "opening " + first + " and opening " + second);
+                    }
                 }
             });
+        }
+
+        // The bounds of the colliders of the named pieces together.
+        private static Bounds PiecesBounds(Scene scene, params string[] names)
+        {
+            return names
+                .Select(name => FindGameObject(scene, name).GetComponent<BoxCollider>().bounds)
+                .Aggregate((all, next) =>
+                {
+                    all.Encapsulate(next);
+                    return all;
+                });
+        }
+
+        // An opening's click area is its pieces' bounds, reaching the given heights below their
+        // bottom and above their top.
+        private static void AssertArea(Bounds area, Bounds pieces, float below, float above, string opening)
+        {
+            Assert.That(area.min.x, Is.EqualTo(pieces.min.x).Within(0.001f), opening);
+            Assert.That(area.max.x, Is.EqualTo(pieces.max.x).Within(0.001f), opening);
+            Assert.That(area.min.z, Is.EqualTo(pieces.min.z).Within(0.001f), opening);
+            Assert.That(area.max.z, Is.EqualTo(pieces.max.z).Within(0.001f), opening);
+            Assert.That(area.min.y, Is.EqualTo(pieces.min.y - below).Within(0.001f), opening);
+            Assert.That(area.max.y, Is.EqualTo(pieces.max.y + above).Within(0.001f), opening);
         }
 
         // A building that does not validate never opens, and the cutaway switches the
@@ -1107,9 +1277,9 @@ namespace Mmorpg.Client.Tests.EditMode
                     continue;
                 }
 
-                // The void around underground rooms is black in any light, so the development
-                // Worlds' void material is URP Unlit.
-                if (path == DevelopmentWorldPalette.VoidMaterialPath)
+                // The void around underground rooms is black and a flame bright in any light, so
+                // the development Worlds' void and flame materials are URP Unlit.
+                if (path == DevelopmentWorldPalette.VoidMaterialPath || path == DevelopmentWorldPalette.FlameMaterialPath)
                 {
                     Assert.That(material.shader.name, Is.EqualTo(DevelopmentWorldPalette.UnlitShaderName), path);
                     continue;
@@ -1171,7 +1341,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 Assert.That(collisionWorld.ChunkCount, Is.EqualTo(chunks));
                 var everything = new CollisionAabb(
-                    new SimulationVector3(manifest.bounds.minimumX - 8f, -2f, manifest.bounds.minimumZ - 8f),
+                    new SimulationVector3(manifest.bounds.minimumX - 8f, -10f, manifest.bounds.minimumZ - 8f),
                     new SimulationVector3(manifest.bounds.maximumX + 8f, 64f, manifest.bounds.maximumZ + 8f));
 
                 var expectedTriangles = environment.GetComponentsInChildren<MeshCollider>(true)

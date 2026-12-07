@@ -8,7 +8,7 @@
     "minimumX": -190.0,
     "maximumX": 190.0,
     "minimumZ": -190.0,
-    "maximumZ": 1014.0
+    "maximumZ": 1232.0
   },
   "undergroundStartZ": 1000.0,
   "places": [
@@ -30,6 +30,16 @@
         "maximumX": 20.0,
         "minimumZ": 1000.0,
         "maximumZ": 1014.0
+      }
+    },
+    {
+      "id": "keep-cellar-lower",
+      "kind": "underground",
+      "bounds": {
+        "minimumX": 0.0,
+        "maximumX": 24.0,
+        "minimumZ": 1220.0,
+        "maximumZ": 1232.0
       }
     }
   ],
@@ -68,6 +78,45 @@
             "x": 1.75,
             "y": 0.0,
             "z": 1008.25,
+            "yawDegrees": 180.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "keep-cellar-stair",
+      "ends": [
+        {
+          "placeId": "keep-cellar-upper",
+          "volume": {
+            "minimumX": 17.5,
+            "maximumX": 19.5,
+            "minimumY": -2.2,
+            "maximumY": -1.0,
+            "minimumZ": 1002.0,
+            "maximumZ": 1003.0
+          },
+          "arrival": {
+            "x": 18.5,
+            "y": 0.0,
+            "z": 1006.5,
+            "yawDegrees": 0.0
+          }
+        },
+        {
+          "placeId": "keep-cellar-lower",
+          "volume": {
+            "minimumX": 0.5,
+            "maximumX": 2.5,
+            "minimumY": 2.5,
+            "maximumY": 5.0,
+            "minimumZ": 1230.5,
+            "maximumZ": 1231.5
+          },
+          "arrival": {
+            "x": 1.75,
+            "y": 0.0,
+            "z": 1226.25,
             "yawDegrees": 180.0
           }
         }

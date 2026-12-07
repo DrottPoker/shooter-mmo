@@ -255,6 +255,10 @@ namespace Mmorpg.Client.Editor
         // the edge of the surface. A scene without a World or its manifest counts every collider.
         private static Rect? GroundEdge(Scene scene)
         {
+            // A collider that was created or moved since the last physics step still reports its
+            // old bounds, an empty box for a new one, so a rebuild right after a layout builder
+            // would take the edge of only a part of the ground.
+            Physics.SyncTransforms();
             Bounds? ground = null;
             foreach (var root in scene.GetRootGameObjects())
             {

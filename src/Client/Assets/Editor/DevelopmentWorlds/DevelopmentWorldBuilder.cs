@@ -47,6 +47,9 @@ namespace Mmorpg.Client.Editor
         // builds the opening, at WorldPlacesAuthoring.OpeningIndex.
         private readonly TransitionOpeningKind[] openings;
 
+        // The click area of every transition end's opening, named with its look.
+        private readonly Bounds[] openingAreas;
+
         private DevelopmentWorldBuilder(
             Scene scene,
             GameObject environment,
@@ -58,6 +61,7 @@ namespace Mmorpg.Client.Editor
             Manifest = manifest;
             Palette = palette;
             openings = new TransitionOpeningKind[manifest.transitions.Length * WorldPlaces.TransitionEndCount];
+            openingAreas = new Bounds[openings.Length];
         }
 
         public Scene Scene { get; }
@@ -140,9 +144,11 @@ namespace Mmorpg.Client.Editor
             GameObjectUtility.SetStaticEditorFlags(owner, GameObjectUtility.GetStaticEditorFlags(owner) & ~flags);
         }
 
-        // Names the look of the opening of the transition end whose volume holds the point on the
-        // ground, seen from above; the builder of the opening calls it with a point inside it.
-        public void NameOpening(string transitionId, Vector2 groundPoint, TransitionOpeningKind kind)
+        // Names the look and the click area of the opening of the transition end whose volume
+        // holds the point on the ground, seen from above; the builder of the opening calls it with
+        // a point inside it and a world space box around every piece the player sees as the
+        // opening.
+        public void NameOpening(string transitionId, Vector2 groundPoint, TransitionOpeningKind kind, Bounds area)
         {
             for (var transition = 0; transition < Manifest.transitions.Length; transition++)
             {
@@ -160,7 +166,9 @@ namespace Mmorpg.Client.Editor
                         && groundPoint.y >= volume.minimumZ
                         && groundPoint.y <= volume.maximumZ)
                     {
-                        openings[WorldPlacesAuthoring.OpeningIndex(transition, end)] = kind;
+                        var index = WorldPlacesAuthoring.OpeningIndex(transition, end);
+                        openings[index] = kind;
+                        openingAreas[index] = area;
                         return;
                     }
                 }
@@ -245,7 +253,11 @@ namespace Mmorpg.Client.Editor
                 places = placesObject.gameObject.AddComponent<WorldPlacesAuthoring>();
             }
 
-            places.Configure(Manifest.places, Manifest.transitions, (TransitionOpeningKind[])openings.Clone());
+            places.Configure(
+                Manifest.places,
+                Manifest.transitions,
+                (TransitionOpeningKind[])openings.Clone(),
+                (Bounds[])openingAreas.Clone());
             if (!places.TryValidate(out var error))
             {
                 throw new InvalidOperationException(Scene.path + ": " + error);
@@ -305,6 +317,59 @@ namespace Mmorpg.Client.Editor
         public GameObject VoidBox(Transform parent, string name, Vector3 center, Vector3 size, bool collidable = false)
         {
             return CastNoShadows(Box(parent, name, center, size, Palette.Void, collidable));
+        }
+
+        // A realtime point light without shadows and without a cookie, such as a torch's or a
+        // candle's. It casts no shadow, so it shines through walls and floors.
+        public static Light PointLight(Transform parent, string name, Vector3 position, Color color, float range, float intensity)
+        {
+            var owner = new GameObject(name)
+            {
+                isStatic = true
+            };
+            owner.transform.SetParent(parent, false);
+            owner.transform.localPosition = position;
+            var light = owner.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.lightmapBakeType = LightmapBakeType.Realtime;
+            light.shadows = LightShadows.None;
+            light.cookie = null;
+            light.color = color;
+            light.range = range;
+            light.intensity = intensity;
+            return light;
+        }
+
+        // A torch on a wall: a wooden handle on an arm from the wall and a flame box, with a point
+        // light in the flame. The flame stands at the given point, armLength out from the wall
+        // along the wall's normal into the room. Nothing of it collides.
+        public Light WallTorch(
+            Transform parent,
+            string name,
+            Vector3 flame,
+            Vector3 wallNormal,
+            float armLength,
+            Color color,
+            float range,
+            float intensity)
+        {
+            var torch = Group(parent, name, flame);
+            var across = new Vector3(Mathf.Abs(wallNormal.x), 0f, Mathf.Abs(wallNormal.z));
+            var thin = Vector3.one - across;
+            Box(torch, "Handle", new Vector3(0f, -0.22f, 0f), new Vector3(0.06f, 0.26f, 0.06f), Palette.Trunk, false);
+            Box(torch, "Arm", (wallNormal * (-armLength * 0.5f)) + new Vector3(0f, -0.3f, 0f),
+                (across * armLength) + (thin * 0.05f), Palette.Trunk, false);
+            CastNoShadows(Box(torch, "Flame", Vector3.zero, new Vector3(0.14f, 0.18f, 0.14f), Palette.Flame, false));
+            return PointLight(torch, "Light", Vector3.zero, color, range, intensity);
+        }
+
+        // A candle standing on a surface: a small flame box with a point light just above it.
+        // Nothing of it collides.
+        public Light Candle(Transform parent, string name, Vector3 standsOn, Color color, float range, float intensity)
+        {
+            var candle = Group(parent, name, standsOn);
+            CastNoShadows(Box(candle, "Flame", new Vector3(0f, 0.075f, 0f), new Vector3(0.06f, 0.15f, 0.06f), Palette.Flame, false));
+            return PointLight(candle, "Light", new Vector3(0f, 0.2f, 0f), color, range, intensity);
         }
 
         public static GameObject CastNoShadows(GameObject box)

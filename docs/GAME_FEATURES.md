@@ -497,32 +497,48 @@ A World's surface and its underground rooms are separate places, joined only
 by transitions, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 In Development World 2 a black hatch on the floor of the pilot keep leads to
-the keep's upper cellar, an empty stone room, and a stair in the cellar leads
-back; see [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
+the keep's upper cellar, and a stair in the cellar leads back. The upper cellar
+is a storeroom with barrels, crates, a table, and stools, behind a stone
+partition whose gateway stands open; beyond it a stairwell in the floor leads
+down to the lower cellar, a crypt with tombs, two pillars, and a raised part
+with an altar, and a stair there leads back up. See
+[Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character that walks onto the hatch stands at once on the cellar floor in
   front of the stair, and one that walks up the stair stands at once in the
   keep beside the hatch.
-- A left click on the hatch climbs down: the character walks onto it. The
-  right-click menu offers `Climb down the hatch` and `Examine`, which says
-  `A hatch in the floor. Steps lead down into the dark.`. On the stair's top
-  treads the same offers `Climb up the stairs` and `Stairs that lead up into
-  the dark.`.
-- As the character steps into the hatch or onto the stair's top the picture
-  fades to black within a quarter of a second, and it stays black until the
+- In the upper cellar the character walks through the gateway and down the
+  stairwell from its north end; the curb along its other sides keeps it from
+  stepping in from the side. On the two lowest steps it stands at once on the
+  lower cellar's floor in front of its stair, and one that walks up that stair
+  stands at once in the upper cellar beside the stairwell.
+- In the lower cellar three steps lead onto the raised part; beside them its
+  edge is too high to climb. The barrels, crates, table, stools, tombs, and
+  altar are too high to step onto.
+- A left click on the hatch or its curb climbs down: the character walks onto
+  it. The right-click menu offers `Climb down the hatch` and `Examine`, which
+  says `A hatch in the floor. Steps lead down into the dark.`. On any step of a
+  stair up the same offers `Climb up the stairs` and `Stairs that lead up into
+  the dark.`, and on any visible step, curb, or black side of the stairwell
+  `Climb down the stairs` and `Stairs that lead down into the dark.`. Each walks
+  the character to the end of the way through.
+- As the character steps into the hatch, onto a stair's top, or onto the
+  stairwell's lowest steps the picture fades to black within a quarter of a
+  second, and it stays black until the
   character stands in the new place, then fades in over about a third of a
   second. The camera keeps its angle to the way the character walked. The HUD
   stays readable over the black, and a click meanwhile does nothing in the
   World.
-- The cellar is dark: everything beyond about 35 m fades into black fog, which
-  is fully black at 70 m, the light falls faintly from straight above, and a
-  faint warm light goes with the player's own character. The camera passes
-  through the cellar's walls instead of being pulled in by them. Back on the
-  surface the daylight is as it was.
+- The cellars are dark: everything beyond about 35 m fades into black fog,
+  which is fully black at 70 m, the light falls faintly from straight above,
+  and a faint warm light goes with the player's own character. Torches on the
+  walls and candles on the table and the altar light the rooms warmly around
+  them. The camera passes through the cellars' walls instead of being pulled in
+  by them. Back on the surface the daylight is as it was.
 - Other players see a character that goes through vanish, and see it appear
-  where it arrives once it comes within their view. The cellar's walls keep
+  where it arrives once it comes within their view. The cellars' walls keep
   everyone inside.
-- A character that leaves the game in the cellar comes back in the cellar.
+- A character that leaves the game in a cellar comes back in that cellar.
 - A Mob never follows through a transition, and a character that goes through
   loses its target and its attackers.
 - An admin teleport into another place goes black at once and fades in after

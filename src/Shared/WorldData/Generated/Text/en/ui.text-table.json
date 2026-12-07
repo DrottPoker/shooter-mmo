@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "75abc8a8dbea18e259389c45592a224226a77ddf2cb54f7d594e9cbbaf5f19b9",
+  "revision": "4a60a0e8b64f4acaaaacce7e1f0752c42716372d9b60b58411f1d6456c1c4d06",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -1595,6 +1595,14 @@
     {
       "key": "ui/transitions/hatch-down-examine",
       "text": "A hatch in the floor. Steps lead down into the dark."
+    },
+    {
+      "key": "ui/transitions/stairs-down",
+      "text": "Climb down the stairs"
+    },
+    {
+      "key": "ui/transitions/stairs-down-examine",
+      "text": "Stairs that lead down into the dark."
     },
     {
       "key": "ui/transitions/stairs-up",
