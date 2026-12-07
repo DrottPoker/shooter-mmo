@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Mmorpg.Server.Common.Timing;
+using Mmorpg.Server.Common.Worlds;
 using Mmorpg.Tools.SimulationBotClient;
+using Mmorpg.WorldData.Worlds;
 using HeadlessSimulationBotClient = Mmorpg.Tools.SimulationBotClient.SimulationBotClient;
 
 namespace Mmorpg.Tools.ActiveSimulationBots;
@@ -13,7 +15,8 @@ public sealed class ActiveSimulationBotCoordinator(
     // Task.Delay waited a whole 15.6 ms Windows timer tick, so bots sent inputs in bursts.
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(3);
 
-    // The build copies the compiled World collision below the tool's output.
+    // The build copies the World manifests and their compiled collision below the tool's
+    // output, laid out as the worker's World data.
     private const string WorldDataPath = "WorldData/Worlds";
 
     // Time for the session release that follows a body's end to reach GameService.
@@ -34,6 +37,8 @@ public sealed class ActiveSimulationBotCoordinator(
     private long lifetimeBytesSent;
     private long lifetimeBytesReceived;
     private readonly Dictionary<string, SimulationBotNavigation?> navigations =
+        new(StringComparer.Ordinal);
+    private readonly Dictionary<string, WorldManifestDocument?> manifests =
         new(StringComparer.Ordinal);
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -151,7 +156,8 @@ public sealed class ActiveSimulationBotCoordinator(
                 new ActiveSimulationBotInputSource(
                     options,
                     slot.Index,
-                    NavigationFor(ticket.WorldId)));
+                    NavigationFor(ticket.WorldId),
+                    ManifestFor(ticket.WorldId)));
             slot.Client = client;
             slot.JoinObserved = false;
             slot.LeaveRequested = false;
@@ -190,6 +196,32 @@ public sealed class ActiveSimulationBotCoordinator(
 
         navigations.Add(worldId, navigation);
         return navigation;
+    }
+
+    // Loads a World's manifest once, so bots pick their walks inside the place they stand in.
+    // Without it they pick them inside the World's bounds.
+    private WorldManifestDocument? ManifestFor(string worldId)
+    {
+        if (manifests.TryGetValue(worldId, out var loaded))
+        {
+            return loaded;
+        }
+
+        WorldManifestDocument? manifest = null;
+        try
+        {
+            manifest = WorldManifestFileStore.Load(WorldDataPath, worldId);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException)
+        {
+            Console.WriteLine(
+                $"Bots walk anywhere in the World's bounds, because the manifest of World {worldId} could not be loaded: {exception.Message}");
+        }
+
+        manifests.Add(worldId, manifest);
+        return manifest;
     }
 
     private void ProcessClientTransitions(long nowTimestamp)

@@ -330,6 +330,50 @@ public sealed class WaterCollisionTests
         Assert.Throws<InvalidDataException>(() => CollisionWorldCompiler.Compile(authoring));
     }
 
+    // A sea that runs on past the edge of the ground gets no edge there, and ground far away,
+    // such as an underground place, does not change that: the edges of a ground depend only on
+    // the ground itself.
+    [Fact]
+    public void GroundFarAwayDoesNotChangeTheEdgesOfAnotherGround()
+    {
+        var alone = FlatWaterAuthoring(Rectangle("Test/Sea#WaterBody", LakeId, -5f, 5f, -5f, 120f, 0.2f));
+        var withFarGround = FlatWaterAuthoring(Rectangle("Test/Sea#WaterBody", LakeId, -5f, 5f, -5f, 120f, 0.2f));
+        withFarGround.Boxes =
+        [
+            .. withFarGround.Boxes,
+            Box("Test/FarFloor", 0f, -0.25f, 70f + WaterRules.SeparateGroundDistance + 20f, 10f, 0.25f, 10f)
+        ];
+
+        Assert.Empty(AllEdges(CompileWorld(alone)));
+        Assert.Empty(AllEdges(CompileWorld(withFarGround)));
+    }
+
+    // Ground within the separate ground distance is the same ground, so bottomless water
+    // between two parts of it is walled off at both shores.
+    [Fact]
+    public void BottomlessWaterBetweenNearPartsOfAGroundIsWalledOff()
+    {
+        var authoring = FlatWaterAuthoring(Rectangle("Test/Strait#WaterBody", LakeId, -5f, 5f, 60f, 70f + WaterRules.SeparateGroundDistance - 30f, 0.2f));
+        authoring.Boxes =
+        [
+            .. authoring.Boxes,
+            Box("Test/NearFloor", 0f, -0.25f, 70f + WaterRules.SeparateGroundDistance - 30f, 10f, 0.25f, 10f)
+        ];
+
+        var edges = AllEdges(CompileWorld(authoring));
+
+        Assert.Contains(edges, edge => MathF.Abs(edge.A.Z - 70f) < 0.5f);
+        Assert.Contains(edges, edge => MathF.Abs(edge.A.Z - (70f + WaterRules.SeparateGroundDistance - 40f)) < 0.5f);
+    }
+
+    // The World manifest keeps places further apart than the distance that makes two grounds.
+    [Fact]
+    public void PlacesOfAWorldAreAlwaysSeparateGrounds()
+    {
+        Assert.True(WaterRules.SeparateGroundDistance < Mmorpg.WorldData.Worlds.WorldPlaceRules.MinimumUndergroundSpacing);
+        Assert.True(WaterRules.SeparateGroundDistance < Mmorpg.WorldData.Worlds.WorldPlaceRules.MinimumSurfaceDistance);
+    }
+
     [Fact]
     public void AWorldWithoutWaterHasNoEdges()
     {
@@ -418,6 +462,16 @@ public sealed class WaterCollisionTests
         var buffer = new CollisionQueryBuffer();
         world.QueryShapes(
             new CollisionAabb(new SimulationVector3(-30f, -10f, -30f), new SimulationVector3(30f, 10f, 30f)),
+            CollisionLayers.DeepWaterEdge,
+            buffer);
+        return buffer.Shapes.OfType<CollisionTriangle>().ToArray();
+    }
+
+    private static CollisionTriangle[] AllEdges(ICollisionWorld world)
+    {
+        var buffer = new CollisionQueryBuffer();
+        world.QueryShapes(
+            new CollisionAabb(new SimulationVector3(-400f, -10f, -400f), new SimulationVector3(400f, 10f, 400f)),
             CollisionLayers.DeepWaterEdge,
             buffer);
         return buffer.Shapes.OfType<CollisionTriangle>().ToArray();

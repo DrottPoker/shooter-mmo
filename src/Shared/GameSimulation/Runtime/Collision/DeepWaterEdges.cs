@@ -10,7 +10,11 @@ namespace Mmorpg.GameSimulation
     // WaterRules.BlockDepth, and every piece of that line becomes a vertical quad of two
     // one-sided triangles that faces the shallow side. A walker in shallow water meets it
     // like any other wall, and a character that fell into deep water walks out through its
-    // back. Only casted float arithmetic, so Unity and .NET bake the same edges.
+    // back. Edges are made only over ground: the solid shapes are grouped into grounds that lie
+    // further than WaterRules.SeparateGroundDistance apart, such as the surface and each
+    // underground place, and only the water inside the box around one of them is sampled. So a
+    // new place far away never changes the edges of another. Only casted float arithmetic, so
+    // Unity and .NET bake the same edges.
     internal static class DeepWaterEdges
     {
         public const float SampleSpacing = 0.25f;
@@ -70,7 +74,13 @@ namespace Mmorpg.GameSimulation
             ulong baseStableId)
         {
             var edges = new List<CollisionTriangle>();
-            if (waterSurfaces.Count == 0 || !TryGetMovementExtent(solidShapes, out var extent))
+            if (waterSurfaces.Count == 0)
+            {
+                return edges;
+            }
+
+            var extents = GroundExtents(solidShapes);
+            if (extents.Count == 0)
             {
                 return edges;
             }
@@ -81,7 +91,7 @@ namespace Mmorpg.GameSimulation
                 waterSurfaces);
             var corners = new Sample[4];
             var cornerDeep = new bool[4];
-            foreach (var tile in CollectTiles(waterSurfaces, extent))
+            foreach (var tile in CollectTiles(waterSurfaces, extents))
             {
                 var firstX = tile.X * TileSamples;
                 var firstZ = tile.Z * TileSamples;
@@ -91,7 +101,7 @@ namespace Mmorpg.GameSimulation
                     {
                         // Water beyond the ground of the World, such as a sea that reaches to
                         // the horizon, needs no edges.
-                        if (!IsCellInside(cellX, cellZ, extent))
+                        if (!IsCellInside(cellX, cellZ, extents))
                         {
                             continue;
                         }
@@ -134,12 +144,21 @@ namespace Mmorpg.GameSimulation
             return edges;
         }
 
-        private static bool IsCellInside(int cellX, int cellZ, CollisionAabb extent)
+        private static bool IsCellInside(int cellX, int cellZ, List<CollisionAabb> extents)
         {
-            return (float)(cellX * SampleSpacing) >= extent.Minimum.X
-                && (float)((cellX + 1) * SampleSpacing) <= extent.Maximum.X
-                && (float)(cellZ * SampleSpacing) >= extent.Minimum.Z
-                && (float)((cellZ + 1) * SampleSpacing) <= extent.Maximum.Z;
+            for (var index = 0; index < extents.Count; index++)
+            {
+                var extent = extents[index];
+                if ((float)(cellX * SampleSpacing) >= extent.Minimum.X
+                    && (float)((cellX + 1) * SampleSpacing) <= extent.Maximum.X
+                    && (float)(cellZ * SampleSpacing) >= extent.Minimum.Z
+                    && (float)((cellZ + 1) * SampleSpacing) <= extent.Maximum.Z)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IsCenterDeep(Sample[] corners)
@@ -285,11 +304,15 @@ namespace Mmorpg.GameSimulation
             return -1;
         }
 
-        private static bool TryGetMovementExtent(IReadOnlyList<CollisionShape> shapes, out CollisionAabb extent)
+        // The boxes around the grounds of the World. A ground is every movement shape that lies
+        // within WaterRules.SeparateGroundDistance of another shape of it, measured between
+        // their boxes seen from above: a box that comes that close to a ground joins it, and
+        // grounds that a joined box brings that close become one. The result is the one way to
+        // group the shapes so that every two boxes lie further apart, whatever the order of the
+        // shapes.
+        private static List<CollisionAabb> GroundExtents(IReadOnlyList<CollisionShape> shapes)
         {
-            var found = false;
-            var minimum = SimulationVector3.Zero;
-            var maximum = SimulationVector3.Zero;
+            var extents = new List<CollisionAabb>();
             for (var index = 0; index < shapes.Count; index++)
             {
                 var shape = shapes[index];
@@ -298,43 +321,75 @@ namespace Mmorpg.GameSimulation
                     continue;
                 }
 
-                minimum = found ? SimulationVector3.Min(minimum, shape.Bounds.Minimum) : shape.Bounds.Minimum;
-                maximum = found ? SimulationVector3.Max(maximum, shape.Bounds.Maximum) : shape.Bounds.Maximum;
-                found = true;
+                var ground = shape.Bounds;
+                var other = 0;
+                while (other < extents.Count)
+                {
+                    if (AreSeparate(ground, extents[other]))
+                    {
+                        other++;
+                        continue;
+                    }
+
+                    ground = new CollisionAabb(
+                        SimulationVector3.Min(ground.Minimum, extents[other].Minimum),
+                        SimulationVector3.Max(ground.Maximum, extents[other].Maximum));
+                    extents.RemoveAt(other);
+
+                    // The grown box can reach a ground that the smaller one did not.
+                    other = 0;
+                }
+
+                extents.Add(ground);
             }
 
-            extent = found ? new CollisionAabb(minimum, maximum) : default(CollisionAabb);
-            return found;
+            return extents;
         }
 
-        // The tiles that water covers inside the movement extent, in row order.
+        private static bool AreSeparate(CollisionAabb first, CollisionAabb second)
+        {
+            var gapX = Math.Max(
+                0f,
+                Math.Max((float)(first.Minimum.X - second.Maximum.X), (float)(second.Minimum.X - first.Maximum.X)));
+            var gapZ = Math.Max(
+                0f,
+                Math.Max((float)(first.Minimum.Z - second.Maximum.Z), (float)(second.Minimum.Z - first.Maximum.Z)));
+            return (float)((float)(gapX * gapX) + (float)(gapZ * gapZ))
+                > (float)(WaterRules.SeparateGroundDistance * WaterRules.SeparateGroundDistance);
+        }
+
+        // The tiles that water covers inside the box around a ground, in row order.
         private static List<TileKey> CollectTiles(
             IReadOnlyList<CollisionWaterSurface> waterSurfaces,
-            CollisionAabb extent)
+            List<CollisionAabb> extents)
         {
             var tileSize = (float)(TileSamples * SampleSpacing);
             var tiles = new HashSet<TileKey>();
             for (var index = 0; index < waterSurfaces.Count; index++)
             {
                 var bounds = waterSurfaces[index].Bounds;
-                var minimumX = Math.Max(bounds.Minimum.X, extent.Minimum.X);
-                var maximumX = Math.Min(bounds.Maximum.X, extent.Maximum.X);
-                var minimumZ = Math.Max(bounds.Minimum.Z, extent.Minimum.Z);
-                var maximumZ = Math.Min(bounds.Maximum.Z, extent.Maximum.Z);
-                if (minimumX > maximumX || minimumZ > maximumZ)
+                for (var ground = 0; ground < extents.Count; ground++)
                 {
-                    continue;
-                }
-
-                var firstX = (int)Math.Floor((float)(minimumX / tileSize));
-                var lastX = (int)Math.Floor((float)(maximumX / tileSize));
-                var firstZ = (int)Math.Floor((float)(minimumZ / tileSize));
-                var lastZ = (int)Math.Floor((float)(maximumZ / tileSize));
-                for (var z = firstZ; z <= lastZ; z++)
-                {
-                    for (var x = firstX; x <= lastX; x++)
+                    var extent = extents[ground];
+                    var minimumX = Math.Max(bounds.Minimum.X, extent.Minimum.X);
+                    var maximumX = Math.Min(bounds.Maximum.X, extent.Maximum.X);
+                    var minimumZ = Math.Max(bounds.Minimum.Z, extent.Minimum.Z);
+                    var maximumZ = Math.Min(bounds.Maximum.Z, extent.Maximum.Z);
+                    if (minimumX > maximumX || minimumZ > maximumZ)
                     {
-                        tiles.Add(new TileKey(x, z));
+                        continue;
+                    }
+
+                    var firstX = (int)Math.Floor((float)(minimumX / tileSize));
+                    var lastX = (int)Math.Floor((float)(maximumX / tileSize));
+                    var firstZ = (int)Math.Floor((float)(minimumZ / tileSize));
+                    var lastZ = (int)Math.Floor((float)(maximumZ / tileSize));
+                    for (var z = firstZ; z <= lastZ; z++)
+                    {
+                        for (var x = firstX; x <= lastX; x++)
+                        {
+                            tiles.Add(new TileKey(x, z));
+                        }
                     }
                 }
             }

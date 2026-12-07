@@ -1362,6 +1362,42 @@ sign posts in front of the house, and at the lowest pitch the stairs, still
 pull the camera in, as the limits of
 [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
 
+### The Keep's Cellar
+
+The pilot keep's cellar hatch leads to its upper cellar, an underground place;
+[Underground Area](DEVELOPMENT_WORLDS.md#underground-area) gives the positions.
+Needs the stack and a character in `Local Shard 1`. For step 4 add a second
+client, as [Add A Second Client](#add-a-second-client) describes, and let its
+character stand in the keep's room east of the hall, the one with the chest.
+
+1. Walk through the keep's gate and the hall's partition doorway into the room
+   east of the hall, and click the black square on its floor, west of the
+   chest.
+2. In the cellar, click around the room, then click beyond each wall.
+3. Click the top of the stair against the cellar's north wall.
+4. With the second client watching, walk onto the hatch again.
+5. In the cellar, press F2, click `Leave Shard`, wait at least 25 seconds, and
+   click `Enter World` again. Then walk up the stair.
+
+Expected result:
+
+- In step 1 the character walks onto the square from its open north side,
+  past the stone curb on its other sides, and stands at once on the floor of
+  a grey stone room in front of a stair, facing into the room. The screen does
+  not fade: the picture jumps, and the room is lit by the same sun as the
+  surface.
+- In step 2 the character walks anywhere on the cellar's floor, and a click
+  beyond a wall walks it to the wall and stops. Seen from above, the room's
+  outside is black and the wall tops are stone.
+- In step 3 the character walks up the stair and stands at once in the keep,
+  just north of the hatch, facing away from it. It never steps from the stair
+  onto a wall top.
+- In step 4 the second client sees the first character vanish on the hatch,
+  without walking away, and does not see it in the cellar. When it comes back
+  up the stair, the second client sees it appear north of the hatch.
+- In step 5 the character enters in the cellar where it left, not at the
+  spawn, and the stair still leads back to the keep.
+
 ### Water
 
 The waterside in the northwest of Development World 2 has a lake with a

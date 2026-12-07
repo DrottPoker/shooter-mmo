@@ -1,14 +1,17 @@
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Tools.SimulationBotClient;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.ActiveSimulationBots;
 
 // Alternates idle intervals with walks to random destinations, like a player clicking around.
-// With the World's collision loaded, each walk is planned around obstacles with the shared
-// planner on a background thread, as the Unity client plans a click, and the bot keeps its
-// previous path until the plan arrives. Without collision, or when the worker runs another
-// collision revision, a walk is a straight line that the worker's collision stops.
+// A destination lies in the place of the World the bot stands in, from the World's manifest, or
+// in the World's bounds without it. With the World's collision loaded, each walk is planned
+// around obstacles with the shared planner on a background thread, as the Unity client plans a
+// click, and the bot keeps its previous path until the plan arrives. Without collision, or when
+// the worker runs another collision revision, a walk is a straight line that the worker's
+// collision stops.
 public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
 {
     private const double BoundsMargin = 1d;
@@ -21,6 +24,7 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
 
     private readonly ActiveSimulationBotOptions options;
     private readonly SimulationBotNavigation? navigation;
+    private readonly WorldManifestDocument? world;
     private readonly Random random;
     private uint nextBehaviorTick;
     private uint lastPathId;
@@ -30,10 +34,12 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
     public ActiveSimulationBotInputSource(
         ActiveSimulationBotOptions options,
         int botIndex,
-        SimulationBotNavigation? navigation = null)
+        SimulationBotNavigation? navigation = null,
+        WorldManifestDocument? world = null)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.navigation = navigation;
+        this.world = world;
         random = new Random(RandomSeed(options.Seed, botIndex));
     }
 
@@ -83,19 +89,16 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
                 navigation.CollisionWorld.Revision,
                 joinedSession.CollisionRevision,
                 StringComparison.Ordinal);
-        // A destination about one behavior interval of walking away, inside the World.
+        // A destination about one behavior interval of walking away, inside the place the bot
+        // stands in.
         var angle = random.NextDouble() * Math.PI * 2d;
         var distance = Math.Min(
             settings.WalkSpeed * durationSeconds,
             planned ? MaximumPlannedWalkDistance : MaximumStraightWalkDistance);
-        var x = (float)Math.Clamp(
+        var (x, z) = SimulationBotWalkArea.Around(world, settings, position.X, position.Z).Clamp(
             position.X + (Math.Sin(angle) * distance),
-            settings.MinimumX + BoundsMargin,
-            settings.MaximumX - BoundsMargin);
-        var z = (float)Math.Clamp(
             position.Z + (Math.Cos(angle) * distance),
-            settings.MinimumZ + BoundsMargin,
-            settings.MaximumZ - BoundsMargin);
+            BoundsMargin);
         if (planned)
         {
             pendingPlan = navigation!.TryPlan(

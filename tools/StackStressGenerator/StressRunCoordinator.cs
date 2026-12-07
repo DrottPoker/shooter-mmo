@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Worlds;
 using Mmorpg.Tools.SimulationBotClient;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
@@ -499,7 +500,8 @@ public sealed class StressRunCoordinator(
             ReadRejoinFacts = rejoin is null ? null : (plan, token) => Task.Run(() => rejoin.ReadRejoinFactsAsync(plan, token), token),
             Regeneration = rejoin is null ? new PlayingRegeneration(1, 1) : PlayingRegeneration.Load(options.CombatRulesPath),
             WorldSpawn = rejoin is null ? default : LoadWorldSpawn(),
-            Outage = outage
+            Outage = outage,
+            World = LoadWorldManifest()
         };
     }
 
@@ -518,6 +520,24 @@ public sealed class StressRunCoordinator(
         {
             throw new InvalidOperationException(
                 $"The churn's rejoin check needs the manifest of World {options.WorldId} below '{options.WorldDataPath}': {exception.Message}",
+                exception);
+        }
+    }
+
+    // The manifest of the World data the worker runs, whose places keep the walkers' random walks
+    // in the place they stand in.
+    private WorldManifestDocument LoadWorldManifest()
+    {
+        try
+        {
+            return WorldManifestFileStore.Load(options.WorldDataPath, options.WorldId);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidDataException
+            or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"The playing bots need the manifest of World {options.WorldId} below '{options.WorldDataPath}': {exception.Message}",
                 exception);
         }
     }

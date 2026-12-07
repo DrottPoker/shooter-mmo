@@ -3,6 +3,7 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Tools.SimulationBotClient;
 using Mmorpg.WorldData.Actors;
+using Mmorpg.WorldData.Worlds;
 using HeadlessSimulationBotClient = Mmorpg.Tools.SimulationBotClient.SimulationBotClient;
 
 namespace Mmorpg.Tools.StackStressGenerator;
@@ -27,6 +28,7 @@ public sealed class PlayingBotBody : IPlayingBotBody
     private readonly HeadlessSimulationBotClient client;
     private readonly PlayingRole role;
     private readonly SimulationBotNavigation? navigation;
+    private readonly WorldManifestDocument? world;
     private readonly StressGameplayMetrics operations;
     private readonly PlayingMetrics metrics;
     private readonly TimeSpan operationTimeout;
@@ -62,9 +64,11 @@ public sealed class PlayingBotBody : IPlayingBotBody
         PlayingMetrics metrics,
         TimeSpan operationTimeout,
         Func<CancellationToken, Task<FullStackCharacterInventoryResponse?>> refreshInventory,
-        StressOutageBot? outage = null)
+        StressOutageBot? outage = null,
+        WorldManifestDocument? world = null)
     {
         BotIndex = botIndex;
+        this.world = world;
         this.outage = outage;
         this.role = role;
         this.client = client;
@@ -172,6 +176,11 @@ public sealed class PlayingBotBody : IPlayingBotBody
             navigation.CollisionWorld,
             SimulationBotNavigation.ToSimulationSettings(session.MovementSettings));
         return probe.TryFindGround(x, View.OwnPosition.Y, z, out ground);
+    }
+
+    public SimulationBotWalkArea WalkArea(RealtimeMovementSettings movement)
+    {
+        return SimulationBotWalkArea.Around(world, movement, View.OwnPosition.X, View.OwnPosition.Z);
     }
 
     // The worker's rule: a ray through the combat query layer from the character's eye to the

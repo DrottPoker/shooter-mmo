@@ -14,6 +14,11 @@
 
   <ItemGroup>
     <Content Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The World manifests the worker loads, so bots walk inside the place they stand in. -->
+    <Content Include="..\..\content\worlds\**\world.json"
+             Link="WorldData\Worlds\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <!-- The same compiled collision the worker loads, for planned bot walks. -->
     <Content Include="..\..\src\Shared\WorldData\Generated\WorldCollision\**\*"
              Exclude="..\..\src\Shared\WorldData\Generated\WorldCollision\**\*.meta"

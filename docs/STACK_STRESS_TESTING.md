@@ -701,7 +701,7 @@ no decision draws on the wall clock.
 | --- | --- | --- | --- |
 | Fighter | `hunting` | `sword`, or `bow` | Hunts the Mobs of its ground, as [Fighter](#fighter) describes |
 | Gatherer | `nodes` | The ground's `kit`, such as `pickaxe` or `woodcutting-axe` | Gathers the resource nodes of its field, as [Gatherer](#gatherer) describes |
-| Walker | `walking` | None | Starts on its ground, then walks to random reachable destinations over the whole World with pauses, as the [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) do |
+| Walker | `walking` | None | Starts on its ground, then walks to random reachable destinations with pauses inside the place of the World it stands in, from the World's `world.json`, as the [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) do |
 | Trader | `town` | `trader` | Trades at the town's vendor, as [Trader](#trader) describes |
 
 A role is a small state machine that thinks at human speed: between two
@@ -2719,7 +2719,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | `--scenario-name`, `--source-commit`, `--source-tree-dirty` | none | The scenario, commit, and `true` or `false` for the summary |
 | `--authority-hold-seconds` | `0` | Worker-only: how long the in-memory authority stays up at most after the report, until `Ctrl+C` |
 | `--scenario-file` | none | `playing`: the load scenario whose `playing` section the bots play; the workload needs it |
-| `--world-data-path` | `WorldData/Worlds` below the generator's output | `playing`: the World data folder, laid out as the worker's, whose collision the bots plan on; the build copies the checked-in collision there |
+| `--world-data-path` | `WorldData/Worlds` below the generator's output | `playing`: the World data folder, laid out as the worker's, whose collision the bots plan on and whose manifest gives the spawn and the places the walkers stay in; the build copies the checked-in manifests and collision there |
 | `--item-catalog-path` | `WorldData/Items/core.item-catalog.json` below the output | `playing`: the compiled item catalog the bots read like a client |
 | `--actor-catalog-path` | `WorldData/Actors/core.actor-catalog.json` below the output | `playing`: the compiled actor catalog the bots read like a client |
 | `--poll-threads` | `1` | The threads that share the bots and poll each of them every 3 ms, 1 to 16; a scenario may set it |

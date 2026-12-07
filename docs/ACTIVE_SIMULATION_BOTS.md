@@ -224,9 +224,13 @@ Expected result:
   SimulationWorker. The tool polls every bot every 3 ms with a high-resolution
   timer, and a bot sends a due input in the same poll, so inputs reach the
   worker about as evenly as from a Unity client.
-- A walking bot heads for a random destination inside the World bounds, about
-  one behavior interval of walking and at most 60 meters away. The tool loads
-  the World's compiled collision, which the build copies to its output below
+- A walking bot heads for a random destination about one behavior interval of
+  walking and at most 60 meters away, inside the place of the World it stands
+  in, as the World's `world.json` gives it, so no walk heads into the empty
+  area between the surface and the underground places. When it stands in no
+  place, or the manifest cannot be loaded, which the tool logs once per World,
+  the destination lies inside the World bounds. The tool loads the World's
+  `world.json` and its compiled collision, which the build copies to its output below
   `WorldData/Worlds`, and plans the walk around obstacles with the shared
   `MovementPathPlanner` on up to four background threads, as the Unity client
   plans a click. `SimulationBotNavigation` in `tools/SimulationBotClient` runs

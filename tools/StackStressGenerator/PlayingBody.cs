@@ -80,6 +80,11 @@ public interface IPlayingBotBody
     // The walkable ground under a point, as the worker places a teleported character.
     bool TryFindGround(float x, float z, out SimulationVector3 ground);
 
+    // The rectangle the bot picks random walks in: the place of the World it stands in, or the
+    // World's bounds of the movement settings when it stands in no place or the World's
+    // manifest is unknown.
+    SimulationBotWalkArea WalkArea(RealtimeMovementSettings movement);
+
     bool Equip(SimulationBotOwnedItem item, string equipmentSlotId);
 
     bool Teleport(SimulationVector3 destination);

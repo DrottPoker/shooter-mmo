@@ -8,6 +8,7 @@ using Mmorpg.Client.Worlds;
 using Mmorpg.GameSimulation;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Editor.Actors;
+using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
 using TMPro;
 using UnityEditor;
@@ -454,12 +455,23 @@ namespace Mmorpg.Client.Tests.EditMode
                     environment.GetComponentsInChildren<UnityEngine.UI.Graphic>(true).All(graphic => !graphic.raycastTarget),
                     Is.True);
 
-                // The boundary walls' inner faces lie on the manifest bounds.
-                var bounds = manifest.bounds;
+                // The boundary walls' inner faces lie on the rectangle of the surface place, the
+                // first place of kind surface, since the World's bounds also hold the underground
+                // area, and every boundary wall lies south of the underground area.
+                var bounds = manifest.places.First(place => place.kind == WorldPlaceKinds.Surface).bounds;
+                Assert.That(DevelopmentWorldBuilder.SurfaceBounds(manifest), Is.SameAs(bounds));
+                Assert.That(bounds.maximumZ, Is.LessThan(manifest.undergroundStartZ));
                 AssertInnerFace(scene, "NorthWall", wall => wall.min.z, bounds.maximumZ);
                 AssertInnerFace(scene, "SouthWall", wall => wall.max.z, bounds.minimumZ);
                 AssertInnerFace(scene, "EastWall", wall => wall.min.x, bounds.maximumX);
                 AssertInnerFace(scene, "WestWall", wall => wall.max.x, bounds.minimumX);
+                foreach (var wallName in new[] { "NorthWall", "SouthWall", "EastWall", "WestWall" })
+                {
+                    var wall = FindGameObject(scene, wallName);
+                    Assert.That(wall.transform.parent.name, Is.EqualTo("Boundaries"), wallName);
+                    Assert.That(wall.GetComponent<BoxCollider>().bounds.max.z, Is.LessThan(manifest.undergroundStartZ), wallName);
+                }
+
                 var ground = FindGameObject(scene, "Ground").GetComponent<BoxCollider>().bounds;
                 Assert.That(ground.max.y, Is.EqualTo(manifest.groundHeight).Within(0.0001f));
                 Assert.That(ground.min.x, Is.LessThanOrEqualTo(bounds.minimumX - 1f));
@@ -491,7 +503,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 foreach (var zone in new[]
                          {
                              "Town", "Roads", "MovementCourse", "Highlands", "CombatRange", "InterestRoad",
-                             "WolfWoods", "Quarry", "Meadow", "Waterside"
+                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarHatch", "KeepCellarUpper"
                          })
                 {
                     Assert.That(FindGameObject(scene, zone), Is.Not.Null, zone);
@@ -572,6 +584,76 @@ namespace Mmorpg.Client.Tests.EditMode
                 // authoring, junctions included, and a rebuild changes nothing.
                 Assert.That(WorldBuilder.Validate(scene).Select(issue => issue.ToString()), Is.Empty);
                 Assert.That(WorldBuilder.Rebuild(scene), Is.False);
+            });
+        }
+
+        // The keep's cellar hatch and the upper cellar match the transition of world.json: the
+        // hatch's volume is its square inset by 0.3 m, the stair's covers its top two steps, the
+        // cellar's walls stand on its place's rectangle in pieces of at most 8 m, and its black
+        // skin only shows.
+        [Test]
+        public void DevelopmentWorldTwoCellarMatchesItsTransition()
+        {
+            var manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
+            var transition = manifest.transitions.Single(candidate => candidate.id == "keep-cellar-hatch");
+            var place = manifest.places.Single(candidate => candidate.id == DevelopmentWorld2Builder.CellarPlaceId);
+            Assert.That(place.kind, Is.EqualTo(WorldPlaceKinds.Underground));
+            Assert.That(transition.ends[0].placeId, Is.EqualTo(manifest.places.First(candidate => candidate.kind == WorldPlaceKinds.Surface).id));
+            Assert.That(transition.ends[1].placeId, Is.EqualTo(place.id));
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var hatch = transition.ends[0].volume;
+                var square = DevelopmentWorld2Builder.CellarHatch;
+                Assert.That(hatch.minimumX, Is.EqualTo(square.xMin + 0.3f).Within(0.001f));
+                Assert.That(hatch.maximumX, Is.EqualTo(square.xMax - 0.3f).Within(0.001f));
+                Assert.That(hatch.minimumZ, Is.EqualTo(square.yMin + 0.3f).Within(0.001f));
+                Assert.That(hatch.maximumZ, Is.EqualTo(square.yMax - 0.3f).Within(0.001f));
+                Assert.That(FindGameObject(scene, "KeepCellarHatch").transform.parent.name, Is.EqualTo("Town"));
+                Assert.That(FindGameObject(scene, "CellarHatchOpening").GetComponent<Collider>(), Is.Null);
+                foreach (var curb in new[] { "CellarHatchCurbWest", "CellarHatchCurbSouth", "CellarHatchCurbEast" })
+                {
+                    var bounds = FindGameObject(scene, curb).GetComponent<BoxCollider>().bounds;
+                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
+                }
+
+                var stair = transition.ends[1].volume;
+                var top = FindGameObject(scene, "CellarStair09").GetComponent<BoxCollider>().bounds;
+                var belowTop = FindGameObject(scene, "CellarStair08").GetComponent<BoxCollider>().bounds;
+                var third = FindGameObject(scene, "CellarStair07").GetComponent<BoxCollider>().bounds;
+                Assert.That(stair.minimumX, Is.EqualTo(top.min.x).Within(0.001f));
+                Assert.That(stair.maximumX, Is.EqualTo(top.max.x).Within(0.001f));
+                Assert.That(stair.minimumZ, Is.EqualTo(belowTop.min.z).Within(0.001f));
+                Assert.That(stair.maximumZ, Is.EqualTo(top.max.z).Within(0.001f));
+                Assert.That(stair.minimumY, Is.InRange(third.max.y + 0.01f, belowTop.max.y - 0.01f));
+                Assert.That(stair.maximumY, Is.GreaterThanOrEqualTo(top.max.y + 2f));
+
+                var cellar = FindGameObject(scene, "KeepCellarUpper");
+                Assert.That(cellar.transform.parent.name, Is.EqualTo("Environment"));
+                var colliders = cellar.GetComponentsInChildren<BoxCollider>(true);
+                var room = colliders.Select(collider => collider.bounds).Aggregate((all, next) =>
+                {
+                    all.Encapsulate(next);
+                    return all;
+                });
+                Assert.That(room.min.x, Is.EqualTo(place.bounds.minimumX).Within(0.001f));
+                Assert.That(room.max.x, Is.EqualTo(place.bounds.maximumX).Within(0.001f));
+                Assert.That(room.min.z, Is.EqualTo(place.bounds.minimumZ).Within(0.001f));
+                Assert.That(room.max.z, Is.EqualTo(place.bounds.maximumZ).Within(0.001f));
+                foreach (var collider in colliders.Where(collider => collider.name.StartsWith("CellarFloor", System.StringComparison.Ordinal)
+                             || collider.name.StartsWith("CellarWall", System.StringComparison.Ordinal)))
+                {
+                    var size = collider.bounds.size;
+                    Assert.That(Mathf.Max(size.x, size.z), Is.LessThanOrEqualTo(DevelopmentWorld2Builder.CellarMaximumPiece + 0.001f), collider.name);
+                    Assert.That(collider.GetComponent<MeshRenderer>().sharedMaterial.name, Is.EqualTo("M_DevelopmentWorld_Masonry"), collider.name);
+                }
+
+                foreach (var skin in new[] { "CellarVoidNorth", "CellarVoidSouth", "CellarVoidWest", "CellarVoidEast", "CellarVoidBelow" })
+                {
+                    var renderer = FindGameObject(scene, skin).GetComponent<MeshRenderer>();
+                    Assert.That(renderer.GetComponent<Collider>(), Is.Null, skin);
+                    Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), skin);
+                    Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), skin);
+                }
             });
         }
 
@@ -983,6 +1065,14 @@ namespace Mmorpg.Client.Tests.EditMode
                     continue;
                 }
 
+                // The void around underground rooms is black in any light, so the development
+                // Worlds' void material is URP Unlit.
+                if (path == DevelopmentWorldPalette.VoidMaterialPath)
+                {
+                    Assert.That(material.shader.name, Is.EqualTo(DevelopmentWorldPalette.UnlitShaderName), path);
+                    continue;
+                }
+
                 Assert.That(
                     material.shader.name,
                     Is.EqualTo(garments.Contains(material.name)
@@ -1022,14 +1112,25 @@ namespace Mmorpg.Client.Tests.EditMode
                 UnityWorldCollisionLoader.TryLoad(worldId, out var collisionWorld, out var error),
                 Is.True,
                 error);
+            var manifest = DevelopmentWorldBuilder.LoadManifest(worldId);
             WithScene(scenePath, scene =>
             {
                 var environment = FindGameObject(scene, "Environment");
                 var ground = FindGameObject(scene, "Ground").GetComponent<BoxCollider>().bounds;
+
+                // The chunks the surface's ground covers, and on top those of every underground
+                // place, whose room fills its rectangle.
                 var chunkSize = DevelopmentWorldBuilder.ChunkSize;
-                var chunksX = Mathf.FloorToInt((ground.max.x - 0.001f) / chunkSize) - Mathf.FloorToInt(ground.min.x / chunkSize) + 1;
-                var chunksZ = Mathf.FloorToInt((ground.max.z - 0.001f) / chunkSize) - Mathf.FloorToInt(ground.min.z / chunkSize) + 1;
-                Assert.That(collisionWorld.ChunkCount, Is.EqualTo(chunksX * chunksZ));
+                var chunks = ChunksOf(ground.min.x, ground.max.x, ground.min.z, ground.max.z, chunkSize);
+                foreach (var place in manifest.places.Where(place => place.kind == WorldPlaceKinds.Underground))
+                {
+                    chunks += ChunksOf(place.bounds.minimumX, place.bounds.maximumX, place.bounds.minimumZ, place.bounds.maximumZ, chunkSize);
+                }
+
+                Assert.That(collisionWorld.ChunkCount, Is.EqualTo(chunks));
+                var everything = new CollisionAabb(
+                    new SimulationVector3(manifest.bounds.minimumX - 8f, -2f, manifest.bounds.minimumZ - 8f),
+                    new SimulationVector3(manifest.bounds.maximumX + 8f, 64f, manifest.bounds.maximumZ + 8f));
 
                 var expectedTriangles = environment.GetComponentsInChildren<MeshCollider>(true)
                     .Sum(mesh => mesh.sharedMesh.triangles.Length / 3);
@@ -1043,12 +1144,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 var buffer = new CollisionQueryBuffer();
-                collisionWorld.QueryShapes(
-                    new CollisionAabb(
-                        new SimulationVector3(ground.min.x, -2f, ground.min.z),
-                        new SimulationVector3(ground.max.x, 64f, ground.max.z)),
-                    CollisionLayers.CharacterMovement,
-                    buffer);
+                collisionWorld.QueryShapes(everything, CollisionLayers.CharacterMovement, buffer);
                 var resourceNodes = WorldCollisionBaker.ResourceNodeBoxes(worldId);
                 Assert.That(resourceNodes, Is.Not.Empty);
                 Assert.That(
@@ -1062,12 +1158,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 // Every water body's surface is baked, and water always has deep water edges here.
                 var bodies = environment.GetComponentsInChildren<WaterBody>(true);
                 var water = new CollisionQueryBuffer();
-                collisionWorld.QueryShapes(
-                    new CollisionAabb(
-                        new SimulationVector3(ground.min.x, -2f, ground.min.z),
-                        new SimulationVector3(ground.max.x, 64f, ground.max.z)),
-                    CollisionLayers.Water,
-                    water);
+                collisionWorld.QueryShapes(everything, CollisionLayers.Water, water);
                 Assert.That(
                     water.Shapes.OfType<CollisionWaterSurface>().Count(),
                     Is.EqualTo(bodies.Sum(body => body.Surface.triangles.Length / 3)));
@@ -1158,6 +1249,15 @@ namespace Mmorpg.Client.Tests.EditMode
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
+        }
+
+        // The number of chunks a rectangle covers: a rectangle that ends on a chunk edge stays out
+        // of the next chunk, as the bake places shapes.
+        private static int ChunksOf(float minimumX, float maximumX, float minimumZ, float maximumZ, float chunkSize)
+        {
+            var chunksX = Mathf.FloorToInt((maximumX - 0.001f) / chunkSize) - Mathf.FloorToInt(minimumX / chunkSize) + 1;
+            var chunksZ = Mathf.FloorToInt((maximumZ - 0.001f) / chunkSize) - Mathf.FloorToInt(minimumZ / chunkSize) + 1;
+            return chunksX * chunksZ;
         }
 
         private static void AssertInnerFace(

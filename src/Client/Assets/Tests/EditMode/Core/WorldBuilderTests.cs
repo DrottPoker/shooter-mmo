@@ -455,6 +455,39 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // The World's edge, where a sea runs on to the horizon, is where the ground of the surface
+        // ends: a room in the underground area of the scene's World, at or north of its
+        // manifest's undergroundStartZ, does not move it. A scene without a World counts it.
+        [TestCase("development-world-2", 20f)]
+        [TestCase("", 1010f)]
+        public void TheWorldsEdgeLeavesOutTheUndergroundArea(string worldId, float expectedNorthEdge)
+        {
+            var world = new GameObject("World");
+            SceneManager.MoveGameObjectToScene(world, scene);
+            var authoring = world.AddComponent<WorldCollisionAuthoring>();
+            var serialized = new SerializedObject(authoring);
+            serialized.FindProperty("worldId").stringValue = worldId;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var ground = new GameObject("Ground");
+            ground.transform.SetParent(world.transform, false);
+            var groundBox = ground.AddComponent<BoxCollider>();
+            groundBox.center = new Vector3(0f, -0.5f, 0f);
+            groundBox.size = new Vector3(40f, 1f, 40f);
+            var cellar = new GameObject("Cellar");
+            cellar.transform.SetParent(world.transform, false);
+            var cellarBox = cellar.AddComponent<BoxCollider>();
+            cellarBox.center = new Vector3(10f, -0.25f, 1005f);
+            cellarBox.size = new Vector3(20f, 0.5f, 10f);
+            Assert.That(DevelopmentWorldBuilder.LoadManifest("development-world-2").undergroundStartZ, Is.EqualTo(1000f));
+
+            var edge = WaterScene.Collect(scene).WorldEdge;
+
+            Assert.That(edge.HasValue, Is.True);
+            Assert.That(edge.Value.yMin, Is.EqualTo(-20f).Within(0.001f));
+            Assert.That(edge.Value.xMax, Is.EqualTo(20f).Within(0.001f));
+            Assert.That(edge.Value.yMax, Is.EqualTo(expectedNorthEdge).Within(0.001f));
+        }
+
         // A lake moved into another open scene keeps its mesh below the scene it came from; that
         // mesh is in use while the other scene holds it, saved or not.
         [Test]
