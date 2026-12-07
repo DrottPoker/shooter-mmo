@@ -46,6 +46,18 @@ class BuildingTileTests(unittest.TestCase):
         self.assertEqual(canvas.px[500, 20, 0], 0.0)
         self.assertEqual(canvas.px[20, 300, 0], 0.0)
 
+    def test_a_canvas_of_another_size_wraps_at_its_own_edges(self):
+        n = 2 * tiles.N
+        canvas = tiles.Canvas((0.0, 0.0, 0.0), 1, n)
+        self.assertEqual((canvas.size, canvas.px.shape), (n, (n, n, 3)))
+        canvas.stroke([(n - 6.0, 1500.0), (n + 6.0, 1500.0)], 4.0, (1.0, 1.0, 1.0), 1.0, 1.0)
+        self.assertEqual(canvas.px[1500, n - 4, 0], 1.0)
+        self.assertEqual(canvas.px[1500, 4, 0], 1.0)
+        self.assertEqual(canvas.px[1500, tiles.N, 0], 0.0)
+        # A long stroke is painted in halves by the canvas's own size, so it covers the whole width once.
+        canvas.stroke(canvas.line(0.0, 300.0, n, 300.0, 0.0), 4.0, (1.0, 1.0, 1.0), 1.0, 1.0)
+        self.assertTrue((canvas.px[300, :, 0] == 1.0).all())
+
     def test_painting_a_tile_twice_gives_the_same_pixels(self):
         for name, tile in tiles.KEEP_TILES.items():
             with self.subTest(name):

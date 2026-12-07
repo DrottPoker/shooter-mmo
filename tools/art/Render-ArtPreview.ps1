@@ -1,7 +1,8 @@
 # Renders the review sheet of an art asset: one row per exported root object, seen from four
 # sides at the game camera pitch, plus a view with a 1.8 m mannequin for scale; a building's sheet
-# leaves out its footprints and collider proxies, which the game never draws, and an underground
-# room's its collider proxies and every face seen from behind, which the game culls. The sheet of an
+# leaves out its footprints and collider proxies, which the game never draws, an underground
+# room's and an underground kit's their collider proxies and every face seen from behind, which the
+# game culls, a kit's with every piece alone in its row. The sheet of an
 # animation library shows every clip as frames on its preview bodies instead, with each tool held
 # in the clip it is used with and each weapon in its hold and attack clips, the sheet of a
 # garment template shows it on every body at rest and in the test poses, the sheet of a garment
@@ -66,6 +67,11 @@ else {
         # The sheet of an underground room leaves out its collider proxies and draws no face from
         # behind, as the game does.
         $arguments += @("--underground-room")
+    }
+    elseif ($manifest.UndergroundKit) {
+        # The sheet of an underground kit leaves out its collider proxies and every face seen from
+        # behind, as the game does, and shows every piece alone in the light of an underground place.
+        $arguments += @("--underground-kit")
     }
     elseif ($manifest.Kind -eq "animations") {
         # The sheet of an animation library shows each tool held in the rows of the clip it is used with,

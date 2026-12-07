@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Editor;
+using Mmorpg.Client.Gameplay;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -44,6 +45,25 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(string.Join(" ", BuildingCutawayFadeVariants.KeywordsOf(material, fadeShader)), Is.EqualTo(set));
                 // A variant holds no base map, so the client content holds no building texture.
                 Assert.That(material.GetTexture("_BaseMap"), Is.Null, set);
+            }
+        }
+
+        // The pieces of an underground kit fade in a room's cutaway as a building's walls do, so the
+        // Lit materials of every exported building and kit can fade.
+        [Test]
+        public void TheLitMaterialsOfEveryExportedBuildingAndUndergroundKitCanFade()
+        {
+            var fading = BuildingCutawayFadeVariants.FadingMaterials();
+            foreach (var manifest in ArtAssetManifests.Buildings().Concat(ArtAssetManifests.UndergroundKits()))
+            {
+                foreach (var record in manifest.export.materials)
+                {
+                    var material = ArtModelImportRules.FindProjectMaterial(record.name);
+                    if (material != null && material.shader != null && material.shader.name == BuildingCutawayController.FadingShaderName)
+                    {
+                        Assert.That(fading, Does.Contain(material), manifest.AssetPath + " " + record.name);
+                    }
+                }
             }
         }
 

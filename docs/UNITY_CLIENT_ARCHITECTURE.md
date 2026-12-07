@@ -74,7 +74,7 @@ largest, is split by area:
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
 | `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, the frame's decisions of its buildings and rooms, `BuildingCutawayDecision` and `RoomCutawayDecision`, `WorldCutaway`, the boxes of the hidden parts, `OneSidedWalls`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
 | `Gameplay/Places` | The change of place: `PlaceTransitionPresenter` with its rules in `PlaceTransitionCover`, `WorldPlaceEnvironment`, `SceneLighting`, and `UndergroundEnvironment`; see [Places And Transitions](#places-and-transitions) |
-| `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, `RoomCutaway`, those of an underground room whose pieces are cut, and `BuildingCutawayRules` |
+| `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, the imported values of one cut piece of an underground kit, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
@@ -141,7 +141,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Cloth` | `ClothPose`, the cloth's target pose on plain data, `ClothSprings`, the springs that swing the cloth on it, `ClothWorld` and its Burst jobs, `ClothMath`, and the cloth's data types | none |
 | `Mmorpg.Client.Api` | `ApiClient`, HTTP contracts, `ApiError` | none |
 | `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves the content set at start | Api |
-| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
+| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, those of one cut piece of an underground kit, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
 | `Mmorpg.Client.Networking` | `RealtimeSimulationClient` with its transport `IRealtimeTransport` and `LiteNetLibRealtimeTransport`, and its parts: `RealtimeSession` with `IRealtimeSession`, `RealtimeMessageTable`, `RealtimePresenceRegistry`, a channel per feature such as `IRealtimeCorpseChannel`, `RealtimeDiagnostics` with `IRealtimeDiagnostics`, `RealtimeSender`, and `RealtimeConnection`; `NetworkMovementSession`, `ClientSessionRecovery`, `WorldExit`, and `ProgressionClientState`, which the items, quests, and UI read the character's level from | Api, Core, Worlds |
 | `Mmorpg.Client.Items` | Inventory, corpse, and vendor client state, prediction, and rules, the item catalog, presentation catalog loading | Api, Core, Networking |
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
@@ -183,7 +183,10 @@ that gives a building's model its colliders and its configured `BuildingCutaway`
 (see [Buildings](ART_PIPELINE.md#buildings)), `UndergroundRoomModelImport`, the
 import step that gives an underground room's model its colliders and a
 `OneSidedWall` on the box of every outer wall (see
-[Underground Rooms](ART_PIPELINE.md#underground-rooms)), both with the collider
+[Underground Rooms](ART_PIPELINE.md#underground-rooms)),
+`UndergroundKitModelImport`, the import step that gives an underground kit's
+model its colliders and an `UndergroundKitPiece` on every cut piece (see
+[Underground Kits](ART_PIPELINE.md#underground-kits)), all with the collider
 and light code of `StaticModelParts`, and `ArtAppearanceCatalogs`, which
 writes the appearance catalogs of the exported bodies; see
 [Unity Import Rules](ART_PIPELINE.md#unity-import-rules). For the
@@ -2432,6 +2435,17 @@ with an enabled non-trigger collider below it; every exterior piece has a unit
 normal; and every join names another piece of the room. A room without pieces
 is valid.
 
+The pieces come from an underground kit, a model of many pieces that the art
+pipeline imports, as [Underground Kits](ART_PIPELINE.md#underground-kits)
+describes. The import gives every cut piece of a kit an `UndergroundKitPiece`
+on the piece's own object, in `Mmorpg.Client.Worlds`, which holds values only,
+in the piece's local space: its cut root, and for a piece of the outer wall a
+point on its back face and the unit normal of that face out of the room.
+`TryValidate` checks that the cut root is a direct child of the piece with an
+enabled non-trigger collider below it, and that an exterior piece's normal is a
+unit vector that lies flat. A room's builder will read these values when it
+sets the pieces in a room and makes the room's `RoomCutaway`; none does yet.
+
 `RoomCutawayDecision` numbers its parts, the pieces' cut roots, room by room in
 the order of each room's pieces, and collects the boxes of the enabled
 non-trigger colliders below each cut root once, when it is made. In the same
@@ -2572,15 +2586,17 @@ building texture for it.
 `ClientConfig` lives in the Addressables group Client Content, so its bundle
 holds the shader and these materials, and the bundle's build keeps a variant for
 each of them. `BuildingCutawayFadeVariants` in the Editor assembly collects the
-keyword sets from the project materials of every building's export record and
-from the [Development World palette](DEVELOPMENT_WORLDS.md#building-authoring)
+keyword sets from the project materials of every building's export record, then
+of every [underground kit](ART_PIPELINE.md#underground-kits)'s, whose pieces a
+room's cutaway fades, and from the [Development World palette](DEVELOPMENT_WORLDS.md#building-authoring)
 materials on URP Lit, creates a missing material, removes one no set needs, and
 writes the array into `ClientConfig`; the
 [art follow-up](ART_PIPELINE.md#unity-import-rules) runs it after it creates
 the missing materials, and `MMORPG > Tools > Art Pipeline > Update Cutaway Fade
 Variants` runs it alone. `BuildingCutawayFadeVariantTests` fails when a set has
-no material, a material has other keywords, another shader, or a base map, or a
-material is left that no set needs.
+no material, a material has other keywords, another shader, or a base map, a
+material is left that no set needs, or a Lit material of an exported building
+or kit is not among the materials that can fade.
 
 When a building closes, because the character is farther than
 `ApproachLeaveDistance` from it and the camera's line is clear of it, every
@@ -2644,8 +2660,8 @@ The cutaway is Provisional, with these limits:
   set, but the variants have not yet been checked in a player build. The art pipeline makes
   no material with a normal map, a mask map, or an alpha clip; a part with one
   would need its keyword set among the variants, which
-  `BuildingCutawayFadeVariants` adds once such a material is a building's or the
-  palette's.
+  `BuildingCutawayFadeVariants` adds once such a material is a building's, an
+  underground kit's, or the palette's.
 
 ### Places And Transitions
 

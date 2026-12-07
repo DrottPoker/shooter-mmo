@@ -14,7 +14,8 @@ namespace Mmorpg.Client.Editor
     // texture. The material of a garment template or texture draws with the garment shader, which
     // takes dyes, cuts its texture at alpha 0.5, and draws both faces, so holes and the inside of a
     // sleeve show. The material of an underground room culls back faces, so an outer wall seen from
-    // behind is not drawn. An
+    // behind is not drawn. The material of an underground kit is plain Lit like any other static
+    // asset's, with no cull of its own, since a kit's pieces are closed bodies. An
     // existing material is never changed, so a material whose Blender look changed is updated by
     // hand from its record; ArtModelImportTests compares every material with its record. Only a
     // Lit material that a paint layer starts to paint, such as a face that gets a scar, takes the

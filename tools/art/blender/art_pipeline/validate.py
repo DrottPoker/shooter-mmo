@@ -4,7 +4,7 @@ import re
 
 import bpy
 
-from . import bodies, building_core, skinned, underground_core
+from . import bodies, building_core, skinned, underground_core, underground_kit_core
 from . import skeleton as skeleton_definition
 from .scene import EXPORT_COLLECTION, export_collection, export_objects, root_objects, triangle_count
 
@@ -16,8 +16,8 @@ STAGES = {"static": ("model",), "skinned": ("model", "rig", "animation"), "anima
 # What each kind exports up to its rig stage, and from it on. The model stage of a skinned asset
 # leaves an armature to the rig stage's rules.
 OBJECT_TYPES = {"static": {"MESH", "EMPTY"}, "skinned": {"MESH", "EMPTY", "ARMATURE"}, "animations": {"ARMATURE"}}
-# A building or an underground room may also hold point lights, Light_<Name>, which building_core.py
-# and underground_core.py check.
+# A building, an underground room, or an underground kit may also hold point lights, Light_<Name>, which
+# building_core.py, underground_core.py, and underground_kit_core.py check.
 BUILDING_OBJECT_TYPES = {"MESH", "EMPTY", "LIGHT"}
 RIGGED_OBJECT_TYPES = {"MESH", "ARMATURE"}
 # Kinds with an armature from their first stage on.
@@ -117,13 +117,13 @@ def _layer_collection(layer: bpy.types.LayerCollection, name: str) -> bpy.types.
 def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: str = "model",
              skeleton_path: str | None = None, clips: list[str] | None = None, rig_source: str | None = None,
              rig_root: str | None = None, building: bool = False,
-             underground_room: bool = False) -> tuple[list[str], int]:
+             underground_room: bool = False, underground_kit: bool = False) -> tuple[list[str], int]:
     """Return the problems found and the total exported triangle count. The rules of every review
     stage up to the given one apply. An animation library has no triangle budget, and its armature
     must be the rig_root armature of the rig_source file. A building also follows the building
     rules of building_core.py, and its footprints and collider proxies count no triangles. An
-    underground room follows the rules of underground_core.py, and its collider proxies count no
-    triangles."""
+    underground room follows the rules of underground_core.py and an underground kit those of
+    underground_kit_core.py, and their collider proxies count no triangles."""
     errors: list[str] = []
     export_collection()
     layer = _layer_collection(bpy.context.view_layer.layer_collection, EXPORT_COLLECTION)
@@ -139,12 +139,13 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
     rigged = "rig" in reached or kind in ARMATURE_KINDS
     if "rig" in reached:
         allowed_types = RIGGED_OBJECT_TYPES
-    elif building or underground_room:
+    elif building or underground_room or underground_kit:
         allowed_types = BUILDING_OBJECT_TYPES
 
     def proxy(obj: bpy.types.Object) -> bool:
         return ((building and building_core.is_proxy(obj.name))
-                or (underground_room and underground_core.is_proxy(obj.name)))
+                or (underground_room and underground_core.is_proxy(obj.name))
+                or (underground_kit and underground_kit_core.is_proxy(obj.name)))
 
     objects = export_objects()
     for obj in objects:
@@ -193,6 +194,10 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
         errors += building_core.building_errors(_building_nodes(objects))
     if underground_room:
         errors += underground_core.room_errors(_building_nodes(objects, room=True))
+    if underground_kit:
+        # The proxies' vertices, as for a building, and each mesh's triangles for the budget of its piece.
+        errors += underground_kit_core.kit_errors(_building_nodes(objects),
+                                                  {o.name: triangle_count(o) for o in objects if o.type == "MESH"})
     triangles = sum(triangle_count(o) for o in objects if not proxy(o))
     if triangle_budget is not None and triangles > triangle_budget:
         errors.append(f"The asset has {triangles} triangles; the budget is {triangle_budget}.")
@@ -245,8 +250,8 @@ def _building_nodes(objects: list[bpy.types.Object], room: bool = False) -> list
 
 
 def _mesh_errors(obj: bpy.types.Object, kind: str, proxy: bool = False) -> list[str]:
-    """A building's footprints and collider proxies, and an underground room's collider proxies, are
-    never drawn, so only the building and room rules check them beyond their faces."""
+    """A building's footprints and collider proxies, and an underground room's or kit's collider
+    proxies, are never drawn, so only the building, room, and kit rules check them beyond their faces."""
     errors: list[str] = []
     mesh = obj.data
     if not mesh.polygons:
