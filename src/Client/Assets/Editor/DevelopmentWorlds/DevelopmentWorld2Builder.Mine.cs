@@ -14,6 +14,7 @@ namespace Mmorpg.Client.Editor
     // The mine is a natural room: its ground is a terrain of 4 x 4 tiles whose heights come from
     // one height function of world X and Z, the floor of an open area of halls and passages,
     // and outside it the top of the rock, MineWallHeight higher, whose steep side is the wall.
+    // The top itself is a terrain hole, so only the walls' sides are drawn and collide.
     // Its parts are the entry, a lit passage to a hall with pillars and a ledge up a ramp, a
     // dark passage that climbs to a hairpin bend, a chasm with a bridge, a side drift with Iron
     // Veins, and the shaft. Every coordinate is in world meters.
@@ -233,6 +234,23 @@ namespace Mmorpg.Client.Editor
             MineTorch(builder, mine, MinePrefix + "Torch05", new Vector2(345f, MineHall.yMax), Vector3.back, MineHallFloor + MineWallHeight);
         }
 
+        // Which 0.5 m cells of the mine's place, by column from the west and row from the south,
+        // lie on the top of the rock, where the terrain is a hole.
+        internal static bool[,] MineRockTopCells(WorldBoundsDocument place)
+        {
+            var ground = new MineGround(place);
+            var cells = new bool[ground.Cells, ground.Cells];
+            for (var z = 0; z < ground.Cells; z++)
+            {
+                for (var x = 0; x < ground.Cells; x++)
+                {
+                    cells[x, z] = ground.IsRockTop(x, z);
+                }
+            }
+
+            return cells;
+        }
+
         // The mine mouth against the inner face of the quarry's east rock wall.
         private static void BuildQuarryMineMouth(DevelopmentWorldBuilder builder, Transform quarry)
         {
@@ -361,6 +379,9 @@ namespace Mmorpg.Client.Editor
         // the given depth below the floor. The click area covers the panel, the cheeks, the
         // frame, the decal, and the ladder, from below the floor to above the frame. A frame in
         // daylight takes a rock casing around its niche, which is not part of the click area.
+        // Underground the panel and the cheeks are drawn toward the niche only, like a room's
+        // walls, so they hide nothing while the camera is behind the opening; in daylight the
+        // casing covers them and they stand whole.
         private static MineFramePlacement MineFrame(
             DevelopmentWorldBuilder builder,
             Transform parent,
@@ -381,14 +402,21 @@ namespace Mmorpg.Client.Editor
             const float depth = MineNicheDepth;
             var inside = width - (post * 2f);
             var side = (width - post) * 0.5f;
+            GameObject Dark(string name, Vector3 center, Vector3 size, Vector3 towardNiche)
+            {
+                return rockCasing
+                    ? builder.VoidBox(frame, name, center, size, true)
+                    : DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(frame, name, center, size, towardNiche, builder.Palette.Void));
+            }
+
             var pieces = new List<GameObject>
             {
-                builder.VoidBox(frame, prefix + "Panel", new Vector3(0f, height * 0.5f, -MinePanelThickness * 0.5f),
-                    new Vector3(width, height, MinePanelThickness), true),
-                builder.VoidBox(frame, prefix + "CheekLeft", new Vector3(-side, height * 0.5f, depth * 0.5f),
-                    new Vector3(post, height, depth), true),
-                builder.VoidBox(frame, prefix + "CheekRight", new Vector3(side, height * 0.5f, depth * 0.5f),
-                    new Vector3(post, height, depth), true),
+                Dark(prefix + "Panel", new Vector3(0f, height * 0.5f, -MinePanelThickness * 0.5f),
+                    new Vector3(width, height, MinePanelThickness), Vector3.forward),
+                Dark(prefix + "CheekLeft", new Vector3(-side, height * 0.5f, depth * 0.5f),
+                    new Vector3(post, height, depth), Vector3.right),
+                Dark(prefix + "CheekRight", new Vector3(side, height * 0.5f, depth * 0.5f),
+                    new Vector3(post, height, depth), Vector3.left),
                 builder.Box(frame, prefix + "PostLeft", new Vector3(-side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
                     new Vector3(post, height - MineFrameLintel, post), wood),
                 builder.Box(frame, prefix + "PostRight", new Vector3(side, (height - MineFrameLintel) * 0.5f, depth + (post * 0.5f)),
@@ -484,8 +512,8 @@ namespace Mmorpg.Client.Editor
         }
 
         // The terrain tiles, each with its terrain data asset, their heights from the mine's
-        // ground, and the floor, rock, and black layers painted per cell; neighbors join them
-        // without a seam.
+        // ground, a hole on every cell of the rock's top, and the floor, rock, and black layers
+        // painted per cell; neighbors join them without a seam.
         private static void BuildMineTerrain(Transform mine, WorldBoundsDocument place, MineGround ground)
         {
             EnsureTerrainDirectory();
@@ -581,6 +609,25 @@ namespace Mmorpg.Client.Editor
             }
 
             data.SetHeights(0, 0, heights);
+
+            // Every cell on the top of the rock is a hole, one per heightmap cell, so nothing of
+            // the rock stands over its walls: a wall on the camera's side hides no floor, and a
+            // click reaches the floor behind it. The steep sides stay.
+            if (data.holesResolution != cellsPerTile)
+            {
+                throw new InvalidOperationException("The mine's terrain holes must match its heightmap cells.");
+            }
+
+            var solid = new bool[cellsPerTile, cellsPerTile];
+            for (var z = 0; z < cellsPerTile; z++)
+            {
+                for (var x = 0; x < cellsPerTile; x++)
+                {
+                    solid[z, x] = !ground.IsRockTop(firstX + x, firstZ + z);
+                }
+            }
+
+            data.SetHoles(0, 0, solid);
             data.terrainLayers = layers;
 
             // Each 0.5 m cell holds texelsPerCell by texelsPerCell texels of its layer.
@@ -766,7 +813,6 @@ namespace Mmorpg.Client.Editor
                     {
                         var anyChasm = false;
                         var anyOpen = false;
-                        var allTop = true;
                         var lowest = float.MaxValue;
                         var highest = float.MinValue;
                         for (var corner = 0; corner < 4; corner++)
@@ -775,12 +821,11 @@ namespace Mmorpg.Client.Editor
                             var cornerZ = z + (corner >> 1);
                             anyChasm |= chasm[cornerX, cornerZ];
                             anyOpen |= kinds[cornerX, cornerZ] == MineSampleKind.Open;
-                            allTop &= kinds[cornerX, cornerZ] == MineSampleKind.Top;
                             lowest = Mathf.Min(lowest, heights[cornerX, cornerZ]);
                             highest = Mathf.Max(highest, heights[cornerX, cornerZ]);
                         }
 
-                        if (anyChasm || allTop)
+                        if (anyChasm || IsRockTop(x, z))
                         {
                             layers[x, z] = 2;
                         }
@@ -792,6 +837,16 @@ namespace Mmorpg.Client.Editor
                 }
 
                 return layers;
+            }
+
+            // Whether the cell lies on the top of the rock: all four of its corners do. The
+            // terrain leaves such a cell out as a hole.
+            public bool IsRockTop(int x, int z)
+            {
+                return kinds[x, z] == MineSampleKind.Top
+                    && kinds[x + 1, z] == MineSampleKind.Top
+                    && kinds[x, z + 1] == MineSampleKind.Top
+                    && kinds[x + 1, z + 1] == MineSampleKind.Top;
             }
 
             private void CheckFloorStep(int x, int z, int nextX, int nextZ, float passageRise, float rampRise)

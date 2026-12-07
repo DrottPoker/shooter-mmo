@@ -248,7 +248,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private static bool Cast(ICollisionWorld world, WorldCutaway cutaway, CollisionQueryBuffer buffer, out Vector3 point)
         {
-            return CutawayGroundRay.TryCast(world, cutaway, Down, MaximumDistance, CollisionLayers.CharacterMovement, buffer, out point);
+            return CutawayGroundRay.TryCast(world, cutaway, null, Down, MaximumDistance, CollisionLayers.CharacterMovement, buffer, out point);
         }
     }
 }

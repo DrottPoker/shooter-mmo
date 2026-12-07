@@ -74,7 +74,7 @@ in both:
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
 | Grey stone | Masonry: the floors, walls, partitions, stairs, platforms, pillars, tombs, and altars of an underground room, and the curb of a stairwell |
-| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stairwell, the panel and niche of a mine's frame, and the outer side of an underground room, which casts and receives no shadows. The top of the mine's rock and its chasm are a black terrain layer |
+| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stairwell, the panel and niche of a mine's frame, the panels at the top of a cellar's stair, drawn toward the room only, and the outer side of an underground room below its floor's top, which casts and receives no shadows. The mine's chasm is a black terrain layer, and the top of its rock is a hole in the terrain |
 | Earth brown | The floor of the mine's terrain |
 | Warm yellow, unlit | The flame of a torch or a candle |
 
@@ -384,16 +384,16 @@ west wall, its panels, and the black outside.
 | Part | Position or area | Notes |
 | --- | --- | --- |
 | Floor | The place's rectangle, top at 0, 0.5 m thick | Masonry pieces of at most 8 m; the upper cellar's floor leaves the stairwell open, in parts west and east of it over the whole depth and south and north of it between them |
-| Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m; the room's colliders together cover exactly the place's rectangle |
+| Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m, each drawn on its face toward the room only: the north wall's faces -Z, the south wall's +Z, the west wall's +X, and the east wall's -X. So the walls on the camera's side and every wall top are not drawn, and the camera sees into the room over them. They collide whole, and the room's colliders together cover exactly the place's rectangle |
 | Stair up | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from 4.5 m south of the north wall's inner face up to it: Z `1009` to `1013.5` above, `1227` to `1231.5` below | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the other end's arrival |
-| Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top |
-| Outer side | Black skins 0.05 m outside each wall, from 0.05 m below the wall top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from outside and below at every camera angle while the wall tops stay masonry |
+| Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top. Each is drawn on its face toward the stair only: the end panel's faces -Z, the west and east panels' +X |
+| Outer side | Black skins 0.05 m outside each wall, from the floor's top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from below at every camera angle and the dark below the floor shows where a near wall is not drawn |
 
 The upper cellar:
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Partition | X `11.75` to `12.25`, 3 m high, from the south wall to the north wall, with a gateway at Z `1006` to `1008` open from the floor to the wall top | Two masonry pieces of 5.5 m. Two wooden gate leaves, 1 m long, 2 m high, and 0.1 m thick, stand swung open against its east side, at Z `1005` to `1006` and `1008` to `1009`, and collide |
+| Partition | X `11.75` to `12.25`, 3 m high, from the south wall to the north wall, with a gateway at Z `1006` to `1008` open from the floor to the wall top | Two masonry pieces of 5.5 m, drawn on every side, so the partition stands whole and hides what is behind it. Two wooden gate leaves, 1 m long, 2 m high, and 0.1 m thick, stand swung open against its east side, at Z `1005` to `1006` and `1008` to `1009`, and collide |
 | Storeroom | West of the partition | Wooden barrels of 0.8 by 1 by 0.8 m, three in the south-west corner and three along the north wall at X `4.2` to `5.9`, crates of 1.2 m with smaller ones on top at `(8, 1012.8)` and `(10.6, 1001.2)` and one of 1 m at `(9.5, 1012.9)`, a 2 by 1 m table 0.84 m high at `(6, 1002.5)`, and two stools 0.45 m high beside it; all collide, none can be climbed |
 | Stairwell | X `17.5` to `19.5`, Z `1002` to `1005`, against the east wall, entered from the north | Six masonry steps of 0.33 m rise and 0.5 m tread descend toward -Z, the first's top at -0.33 between Z `1005` and `1004.5`, the sixth's at -1.98 between Z `1002.5` and `1002`, each a block down to -2.5. Black `Void` sides 0.2 m thick from the floor slab's underside at -0.5 down to -2.7, and a black bottom under the steps, all collide, so nobody leaves the steps and nothing shows the room's underside. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, runs along the well's west side from its south end to the entry and along its south end, so nobody steps into the well from the side. Its volume covers the two lowest steps |
 | Lanes | | Nothing stands within 1.5 m of an arrival but the room's walls and the stair at the cellar stair's arrival, and lanes at least 1.5 m wide stay free from the stair's foot to the gateway and from the gateway to the stairwell's entry |
@@ -435,12 +435,21 @@ so neighbors meet without a seam. The function has two parts: the floor height
 of the open area, the halls and the 5 m wide passages, and outside the open area
 the top of the rock, `MineWallHeight`, 2.5 m, above the floor beside it. The
 rock's side rises over 0.5 m, so it blocks like a wall. The outer 3 m of the
-place are always top of the rock. Three layers paint it: a brown floor on the
-open area, the shared rock on the steep sides, and a black layer on
-the top of the rock and down the chasm. The black layer has no albedo and is
-fully metallic, so no light gives it a diffuse or a specular answer: from above
-the rock reads as the
-dark beyond the room.
+place are always top of the rock. Every cell of the terrain whose four corners
+lie on the top of the rock is a hole, so the top of the rock is not drawn and
+the camera sees the room's floor over the rock on its side, as it sees over a
+cellar's near walls. The baked collision leaves the holes out too, as
+[Collision Data And Streaming](SERVICE_FEATURES.md#collision-data-and-streaming)
+describes, so nothing collides above the rock's top inside the place, and
+nobody stands there, since the rock's side rises steeper than a character
+climbs. A chunk of the mine that holds nothing but holes holds no collision and
+is not baked, so Development World 2 bakes 159 chunks. The cells along the
+rock's side, with a corner below its top, stay, and the ends of the chasm's
+curbs that reach into the rock stand in open cells of its top. Three layers paint the terrain: a
+brown floor on the open area, the shared rock on the steep sides, and a black
+layer down the chasm and on the holes. The black layer has no albedo and is
+fully metallic, so no light gives it a diffuse or a specular answer: the chasm
+reads as the dark beyond the room.
 
 The parts, with their center points and floor heights:
 
@@ -463,10 +472,14 @@ The floor eases between its heights with a slope of at most 20 degrees, and no
 step on it is higher than 0.3 m. Each opening in the rock is a framed niche:
 a black `Void` panel 2.4 m wide and 2.6 m high on the rock, black collidable
 cheeks that make a niche 1.4 m deep in front of it, timber posts and a lintel at
-the niche's mouth, and a black decal on its floor, which holds the volume. The
+the niche's mouth, and a black decal on its floor, which holds the volume. In
+the mine the panel and the cheeks are one-sided boxes drawn toward the niche,
+like a room's walls, so they hide nothing while the camera is behind the
+opening. The
 mine mouth in the quarry is the same frame against the east rock wall, with rock
 0.4 m thick around the sides and over the top of its niche, without a collider,
-so in daylight it reads as a mouth in an outcrop of the wall. The
+so in daylight it reads as a mouth in an outcrop of the wall, and its panel and
+cheeks stand whole inside that rock. The
 volumes in the mine reach 0.2 m below the floor, since a terrain stores its
 heights in 16 bits and a character on it stands up to a millimeter below the
 authored height. The shaft's top on the surface is a hatch: a
@@ -605,7 +618,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 171 chunks; the revision is a SHA-256 of
+bodies and their deep water edges in 159 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
 rewrites three files with serialization noise only: the tunnel arch mesh
@@ -741,11 +754,14 @@ simulation:
   into the side drift's room. Over the chasm the route walks on the bridge's deck
   between its rails, and a straight walk at the chasm beside the bridge stops at
   a curb, or at a rail off the deck's side, without falling. A route onto the top
-  of the rock ends as `Closest` on the floor below, and a route to 5 m beyond each
-  edge of the place ends inside it.
+  of the rock, where no ground lies, ends as `Closest` at the closest point a
+  character stands on, on the floor below or, where the rock stood level with
+  the ledge, on the ledge, and on ground of the baked collision; a route to 5 m
+  beyond each edge of the place ends inside it.
 - The rules of an underground terrain room: on the mine's terrain every cell
   reached from an arrival lies at most `MineWallHeight` above or below each
-  neighbor, apart from the chasm; the chasm is at least 14 m deep and lined by
+  neighbor, apart from the chasm, and is no hole and has no hole beside it; the
+  closed 3 m rim of the place is holes, and no arrival lies in one; the chasm is at least 14 m deep and lined by
   curbs higher than a step wherever the bridge is not, and the bridge's rails are
   as high; every actor of the mine stands on a flat patch of floor at the height
   the builder states; and in every checked-in World every spawn and patrol point
@@ -785,14 +801,22 @@ behind curbs higher than a step, the black collidable dark below the far curb,
 nothing flat on the ground drawn over the hole but the keep's own open floor,
 each stair's volume on its top two treads, the stairwell's on its two lowest
 steps behind a curb higher than a step and black collidable sides, each room's
-colliders covering exactly its place, masonry pieces of at most 8 m, and black
-skins without colliders or shadows), that the mine matches its transitions (its
+colliders covering exactly its place, masonry pieces of at most 8 m, the outer
+walls and the stair's panels drawn on their face toward the room only, each
+with a shared one-face mesh of the scene and a whole box collider, the
+partition drawn on every side, and black skins without colliders or shadows
+that end at the floor's top), that a click at a 40 degree pitch from
+outside each wall of the upper cellar passes the wall and reaches the
+floor behind it, where without the one-sided walls it would end on the wall,
+that the mine matches its transitions (its
 16 terrain tiles on its place with equal heights along every shared edge and
 the floor, rock, and black layers, the black one without albedo or smoothness
-and fully metallic, the four
+and fully metallic, a hole on exactly every cell whose four corners lie on the
+rock's top and no collision within a step below that top there, the four
 pillars, the chasm's curbs and the bridge's rails higher than a step, each
 frame's floor on its end's volume, and the shaft's top with its curbs), that
-the baked mine collision matches its terrain across the tile edges, that every
+the baked mine collision matches its terrain across the tile edges away from
+the holes, that every
 light of the cellars and the mine is a realtime point light without shadows or
 a cookie, that at most three reach any lit piece of a room or any terrain tile,
 and that no torch stands beyond the mine's hall, while the scene keeps one
@@ -800,9 +824,12 @@ directional light, that the scene names the look and the click area of every
 transition end, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
-placed resource node, in the chunks of the surface and of each underground
-place. `CutawayWallBuilderTests` checks the builders' wall helper, and
-`WorldBuilderTests` that the World's edge leaves out the underground area.
+placed resource node, in the chunks of the surface and the chunks that the
+boxes and solid terrain cells of each underground place reach.
+`CutawayWallBuilderTests` checks the builders' wall helper,
+`OneSidedWallsTests` that a click passes a one-sided wall everywhere but on
+its drawn face seen from the front, and `WorldBuilderTests` that the World's
+edge leaves out the underground area.
 
 ## Building Authoring
 
@@ -936,17 +963,32 @@ a terrain room at the end of this section.
   rectangle and nothing collides outside its place. The room has no ceiling.
 - Build the floor, the walls, partitions, and platforms of `Masonry` boxes of at
   most 8 m on a side.
-- The outside of the room is black: `Void` boxes 0.05 m outside every wall, from
-  0.05 m below the wall top down to 30 m below the floor, and a `Void` slab under
-  the floor, without colliders and without casting or receiving shadows
-  (`DevelopmentWorldBuilder.VoidBox`). From outside and from below the room
-  looks black at every camera angle; the wall tops stay masonry.
+- Build every outer wall with `DevelopmentWorldBuilder.OneSidedBox`, drawn on
+  its face toward the room only: the north wall's faces -Z, the south wall's
+  +Z, the west wall's +X, and the east wall's -X. The box keeps its whole
+  collider and gets a `OneSidedWall` component that names the drawn face; its
+  mesh is one face of the cube primitive, shared per direction as
+  `OneSidedFace_PosX`, `NegX`, `PosZ`, or `NegZ` and stored in the scene. Back
+  faces are culled, so a wall seen from behind and every wall top are not
+  drawn, and the camera sees into the room over the walls on its side with
+  nothing lowered or faded at runtime. A click passes such a wall everywhere
+  but on its drawn face seen from the front, as
+  [Underground Clicks](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
+  describes. A wall inside the room, such as a partition, is a whole `Box`,
+  drawn on every side, so it hides what is behind it.
+- The outside of the room below the floor is black: `Void` boxes 0.05 m outside
+  every wall, from the floor's top down to 30 m below the floor, and a `Void`
+  slab under the floor, without colliders and without casting or receiving
+  shadows (`DevelopmentWorldBuilder.VoidBox`). From below the room looks black
+  at every camera angle, and where a near wall is not drawn the dark below the
+  floor shows beyond the floor's edge.
 - A stair that leads to a transition rises against a wall up to its top, with
   the rises and treads of a building's staircase, and holds the transition's
   volume on its top treads, higher than the foot can reach from the floor. Close
   its top with `Void` panels that collide, up to 2.2 m above the wall top, on the wall above it and
   on both sides of its top treads, so nobody and no Mob steps from the stair onto
-  a wall top.
+  a wall top. Build the panels with `OneSidedBox` too, drawn on their face
+  toward the stair only.
 - A stair that leads down to a transition is a stairwell: a hole in the floor
   against a wall, entered from one end, with the rises and treads of a
   building's staircase descending from the floor, their edges on multiples of
@@ -1281,7 +1323,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 171 chunks, at the revisions the bake reported, and
+`development-world-2` with 159 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

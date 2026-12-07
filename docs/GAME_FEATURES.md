@@ -559,6 +559,15 @@ corner; a side drift holds five Iron Veins. See
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
   the surface the daylight is as it was.
+- A cellar's outer walls and the dark around the top of its stairs show only
+  from inside the room, so the walls on the camera's side and the tops of all
+  walls are open, and the player sees the whole floor over them from every
+  side. The walls on the far side stand, and so does the partition in the upper
+  cellar, which hides what is behind it. In the mine the top of the rock is
+  open in the same way, so the camera sees the floor over the rock on its side.
+  Nothing fades or drops while the camera turns. A click over an open wall
+  walks the character to the floor behind it; the walls still keep everyone
+  inside.
 - Other players see a character that goes through vanish, and see it appear
   where it arrives once it comes within their view. The cellars' and the
   mine's walls keep everyone inside.

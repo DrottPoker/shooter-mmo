@@ -1377,8 +1377,9 @@ character stand in the keep's room east of the hall, the one with the chest.
    a lower step, and the black end below the floor in turn and close each menu.
 2. Left-click the stair's top step, and watch the screen and the HUD.
 3. In the upper cellar, click around the storeroom, onto the barrels, the
-   crates, and the table, then click beyond each wall, and turn the camera with
-   the middle mouse button so that it looks from beyond a wall.
+   crates, and the table, then click beyond each wall. Turn the camera with the
+   middle mouse button once around the room, and at each side click the floor
+   just inside the wall nearest the camera.
 4. Walk through the open gateway in the stone partition into the east part.
    Right-click the stairwell against the east wall and choose `Examine`, then
    right-click its curb, a higher step, and a black side of the well in turn
@@ -1418,9 +1419,15 @@ Expected result:
   fog starts 35 m away, beyond the small room.
 - In step 3 the character walks anywhere on the floor between the furniture,
   and a click on a barrel, a crate, or the table walks it beside it, never onto
-  it. A click beyond a wall walks it to the wall and stops. The camera passes
-  through the walls instead of being pulled in front of them, and the room's
-  outside is black and the wall tops are stone.
+  it. A click beyond a far wall walks it to the wall and stops, and a click
+  beyond the wall nearest the camera, where no floor lies, does not move it.
+  The camera passes through the walls instead of being pulled in front of
+  them. From every side the wall nearest the camera and the tops of all walls
+  are not drawn, so the whole floor shows, with the dark beyond its edge on
+  the camera's side; the far walls stand with their stone faces, and the
+  partition stands whole from both sides and hides what is behind it. Nothing
+  fades or drops while the camera turns. A click on the floor just inside the
+  nearest wall walks the character there.
 - In step 4 the character passes the gateway between the two open gate leaves.
   The menu on the stairwell shows `Climb down the stairs` first and `Examine`
   says `Stairs that lead down into the dark.`; the menus on the curb, the
@@ -1488,11 +1495,12 @@ Expected result:
   into the frame's black niche, the picture fades to black and fades in with
   the character in the mine 2.5 m in front of a frame like the one in the
   quarry, facing into the mine. The mine is dark beyond the torches, its floor
-  brown, its rock walls about 2.5 m high and black on top, so the camera sees
-  over them.
+  brown, its rock walls about 2.5 m high with an open top, so the camera sees
+  over them, and over the rock on its side to the floor beyond.
 - In step 2 the menu shows `Leave the mine` first. Torches light the entry, the
-  passage, and the hall. A click on a pillar or on the rock walks the character
-  beside it on the floor, never onto it.
+  passage, and the hall. A click on a pillar, on the rock's side, or into the
+  open top of the rock walks the character on the floor, never onto a pillar or
+  the rock.
 - In step 3 the character walks up the ramp onto the ledge, 2.5 m above the
   hall's floor. The click below the ledge's edge walks it back down the ramp,
   never over the edge.

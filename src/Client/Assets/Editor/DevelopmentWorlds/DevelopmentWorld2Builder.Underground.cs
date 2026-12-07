@@ -10,7 +10,8 @@ namespace Mmorpg.Client.Editor
     // upper cellar, a storeroom with a stairwell down through its floor, and the lower cellar, a
     // crypt with a raised part, joined by the transitions keep-cellar-entry and
     // keep-cellar-stair of world.json. Nothing of a place shows the other, so each cellar is a
-    // closed masonry room whose outside is black from every side, lit by torches and candles.
+    // masonry room whose outside is black, whose walls are drawn toward the room only, and
+    // which is lit by torches and candles.
     public static partial class DevelopmentWorld2Builder
     {
         public const string CellarPlaceId = "keep-cellar-upper";
@@ -114,11 +115,10 @@ namespace Mmorpg.Client.Editor
         // opening on the floor, such as the shaft's top, this far below the floor too.
         public const float OpeningAreaClearance = 0.1f;
 
-        // The black skin outside the walls reaches this far below the floor and stops this far
-        // below the wall top, so the top of the walls stays masonry.
+        // The black skin outside the walls reaches from this far below the floor up to the
+        // floor's top, and is this thick.
         private const float VoidDepth = 30f;
         private const float VoidSkin = 0.05f;
-        private const float VoidBelowWallTop = 0.05f;
 
         // The floor is a 0.5 m slab whose top is at the ground height.
         private const float FloorThickness = 0.5f;
@@ -382,9 +382,11 @@ namespace Mmorpg.Client.Editor
         // An underground room on its place, open at the top: a masonry floor whose top is at the
         // ground height, with an optional hole for a stairwell, walls whose outer faces lie on
         // the place's rectangle, a stair up against the west wall to the given transition,
-        // closed at the top by black panels, and a black skin around it and under it. The
-        // transition volume of the stair covers its top two steps. Every object's name starts
-        // with the prefix, and the room's group lies below the Environment root.
+        // closed at the top by black panels, and a black skin around it up to the floor's top and
+        // under it. The walls and the panels are drawn toward the room only, so the camera's side
+        // of the room is open. The transition volume of the stair covers its top two steps. Every
+        // object's name starts with the prefix, and the room's group lies below the Environment
+        // root.
         private static Transform BuildUndergroundRoom(
             DevelopmentWorldBuilder builder,
             string groupName,
@@ -407,10 +409,12 @@ namespace Mmorpg.Client.Editor
             Slab(builder, room, prefix + "Floor", Rect.MinMaxRect(minX, minZ, maxX, maxZ), floorHole, -FloorThickness, 0f, false);
 
             // The north and south walls run the full width, the west and east walls between them.
-            WallPieces(builder, room, prefix + "WallNorth", true, maxZ - (wall * 0.5f), minX, maxX, masonry);
-            WallPieces(builder, room, prefix + "WallSouth", true, minZ + (wall * 0.5f), minX, maxX, masonry);
-            WallPieces(builder, room, prefix + "WallWest", false, minX + (wall * 0.5f), minZ + wall, maxZ - wall, masonry);
-            WallPieces(builder, room, prefix + "WallEast", false, maxX - (wall * 0.5f), minZ + wall, maxZ - wall, masonry);
+            // Each is drawn on its face toward the room only, so it hides nothing while the camera
+            // is behind it.
+            WallPieces(builder, room, prefix + "WallNorth", true, maxZ - (wall * 0.5f), minX, maxX, masonry, Vector3.back);
+            WallPieces(builder, room, prefix + "WallSouth", true, minZ + (wall * 0.5f), minX, maxX, masonry, Vector3.forward);
+            WallPieces(builder, room, prefix + "WallWest", false, minX + (wall * 0.5f), minZ + wall, maxZ - wall, masonry, Vector3.right);
+            WallPieces(builder, room, prefix + "WallEast", false, maxX - (wall * 0.5f), minZ + wall, maxZ - wall, masonry, Vector3.left);
 
             // The stair rises north from its foot to the north wall's inner face, where its top
             // step ends at the wall top. Its step edges lie on multiples of 0.5 m.
@@ -431,19 +435,20 @@ namespace Mmorpg.Client.Editor
 
             // Black panels close the stair's top: one on the north wall above it, one on the west
             // wall beside its upper steps, and one along their open east side, so no character or
-            // Mob steps off the top onto a wall.
+            // Mob steps off the top onto a wall. Each is drawn on its face toward the room only,
+            // the east one on its face away from the stair.
             var panelTop = height + StairPanelHeight;
             var panelSouth = stairTop - (4f * CellarStairTread);
             var panelEast = stairEast + StairPanelThickness;
-            builder.VoidBox(room, prefix + "StairEndPanel",
+            StairPanel(builder, room, prefix + "StairEndPanel",
                 new Vector3((minX + panelEast) * 0.5f, (height + panelTop) * 0.5f, maxZ - (wall * 0.5f)),
-                new Vector3(panelEast - minX, StairPanelHeight, wall), true);
-            builder.VoidBox(room, prefix + "StairWestPanel",
+                new Vector3(panelEast - minX, StairPanelHeight, wall), Vector3.back);
+            StairPanel(builder, room, prefix + "StairWestPanel",
                 new Vector3(minX + (wall * 0.5f), (height + panelTop) * 0.5f, (panelSouth + stairTop) * 0.5f),
-                new Vector3(wall, StairPanelHeight, stairTop - panelSouth), true);
-            builder.VoidBox(room, prefix + "StairEastPanel",
+                new Vector3(wall, StairPanelHeight, stairTop - panelSouth), Vector3.right);
+            StairPanel(builder, room, prefix + "StairEastPanel",
                 new Vector3(stairEast + (StairPanelThickness * 0.5f), panelTop * 0.5f, (panelSouth + stairTop) * 0.5f),
-                new Vector3(StairPanelThickness, panelTop, stairTop - panelSouth), true);
+                new Vector3(StairPanelThickness, panelTop, stairTop - panelSouth), Vector3.right);
 
             // The click area: the whole stair with the black panels it ends in, from its first
             // step's front to the room's north edge and from the floor to above the panels. A
@@ -458,10 +463,11 @@ namespace Mmorpg.Client.Editor
                 TransitionOpeningKind.StairsUp,
                 area);
 
-            // The black skin: around the walls' outer faces from far below the floor to just below
-            // the wall top, and a slab under the floor, so the room is black from outside.
+            // The black skin: around the walls' outer faces from far below the floor up to the
+            // floor's top, and a slab under the floor, so the room is black from outside and below
+            // while the walls on the camera's side are not drawn.
             var skinBottom = -VoidDepth;
-            var skinTop = height - VoidBelowWallTop;
+            const float skinTop = 0f;
             var skinHeight = skinTop - skinBottom;
             var skinY = (skinBottom + skinTop) * 0.5f;
             var outerWidth = maxX - minX + (VoidSkin * 2f);
@@ -551,7 +557,9 @@ namespace Mmorpg.Client.Editor
         }
 
         // One straight wall of a cellar along X or Z, from one end to the other, in equal
-        // pieces of at most CellarMaximumPiece.
+        // pieces of at most CellarMaximumPiece. A wall on the room's boundary names the face it
+        // is drawn on, the one toward the room; a wall inside the room, such as the partition,
+        // stands whole.
         private static void WallPieces(
             DevelopmentWorldBuilder builder,
             Transform parent,
@@ -560,22 +568,42 @@ namespace Mmorpg.Client.Editor
             float line,
             float from,
             float to,
-            Material material)
+            Material material,
+            Vector3? drawnFace = null)
         {
             var count = Pieces(to - from);
             var length = (to - from) / count;
             for (var index = 0; index < count; index++)
             {
                 var middle = from + (length * (index + 0.5f));
-                builder.Box(parent, name + "_" + index,
-                    alongX
-                        ? new Vector3(middle, CellarWallHeight * 0.5f, line)
-                        : new Vector3(line, CellarWallHeight * 0.5f, middle),
-                    alongX
-                        ? new Vector3(length, CellarWallHeight, CellarWallThickness)
-                        : new Vector3(CellarWallThickness, CellarWallHeight, length),
-                    material);
+                var center = alongX
+                    ? new Vector3(middle, CellarWallHeight * 0.5f, line)
+                    : new Vector3(line, CellarWallHeight * 0.5f, middle);
+                var size = alongX
+                    ? new Vector3(length, CellarWallHeight, CellarWallThickness)
+                    : new Vector3(CellarWallThickness, CellarWallHeight, length);
+                if (drawnFace.HasValue)
+                {
+                    builder.OneSidedBox(parent, name + "_" + index, center, size, drawnFace.Value, material);
+                }
+                else
+                {
+                    builder.Box(parent, name + "_" + index, center, size, material);
+                }
             }
+        }
+
+        // A black panel of the dark that closes a stair's top: collidable, without shadows, and
+        // drawn on the given face only.
+        private static void StairPanel(
+            DevelopmentWorldBuilder builder,
+            Transform room,
+            string name,
+            Vector3 center,
+            Vector3 size,
+            Vector3 drawnFace)
+        {
+            DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(room, name, center, size, drawnFace, builder.Palette.Void));
         }
 
         private static int Pieces(float length)

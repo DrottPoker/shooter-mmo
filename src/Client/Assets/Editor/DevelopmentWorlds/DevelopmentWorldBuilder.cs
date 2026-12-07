@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Content;
@@ -43,6 +44,14 @@ namespace Mmorpg.Client.Editor
         // The name of the scene's places object below the Gameplay root.
         public const string PlacesName = "Places";
 
+        // The prefix of the shared face meshes of the one-sided boxes, followed by the face's
+        // name in OneSidedFaceNames.
+        public const string OneSidedFacePrefix = "OneSidedFace_";
+
+        // The faces a one-sided box can draw, the four horizontal axes, and their names.
+        private static readonly Vector3[] OneSidedFaces = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+        private static readonly string[] OneSidedFaceNames = { "PosX", "NegX", "PosZ", "NegZ" };
+
         // The World's ground below the Environment root, a box or the group of the pieces around
         // a hole, and its thickness below its top at 0.
         public const string GroundName = "Ground";
@@ -54,6 +63,10 @@ namespace Mmorpg.Client.Editor
 
         // The click area of every transition end's opening, named with its look.
         private readonly Bounds[] openingAreas;
+
+        // The face meshes of the one-sided boxes, one per face direction, shared by every
+        // one-sided box of the scene, in the order of OneSidedFaces.
+        private readonly Mesh[] oneSidedFaceMeshes = new Mesh[4];
 
         private DevelopmentWorldBuilder(
             Scene scene,
@@ -412,6 +425,103 @@ namespace Mmorpg.Client.Editor
         public GameObject VoidBox(Transform parent, string name, Vector3 center, Vector3 size, bool collidable = false)
         {
             return CastNoShadows(Box(parent, name, center, size, Palette.Void, collidable));
+        }
+
+        // A collidable box that draws only its face with the outward normal face, one of the
+        // four horizontal axes, such as a wall on the boundary of an underground room drawn
+        // toward the room. Back-face culling leaves it out while the camera is behind that
+        // face. Its BoxCollider is the whole box, which the collision bake reads as it reads a
+        // box's, and its OneSidedWall names the drawn face, which a pointer ray reads.
+        public GameObject OneSidedBox(Transform parent, string name, Vector3 center, Vector3 size, Vector3 face, Material material)
+        {
+            var box = Box(parent, name, center, size, material);
+            var filter = box.GetComponent<MeshFilter>();
+            filter.sharedMesh = OneSidedFaceMesh(filter.sharedMesh, face);
+            box.AddComponent<OneSidedWall>().Configure(face);
+            return box;
+        }
+
+        // The scene's shared mesh of the cube's face with the given outward normal: the cube
+        // primitive's own vertices, normals, tangents, and UVs of that face, stored in the scene
+        // like the ground pieces' meshes.
+        private Mesh OneSidedFaceMesh(Mesh cube, Vector3 face)
+        {
+            var index = Array.FindIndex(OneSidedFaces, candidate => Vector3.Dot(candidate, face) > 0.999f);
+            if (index < 0)
+            {
+                throw new ArgumentException("A one-sided box draws one of the four horizontal faces, not " + face + ".");
+            }
+
+            if (oneSidedFaceMeshes[index] != null)
+            {
+                return oneSidedFaceMeshes[index];
+            }
+
+            var normal = OneSidedFaces[index];
+            var vertices = cube.vertices;
+            var normals = cube.normals;
+            var tangents = cube.tangents;
+            var triangles = cube.triangles;
+            var kept = new List<int>();
+            var remap = new int[vertices.Length];
+            for (var vertex = 0; vertex < remap.Length; vertex++)
+            {
+                remap[vertex] = -1;
+            }
+
+            var faceTriangles = new List<int>();
+            for (var corner = 0; corner < triangles.Length; corner += 3)
+            {
+                if (Vector3.Dot(normals[triangles[corner]], normal) < 0.999f
+                    || Vector3.Dot(normals[triangles[corner + 1]], normal) < 0.999f
+                    || Vector3.Dot(normals[triangles[corner + 2]], normal) < 0.999f)
+                {
+                    continue;
+                }
+
+                for (var offset = 0; offset < 3; offset++)
+                {
+                    var vertex = triangles[corner + offset];
+                    if (remap[vertex] < 0)
+                    {
+                        remap[vertex] = kept.Count;
+                        kept.Add(vertex);
+                    }
+
+                    faceTriangles.Add(remap[vertex]);
+                }
+            }
+
+            if (faceTriangles.Count != 6)
+            {
+                throw new InvalidOperationException(cube.name + " has no face of two triangles toward " + normal + ".");
+            }
+
+            var mesh = new Mesh
+            {
+                name = OneSidedFacePrefix + OneSidedFaceNames[index]
+            };
+            mesh.SetVertices(kept.ConvertAll(vertex => vertices[vertex]));
+            mesh.SetNormals(kept.ConvertAll(vertex => normals[vertex]));
+            if (tangents.Length == vertices.Length)
+            {
+                mesh.SetTangents(kept.ConvertAll(vertex => tangents[vertex]));
+            }
+
+            var uvs = new List<Vector4>();
+            for (var channel = 0; channel < 8; channel++)
+            {
+                cube.GetUVs(channel, uvs);
+                if (uvs.Count == vertices.Length)
+                {
+                    mesh.SetUVs(channel, kept.ConvertAll(vertex => uvs[vertex]));
+                }
+            }
+
+            mesh.SetTriangles(faceTriangles, 0);
+            mesh.RecalculateBounds();
+            oneSidedFaceMeshes[index] = mesh;
+            return mesh;
         }
 
         // A realtime point light without shadows and without a cookie, such as a torch's or a

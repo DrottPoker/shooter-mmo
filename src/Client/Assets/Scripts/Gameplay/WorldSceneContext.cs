@@ -89,6 +89,7 @@ namespace Mmorpg.Client.Gameplay
         private LocalPlayerSource localPlayers;
         private WorldInputFocus inputFocus;
         private WorldCutaway cutaway;
+        private OneSidedWalls oneSidedWalls;
         private PlayerBodyTintSetting bodyTint;
         private PlayerBodyLookSetting bodyLook;
         private PlayerEquipment equipment;
@@ -278,8 +279,8 @@ namespace Mmorpg.Client.Gameplay
         // The composition root passes the client session, the realtime session and the movement,
         // player, look, and admin channels, the local player source that this context fills, the
         // pointer focus, the body tint and look settings, the local player's equipment, and the
-        // scene's building cutaway, whose hidden parts the local player's clicks pass, when the
-        // scene loads, before Start runs.
+        // scene's building cutaway and one-sided walls, which the local player's clicks pass where
+        // they are not drawn, when the scene loads, before Start runs.
         public void Initialize(
             IClientSession accountSession,
             IRealtimeSession session,
@@ -293,13 +294,15 @@ namespace Mmorpg.Client.Gameplay
             PlayerBodyLookSetting lookSetting,
             PlayerEquipment playerEquipment = null,
             PresentationBudget budget = null,
-            WorldCutaway worldCutaway = null)
+            WorldCutaway worldCutaway = null,
+            OneSidedWalls walls = null)
         {
             EnsureBodyCaches();
             cutaway = worldCutaway;
+            oneSidedWalls = walls;
             if (localPlayer != null)
             {
-                localPlayer.SetCutaway(cutaway);
+                localPlayer.SetCutaway(cutaway, oneSidedWalls);
             }
 
             clientSession = accountSession;
@@ -1448,7 +1451,7 @@ namespace Mmorpg.Client.Gameplay
             localPlayer.PlayerCamera.SetTarget(localPlayer.CameraTarget, localPlayer.PlayerInput);
             localPlayer.PlayerCamera.SetInputFocus(inputFocus);
             localPlayer.SetInputFocus(inputFocus);
-            localPlayer.SetCutaway(cutaway);
+            localPlayer.SetCutaway(cutaway, oneSidedWalls);
             localPlayers?.Set(localPlayer);
 
             // The cloth is laid from the camera that renders the World.

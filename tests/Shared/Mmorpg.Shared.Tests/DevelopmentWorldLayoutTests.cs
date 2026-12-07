@@ -545,13 +545,15 @@ public sealed class DevelopmentWorldLayoutTests
         }
     }
 
-    // The top of the rock is never reached: a route from the hall's floor onto the rock south
-    // of the hall, one from the ledge onto the rock beside the hall's west wall, whose top
-    // stands at the ledge's height, and one from the drift's room onto the rock of the place's
-    // closed rim each end as the closest point on the floor below.
+    // The top of the rock is never reached. It is a hole in the terrain, so no ground lies
+    // under any of these targets, and each route ends as the closest point the character can
+    // stand on: from the hall's floor toward the rock south of the hall and from the drift's
+    // room toward the rock of the place's closed rim on the floor below, and from the ledge
+    // toward the rock beside the hall's west wall, which stood level with the ledge, on the
+    // ledge itself. Each end stands on ground of the baked collision.
     [Theory]
     [InlineData("the rock south of the hall", 337f, 4f, 1042.5f, 337f, 6.5f, 1031f, 4f)]
-    [InlineData("the rock west of the ledge", 340f, 6.5f, 1053.75f, 331f, 6.5f, 1049.5f, 4f)]
+    [InlineData("the rock west of the ledge", 340f, 6.5f, 1053.75f, 331f, 6.5f, 1049.5f, 6.5f)]
     [InlineData("the rock above the drift's room", 374f, 2f, 1012.5f, 374f, 4.5f, 1003f, 2f)]
     public void QuarryMineRockTopIsNotReached(
         string target,
@@ -572,6 +574,13 @@ public sealed class DevelopmentWorldLayoutTests
         var final = FollowToTheEnd(settings, start, plan);
         Assert.InRange(final.PositionY, floor - 0.05f, floor + 0.15f);
         AssertInsideTheMine(final, "the route to " + target);
+
+        // With the rock's top open nothing stands over the mine's floor, so the highest ground
+        // below the end is the ground it stands on.
+        var ground = GroundBelow(DevelopmentWorld2.Value, final.PositionX, final.PositionZ);
+        Assert.True(
+            MathF.Abs(ground.Y - final.PositionY) <= CharacterCollisionSettings.Default.StepHeight,
+            $"The route to {target} ended at {final.PositionY} over ground at {ground.Y}.");
     }
 
     // The mine is closed: a route from its floor toward a point 5 m outside each edge of its
@@ -598,32 +607,37 @@ public sealed class DevelopmentWorldLayoutTests
     // A steep edge inside an underground terrain room is at most the rock's height above the
     // floor: on the mine's terrain, every 0.5 m cell that a character reaches from an arrival
     // in steps no higher than a step lies at most MineWallHeight above or below each neighbor,
-    // apart from the chasm, which its curbs line.
+    // apart from the chasm, which its curbs line. The top of the rock is a hole in the terrain,
+    // which the place's closed outer 3 m always are, and no reached cell is a hole or lies
+    // beside one, so nobody walks into a hole.
     [Fact]
     public void QuarryMineSteepEdgesAreAtMostTheWallHeight()
     {
         var world = DevelopmentWorld2.Value;
         var place = Place(MinePlaceId);
         const float cell = 0.5f;
+        const float closedRim = 3f;
         var cells = (int)MathF.Round((place.maximumX - place.minimumX) / cell);
+        var rimCells = (int)MathF.Round(closedRim / cell);
         var heights = new float[cells, cells];
+        var holes = new bool[cells, cells];
         for (var row = 0; row < cells; row++)
         {
             for (var column = 0; column < cells; column++)
             {
                 var x = place.minimumX + ((column + 0.5f) * cell);
                 var z = place.minimumZ + ((row + 0.5f) * cell);
-                Assert.True(
-                    CollisionRaycast.TryRaycast(
-                        world,
-                        new SimulationVector3(x, 50f, z),
-                        new SimulationVector3(0f, -1f, 0f),
-                        100f,
-                        CollisionLayers.Terrain,
-                        new CollisionQueryBuffer(),
-                        out var hit),
-                    $"The mine has no terrain at ({x}, {z}).");
-                heights[column, row] = hit.Point.Y;
+                holes[column, row] = !CollisionRaycast.TryRaycast(
+                    world,
+                    new SimulationVector3(x, 50f, z),
+                    new SimulationVector3(0f, -1f, 0f),
+                    100f,
+                    CollisionLayers.Terrain,
+                    new CollisionQueryBuffer(),
+                    out var hit);
+                heights[column, row] = holes[column, row] ? float.NaN : hit.Point.Y;
+                var onTheRim = column < rimCells || row < rimCells || column >= cells - rimCells || row >= cells - rimCells;
+                Assert.True(!onTheRim || holes[column, row], $"The rock's top on the closed rim at ({x}, {z}) is not a hole.");
             }
         }
 
@@ -634,6 +648,7 @@ public sealed class DevelopmentWorldLayoutTests
         {
             var column = (int)((end.arrival.x - place.minimumX) / cell);
             var row = (int)((end.arrival.z - place.minimumZ) / cell);
+            Assert.False(holes[column, row], $"The arrival at ({end.arrival.x}, {end.arrival.z}) lies in a hole.");
             reached[column, row] = true;
             queue.Enqueue((column, row));
         }
@@ -654,6 +669,9 @@ public sealed class DevelopmentWorldLayoutTests
                     continue;
                 }
 
+                Assert.False(
+                    holes[nextColumn, nextRow],
+                    $"The reached cell ({column}, {row}) at {height} lies beside the hole ({nextColumn}, {nextRow}).");
                 var next = heights[nextColumn, nextRow];
                 if (!InTheChasm(place, column, row, cell) && !InTheChasm(place, nextColumn, nextRow, cell))
                 {
