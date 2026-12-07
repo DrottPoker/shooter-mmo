@@ -1500,12 +1500,15 @@ Expected result:
   into the frame's black niche, the picture fades to black and fades in with
   the character in the mine 2.5 m in front of a frame like the one in the
   quarry, facing into the mine. The mine is dark beyond the torches, its floor
-  brown, its rock walls about 2.5 m high with an open top, so the camera sees
-  over them, and over the rock on its side to the floor beyond.
-- In step 2 the menu shows `Leave the mine` first. Torches light the entry, the
-  passage, and the hall. A click on a pillar, on the rock's side, or into the
-  open top of the rock walks the character on the floor, never onto a pillar or
-  the rock.
+  brown, its walls a face of painted rock about 2.5 m high with an open top, so
+  the camera sees over them, and over the rock on its side to the floor beyond.
+  Everything beyond the rock's face is black, and no brown or lit slope shows
+  between the floor and the rock's face.
+- In step 2 the menu shows `Leave the mine` first. Torches on iron stands light
+  the entry, the passage, and the hall, and timber sets stand across the
+  passages, their posts at the walls. A click on a pillar, on the rock's face,
+  or into the open top of the rock walks the character on the floor, never
+  onto a pillar or the rock.
 - In step 3 the character walks up the ramp onto the ledge, 2.5 m above the
   hall's floor. The click below the ledge's edge walks it back down the ramp,
   never over the edge.
@@ -1516,9 +1519,11 @@ Expected result:
   arrival.
 - In step 5 the climb, the bend, the bridge, and the passages beyond have no
   torches and are dark but for the light around the character. The floor rises
-  5 m without a step. A click into the chasm walks the character to the stone
-  curb on the rim and stops, or around over the bridge; a click beyond a rail
-  stops it at the rail. It never falls into the chasm.
+  5 m without a step. The chasm is black to its bottom, and the timber bridge
+  between its stone curbs reaches from rim to rim. A click into the chasm walks
+  the character to the stone curb on the rim and stops, or around over the
+  bridge; a click beyond a rail stops it at the rail. It never falls into the
+  chasm.
 - In step 6 the floor falls 2 m into the drift's room, which is dark, and the
   five Iron Veins stand on its flat floor.
 - In step 7 the character respawns at the World spawn in the town, as after any

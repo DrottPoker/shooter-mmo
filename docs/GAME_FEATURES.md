@@ -504,10 +504,12 @@ and stools, behind a stone wall with an arched gateway whose iron gate stands
 open; beyond it a stairwell in the floor leads
 down to the lower cellar, a crypt with tombs, two pillars, and a raised part
 with an altar, and a stair there leads back up. A timber frame in the quarry's
-east rock wall is the mouth of a mine, a large natural cave whose rock walls are
-only 2.5 m high, so the camera sees over them: a lit passage leads to a hall with
-four pillars, three Feral Wolves, and a ledge up a ramp, and from there dark
-passages climb 5 m to a sharp bend, cross a deep chasm on a wooden bridge, and
+east rock wall is the mouth of a mine, a large natural cave whose walls of
+painted rock are only 2.5 m high, so the camera sees over them, with timber sets
+holding the roof along its passages: a lit passage leads to a hall with
+four rock pillars, three Feral Wolves, and a ledge up a ramp, and from there dark
+passages climb 5 m to a sharp bend, cross a deep black chasm on a timber bridge
+between stone curbs, and
 lead to a shaft whose ladder climbs to open ground in the World's south-east
 corner; a side drift holds five Iron Veins. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
@@ -537,7 +539,8 @@ corner; a side drift holds five Iron Veins. See
   and up the ramp onto the ledge; the ledge's edge toward the hall and the rock
   walls are too high to climb. A stone curb on both rims of the chasm and the
   bridge's rails keep everyone from falling in, so the chasm is crossed only on
-  the bridge.
+  the bridge. The posts of the timber sets and the torch stands are obstacles
+  that the character walks around.
 - A left click on a mine's frame, on the ground inside it, or on the shaft's
   top takes the way through, as on a stair. The right-click menu offers
   `Enter the mine` at the mine mouth, `Leave the mine` at the frame inside, which
@@ -556,7 +559,7 @@ corner; a side drift holds five Iron Veins. See
   black fog, which is fully black at 70 m, the light falls faintly from
   straight above, and a faint warm light goes with the player's own character.
   Torches on iron stands and candles on the table and the altar light the rooms
-  warmly around them; in the mine torches light only the way from the entry to
+  warmly around them; in the mine torches on iron stands light only the way from the entry to
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
   the surface the daylight is as it was.
@@ -564,8 +567,10 @@ corner; a side drift holds five Iron Veins. See
   from inside the room, so the walls on the camera's side and the tops of all
   walls are open, and the player sees the whole floor over them from every
   side. The walls on the far side stand, and so does the wall across the upper
-  cellar, which hides what is behind it. In the mine the top of the rock is
-  open in the same way, so the camera sees the floor over the rock on its side.
+  cellar, which hides what is behind it. In the mine the rock's face shows only
+  from the passages and the top of the rock is open in the same way, so the
+  camera sees the floor over the rock on its side; beyond the rock's face
+  everything is black.
   Nothing fades or drops while the camera turns. A click over an open wall
   walks the character to the floor behind it; the walls still keep everyone
   inside.
