@@ -418,9 +418,10 @@ Both cellars are lit by the model's warm point lights without shadows, the only
 light underground besides the client's own; see
 [Underground Room Authoring](#underground-room-authoring) for the light rule.
 Their values come from `keep_cellar.py` through the export record: the color
-`FLAME`, (1.0, 0.62, 0.30) in Blender, which the export records in sRGB as
-`#FFCE95` and Unity imports as (1.00, 0.81, 0.58), and the power times 0.01 as
-the intensity:
+`FLAME`, (1.0, 0.342, 0.073) in Blender, where a light's color is linear, which
+the export records in sRGB as `#FF9E4C` and Unity imports as (1.00, 0.62,
+0.30), the warm orange of the mine's torches, and the power times 0.01 as the
+intensity:
 
 | Light | Position | Light |
 | --- | --- | --- |

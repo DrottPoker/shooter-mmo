@@ -8,25 +8,25 @@
     "triangleBudget": 5000,
     "content": {
         "version": 1,
-        "sourceSha256": "8210a72feef016ec2d587c5b3925902dda5e3dc6de2c8091cc3109e43397fcc0",
+        "sourceSha256": "883fd0f85b4ce0b1e456f6af48d5823f24030b13b39041005f50b50006bd277a",
         "stages": {
-            "model": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2"
+            "model": "c695d6e04b0640e3088847dbb739fbcbd8f0998e8e19880e8f236684f9d7b762"
         },
         "parts": {
             "materials": "53755865d2534d682d601cd1e8467cba617f99bc7077c1f8d7bcdd0c97ff1ac6",
-            "shape": "e4f0607961c43023829fc7895362f3c3ec8d592eb0fed9e4d828ef4aca06a2b4",
+            "shape": "a75096a24c4b84da5a8d9c225e2e7e244e21c60f494a953b41040bc67d7bbd33",
             "uv": "fc4dc4f831b301f9a07c29a5181732640fdc8183fdc2ef347375cc7c00935165"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-07",
-            "contentSha256": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2"
+            "contentSha256": "c695d6e04b0640e3088847dbb739fbcbd8f0998e8e19880e8f236684f9d7b762"
         }
     },
     "export": {
-        "contentSha256": "7241c1518dae508e47572d62a7cf3ff633640a65d93a40a037ace1dc5302aea2",
-        "targetSha256": "5c506221eac1ddd06f5ce94ed36960aab707ffd203c87ddd4c72f1fe982b0c5f",
+        "contentSha256": "c695d6e04b0640e3088847dbb739fbcbd8f0998e8e19880e8f236684f9d7b762",
+        "targetSha256": "04fbf37b7b5fad2d957a8b61ccec092a285b567babd1dc0d3b6c1a23dd3177bd",
         "materials": [
             {
                 "name": "M_KeepCellarUpper_Floor",
@@ -99,10 +99,10 @@
             }
         ],
         "lights": [
-            { "name": "Light_Candle01", "color": "#FFCE95", "intensity": 1.5, "range": 3.5 },
-            { "name": "Light_Torch01", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 },
-            { "name": "Light_Torch02", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 },
-            { "name": "Light_Torch03", "color": "#FFCE95", "intensity": 3.0, "range": 7.0 }
+            { "name": "Light_Candle01", "color": "#FF9E4C", "intensity": 1.5, "range": 3.5 },
+            { "name": "Light_Torch01", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch02", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 },
+            { "name": "Light_Torch03", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 }
         ]
     }
 }

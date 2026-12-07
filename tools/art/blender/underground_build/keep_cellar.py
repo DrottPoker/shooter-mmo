@@ -31,7 +31,9 @@ STAIR_STEPS, STAIR_RISE, TREAD, STAIR_WIDTH = 9, 0.33, 0.5, 2.0
 TORCH_HEIGHT, TORCH_GAP = 1.9, 0.3   # the flame's height, and how far a torch stands from its wall
 TORCH_WATTS, TORCH_REACH = 300.0, 7.0
 CANDLE_WATTS, CANDLE_REACH = 150.0, 3.5
-FLAME = (1.0, 0.62, 0.30)   # the color of every light in the cellar
+# The color of every light in the cellar, linear as Blender takes it: the warm orange (1.00, 0.62,
+# 0.30) in sRGB, as Unity shows it and as the torches of the mine burn.
+FLAME = (1.0, 0.342, 0.073)
 
 
 def flat(name, color, glow=0.0):
@@ -81,17 +83,7 @@ def stair_up(depth):
 
 
 def torch(name, x, y):
-    """A burning torch in an iron stand on the floor, and its light in the flame. It stands free, so
-    it looks the same from every side: what hangs on an outer wall hangs in the air wherever the
-    wall is not drawn."""
-    part = Part(name, root)
-    part.lathe((x, y), [(0.0, 0.17), (0.03, 0.17), (0.07, 0.04)], 8, IRON)
-    part.lathe((x, y), [(0.05, 0.022), (1.58, 0.022)], 6, IRON)
-    part.lathe((x, y), [(1.56, 0.05), (1.76, 0.115)], 8, IRON)
-    part.lathe((x, y), [(1.60, 0.04), (1.82, 0.085)], 6, WOOD)
-    part.lathe((x, y), [(1.80, 0.06), (1.90, 0.10), (1.99, 0.065), (2.16, 0.005)], 6, GLOW)
-    collision_block(name, part.obj, (x - 0.17, y - 0.17, 0.0), (x + 0.17, y + 0.17, 1.76))
-    room.light(name, part.obj, (x, y, TORCH_HEIGHT), TORCH_WATTS, TORCH_REACH, FLAME)
+    room.torch(root, name, (x, y, 0.0), IRON, WOOD, GLOW, TORCH_WATTS, TORCH_REACH, FLAME, TORCH_HEIGHT)
 
 
 def candle(name, x, y, z):
