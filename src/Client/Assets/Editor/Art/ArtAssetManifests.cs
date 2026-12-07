@@ -32,6 +32,10 @@ namespace Mmorpg.Client.Editor
         // The folder of the buildings, static assets that collide and open; see IsBuilding.
         public const string BuildingFolder = "art/Buildings";
 
+        // The folder of the underground rooms, static assets that collide and draw their outer walls
+        // toward the room only; see IsUndergroundRoom.
+        public const string UndergroundFolder = "art/Underground";
+
         // asset.json targets are repository paths; Unity asset paths start at Assets/.
         public const string ClientProjectPrefix = "src/Client/";
 
@@ -100,6 +104,15 @@ namespace Mmorpg.Client.Editor
             return ManifestPaths()
                 .Select(Load)
                 .Where(manifest => manifest.IsBuilding && manifest.IsExported)
+                .ToArray();
+        }
+
+        // The exported underground rooms.
+        public static ArtAssetManifest[] UndergroundRooms()
+        {
+            return ManifestPaths()
+                .Select(Load)
+                .Where(manifest => manifest.IsUndergroundRoom && manifest.IsExported)
                 .ToArray();
         }
 
@@ -274,6 +287,17 @@ namespace Mmorpg.Client.Editor
             {
                 return string.Equals(kind, "static", StringComparison.Ordinal)
                     && AssetPath.StartsWith(ArtAssetManifests.BuildingFolder + "/", StringComparison.Ordinal);
+            }
+        }
+
+        // An underground room, a static asset below art/Underground, as tools/art/ArtPipelineCommon.ps1
+        // marks it: its import adds its colliders, its lights, and the one-sided walls.
+        public bool IsUndergroundRoom
+        {
+            get
+            {
+                return string.Equals(kind, "static", StringComparison.Ordinal)
+                    && AssetPath.StartsWith(ArtAssetManifests.UndergroundFolder + "/", StringComparison.Ordinal);
             }
         }
 

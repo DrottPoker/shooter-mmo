@@ -126,13 +126,14 @@ class LightRecordTests(unittest.TestCase):
         record = export.light_record("Light_Candle", (1.0, 1.0, 1.0), 123.456, 4.567)
         self.assertEqual((record["intensity"], record["range"]), (1.23, 4.57))
 
-    def test_the_recorded_lights_belong_to_buildings_and_are_sorted_by_name(self):
+    def test_the_recorded_lights_belong_to_buildings_or_underground_rooms_and_are_sorted_by_name(self):
         for name, manifest in manifests().items():
             lights = (manifest.get("export") or {}).get("lights")
             if lights is None:
                 continue
             with self.subTest(asset=name):
-                self.assertTrue(manifest["target"].startswith("src/Client/Assets/Art/Models/Buildings/"))
+                self.assertTrue(manifest["target"].startswith(("src/Client/Assets/Art/Models/Buildings/",
+                                                               "src/Client/Assets/Art/Models/Underground/")))
                 self.assertEqual([light["name"] for light in lights], sorted(light["name"] for light in lights))
                 for light in lights:
                     self.assertRegex(light["name"], r"^Light_[A-Za-z0-9][A-Za-z0-9_]*$")
@@ -146,7 +147,7 @@ class KindAndStageTests(unittest.TestCase):
         self.assertEqual(set(validate.STAGES), set(validate.OBJECT_TYPES))
         self.assertTrue(set(validate.STAGES) <= set(export.OBJECT_TYPES))
 
-    def test_only_a_building_exports_lights_with_its_static_objects(self):
+    def test_only_a_building_or_an_underground_room_exports_lights_with_its_static_objects(self):
         self.assertEqual(export.BUILDING_OBJECT_TYPES, export.OBJECT_TYPES["static"] | {"LIGHT"})
         self.assertEqual(validate.BUILDING_OBJECT_TYPES, export.BUILDING_OBJECT_TYPES)
         for kind, types_of_kind in {**export.OBJECT_TYPES, **validate.OBJECT_TYPES}.items():

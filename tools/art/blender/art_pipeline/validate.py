@@ -4,7 +4,7 @@ import re
 
 import bpy
 
-from . import bodies, building_core, skinned
+from . import bodies, building_core, skinned, underground_core
 from . import skeleton as skeleton_definition
 from .scene import EXPORT_COLLECTION, export_collection, export_objects, root_objects, triangle_count
 
@@ -16,7 +16,8 @@ STAGES = {"static": ("model",), "skinned": ("model", "rig", "animation"), "anima
 # What each kind exports up to its rig stage, and from it on. The model stage of a skinned asset
 # leaves an armature to the rig stage's rules.
 OBJECT_TYPES = {"static": {"MESH", "EMPTY"}, "skinned": {"MESH", "EMPTY", "ARMATURE"}, "animations": {"ARMATURE"}}
-# A building may also hold point lights, Light_<Name>, which building_core.py checks.
+# A building or an underground room may also hold point lights, Light_<Name>, which building_core.py
+# and underground_core.py check.
 BUILDING_OBJECT_TYPES = {"MESH", "EMPTY", "LIGHT"}
 RIGGED_OBJECT_TYPES = {"MESH", "ARMATURE"}
 # Kinds with an armature from their first stage on.
@@ -115,11 +116,14 @@ def _layer_collection(layer: bpy.types.LayerCollection, name: str) -> bpy.types.
 
 def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: str = "model",
              skeleton_path: str | None = None, clips: list[str] | None = None, rig_source: str | None = None,
-             rig_root: str | None = None, building: bool = False) -> tuple[list[str], int]:
+             rig_root: str | None = None, building: bool = False,
+             underground_room: bool = False) -> tuple[list[str], int]:
     """Return the problems found and the total exported triangle count. The rules of every review
     stage up to the given one apply. An animation library has no triangle budget, and its armature
     must be the rig_root armature of the rig_source file. A building also follows the building
-    rules of building_core.py, and its footprints and collider proxies count no triangles."""
+    rules of building_core.py, and its footprints and collider proxies count no triangles. An
+    underground room follows the rules of underground_core.py, and its collider proxies count no
+    triangles."""
     errors: list[str] = []
     export_collection()
     layer = _layer_collection(bpy.context.view_layer.layer_collection, EXPORT_COLLECTION)
@@ -135,8 +139,12 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
     rigged = "rig" in reached or kind in ARMATURE_KINDS
     if "rig" in reached:
         allowed_types = RIGGED_OBJECT_TYPES
-    elif building:
+    elif building or underground_room:
         allowed_types = BUILDING_OBJECT_TYPES
+
+    def proxy(obj: bpy.types.Object) -> bool:
+        return ((building and building_core.is_proxy(obj.name))
+                or (underground_room and underground_core.is_proxy(obj.name)))
 
     objects = export_objects()
     for obj in objects:
@@ -149,7 +157,7 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
             errors.append(f'Object "{obj.name}" has scale {tuple(round(s, 4) for s in obj.scale)}; '
                           "apply the scale (Ctrl+A > Scale).")
         if obj.type == "MESH":
-            errors.extend(_mesh_errors(obj, kind, building and building_core.is_proxy(obj.name)))
+            errors.extend(_mesh_errors(obj, kind, proxy(obj)))
 
     actual_roots = [o.name for o in root_objects()]
     if sorted(actual_roots) != sorted(roots):
@@ -183,39 +191,62 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
 
     if building:
         errors += building_core.building_errors(_building_nodes(objects))
-    triangles = sum(triangle_count(o) for o in objects if not (building and building_core.is_proxy(o.name)))
+    if underground_room:
+        errors += underground_core.room_errors(_building_nodes(objects, room=True))
+    triangles = sum(triangle_count(o) for o in objects if not proxy(o))
     if triangle_budget is not None and triangles > triangle_budget:
         errors.append(f"The asset has {triangles} triangles; the budget is {triangle_budget}.")
     return errors, triangles
 
 
-def _building_nodes(objects: list[bpy.types.Object]) -> list[building_core.Node]:
+def _building_nodes(objects: list[bpy.types.Object], room: bool = False) -> list[building_core.Node]:
     """The Export collection as the building rules read it: every object's matrix in its parent's
     space, the vertices of the footprints and collider proxies, and what a light is and how far it
-    reaches."""
+    reaches. For the rules of an underground room also the vertices and face normals of every wall as
+    the export writes it, with its modifiers applied, and the bounds of every mesh."""
     exported = set(objects)
+    depsgraph = bpy.context.evaluated_depsgraph_get() if room else None
     nodes = []
     for obj in objects:
         parent = obj.parent if obj.parent in exported else None
         matrix = parent.matrix_world.inverted() @ obj.matrix_world if parent is not None else obj.matrix_world
         mesh = obj.data if obj.type == "MESH" else None
         light = obj.data if obj.type == "LIGHT" else None
-        read = mesh is not None and building_core.is_proxy(obj.name)
+        if room:
+            read = mesh is not None and underground_core.is_proxy(obj.name)
+        else:
+            read = mesh is not None and building_core.is_proxy(obj.name)
+        vertices = tuple(tuple(v.co) for v in mesh.vertices) if read else ()
+        normals = ()
+        bounds = ()
+        if room and mesh is not None:
+            corners = [tuple(corner) for corner in obj.bound_box]
+            bounds = (tuple(min(c[axis] for c in corners) for axis in range(3)),
+                      tuple(max(c[axis] for c in corners) for axis in range(3)))
+            if obj.name.startswith(underground_core.WALL_PREFIX):
+                evaluated = obj.evaluated_get(depsgraph)
+                drawn = evaluated.to_mesh()
+                try:
+                    vertices = tuple(tuple(v.co) for v in drawn.vertices)
+                    normals = tuple(tuple(p.normal) for p in drawn.polygons)
+                finally:
+                    evaluated.to_mesh_clear()
         nodes.append(building_core.Node(
             name=obj.name, type=obj.type, parent=parent.name if parent is not None else None,
             matrix=tuple(tuple(row) for row in matrix),
             faces=len(mesh.polygons) if mesh is not None else 0,
             materials=len(obj.material_slots), modifiers=len(obj.modifiers),
-            vertices=tuple(tuple(v.co) for v in mesh.vertices) if read else (),
+            vertices=vertices,
             light_type=light.type if light is not None else "",
             power=float(light.energy) if light is not None else 0.0,
-            reach=float(light.cutoff_distance) if light is not None and light.use_custom_distance else 0.0))
+            reach=float(light.cutoff_distance) if light is not None and light.use_custom_distance else 0.0,
+            normals=normals, bounds=bounds))
     return nodes
 
 
 def _mesh_errors(obj: bpy.types.Object, kind: str, proxy: bool = False) -> list[str]:
-    """A building's footprints and collider proxies are never drawn, so only the building rules check
-    them beyond their faces."""
+    """A building's footprints and collider proxies, and an underground room's collider proxies, are
+    never drawn, so only the building and room rules check them beyond their faces."""
     errors: list[str] = []
     mesh = obj.data
     if not mesh.polygons:

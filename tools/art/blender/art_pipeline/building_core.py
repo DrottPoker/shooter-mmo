@@ -36,7 +36,9 @@ class Node:
     """One object of the Export collection: its name, its type as Blender names it, its parent's name
     (None for a root), its matrix in its parent's space as four rows, and for a mesh its face count, its
     material slots, its modifiers, and the vertices in its own space that a rule reads; for a light its
-    type as Blender names it, its power in watts, and its reach, the custom distance, or 0 without one."""
+    type as Blender names it, its power in watts, and its reach, the custom distance, or 0 without one.
+    The rules of an underground room also read the normals of a mesh's faces and the low and high
+    corners of a mesh's bounds, both in its own space."""
     name: str
     type: str
     parent: str | None
@@ -49,6 +51,8 @@ class Node:
     light_type: str = ""
     power: float = 0.0
     reach: float = 0.0
+    normals: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
+    bounds: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
 
 
 def is_proxy(name: str) -> bool:
@@ -63,18 +67,18 @@ def drawn(name: str, building: bool) -> bool:
     return not (building and is_proxy(name))
 
 
-def _unrotated(matrix: tuple[tuple[float, ...], ...]) -> bool:
-    return all(abs(matrix[row][column] - (1.0 if row == column else 0.0)) <= TOLERANCE
+def unrotated(matrix: tuple[tuple[float, ...], ...], tolerance: float = TOLERANCE) -> bool:
+    return all(abs(matrix[row][column] - (1.0 if row == column else 0.0)) <= tolerance
                for row in range(3) for column in range(3))
 
 
-def _turned_about_z(matrix: tuple[tuple[float, ...], ...]) -> bool:
+def turned_about_z(matrix: tuple[tuple[float, ...], ...], tolerance: float = TOLERANCE) -> bool:
     """Whether the matrix turns only about Z: its Z axis stays Z and nothing else leans into it."""
-    return (abs(matrix[2][2] - 1.0) <= TOLERANCE
-            and all(abs(matrix[2][i]) <= TOLERANCE and abs(matrix[i][2]) <= TOLERANCE for i in (0, 1)))
+    return (abs(matrix[2][2] - 1.0) <= tolerance
+            and all(abs(matrix[2][i]) <= tolerance and abs(matrix[i][2]) <= tolerance for i in (0, 1)))
 
 
-def _transform(matrix: tuple[tuple[float, ...], ...], point: tuple[float, float, float]) -> tuple[float, float, float]:
+def transform(matrix: tuple[tuple[float, ...], ...], point: tuple[float, float, float]) -> tuple[float, float, float]:
     return tuple(sum(matrix[row][i] * point[i] for i in range(3)) + matrix[row][3] for row in range(3))
 
 
@@ -133,7 +137,7 @@ def building_errors(nodes: list[Node]) -> list[str]:
         storeys[number] = node
         if node.type != "EMPTY":
             errors.append(f'The storey "{node.name}" must be an empty.')
-        if not _unrotated(node.matrix):
+        if not unrotated(node.matrix):
             errors.append(f'The storey "{node.name}" must not be turned; only its height places it.')
     if len(storeys) < 2:
         errors.append("A building has at least two storeys, Storey_0_<Name> and one above it, such as the roof.")
@@ -160,7 +164,8 @@ def building_errors(nodes: list[Node]) -> list[str]:
         number = storey_of.get(node.name)
 
         if node.type == "LIGHT" or node.name.startswith(LIGHT_PREFIX):
-            errors.extend(_light_errors(node, number, children.get(node.name, [])))
+            misplaced = f'The light "{node.name}" must lie below a storey.' if number is None else None
+            errors.extend(light_errors(node, children.get(node.name, []), "a building", misplaced))
             if number is not None and node.type == "LIGHT":
                 lights[number].append(node.name)
 
@@ -172,28 +177,17 @@ def building_errors(nodes: list[Node]) -> list[str]:
             footprints[int(match.group(1))].append(node)
             if node.type != "MESH" or node.faces == 0:
                 errors.append(f'The footprint "{node.name}" must be a mesh with faces, the storey\'s outline seen from above.')
-            elif any(abs(_transform(node.matrix, v)[2]) > TOLERANCE for v in node.vertices):
+            elif any(abs(transform(node.matrix, v)[2]) > TOLERANCE for v in node.vertices):
                 errors.append(f'The footprint "{node.name}" must be flat at its storey\'s floor, every vertex at height 0 '
                               "in the storey's space.")
 
         if node.name.startswith(COLLIDER_PREFIX):
             if number is None:
                 errors.append(f'The collider proxy "{node.name}" must lie below a storey.')
-            if node.name.startswith(BOX_PREFIX) and len(node.name) > len(BOX_PREFIX):
-                problem = box_corner_problem(node.vertices) if node.type == "MESH" else "is no mesh"
-                if problem is not None:
-                    errors.append(f'The box collider "{node.name}" {problem}.')
-            elif node.name.startswith(MESH_PREFIX) and len(node.name) > len(MESH_PREFIX):
-                if node.type != "MESH" or node.faces == 0:
-                    errors.append(f'The mesh collider "{node.name}" must be a mesh with faces.')
-            else:
-                errors.append(f'"{node.name}": a collider proxy is named Col_Box_<Name> or Col_Mesh_<Name>.')
+            errors.extend(collider_errors(node))
 
         if is_proxy(node.name):
-            if node.materials:
-                errors.append(f'"{node.name}" has a material; a footprint or a collider proxy is never drawn and has none.')
-            if node.modifiers:
-                errors.append(f'"{node.name}" has modifiers; a footprint or a collider proxy is read as it is, without them.')
+            errors.extend(proxy_surface_errors(node))
 
         wall = WALL_PATTERN.match(node.name)
         upper_of_wall = (parent is not None and node.name == parent.name + UPPER_SUFFIX
@@ -206,7 +200,7 @@ def building_errors(nodes: list[Node]) -> list[str]:
             if node.name.endswith(UPPER_SUFFIX):
                 errors.append(f'The wall "{node.name}" must not end in {UPPER_SUFFIX}, the name of a wall\'s cut part.')
                 continue
-            if not _turned_about_z(node.matrix):
+            if not turned_about_z(node.matrix):
                 errors.append(f'The wall "{node.name}" may be turned about Z only, so its +Y points out horizontally.')
             uppers = [child for child in children.get(node.name, []) if child.name == node.name + UPPER_SUFFIX]
             if len(uppers) != 1:
@@ -231,22 +225,45 @@ def building_errors(nodes: list[Node]) -> list[str]:
     return errors
 
 
-def _light_errors(node: Node, storey: int | None, children: list[Node]) -> list[str]:
-    """The problems of a light, or of an object named like one: a point light Light_<Name> below a
-    storey, with a power, a reach, and no children."""
+def collider_errors(node: Node) -> list[str]:
+    """The problems of a collider proxy's name and shape: Col_Box_<Name>, a box in its own space, or
+    Col_Mesh_<Name>, a mesh with faces."""
+    if node.name.startswith(BOX_PREFIX) and len(node.name) > len(BOX_PREFIX):
+        problem = box_corner_problem(node.vertices) if node.type == "MESH" else "is no mesh"
+        return [f'The box collider "{node.name}" {problem}.'] if problem is not None else []
+    if node.name.startswith(MESH_PREFIX) and len(node.name) > len(MESH_PREFIX):
+        return [f'The mesh collider "{node.name}" must be a mesh with faces.'] if node.type != "MESH" or node.faces == 0 else []
+    return [f'"{node.name}": a collider proxy is named Col_Box_<Name> or Col_Mesh_<Name>.']
+
+
+def proxy_surface_errors(node: Node) -> list[str]:
+    """A footprint or a collider proxy is never drawn, so it has no material, and it is read as it is,
+    so it has no modifiers."""
+    errors = []
+    if node.materials:
+        errors.append(f'"{node.name}" has a material; a footprint or a collider proxy is never drawn and has none.')
+    if node.modifiers:
+        errors.append(f'"{node.name}" has modifiers; a footprint or a collider proxy is read as it is, without them.')
+    return errors
+
+
+def light_errors(node: Node, children: list[Node], holder: str, misplaced: str | None) -> list[str]:
+    """The problems of a light, or of an object named like one: a point light Light_<Name> with a
+    power, a reach, and no children. holder names what holds it, such as "a building", and misplaced
+    is the problem of where it lies, or None where it may lie."""
     if node.type != "LIGHT":
         return [f'"{node.name}" is a {node.type}; an object named Light_<Name> is a point light.']
     errors = []
     if not LIGHT_PATTERN.match(node.name):
         errors.append(f'The light "{node.name}" must be named Light_<Name>.')
     if node.light_type != "POINT":
-        errors.append(f'The light "{node.name}" is a {node.light_type} light; a building holds point lights only.')
+        errors.append(f'The light "{node.name}" is a {node.light_type} light; {holder} holds point lights only.')
     if node.reach <= 0.0:
         errors.append(f'The light "{node.name}" needs Custom Distance on with a positive distance, its reach in Unity.')
     if node.power <= 0.0:
         errors.append(f'The light "{node.name}" needs a positive power.')
-    if storey is None:
-        errors.append(f'The light "{node.name}" must lie below a storey.')
+    if misplaced is not None:
+        errors.append(misplaced)
     if children:
         errors.append(f'The light "{node.name}" must have no children.')
     return errors
