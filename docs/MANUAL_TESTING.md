@@ -1364,9 +1364,10 @@ pull the camera in, as the limits of
 
 ### The Keep's Cellar
 
-The pilot keep's cellar hatch leads to its upper cellar, an underground place;
+The pilot keep's cellar hatch leads to its upper cellar, and a stairwell there
+to the lower cellar, both underground places;
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area) gives the positions.
-Needs the stack and a character in `Local Shard 1`. For step 4 add a second
+Needs the stack and a character in `Local Shard 1`. For step 8 add a second
 client, as [Add A Second Client](#add-a-second-client) describes, and let its
 character stand in the keep's room east of the hall, the one with the chest.
 
@@ -1374,13 +1375,24 @@ character stand in the keep's room east of the hall, the one with the chest.
    east of the hall, and right-click the black square on its floor, west of the
    chest. Choose `Examine`, then right-click it again and close the menu.
 2. Left-click the black square, and watch the screen and the HUD.
-3. In the cellar, click around the room, then click beyond each wall, and turn
-   the camera with the middle mouse button so that it looks from beyond a wall.
-4. Right-click the top of the stair against the cellar's north wall, then
-   left-click it.
-5. With the second client watching, walk onto the hatch again.
-6. In the cellar, press F2, click `Leave Shard`, wait at least 25 seconds, and
-   click `Enter World` again. Then walk up the stair.
+3. In the upper cellar, click around the storeroom, onto the barrels, the
+   crates, and the table, then click beyond each wall, and turn the camera with
+   the middle mouse button so that it looks from beyond a wall.
+4. Walk through the open gateway in the stone partition into the east part.
+   Right-click the stairwell against the east wall and choose `Examine`, then
+   right-click its curb, a higher step, and a black side of the well in turn
+   and close each menu, and finally left-click any step that the camera shows.
+5. In the lower cellar, walk between the pillars to the raised part at the east
+   end and up its three steps to the altar. Walk back down, and click the top of
+   the raised part's edge south of the steps from below it.
+6. Right-click the first step of the stair against the lower cellar's north
+   wall, then left-click it.
+7. In the upper cellar, right-click the middle of the stair against its north
+   wall, then left-click it.
+8. With the second client watching, walk onto the hatch again.
+9. Walk down the stairwell into the lower cellar, press F2, click `Leave Shard`,
+   wait at least 25 seconds, and click `Enter World` again. Then walk up both
+   stairs back to the keep.
 
 Expected result:
 
@@ -1395,23 +1407,42 @@ Expected result:
   never shows the keep and the cellar mixed, and never jumps without the black.
   The cellar is dark: a black background, a faint cool light from straight
   above with the character's shadow below it, and a faint warm light around the
-  character. The black fog starts 35 m away, beyond the small room.
-- In step 3 the character walks anywhere on the cellar's floor, and a click
-  beyond a wall walks it to the wall and stops. The camera passes through the
-  walls instead of being pulled in front of them, and the room's outside is
-  black and the wall tops are stone.
-- In step 4 the menu shows `Climb up the stairs` first and `Examine` says
+  character. Two torches on the storeroom's walls and a candle on its table
+  light it warmly; the east part has one torch beside the stairwell. The black
+  fog starts 35 m away, beyond the small room.
+- In step 3 the character walks anywhere on the floor between the furniture,
+  and a click on a barrel, a crate, or the table walks it beside it, never onto
+  it. A click beyond a wall walks it to the wall and stops. The camera passes
+  through the walls instead of being pulled in front of them, and the room's
+  outside is black and the wall tops are stone.
+- In step 4 the character passes the gateway between the two open gate leaves.
+  The menu on the stairwell shows `Climb down the stairs` first and `Examine`
+  says `Stairs that lead down into the dark.`; the menus on the curb, the
+  higher step, and the black side also show `Climb down the stairs` first,
+  never only `Walk here`. The left click on any step walks the character around
+  the curb to the stairwell's north end and down the steps, never over the
+  curb; the well's sides below the floor are black. On the
+  lowest steps the picture fades to black and fades in on the lower cellar's
+  floor in front of its stair, facing into the crypt.
+- In step 5 the character walks up the three steps onto the raised part, and
+  the click on the edge beside them walks it up the steps instead, or stops it
+  below the edge; it never climbs the edge. Two torches light the lower part
+  and two candles the altar.
+- In step 6 the menu shows `Climb up the stairs` first. The left click walks
+  the character up the stair; the picture fades to black and fades in with the
+  character in the upper cellar north of the stairwell, facing away from it.
+- In step 7 the menu shows `Climb up the stairs` first and `Examine` says
   `Stairs that lead up into the dark.`. The left click walks the character up
   the stair; the picture fades to black, and fades in with the character in the
   keep just north of the hatch, facing away from it, in daylight as before. It
   never steps from the stair onto a wall top.
-- In step 5 the second client sees the first character vanish on the hatch,
+- In step 8 the second client sees the first character vanish on the hatch,
   without walking away, and does not see it in the cellar, and its own picture
   does not fade. When the first comes back up the stair, the second client sees
   it appear north of the hatch.
-- In step 6 the character enters in the cellar where it left, not at the
-  spawn, without a fade of its own but in the cellar's darkness, and the stair
-  still leads back to the keep.
+- In step 9 the character enters in the lower cellar where it left, not at the
+  spawn, without a fade of its own but in the cellar's darkness, and both
+  stairs still lead back to the keep.
 
 ### Water
 

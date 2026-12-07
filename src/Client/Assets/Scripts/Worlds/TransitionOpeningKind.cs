@@ -11,6 +11,9 @@ namespace Mmorpg.Client.Worlds
         HatchDown = 1,
 
         // A stair that leads up.
-        StairsUp = 2
+        StairsUp = 2,
+
+        // A stair that leads down through the floor.
+        StairsDown = 3
     }
 }

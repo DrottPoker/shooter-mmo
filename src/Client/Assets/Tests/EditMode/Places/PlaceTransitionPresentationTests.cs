@@ -26,6 +26,13 @@ namespace Mmorpg.Client.Tests.EditMode
         private static readonly Vector3 OnTheSurface = new Vector3(-18.75f, 0f, 22.75f);
         private static readonly Vector3 InTheCellar = new Vector3(1.75f, 0f, 1008.25f);
 
+        // The click areas the world builder names: the hatch's square with its curb, each whole
+        // stair up, and the stairwell with its curbs and black sides.
+        private static readonly Bounds HatchArea = Area(-20.1f, -0.1f, 18.7f, -17.5f, 0.6f, 21f);
+        private static readonly Bounds CellarStairArea = Area(0f, 0f, 1009f, 2.7f, 5.3f, 1014f);
+        private static readonly Bounds StairwellArea = Area(17.2f, -2.7f, 1001.7f, 19.7f, 0.6f, 1005.2f);
+        private static readonly Bounds LowerCellarStairArea = Area(0f, 0f, 1227f, 2.7f, 5.3f, 1232f);
+
         private readonly List<Object> objects = new List<Object>();
         private WorldManifestDocument manifest;
         private WorldPlacesAuthoring places;
@@ -43,7 +50,13 @@ namespace Mmorpg.Client.Tests.EditMode
             places.Configure(
                 manifest.places,
                 manifest.transitions,
-                new[] { TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp });
+                new[]
+                {
+                    TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp,
+                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp
+                },
+                new[] { HatchArea, CellarStairArea, StairwellArea, LowerCellarStairArea });
+            Assert.That(places.TryValidate(out var error), Is.True, error);
 
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath);
             var instance = Object.Instantiate(prefab);
@@ -243,13 +256,15 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(builder.Default.Label, Is.EqualTo("Climb up the stairs"));
             Assert.That(builder.Options[1].Argument, Is.EqualTo("Stairs that lead up into the dark."));
 
-            // The margin around an opening, and nothing beyond it or below it.
-            Assert.That(PlaceTransitionMenu.TryFindOpening(places, hatchFloor + new Vector3(hatch.maximumX - hatchFloor.x + 0.4f, 0f, 0f), out _, out _), Is.True);
-            Assert.That(PlaceTransitionMenu.TryFindOpening(places, hatchFloor + new Vector3(hatch.maximumX - hatchFloor.x + 0.6f, 0f, 0f), out _, out _), Is.False);
-            Assert.That(PlaceTransitionMenu.TryFindOpening(places, new Vector3(1.5f, stair.minimumY - 0.6f, stair.maximumZ - 0.2f), out _, out _), Is.False);
-            Assert.That(PlaceTransitionMenu.TryFindOpening(places, hatchFloor, out var foundTransition, out var foundEnd), Is.True);
-            Assert.That(foundTransition, Is.EqualTo(transition));
-            Assert.That(foundEnd, Is.Zero);
+            // The stairwell's opening in the upper cellar: its lowest steps below the floor.
+            var stairwell = places.Volume(places.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId), 0);
+            builder.Begin(default(Ray), null);
+            menu.AddOptionsAt(builder, new Vector3((stairwell.minimumX + stairwell.maximumX) * 0.5f, -1.65f, stairwell.maximumZ - 0.25f));
+            builder.Finish();
+            Assert.That(builder.Default.Label, Is.EqualTo("Climb down the stairs"));
+            Assert.That(builder.Options[1].Argument, Is.EqualTo("Stairs that lead down into the dark."));
+
+            // Nothing beside an opening.
             builder.Begin(default(Ray), null);
             menu.AddOptionsAt(builder, OnTheSurface + new Vector3(10f, 0f, 0f));
             Assert.That(builder.Options, Is.Empty);
@@ -267,17 +282,101 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(messages.Messages.Count, Is.EqualTo(count));
         }
 
+        // An opening is found from every ground point that the pointer's ray can end on in its
+        // click area, and not from the floor beside it.
+        [Test]
+        public void AnOpeningIsFoundInItsClickArea()
+        {
+            var hatchTransition = places.TransitionIndex(TransitionId);
+            var stairTransition = places.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId);
+            var rise = DevelopmentWorld2Builder.CellarStairRise;
+            var tread = DevelopmentWorld2Builder.CellarStairTread;
+
+            // The hatch: its square and its curb, not 0.3 m outside the curb.
+            var square = DevelopmentWorld2Builder.CellarHatch;
+            var curb = DevelopmentWorld2Builder.HatchCurbWidth;
+            var curbTop = DevelopmentWorld2Builder.HatchCurbHeight;
+            AssertFound(new Vector3(square.center.x, 0f, square.center.y), hatchTransition, 0);
+            AssertFound(new Vector3(square.xMin - (curb * 0.5f), curbTop, square.center.y), hatchTransition, 0);
+            AssertFound(new Vector3(square.center.x, curbTop, square.yMin - (curb * 0.5f)), hatchTransition, 0);
+            AssertNotFound(new Vector3(square.xMin - curb - 0.3f, 0f, square.center.y));
+            AssertNotFound(new Vector3(square.xMax + curb + 0.3f, 0f, square.center.y));
+            AssertNotFound(new Vector3(square.center.x, 0f, square.yMin - curb - 0.3f));
+
+            // Each stair up: its first step, its top step, and the black panel it ends in, not the
+            // floor 0.3 m in front of it.
+            var stairs = new[] { (hatchTransition, 1), (stairTransition, 1) };
+            foreach (var (stairOf, end) in stairs)
+            {
+                var volume = places.Volume(stairOf, end);
+                var x = (volume.minimumX + volume.maximumX) * 0.5f;
+                var top = volume.maximumZ;
+                var foot = top - (DevelopmentWorld2Builder.CellarStairSteps * tread);
+                AssertFound(new Vector3(x, rise, foot + (tread * 0.5f)), stairOf, end);
+                AssertFound(new Vector3(x, DevelopmentWorld2Builder.CellarStairSteps * rise, top - (tread * 0.5f)), stairOf, end);
+                AssertFound(new Vector3(x, 4f, top), stairOf, end);
+                AssertNotFound(new Vector3(x, 0f, foot - 0.3f));
+            }
+
+            // The stairwell: each of its six steps, a curb's top, and a black side just below the
+            // floor, not the floor 0.3 m outside a curb.
+            var well = DevelopmentWorld2Builder.CellarStairwell;
+            for (var step = 0; step < DevelopmentWorld2Builder.StairwellSteps; step++)
+            {
+                AssertFound(
+                    new Vector3(well.center.x, -rise * (step + 1), well.yMax - (tread * (step + 0.5f))),
+                    stairTransition,
+                    0);
+            }
+
+            AssertFound(new Vector3(well.xMin - (curb * 0.5f), curbTop, well.center.y), stairTransition, 0);
+            AssertFound(new Vector3(well.center.x, curbTop, well.yMin - (curb * 0.5f)), stairTransition, 0);
+            AssertFound(new Vector3(well.xMin, -0.6f, well.center.y), stairTransition, 0);
+            AssertFound(new Vector3(well.center.x, -0.6f, well.yMax), stairTransition, 0);
+            AssertNotFound(new Vector3(well.xMin - curb - 0.3f, 0f, well.center.y));
+            AssertNotFound(new Vector3(well.center.x, 0f, well.yMin - curb - 0.3f));
+
+            // A point on a face, or just beyond it, counts; farther beyond it does not.
+            AssertFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 0.5f), 0f, well.center.y), stairTransition, 0);
+            AssertNotFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 2f), 0f, well.center.y));
+            Assert.That(PlaceTransitionMenu.TryFindOpening(null, new Vector3(well.center.x, -rise, well.center.y), out _, out _), Is.False);
+        }
+
         [Test]
         public void EveryOpeningKindHasItsTexts()
         {
             var texts = FixtureTexts.Ui();
-            foreach (var kind in new[] { TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp })
+            foreach (TransitionOpeningKind kind in System.Enum.GetValues(typeof(TransitionOpeningKind)))
             {
+                if (kind == TransitionOpeningKind.None)
+                {
+                    continue;
+                }
+
                 Assert.That(PlaceTransitionMenu.OptionText(kind, texts), Is.Not.Empty, kind.ToString());
                 Assert.That(PlaceTransitionMenu.ExamineText(kind, texts), Is.Not.Empty, kind.ToString());
             }
 
             Assert.That(PlaceTransitionMenu.OptionText(TransitionOpeningKind.None, texts), Is.Empty);
+        }
+
+        private static Bounds Area(float minimumX, float minimumY, float minimumZ, float maximumX, float maximumY, float maximumZ)
+        {
+            var area = new Bounds();
+            area.SetMinMax(new Vector3(minimumX, minimumY, minimumZ), new Vector3(maximumX, maximumY, maximumZ));
+            return area;
+        }
+
+        private void AssertFound(Vector3 point, int transition, int end)
+        {
+            Assert.That(PlaceTransitionMenu.TryFindOpening(places, point, out var foundTransition, out var foundEnd), Is.True, "at " + point.ToString("F2"));
+            Assert.That(foundTransition, Is.EqualTo(transition), "at " + point.ToString("F2"));
+            Assert.That(foundEnd, Is.EqualTo(end), "at " + point.ToString("F2"));
+        }
+
+        private void AssertNotFound(Vector3 point)
+        {
+            Assert.That(PlaceTransitionMenu.TryFindOpening(places, point, out _, out _), Is.False, "at " + point.ToString("F2"));
         }
 
         private int PlaceIndex(string placeId)

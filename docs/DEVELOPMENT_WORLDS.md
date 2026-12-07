@@ -16,7 +16,7 @@ change that reference only while the shard is fully offline and drained; see
 | World ID | Unity scene | Purpose | Local shard | Playable bounds | Authoritative spawn |
 | --- | --- | --- | --- | --- | --- |
 | `development-world-1` | `DevelopmentWorld1` | Stress arena: many bots and clients on a small area | `local-shard-2`, `Local Stress Arena` | X/Z `-31` to `31` | `(0, 0, 0)`, yaw `0` |
-| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `190`, Z `-190` to `1014`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
+| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `190`, Z `-190` to `1232`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
 
 The checked-in SimulationWorker configuration requests `development-world-2`
 for `local-shard-1`, and its `StressArena` launch profile requests
@@ -68,13 +68,14 @@ in both:
 | Bright green | A movement test the character gets through |
 | Bright red | A movement test the character must not get through |
 | Brown grey | Rock |
-| Dark brown and dark green | Tree trunks and crowns |
+| Dark brown and dark green | Tree trunks and crowns; the dark brown is also the wood of a cellar: barrels, crates, a table, stools, a gate, and torch handles |
 | Water | The stylized water materials of [Water](ART_PIPELINE.md#water) |
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
-| Grey stone | Masonry: the floors, walls, and stairs of an underground room, and the curb of a hatch |
-| Black, unlit | The void: a hatch's opening and the outer side of an underground room, which casts and receives no shadows |
+| Grey stone | Masonry: the floors, walls, partitions, stairs, platforms, pillars, tombs, and altars of an underground room, and the curb of a hatch or a stairwell |
+| Black, unlit | The void: a hatch's opening, the sides and bottom of a stairwell, and the outer side of an underground room, which casts and receives no shadows |
+| Warm yellow, unlit | The flame of a torch or a candle |
 
 Signs on two posts name every zone and test station, and floor labels give the
 measured values, such as `0.34 m` or `42 deg`. Labels are world-space TextMesh
@@ -333,34 +334,84 @@ The rooms below the surface lie in the underground area, north of
 Each room is a place of the World's `world.json`, and a transition is the only
 way between places: a character whose position enters the volume of one end
 stands at the arrival of the other end. The builder reads the places and the
-transition from `world.json` and builds the rooms on them in
-`DevelopmentWorld2Builder.Underground.cs`.
+transitions from `world.json` and builds the rooms on them in
+`DevelopmentWorld2Builder.Underground.cs`. The lower cellar is the first level
+reached from another level: the surface leads to the upper cellar, and the upper
+cellar to the lower.
 
 | Place | Kind | Area | Contents |
 | --- | --- | --- | --- |
 | `surface` | surface | X/Z `-190` to `190` | Everything above; the boundary walls stand around it |
-| `keep-cellar-upper` | underground | X `0` to `20`, Z `1000` to `1014` | The pilot keep's upper cellar, an empty masonry room |
+| `keep-cellar-upper` | underground | X `0` to `20`, Z `1000` to `1014` | The pilot keep's upper cellar: a storeroom, a partition with a gateway, and a stairwell down |
+| `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1232` | The lower cellar, a crypt with a raised part, 206 m north of the upper cellar |
 
-The transition `keep-cellar-hatch` joins them:
+Two transitions join them:
 
-| End | Place | Volume | Arrival |
-| --- | --- | --- | --- |
-| Hatch | `surface` | X `-19.5` to `-18.1`, Y `0` to `2`, Z `19.3` to `20.7` | `(-18.75, 0, 22.75)`, yaw `0`, north of the hatch in the keep's west room |
-| Cellar stair | `keep-cellar-upper` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1012.5` to `1013.5` | `(1.75, 0, 1008.25)`, yaw `180`, on the floor in front of the stair's foot |
+| Transition | End | Place | Volume | Arrival |
+| --- | --- | --- | --- | --- |
+| `keep-cellar-hatch` | Hatch | `surface` | X `-19.5` to `-18.1`, Y `0` to `2`, Z `19.3` to `20.7` | `(-18.75, 0, 22.75)`, yaw `0`, north of the hatch in the keep's west room |
+| `keep-cellar-hatch` | Cellar stair | `keep-cellar-upper` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1012.5` to `1013.5` | `(1.75, 0, 1008.25)`, yaw `180`, on the floor in front of the stair's foot |
+| `keep-cellar-stair` | Stairwell | `keep-cellar-upper` | X `17.5` to `19.5`, Y `-2.2` to `-1`, Z `1002` to `1003` | `(18.5, 0, 1006.5)`, yaw `0`, on the floor north of the stairwell's entry |
+| `keep-cellar-stair` | Lower cellar stair | `keep-cellar-lower` | X `0.5` to `2.5`, Y `2.5` to `5`, Z `1230.5` to `1231.5` | `(1.75, 0, 1226.25)`, yaw `180`, on the floor in front of the stair's foot |
+
+Both cellars share one room: the floor, the walls, the stair up against the
+west wall, its panels, and the black outside.
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
 | Hatch | A 2 m black square, X `-19.8` to `-17.8`, Z `19` to `21`, on the floor of that room | A `Void` decal that does not collide, so a character walks onto it; its volume is the square inset by 0.3 m. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, closes the west, south, and east sides; the open north side faces the arrival |
-| Cellar floor | X `0` to `20`, Z `1000` to `1014`, top at 0 | Six masonry pieces, 0.5 m thick |
-| Cellar walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m; the room's colliders together cover exactly the place's rectangle |
-| Cellar stair | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from Z `1009` up to the north wall's inner face at `1013.5` | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the hatch's arrival |
+| Floor | The place's rectangle, top at 0, 0.5 m thick | Masonry pieces of at most 8 m; the upper cellar's floor leaves the stairwell open, in parts west and east of it over the whole depth and south and north of it between them |
+| Walls | Around the floor, 0.5 m thick and 3 m high, inner faces 0.5 m inside the place's edges | Masonry pieces of at most 8 m; the room's colliders together cover exactly the place's rectangle |
+| Stair up | X `0.5` to `2.5`, nine 0.33 m steps with 0.5 m treads from 4.5 m south of the north wall's inner face up to it: Z `1009` to `1013.5` above, `1227` to `1231.5` below | Rises northward from the floor to the wall top at 2.97 m; the top two treads hold the stair's volume, so a character walking up passes into it and stands at the other end's arrival |
 | Stair panels | A black panel on the north wall above the stair's top, X `0` to `2.7`, up to 5.2 m, and one on each side of the top four treads | `Void` boxes that collide, so nobody and no Mob steps from the stair's top onto a wall top |
 | Outer side | Black skins 0.05 m outside each wall, from 0.05 m below the wall top down to 30 m below the floor, and a black slab under the floor | `Void` boxes without colliders that cast and receive no shadows, so the room looks black from outside and below at every camera angle while the wall tops stay masonry |
 
+The upper cellar:
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Partition | X `11.75` to `12.25`, 3 m high, from the south wall to the north wall, with a gateway at Z `1006` to `1008` open from the floor to the wall top | Two masonry pieces of 5.5 m. Two wooden gate leaves, 1 m long, 2 m high, and 0.1 m thick, stand swung open against its east side, at Z `1005` to `1006` and `1008` to `1009`, and collide |
+| Storeroom | West of the partition | Wooden barrels of 0.8 by 1 by 0.8 m, three in the south-west corner and three along the north wall at X `4.2` to `5.9`, crates of 1.2 m with smaller ones on top at `(8, 1012.8)` and `(10.6, 1001.2)` and one of 1 m at `(9.5, 1012.9)`, a 2 by 1 m table 0.84 m high at `(6, 1002.5)`, and two stools 0.45 m high beside it; all collide, none can be climbed |
+| Stairwell | X `17.5` to `19.5`, Z `1002` to `1005`, against the east wall, entered from the north | Six masonry steps of 0.33 m rise and 0.5 m tread descend toward -Z, the first's top at -0.33 between Z `1005` and `1004.5`, the sixth's at -1.98 between Z `1002.5` and `1002`, each a block down to -2.5. Black `Void` sides 0.2 m thick from the floor slab's underside at -0.5 down to -2.7, and a black bottom under the steps, all collide, so nobody leaves the steps and nothing shows the room's underside. A masonry curb 0.3 m wide and 0.5 m high, higher than a step, runs along the well's west side from its south end to the entry and along its south end, so nobody steps into the well from the side. Its volume covers the two lowest steps |
+| Lanes | | Nothing stands within 1.5 m of an arrival but the room's walls and the stair at the cellar stair's arrival, and lanes at least 1.5 m wide stay free from the stair's foot to the gateway and from the gateway to the stairwell's entry |
+
+The lower cellar:
+
+| Part | Position or area | Notes |
+| --- | --- | --- |
+| Raised part | X `16` to `23.5` across the room's whole depth, top at 0.99 | Two masonry pieces of 5.5 m. Three masonry steps of 0.33 m rise and 0.5 m tread lead up to it from the west between X `14.5` and `16`, 6 m wide at Z `1223` to `1229`; beside them the edge is a 0.99 m ledge that nobody climbs |
+| Altar | X `19.5` to `20.5`, Z `1224.9` to `1227.1`, on the raised part, 0.9 m high | Masonry |
+| Tombs | Four of 2.2 by 0.8 by 1 m along the south and north walls of the lower part, centered at X `5` and `11.5` and 0.6 m from the walls' inner faces | Masonry |
+| Pillars | Two of 0.8 by 0.8 m, 3 m high, at `(8, 1223.5)` and `(8, 1228.5)` | Masonry, there to judge how much a pillar hides |
+
+Both cellars are lit by warm point lights without shadows, the only light
+underground besides the client's own; see
+[Underground Room Authoring](#underground-room-authoring) for the light rule:
+
+| Light | Position | Light |
+| --- | --- | --- |
+| Upper cellar torches | On the south wall at X `3.5` and the north wall at X `6.8` in the storeroom, and on the east wall at Z `1008.5` beside the stairwell | Color `(1.00, 0.62, 0.30)`, range 7 m, intensity 3, the flame 1.9 m above the floor and 0.3 m out from the wall |
+| Upper cellar candle | On the table at `(6.5, 1002.6)` | The torch's color, range 3.5 m, intensity 1.5, 0.2 m above the table |
+| Lower cellar torches | On the south and north walls at X `9`, beside the pillars | As the upper cellar's torches |
+| Lower cellar candles | On the altar, 0.6 m south and north of its middle | As the upper cellar's candle |
+
+At most three of these lights reach any lit piece of a room: the most is three
+on two floor pieces of the storeroom, and two in the lower cellar.
+
 The builder names the look of each end's opening, which the client's menu
-offers: the hatch is `HatchDown` and the cellar stair `StairsUp`. The client
-darkens the cellar and covers the change of place in black; see
-[Moving Between Places](GAME_FEATURES.md#moving-between-places).
+offers: the hatch is `HatchDown`, the stairwell `StairsDown`, and both stairs
+up `StairsUp`. Their click areas, as
+[Underground Room Authoring](#underground-room-authoring) defines them:
+
+| Opening | Click area |
+| --- | --- |
+| Hatch | X `-20.1` to `-17.5`, Y `-0.1` to `0.6`, Z `18.7` to `21` |
+| Upper cellar's stair up | X `0` to `2.7`, Y `0` to `5.3`, Z `1009` to `1014` |
+| Stairwell | X `17.2` to `19.7`, Y `-2.7` to `0.6`, Z `1001.7` to `1005.2` |
+| Lower cellar's stair up | X `0` to `2.7`, Y `0` to `5.3`, Z `1227` to `1232` |
+
+The client darkens the cellars and covers the change of place in
+black; see [Moving Between Places](GAME_FEATURES.md#moving-between-places).
 
 ### Resource Node Placements
 
@@ -389,7 +440,8 @@ Every World scene has three root objects:
   `world.json`, a `WorldSceneContext` object whose component references the
   `LocalPlayer.prefab` and `RemotePlayer.prefab` assets and `PlayerSpawn`, and
   `Places`, whose `WorldPlacesAuthoring` holds the places and transitions of
-  `world.json` and the look of every transition end's opening, as
+  `world.json` and the look and the click area of every transition end's
+  opening, as
   [Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
   describes. It has no collider. The builders change nothing in `Gameplay`
   apart from the `PlayerSpawn` transform and `Places`.
@@ -420,11 +472,11 @@ environment completely. A builder opens its scene, configures
 `32`, the root itself as collision root, and layer mask `3`), replaces every
 child of `Environment`, moves `Gameplay/PlayerSpawn` to the spawn and facing in
 the World's `world.json`, writes the places and transitions of `world.json` to
-`Gameplay/Places` with the opening kind that the layout names for every
-transition end, marks the environment static, the water bodies without
-`Batching Static`, and saves the scene. A layout that builds a transition end
-names its opening with `NameOpening`; a rebuild that leaves an end without a
-kind fails. It
+`Gameplay/Places` with the opening kind and click area that the layout names
+for every transition end, marks the environment static, the water bodies
+without `Batching Static`, and saves the scene. A layout that builds a
+transition end names its opening with `NameOpening`; a rebuild that leaves an
+end without a kind or a valid click area fails. It
 never touches other `Gameplay` content and never changes actor content. A
 builder writes a palette material only when its color, texture, or smoothness
 changes, and then in the form the shader's Inspector keeps, since URP Lit
@@ -451,7 +503,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 145 chunks; the revision is a SHA-256 of
+bodies and their deep water edges in 146 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
 rewrites three files with serialization noise only: the tunnel arch mesh
@@ -559,12 +611,17 @@ simulation:
   room at 7.2 m, one from outside the gate all the way to that top room, one
   across the top room on the side of the keep's roof, where the roof's collider
   ends at the tower, and one through the postern into its west room.
-- Both arrivals of the keep's cellar hatch stand on clear ground, a character
-  placed there is grounded at once, and each lies in the place of its end. A
-  route from outside the keep's gate ends in the hatch's volume, and one from
-  the cellar's arrival up the stair ends in the stair's volume. The cellar is
-  closed: a route from its floor to 5 m beyond each wall ends inside the room,
-  and from the stair's top no route or straight walk reaches a wall top.
+- The arrivals of both ends of the keep's cellar hatch and of the stair between
+  the cellars stand on clear ground, a character placed there is grounded at
+  once, and each lies in the place of its end. A route from outside the keep's
+  gate ends in the hatch's volume, and in each cellar one from the arrival up
+  the stair ends in the stair's volume. In the upper cellar a route from the
+  arrival passes the partition's gateway and goes down into the stairwell only
+  at its north end, ending in its volume; in the lower cellar a route from the
+  arrival goes up the steps onto the raised part, and a straight walk at the
+  ledge beside the steps stops below it. Both cellars are closed: a route from
+  the floor to 5 m beyond each wall ends inside the room, and from a stair's
+  top no route or straight walk reaches a wall top.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -590,11 +647,15 @@ outer wall's face in its storey's footprint, that Development World 2's test
 house, open house, arcade, and pilot keep open with their storeys and walls, the
 keep as its imported model without changes but its place and static flags, that
 Development World 2 has the tunnel's and the keep's twelve mesh colliders, none
-convex, that the keep's cellar hatch and cellar match the transition of the
-manifest (the hatch's volume inside its square, a curb higher than a step, the
-stair's volume on its top two treads, the room's colliders covering exactly its
-place, masonry pieces of at most 8 m, and black skins without colliders or
-shadows), and that the checked-in bake
+convex, that the keep's cellar hatch and both cellars match the transitions of
+the manifest (the hatch's volume inside its square, a curb higher than a step,
+each stair's volume on its top two treads, the stairwell's on its two lowest
+steps behind a curb higher than a step and black collidable sides, each room's
+colliders covering exactly its place, masonry pieces of at most 8 m, and black
+skins without colliders or shadows), that every light of the cellars is a
+realtime point light without shadows or a cookie and at most three reach any
+lit piece of a room while the scene keeps one directional light, and that the
+checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
 placed resource node, in the chunks of the surface and of each underground
@@ -714,20 +775,24 @@ margin:
 
 An underground room is an open-topped greybox place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-The keep's upper cellar in [Underground Area](#underground-area) follows these
-rules:
+Both of the keep's cellars in [Underground Area](#underground-area) follow these
+rules, and one routine of the builder, `BuildUndergroundRoom`, builds the room
+of each: the floor with an optional stairwell hole, the walls, the stair up to a
+transition with its panels, and the black outside.
 
 - Add the place and its transition to the World's `world.json` first: the
-  place's rectangle lies north of `undergroundStartZ` and inside the bounds,
-  each transition end's volume lies in its place, and each arrival lies at
-  least 1 m from every volume, as the manifest's validation requires, on
-  walkable floor, which the worker checks at its start. The builder reads the
-  room's rectangle from the manifest, and the Unity tests check the hatch and
-  the stair against the transition's volumes.
+  place's rectangle lies north of `undergroundStartZ` and inside the bounds, at
+  least 200 m from every other underground place, each transition end's volume lies in its
+  place, and each arrival lies at least 1 m from every volume, as the
+  manifest's validation requires, on walkable floor, which the worker checks at
+  its start. The builder reads the room's rectangle from the manifest, and the
+  Unity tests check the hatch, the stairs, and the stairwell against the
+  transitions' volumes.
 - The floor's top is at 0. Walls are 3 m high and 0.5 m thick and stand inside
   the place's rectangle, so the room's colliders together cover exactly that
   rectangle and nothing collides outside its place. The room has no ceiling.
-- Build the floor and the walls of `Masonry` boxes of at most 8 m on a side.
+- Build the floor, the walls, partitions, and platforms of `Masonry` boxes of at
+  most 8 m on a side.
 - The outside of the room is black: `Void` boxes 0.05 m outside every wall, from
   0.05 m below the wall top down to 30 m below the floor, and a `Void` slab under
   the floor, without colliders and without casting or receiving shadows
@@ -739,13 +804,54 @@ rules:
   its top with `Void` panels that collide, up to 2.2 m above the wall top, on the wall above it and
   on both sides of its top treads, so nobody and no Mob steps from the stair onto
   a wall top.
+- A stair that leads down to a transition is a stairwell: a hole in the floor
+  against a wall, entered from one end, with the rises and treads of a
+  building's staircase descending from the floor, their edges on multiples of
+  0.5 m. Its volume covers the two lowest steps and reaches above the third
+  lowest's top, since a body on the step above the lowest still rests on that
+  edge. Below the floor slab its sides and its bottom are `Void` boxes that
+  collide, so nobody leaves the steps and nothing shows the room's underside,
+  and a curb higher than a step runs on the floor along every open side but
+  the entry. The route planner walks down it like any staircase.
 - A hatch on the surface is a `Void` decal that does not collide, with its
   volume inset 0.3 m from its edges, and a curb higher than a step on every side
   but the one that faces its arrival, so a character steps onto it from that
   side only.
-- Name every object of the room after the room, such as `CellarFloor_0_0` or
-  `CellarWallNorth_1`, never `Ground` or a boundary wall's name, which the
-  tests read as the surface's.
+- Every opening names its look and its click area with
+  `DevelopmentWorldBuilder.NameOpening`, where its pieces are built: an
+  axis-aligned box in world space around everything the player sees as the
+  opening, which the client's menu answers in, as
+  [Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
+  describes. Derive it from the constants and rectangles of the pieces, and reach
+  `OpeningAreaClearance`, 0.1 m, above their top. A hatch's area is its square
+  with the curb around it, from 0.1 m below the floor; a stair up's is the whole
+  stair with the black panels it ends in, from the front of its first step to
+  the room's edge and from the floor, because a pointer on the stair's upper part
+  ends on a panel as often as on a step; a stairwell's is the well with its curbs and its black sides, from its black
+  bottom. The area holds the middle of its end's volume seen from above, and no
+  two areas overlap.
+- Keep the ways free: nothing but the room's walls and the stair stands within
+  1.5 m of an arrival, and a lane at least 1.5 m wide stays free between a
+  stair's foot, every gateway, and a stairwell's entry. A gateway is at least
+  1.5 m wide, as a building's door, and a raised part is reached by steps whose
+  edge beside them is higher than a step. Furniture that collides is higher than
+  a step, so nobody climbs onto it.
+- Light a room with `DevelopmentWorldBuilder.WallTorch` and `Candle`: a realtime
+  point light without shadows or a cookie in a holder that does not collide, a
+  wooden handle on an arm and a flame box for a torch, a flame box for a candle,
+  the flame in the palette's unlit `Flame`. The values are the named constants
+  of `DevelopmentWorld2Builder.Underground.cs`. A light without shadows shines
+  through walls and floors, and URP draws at most four additional lights per
+  object, so at most three of a room's lights may reach any lit piece of it: a
+  light reaches a piece when the sphere of its range meets the piece's bounds.
+  The fourth light on a piece is the player's own, which
+  [the client](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) adds
+  underground. Place and size the lights, and split pieces where needed, so the
+  rule holds; the unlit void and flames take no light and do not count. The
+  scene keeps exactly one directional light, the sun.
+- Name every object of the room after the room, with the room's prefix, such as
+  `CellarFloorWest_0_0`, `CellarWallNorth_1`, or `LowerCellarPillar01`, never
+  `Ground` or a boundary wall's name, which the tests read as the surface's.
 
 ## Terrain And Mesh Collision Authoring
 
@@ -988,7 +1094,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 145 chunks, at the revisions the bake reported, and
+`development-world-2` with 146 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

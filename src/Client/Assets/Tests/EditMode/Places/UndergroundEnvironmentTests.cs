@@ -130,7 +130,8 @@ namespace Mmorpg.Client.Tests.EditMode
             places.Configure(
                 manifest.places,
                 manifest.transitions,
-                new[] { TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp });
+                new[] { TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp },
+                System.Array.Empty<Bounds>());
             var instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath));
             objects.Add(instance);
             var player = instance.GetComponent<LocalPlayerController>();

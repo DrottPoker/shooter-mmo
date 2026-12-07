@@ -18,6 +18,11 @@ namespace Mmorpg.Client.Worlds
         // The look of the opening of every end, at OpeningIndex(transition, end).
         [SerializeField] private TransitionOpeningKind[] openings = Array.Empty<TransitionOpeningKind>();
 
+        // The click area of the opening of every end, at OpeningIndex(transition, end): a world
+        // space box around everything the player sees as the opening. It is presentation only;
+        // the worker knows the end's volume and never this box.
+        [SerializeField] private Bounds[] openingAreas = Array.Empty<Bounds>();
+
         public int PlaceCount
         {
             get { return places.Length; }
@@ -32,19 +37,30 @@ namespace Mmorpg.Client.Worlds
         public void Configure(
             WorldPlaceDocument[] worldPlaces,
             WorldTransitionDocument[] worldTransitions,
-            TransitionOpeningKind[] openingKinds)
+            TransitionOpeningKind[] openingKinds,
+            Bounds[] openingClickAreas)
         {
             places = worldPlaces ?? throw new ArgumentNullException(nameof(worldPlaces));
             transitions = worldTransitions ?? throw new ArgumentNullException(nameof(worldTransitions));
             openings = openingKinds ?? throw new ArgumentNullException(nameof(openingKinds));
+            openingAreas = openingClickAreas ?? throw new ArgumentNullException(nameof(openingClickAreas));
         }
 
-        // Whether every end has a named opening and every transition its two ends.
+        // Whether every transition has its two ends, and every end a named opening and a click
+        // area of positive size that holds the horizontal middle of the end's volume.
         public bool TryValidate(out string error)
         {
-            if (openings.Length != transitions.Length * WorldPlaces.TransitionEndCount)
+            var endCount = transitions.Length * WorldPlaces.TransitionEndCount;
+            if (openings.Length != endCount)
             {
                 error = "The places of the scene name " + openings.Length + " openings for "
+                    + transitions.Length + " transitions.";
+                return false;
+            }
+
+            if (openingAreas.Length != endCount)
+            {
+                error = "The places of the scene have " + openingAreas.Length + " opening areas for "
                     + transitions.Length + " transitions.";
                 return false;
             }
@@ -59,9 +75,28 @@ namespace Mmorpg.Client.Worlds
 
                 for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
                 {
-                    if (openings[OpeningIndex(transition, end)] == TransitionOpeningKind.None)
+                    var index = OpeningIndex(transition, end);
+                    if (openings[index] == TransitionOpeningKind.None)
                     {
                         error = "End " + end + " of the transition " + transitions[transition].id + " has no opening kind.";
+                        return false;
+                    }
+
+                    var area = openingAreas[index];
+                    if (area.size.x <= 0f || area.size.y <= 0f || area.size.z <= 0f)
+                    {
+                        error = "End " + end + " of the transition " + transitions[transition].id
+                            + " has an opening area without size.";
+                        return false;
+                    }
+
+                    var volume = transitions[transition].ends[end].volume;
+                    var middleX = (volume.minimumX + volume.maximumX) * 0.5f;
+                    var middleZ = (volume.minimumZ + volume.maximumZ) * 0.5f;
+                    if (middleX < area.min.x || middleX > area.max.x || middleZ < area.min.z || middleZ > area.max.z)
+                    {
+                        error = "The opening area of end " + end + " of the transition " + transitions[transition].id
+                            + " does not hold the middle of the end's volume.";
                         return false;
                     }
                 }
@@ -138,6 +173,13 @@ namespace Mmorpg.Client.Worlds
         {
             var index = OpeningIndex(transition, end);
             return index >= 0 && index < openings.Length ? openings[index] : TransitionOpeningKind.None;
+        }
+
+        // The click area of the end's opening; an end without one has an empty box.
+        public Bounds OpeningArea(int transition, int end)
+        {
+            var index = OpeningIndex(transition, end);
+            return index >= 0 && index < openingAreas.Length ? openingAreas[index] : default(Bounds);
         }
     }
 }

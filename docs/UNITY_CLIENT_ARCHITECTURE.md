@@ -2578,10 +2578,19 @@ under a black cover, turns the camera, and lights an underground place dark.
 **The scene's places.** `WorldPlacesAuthoring` (`Scripts/Worlds`) on
 `Gameplay/Places` holds the places and transitions of the World's `world.json`
 and one `TransitionOpeningKind` per end, at index `transition * 2 + end`:
-`HatchDown` or `StairsUp`, which names the option and the Examine text of the
-opening. The world builder writes it on every rebuild, as
-[Development Worlds](DEVELOPMENT_WORLDS.md#world-scene-composition) describes;
-an EditMode test checks it field by field against the manifest. It has no
+`HatchDown`, `StairsUp`, or `StairsDown`, which names the option and the
+Examine text of the opening. Beside the kind it holds each end's click area at
+the same index, read through `OpeningArea`: a world space `Bounds` around
+everything the player sees as the opening. The click area is presentation only;
+it is not in `world.json`, and the worker does not know it. `TryValidate`
+requires one opening kind and one click area per end, every area with a positive
+size on all three axes, and the horizontal middle of the end's volume inside its
+area. The world builder writes the component on every rebuild, as
+[Development Worlds](DEVELOPMENT_WORLDS.md#world-scene-composition) describes:
+the builder of each opening names its kind and its click area with
+`NameOpening`. An EditMode test checks the places and transitions field by
+field against the manifest, each click area against the colliders of its
+opening's pieces, and that no two click areas overlap. It has no
 collider and asks the shared `WorldPlaces` lookups of the worker: `FindPlace`
 and `TryFindTransitionEnd`. A scene without it counts as one surface: nothing
 covers, and the light stays the scene's.
@@ -2656,15 +2665,18 @@ alpha at `ScreenAnchoredInterface`, and its canvas is inactive at alpha 0.
 **The opening's menu.** `PlaceTransitionMenu` (`WorldActors`) is a world menu
 provider at `WorldMenuOrder.WorldInteraction`. The pointer picker knows only
 server actors and players, so it finds the opening through the ground point
-under the pointer: inside the horizontal rectangle of an end's volume grown by
-0.5 m, and from 0.5 m below the volume's bottom up to its top. It adds the way
-through, `ui/transitions/hatch-down` or `ui/transitions/stairs-up`, with
+under the pointer: inside an end's click area, its faces included with a
+tolerance of 0.05 m. The ground point comes from a ray cast against the baked
+collision, so a ray into a stairwell ends on a step, a curb, or a black side,
+and a ray at a stair up on a step or on one of the black panels it ends in, all
+inside the area. It adds the way through, `ui/transitions/hatch-down`,
+`ui/transitions/stairs-up`, or `ui/transitions/stairs-down`, with
 `WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
 takes it, and an Examine option with the opening's `-examine` text. Going
-through walks with `MoveTo` to the ground under the middle of the volume; the
-worker moves the character once it stands in the volume, and the menu sends
-nothing. While the cover shows it offers and runs nothing, and combat blocks the
-menu of a dead character.
+through walks with `MoveTo` to the ground under the middle of the volume, which
+may lie up to 0.5 m below the volume's bottom; the worker moves the character
+once it stands in the volume, and the menu sends nothing. While the cover shows
+it offers and runs nothing, and combat blocks the menu of a dead character.
 
 Ownership: `ClientBootstrap` finds the scene's `WorldPlacesAuthoring`, warns
 when it does not validate, and adds `PlaceTransitionPresenter`,

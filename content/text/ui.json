@@ -1595,6 +1595,14 @@
       "text": "A hatch in the floor. Steps lead down into the dark."
     },
     {
+      "key": "ui/transitions/stairs-down",
+      "text": "Climb down the stairs"
+    },
+    {
+      "key": "ui/transitions/stairs-down-examine",
+      "text": "Stairs that lead down into the dark."
+    },
+    {
       "key": "ui/transitions/stairs-up",
       "text": "Climb up the stairs"
     },

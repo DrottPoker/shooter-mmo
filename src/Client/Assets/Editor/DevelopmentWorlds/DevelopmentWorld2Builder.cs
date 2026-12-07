@@ -12,7 +12,7 @@ namespace Mmorpg.Client.Editor
     // interest road to a distant outpost, southwest the wolf woods and the alpha lair,
     // southeast the quarry, south an open meadow, and northwest the waterside with a lake, a
     // river, and the sea that ends the World in its corner. Far north, in the underground
-    // area, lies the cellar below the pilot keep.
+    // area, lie the two storeys of the cellar below the pilot keep.
     public static partial class DevelopmentWorld2Builder
     {
         public const string MenuPath =
@@ -74,6 +74,7 @@ namespace Mmorpg.Client.Editor
                 BuildMeadow(builder);
                 BuildWaterside(builder);
                 BuildKeepCellarUpper(builder);
+                BuildKeepCellarLower(builder);
                 builder.Finish("DEVELOPMENT WORLD 2");
             }
             finally

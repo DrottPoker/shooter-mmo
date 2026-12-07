@@ -15,6 +15,10 @@ namespace Mmorpg.Client.Editor
 
         // The black of the void around underground rooms, the one palette material that is unlit.
         public const string VoidMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Void.mat";
+
+        // The warm glow of a torch's or a candle's flame, unlit like the void, so it shines in
+        // any light.
+        public const string FlameMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Flame.mat";
         public const string UnlitShaderName = "Universal Render Pipeline/Unlit";
 
         // One texture tile covers four meters: thin lines every meter, a strong line every four.
@@ -63,6 +67,9 @@ namespace Mmorpg.Client.Editor
         // Unlit black: the void outside underground rooms and the opening of a hatch.
         public Material Void { get; private set; }
 
+        // Unlit warm yellow: the flame of a torch or a candle.
+        public Material Flame { get; private set; }
+
         // The ground material is per World, because its grid tiling follows the ground size.
         public static DevelopmentWorldPalette Create(string worldId, float groundSize)
         {
@@ -88,7 +95,8 @@ namespace Mmorpg.Client.Editor
                 SignPost = CreateOrUpdateMaterial("M_DevelopmentWorld_SignPost", new Color(0.30f, 0.22f, 0.14f)),
                 SignBoard = CreateOrUpdateMaterial("M_DevelopmentWorld_SignBoard", new Color(0.12f, 0.13f, 0.15f)),
                 Masonry = CreateOrUpdateMaterial("M_DevelopmentWorld_Masonry", new Color(0.40f, 0.39f, 0.37f)),
-                Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true)
+                Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true),
+                Flame = CreateOrUpdateMaterial("M_DevelopmentWorld_Flame", new Color(1.00f, 0.78f, 0.42f), unlit: true)
             };
         }
 
