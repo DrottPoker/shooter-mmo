@@ -652,7 +652,9 @@ has none, because it runs the code of its own project.
   build processor of the Editor, writes that file into
   `Assets/Content/Config` before the Addressables content build of every player
   build and deletes it afterwards, so it never exists in the project
-  otherwise, and Git ignores it. `ClientPlayerBuild` names the environment and
+  otherwise, and Git ignores it. A build that fails or is cancelled leaves the
+  file behind, so `ClientBuildFile` also deletes it as soon as the Editor has
+  no build running, and when the Editor loads its scripts. `ClientPlayerBuild` names the environment and
   the stamp that `tools/Build-Client.ps1` asks for, and adds the two versions
   of the code that it builds; any other build, from
   `File > Build Profiles` or a test player, bakes `local` with the commit of the
