@@ -127,7 +127,7 @@ namespace Mmorpg.Client.Editor
         }
 
         // Seven Iron Veins: a 2 by 2 group around (84, 0, -84) and three single veins, inside
-        // a ring of quarry rocks open to the town.
+        // a ring of quarry rocks open to the town, and the mine mouth in the east rock wall.
         private static void BuildQuarry(DevelopmentWorldBuilder builder)
         {
             var quarry = builder.Group(builder.Environment, "Quarry");
@@ -138,6 +138,7 @@ namespace Mmorpg.Client.Editor
             builder.Box(quarry, "QuarryBoulder01", new Vector3(96f, 1f, -90f), new Vector3(3f, 2f, 2.5f), palette.Rock, true, 25f);
             builder.Box(quarry, "QuarryBoulder02", new Vector3(74f, 0.75f, -92f), new Vector3(2f, 1.5f, 2f), palette.Rock, true, -10f);
             builder.Sign(quarry, "QuarrySign", new Vector3(64f, 0f, -62f), -45f, "QUARRY\nSeven Iron Veins");
+            BuildQuarryMineMouth(builder, quarry);
         }
 
         private static void BuildMeadow(DevelopmentWorldBuilder builder)

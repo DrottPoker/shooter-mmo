@@ -504,7 +504,9 @@ namespace Mmorpg.Client.Tests.EditMode
                          {
                              "Town", "Roads", "MovementCourse", "Highlands", "CombatRange", "InterestRoad",
                              "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarHatch",
-                             DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName
+                             DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName,
+                             DevelopmentWorld2Builder.MineGroupName, DevelopmentWorld2Builder.MineMouthGroupName,
+                             DevelopmentWorld2Builder.MineShaftTopGroupName
                          })
                 {
                     Assert.That(FindGameObject(scene, zone), Is.Not.Null, zone);
@@ -517,7 +519,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(meshes.Count(mesh => !mesh.transform.IsChildOf(keep)), Is.EqualTo(1));
                 Assert.That(meshes.Count(mesh => mesh.transform.IsChildOf(keep)), Is.EqualTo(12));
                 Assert.That(meshes.All(mesh => !mesh.convex), Is.True);
-                Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2));
+                // The highlands, the waterside, and the mine's tiles.
+                var mineTiles = DevelopmentWorld2Builder.MineTiles * DevelopmentWorld2Builder.MineTiles;
+                Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2 + mineTiles));
                 var highlands = FindGameObject(scene, "HighlandsTerrain").GetComponent<Terrain>();
                 Assert.That(highlands.transform.position, Is.EqualTo(DevelopmentWorld2Builder.HighlandsOrigin));
                 Assert.That(highlands.terrainData.size, Is.EqualTo(DevelopmentWorld2Builder.HighlandsSize));
@@ -668,17 +672,23 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
-        // Every light of the two cellars is a realtime point light without shadows or a cookie,
-        // and at most three of them reach any lit piece of a room, so the player's own light is
-        // the fourth of URP's four lights per object. A light reaches a piece when the sphere of
-        // its range meets the piece's bounds; the unlit void and flames take no light. The scene
-        // keeps one directional light, the sun.
+        // Every light of the two cellars and the mine is a realtime point light without shadows
+        // or a cookie, and at most three of them reach any lit piece of a room or tile of the
+        // mine's terrain, so the player's own light is the fourth of URP's four lights per object.
+        // A light reaches a piece when the sphere of its range meets the piece's bounds; the
+        // unlit void and flames take no light. The scene keeps one directional light, the sun.
         [Test]
-        public void DevelopmentWorldTwoCellarsKeepTheLightRule()
+        public void DevelopmentWorldTwoUndergroundKeepsTheLightRule()
         {
             WithScene(DevelopmentWorld2ScenePath, scene =>
             {
-                foreach (var groupName in new[] { DevelopmentWorld2Builder.CellarGroupName, DevelopmentWorld2Builder.LowerCellarGroupName })
+                var groups = new[]
+                {
+                    DevelopmentWorld2Builder.CellarGroupName,
+                    DevelopmentWorld2Builder.LowerCellarGroupName,
+                    DevelopmentWorld2Builder.MineGroupName
+                };
+                foreach (var groupName in groups)
                 {
                     var room = FindGameObject(scene, groupName);
                     var lights = room.GetComponentsInChildren<Light>(true);
@@ -695,13 +705,27 @@ namespace Mmorpg.Client.Tests.EditMode
                         .Where(renderer => renderer.sharedMaterial.shader.name != DevelopmentWorldPalette.UnlitShaderName)
                         .ToArray();
                     Assert.That(lit, Is.Not.Empty, groupName);
-                    foreach (var renderer in lit)
+                    var pieces = lit.Select(renderer => (renderer.name, renderer.bounds))
+                        .Concat(room.GetComponentsInChildren<Terrain>(true).Select(terrain => (
+                            terrain.name,
+                            new Bounds(terrain.transform.position + terrain.terrainData.bounds.center, terrain.terrainData.bounds.size))));
+                    foreach (var (name, bounds) in pieces)
                     {
-                        var bounds = renderer.bounds;
                         var reaching = lights.Count(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range);
-                        Assert.That(reaching, Is.LessThanOrEqualTo(DevelopmentWorld2Builder.MaximumLightsPerPiece), renderer.name);
+                        Assert.That(reaching, Is.LessThanOrEqualTo(DevelopmentWorld2Builder.MaximumLightsPerPiece), name);
                     }
                 }
+
+                // The mine's tiles count among the pieces above, and no torch stands east or south
+                // of its hall, so the side drift and the far passages stay dark.
+                var mine = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName);
+                var mineLights = mine.GetComponentsInChildren<Light>(true);
+                Assert.That(mine.GetComponentsInChildren<Terrain>(true).Length, Is.EqualTo(DevelopmentWorld2Builder.MineTiles * DevelopmentWorld2Builder.MineTiles));
+                Assert.That(
+                    mineLights.All(light => light.transform.position.x < DevelopmentWorld2Builder.MineHall.xMax + 1f
+                        && light.transform.position.z > DevelopmentWorld2Builder.MineHall.yMin - 1f),
+                    Is.True,
+                    "A torch of the mine stands beyond the hall.");
 
                 Assert.That(
                     scene.GetRootGameObjects()
@@ -709,6 +733,144 @@ namespace Mmorpg.Client.Tests.EditMode
                         .Count(light => light.type == LightType.Directional),
                     Is.EqualTo(1));
             });
+        }
+
+        // The mine below the quarry matches its place and transitions in world.json: its terrain
+        // tiles cover the place unrotated, share their edge heights, and paint floor, rock, and a
+        // matte black; its pillars are as high as the rock; its chasm's curbs and the bridge's
+        // rails are higher than a step; each framed opening's floor is its end's volume; and the
+        // shaft's top is a black square with a curb higher than a step, like the cellar hatch.
+        [Test]
+        public void DevelopmentWorldTwoMineMatchesItsTransitions()
+        {
+            var manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
+            var place = manifest.places.Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId);
+            var surface = manifest.places.First(candidate => candidate.kind == WorldPlaceKinds.Surface).id;
+            var mouth = manifest.transitions.Single(candidate => candidate.id == DevelopmentWorld2Builder.MineMouthTransitionId);
+            var shaft = manifest.transitions.Single(candidate => candidate.id == DevelopmentWorld2Builder.MineShaftTransitionId);
+            Assert.That(place.kind, Is.EqualTo(WorldPlaceKinds.Underground));
+            Assert.That(mouth.ends.Select(end => end.placeId), Is.EqualTo(new[] { surface, place.id }));
+            Assert.That(shaft.ends.Select(end => end.placeId), Is.EqualTo(new[] { place.id, surface }));
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).transform.parent.name, Is.EqualTo("Environment"));
+                Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthGroupName).transform.parent.name, Is.EqualTo("Quarry"));
+
+                const int tiles = DevelopmentWorld2Builder.MineTiles;
+                var size = DevelopmentWorld2Builder.MineTileSize;
+                var terrains = new Terrain[tiles, tiles];
+                for (var tileZ = 0; tileZ < tiles; tileZ++)
+                {
+                    for (var tileX = 0; tileX < tiles; tileX++)
+                    {
+                        var name = DevelopmentWorld2Builder.MinePrefix + "Terrain_" + tileX + "_" + tileZ;
+                        var terrain = FindGameObject(scene, name).GetComponent<Terrain>();
+                        terrains[tileX, tileZ] = terrain;
+                        Assert.That(terrain.transform.position, Is.EqualTo(new Vector3(
+                            place.bounds.minimumX + (tileX * size),
+                            DevelopmentWorld2Builder.MineTerrainBottom,
+                            place.bounds.minimumZ + (tileZ * size))), name);
+                        Assert.That(terrain.transform.rotation, Is.EqualTo(Quaternion.identity), name);
+                        Assert.That(terrain.transform.lossyScale, Is.EqualTo(Vector3.one), name);
+                        Assert.That(terrain.terrainData.size, Is.EqualTo(new Vector3(size, DevelopmentWorld2Builder.MineTerrainHeight, size)), name);
+                        Assert.That(terrain.terrainData.heightmapResolution, Is.EqualTo(DevelopmentWorld2Builder.MineHeightmapResolution), name);
+                        Assert.That(terrain.allowAutoConnect, Is.True, name);
+                        Assert.That(terrain.groupingID, Is.EqualTo(terrains[0, 0].groupingID), name);
+                        Assert.That(
+                            terrain.terrainData.terrainLayers.Select(layer => layer.name),
+                            Is.EqualTo(new[] { "TL_DevelopmentWorld2_MineFloor", "TL_DevelopmentWorld2_Rock", "TL_DevelopmentWorld2_MineBlack" }),
+                            name);
+                        var black = terrain.terrainData.terrainLayers[2];
+                        Assert.That(black.smoothness, Is.EqualTo(0f), name);
+                        Assert.That(black.metallic, Is.EqualTo(1f), name);
+                        Assert.That(black.diffuseTexture.GetPixel(0, 0), Is.EqualTo(new Color(0f, 0f, 0f, 0f)), name);
+                    }
+                }
+
+                // Neighboring tiles share every sample of their common edge.
+                var last = DevelopmentWorld2Builder.MineHeightmapResolution - 1;
+                for (var tileZ = 0; tileZ < tiles; tileZ++)
+                {
+                    for (var tileX = 0; tileX < tiles; tileX++)
+                    {
+                        for (var sample = 0; sample <= last; sample++)
+                        {
+                            if (tileX + 1 < tiles)
+                            {
+                                Assert.That(
+                                    terrains[tileX + 1, tileZ].terrainData.GetHeight(0, sample),
+                                    Is.EqualTo(terrains[tileX, tileZ].terrainData.GetHeight(last, sample)),
+                                    "east edge of tile " + tileX + "_" + tileZ);
+                            }
+
+                            if (tileZ + 1 < tiles)
+                            {
+                                Assert.That(
+                                    terrains[tileX, tileZ + 1].terrainData.GetHeight(sample, 0),
+                                    Is.EqualTo(terrains[tileX, tileZ].terrainData.GetHeight(sample, last)),
+                                    "north edge of tile " + tileX + "_" + tileZ);
+                            }
+                        }
+                    }
+                }
+
+                var prefix = DevelopmentWorld2Builder.MinePrefix;
+                for (var index = 1; index <= DevelopmentWorld2Builder.MinePillars.Length; index++)
+                {
+                    var pillar = FindGameObject(scene, prefix + "Pillar" + index.ToString("00")).GetComponent<BoxCollider>().bounds;
+                    Assert.That(pillar.min.y, Is.EqualTo(DevelopmentWorld2Builder.MineHallFloor).Within(0.001f));
+                    Assert.That(pillar.size.y, Is.EqualTo(DevelopmentWorld2Builder.MineWallHeight).Within(0.001f));
+                    var top = FindGameObject(scene, prefix + "Pillar" + index.ToString("00") + "Top");
+                    Assert.That(AssetDatabase.GetAssetPath(top.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath));
+                }
+
+                foreach (var curb in new[] { "ChasmCurbWestSouth", "ChasmCurbWestNorth", "ChasmCurbEastSouth", "ChasmCurbEastNorth" })
+                {
+                    var bounds = FindGameObject(scene, prefix + curb).GetComponent<BoxCollider>().bounds;
+                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorld2Builder.MineUpperFloor + DevelopmentWorldBuilder.StepHeight), curb);
+                }
+
+                var deck = FindGameObject(scene, prefix + "BridgeDeck").GetComponent<BoxCollider>().bounds;
+                foreach (var rail in new[] { "BridgeRailSouth", "BridgeRailNorth" })
+                {
+                    var bounds = FindGameObject(scene, prefix + rail).GetComponent<BoxCollider>().bounds;
+                    Assert.That(bounds.max.y, Is.GreaterThan(deck.max.y + DevelopmentWorldBuilder.StepHeight), rail);
+                    Assert.That(bounds.min.x, Is.LessThanOrEqualTo(deck.min.x + 0.001f), rail);
+                    Assert.That(bounds.max.x, Is.GreaterThanOrEqualTo(deck.max.x - 0.001f), rail);
+                }
+
+                // Each framed opening's black floor is its end's volume, seen from above.
+                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineMouthPrefix + "Floor", mouth.ends[0].volume);
+                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineEntryPrefix + "Floor", mouth.ends[1].volume);
+                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineShaftPrefix + "Floor", shaft.ends[0].volume);
+
+                var square = DevelopmentWorld2Builder.MineShaftTop;
+                var shaftTop = shaft.ends[1].volume;
+                Assert.That(shaftTop.minimumX, Is.EqualTo(square.xMin + 0.3f).Within(0.001f));
+                Assert.That(shaftTop.maximumX, Is.EqualTo(square.xMax - 0.3f).Within(0.001f));
+                Assert.That(shaftTop.minimumZ, Is.EqualTo(square.yMin + 0.3f).Within(0.001f));
+                Assert.That(shaftTop.maximumZ, Is.EqualTo(square.yMax - 0.3f).Within(0.001f));
+                var topPrefix = DevelopmentWorld2Builder.MineShaftTopPrefix;
+                Assert.That(FindGameObject(scene, topPrefix + "Opening").GetComponent<Collider>(), Is.Null);
+                foreach (var curb in new[] { "CurbWest", "CurbSouth", "CurbEast" })
+                {
+                    var bounds = FindGameObject(scene, topPrefix + curb).GetComponent<BoxCollider>().bounds;
+                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
+                }
+
+                Assert.That(FindGameObject(scene, topPrefix + "Sill").GetComponent<Collider>(), Is.Null);
+            });
+        }
+
+        // The bounds of the black floor of a framed opening match the volume across X and Z.
+        private static void AssertFloorIsTheVolume(Scene scene, string floorName, WorldVolumeDocument volume)
+        {
+            var floor = FindGameObject(scene, floorName).GetComponent<Renderer>().bounds;
+            Assert.That(floor.min.x, Is.EqualTo(volume.minimumX).Within(0.01f), floorName);
+            Assert.That(floor.max.x, Is.EqualTo(volume.maximumX).Within(0.01f), floorName);
+            Assert.That(floor.min.z, Is.EqualTo(volume.minimumZ).Within(0.01f), floorName);
+            Assert.That(floor.max.z, Is.EqualTo(volume.maximumZ).Within(0.01f), floorName);
+            Assert.That(volume.minimumY, Is.LessThanOrEqualTo(floor.min.y), floorName);
         }
 
         // A cellar's stair up holds its transition's volume on its top two steps.
@@ -830,6 +992,33 @@ namespace Mmorpg.Client.Tests.EditMode
                         .Concat(new[] { "CurbWest", "CurbSouth", "VoidWest", "VoidEast", "VoidSouth", "VoidNorth", "VoidBottom" }.Select(piece => cellarPrefix + "Stairwell" + piece))
                         .ToArray();
                     AssertArea(authoring.OpeningArea(stair, 0), PiecesBounds(scene, well), 0f, clearance, "stairwell");
+
+                    // The mine: its mouth in the quarry and the frame of its entry, the shaft's
+                    // foot with its ladder, and the shaft's top. A framed opening's area covers its
+                    // black panel and cheeks, its posts and lintel, and its floor, from below the
+                    // floor to above the frame; the shaft's top covers its curb, its sill, and the
+                    // ladder's top, from below the ground to above the ladder.
+                    var mouth = authoring.TransitionIndex(DevelopmentWorld2Builder.MineMouthTransitionId);
+                    Assert.That(authoring.OpeningKind(mouth, 0), Is.EqualTo(TransitionOpeningKind.MineEntrance));
+                    Assert.That(authoring.OpeningKind(mouth, 1), Is.EqualTo(TransitionOpeningKind.MineExit));
+                    var shaft = authoring.TransitionIndex(DevelopmentWorld2Builder.MineShaftTransitionId);
+                    Assert.That(authoring.OpeningKind(shaft, 0), Is.EqualTo(TransitionOpeningKind.LadderUp));
+                    Assert.That(authoring.OpeningKind(shaft, 1), Is.EqualTo(TransitionOpeningKind.LadderDown));
+                    var frame = new[] { "Panel", "CheekLeft", "CheekRight", "PostLeft", "PostRight", "Lintel", "Floor" };
+                    AssertArea(authoring.OpeningArea(mouth, 0),
+                        RendererBounds(scene, frame.Select(piece => DevelopmentWorld2Builder.MineMouthPrefix + piece).ToArray()),
+                        clearance, clearance, "mine mouth");
+                    AssertArea(authoring.OpeningArea(mouth, 1),
+                        RendererBounds(scene, frame.Select(piece => DevelopmentWorld2Builder.MineEntryPrefix + piece).ToArray()),
+                        clearance, clearance, "mine entry");
+                    AssertArea(authoring.OpeningArea(shaft, 0),
+                        RendererBounds(scene, frame.Concat(new[] { "LadderRailLeft", "LadderRailRight" })
+                            .Select(piece => DevelopmentWorld2Builder.MineShaftPrefix + piece).ToArray()),
+                        clearance, clearance, "shaft's foot");
+                    AssertArea(authoring.OpeningArea(shaft, 1),
+                        RendererBounds(scene, new[] { "CurbWest", "CurbSouth", "CurbEast", "Sill", "LadderRailWest", "LadderRailEast" }
+                            .Select(piece => DevelopmentWorld2Builder.MineShaftTopPrefix + piece).ToArray()),
+                        clearance, clearance, "shaft's top");
                 }
 
                 // No two ends' click areas overlap.
@@ -850,6 +1039,18 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             return names
                 .Select(name => FindGameObject(scene, name).GetComponent<BoxCollider>().bounds)
+                .Aggregate((all, next) =>
+                {
+                    all.Encapsulate(next);
+                    return all;
+                });
+        }
+
+        // The bounds of the renderers of the named pieces together, colliders or not.
+        private static Bounds RendererBounds(Scene scene, params string[] names)
+        {
+            return names
+                .Select(name => FindGameObject(scene, name).GetComponent<Renderer>().bounds)
                 .Aggregate((all, next) =>
                 {
                     all.Encapsulate(next);
@@ -1439,6 +1640,58 @@ namespace Mmorpg.Client.Tests.EditMode
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
+        }
+
+        // The baked collision of the mine matches its terrain tiles at heightmap samples on every
+        // tile edge and inside the tiles, so the tiles meet without a seam in the collision too.
+        [Test]
+        public void BakedMineCollisionMatchesItsTerrainAcrossTheTileEdges()
+        {
+            Assert.That(UnityWorldCollisionLoader.TryLoad("development-world-2", out var collisionWorld, out var error), Is.True, error);
+            WithScene(DevelopmentWorld2ScenePath, scene =>
+            {
+                var mine = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName);
+                var terrains = mine.GetComponentsInChildren<Terrain>(true);
+                var buffer = new CollisionQueryBuffer();
+                var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
+                    .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
+                // Lines along Z and along X every half tile, through the tile edges, with a
+                // heightmap sample every 3.5 m along each line.
+                var half = DevelopmentWorld2Builder.MineTileSize * 0.5f;
+                var points = new List<Vector3>();
+                for (var line = place.minimumX + half; line < place.maximumX; line += half)
+                {
+                    for (var along = place.minimumZ + 1f; along < place.maximumZ; along += 3.5f)
+                    {
+                        points.Add(new Vector3(line, 0f, along));
+                        points.Add(new Vector3(place.minimumX + (along - place.minimumZ), 0f, place.minimumZ + (line - place.minimumX)));
+                    }
+                }
+
+                foreach (var point in points)
+                {
+                    foreach (var terrain in terrains.Where(terrain => Covers(terrain, point)))
+                    {
+                        var expected = terrain.transform.position.y + terrain.SampleHeight(point);
+                        Assert.That(CollisionRaycast.TryRaycast(
+                            collisionWorld,
+                            new SimulationVector3(point.x, 100f, point.z),
+                            new SimulationVector3(0f, -1f, 0f),
+                            200f,
+                            CollisionLayers.Terrain,
+                            buffer,
+                            out var hit), Is.True, point.ToString());
+                        Assert.That(hit.Point.Y, Is.EqualTo(expected).Within(0.001f), terrain.name + " at " + point);
+                    }
+                }
+            });
+        }
+
+        private static bool Covers(Terrain terrain, Vector3 point)
+        {
+            var origin = terrain.transform.position;
+            var size = terrain.terrainData.size;
+            return point.x >= origin.x && point.x <= origin.x + size.x && point.z >= origin.z && point.z <= origin.z + size.z;
         }
 
         private static void WithScene(string scenePath, System.Action<Scene> assertions)

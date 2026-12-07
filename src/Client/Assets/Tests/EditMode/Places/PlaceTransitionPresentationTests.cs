@@ -33,6 +33,13 @@ namespace Mmorpg.Client.Tests.EditMode
         private static readonly Bounds StairwellArea = Area(17.2f, -2.7f, 1001.7f, 19.7f, 0.6f, 1005.2f);
         private static readonly Bounds LowerCellarStairArea = Area(0f, 0f, 1227f, 2.7f, 5.3f, 1232f);
 
+        // The mine's frames from 0.1 m below the floor to 0.1 m above the lintel, and the shaft top
+        // with its curbs and ladder.
+        private static readonly Bounds MineMouthArea = Area(114.1f, -0.1f, -91.2f, 116.45f, 2.7f, -88.8f);
+        private static readonly Bounds MineEntryArea = Area(303.55f, 3.9f, 1062.8f, 305.9f, 6.7f, 1065.2f);
+        private static readonly Bounds MineShaftArea = Area(413.8f, 6.9f, 1120.1f, 416.2f, 9.7f, 1122.45f);
+        private static readonly Bounds MineShaftTopArea = Area(163.7f, -0.1f, -166.3f, 166.3f, 1.1f, -163.7f);
+
         private readonly List<Object> objects = new List<Object>();
         private WorldManifestDocument manifest;
         private WorldPlacesAuthoring places;
@@ -53,9 +60,15 @@ namespace Mmorpg.Client.Tests.EditMode
                 new[]
                 {
                     TransitionOpeningKind.HatchDown, TransitionOpeningKind.StairsUp,
-                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp
+                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp,
+                    TransitionOpeningKind.MineEntrance, TransitionOpeningKind.MineExit,
+                    TransitionOpeningKind.LadderUp, TransitionOpeningKind.LadderDown
                 },
-                new[] { HatchArea, CellarStairArea, StairwellArea, LowerCellarStairArea });
+                new[]
+                {
+                    HatchArea, CellarStairArea, StairwellArea, LowerCellarStairArea,
+                    MineMouthArea, MineEntryArea, MineShaftArea, MineShaftTopArea
+                });
             Assert.That(places.TryValidate(out var error), Is.True, error);
 
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath);
@@ -340,6 +353,42 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 0.5f), 0f, well.center.y), stairTransition, 0);
             AssertNotFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 2f), 0f, well.center.y));
             Assert.That(PlaceTransitionMenu.TryFindOpening(null, new Vector3(well.center.x, -rise, well.center.y), out _, out _), Is.False);
+        }
+
+        // The mine's openings: each frame's floor and the shaft top, with their ways through, not
+        // the floor 0.5 m outside their areas.
+        [Test]
+        public void TheMineOpeningsOfferTheirWaysThrough()
+        {
+            var texts = FixtureTexts.Ui();
+            var menu = Create<PlaceTransitionMenu>("PlaceTransitionMenu");
+            menu.Initialize(places, presenter, null, localPlayers, new GameMessageLog(), texts);
+            var mouth = places.TransitionIndex(DevelopmentWorld2Builder.MineMouthTransitionId);
+            var shaft = places.TransitionIndex(DevelopmentWorld2Builder.MineShaftTransitionId);
+            var openings = new[]
+            {
+                (mouth, 0, "Enter the mine", MineMouthArea),
+                (mouth, 1, "Leave the mine", MineEntryArea),
+                (shaft, 0, "Climb up the ladder", MineShaftArea),
+                (shaft, 1, "Climb down the ladder", MineShaftTopArea)
+            };
+
+            foreach (var (transition, end, label, area) in openings)
+            {
+                var volume = places.Volume(transition, end);
+                var floor = new Vector3(
+                    (volume.minimumX + volume.maximumX) * 0.5f,
+                    volume.minimumY + 0.2f,
+                    (volume.minimumZ + volume.maximumZ) * 0.5f);
+                AssertFound(floor, transition, end);
+
+                var builder = new WorldMenuBuilder();
+                builder.Begin(default(Ray), null);
+                menu.AddOptionsAt(builder, floor);
+                builder.Finish();
+                Assert.That(builder.Default.Label, Is.EqualTo(label));
+                AssertNotFound(new Vector3(area.max.x + 0.5f, floor.y, area.max.z + 0.5f));
+            }
         }
 
         [Test]

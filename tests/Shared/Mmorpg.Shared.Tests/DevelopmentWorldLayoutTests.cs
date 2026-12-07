@@ -23,6 +23,29 @@ public sealed class DevelopmentWorldLayoutTests
     private const string CellarStairId = "keep-cellar-stair";
     private const string CellarPlaceId = "keep-cellar-upper";
     private const string LowerCellarPlaceId = "keep-cellar-lower";
+    private const string MineMouthId = "quarry-mine-mouth";
+    private const string MineShaftId = "quarry-mine-shaft";
+    private const string MinePlaceId = "quarry-mine";
+
+    // The mine's numbers as DevelopmentWorld2Builder.Mine.cs builds them: the top of the rock
+    // stands MineWallHeight above the floor beside it, and the chasm lies across the upper
+    // passage between the bridge's rims, its deck between its rails and its curbs on both rims.
+    private const float MineWallHeight = 2.5f;
+    private const float MineHallFloor = 4f;
+    private const float MineDriftFloor = 2f;
+    private const float MineUpperFloor = 9f;
+    private const float MineChasmWestX = 403.25f;
+    private const float MineChasmEastX = 409.25f;
+    private const float MineChasmPassageZ = 1066f;
+    private const float MinePassageWidth = 5f;
+    private const float MineBridgeSouthZ = 1064.5f;
+    private const float MineBridgeNorthZ = 1067.5f;
+    private const float MineBridgeDeckTop = 9.05f;
+    private const float MineRailThickness = 0.1f;
+    private const float MineCurbWidth = 0.5f;
+
+    // An aggressive Mob's spawn and patrol keep this far from every arrival of its place.
+    private const float AggressiveArrivalDistance = 20f;
 
     private static readonly Lazy<ChunkedStaticCollisionWorld> DevelopmentWorld1 =
         new(() => LoadCheckedInWorld(StressArena));
@@ -56,15 +79,19 @@ public sealed class DevelopmentWorldLayoutTests
         }
     }
 
-    // Both ends of the keep's cellar hatch and of the stair between the two cellars: a
-    // character arrives on the floor on clear ground, grounded at once, and in the place of its
-    // end.
+    // Both ends of every transition: of the keep's cellar hatch, of the stair between the two
+    // cellars, of the mine mouth, and of the mine's shaft. A character arrives on the floor on
+    // clear ground, grounded at once, and in the place of its end.
     [Theory]
     [InlineData(CellarHatchId, 0)]
     [InlineData(CellarHatchId, 1)]
     [InlineData(CellarStairId, 0)]
     [InlineData(CellarStairId, 1)]
-    public void KeepCellarArrivalsStandOnClearGround(string transitionId, int endIndex)
+    [InlineData(MineMouthId, 0)]
+    [InlineData(MineMouthId, 1)]
+    [InlineData(MineShaftId, 0)]
+    [InlineData(MineShaftId, 1)]
+    public void TransitionArrivalsStandOnClearGround(string transitionId, int endIndex)
     {
         var manifest = LoadManifest(TestWorld);
         var end = Transition(manifest, transitionId).ends[endIndex];
@@ -242,6 +269,374 @@ public sealed class DevelopmentWorldLayoutTests
         var beyond = new SimulationVector3(x + (deltaX / length * 3f), y, z + (deltaZ / length * 3f));
         var walked = AssertWalksUntilBlocked(settings, start, beyond);
         AssertOnTheCellarStairOrFloor(placeId, walked, "the walk to " + target);
+    }
+
+    // Every opening of the mine is walked into: the mine mouth from the quarry's floor, the
+    // shaft's top from the open ground north of it, the entry's frame inside the mine from its
+    // arrival, and the shaft's foot from the far side of the bridge. Each route ends on the
+    // middle of its end's volume.
+    [Theory]
+    [InlineData("the mine mouth from the quarry", MineMouthId, 0, 104f, 0f, -92f, 0f)]
+    [InlineData("the shaft's top from the open ground", MineShaftId, 1, 165f, 0f, -155f, 0f)]
+    [InlineData("the entry's frame from the mine's arrival", MineMouthId, 1, 312f, 4f, 1064f, 4f)]
+    [InlineData("the shaft's foot from the bridge", MineShaftId, 0, 414f, 9f, 1066f, 7f)]
+    public void QuarryMineOpeningsAreReachedByWalking(
+        string target,
+        string transitionId,
+        int endIndex,
+        float startX,
+        float startY,
+        float startZ,
+        float y)
+    {
+        var manifest = LoadManifest(TestWorld);
+        var volume = Transition(manifest, transitionId).ends[endIndex].volume;
+        var destination = new SimulationVector3(
+            (volume.minimumX + volume.maximumX) * 0.5f,
+            y,
+            (volume.minimumZ + volume.maximumZ) * 0.5f);
+
+        var (_, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), destination);
+
+        AssertInTheVolume(manifest, transitionId, endIndex, final, target);
+    }
+
+    // The parts of the mine, walked to one after the other: from the arrival through the lit
+    // passage into the hall, up the ramp onto the ledge, up the 5 m climb of the dark passage to
+    // the hairpin, round the hairpin and over the bridge, and down into the side drift's room
+    // between its Iron Veins.
+    [Theory]
+    [InlineData("the hall from the arrival", 308.15f, 4f, 1064f, 337f, 4f, 1042.5f)]
+    [InlineData("the ledge up the ramp", 337f, 4f, 1042.5f, 340f, 6.5f, 1053.75f)]
+    [InlineData("the hairpin up the climb", 337f, 4f, 1042.5f, 380f, 9f, 1078f)]
+    [InlineData("the far side of the chasm over the bridge", 380f, 9f, 1078f, 414f, 9f, 1066f)]
+    [InlineData("the side drift's room", 337f, 4f, 1042.5f, 374f, 2f, 1012.5f)]
+    public void QuarryMinePartsAreReachedByWalking(
+        string target,
+        float startX,
+        float startY,
+        float startZ,
+        float x,
+        float y,
+        float z)
+    {
+        var (_, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, target, new(startX, startY, startZ), new(x, y, z));
+
+        AssertInsideTheMine(final, target);
+    }
+
+    // The way over the chasm is the bridge's deck: wherever the route is above the chasm, the
+    // character walks on the deck between its rails.
+    [Fact]
+    public void QuarryMineChasmIsCrossedOnTheBridge()
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(380f, MineUpperFloor, 1078f);
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(414f, MineUpperFloor, 1066f));
+        Assert.Equal(MovementPathPlanStatus.Reached, plan.Status);
+
+        var path = new MovementPath(1, plan.Waypoints.ToArray());
+        var state = PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, start.X, start.Y, start.Z, 0f);
+        var crossed = false;
+        for (uint tick = 1; tick <= 3_000 && state.PathProgress.NextWaypointIndex < path.Count; tick++)
+        {
+            state = PlayerMovementSimulation.Step(state, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
+            if (state.PositionX > MineChasmWestX && state.PositionX < MineChasmEastX)
+            {
+                Assert.InRange(state.PositionZ, MineBridgeSouthZ + MineRailThickness, MineBridgeNorthZ - MineRailThickness);
+                Assert.InRange(state.PositionY, MineBridgeDeckTop - 0.05f, MineBridgeDeckTop + 0.05f);
+                crossed = true;
+            }
+        }
+
+        Assert.True(crossed, "The route never crossed the chasm.");
+        Assert.Equal(path.Count, state.PathProgress.NextWaypointIndex);
+    }
+
+    // A straight walk at the chasm beside the bridge stops at the curb on its rim, south and
+    // north of the deck, and a walk off the deck's side stops at its rail; nobody falls.
+    [Theory]
+    [InlineData("the curb south of the bridge", 399f, 1064f, 412f, 1064f)]
+    [InlineData("the curb north of the bridge", 399f, 1068f, 412f, 1068f)]
+    [InlineData("the curb south of the bridge from the east", 413f, 1064f, 400f, 1064f)]
+    [InlineData("the bridge's south rail", 406.25f, 1066f, 406.25f, 1061f)]
+    [InlineData("the bridge's north rail", 406.25f, 1066f, 406.25f, 1071f)]
+    public void QuarryMineChasmIsNotWalkedInto(string stop, float startX, float startZ, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        var startY = startX > MineChasmWestX && startX < MineChasmEastX ? MineBridgeDeckTop : MineUpperFloor;
+
+        var walked = AssertWalksUntilBlocked(
+            settings,
+            new SimulationVector3(startX, startY, startZ),
+            new SimulationVector3(x, MineUpperFloor, z));
+
+        Assert.True(walked.PositionY > MineUpperFloor - 0.05f, $"The walk at {stop} fell to {walked.PositionY}.");
+        if (walked.PositionX > MineChasmWestX - 0.25f && walked.PositionX < MineChasmEastX + 0.25f)
+        {
+            Assert.InRange(walked.PositionZ, MineBridgeSouthZ, MineBridgeNorthZ);
+        }
+    }
+
+    // The chasm, a rule of underground terrain rooms: it is at least 14 m deep, a curb higher
+    // than a step lines both of its rims across the passage wherever the bridge's deck does
+    // not, and the deck has a rail as high along both sides.
+    [Fact]
+    public void QuarryMineChasmIsLinedByCurbsAndItsBridgeByRails()
+    {
+        var world = DevelopmentWorld2.Value;
+        var half = MinePassageWidth * 0.5f;
+        foreach (var rim in new[] { MineChasmWestX - 0.25f - (MineCurbWidth * 0.5f), MineChasmEastX + 0.25f + (MineCurbWidth * 0.5f) })
+        {
+            for (var z = MineChasmPassageZ - half - 0.75f; z <= MineChasmPassageZ + half + 0.75f; z += 0.25f)
+            {
+                var ground = GroundBelow(world, rim, z).Y;
+                if (z > MineBridgeSouthZ + MineRailThickness && z < MineBridgeNorthZ - MineRailThickness)
+                {
+                    Assert.True(MathF.Abs(ground - MineBridgeDeckTop) < 0.01f, $"The deck at ({rim}, {z}) is at {ground}.");
+                }
+                else
+                {
+                    Assert.True(ground > MineUpperFloor + CharacterCollisionSettings.Default.StepHeight, $"The rim at ({rim}, {z}) is only {ground - MineUpperFloor} m high.");
+                }
+            }
+        }
+
+        for (var x = MineChasmWestX - 0.25f; x <= MineChasmEastX + 0.25f; x += 0.25f)
+        {
+            foreach (var rail in new[] { MineBridgeSouthZ + (MineRailThickness * 0.5f), MineBridgeNorthZ - (MineRailThickness * 0.5f) })
+            {
+                var ground = GroundBelow(world, x, rail).Y;
+                Assert.True(ground > MineBridgeDeckTop + CharacterCollisionSettings.Default.StepHeight, $"The rail at ({x}, {rail}) is only {ground - MineBridgeDeckTop} m high.");
+            }
+
+            if (x > MineChasmWestX + 0.25f && x < MineChasmEastX - 0.25f)
+            {
+                foreach (var z in new[] { MineChasmPassageZ - half + 0.25f, MineChasmPassageZ + half - 0.25f })
+                {
+                    Assert.True(GroundBelow(world, x, z).Y <= MineUpperFloor - 14f, $"The chasm at ({x}, {z}) is not 14 m deep.");
+                }
+            }
+        }
+    }
+
+    // The top of the rock is never reached: a route from the hall's floor onto the rock south
+    // of the hall, one from the ledge onto the rock beside the hall's west wall, whose top
+    // stands at the ledge's height, and one from the drift's room onto the rock of the place's
+    // closed rim each end as the closest point on the floor below.
+    [Theory]
+    [InlineData("the rock south of the hall", 337f, 4f, 1042.5f, 337f, 6.5f, 1031f, 4f)]
+    [InlineData("the rock west of the ledge", 340f, 6.5f, 1053.75f, 331f, 6.5f, 1049.5f, 4f)]
+    [InlineData("the rock above the drift's room", 374f, 2f, 1012.5f, 374f, 4.5f, 1003f, 2f)]
+    public void QuarryMineRockTopIsNotReached(
+        string target,
+        float startX,
+        float startY,
+        float startZ,
+        float x,
+        float y,
+        float z,
+        float floor)
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(startX, startY, startZ);
+
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, y, z));
+
+        Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route to {target} ended as {plan.Status}.");
+        var final = FollowToTheEnd(settings, start, plan);
+        Assert.InRange(final.PositionY, floor - 0.05f, floor + 0.15f);
+        AssertInsideTheMine(final, "the route to " + target);
+    }
+
+    // The mine is closed: a route from its floor toward a point 5 m outside each edge of its
+    // place ends inside it. East of the mine the World's bounds end, so that destination is
+    // clamped to them, and the route still ends inside.
+    [Theory]
+    [InlineData("west", 308.15f, 4f, 1064f, 295f, 1064f)]
+    [InlineData("south", 374f, 2f, 1012.5f, 374f, 995f)]
+    [InlineData("north", 415f, 7f, 1117.85f, 415f, 1133f)]
+    [InlineData("east", 415f, 7f, 1117.85f, 433f, 1117.85f)]
+    public void QuarryMineIsClosed(string side, float startX, float startY, float startZ, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        var start = new SimulationVector3(startX, startY, startZ);
+
+        var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, startY, z));
+
+        Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route out of the {side} edge ended as {plan.Status}.");
+        var final = FollowToTheEnd(settings, start, plan);
+        Assert.InRange(final.PositionY, startY - 0.05f, startY + 0.15f);
+        AssertInsideTheMine(final, "the route toward the " + side + " edge");
+    }
+
+    // A steep edge inside an underground terrain room is at most the rock's height above the
+    // floor: on the mine's terrain, every 0.5 m cell that a character reaches from an arrival
+    // in steps no higher than a step lies at most MineWallHeight above or below each neighbor,
+    // apart from the chasm, which its curbs line.
+    [Fact]
+    public void QuarryMineSteepEdgesAreAtMostTheWallHeight()
+    {
+        var world = DevelopmentWorld2.Value;
+        var place = Place(MinePlaceId);
+        const float cell = 0.5f;
+        var cells = (int)MathF.Round((place.maximumX - place.minimumX) / cell);
+        var heights = new float[cells, cells];
+        for (var row = 0; row < cells; row++)
+        {
+            for (var column = 0; column < cells; column++)
+            {
+                var x = place.minimumX + ((column + 0.5f) * cell);
+                var z = place.minimumZ + ((row + 0.5f) * cell);
+                Assert.True(
+                    CollisionRaycast.TryRaycast(
+                        world,
+                        new SimulationVector3(x, 50f, z),
+                        new SimulationVector3(0f, -1f, 0f),
+                        100f,
+                        CollisionLayers.Terrain,
+                        new CollisionQueryBuffer(),
+                        out var hit),
+                    $"The mine has no terrain at ({x}, {z}).");
+                heights[column, row] = hit.Point.Y;
+            }
+        }
+
+        var manifest = LoadManifest(TestWorld);
+        var reached = new bool[cells, cells];
+        var queue = new Queue<(int Column, int Row)>();
+        foreach (var end in manifest.transitions.SelectMany(transition => transition.ends).Where(end => end.placeId == MinePlaceId))
+        {
+            var column = (int)((end.arrival.x - place.minimumX) / cell);
+            var row = (int)((end.arrival.z - place.minimumZ) / cell);
+            reached[column, row] = true;
+            queue.Enqueue((column, row));
+        }
+
+        var neighbors = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) };
+        var count = 0;
+        while (queue.Count > 0)
+        {
+            var (column, row) = queue.Dequeue();
+            count++;
+            var height = heights[column, row];
+            foreach (var (stepColumn, stepRow) in neighbors)
+            {
+                var nextColumn = column + stepColumn;
+                var nextRow = row + stepRow;
+                if (nextColumn < 0 || nextRow < 0 || nextColumn >= cells || nextRow >= cells)
+                {
+                    continue;
+                }
+
+                var next = heights[nextColumn, nextRow];
+                if (!InTheChasm(place, column, row, cell) && !InTheChasm(place, nextColumn, nextRow, cell))
+                {
+                    Assert.True(
+                        MathF.Abs(next - height) <= MineWallHeight + 0.05f,
+                        $"The edge between ({column}, {row}) at {height} and ({nextColumn}, {nextRow}) at {next} is too high.");
+                }
+
+                if (!reached[nextColumn, nextRow] && MathF.Abs(next - height) <= CharacterCollisionSettings.Default.StepHeight)
+                {
+                    reached[nextColumn, nextRow] = true;
+                    queue.Enqueue((nextColumn, nextRow));
+                }
+            }
+        }
+
+        // The hall, the ledge, the climb's top, the drift's room, and the shaft's room are all
+        // part of the reached floor.
+        foreach (var (x, z) in new[] { (337f, 1042.5f), (340f, 1053.75f), (380f, 1078f), (374f, 1012.5f), (415f, 1115f) })
+        {
+            Assert.True(
+                reached[(int)((x - place.minimumX) / cell), (int)((z - place.minimumZ) / cell)],
+                $"The floor at ({x}, {z}) was not reached; {count} cells were.");
+        }
+    }
+
+    // A cell of the mine's grid in the chasm or on its rims, where the curbs line the drop.
+    private static bool InTheChasm(WorldBoundsDocument place, int column, int row, float cell)
+    {
+        var x = place.minimumX + ((column + 0.5f) * cell);
+        var z = place.minimumZ + ((row + 0.5f) * cell);
+        var half = MinePassageWidth * 0.5f;
+        return x > MineChasmWestX - 0.5f && x < MineChasmEastX + 0.5f
+            && z > MineChasmPassageZ - half - 1f && z < MineChasmPassageZ + half + 1f;
+    }
+
+    // Inside the mine, off the top of its rock, which covers its outer 3 m.
+    private static void AssertInsideTheMine(PlayerMovementState state, string what)
+    {
+        var place = Place(MinePlaceId);
+        Assert.InRange(state.PositionX, place.minimumX + 3f, place.maximumX - 3f);
+        Assert.InRange(state.PositionZ, place.minimumZ + 3f, place.maximumZ - 3f);
+        Assert.True(state.PositionY < 10f, $"{what} ended at height {state.PositionY}, on the rock.");
+    }
+
+    // Every actor in the mine stands on a flat patch of floor at the height that the builder
+    // states for its part, 1.5 m around it: the Feral Wolves on the hall's floor and the Iron
+    // Veins on the drift's.
+    [Fact]
+    public void QuarryMineActorsStandOnFlatFloor()
+    {
+        var manifest = LoadManifest(TestWorld);
+        var world = LoadSceneCollision(TestWorld);
+        var runtime = WorldActorTestData.CompileWorld(TestWorld);
+        var actors = runtime.Spawns.SpawnInstances
+            .Where(instance => manifest.places[WorldPlaces.FindPlace(manifest, instance.X, instance.Z)].id == MinePlaceId)
+            .ToArray();
+        Assert.Equal(8, actors.Length);
+        foreach (var actor in actors)
+        {
+            var floor = actor.ActorId == "mob.feral_wolf" ? MineHallFloor : MineDriftFloor;
+            Assert.True(actor.Y == floor, $"{actor.Id} stands at {actor.Y}, not on the floor at {floor}.");
+            for (var x = -1.5f; x <= 1.5f; x += 0.25f)
+            {
+                for (var z = -1.5f; z <= 1.5f; z += 0.25f)
+                {
+                    var ground = GroundBelow(world, actor.X + x, actor.Z + z).Y;
+                    Assert.True(MathF.Abs(ground - floor) < 0.02f, $"{actor.Id}'s ground at ({actor.X + x}, {actor.Z + z}) is at {ground}.");
+                }
+            }
+        }
+    }
+
+    // Every spawn point and patrol point of an aggressive Mob lies at least 20 m from every
+    // arrival in its place, so nobody arrives into a fight.
+    [Theory]
+    [MemberData(nameof(CheckedInWorldIds))]
+    public void AggressiveMobsStandAwayFromEveryArrivalOfTheirPlace(string worldId)
+    {
+        var manifest = LoadManifest(worldId);
+        var runtime = WorldActorTestData.CompileWorld(worldId);
+        var aggressive = runtime.Catalog.Actors
+            .Where(actor => runtime.Catalog.BrainProfiles.Any(brain =>
+                brain.Id == actor.BrainProfileId && brain.Aggression == WorldActorAggressionIds.Aggressive))
+            .Select(actor => actor.Id)
+            .ToHashSet();
+        var arrivals = manifest.transitions.SelectMany(transition => transition.ends).ToArray();
+        foreach (var instance in runtime.Spawns.SpawnInstances.Where(instance => aggressive.Contains(instance.ActorId)))
+        {
+            var points = new List<(float X, float Z)> { (instance.X, instance.Z) };
+            var patrol = runtime.Spawns.PatrolPaths.SingleOrDefault(path => path.Id == instance.PatrolPathId);
+            if (patrol != null)
+            {
+                points.AddRange(patrol.Points.Select(point => (point.X, point.Z)));
+            }
+
+            var place = manifest.places[WorldPlaces.FindPlace(manifest, instance.X, instance.Z)].id;
+            foreach (var end in arrivals.Where(end => end.placeId == place))
+            {
+                foreach (var (x, z) in points)
+                {
+                    var distance = MathF.Sqrt(MathF.Pow(end.arrival.x - x, 2f) + MathF.Pow(end.arrival.z - z, 2f));
+                    Assert.True(
+                        distance >= AggressiveArrivalDistance,
+                        $"{instance.Id} at ({x}, {z}) is only {distance} m from the arrival at ({end.arrival.x}, {end.arrival.z}).");
+                }
+            }
+        }
     }
 
     // The compiled collision holds one box per resource node, on the movement layer only, so

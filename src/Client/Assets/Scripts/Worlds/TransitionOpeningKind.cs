@@ -14,6 +14,18 @@ namespace Mmorpg.Client.Worlds
         StairsUp = 2,
 
         // A stair that leads down through the floor.
-        StairsDown = 3
+        StairsDown = 3,
+
+        // A mine mouth in a rock face, seen from outside the mine.
+        MineEntrance = 4,
+
+        // The way out of a mine, a framed opening in its rock seen from inside.
+        MineExit = 5,
+
+        // A ladder that leads up through a shaft.
+        LadderUp = 6,
+
+        // A ladder that leads down into a shaft in the ground.
+        LadderDown = 7
     }
 }

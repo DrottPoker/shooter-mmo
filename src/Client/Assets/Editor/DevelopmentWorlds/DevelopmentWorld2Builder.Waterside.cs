@@ -325,7 +325,7 @@ namespace Mmorpg.Client.Editor
             terrainData.terrainLayers = new[]
             {
                 CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Grass", new Color(0.36f, 0.47f, 0.33f)),
-                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Rock", new Color(0.45f, 0.42f, 0.38f)),
+                CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Rock", RockLayerColor),
                 CreateOrUpdateTerrainLayer("TL_DevelopmentWorld2_Sand", new Color(0.76f, 0.69f, 0.50f))
             };
             terrainData.SetAlphamaps(0, 0, CreateWatersideAlphamaps(terrainData));
