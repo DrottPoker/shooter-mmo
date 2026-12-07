@@ -325,6 +325,33 @@ public sealed class PlayingRoleTests
     }
 
     [Fact]
+    public void AWalkerWalksOnlyInsideThePlaceItStandsIn()
+    {
+        var body = new FakePlayingBody(PlayingKit.None) { World = SimulationBotWalkAreaTests.TwoPlaceWorld() };
+        body.View.Items.Load(Inventory(3));
+        body.MoveTo(10f, 1007f);
+        var walker = new WalkerRole(home: null, teleport: false, new Random(11));
+        var now = TimeSpan.Zero;
+        for (var think = 0; think < 200; think++)
+        {
+            now += TimeSpan.FromMilliseconds(500);
+            walker.Think(body, now);
+            if (think % 9 == 8)
+            {
+                body.MoveState = PlayingMoveState.Arrived;
+            }
+        }
+
+        Assert.Empty(body.Sent);
+        Assert.True(body.Walks.Count > 5);
+        Assert.All(body.Walks, walk =>
+        {
+            Assert.InRange(walk.X, 2f, 18f);
+            Assert.InRange(walk.Z, 1002f, 1012f);
+        });
+    }
+
+    [Fact]
     public void TheRosterFollowsTheSharesAndGivesTheSameSeedTheSameAssignments()
     {
         var scenario = new PlayingScenario(

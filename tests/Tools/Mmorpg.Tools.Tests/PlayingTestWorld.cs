@@ -4,6 +4,7 @@ using Mmorpg.Tools.SimulationBotClient;
 using Mmorpg.Tools.StackStressGenerator;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.Tests;
 
@@ -540,6 +541,15 @@ internal sealed class FakePlayingBody : IPlayingBotBody
     {
         ground = new SimulationVector3(x, 0f, z);
         return Math.Abs(x) < 190f && Math.Abs(z) < 190f;
+    }
+
+    // The World's manifest whose places the walk area comes from, or null for the bounds of the
+    // movement settings.
+    public WorldManifestDocument? World { get; set; }
+
+    public SimulationBotWalkArea WalkArea(RealtimeMovementSettings movement)
+    {
+        return SimulationBotWalkArea.Around(World, movement, Position.X, Position.Z);
     }
 
     public bool Equip(SimulationBotOwnedItem item, string equipmentSlotId) => Send(PlayingOperations.Equip);

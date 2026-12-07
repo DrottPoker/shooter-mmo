@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Tools.SimulationBotClient;
+using Mmorpg.WorldData.Worlds;
 using HeadlessSimulationBotClient = Mmorpg.Tools.SimulationBotClient.SimulationBotClient;
 
 namespace Mmorpg.Tools.StackStressGenerator;
@@ -123,6 +124,10 @@ public sealed record PlayingRunContext(
 
     // The GameService outage of the run, or null for a run without one.
     public StressOutageTracker? Outage { get; init; }
+
+    // The World's manifest, whose places keep a bot's random walks in the place it stands in,
+    // or null when the bots walk in the World's bounds.
+    public WorldManifestDocument? World { get; init; }
 }
 
 // One bot of the playing workload: a headless client with a world view, the body that sends
@@ -567,7 +572,8 @@ public sealed class PlayingStressBot : IStressBot, ISimulationBotRealtimeObserve
             context.Metrics,
             options.GameplayOperationTimeout,
             refreshInventory,
-            outage);
+            outage,
+            context.World);
     }
 
     // Nothing in here may throw: an exception on a poll thread ends the poll thread. A failed

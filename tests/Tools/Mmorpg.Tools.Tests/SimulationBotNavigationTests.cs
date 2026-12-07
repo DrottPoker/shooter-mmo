@@ -5,6 +5,7 @@ using Mmorpg.GameSimulation;
 using Mmorpg.Testing;
 using Mmorpg.Tools.ActiveSimulationBots;
 using Mmorpg.Tools.SimulationBotClient;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.Tests;
 
@@ -125,6 +126,41 @@ public sealed class SimulationBotNavigationTests
         Assert.Equal(2.3779707f, waypoint.X, 0.0001f);
         Assert.Equal(7.6748405f, waypoint.Z, 0.0001f);
         Assert.NotEqual(waypoint.X, Assert.Single(otherBot!.Waypoints).X);
+    }
+
+    [Fact]
+    public void AnActiveBotWalksOnlyInsideThePlaceItStandsIn()
+    {
+        var world = SimulationBotWalkAreaTests.TwoPlaceWorld();
+        var inCellar = WalkDestinations(world, new SimulationBotPosition(10f, 0f, 1007f));
+        var onSurface = WalkDestinations(world, new SimulationBotPosition(0f, 0f, 185f));
+        var withoutManifest = WalkDestinations(null, new SimulationBotPosition(10f, 0f, 1007f));
+
+        Assert.All(inCellar, destination =>
+        {
+            Assert.InRange(destination.X, 1f, 19f);
+            Assert.InRange(destination.Z, 1001f, 1013f);
+        });
+        Assert.All(onSurface, destination => Assert.InRange(destination.Z, -189f, 189f));
+        // The test can fail: the same walks leave the cellar's rectangle without the manifest.
+        Assert.Contains(withoutManifest, destination => destination.X < 1f || destination.X > 19f);
+    }
+
+    private static List<(float X, float Z)> WalkDestinations(
+        WorldManifestDocument? world,
+        SimulationBotPosition position)
+    {
+        var source = new ActiveSimulationBotInputSource(WalkingOptions(), 1, world: world);
+        var joined = PlayingTestWorld.Join();
+        var destinations = new List<(float X, float Z)>();
+        for (var behavior = 0u; behavior < 40; behavior++)
+        {
+            var path = source.SelectPath(1 + (behavior * 100_000), joined, position);
+            var waypoint = Assert.Single(path!.Waypoints);
+            destinations.Add((waypoint.X, waypoint.Z));
+        }
+
+        return destinations;
     }
 
     // A 28 m ground with a wall across the middle, 8 m wide, between the bot and its goal.

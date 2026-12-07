@@ -503,7 +503,7 @@ public abstract class PlayingRoleBase : IPlayingRole
 
 // Walks to random reachable destinations over the whole World with pauses, as the active
 // simulation bots do: about one behavior interval of walking away, at most 60 m, inside the
-// World, and sometimes it just stands.
+// place of the World it stands in, and sometimes it just stands.
 public sealed class WalkerRole : PlayingRoleBase
 {
     public const double IdleChance = 0.25;
@@ -571,14 +571,10 @@ public sealed class WalkerRole : PlayingRoleBase
         var settings = session.MovementSettings;
         var angle = Random.NextDouble() * Math.PI * 2d;
         var distance = Math.Min(settings.WalkSpeed * duration.TotalSeconds, MaximumWalkDistance);
-        var x = (float)Math.Clamp(
+        var (x, z) = body.WalkArea(settings).Clamp(
             body.Position.X + (Math.Sin(angle) * distance),
-            settings.MinimumX + BoundsMargin,
-            settings.MaximumX - BoundsMargin);
-        var z = (float)Math.Clamp(
             body.Position.Z + (Math.Cos(angle) * distance),
-            settings.MinimumZ + BoundsMargin,
-            settings.MaximumZ - BoundsMargin);
+            BoundsMargin);
         walking = true;
         body.WalkTo(new SimulationVector3(x, body.Position.Y, z));
     }
