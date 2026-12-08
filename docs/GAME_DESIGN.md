@@ -571,15 +571,17 @@ everything above the character's storey or, on the way up a stair, above the
 storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
-transitions between them, with three open-topped underground places in
+transitions between them, with four open-topped underground places in
 Development World 2, the pilot keep's upper cellar, reached down a stone stair
 through the keep's floor, and its lower cellar, a crypt with a raised part reached down a stairwell in
 the upper cellar's floor, the first level reached from another level, both
-built of pieces from a kit whose walls are cut down toward the camera, and a
+built of pieces from a kit whose walls are cut down toward the camera, a
 large mine below the quarry, built of a kit of rock and timber, entered through
 a mine mouth and left up a shaft to another spot of the surface, whose rock
 walls, ramps, ledge, and chasm with a bridge are the first natural underground
-room; the fade
+room, and a root cellar of the same rock below the town, reached down a shaft
+from a hatch; transition ends that are arrival only, which no development
+World uses yet; the fade
 through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own
@@ -667,6 +669,15 @@ RuneScape does, opened above the character.
   that walks into one end to the arrival point of the other. A cave within a
   cave is therefore a transition between two underground places. The move
   stays within the World: no change of Worlds and no loading screen.
+- An end of a transition can be arrival only: a character arrives there and
+  cannot go back through it, so a way can lead only into a place, such as a
+  drop into a cave, or only out of it, such as a tunnel that comes out on the
+  surface. The other end can always be entered. An arrival-only end has no
+  volume to walk into, and its opening, where it has one, offers only Examine.
+- Nobody can be trapped: from every place that has a transition end, a chain
+  of transitions, each entered at an end that can be entered, leads back to
+  the place that holds the spawn. Any other surface place counts as a place
+  like a cave. A World that breaks this rule does not load.
 - A transition looks like an opening that ends in darkness, such as a mine
   mouth, a stair, a shaft, or a cellar hatch, and walking into the darkness
   goes through. A click on the opening offers going through as its first

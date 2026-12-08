@@ -81,6 +81,12 @@ namespace Mmorpg.Client.Editor
         // the square on exactly one axis and within the square's width on the other.
         public static UndergroundRoomHatch Plan(string transitionId, WorldTransitionEndDocument end, float groundHeight)
         {
+            if (!WorldPlaces.CanBeEntered(end))
+            {
+                throw new InvalidOperationException(
+                    "The surface end of " + transitionId + " is arrival only; a room's hatch cannot express an arrival-only end yet.");
+            }
+
             var volume = end.volume;
             var middle = new Vector2((volume.minimumX + volume.maximumX) * 0.5f, (volume.minimumZ + volume.maximumZ) * 0.5f);
             const float half = Size * 0.5f;

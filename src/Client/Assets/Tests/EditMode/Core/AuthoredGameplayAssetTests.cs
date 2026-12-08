@@ -892,7 +892,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // The scene's places are the manifest's, field by field, on Gameplay/Places without a
-        // collider, and every transition end names the look and the click area of its opening.
+        // collider, and every transition end that can be entered names the look and the click
+        // area of its opening; an arrival-only end may have none.
         [TestCase(DevelopmentWorld1ScenePath, "development-world-1")]
         [TestCase(DevelopmentWorld2ScenePath, "development-world-2")]
         public void TheScenesPlacesAreTheManifestsWithAnOpeningForEveryEnd(string scenePath, string worldId)
@@ -920,7 +921,11 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(JsonUtility.ToJson(authoring.Transition(index)), Is.EqualTo(JsonUtility.ToJson(manifest.transitions[index])), manifest.transitions[index].id);
                     for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
                     {
-                        Assert.That(authoring.OpeningKind(index, end), Is.Not.EqualTo(TransitionOpeningKind.None), manifest.transitions[index].id + " end " + end);
+                        Assert.That(authoring.CanBeEntered(index, end), Is.EqualTo(WorldPlaces.CanBeEntered(manifest.transitions[index].ends[end])));
+                        if (authoring.CanBeEntered(index, end))
+                        {
+                            Assert.That(authoring.OpeningKind(index, end), Is.Not.EqualTo(TransitionOpeningKind.None), manifest.transitions[index].id + " end " + end);
+                        }
                     }
                 }
 
@@ -970,17 +975,119 @@ namespace Mmorpg.Client.Tests.EditMode
                     }
                 }
 
-                // No two ends' click areas overlap.
-                for (var first = 0; first < manifest.transitions.Length * WorldPlaces.TransitionEndCount; first++)
+                Assert.That(OverlappingOpenings(authoring), Is.Empty);
+            });
+        }
+
+        // Ends without an opening have the empty click area, which Bounds.Intersects counts as
+        // touching every other empty one, so the overlap check passes over them; two openings
+        // that overlap are still found.
+        [Test]
+        public void TheOpeningOverlapCheckPassesOverEndsWithoutAnOpening()
+        {
+            Assert.That(default(Bounds).Intersects(default(Bounds)), Is.True);
+            var manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
+            var firstLadder = OpeningTestArea(39f, -1f, 39f, 41f, 2f, 41f);
+            var secondLadder = OpeningTestArea(43f, -1f, 39f, 45f, 2f, 41f);
+            var transitions = new[]
+            {
+                OneWayDropForTest("test-drop-1", firstLadder, new Vector3(6f, 0f, 1010f)),
+                OneWayDropForTest("test-drop-2", secondLadder, new Vector3(8f, 0f, 1010f))
+            };
+            var kinds = new[] { TransitionOpeningKind.LadderDown, TransitionOpeningKind.None, TransitionOpeningKind.LadderDown, TransitionOpeningKind.None };
+            var gameObject = new GameObject("Places");
+            try
+            {
+                var authoring = gameObject.AddComponent<WorldPlacesAuthoring>();
+                authoring.Configure(manifest.places, transitions, kinds, new[] { firstLadder, default(Bounds), secondLadder, default(Bounds) });
+                Assert.That(authoring.TryValidate(out var error), Is.True, error);
+                Assert.That(OverlappingOpenings(authoring), Is.Empty);
+
+                var overlapping = OpeningTestArea(40f, -1f, 39f, 42f, 2f, 41f);
+                transitions[1] = OneWayDropForTest("test-drop-2", overlapping, new Vector3(8f, 0f, 1010f));
+                authoring.Configure(manifest.places, transitions, kinds, new[] { firstLadder, default(Bounds), overlapping, default(Bounds) });
+                Assert.That(OverlappingOpenings(authoring), Is.EqualTo(new[] { "opening 0 and opening 2" }));
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        // Every pair of ends with an opening whose click areas overlap, by index transition * 2 +
+        // end. An end without an opening, kind None, has no area and is passed over.
+        private static List<string> OverlappingOpenings(WorldPlacesAuthoring authoring)
+        {
+            var overlapping = new List<string>();
+            var count = authoring.TransitionCount * WorldPlaces.TransitionEndCount;
+            for (var first = 0; first < count; first++)
+            {
+                if (OpeningKindAt(authoring, first) == TransitionOpeningKind.None)
                 {
-                    for (var second = first + 1; second < manifest.transitions.Length * WorldPlaces.TransitionEndCount; second++)
+                    continue;
+                }
+
+                for (var second = first + 1; second < count; second++)
+                {
+                    if (OpeningKindAt(authoring, second) != TransitionOpeningKind.None
+                        && OpeningAreaAt(authoring, first).Intersects(OpeningAreaAt(authoring, second)))
                     {
-                        var firstArea = authoring.OpeningArea(first / WorldPlaces.TransitionEndCount, first % WorldPlaces.TransitionEndCount);
-                        var secondArea = authoring.OpeningArea(second / WorldPlaces.TransitionEndCount, second % WorldPlaces.TransitionEndCount);
-                        Assert.That(firstArea.Intersects(secondArea), Is.False, "opening " + first + " and opening " + second);
+                        overlapping.Add("opening " + first + " and opening " + second);
                     }
                 }
-            });
+            }
+
+            return overlapping;
+        }
+
+        private static TransitionOpeningKind OpeningKindAt(WorldPlacesAuthoring authoring, int index)
+        {
+            return authoring.OpeningKind(index / WorldPlaces.TransitionEndCount, index % WorldPlaces.TransitionEndCount);
+        }
+
+        private static Bounds OpeningAreaAt(WorldPlacesAuthoring authoring, int index)
+        {
+            return authoring.OpeningArea(index / WorldPlaces.TransitionEndCount, index % WorldPlaces.TransitionEndCount);
+        }
+
+        // A one-way drop from a ladder on the surface, whose volume is the area given and whose
+        // arrival lies 3 m west of its middle, to an arrival-only end in the upper cellar.
+        private static WorldTransitionDocument OneWayDropForTest(string id, Bounds ladder, Vector3 landing)
+        {
+            return new WorldTransitionDocument
+            {
+                id = id,
+                ends = new[]
+                {
+                    new WorldTransitionEndDocument
+                    {
+                        placeId = "surface",
+                        volume = new WorldVolumeDocument
+                        {
+                            minimumX = ladder.min.x,
+                            maximumX = ladder.max.x,
+                            minimumY = ladder.min.y,
+                            maximumY = ladder.max.y,
+                            minimumZ = ladder.min.z,
+                            maximumZ = ladder.max.z
+                        },
+                        arrival = new WorldArrivalDocument { x = ladder.center.x - 3f, y = 0f, z = ladder.center.z, yawDegrees = 0f }
+                    },
+                    new WorldTransitionEndDocument
+                    {
+                        placeId = DevelopmentWorld2Builder.CellarPlaceId,
+                        arrivalOnly = true,
+                        arrival = new WorldArrivalDocument { x = landing.x, y = landing.y, z = landing.z, yawDegrees = 90f }
+                    }
+                }
+            };
+        }
+
+        private static Bounds OpeningTestArea(float minimumX, float minimumY, float minimumZ, float maximumX, float maximumY, float maximumZ)
+        {
+            var area = new Bounds();
+            area.SetMinMax(new Vector3(minimumX, minimumY, minimumZ), new Vector3(maximumX, maximumY, maximumZ));
+            return area;
         }
 
         // The bounds of the colliders of the named pieces together.

@@ -49,8 +49,31 @@ namespace Mmorpg.Client.Tests.EditMode
         private static readonly Bounds MineShaftArea = Area(414f, 7f, 1122f, 416f, 9.8f, 1123.4f);
         private static readonly Bounds MineShaftTopArea = Area(163.7f, -0.1f, -166.3f, 166.3f, 1.1f, -163.7f);
 
+        // A one-way drop that AddOneWayDrop adds: from a ladder down on the surface, whose volume is
+        // also its click area, to an arrival-only end in the upper cellar beside InTheCellar.
+        private const string DropTransitionId = "test-one-way-drop";
+        private static readonly Bounds DropLadderArea = Area(39f, -1f, 39f, 41f, 2f, 41f);
+        private static readonly Vector3 DropLanding = new Vector3(6f, 0f, 1010f);
+
+        // Where the drop's arrival-only end may show its opening: a box in the cellar that holds
+        // no volume and no other opening.
+        private static readonly Bounds DropLandingArea = Area(5.5f, 0f, 1007.5f, 6.5f, 2f, 1008.5f);
+
+        // The openings these tests use, by transition. Openings gives every other transition
+        // ladders with its volumes as their areas, which no test here reaches.
+        private static readonly Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]> NamedOpenings =
+            new Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]>
+            {
+                [TransitionId] = new[] { (TransitionOpeningKind.StairsDown, KeepStairArea), (TransitionOpeningKind.StairsUp, CellarStairArea) },
+                [StairTransitionId] = new[] { (TransitionOpeningKind.StairsDown, StairwellArea), (TransitionOpeningKind.StairsUp, LowerCellarStairArea) },
+                [DevelopmentWorld2Builder.MineMouthTransitionId] = new[] { (TransitionOpeningKind.MineEntrance, MineMouthArea), (TransitionOpeningKind.MineExit, MineEntryArea) },
+                [DevelopmentWorld2Builder.MineShaftTransitionId] = new[] { (TransitionOpeningKind.LadderUp, MineShaftArea), (TransitionOpeningKind.LadderDown, MineShaftTopArea) }
+            };
+
         private readonly List<Object> objects = new List<Object>();
         private WorldManifestDocument manifest;
+        private List<TransitionOpeningKind> openingKinds;
+        private List<Bounds> openingAreas;
         private WorldPlacesAuthoring places;
         private LocalPlayerSource localPlayers;
         private LocalPlayerController player;
@@ -64,37 +87,9 @@ namespace Mmorpg.Client.Tests.EditMode
             manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
             places = Create<WorldPlacesAuthoring>("Places");
 
-            // The openings these tests use, by transition. Every other transition of the World
-            // gets ladders with its volumes as their areas, which no test here reaches.
-            var named = new Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]>
-            {
-                [TransitionId] = new[] { (TransitionOpeningKind.StairsDown, KeepStairArea), (TransitionOpeningKind.StairsUp, CellarStairArea) },
-                [StairTransitionId] = new[] { (TransitionOpeningKind.StairsDown, StairwellArea), (TransitionOpeningKind.StairsUp, LowerCellarStairArea) },
-                [DevelopmentWorld2Builder.MineMouthTransitionId] = new[] { (TransitionOpeningKind.MineEntrance, MineMouthArea), (TransitionOpeningKind.MineExit, MineEntryArea) },
-                [DevelopmentWorld2Builder.MineShaftTransitionId] = new[] { (TransitionOpeningKind.LadderUp, MineShaftArea), (TransitionOpeningKind.LadderDown, MineShaftTopArea) }
-            };
-            var kinds = new List<TransitionOpeningKind>();
-            var areas = new List<Bounds>();
-            foreach (var transition in manifest.transitions)
-            {
-                for (var end = 0; end < transition.ends.Length; end++)
-                {
-                    if (named.TryGetValue(transition.id, out var openings))
-                    {
-                        kinds.Add(openings[end].Kind);
-                        areas.Add(openings[end].Area);
-                    }
-                    else
-                    {
-                        var volume = transition.ends[end].volume;
-                        kinds.Add(end == 0 ? TransitionOpeningKind.LadderUp : TransitionOpeningKind.LadderDown);
-                        areas.Add(Area(volume.minimumX, volume.minimumY, volume.minimumZ, volume.maximumX, volume.maximumY, volume.maximumZ));
-                    }
-                }
-            }
-
-            Assert.That(named.Keys, Is.SubsetOf(manifest.transitions.Select(transition => transition.id)));
-            places.Configure(manifest.places, manifest.transitions, kinds.ToArray(), areas.ToArray());
+            Assert.That(NamedOpenings.Keys, Is.SubsetOf(manifest.transitions.Select(transition => transition.id)));
+            (openingKinds, openingAreas) = Openings(manifest.transitions);
+            places.Configure(manifest.places, manifest.transitions, openingKinds.ToArray(), openingAreas.ToArray());
             Assert.That(places.TryValidate(out var error), Is.True, error);
 
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath);
@@ -438,6 +433,125 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // An arrival-only end needs no opening. An opening it has needs a click area of positive
+        // size, anywhere, since the end has no volume to hold; an end without one has no area. An
+        // end that can be entered still needs its opening.
+        [Test]
+        public void AnArrivalOnlyEndNeedsNoOpeningAndAnOpeningItHasNeedsSize()
+        {
+            AddOneWayDrop(TransitionOpeningKind.None, default(Bounds));
+            Assert.That(places.TryValidate(out var error), Is.True, error);
+            Assert.That(places.CanBeEntered(places.TransitionIndex(DropTransitionId), 0), Is.True);
+            Assert.That(places.CanBeEntered(places.TransitionIndex(DropTransitionId), 1), Is.False);
+
+            AddOneWayDrop(TransitionOpeningKind.StairsUp, DropLandingArea);
+            Assert.That(places.TryValidate(out error), Is.True, error);
+
+            AddOneWayDrop(TransitionOpeningKind.StairsUp, default(Bounds));
+            Assert.That(places.TryValidate(out error), Is.False);
+            Assert.That(error, Does.Contain("opening area without size"));
+
+            AddOneWayDrop(TransitionOpeningKind.None, DropLandingArea);
+            Assert.That(places.TryValidate(out error), Is.False);
+            Assert.That(error, Does.Contain("arrival only without an opening"));
+
+            var drop = AddOneWayDrop(TransitionOpeningKind.None, default(Bounds));
+            drop.ends[1].arrivalOnly = false;
+            Assert.That(places.TryValidate(out error), Is.False);
+            Assert.That(error, Does.Contain("has no opening kind"));
+        }
+
+        // The fallback openings of SetUp leave every arrival-only end without an opening, so a
+        // World with two of them still validates.
+        [Test]
+        public void TheFallbackOpeningsLeaveEveryArrivalOnlyEndWithoutAnOpening()
+        {
+            var transitions = manifest.transitions.Concat(TwoOneWayDrops()).ToArray();
+            var (kinds, areas) = Openings(transitions);
+            var oneWay = Create<WorldPlacesAuthoring>("OneWayPlaces");
+            oneWay.Configure(manifest.places, transitions, kinds.ToArray(), areas.ToArray());
+
+            Assert.That(oneWay.TryValidate(out var error), Is.True, error);
+            var arrivalOnly = 0;
+            for (var transition = 0; transition < transitions.Length; transition++)
+            {
+                for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+                {
+                    if (!oneWay.CanBeEntered(transition, end))
+                    {
+                        arrivalOnly++;
+                        Assert.That(oneWay.OpeningKind(transition, end), Is.EqualTo(TransitionOpeningKind.None));
+                        Assert.That(oneWay.OpeningArea(transition, end), Is.EqualTo(default(Bounds)));
+                    }
+                }
+            }
+
+            Assert.That(arrivalOnly, Is.EqualTo(2));
+        }
+
+        // The opening of an arrival-only end offers only Examine, never the way through, and an
+        // arrival-only end without an opening is found nowhere, not even at the origin, where its
+        // empty click area lies.
+        [Test]
+        public void TheOpeningOfAnArrivalOnlyEndOffersOnlyExamine()
+        {
+            var texts = FixtureTexts.Ui();
+            var menu = Create<PlaceTransitionMenu>("PlaceTransitionMenu");
+            menu.Initialize(places, presenter, null, localPlayers, new GameMessageLog(), texts);
+            AddOneWayDrop(TransitionOpeningKind.StairsUp, DropLandingArea);
+            var drop = places.TransitionIndex(DropTransitionId);
+
+            var builder = new WorldMenuBuilder();
+            builder.Begin(default(Ray), null);
+            menu.AddOptionsAt(builder, DropLandingArea.center);
+            builder.Finish();
+            Assert.That(builder.Options.Count, Is.EqualTo(1));
+            Assert.That(builder.Default.IsPassive, Is.True);
+            Assert.That(builder.Default.Label, Is.EqualTo("Examine"));
+            Assert.That(builder.Default.Argument, Is.EqualTo("Stairs that lead up into the dark."));
+
+            // Its other end goes through as any opening.
+            builder.Begin(default(Ray), null);
+            menu.AddOptionsAt(builder, DropLadderArea.center);
+            builder.Finish();
+            Assert.That(builder.Default.Label, Is.EqualTo("Climb down the ladder"));
+            AssertFound(DropLadderArea.center, drop, 0);
+
+            AddOneWayDrop(TransitionOpeningKind.None, default(Bounds));
+            AssertNotFound(DropLandingArea.center);
+            AssertNotFound(Vector3.zero);
+            builder.Begin(default(Ray), null);
+            menu.AddOptionsAt(builder, Vector3.zero);
+            Assert.That(builder.Options, Is.Empty);
+        }
+
+        // An arrival-only end holds no position: neither its arrival nor the origin, where its
+        // all-zero volume lies, counts as inside a transition end, so the cover never rises
+        // there. Arriving at it covers and turns the camera as any arrival does.
+        [Test]
+        public void AnArrivalOnlyEndHoldsNoPositionAndItsArrivalCoversAndTurns()
+        {
+            var transition = AddOneWayDrop(TransitionOpeningKind.None, default(Bounds));
+            var drop = places.TransitionIndex(DropTransitionId);
+            Assert.That(places.TryFindTransitionEnd(Vector3.zero, out _, out _), Is.False);
+            Assert.That(places.TryFindTransitionEnd(DropLanding, out _, out _), Is.False);
+            Assert.That(places.TryFindTransitionEnd(DropLadderArea.center, out var entered, out var enteredEnd), Is.True);
+            Assert.That((entered, enteredEnd), Is.EqualTo((drop, 0)));
+
+            var orbit = player.PlayerCamera;
+            Send(presenter, "LateUpdate");
+            var before = orbit.Yaw;
+            presenter.GetType()
+                .GetMethod("OnOwnerPlaceTransitionReceived", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(presenter, new object[] { new RealtimeOwnerPlaceTransition(DropTransitionId, 1, 10) });
+            Send(presenter, "LateUpdate");
+
+            var expected = PlaceTransitionPresenter.TurnDegrees(transition.ends[1].arrival.yawDegrees, transition.ends[0].arrival.yawDegrees);
+            Assert.That(expected, Is.Not.EqualTo(0f));
+            Assert.That(Mathf.DeltaAngle(before + expected, orbit.Yaw), Is.EqualTo(0f).Within(0.001f));
+            Assert.That(presenter.CoverAlpha, Is.EqualTo(1f));
+        }
+
         [Test]
         public void EveryOpeningKindHasItsTexts()
         {
@@ -454,6 +568,97 @@ namespace Mmorpg.Client.Tests.EditMode
             }
 
             Assert.That(PlaceTransitionMenu.OptionText(TransitionOpeningKind.None, texts), Is.Empty);
+        }
+
+        // The opening kind and click area of every end, at index transition * 2 + end: the named
+        // openings, no opening for an arrival-only end, and a ladder whose area is its volume for
+        // every other end.
+        private static (List<TransitionOpeningKind> Kinds, List<Bounds> Areas) Openings(WorldTransitionDocument[] transitions)
+        {
+            var kinds = new List<TransitionOpeningKind>();
+            var areas = new List<Bounds>();
+            foreach (var transition in transitions)
+            {
+                for (var end = 0; end < transition.ends.Length; end++)
+                {
+                    if (NamedOpenings.TryGetValue(transition.id, out var openings))
+                    {
+                        kinds.Add(openings[end].Kind);
+                        areas.Add(openings[end].Area);
+                    }
+                    else if (!WorldPlaces.CanBeEntered(transition.ends[end]))
+                    {
+                        kinds.Add(TransitionOpeningKind.None);
+                        areas.Add(default(Bounds));
+                    }
+                    else
+                    {
+                        var volume = transition.ends[end].volume;
+                        kinds.Add(end == 0 ? TransitionOpeningKind.LadderUp : TransitionOpeningKind.LadderDown);
+                        areas.Add(Area(volume.minimumX, volume.minimumY, volume.minimumZ, volume.maximumX, volume.maximumY, volume.maximumZ));
+                    }
+                }
+            }
+
+            return (kinds, areas);
+        }
+
+        // Two one-way drops from the surface into the upper cellar, each ending at an arrival-only
+        // end without an opening: the first at DropLanding, the second 2 m east of it.
+        private static WorldTransitionDocument[] TwoOneWayDrops()
+        {
+            return new[]
+            {
+                OneWayDrop(DropTransitionId, DropLadderArea, DropLanding),
+                OneWayDrop(DropTransitionId + "-2", Area(43f, -1f, 39f, 45f, 2f, 41f), DropLanding + new Vector3(2f, 0f, 0f))
+            };
+        }
+
+        // A one-way drop from a ladder on the surface, whose volume is the area given and whose
+        // arrival lies 3 m west of its middle, to an arrival-only end in the upper cellar.
+        private static WorldTransitionDocument OneWayDrop(string id, Bounds ladder, Vector3 landing)
+        {
+            return new WorldTransitionDocument
+            {
+                id = id,
+                ends = new[]
+                {
+                    new WorldTransitionEndDocument
+                    {
+                        placeId = "surface",
+                        volume = new WorldVolumeDocument
+                        {
+                            minimumX = ladder.min.x,
+                            maximumX = ladder.max.x,
+                            minimumY = ladder.min.y,
+                            maximumY = ladder.max.y,
+                            minimumZ = ladder.min.z,
+                            maximumZ = ladder.max.z
+                        },
+                        arrival = new WorldArrivalDocument { x = ladder.center.x - 3f, y = 0f, z = ladder.center.z, yawDegrees = 0f }
+                    },
+                    new WorldTransitionEndDocument
+                    {
+                        placeId = DevelopmentWorld2Builder.CellarPlaceId,
+                        arrivalOnly = true,
+                        arrival = new WorldArrivalDocument { x = landing.x, y = landing.y, z = landing.z, yawDegrees = 90f }
+                    }
+                }
+            };
+        }
+
+        // Configures the places with the World's transitions and the one-way drop after them: a
+        // ladder down on the surface, and an arrival-only end in the upper cellar at DropLanding
+        // with the opening given, or none.
+        private WorldTransitionDocument AddOneWayDrop(TransitionOpeningKind landingKind, Bounds landingArea)
+        {
+            var drop = OneWayDrop(DropTransitionId, DropLadderArea, DropLanding);
+            places.Configure(
+                manifest.places,
+                manifest.transitions.Append(drop).ToArray(),
+                openingKinds.Append(TransitionOpeningKind.LadderDown).Append(landingKind).ToArray(),
+                openingAreas.Append(DropLadderArea).Append(landingArea).ToArray());
+            return drop;
         }
 
         private static Bounds Area(float minimumX, float minimumY, float minimumZ, float maximumX, float maximumY, float maximumZ)

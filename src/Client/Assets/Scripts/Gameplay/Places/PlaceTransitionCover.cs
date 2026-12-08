@@ -6,8 +6,8 @@ namespace Mmorpg.Client.Gameplay
     // in docs/GAME_DESIGN.md decides: the picture fades to black, stays black until the client has
     // arrived, and fades in again. PlaceTransitionPresenter feeds it once a frame; it is a plain
     // class, so tests drive it without a scene. Its alpha goes from 0, clear, to 1, black:
-    // 1. The predicted position is inside the volume of a transition end: the alpha rises to 1
-    //    over FadeOutSeconds.
+    // 1. The predicted position is inside the volume of a transition end that can be entered: the
+    //    alpha rises to 1 over FadeOutSeconds.
     // 2. The worker's OwnerPlaceTransition arrived: the alpha is 1 at once.
     // 3. The place of the presented position changed, for any reason: the alpha is 1 at once. The
     //    first place after Reset is taken without a cover, because the World entry covers it.

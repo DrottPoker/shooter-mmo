@@ -1587,14 +1587,6 @@
       "text": "Ready to turn in"
     },
     {
-      "key": "ui/transitions/hatch-down",
-      "text": "Climb down the hatch"
-    },
-    {
-      "key": "ui/transitions/hatch-down-examine",
-      "text": "A hatch in the floor. Steps lead down into the dark."
-    },
-    {
       "key": "ui/transitions/ladder-down",
       "text": "Climb down the ladder"
     },

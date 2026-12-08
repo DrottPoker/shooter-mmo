@@ -1064,6 +1064,13 @@ namespace Mmorpg.Client.Editor
                     throw new InvalidOperationException(map.FilePath + ": the transition " + piece.TransitionId + " has no end in " + map.PlaceId + ".");
                 }
 
+                // The map checks this too; an arrival-only end has no volume to compare.
+                if (!WorldPlaces.CanBeEntered(end))
+                {
+                    throw new InvalidOperationException(map.FilePath + ": the end of " + piece.TransitionId + " in " + map.PlaceId
+                        + " is arrival only; the map cannot express an arrival-only end yet.");
+                }
+
                 var baseY = group.position.y + piece.Position.y;
                 var volume = end.volume;
                 if (Mathf.Abs(volume.minimumX - steps.min.x) > Tolerance

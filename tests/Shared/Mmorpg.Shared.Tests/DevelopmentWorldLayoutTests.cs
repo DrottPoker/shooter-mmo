@@ -102,25 +102,10 @@ public sealed class DevelopmentWorldLayoutTests
 
     // Every end of every transition of every development World, read from its world.json; a
     // World without transitions adds no case.
-    public static TheoryData<string, string, int> TransitionEnds
-    {
-        get
-        {
-            var data = new TheoryData<string, string, int>();
-            foreach (var worldId in WorldActorTestData.CheckedInWorldIds())
-            {
-                foreach (var transition in LoadManifest(worldId).transitions ?? [])
-                {
-                    for (var end = 0; end < transition.ends.Length; end++)
-                    {
-                        data.Add(worldId, transition.id, end);
-                    }
-                }
-            }
+    public static TheoryData<string, string, int> TransitionEnds => Ends(enterableOnly: false);
 
-            return data;
-        }
-    }
+    // The ends among them that can be entered; an arrival-only end adds no case.
+    public static TheoryData<string, string, int> EnterableTransitionEnds => Ends(enterableOnly: true);
 
     // Every underground place of every development World, read from its world.json.
     public static TheoryData<string, string> UndergroundPlaces
@@ -184,12 +169,12 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.Equal(end.placeId, manifest.places[WorldPlaces.FindPlace(manifest, arrival.X, arrival.Z)].id);
     }
 
-    // Both ends of every transition of every development World are walked into, not only
-    // straight at their middle: the planner's route to the middle of the end's volume, from the
-    // arrival and from the points ArrivalSideStep to its left and right across its yaw where a
-    // body stands there, ends with the body inside the volume across x and z.
+    // Every end that can be entered of every transition of every development World is walked
+    // into, not only straight at its middle: the planner's route to the middle of the end's
+    // volume, from the arrival and from the points ArrivalSideStep to its left and right across
+    // its yaw where a body stands there, ends with the body inside the volume across x and z.
     [Theory]
-    [MemberData(nameof(TransitionEnds))]
+    [MemberData(nameof(EnterableTransitionEnds))]
     public void TransitionEndsAreWalkedIntoFromBesideTheirArrivals(string worldId, string transitionId, int endIndex)
     {
         var manifest = LoadManifest(worldId);
@@ -271,6 +256,57 @@ public sealed class DevelopmentWorldLayoutTests
                         + $"at ({final.PositionX}, {final.PositionY}, {final.PositionZ}), outside x {bounds.minimumX} to {bounds.maximumX} "
                         + $"and z {bounds.minimumZ} to {bounds.maximumZ}.");
                 }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    // Nobody is stuck in an underground place of any development World: from each arrival in the
+    // place, the planner's route to the middle of the volume of an end of the place that can be
+    // entered ends with the body inside that volume across x and z. The ends are tried nearest
+    // first, and one that is reached is enough.
+    [Theory]
+    [MemberData(nameof(UndergroundPlaces))]
+    public void UndergroundPlacesAreLeftFromEveryArrival(string worldId, string placeId)
+    {
+        var manifest = LoadManifest(worldId);
+        var world = CollisionWorld(worldId);
+        var settings = SettingsFor(worldId);
+        var ends = (manifest.transitions ?? [])
+            .SelectMany(transition => transition.ends.Select((end, index) => (transition.id, Index: index, End: end)))
+            .Where(candidate => candidate.End.placeId == placeId)
+            .ToArray();
+        var exits = ends.Where(candidate => WorldPlaces.CanBeEntered(candidate.End)).ToArray();
+        var failures = new List<string>();
+
+        Assert.NotEmpty(exits);
+        foreach (var (transitionId, index, end) in ends)
+        {
+            var start = new SimulationVector3(end.arrival.x, end.arrival.y, end.arrival.z);
+            var tried = new List<string>();
+            var left = false;
+            foreach (var exit in exits.OrderBy(candidate => DistanceXzToVolume(start, candidate.End.volume)))
+            {
+                var volume = exit.End.volume;
+                var middleX = (volume.minimumX + volume.maximumX) * 0.5f;
+                var middleZ = (volume.minimumZ + volume.maximumZ) * 0.5f;
+                var destination = new SimulationVector3(middleX, GroundInTheVolume(world, volume, middleX, middleZ), middleZ);
+                var plan = Planner(world, settings).Plan(start, destination);
+                var final = FollowToTheEnd(world, settings, start, plan);
+                if (final.PositionX >= volume.minimumX && final.PositionX <= volume.maximumX
+                    && final.PositionZ >= volume.minimumZ && final.PositionZ <= volume.maximumZ)
+                {
+                    left = true;
+                    break;
+                }
+
+                tried.Add($"{exit.id} end {exit.Index} ended as {plan.Status} at ({final.PositionX}, {final.PositionY}, {final.PositionZ})");
+            }
+
+            if (!left)
+            {
+                failures.Add($"From the arrival of {transitionId} end {index} no end of {placeId} is reached: {string.Join("; ", tried)}.");
             }
         }
 
@@ -1549,6 +1585,35 @@ public sealed class DevelopmentWorldLayoutTests
     private static WorldTransitionDocument Transition(WorldManifestDocument manifest, string transitionId)
     {
         return manifest.transitions.Single(transition => transition.id == transitionId);
+    }
+
+    // Every transition end of every development World, or only those that can be entered.
+    private static TheoryData<string, string, int> Ends(bool enterableOnly)
+    {
+        var data = new TheoryData<string, string, int>();
+        foreach (var worldId in WorldActorTestData.CheckedInWorldIds())
+        {
+            foreach (var transition in LoadManifest(worldId).transitions ?? [])
+            {
+                for (var end = 0; end < transition.ends.Length; end++)
+                {
+                    if (!enterableOnly || WorldPlaces.CanBeEntered(transition.ends[end]))
+                    {
+                        data.Add(worldId, transition.id, end);
+                    }
+                }
+            }
+        }
+
+        return data;
+    }
+
+    // The distance across x and z from the point to the volume, 0 inside it.
+    private static float DistanceXzToVolume(SimulationVector3 point, WorldVolumeDocument volume)
+    {
+        var x = MathF.Max(0f, MathF.Max(volume.minimumX - point.X, point.X - volume.maximumX));
+        var z = MathF.Max(0f, MathF.Max(volume.minimumZ - point.Z, point.Z - volume.maximumZ));
+        return MathF.Sqrt((x * x) + (z * z));
     }
 
     private static WorldBoundsDocument Place(string placeId)

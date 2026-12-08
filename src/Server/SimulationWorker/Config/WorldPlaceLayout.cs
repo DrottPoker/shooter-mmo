@@ -37,14 +37,18 @@ public sealed class WorldPlaceLayout
         HasUndergroundPlace = manifest.places.Any(place =>
             string.Equals(place.kind, WorldPlaceKinds.Underground, StringComparison.Ordinal));
         transitionIds = [.. manifest.transitions.Select(transition => transition.id)];
+        // One volume per end, at index transition * 2 + end, so the index gives back the end. An
+        // end that cannot be entered gets the empty volume, which holds no point.
         var ends = manifest.transitions.SelectMany(transition => transition.ends).ToArray();
-        volumes = [.. ends.Select(end => new TransitionVolume(
-            end.volume.minimumX,
-            end.volume.maximumX,
-            end.volume.minimumY,
-            end.volume.maximumY,
-            end.volume.minimumZ,
-            end.volume.maximumZ))];
+        volumes = [.. ends.Select(end => WorldPlaces.CanBeEntered(end)
+            ? new TransitionVolume(
+                end.volume.minimumX,
+                end.volume.maximumX,
+                end.volume.minimumY,
+                end.volume.maximumY,
+                end.volume.minimumZ,
+                end.volume.maximumZ)
+            : TransitionVolume.Empty)];
         arrivals = [.. ends.Select(end => new WorldPlaceArrival(
             end.arrival.x,
             end.arrival.y,
@@ -86,6 +90,7 @@ public sealed class WorldPlaceLayout
                 ends = [.. transition.ends.Select(end => new WorldTransitionEndDocument
                 {
                     placeId = end.placeId,
+                    arrivalOnly = end.arrivalOnly,
                     volume = new WorldVolumeDocument
                     {
                         minimumX = end.volume.minimumX,
@@ -161,7 +166,8 @@ public sealed class WorldPlaceLayout
         }
     }
 
-    // The transition end whose volume holds the point; volumes never overlap.
+    // The transition end whose volume holds the point, among the ends that can be entered; volumes
+    // never overlap.
     public bool TryFindTransitionEnd(float x, float y, float z, out int transitionIndex, out int endIndex)
     {
         for (var index = 0; index < volumes.Length; index++)
@@ -216,6 +222,16 @@ public sealed class WorldPlaceLayout
         float MinimumZ,
         float MaximumZ)
     {
+        // The volume of an end that is arrival only: every minimum is positive infinity and every
+        // maximum negative infinity, so no point, infinite or NaN, lies between them.
+        public static TransitionVolume Empty { get; } = new(
+            float.PositiveInfinity,
+            float.NegativeInfinity,
+            float.PositiveInfinity,
+            float.NegativeInfinity,
+            float.PositiveInfinity,
+            float.NegativeInfinity);
+
         public bool Contains(float x, float y, float z)
         {
             return x >= MinimumX

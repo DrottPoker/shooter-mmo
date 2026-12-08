@@ -678,7 +678,7 @@ public sealed class SimulationWorkerConfigurationValidationTests
             Path.Combine(directory, "world.json"),
             $$"""
             {
-              "formatVersion": 3,
+              "formatVersion": 4,
               "worldId": "{{worldId}}",
               "displayName": "Underground Test World",
               "clientSceneName": "UndergroundTestWorld",

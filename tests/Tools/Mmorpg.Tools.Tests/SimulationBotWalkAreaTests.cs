@@ -62,7 +62,7 @@ public sealed class SimulationBotWalkAreaTests
     {
         return new WorldManifestDocument
         {
-            formatVersion = 3,
+            formatVersion = WorldManifestFormat.Version,
             worldId = "development-world-2",
             bounds = Bounds(-190f, 190f, -190f, 1014f),
             undergroundStartZ = 1000f,

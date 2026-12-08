@@ -98,7 +98,7 @@ The actor and spawn model is described in
 
 ## World Manifest
 
-`world.json` is format 3, `WorldManifestFormat.Version` in the WorldData
+`world.json` is format 4, `WorldManifestFormat.Version` in the WorldData
 runtime, and `WorldManifestValidator` checks it in GameService, in the
 SimulationWorker, and in the Unity World builder. The game rule behind places is
 decided in [Game Design](../docs/GAME_DESIGN.md) under Buildings And
@@ -113,7 +113,7 @@ Underground; this section is the file format.
 - `undergroundStartZ` divides the map: every surface place ends at least 600 m
   south of it, and every underground place lies north of it, at least 200 m
   from every other underground place.
-- `spawn` lies inside a surface place.
+- `spawn` lies inside a surface place, at least 1 m outside every volume.
 - `transitions` is the only way between places and may be empty. A transition
   has a unique `id` and exactly two `ends`. Each end names its `placeId`, a
   `volume`, an axis-aligned box inside that place, and an `arrival` with a
@@ -121,17 +121,33 @@ Underground; this section is the file format.
   inside the volume of one end stands at the arrival of the other end in the
   same tick. Volumes never overlap, and every arrival lies at least 1 m outside
   every volume, so a character that arrives is not sent back.
+- An end with `"arrivalOnly": true` is arrival only: a character arrives at it
+  and never goes through it, so the transition leads one way. Such an end
+  leaves `volume` out, which reads as a volume of all zeros; a volume with any
+  value other than zero is an error. `arrivalOnly` is `false`
+  when it is left out, and at most one end of a transition is arrival only.
+  The volume rules above and the spawn's clearance count only the volumes of
+  ends that can be entered. The end that can be entered still has an arrival.
+  Nobody arrives there, but it follows the rules of every arrival: it stands
+  on walkable, clear ground inside its place, which the worker checks at start,
+  and its `yawDegrees` faces away from the opening, which the client uses to
+  turn the camera when a character arrives at the other end.
+- Nobody is trapped: from every place that has a transition end, a chain of
+  transitions, each entered at an end that can be entered, leads back to the
+  place that holds the spawn. A place without a transition end needs no such
+  chain.
 - Every height, the ground height, the spawn, the volumes, and the arrivals,
   stays within 511 m of 0, which the snapshot record carries.
 
 Development World 1 has one surface place over its whole bounds and no
 transition. Development World 2 has underground places and transitions too,
 which [Underground Area](../docs/DEVELOPMENT_WORLDS.md#underground-area)
-lists. A World with a cellar below its surface looks like this:
+lists. A World with a cellar below its surface, a stair down to it and back,
+and a drop that leads only into it, looks like this:
 
 ```json
 {
-    "formatVersion": 3,
+    "formatVersion": 4,
     "worldId": "example-world",
     "displayName": "Example World",
     "clientSceneName": "ExampleWorld",
@@ -155,6 +171,21 @@ lists. A World with a cellar below its surface looks like this:
                     "placeId": "cellar",
                     "volume": { "minimumX": -2.0, "maximumX": 0.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": 850.0, "maximumZ": 852.0 },
                     "arrival": { "x": 2.0, "y": 0.0, "z": 851.0, "yawDegrees": 90.0 }
+                }
+            ]
+        },
+        {
+            "id": "cellar-drop",
+            "ends": [
+                {
+                    "placeId": "surface",
+                    "volume": { "minimumX": 30.0, "maximumX": 32.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": 10.0, "maximumZ": 12.0 },
+                    "arrival": { "x": 28.0, "y": 0.0, "z": 11.0, "yawDegrees": 270.0 }
+                },
+                {
+                    "placeId": "cellar",
+                    "arrivalOnly": true,
+                    "arrival": { "x": 20.0, "y": 0.0, "z": 860.0, "yawDegrees": 0.0 }
                 }
             ]
         }
@@ -1049,8 +1080,8 @@ banner below `ui/progression/`, and the world menu, its game
 messages, the errors of the world interaction controller, and the notice over
 a World whose connection is restored below `ui/world/`, and the world menu's
 options and Examine texts of a transition's openings below `ui/transitions/`,
-one pair per opening kind, such as `ui/transitions/hatch-down` and
-`ui/transitions/hatch-down-examine`. The literals of the `Temporary` panels and of the F2 Debug and F3
+one pair per opening kind, such as `ui/transitions/ladder-down` and
+`ui/transitions/ladder-down-examine`. The literals of the `Temporary` panels and of the F2 Debug and F3
 Admin menus stay English by decision. A technical failure of the API and
 realtime clients, the World scene catalog, or the catalog loaders shows the
 text of its code from the messages, as [Messages](#messages) describes.

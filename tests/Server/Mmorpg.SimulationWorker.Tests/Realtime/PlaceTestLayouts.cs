@@ -14,6 +14,7 @@ internal static class PlaceTestLayouts
     public const string BrokenId = "test-broken";
     public const string DoorId = "test-door";
     public const string GateId = "test-gate";
+    public const string OneWayId = "test-one-way";
 
     // Stepping into the box around (9, -9) arrives at (-6, 0, 9) facing 90 degrees; stepping into
     // the box around (-9, 9) arrives at (6, 0, -9) facing 180 degrees.
@@ -34,6 +35,14 @@ internal static class PlaceTestLayouts
         DoorId,
         End(1.5f, 2.5f, -2.5f, -1.5f, arrivalX: 0f, arrivalY: 0f, arrivalZ: -4f, yaw: 0f),
         End(-12f, -11f, 10f, 11f, arrivalX: -9f, arrivalY: 0f, arrivalZ: 10f, yaw: 0f));
+
+    // Stepping into the box around (9, -9) arrives at (-6, 0, 9) facing 90 degrees. The other end
+    // is arrival only: it has no volume, so nothing leads back, and the all-zero volume that its
+    // document keeps would hold the point (0, 0, 0) if it counted.
+    public static WorldTransitionDocument OneWay => Transition(
+        OneWayId,
+        End(8f, 10f, -10f, -8f, arrivalX: 6f, arrivalY: 0f, arrivalZ: -9f, yaw: 180f),
+        ArrivalOnlyEnd(arrivalX: -6f, arrivalY: 0f, arrivalZ: 9f, yaw: 90f));
 
     // One surface place from the west edge of the World to placeMaximumX, with the transitions.
     public static WorldPlaceLayout Surface(float placeMaximumX, params WorldTransitionDocument[] transitions)
@@ -131,6 +140,17 @@ internal static class PlaceTestLayouts
                 minimumZ = minimumZ,
                 maximumZ = maximumZ
             },
+            arrival = new WorldArrivalDocument { x = arrivalX, y = arrivalY, z = arrivalZ, yawDegrees = yaw }
+        };
+    }
+
+    // An end on the surface that a character only arrives at, without a volume.
+    private static WorldTransitionEndDocument ArrivalOnlyEnd(float arrivalX, float arrivalY, float arrivalZ, float yaw)
+    {
+        return new WorldTransitionEndDocument
+        {
+            placeId = "surface",
+            arrivalOnly = true,
             arrival = new WorldArrivalDocument { x = arrivalX, y = arrivalY, z = arrivalZ, yawDegrees = yaw }
         };
     }

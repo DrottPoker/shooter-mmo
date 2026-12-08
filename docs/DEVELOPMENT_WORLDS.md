@@ -629,8 +629,10 @@ the World's `world.json`, writes the places and transitions of `world.json` to
 `Gameplay/Places` with the opening kind and click area that the layout names
 for every transition end, marks the environment static, the water bodies
 without `Batching Static`, and saves the scene. A layout that builds a
-transition end names its opening with `NameOpening`; a rebuild that leaves an
-end without a kind or a valid click area fails. It
+transition end names its opening with `NameOpening`, or, for an arrival-only
+end, which has no volume to find it by, with `NameArrivalOpening`; a rebuild
+that leaves an end that can be entered without a kind or a valid click area
+fails, and an arrival-only end may stay without an opening. It
 never touches other `Gameplay` content and never changes actor content. A
 builder writes a palette material only when its color, texture, or smoothness
 changes, and then in the form the shader's Inspector keeps, since URP Lit
@@ -1213,7 +1215,8 @@ The rules of every underground room:
   but the one that faces its arrival, so a character steps onto it from that
   side only. The builder builds it for every opening with a hatch, as above.
 - Every opening names its look and its click area with
-  `DevelopmentWorldBuilder.NameOpening`, where its pieces are built: an
+  `DevelopmentWorldBuilder.NameOpening`, where its pieces are built, or, at an
+  arrival-only end, with `NameArrivalOpening` by transition and end: an
   axis-aligned box in world space around everything the player sees as the
   opening, which the client's menu answers in, as
   [Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)

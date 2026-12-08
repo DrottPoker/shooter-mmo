@@ -217,6 +217,57 @@ public sealed class ContentPipelineTests
         Assert.Equal(expected, StrictContentJson.NormalizeLineEndings(File.ReadAllText(path)));
     }
 
+    // The strict reader of world.json: an arrival-only end leaves its volume out and reads as a
+    // valid end without one, and an unknown field in an end still fails.
+    [Fact]
+    public void AWorldManifestReadsAnArrivalOnlyEndWithoutAVolumeAndRejectsAnUnknownField()
+    {
+        const string Json = """
+            {
+              "formatVersion": 4,
+              "worldId": "test-world",
+              "displayName": "Test World",
+              "clientSceneName": "TestWorld",
+              "groundHeight": 0.0,
+              "bounds": { "minimumX": -14.0, "maximumX": 14.0, "minimumZ": -14.0, "maximumZ": 1000.0 },
+              "undergroundStartZ": 700.0,
+              "places": [
+                { "id": "surface", "kind": "surface", "bounds": { "minimumX": -14.0, "maximumX": 14.0, "minimumZ": -14.0, "maximumZ": 14.0 } }
+              ],
+              "transitions": [
+                {
+                  "id": "one-way",
+                  "ends": [
+                    {
+                      "placeId": "surface",
+                      "volume": { "minimumX": 8.0, "maximumX": 10.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": -10.0, "maximumZ": -8.0 },
+                      "arrival": { "x": 6.0, "y": 0.0, "z": -9.0, "yawDegrees": 180.0 }
+                    },
+                    {
+                      "placeId": "surface",
+                      "arrivalOnly": true,
+                      "arrival": { "x": -6.0, "y": 0.0, "z": 9.0, "yawDegrees": 90.0 }
+                    }
+                  ]
+                }
+              ],
+              "spawn": { "x": 0.0, "y": 0.0, "z": -1.0, "yawDegrees": 0.0 }
+            }
+            """;
+
+        var manifest = StrictContentJson.Deserialize<WorldManifestDocument>(Json, "World manifest");
+        WorldManifestValidator.Validate(manifest);
+        var end = manifest.transitions.Single().ends[1];
+        Assert.True(end.arrivalOnly);
+        Assert.False(WorldPlaces.CanBeEntered(end));
+        Assert.Equal((0f, 0f), (end.volume.minimumX, end.volume.maximumY));
+
+        var exception = Assert.Throws<InvalidDataException>(() => StrictContentJson.Deserialize<WorldManifestDocument>(
+            Json.Replace("\"arrivalOnly\": true,", "\"arrivalOnly\": true, \"enteredOnly\": true,", StringComparison.Ordinal),
+            "World manifest"));
+        Assert.Contains("enteredOnly", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SpawnFileMustDeclareItsWorldDirectory()
     {

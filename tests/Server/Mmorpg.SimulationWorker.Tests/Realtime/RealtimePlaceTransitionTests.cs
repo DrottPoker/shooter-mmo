@@ -65,6 +65,44 @@ public sealed class RealtimePlaceTransitionTests
         Assert.DoesNotContain(owner.Despawns, despawn => despawn.EntityId == entityId);
     }
 
+    // A one-way transition leads to its arrival-only end and never away from it: the traveller
+    // that stands at that end's arrival, and a player at (0, 0, 0), where the all-zero volume of
+    // the end's document lies, stay where they are.
+    [Fact]
+    public async Task AOneWayTransitionLeadsToItsArrivalOnlyEndAndNeverAwayFromIt()
+    {
+        var places = PlaceTestLayouts.Surface(PlaceTestLayouts.OneWay);
+        Assert.True(places.TryFindTransitionEnd(9f, 0f, -9f, out var entered, out var enteredEnd));
+        Assert.Equal((0, 0), (entered, enteredEnd));
+        Assert.False(places.TryFindTransitionEnd(0f, 0f, 0f, out _, out _));
+        Assert.False(places.TryFindTransitionEnd(-6f, 0f, 9f, out _, out _));
+
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions { Places = places });
+        var traveller = harness.AddCharacter("One Way Walker") with { SavedState = Saved(harness, 6f, -9f) };
+        var stander = harness.AddCharacter("Origin Stander") with { SavedState = Saved(harness, 0f, 0f) };
+        harness.GameService.AddCharacter(traveller);
+        harness.GameService.AddCharacter(stander);
+        await harness.StartAsync();
+        var standerClient = await harness.JoinAsync(stander);
+        var owner = await harness.JoinAsync(traveller);
+
+        await new Walker(harness, owner).WalkUntilAsync(1, 9f, -9f, () => Transitions(owner).Count == 1);
+        var arrived = Assert.Single(Transitions(owner));
+        Assert.Equal((PlaceTestLayouts.OneWayId, (byte)1), (arrived.TransitionId, arrived.ArrivalEnd));
+        await harness.PollUntilAsync(
+            () => owner.OwnerSnapshots.Any(snapshot => snapshot.ServerTick >= arrived.ServerTick),
+            "an owner snapshot of the transition's tick or later");
+        AssertAt(owner.OwnerSnapshots.First(snapshot => snapshot.ServerTick >= arrived.ServerTick).State, -6f, 9f, 90f);
+
+        await harness.PollForAsync(TimeSpan.FromMilliseconds(500));
+        Assert.Single(Transitions(owner));
+        AssertAt(owner.OwnerSnapshots[^1].State, -6f, 9f, 90f);
+        Assert.Empty(Transitions(standerClient));
+        AssertAt(standerClient.OwnerSnapshots[^1].State, 0f, 0f, 0f);
+        var metrics = harness.PerformanceMetrics!.CaptureAndReset();
+        Assert.Equal((1, 0), (metrics.PlaceTransitionsMoved, metrics.PlaceTransitionsFailed));
+    }
+
     [Fact]
     public async Task TheViewersOfTheOldPlaceLoseThePlayerOnceAndTheViewersAtTheArrivalGetIt()
     {

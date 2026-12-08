@@ -552,6 +552,10 @@ lit by two torches. See
   `Climb down the ladder` at a shaft's top on the surface, each with its
   `Examine` text, such as `A timber frame in the rock. A mine leads into the
   dark.`.
+- A transition can lead one way only, so that its end in the new place is
+  where characters arrive and never a way back. A character that walks onto that
+  spot stays where it is, and its opening, if it has one, offers only
+  `Examine`. No development World has such a transition yet.
 - As the character steps onto the lowest steps of the keep's cellar stair or
   the stairwell, or onto a stair's top, the picture fades to black within a quarter of a
   second, and it stays black until the
