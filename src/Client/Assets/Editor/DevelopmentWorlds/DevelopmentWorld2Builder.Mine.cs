@@ -10,21 +10,19 @@ namespace Mmorpg.Client.Editor
     // with a ladder up to the open ground in the World's south-east corner (quarry-mine-shaft).
     // The mine itself is an underground room that UndergroundRoomBuilder builds of the cave kit
     // from its room map, content/worlds/development-world-2/rooms/quarry-mine.json; the kit's
-    // Frame and Shaft are the underground ends of the two transitions. Here are the ends on the
-    // surface: the mouth's framed niche and the shaft's top. Every coordinate is in world meters.
+    // Frame and Shaft are the underground ends of the two transitions, and the room builder also
+    // builds the shaft's top, the hatch of the Shaft. Here is the mouth's framed niche, the end
+    // of the mouth on the surface. Every coordinate is in world meters.
     public static partial class DevelopmentWorld2Builder
     {
         public const string MinePlaceId = "quarry-mine";
         public const string MineMouthTransitionId = "quarry-mine-mouth";
         public const string MineShaftTransitionId = "quarry-mine-shaft";
 
-        // The groups of the mine, of its mouth below the quarry's group, and of the shaft's top,
-        // and the prefixes of their objects' names.
-        public const string MineGroupName = "QuarryMine";
+        // The group of the mine's mouth below the quarry's group and the prefix of its objects'
+        // names.
         public const string MineMouthGroupName = "QuarryMineMouth";
-        public const string MineShaftTopGroupName = "QuarryMineShaftTop";
         public const string MineMouthPrefix = "MineMouth";
-        public const string MineShaftTopPrefix = "MineShaftTop";
 
         // The mouth's framed opening against the rock face: a black panel on the face, black
         // cheeks that make a niche MineNicheDepth deep in front of it, timber posts and a lintel
@@ -42,81 +40,12 @@ namespace Mmorpg.Client.Editor
         public static readonly Vector3 MineMouthPanel = new Vector3(115.75f, 0f, -90f);
         public const float MineMouthYaw = 270f;
 
-        // The shaft's top on the surface: a black square with a timber curb on its west, south,
-        // and east sides and a low sill on its open north side, and a ladder's top. Its volume is
-        // the square inset by 0.3 m.
-        public static readonly Rect MineShaftTop = Rect.MinMaxRect(164f, -166f, 166f, -164f);
-        private const float MineShaftTopSill = 0.06f;
-        private const float MineShaftTopLadder = 1f;
-
-        // The mine, built of the cave kit from its room map.
-        private static void BuildQuarryMine(DevelopmentWorldBuilder builder)
-        {
-            EnsureTerrainDirectory();
-            UndergroundRoomBuilder.Build(builder, MineGroupName, MinePlaceId, TerrainDirectory);
-        }
-
         // The mine mouth against the inner face of the quarry's east rock wall.
         private static void BuildQuarryMineMouth(DevelopmentWorldBuilder builder, Transform quarry)
         {
             var mouth = builder.Group(quarry, MineMouthGroupName);
             var frame = MineFrame(builder, mouth, MineMouthPrefix, MineMouthPanel, MineMouthYaw, MineMouthTransitionId, 0);
             builder.NameOpening(MineMouthTransitionId, frame.Ground, TransitionOpeningKind.MineEntrance, frame.Area);
-        }
-
-        // The shaft's top on the open ground in the World's south-east corner, a
-        // hatch: a black square with a timber curb higher than a step on three sides, open
-        // toward +Z, a low sill on that side, and the top of the ladder against the south curb.
-        private static void BuildQuarryMineShaftTop(DevelopmentWorldBuilder builder)
-        {
-            var top = builder.Group(builder.Environment, MineShaftTopGroupName);
-            var wood = builder.Palette.Trunk;
-            var square = MineShaftTop;
-            DevelopmentWorldBuilder.CastNoShadows(
-                builder.Decal(top, MineShaftTopPrefix + "Opening", square.center, square.size, builder.Palette.Void, 2));
-            var south = square.yMin - HatchCurbWidth;
-            var curbZ = (south + square.yMax) * 0.5f;
-            var curbLength = square.yMax - south;
-            builder.Box(top, MineShaftTopPrefix + "CurbWest",
-                new Vector3(square.xMin - (HatchCurbWidth * 0.5f), HatchCurbHeight * 0.5f, curbZ),
-                new Vector3(HatchCurbWidth, HatchCurbHeight, curbLength), wood);
-            builder.Box(top, MineShaftTopPrefix + "CurbSouth",
-                new Vector3(square.center.x, HatchCurbHeight * 0.5f, square.yMin - (HatchCurbWidth * 0.5f)),
-                new Vector3(square.width, HatchCurbHeight, HatchCurbWidth), wood);
-            builder.Box(top, MineShaftTopPrefix + "CurbEast",
-                new Vector3(square.xMax + (HatchCurbWidth * 0.5f), HatchCurbHeight * 0.5f, curbZ),
-                new Vector3(HatchCurbWidth, HatchCurbHeight, curbLength), wood);
-            var outerWidth = square.width + (HatchCurbWidth * 2f);
-            builder.Box(top, MineShaftTopPrefix + "Sill",
-                new Vector3(square.center.x, MineShaftTopSill * 0.5f, square.yMax + (HatchCurbWidth * 0.5f)),
-                new Vector3(outerWidth, MineShaftTopSill, HatchCurbWidth), wood, false);
-
-            // The ladder's top rises above the square at its south side.
-            const float railX = 0.42f;
-            const float rail = 0.06f;
-            var ladderZ = square.yMin + (rail * 0.5f);
-            builder.Box(top, MineShaftTopPrefix + "LadderRailWest",
-                new Vector3(square.center.x - railX, MineShaftTopLadder * 0.5f, ladderZ), new Vector3(rail, MineShaftTopLadder, rail), wood, false);
-            builder.Box(top, MineShaftTopPrefix + "LadderRailEast",
-                new Vector3(square.center.x + railX, MineShaftTopLadder * 0.5f, ladderZ), new Vector3(rail, MineShaftTopLadder, rail), wood, false);
-            for (var rung = 1; rung <= 3; rung++)
-            {
-                builder.Box(top, MineShaftTopPrefix + "LadderRung" + rung.ToString("00"),
-                    new Vector3(square.center.x, 0.3f * rung, ladderZ), new Vector3((railX * 2f) - rail, 0.05f, 0.04f), wood, false);
-            }
-
-            var volume = new Bounds();
-            volume.SetMinMax(
-                new Vector3(square.xMin + HatchCurbWidth, 0f, square.yMin + HatchCurbWidth),
-                new Vector3(square.xMax - HatchCurbWidth, 2f, square.yMax - HatchCurbWidth));
-            RequireVolume(builder.Manifest, MineShaftTransitionId, 1, volume);
-
-            // The click area: the square with its curb, its sill, and the ladder's top.
-            var area = new Bounds();
-            area.SetMinMax(
-                new Vector3(square.xMin - HatchCurbWidth, -OpeningAreaClearance, south),
-                new Vector3(square.xMax + HatchCurbWidth, MineShaftTopLadder + OpeningAreaClearance, square.yMax + HatchCurbWidth));
-            builder.NameOpening(MineShaftTransitionId, square.center, TransitionOpeningKind.LadderDown, area);
         }
 
         private struct MineFramePlacement

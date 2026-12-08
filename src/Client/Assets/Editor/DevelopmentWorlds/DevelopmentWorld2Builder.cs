@@ -12,8 +12,9 @@ namespace Mmorpg.Client.Editor
     // interest road to a distant outpost, southwest the wolf woods and the alpha lair,
     // southeast the quarry, south an open meadow, and northwest the waterside with a lake, a
     // river, and the sea that ends the World in its corner. Far north, in the underground
-    // area, lie the two storeys of the cellar below the pilot keep and, farther east, the mine
-    // below the quarry, whose shaft comes up in the World's south-east corner.
+    // area, lie the rooms that UndergroundRoomBuilder builds from the World's room maps, such
+    // as the two storeys of the cellar below the pilot keep and the mine below the quarry,
+    // whose shaft comes up in the World's south-east corner.
     public static partial class DevelopmentWorld2Builder
     {
         public const string MenuPath =
@@ -74,10 +75,8 @@ namespace Mmorpg.Client.Editor
                 BuildQuarry(builder);
                 BuildMeadow(builder);
                 BuildWaterside(builder);
-                BuildKeepCellarUpper(builder);
-                BuildKeepCellarLower(builder);
-                BuildQuarryMine(builder);
-                BuildQuarryMineShaftTop(builder);
+                EnsureTerrainDirectory();
+                UndergroundRoomBuilder.BuildRooms(builder, TerrainDirectory);
                 builder.Finish("DEVELOPMENT WORLD 2");
             }
             finally

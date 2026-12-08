@@ -1,0 +1,30 @@
+{
+    "formatVersion": 1,
+    "kit": "Cave",
+    "rows": [
+        "##L#######",
+        "#...ww...#",
+        "#T..ww.P.#",
+        "######...#",
+        "#####/..U#",
+        "#####....#",
+        "##########"
+    ],
+    "levels": [
+        "0000000000",
+        "0222100000",
+        "0222100000",
+        "0000000000",
+        "0000000000",
+        "0000000000",
+        "0000000000"
+    ],
+    "pieces": [
+        { "mark": "P", "piece": "Pillar", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": -0.4, "north": -0.4 },
+        { "mark": "U", "piece": "Torch", "turnDegrees": 0, "east": 0.4, "north": 0.0 }
+    ],
+    "openings": [
+        { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "town-root-cellar-hatch" }
+    ]
+}

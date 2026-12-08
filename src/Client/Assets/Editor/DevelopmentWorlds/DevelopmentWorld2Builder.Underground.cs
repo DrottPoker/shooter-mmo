@@ -4,26 +4,20 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Editor
 {
-    // The underground area of Development World 2, north of the manifest's undergroundStartZ,
-    // and its way in: the stone stair down through the floor of the pilot keep's east room, the
-    // upper cellar, a storeroom with a stair down through its floor, and the lower cellar, a
-    // crypt with a raised part, joined by the transitions keep-cellar-entry and
-    // keep-cellar-stair of world.json. Each cellar is an underground room that
-    // UndergroundRoomBuilder builds from its room map and the underground kit, so nothing of a
-    // place shows the other.
+    // The keep's way into the underground area of Development World 2, north of the manifest's
+    // undergroundStartZ: the stone stair down through the floor of the pilot keep's east room to
+    // the upper cellar, the end on the surface of the transition keep-cellar-entry of
+    // world.json. The cellars themselves, the upper cellar, a storeroom with a stair down
+    // through its floor, and the lower cellar, a crypt with a raised part, are underground rooms
+    // that UndergroundRoomBuilder builds from their room maps and the underground kit, so
+    // nothing of a place shows the other.
     public static partial class DevelopmentWorld2Builder
     {
         public const string CellarPlaceId = "keep-cellar-upper";
-        public const string LowerCellarPlaceId = "keep-cellar-lower";
 
         // The transition of world.json between the keep's cellar stair and the upper cellar's
         // stair.
         public const string CellarTransitionId = "keep-cellar-entry";
-
-        // The groups of the two cellars below the Environment root, which hold the room's pieces
-        // and the dark the room builder adds.
-        public const string CellarGroupName = "KeepCellarUpper";
-        public const string LowerCellarGroupName = "KeepCellarLower";
 
         // The cellar stair of the keep's model in the floor of its east room, the model's west
         // room, in world space. These mirror the CELLAR_ constants of
@@ -60,12 +54,8 @@ namespace Mmorpg.Client.Editor
         // checks it on every room it builds.
         public const int MaximumLightsPerPiece = 3;
 
-        // The curb around the mine shaft's top, higher than a step.
-        public const float HatchCurbWidth = 0.3f;
-        public const float HatchCurbHeight = 0.5f;
-
         // An opening's click area reaches this far above the top of its pieces, and the area of an
-        // opening on the floor, such as the shaft's top, this far below the floor too.
+        // opening on the floor, such as a hatch, this far below the floor too.
         public const float OpeningAreaClearance = 0.1f;
 
         // The game side of the keep's cellar stair, which the keep's model builds with its
@@ -100,22 +90,6 @@ namespace Mmorpg.Client.Editor
                 new Vector2(well.center.x, well.yMax - CellarStairTread),
                 TransitionOpeningKind.StairsDown,
                 area);
-        }
-
-        // The upper cellar below the keep, a storeroom west of a partition with an arched gateway
-        // and east of it a stair down to the lower cellar, built from its map.
-        private static void BuildKeepCellarUpper(DevelopmentWorldBuilder builder)
-        {
-            EnsureTerrainDirectory();
-            UndergroundRoomBuilder.Build(builder, CellarGroupName, CellarPlaceId, TerrainDirectory);
-        }
-
-        // The lower cellar, a crypt with a raised part at its east end reached by a stair from the
-        // west, an altar on it, four tombs, and two pillars, built from its map.
-        private static void BuildKeepCellarLower(DevelopmentWorldBuilder builder)
-        {
-            EnsureTerrainDirectory();
-            UndergroundRoomBuilder.Build(builder, LowerCellarGroupName, LowerCellarPlaceId, TerrainDirectory);
         }
     }
 }

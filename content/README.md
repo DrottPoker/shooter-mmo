@@ -124,8 +124,10 @@ Underground; this section is the file format.
 - Every height, the ground height, the spawn, the volumes, and the arrivals,
   stays within 511 m of 0, which the snapshot record carries.
 
-Both development Worlds have one surface place over their whole bounds and no
-transition. A World with a cellar below its surface looks like this:
+Development World 1 has one surface place over its whole bounds and no
+transition. Development World 2 has underground places and transitions too,
+which [Underground Area](../docs/DEVELOPMENT_WORLDS.md#underground-area)
+lists. A World with a cellar below its surface looks like this:
 
 ```json
 {
@@ -193,6 +195,7 @@ the layout need:
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
 | Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
+| Openings with a hatch as their surface end | none | `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
 | Floor chunk, in cells | 2 | 4 |
 
@@ -235,6 +238,16 @@ wall's line that holds the piece; `toward` points from the room into the rock,
 the entry cell is the neighbor against `toward`, and the entry edge lies
 between the two. The kit's pieces are described with the
 [underground kits](../docs/ART_PIPELINE.md#underground-kits).
+
+An opening with a hatch, a `Cave` room's `Shaft`, whose transition's other end
+lies in a place of kind `surface`, gets its hatch at that end from the builder,
+so its surface end needs no code: a black 2 m square around the middle of that
+end's volume, curbs on three sides, a sill on the side of the end's arrival,
+and a ladder's top. That end's volume must be the square inset by 0.3 m on
+every side, from the World's ground height up 2 m, and its arrival must lie
+beyond exactly one side of the square, within the square's width along it.
+[Underground Room Authoring](../docs/DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes the hatch and its errors.
 
 A cell is solid when it is rock, a cell of a `StairUp`, the niche cell of a
 `Frame` or a `Shaft`, or outside the map, and open otherwise. A flat cell is a
