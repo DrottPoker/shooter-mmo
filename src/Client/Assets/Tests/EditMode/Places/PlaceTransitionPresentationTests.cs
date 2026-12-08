@@ -41,14 +41,6 @@ namespace Mmorpg.Client.Tests.EditMode
         private static readonly Bounds StairwellArea = Area(18f, -3f, 1002f, 20f, 0.6f, 1006.2f);
         private static readonly Bounds LowerCellarStairArea = Area(1.6f, 0f, 1232f, 4.4f, 4.8f, 1236f);
 
-        // The mine's mouth in the quarry from 0.1 m below the floor to 0.1 m above the lintel, the
-        // cave kit's Frame and Shaft inside the mine, each its piece from its floor to 0.1 m above
-        // its rock, and the shaft top with its curbs and ladder.
-        private static readonly Bounds MineMouthArea = Area(114.1f, -0.1f, -91.2f, 116.45f, 2.7f, -88.8f);
-        private static readonly Bounds MineEntryArea = Area(302.6f, 4f, 1064f, 304f, 6.752f, 1066f);
-        private static readonly Bounds MineShaftArea = Area(414f, 7f, 1122f, 416f, 9.8f, 1123.4f);
-        private static readonly Bounds MineShaftTopArea = Area(163.7f, -0.1f, -166.3f, 166.3f, 1.1f, -163.7f);
-
         // A one-way drop that AddOneWayDrop adds: from a ladder down on the surface, whose volume is
         // also its click area, to an arrival-only end in the upper cellar beside InTheCellar.
         private const string DropTransitionId = "test-one-way-drop";
@@ -59,19 +51,21 @@ namespace Mmorpg.Client.Tests.EditMode
         // no volume and no other opening.
         private static readonly Bounds DropLandingArea = Area(5.5f, 0f, 1007.5f, 6.5f, 2f, 1008.5f);
 
-        // The openings these tests use, by transition. Openings gives every other transition
-        // ladders with its volumes as their areas, which no test here reaches.
+        // The openings these tests use, by transition. Openings gives the library's entrances on
+        // the surface their openings as the planner gives them from the room maps, and every
+        // other end a ladder with its volume as its area.
         private static readonly Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]> NamedOpenings =
             new Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]>
             {
                 [TransitionId] = new[] { (TransitionOpeningKind.StairsDown, KeepStairArea), (TransitionOpeningKind.StairsUp, CellarStairArea) },
-                [StairTransitionId] = new[] { (TransitionOpeningKind.StairsDown, StairwellArea), (TransitionOpeningKind.StairsUp, LowerCellarStairArea) },
-                [DevelopmentWorld2Builder.MineMouthTransitionId] = new[] { (TransitionOpeningKind.MineEntrance, MineMouthArea), (TransitionOpeningKind.MineExit, MineEntryArea) },
-                [DevelopmentWorld2Builder.MineShaftTransitionId] = new[] { (TransitionOpeningKind.LadderUp, MineShaftArea), (TransitionOpeningKind.LadderDown, MineShaftTopArea) }
+                [StairTransitionId] = new[] { (TransitionOpeningKind.StairsDown, StairwellArea), (TransitionOpeningKind.StairsUp, LowerCellarStairArea) }
             };
 
         private readonly List<Object> objects = new List<Object>();
         private WorldManifestDocument manifest;
+
+        // The opening of every entrance of the library on the surface, by transition and place.
+        private Dictionary<(string Transition, string Place), (TransitionOpeningKind Kind, Bounds Area)> entranceOpenings;
         private List<TransitionOpeningKind> openingKinds;
         private List<Bounds> openingAreas;
         private WorldPlacesAuthoring places;
@@ -88,6 +82,10 @@ namespace Mmorpg.Client.Tests.EditMode
             places = Create<WorldPlacesAuthoring>("Places");
 
             Assert.That(NamedOpenings.Keys, Is.SubsetOf(manifest.transitions.Select(transition => transition.id)));
+            entranceOpenings = UndergroundRoomSync.Plan(UndergroundRoomBuilder.WorldDirectory(manifest.worldId), manifest).Transitions
+                .SelectMany(transition => transition.Ends.Where(end => end.Entrance != null).Select(end => (transition.Id, end)))
+                .ToDictionary(entry => (entry.Id, entry.end.PlaceId), entry => (entry.end.Entrance.OpeningKind, entry.end.Entrance.Area));
+            Assert.That(entranceOpenings, Is.Not.Empty);
             (openingKinds, openingAreas) = Openings(manifest.transitions);
             places.Configure(manifest.places, manifest.transitions, openingKinds.ToArray(), openingAreas.ToArray());
             Assert.That(places.TryValidate(out var error), Is.True, error);
@@ -397,24 +395,26 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(PlaceTransitionMenu.TryFindOpening(null, new Vector3(well.center.x, -UndergroundRoomBuilder.StairDownRise, well.center.y), out _, out _), Is.False);
         }
 
-        // The mine's openings: each frame's floor and the shaft top, with their ways through, not
-        // the floor 0.5 m outside their areas.
+        // The openings of the library's entrances on the surface: each holds the floor of its
+        // end's volume, with its way through, and not the floor 0.5 m outside its area.
         [Test]
-        public void TheMineOpeningsOfferTheirWaysThrough()
+        public void TheSurfaceEntrancesOfferTheirWaysThrough()
         {
             var texts = FixtureTexts.Ui();
             var menu = Create<PlaceTransitionMenu>("PlaceTransitionMenu");
             menu.Initialize(places, presenter, null, localPlayers, new GameMessageLog(), texts);
-            var mouth = places.TransitionIndex(DevelopmentWorld2Builder.MineMouthTransitionId);
-            var shaft = places.TransitionIndex(DevelopmentWorld2Builder.MineShaftTransitionId);
-            var openings = new[]
+            var openings = new List<(int Transition, int End, string Label, Bounds Area)>();
+            foreach (var entry in entranceOpenings)
             {
-                (mouth, 0, "Enter the mine", MineMouthArea),
-                (mouth, 1, "Leave the mine", MineEntryArea),
-                (shaft, 0, "Climb up the ladder", MineShaftArea),
-                (shaft, 1, "Climb down the ladder", MineShaftTopArea)
-            };
+                var transition = places.TransitionIndex(entry.Key.Transition);
+                var end = System.Array.FindIndex(places.Transition(transition).ends, candidate => candidate.placeId == entry.Key.Place);
+                if (places.CanBeEntered(transition, end))
+                {
+                    openings.Add((transition, end, PlaceTransitionMenu.OptionText(entry.Value.Kind, texts), entry.Value.Area));
+                }
+            }
 
+            Assert.That(openings, Is.Not.Empty);
             foreach (var (transition, end, label, area) in openings)
             {
                 var volume = places.Volume(transition, end);
@@ -571,9 +571,9 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // The opening kind and click area of every end, at index transition * 2 + end: the named
-        // openings, no opening for an arrival-only end, and a ladder whose area is its volume for
-        // every other end.
-        private static (List<TransitionOpeningKind> Kinds, List<Bounds> Areas) Openings(WorldTransitionDocument[] transitions)
+        // openings, the entrances' openings, no opening for an arrival-only end, and a ladder
+        // whose area is its volume for every other end.
+        private (List<TransitionOpeningKind> Kinds, List<Bounds> Areas) Openings(WorldTransitionDocument[] transitions)
         {
             var kinds = new List<TransitionOpeningKind>();
             var areas = new List<Bounds>();
@@ -585,6 +585,11 @@ namespace Mmorpg.Client.Tests.EditMode
                     {
                         kinds.Add(openings[end].Kind);
                         areas.Add(openings[end].Area);
+                    }
+                    else if (entranceOpenings.TryGetValue((transition.id, transition.ends[end].placeId), out var entrance))
+                    {
+                        kinds.Add(entrance.Kind);
+                        areas.Add(entrance.Area);
                     }
                     else if (!WorldPlaces.CanBeEntered(transition.ends[end]))
                     {

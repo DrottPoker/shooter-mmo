@@ -504,7 +504,7 @@ namespace Mmorpg.Client.Tests.EditMode
             WithScene(DevelopmentWorld2ScenePath, scene =>
             {
                 // The zones and every room of a room map; UndergroundRoomSceneTests checks the
-                // rooms and their hatches.
+                // rooms and the entrances of the library on the surface.
                 var rooms = UndergroundRoomBuilder.MappedPlaceIds(DevelopmentWorld2Builder.WorldId)
                     .Select(UndergroundRoomBuilder.GroupName)
                     .ToArray();
@@ -512,8 +512,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 foreach (var zone in new[]
                          {
                              "Town", "Roads", "MovementCourse", "Highlands", "CombatRange", "InterestRoad",
-                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarEntry",
-                             DevelopmentWorld2Builder.MineMouthGroupName
+                             "WolfWoods", "Quarry", "Meadow", "Waterside", "KeepCellarEntry"
                          }.Concat(rooms))
                 {
                     Assert.That(FindGameObject(scene, zone), Is.Not.Null, zone);
@@ -826,11 +825,10 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // The mine below the quarry matches its place and transitions in world.json: its room
-        // stands unturned on the place's south-west corner; the mouth's framed floor in the quarry
-        // is its end's volume; and the shaft's top is a hatch, a black square around the volume
-        // with a curb higher than a step, open toward the north. The mine's own ends, its Frame
-        // and its Shaft, and the hatch are its room builder's, which UndergroundRoomSceneTests
-        // checks in every room.
+        // stands unturned on the place's south-west corner, and the black floor of the mouth in
+        // the quarry is its end's volume. The mine's own ends, its Frame and its Shaft, and the
+        // entrances of the library at their surface ends are its room builder's, which
+        // UndergroundRoomSceneTests checks against the maps and the library.
         [Test]
         public void DevelopmentWorldTwoMineMatchesItsTransitions()
         {
@@ -846,37 +844,13 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var mineGroup = UndergroundRoomBuilder.GroupName(place.id);
                 Assert.That(FindGameObject(scene, mineGroup).transform.parent.name, Is.EqualTo("Environment"));
-                Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthGroupName).transform.parent.name, Is.EqualTo("Quarry"));
-
                 var room = FindGameObject(scene, mineGroup).transform;
                 Assert.That(room.position, Is.EqualTo(new Vector3(place.bounds.minimumX, 0f, place.bounds.minimumZ)));
                 Assert.That(room.rotation, Is.EqualTo(Quaternion.identity));
                 Assert.That(room.lossyScale, Is.EqualTo(Vector3.one));
 
                 // The mouth's black floor in the quarry is its end's volume, seen from above.
-                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineMouthPrefix + "Floor", mouth.ends[0].volume);
-
-                var topGroup = UndergroundRoomBuilder.HatchGroupName(shaft.id);
-                Assert.That(FindGameObject(scene, topGroup).transform.parent.name, Is.EqualTo("Environment"));
-                var square = FindGameObject(scene, topGroup + "Opening").GetComponent<Renderer>().bounds;
-                var shaftTop = shaft.ends[1].volume;
-                Assert.That(shaftTop.minimumX, Is.EqualTo(square.min.x + 0.3f).Within(0.001f));
-                Assert.That(shaftTop.maximumX, Is.EqualTo(square.max.x - 0.3f).Within(0.001f));
-                Assert.That(shaftTop.minimumZ, Is.EqualTo(square.min.z + 0.3f).Within(0.001f));
-                Assert.That(shaftTop.maximumZ, Is.EqualTo(square.max.z - 0.3f).Within(0.001f));
-                Assert.That(FindGameObject(scene, topGroup + "Opening").GetComponent<Collider>(), Is.Null);
-                foreach (var curb in new[] { "CurbRight", "CurbBack", "CurbLeft" })
-                {
-                    var bounds = FindGameObject(scene, topGroup + curb).GetComponent<BoxCollider>().bounds;
-                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorldBuilder.StepHeight), curb);
-                }
-
-                // Open toward the north: the back curb on the square's south side, the sill on
-                // its north side.
-                Assert.That(FindGameObject(scene, topGroup + "CurbBack").GetComponent<BoxCollider>().bounds.max.z, Is.EqualTo(square.min.z).Within(0.001f));
-                var sill = FindGameObject(scene, topGroup + "Sill");
-                Assert.That(sill.GetComponent<Collider>(), Is.Null);
-                Assert.That(sill.GetComponent<Renderer>().bounds.min.z, Is.EqualTo(square.max.z).Within(0.001f));
+                AssertFloorIsTheVolume(scene, UndergroundRoomEntrance.GroupName(mouth.id) + "Floor", mouth.ends[0].volume);
             });
         }
 
@@ -947,32 +921,9 @@ namespace Mmorpg.Client.Tests.EditMode
                         .ToArray();
                     AssertArea(authoring.OpeningArea(cellar, 0), PiecesBounds(scene, keepStair), 0f, clearance, "keep's cellar stair");
 
-                    // The mine: its mouth in the quarry, the Frame of its entry, the Shaft's foot
-                    // with its ladder, and the shaft's top. The mouth's area covers its black panel
-                    // and cheeks, its posts and lintel, and its floor, from below the floor to above
-                    // the frame. The shaft's top covers its curb, its sill, and the ladder's top,
-                    // from below the ground to above the ladder. The ends inside the mine are its
-                    // room builder's, which UndergroundRoomSceneTests checks.
-                    var mouth = authoring.TransitionIndex(DevelopmentWorld2Builder.MineMouthTransitionId);
-                    Assert.That(authoring.OpeningKind(mouth, 0), Is.EqualTo(TransitionOpeningKind.MineEntrance));
-                    Assert.That(authoring.OpeningKind(mouth, 1), Is.EqualTo(TransitionOpeningKind.MineExit));
-                    var shaft = authoring.TransitionIndex(DevelopmentWorld2Builder.MineShaftTransitionId);
-                    Assert.That(authoring.OpeningKind(shaft, 0), Is.EqualTo(TransitionOpeningKind.LadderUp));
-                    Assert.That(authoring.OpeningKind(shaft, 1), Is.EqualTo(TransitionOpeningKind.LadderDown));
-                    var frame = new[] { "Panel", "CheekLeft", "CheekRight", "PostLeft", "PostRight", "Lintel", "Floor" };
-                    AssertArea(authoring.OpeningArea(mouth, 0),
-                        RendererBounds(scene, frame.Select(piece => DevelopmentWorld2Builder.MineMouthPrefix + piece).ToArray()),
-                        clearance, clearance, "mine mouth");
-                    AssertArea(authoring.OpeningArea(shaft, 1),
-                        RendererBounds(scene, new[] { "CurbRight", "CurbBack", "CurbLeft", "Sill", "LadderRailRight", "LadderRailLeft" }
-                            .Select(piece => UndergroundRoomBuilder.HatchGroupName(DevelopmentWorld2Builder.MineShaftTransitionId) + piece).ToArray()),
-                        clearance, clearance, "shaft's top");
-
-                    // The mouth in daylight stands whole inside its rock casing.
-                    foreach (var piece in new[] { "Panel", "CheekLeft", "CheekRight" })
-                    {
-                        Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthPrefix + piece).GetComponent<OneSidedWall>(), Is.Null, piece);
-                    }
+                    // The openings of the rooms' ends and of the library's entrances on the
+                    // surface are the room builder's, which UndergroundRoomSceneTests checks
+                    // against the maps and the library.
                 }
 
                 Assert.That(OverlappingOpenings(authoring), Is.Empty);

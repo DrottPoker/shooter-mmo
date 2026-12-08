@@ -2190,11 +2190,11 @@ the quest dialog and the quest log stand beside an open Equipment window.
 ## Debug Menu (F2)
 
 1. Join and press F2. Expected result: the Debug menu opens in the top-right
-   corner on its `Overview` tab with your position, facing, and collision
-   chunk, `Water depth` says `Not in water`, and `Ground at pointer` follows the
-   pointer over the ground.
+   corner on its `Overview` tab with your position, `Place` `surface`, facing,
+   and collision chunk, `Water depth` says `Not in water`, and
+   `Ground at pointer` follows the pointer over the ground.
    `Collision around you` is off. Press `Copy player` and paste somewhere: the
-   clipboard holds `x, y, z`.
+   clipboard holds `x, y, z (surface)`.
 2. Turn on `Collision around you`. Expected result: within about 24 m of you,
    the ground boxes show their edges, and the gate posts and the hall walls
    show red box edges. Walk to the highlands northeast of the town, around
@@ -2221,6 +2221,11 @@ the quest dialog and the quest log stand beside an open Equipment window.
    five seconds and a last line with `"kind":"summary"`. The round trip, the
    snapshot age and loss, and the reconciliations of the other tabs are the
    same numbers with and without the recording.
+7. In Development World 2, keep the menu open on `Overview`, walk to the root
+   cellar's hatch in the town, 1 m north of the open house at `(-22, 0, -14.5)`,
+   and go down it. Expected result: `Place` shows `surface` in the town and
+   `town-root-cellar` after the change of place, and `Copy player` then puts
+   `x, y, z (town-root-cellar)` on the clipboard.
 
 ## Admin Menu (F3)
 

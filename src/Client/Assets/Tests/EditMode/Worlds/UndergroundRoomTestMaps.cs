@@ -28,12 +28,16 @@ namespace Mmorpg.Client.Tests.EditMode
             };
         }
 
+        // The world x and z of a test room's south-west corner, in the underground area.
+        public static readonly Vector2 Origin = new Vector2(0f, 1000f);
+
         public static UndergroundRoomDocument Document(string[] rows, params UndergroundRoomOpeningDocument[] openings)
         {
             return new UndergroundRoomDocument
             {
                 formatVersion = UndergroundRoomMap.FormatVersion,
                 kit = "Masonry",
+                origin = new UndergroundRoomPointDocument { x = Origin.x, z = Origin.y },
                 rows = rows,
                 openings = openings
             };
@@ -89,6 +93,19 @@ namespace Mmorpg.Client.Tests.EditMode
             };
         }
 
+        // An entrance of the library on the surface, at an anchor in the surface place of the
+        // planner's tests.
+        public static UndergroundRoomSurfaceDocument Surface(string entrance, float x = 20f, float z = 20f, string facing = "north")
+        {
+            return new UndergroundRoomSurfaceDocument { entrance = entrance, x = x, z = z, facing = facing };
+        }
+
+        // A drop 'P' facing south, into which a Pit on the surface leads.
+        public static UndergroundRoomDropDocument Drop(string mark = "P", string transition = "test-pit")
+        {
+            return new UndergroundRoomDropDocument { mark = mark, facing = "south", transition = transition, surface = Surface("Pit", 40f) };
+        }
+
         // A map of the Cave kit with the given levels.
         public static UndergroundRoomDocument CaveDocument(string[] rows, string[] levels, params UndergroundRoomOpeningDocument[] openings)
         {
@@ -131,6 +148,24 @@ namespace Mmorpg.Client.Tests.EditMode
                 },
                 Frame(),
                 Shaft());
+        }
+
+        // The Cave room of the test maps with its Frame 'F' and Shaft 'L' as given, and a drop on
+        // the floor at column 4, row 5, south of the bridge, when one is given.
+        public static UndergroundRoomDocument CaveRoomWith(
+            UndergroundRoomOpeningDocument frame = null,
+            UndergroundRoomOpeningDocument shaft = null,
+            UndergroundRoomDropDocument drop = null)
+        {
+            var document = CaveRoom();
+            document.openings = new[] { frame ?? Frame(), shaft ?? Shaft() };
+            if (drop != null)
+            {
+                SetCell(document.rows, 4, 5, drop.mark[0]);
+                document.drops = new[] { drop };
+            }
+
+            return document;
         }
 
         // Replaces one character of a map's layer.

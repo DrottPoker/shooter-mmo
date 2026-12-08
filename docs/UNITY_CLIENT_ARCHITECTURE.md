@@ -1641,7 +1641,10 @@ What they show is in [Debug Menu (F2)](GAME_FEATURES.md#debug-menu-f2) and
 [Admin Menu (F3)](GAME_FEATURES.md#admin-menu-f3).
 
 `TemporaryDebugMenu`, toggled by `ToggleDebugMenu` through the window manager,
-refreshes four times a second from client state only. Its Leave Shard action
+refreshes four times a second from client state only. Its `Place` value is
+`DebugMenuReadout.Place`, the place of the scene's `WorldPlacesAuthoring`, which
+`ClientBootstrap` hands it, that holds the local player's position, found with
+`FindPlace` as the place presenter finds it. Its Leave Shard action
 runs `WorldExit.Leave`, which waits for an exact-session UDP leave
 acknowledgement before loading CharacterSelect, and it runs the World scene's
 session check, which sends a player build without a World back to
@@ -2682,9 +2685,11 @@ under a black cover, turns the camera, and lights an underground place dark.
 `Gameplay/Places` holds the places and transitions of the World's `world.json`,
 with each end's `arrivalOnly`, read through `CanBeEntered`, and one
 `TransitionOpeningKind` per end, at index `transition * 2 + end`:
-`StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`, or
-`LadderDown`, which names the option and the Examine text of the opening, or
-`None` for an end without an opening. The scenes store the kinds as numbers,
+`StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`,
+`LadderDown`, or `PitDown`, which names the option and the Examine text of the
+opening, `ClosedHatch` or `BoardedMouth` for the closed look of an entrance at
+an arrival-only end, which names only its Examine text, or `None` for an end
+without an opening. The scenes store the kinds as numbers,
 so a kind keeps its number and the number of a removed kind stays unused. Beside the kind it holds each end's click area at
 the same index, read through `OpeningArea`: a world space `Bounds` around
 everything the player sees as the opening. The click area is presentation only;

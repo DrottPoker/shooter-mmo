@@ -16,10 +16,10 @@ namespace Mmorpg.Client.Editor
     // Builds every underground room of a World's scene from its map and the map's kit, as
     // Underground Room Authoring in docs/DEVELOPMENT_WORLDS.md describes: the kit's pieces where
     // the layout sets them, the room's cutaway, the floor's meshes and colliders, the black below
-    // raised walls, around the stairs, and under a chasm, the room's openings, and the hatch on the
-    // surface of each opening that has one. It checks the map against the World's manifest, the
-    // transitions of its openings against the pieces and the hatches, and the light rule, and
-    // throws with every error it finds. Room space is the group's local space: x east, z north, y
+    // raised walls, around the stairs, and under a chasm, the room's openings, and the entrance of
+    // the library on the surface of each opening and drop that names one. It checks that the
+    // World's manifest holds every place and transition end as the planner gives them from the
+    // maps, and the light rule, and throws with every error it finds. Room space is the group's local space: x east, z north, y
     // up from the World's ground height, with the origin at the place's south-west corner.
     internal static class UndergroundRoomBuilder
     {
@@ -74,8 +74,11 @@ namespace Mmorpg.Client.Editor
         public const string WallPiece = "Wall";
         public const string BaseSuffix = "_Base";
 
-        // Within this, in meters, a transition's volume and arrival match the room's pieces.
+        // Within this, in meters, two heights or two coordinates of the room's geometry are equal.
         private const float Tolerance = 0.01f;
+
+        // The layer of a hatch's or a pit's black square among the decals on the ground.
+        private const int EntranceDecalLayer = 2;
 
         public static float StairDownTread
         {
@@ -107,25 +110,10 @@ namespace Mmorpg.Client.Editor
             return PascalCase(placeId);
         }
 
-        // The group below Environment of the hatch on the surface of a transition whose opening
-        // has one: the transition's id in Pascal case and Top, so quarry-mine-shaft gives
-        // QuarryMineShaftTop.
-        public static string HatchGroupName(string transitionId)
-        {
-            return PascalCase(transitionId) + "Top";
-        }
-
         // The directory of a World's room maps.
         public static string MapDirectory(string worldId)
         {
-            var world = ContentLayout.WorldDirectory(RepositoryLayout.ContentRoot(RepositoryLayout.FindRoot()), worldId);
-            return UndergroundRoomMap.Directory(world);
-        }
-
-        // The path of a room's map in its World's content.
-        public static string MapPath(string worldId, string placeId)
-        {
-            return Path.Combine(MapDirectory(worldId), placeId + ".json");
+            return UndergroundRoomMap.Directory(WorldDirectory(worldId));
         }
 
         // The place ids of every room map of the World, in ordinal order; none when the World has
@@ -144,26 +132,8 @@ namespace Mmorpg.Client.Editor
                 .ToArray();
         }
 
-        // Whether the piece is an opening that the kit gives a hatch as its surface end.
-        public static bool HasHatch(UndergroundRoomKit kit, UndergroundRoomPiece piece)
-        {
-            switch (piece.Kind)
-            {
-                case UndergroundRoomPieceKind.StairUp:
-                    return kit.HasHatch(UndergroundRoomOpeningKind.StairUp);
-                case UndergroundRoomPieceKind.StairDown:
-                    return kit.HasHatch(UndergroundRoomOpeningKind.StairDown);
-                case UndergroundRoomPieceKind.Frame:
-                    return kit.HasHatch(UndergroundRoomOpeningKind.Frame);
-                case UndergroundRoomPieceKind.Shaft:
-                    return kit.HasHatch(UndergroundRoomOpeningKind.Shaft);
-                default:
-                    return false;
-            }
-        }
-
         // An id in Pascal case: each part between hyphens with its first letter in upper case.
-        private static string PascalCase(string id)
+        public static string PascalCase(string id)
         {
             return string.Concat(id.Split('-')
                 .Where(part => part.Length > 0)
@@ -212,23 +182,124 @@ namespace Mmorpg.Client.Editor
         }
 
         // Builds every room of the builder's World that has a map, in the ordinal order of their
-        // place ids, each in its group, GroupName of its place id, with the hatches on the
-        // surface of its openings that have one. A World without a room map directory builds no
-        // room. The rooms' meshes go to the mesh directory.
+        // place ids, each in its group, GroupName of its place id, and then the entrance on the
+        // surface of every opening and drop that names one of the library, in its group,
+        // UndergroundRoomEntrance.GroupName of its transition. The World's manifest must hold
+        // every transition end as the planner gives it. A World without a room map directory
+        // builds no room. The rooms' meshes go to the mesh directory.
         public static void BuildRooms(DevelopmentWorldBuilder builder, string meshDirectory)
         {
-            foreach (var placeId in MappedPlaceIds(builder.Manifest.worldId))
+            var manifest = builder.Manifest;
+            var plan = UndergroundRoomSync.Plan(WorldDirectory(manifest.worldId), manifest);
+            RequirePlannedEnds(manifest, plan);
+            foreach (var room in plan.Rooms)
             {
-                Build(builder, placeId, meshDirectory);
+                Build(builder, room.Map, meshDirectory);
+            }
+
+            foreach (var transition in plan.Transitions)
+            {
+                foreach (var end in transition.Ends)
+                {
+                    if (end.Entrance != null)
+                    {
+                        BuildEntrance(builder, transition.Id, end);
+                    }
+                }
             }
         }
 
-        private static void Build(DevelopmentWorldBuilder builder, string placeId, string meshDirectory)
+        // The content directory of a World.
+        public static string WorldDirectory(string worldId)
         {
+            return ContentLayout.WorldDirectory(RepositoryLayout.ContentRoot(RepositoryLayout.FindRoot()), worldId);
+        }
+
+        // Every end of the plan stands in the manifest as the planner gives it, but for a custom
+        // one, which is written by hand.
+        private static void RequirePlannedEnds(WorldManifestDocument manifest, UndergroundRoomWorldPlan plan)
+        {
+            var errors = new List<string>();
+            foreach (var planned in plan.Transitions)
+            {
+                var transition = manifest.transitions.FirstOrDefault(candidate => string.Equals(candidate.id, planned.Id, StringComparison.Ordinal));
+                foreach (var end in planned.Ends)
+                {
+                    if (end.IsCustom)
+                    {
+                        continue;
+                    }
+
+                    var found = transition?.ends.FirstOrDefault(candidate => string.Equals(candidate.placeId, end.PlaceId, StringComparison.Ordinal));
+                    if (found == null)
+                    {
+                        errors.Add(end.Source + ": world.json has no end of the transition '" + planned.Id + "' in '" + end.PlaceId + "'; "
+                            + UndergroundRoomSync.RunTheSync + ".");
+                    }
+                    else if (!UndergroundRoomSync.Matches(found, end))
+                    {
+                        errors.Add(end.Source + ": the end of the transition '" + planned.Id + "' in '" + end.PlaceId
+                            + "' in world.json differs from the map's, " + UndergroundRoomSync.Describe(end) + "; "
+                            + UndergroundRoomSync.RunTheSync + ".");
+                    }
+                }
+            }
+
+            if (errors.Count > 0)
+            {
+                throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+            }
+        }
+
+        // The entrance of a surface end in its group below Environment, its boxes named by the
+        // group and their roles, with its opening named: by its volume when it stands open, by
+        // its end when it is closed, an arrival-only end.
+        private static void BuildEntrance(DevelopmentWorldBuilder builder, string transitionId, UndergroundRoomPlannedEnd end)
+        {
+            var plan = end.Entrance;
+            var groupName = UndergroundRoomEntrance.GroupName(transitionId);
+            var group = builder.Group(builder.Environment, groupName, plan.GroupPosition, plan.GroupYaw);
+            foreach (var box in plan.Boxes)
+            {
+                var name = groupName + box.Role;
+                if (box.Decal)
+                {
+                    DevelopmentWorldBuilder.CastNoShadows(builder.Decal(
+                        group, name, new Vector2(box.Center.x, box.Center.z), new Vector2(box.Size.x, box.Size.z), builder.Palette.Void, EntranceDecalLayer));
+                    continue;
+                }
+
+                switch (box.Material)
+                {
+                    case UndergroundRoomEntranceMaterial.Void:
+                        builder.VoidBox(group, name, box.Center, box.Size, box.Collides);
+                        break;
+                    case UndergroundRoomEntranceMaterial.Rock:
+                        builder.Box(group, name, box.Center, box.Size, builder.Palette.Rock, box.Collides);
+                        break;
+                    default:
+                        builder.Box(group, name, box.Center, box.Size, builder.Palette.Trunk, box.Collides);
+                        break;
+                }
+            }
+
+            if (!plan.Closed)
+            {
+                builder.NameOpening(transitionId, plan.GroundPoint, plan.OpeningKind, plan.Area);
+                return;
+            }
+
+            var transition = builder.Manifest.transitions.First(candidate => string.Equals(candidate.id, transitionId, StringComparison.Ordinal));
+            var endIndex = Array.FindIndex(transition.ends, candidate => string.Equals(candidate.placeId, end.PlaceId, StringComparison.Ordinal));
+            builder.NameArrivalOpening(transitionId, endIndex, plan.OpeningKind, plan.Area);
+        }
+
+        private static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory)
+        {
+            var placeId = map.PlaceId;
             var groupName = GroupName(placeId);
             var manifest = builder.Manifest;
-            var path = MapPath(manifest.worldId, placeId);
-            var map = UndergroundRoomMap.Load(path);
+            var path = map.FilePath;
             var errors = map.Validate(manifest);
             if (errors.Count > 0)
             {
@@ -891,77 +962,28 @@ namespace Mmorpg.Client.Editor
                             BuildFrame(piece, index);
                             break;
                         default:
-                            continue;
-                    }
-
-                    if (HasHatch(grid.Kit, piece))
-                    {
-                        BuildHatch(piece);
-                    }
-                }
-            }
-
-            // The hatch at the other end of the opening's transition when that end lies in a place
-            // of kind surface, as UndergroundRoomHatch places it, in its group below Environment at
-            // the World's ground height, with its opening named. An end in another underground
-            // place gets nothing here: that place's room builds it.
-            private void BuildHatch(UndergroundRoomPiece piece)
-            {
-                var manifest = builder.Manifest;
-                var transition = manifest.transitions.First(candidate => string.Equals(candidate.id, piece.TransitionId, StringComparison.Ordinal));
-                var end = transition.ends.FirstOrDefault(candidate => !string.Equals(candidate.placeId, map.PlaceId, StringComparison.Ordinal));
-                var place = end == null ? null : manifest.places.FirstOrDefault(candidate => string.Equals(candidate.id, end.placeId, StringComparison.Ordinal));
-                if (place == null || !string.Equals(place.kind, WorldPlaceKinds.Surface, StringComparison.Ordinal))
-                {
-                    return;
-                }
-
-                var hatch = UndergroundRoomHatch.Plan(piece.TransitionId, end, manifest.groundHeight);
-                var groupName = HatchGroupName(piece.TransitionId);
-                var top = builder.Group(builder.Environment, groupName, new Vector3(0f, manifest.groundHeight, 0f));
-                var wood = builder.Palette.Trunk;
-                foreach (var part in hatch.Pieces)
-                {
-                    var name = groupName + part.Role;
-                    switch (part.Kind)
-                    {
-                        case UndergroundRoomHatchPieceKind.Opening:
-                            DevelopmentWorldBuilder.CastNoShadows(builder.Decal(
-                                top, name, new Vector2(part.Center.x, part.Center.z), new Vector2(part.Size.x, part.Size.z), builder.Palette.Void, 2));
-                            break;
-                        case UndergroundRoomHatchPieceKind.Curb:
-                            builder.Box(top, name, part.Center, part.Size, wood);
-                            break;
-                        default:
-                            builder.Box(top, name, part.Center, part.Size, wood, false);
                             break;
                     }
                 }
-
-                builder.NameOpening(piece.TransitionId, hatch.GroundPoint, TransitionOpeningKind.LadderDown, hatch.Area);
             }
 
             // A Frame or a Shaft brings its black niche. Its transition's volume lies on the
             // niche's floor, across the opening and from the wall's line to the niche's back, and
-            // holds the floor and the opening's height above it.
+            // holds the floor and the opening's height above it, as UndergroundRoomPlanner gives
+            // it.
             private void BuildFrame(UndergroundRoomPiece piece, int index)
             {
-                var half = FrameOpening * 0.5f;
-                var niche = PieceBox(piece, new Vector3(-half, 0f, -FrameNiche), new Vector3(half, 0f, 0f));
-                var end = RequireEnd(piece, niche, 0f, FrameOpeningHeight);
-
                 var area = RendererBounds(clones[index], Array.Empty<GameObject>());
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                 var ground = PieceWorld(piece, new Vector3(0f, 0f, -FrameNiche * 0.5f));
                 var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.MineExit : TransitionOpeningKind.LadderUp;
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), kind, area);
-                RequireArrival(piece, end);
             }
 
             // Three black panels close a StairUp's top, so nobody steps off it: one behind its
             // highest step, drawn toward the room, and one on each cheek along its four highest
             // steps, drawn toward the flight. Its transition's volume lies on its two highest
-            // steps.
+            // steps, as UndergroundRoomPlanner gives it.
             private void BuildStairUp(UndergroundRoomPiece piece, int index)
             {
                 var dark = builder.Group(group, DarkGroupName(piece, index), piece.Position, piece.YawDegrees);
@@ -985,23 +1007,17 @@ namespace Mmorpg.Client.Editor
                         Vector3.left)
                 };
 
-                var half = StairUpWidth * 0.5f;
-                var volume = PieceBox(piece,
-                    new Vector3(-half, 0f, -StairUpLength),
-                    new Vector3(half, 0f, -(StairUpLength - (2f * StairUpTread))));
-                var end = RequireEnd(piece, volume, (StairUpSteps - 1) * StairUpRise, flightTop);
-
                 var area = RendererBounds(clones[index], panels);
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                 var ground = PieceWorld(piece, new Vector3(0f, flightTop, -(StairUpLength - (StairUpTread * 0.5f))));
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), TransitionOpeningKind.StairsUp, area);
-                RequireArrival(piece, end);
             }
 
             // Black collidable boxes around a StairDown's well below the floor's colliders, on its
             // four sides down past its bottom and under its steps, so nobody leaves the steps
             // sideways and nothing shows through from outside. Its transition's volume lies on its
-            // three lowest steps, so the ground under the volume's middle lies inside it.
+            // three lowest steps, as UndergroundRoomPlanner gives it, so the ground under the
+            // volume's middle lies inside it.
             private void BuildStairDown(UndergroundRoomPiece piece, int index)
             {
                 var dark = builder.Group(group, DarkGroupName(piece, index), piece.Position, piece.YawDegrees);
@@ -1034,78 +1050,15 @@ namespace Mmorpg.Client.Editor
                 };
 
                 var tread = StairDownTread;
-                var volume = PieceBox(piece,
-                    new Vector3(-half, 0f, -length),
-                    new Vector3(half, 0f, -(length - (3f * tread))));
-                var end = RequireEnd(piece, volume, -StairDownSteps * StairDownRise, -(StairDownSteps - 3) * StairDownRise);
-
                 var area = RendererBounds(clones[index], boxes);
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                 var ground = PieceWorld(piece, new Vector3(0f, -(StairDownSteps - 1) * StairDownRise, -(length - tread)));
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), TransitionOpeningKind.StairsDown, area);
-                RequireArrival(piece, end);
             }
 
             private GameObject Panel(Transform parent, string name, Vector3 center, Vector3 size, Vector3 face)
             {
                 return DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(parent, name, center, size, face, builder.Palette.Void));
-            }
-
-            // The end of the piece's transition in this room, whose volume must lie on the box of
-            // its steps in x and z and hold the tops of its lowest and highest step, given above
-            // the piece's base.
-            private WorldTransitionEndDocument RequireEnd(UndergroundRoomPiece piece, Bounds steps, float lowerTop, float upperTop)
-            {
-                var manifest = builder.Manifest;
-                var transition = manifest.transitions.FirstOrDefault(candidate => string.Equals(candidate.id, piece.TransitionId, StringComparison.Ordinal));
-                var end = transition?.ends.FirstOrDefault(candidate => string.Equals(candidate.placeId, map.PlaceId, StringComparison.Ordinal));
-                if (end == null)
-                {
-                    throw new InvalidOperationException(map.FilePath + ": the transition " + piece.TransitionId + " has no end in " + map.PlaceId + ".");
-                }
-
-                // The map checks this too; an arrival-only end has no volume to compare.
-                if (!WorldPlaces.CanBeEntered(end))
-                {
-                    throw new InvalidOperationException(map.FilePath + ": the end of " + piece.TransitionId + " in " + map.PlaceId
-                        + " is arrival only; the map cannot express an arrival-only end yet.");
-                }
-
-                var baseY = group.position.y + piece.Position.y;
-                var volume = end.volume;
-                if (Mathf.Abs(volume.minimumX - steps.min.x) > Tolerance
-                    || Mathf.Abs(volume.maximumX - steps.max.x) > Tolerance
-                    || Mathf.Abs(volume.minimumZ - steps.min.z) > Tolerance
-                    || Mathf.Abs(volume.maximumZ - steps.max.z) > Tolerance
-                    || volume.minimumY > baseY + lowerTop + Tolerance
-                    || volume.maximumY < baseY + upperTop - Tolerance)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}: the volume of {1} in {2} must be x {3:0.###} to {4:0.###} and z {5:0.###} to {6:0.###}, and its y must hold {7:0.###} and {8:0.###}.",
-                        map.FilePath, piece.TransitionId, map.PlaceId,
-                        steps.min.x, steps.max.x, steps.min.z, steps.max.z, baseY + lowerTop, baseY + upperTop));
-                }
-
-                return end;
-            }
-
-            // The end's arrival stands on a cell of floor without a piece, at the cell's height.
-            private void RequireArrival(UndergroundRoomPiece piece, WorldTransitionEndDocument end)
-            {
-                var arrival = end.arrival;
-                var room = new Vector3(arrival.x, arrival.y, arrival.z) - group.position;
-                var cell = new Vector2Int(
-                    Mathf.FloorToInt(room.x / UndergroundRoomMap.CellSize),
-                    grid.Rows - 1 - Mathf.FloorToInt(room.z / UndergroundRoomMap.CellSize));
-                if (grid.Kind(cell) != UndergroundRoomCellKind.Floor
-                    || Mathf.Abs(room.y - UndergroundRoomLayout.Height(grid.Level(cell))) > Tolerance)
-                {
-                    throw new InvalidOperationException(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "{0}: the arrival ({1:0.###}, {2:0.###}, {3:0.###}) of {4} in {5} must stand on a free cell of floor at its height.",
-                        map.FilePath, arrival.x, arrival.y, arrival.z, piece.TransitionId, map.PlaceId));
-                }
             }
 
             // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it, a light

@@ -1,6 +1,7 @@
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Cave",
+    "origin": { "x": 300, "z": 1000 },
     "rows": [
         "################################################################",
         "################################################################",
@@ -143,7 +144,9 @@
         { "mark": "I", "piece": "TimberSet", "turnDegrees": 90, "east": 0.0, "north": 1.0 }
     ],
     "openings": [
-        { "mark": "F", "piece": "Frame", "toward": "west", "transition": "quarry-mine-mouth" },
-        { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "quarry-mine-shaft" }
+        { "mark": "F", "piece": "Frame", "toward": "west", "transition": "quarry-mine-mouth",
+          "surface": { "entrance": "Mouth", "x": 115.75, "z": -90.0, "facing": "west" } },
+        { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "quarry-mine-shaft",
+          "surface": { "entrance": "Hatch", "x": 165.0, "z": -165.0, "facing": "north" } }
     ]
 }

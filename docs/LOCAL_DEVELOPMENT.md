@@ -961,11 +961,17 @@ ends with a summary:
   files of the production-like stack, its Compose files, Dockerfile,
   `.dockerignore`, scripts, and weekly workflow, and `.gitignore` run
   `tools/Verify-Deployment.ps1`.
-  Documentation runs nothing, except `docs/MONITORING.md`, which a test reads.
+  Documentation runs nothing, except a Markdown file that a test reads, such as
+  `docs/MONITORING.md` and the generated list of a World's rooms,
+  `content/worlds/<world-id>/rooms/room-list.md`, which have rules of their own.
   Shared build, format, and test settings and the script itself run the full
   gate, and so does a file that no rule matches. A content compiler's verifier
   runs whenever its tool project is selected, and every changed PowerShell
   script gets a syntax check.
+- Every run starts with the check of the test selection rules, the one that
+  `-VerifyRules` runs alone. It counts untracked files too, so a new file that
+  matches no rule, or a new Markdown file that code names and CI would skip
+  for, fails here before the first commit and not first in CI.
 - Integration tests run when a selected test project has any. When
   `MMORPG_TEST_POSTGRES` and `MMORPG_TEST_REDIS` are not set, the script reads
   them from `.env`, in a worktree from the `.env` of the main checkout, starts the
@@ -992,7 +998,7 @@ Options:
 | `-Base <ref>` | Compares with another branch than `origin/development` |
 | `-SkipIntegration` | Runs no integration test, so no containers are needed |
 | `-SkipUnity` | Leaves the Unity suites to CI |
-| `-VerifyRules` | Fails when a tracked file matches no rule, a .NET folder file belongs to no project, a rule names an unknown project, the answer of `-CiGate` is wrong for a pinned example, or code names a Markdown file that CI would skip for; CI runs it |
+| `-VerifyRules` | Runs only the check of the rules: fails when a tracked or untracked file matches no rule, a .NET folder file belongs to no project, a rule names an unknown project, the answer of `-CiGate` is wrong for a pinned example, or code names a Markdown file that CI would skip for; CI runs it |
 | `-CiGate` | For CI only: writes `skip` when no CI job reads any file that changed from `-Base` to `HEAD`, and `run` otherwise; [Documentation Changes](../tests/README.md#documentation-changes) describes it |
 
 Expected result: the script lists each changed file with its checks, then runs

@@ -320,7 +320,8 @@ commit of the branch for a push. It asks `tools/Test-Changes.ps1 -CiGate`,
 which answers `skip` when every changed file matches a rule that carries
 `SkipsCi` and `run` otherwise. Today only the Markdown rule carries it. A
 document that a test reads has a rule of its own above the Markdown rule, so
-CI runs for it: `docs/MONITORING.md` and `docs/GAME_SERVICE_MODULES.md`.
+CI runs for it: `docs/MONITORING.md`, `docs/GAME_SERVICE_MODULES.md`, and the
+generated list of a World's rooms, `content/worlds/<world-id>/rooms/room-list.md`.
 
 On `skip`, every other job is skipped, and the integration jobs skip each of
 their steps. The integration jobs skip their steps and not the job because a

@@ -90,9 +90,9 @@ namespace Mmorpg.Client.Editor
 
         public DevelopmentWorldPalette Palette { get; }
 
-        // Opens the scene, configures its collision authoring for the World, clears the
-        // Environment root, and places PlayerSpawn. Returns null when the user keeps unsaved
-        // scene changes.
+        // Syncs the World's underground rooms into its manifest, opens the scene, configures its
+        // collision authoring for the World, clears the Environment root, and places
+        // PlayerSpawn. Returns null when the user keeps unsaved scene changes.
         public static DevelopmentWorldBuilder Begin(
             string scenePath,
             string worldId,
@@ -112,6 +112,9 @@ namespace Mmorpg.Client.Editor
                 return null;
             }
 
+            // The World's underground rooms are written into world.json from their maps first,
+            // so the manifest holds what the room builder builds.
+            UndergroundRoomSync.SyncWorld(worldId);
             var manifest = LoadManifest(worldId);
             var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
             var environment = FindGameObject(scene, "Environment");

@@ -678,6 +678,7 @@ namespace Mmorpg.Client.App
                     realtime.Movement,
                     realtime.Players,
                     localPlayer,
+                    places,
                     bodyTint,
                     debugView,
                     debugLineMaterial,

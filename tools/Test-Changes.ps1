@@ -7,8 +7,9 @@
 # every untracked file. The first rule in $rules that matches a file names the checks the file can
 # affect. A .NET file selects the projects that contain it, through the project folder or an item
 # that a project file links, and every project that references those projects, and their test
-# projects run. A file that no rule matches runs the full gate; -VerifyRules, which CI runs, fails
-# on such a file so that every new kind of file gets its rule.
+# projects run. A file that no rule matches runs the full gate; the check of the rules, which
+# every run starts with and CI runs alone with -VerifyRules, fails on such a file so that every
+# new kind of file gets its rule.
 #
 # Exit codes: 0 every selected check passed, 1 a check failed, 2 the checks could not start.
 param(
@@ -68,6 +69,8 @@ $rules = @(
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
     @{ Pattern = '^docs/GAME_SERVICE_MODULES\.md$'
         Checks = @("test:Mmorpg.GameService.Tests"); Reason = "the migration history test reads its migration table" },
+    @{ Pattern = '^content/worlds/[^/]+/rooms/room-list\.md$'
+        Checks = @("unity"); Reason = "the generated list of a World's rooms, which a Unity test compares with the room maps" },
     @{ Pattern = '\.md$'
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
@@ -359,7 +362,8 @@ function Get-CiGate([string[]]$Files) {
 # reads the document. A name in a string means that something may read the file, so CI must not
 # skip for it. This script is left out, because its examples name documents that nothing reads.
 function Get-MarkdownReferences {
-    $found = Get-NativeLines "git" @("grep", "-l", "-I", "-F", ".md", "--", "*.cs", "*.py", "*.ps1")
+    # Untracked files count too, so a new file is checked before its first commit.
+    $found = Get-NativeLines "git" @("grep", "--untracked", "-l", "-I", "-F", ".md", "--", "*.cs", "*.py", "*.ps1")
     if ($found.ExitCode -gt 1) { throw "git grep for Markdown file names failed with exit code $($found.ExitCode)." }
     foreach ($source in ($found.Lines | Where-Object { $_ -ne "tools/Test-Changes.ps1" })) {
         $text = Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $source)
@@ -394,7 +398,7 @@ function Test-Rules($Projects) {
             $problems.Add("the CI gate answers $actual for [$($case.Files -join ', ')] and must answer $($case.Expected)")
         }
     }
-    $tracked = @(Get-GitLines @("ls-files"))
+    $tracked = @(Get-GitLines @("ls-files", "--cached", "--others", "--exclude-standard") | Sort-Object -Unique)
     $trackedMarkdown = @($tracked | Where-Object { $_.EndsWith(".md", [StringComparison]::Ordinal) })
     foreach ($reference in (Get-MarkdownReferences)) {
         if ($reference.Name.Contains('*')) {
@@ -645,7 +649,8 @@ try {
 
     Write-Host ""
     Write-Host "Selected checks:"
-    if ($full) { Write-Host "  the full quality gate, including the test selection rules" }
+    Write-Host "  the test selection rules"
+    if ($full) { Write-Host "  the full quality gate" }
     if ($full) { Write-Host "  PowerShell syntax of every script" }
     elseif ($scripts.Count -gt 0) { Write-Host "  PowerShell syntax of the changed scripts: $($scripts -join ', ')" }
     if ($full -or $tokens.Contains("unity-restore")) { Write-Host "  Unity file restore" }
@@ -677,7 +682,7 @@ try {
         Write-Host "  Unity EditMode and PlayMode tests$unityScope"
     }
     if (-not ($full -or $scripts.Count -gt 0 -or $runDotNet -or $runUnity -or $tokens.Contains("deps") -or $tokens.Contains("art") -or $tokens.Contains("blender-python") -or $tokens.Contains("observability") -or $tokens.Contains("deploy") -or $tokens.Contains("crowd") -or $tokens.Contains("art-views"))) {
-        Write-Host "  none; no change can affect a check"
+        Write-Host "  nothing else; no change can affect another check"
     }
     if ($Plan) {
         exit 0
@@ -698,9 +703,7 @@ try {
             $broken -eq 0
         }
     }
-    if ($full) {
-        $null = Invoke-Check "Test selection rules" { Test-Rules $projects }
-    }
+    $null = Invoke-Check "Test selection rules" { Test-Rules $projects }
     if ($full -or $tokens.Contains("unity-restore")) {
         $null = Invoke-Check "Unity file restore" { (Invoke-Script "ci/Test-UnityCommon.ps1") -eq 0 }
     }

@@ -10,6 +10,9 @@ namespace Mmorpg.Client.Editor
         public int formatVersion;
         public string kit = string.Empty;
 
+        // The world x and z of the room's south-west corner.
+        public UndergroundRoomPointDocument origin = new UndergroundRoomPointDocument();
+
         // The cells, the first row the north row and the first character the west column.
         public string[] rows = Array.Empty<string>();
 
@@ -20,6 +23,17 @@ namespace Mmorpg.Client.Editor
         public string[] partitions = Array.Empty<string>();
         public UndergroundRoomPieceDocument[] pieces = Array.Empty<UndergroundRoomPieceDocument>();
         public UndergroundRoomOpeningDocument[] openings = Array.Empty<UndergroundRoomOpeningDocument>();
+
+        // Optional: the arrival points of transitions that only lead into the room.
+        public UndergroundRoomDropDocument[] drops = Array.Empty<UndergroundRoomDropDocument>();
+    }
+
+    // A point in world meters on the ground's plane.
+    [Serializable]
+    internal sealed class UndergroundRoomPointDocument
+    {
+        public float x;
+        public float z;
     }
 
     // A piece of the kit that stands on every cell with its mark.
@@ -37,15 +51,46 @@ namespace Mmorpg.Client.Editor
         public float north;
     }
 
-    // A stair out of the room, a transition of the World, on the two cells with its mark.
+    // A way out of the room, a transition of the World, on the cells with its mark.
     [Serializable]
     internal sealed class UndergroundRoomOpeningDocument
     {
         public string mark = string.Empty;
         public string piece = string.Empty;
 
-        // The way the stair leads away from its entry edge.
+        // The way the opening leads away from its entry edge.
         public string toward = string.Empty;
         public string transition = string.Empty;
+
+        // Optional: both (the default) or out.
+        public string way = string.Empty;
+
+        // Optional: the entrance of the library at the transition's other end, on the surface;
+        // null when the other end is an opening of another room's map.
+        public UndergroundRoomSurfaceDocument surface;
+    }
+
+    // An arrival point of a transition that only leads into the room, on the one cell with its
+    // mark.
+    [Serializable]
+    internal sealed class UndergroundRoomDropDocument
+    {
+        public string mark = string.Empty;
+
+        // The way a character faces when it arrives.
+        public string facing = string.Empty;
+        public string transition = string.Empty;
+        public UndergroundRoomSurfaceDocument surface;
+    }
+
+    // An entrance of the library on the surface: its name, and but for Custom its anchor in world
+    // meters and the way a character walks out of it.
+    [Serializable]
+    internal sealed class UndergroundRoomSurfaceDocument
+    {
+        public string entrance = string.Empty;
+        public float x;
+        public float z;
+        public string facing = string.Empty;
     }
 }

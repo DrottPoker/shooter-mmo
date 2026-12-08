@@ -555,7 +555,14 @@ lit by two torches. See
 - A transition can lead one way only, so that its end in the new place is
   where characters arrive and never a way back. A character that walks onto that
   spot stays where it is, and its opening, if it has one, offers only
-  `Examine`. No development World has such a transition yet.
+  `Examine`. On the surface such an end is a closed entrance: a hatch under a
+  nailed lid, `A hatch under a nailed lid. It only opens from below.`, or a mine
+  mouth with boards nailed across it, `Boards nailed across a mine mouth. It
+  only opens from the inside.`, which a character cannot walk into. A pit in
+  the ground leads only down: `Jump down` takes it, and its `Examine` says `A
+  pit in the ground that drops into the dark. There is no climbing back up.`
+  No development World has a one-way transition, a closed entrance, or a pit
+  yet.
 - As the character steps onto the lowest steps of the keep's cellar stair or
   the stairwell, or onto a stair's top, the picture fades to black within a quarter of a
   second, and it stays black until the
@@ -600,10 +607,13 @@ lit by two torches. See
   closes it too, and so does `Escape` when it is the newest window. It is closed
   when a World scene loads. Its values refresh four times a second.
 - The menu has four tabs:
-  - **Overview**: the player's position, facing, collision chunk, and water
-    depth with the wading speed, the ground under the pointer, `Copy player`
-    and `Copy pointer` buttons that put
-    `x, y, z` on the clipboard, a quick check of the frame, ping, latest
+  - **Overview**: the player's position, the `Place` it stands in, the id of
+    its place in the World's `world.json`, such as `surface` or
+    `quarry-mine`, or `No place` when the position lies in none, facing,
+    collision chunk, and water depth with the wading speed, the ground under
+    the pointer, `Copy player` and `Copy pointer` buttons that put `x, y, z` on
+    the clipboard, `Copy player` with the place after it as `x, y, z (place)`,
+    a quick check of the frame, ping, latest
     snapshot, and connection, and what the world shows for debugging.
   - **Performance**: FPS against a 60 FPS budget, frame average, p95, and
     maximum time, resolution, quality, VSync, Unity memory, and the managed heap.
