@@ -575,8 +575,8 @@ namespace Mmorpg.Client.Tests.EditMode
                             where + " lacks the dyes of its record; run MMORPG > Tools > Art Pipeline > Create Missing Materials");
                     }
 
-                    // An underground room's outer wall is one face toward the room, which its
-                    // material must not draw from behind.
+                    // An underground room's faces are drawn toward the room only, so its material
+                    // must not draw them from behind.
                     if (manifest.IsUndergroundRoom)
                     {
                         Assert.That(material.GetFloat("_Cull"), Is.EqualTo((float)CullMode.Back), where);

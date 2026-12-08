@@ -207,10 +207,8 @@ def validate(kind: str, roots: list[str], triangle_budget: int | None, stage: st
 def _building_nodes(objects: list[bpy.types.Object], room: bool = False) -> list[building_core.Node]:
     """The Export collection as the building rules read it: every object's matrix in its parent's
     space, the vertices of the footprints and collider proxies, and what a light is and how far it
-    reaches. For the rules of an underground room also the vertices and face normals of every wall as
-    the export writes it, with its modifiers applied, and the bounds of every mesh."""
+    reaches. For the rules of an underground room also the bounds of every mesh."""
     exported = set(objects)
-    depsgraph = bpy.context.evaluated_depsgraph_get() if room else None
     nodes = []
     for obj in objects:
         parent = obj.parent if obj.parent in exported else None
@@ -222,20 +220,11 @@ def _building_nodes(objects: list[bpy.types.Object], room: bool = False) -> list
         else:
             read = mesh is not None and building_core.is_proxy(obj.name)
         vertices = tuple(tuple(v.co) for v in mesh.vertices) if read else ()
-        normals = ()
         bounds = ()
         if room and mesh is not None:
             corners = [tuple(corner) for corner in obj.bound_box]
             bounds = (tuple(min(c[axis] for c in corners) for axis in range(3)),
                       tuple(max(c[axis] for c in corners) for axis in range(3)))
-            if obj.name.startswith(underground_core.WALL_PREFIX):
-                evaluated = obj.evaluated_get(depsgraph)
-                drawn = evaluated.to_mesh()
-                try:
-                    vertices = tuple(tuple(v.co) for v in drawn.vertices)
-                    normals = tuple(tuple(p.normal) for p in drawn.polygons)
-                finally:
-                    evaluated.to_mesh_clear()
         nodes.append(building_core.Node(
             name=obj.name, type=obj.type, parent=parent.name if parent is not None else None,
             matrix=tuple(tuple(row) for row in matrix),
@@ -245,7 +234,7 @@ def _building_nodes(objects: list[bpy.types.Object], room: bool = False) -> list
             light_type=light.type if light is not None else "",
             power=float(light.energy) if light is not None else 0.0,
             reach=float(light.cutoff_distance) if light is not None and light.use_custom_distance else 0.0,
-            normals=normals, bounds=bounds))
+            bounds=bounds))
     return nodes
 
 

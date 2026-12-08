@@ -217,12 +217,12 @@ def render_sheet(output: str, cell: int, building: bool = False, underground_roo
     """The sheet of a static asset. A building's footprints and collider proxies are left out, as
     the game leaves them out, so the sheet shows the building as it is drawn. So are an underground
     room's collider proxies, and a room shows as the game draws it underground: no face from
-    behind, as the game culls back faces, so the sheet looks into the room over the walls on the
-    camera's side, over black without a ground, in the light of an underground place with its own
-    point lights. An underground kit shows the same way without its collider proxies: no face from
-    behind, so an open face that is wound the wrong way is missing in the sheet as it is in the
-    game; a row shows its piece alone, so only that piece's own light shines in it. The file is not
-    saved."""
+    behind, as the game culls back faces, so the sheet looks into the room through the faces on the
+    camera's side that are drawn toward the room only, over black without a ground, in the light of
+    an underground place with its own point lights. An underground kit shows the same way without
+    its collider proxies: no face from behind, so an open face that is wound the wrong way is
+    missing in the sheet as it is in the game; a row shows its piece alone, so only that piece's own
+    light shines in it. The file is not saved."""
     os.makedirs(os.path.dirname(output), exist_ok=True)
     scene = bpy.context.scene
     exported = [o for o in export_objects() if building_core.drawn(o.name, building)

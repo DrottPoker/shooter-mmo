@@ -13,8 +13,8 @@ namespace Mmorpg.Client.Editor
     // Assets/Art/Materials/<Category>, the category folder of its model, and Garments for a garment
     // texture. The material of a garment template or texture draws with the garment shader, which
     // takes dyes, cuts its texture at alpha 0.5, and draws both faces, so holes and the inside of a
-    // sleeve show. The material of an underground room culls back faces, so an outer wall seen from
-    // behind is not drawn. The material of an underground kit is plain Lit like any other static
+    // sleeve show. The material of an underground room culls back faces, so a face of the room seen
+    // from behind is not drawn. The material of an underground kit is plain Lit like any other static
     // asset's, with no cull of its own, since a kit's pieces are closed bodies. An
     // existing material is never changed, so a material whose Blender look changed is updated by
     // hand from its record; ArtModelImportTests compares every material with its record. Only a
@@ -159,7 +159,7 @@ namespace Mmorpg.Client.Editor
             }
             else if (manifest.IsUndergroundRoom)
             {
-                // A room's outer wall is one face toward the room, so it must not draw from behind.
+                // A room's faces are drawn toward the room only, so they must not draw from behind.
                 // Lit culls back faces by default; this keeps the rule should that default change.
                 material.SetFloat("_Cull", (float)CullMode.Back);
             }

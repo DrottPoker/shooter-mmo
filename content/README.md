@@ -37,6 +37,7 @@ content/
                                     and spawn
     actor-spawns.json               spawn points, groups, areas, and patrol paths
     collision.json                  collision source baked from the World scene
+    rooms/<place-id>.json           optional: the map of an underground room built of a kit
 ```
 
 One file per definition keeps reviews small and lets several people add or
@@ -157,6 +158,176 @@ transition. A World with a cellar below its surface looks like this:
         }
     ],
     "spawn": { "x": 0.0, "y": 0.0, "z": 0.0, "yawDegrees": 0.0 }
+}
+```
+
+## Underground Room Maps
+
+An underground room that a World builds of an
+[underground kit](../docs/ART_PIPELINE.md#underground-kits) is drawn as a map
+of cells in `worlds/<world-id>/rooms/<place-id>.json`. The file name is the id
+of the room's place in `world.json`. The Unity World builder reads the file
+with `JsonUtility`, checks it with `UndergroundRoomMap`, and
+`UndergroundRoomLayout` turns it into the pieces of the kit, the floor, and
+the room's footprint. No compiler and no service reads it.
+
+| Field | Meaning |
+| --- | --- |
+| `formatVersion` | `1`, `UndergroundRoomMap.FormatVersion` |
+| `kit` | The kit the room is built of, such as `Masonry` |
+| `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
+| `levels` | Optional, every cell `0` when left out: one digit per cell, the cell's height in steps of 0.5 m; a stair cell's digit is its low end; ignored for rock and for the cells of a `StairUp` |
+| `partitions` | Optional, none when left out: one character per cell for a wall inside the room on its west or south edge |
+| `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -0.8 to 0.8 |
+| `openings` | Each a `mark`, the `piece`, `StairUp` or `StairDown`, `toward`, `north`, `east`, `south`, or `west`, the way the stair leads away from its entry edge, and the `transition` of the World it is an end of |
+
+A cell is 2 m by 2 m. Column `c` and row `r` count from 0 from the west and
+from the north. The room's own space has its origin at the map's south-west
+corner, x east, z north, and y up from the World's ground height, so the cell
+at column `c`, row `r` of a map of `n` rows spans x from `2c` to `2c + 2` and z
+from `2(n - 1 - r)` to `2(n - r)`, and a cell of level `l` has its floor at
+`0.5 l` m.
+
+The characters of `rows`:
+
+| Character | Cell |
+| --- | --- |
+| `#` | Rock: no floor |
+| `.` | Floor |
+| `n`, `e`, `s`, `w` | A stair cell that rises toward north, east, south, or west |
+| Any other ASCII letter | The `mark` of an entry of `pieces`, a floor cell with that piece on it, or of `openings` |
+
+The characters of `partitions`: `.` nothing, `|` a partition on the cell's
+west edge, `_` a partition on its south edge, `L` both, `G` a gateway, an arch
+with an iron gate, on its west edge, and `g` a gateway on its south edge.
+
+A mark of `pieces` may stand in many cells. The names that the layout places
+itself are not allowed there: `Wall`, `WallB`, `Partition`, `PartitionB`,
+`Post`, `Arch`, `GateLeaf`, `Stair05`, `Stair10`, `StairUp`, `StairDown`, and
+`Floor`. A mark of `openings` stands in exactly two cells, in line along
+`toward`. Its entry edge is the edge of the first of them that faces against
+`toward`, and the cell across that edge is its entry cell. A `StairUp` is a
+flight out of the room through its wall, so its two cells lie in the rock; a
+`StairDown` is a well in the room's floor.
+
+A cell is solid when it is rock, a cell of a `StairUp`, or outside the map,
+and open otherwise. A flat cell is a `.` or a cell with a piece's mark. A
+cell's base is its level, for a stair cell its low end.
+
+### Validation
+
+`UndergroundRoomMap.Validate` returns every error, each a sentence that names
+the file and, where it applies, the cell as `column <c>, row <r>`. The rules
+of the grid, 2 to 7 and 9, are checked once the file passes rule 1 and its
+openings stand in their two cells:
+
+1. `formatVersion` is 1, `kit` is not empty, `rows` is not empty and every row
+   has the same length, and `levels` and `partitions`, when given, have the
+   shape of `rows`. Every character is one the format knows. Every mark in
+   `rows` is declared, every declared mark is used, no mark is declared twice,
+   and a mark is one ASCII letter other than `n`, `e`, `s`, and `w`.
+2. Every cell on the map's outer ring is rock or a cell of a `StairUp`.
+3. No two open cells touch only at a corner, with both cells between them
+   solid.
+4. A stair cell has a flat cell at its own level behind its low end and a flat
+   cell 0.5 m or 1 m higher at its high end.
+5. A `StairUp`: its two cells are in line along `toward`, its entry cell is
+   flat, and the four cells beside its two cells are rock.
+6. A `StairDown`: its two cells are in line along `toward` and have the same
+   level, its entry cell is flat at that level, every other neighbor of its
+   cells is rock or a flat cell at that level, and no partition or gateway
+   lies on an edge of its cells.
+7. A partition or a gateway lies between two flat cells of the same level.
+8. A piece's `turnDegrees`, `east`, and `north` are in range, and it names no
+   piece that the layout places. An opening's `piece` and `toward` are among
+   the allowed values.
+9. The room has at least one opening, and every entry cell is reached from
+   every other by steps between neighboring cells: from a `.` cell to a
+   neighboring `.` cell of the same level, through a stair cell between its
+   two ends, and never across a partition; a gateway is passed. A cell with a
+   piece does not count as walkable, but an entry cell always does.
+
+Validated with the World's manifest, the map also needs its place to exist, to
+be of kind `underground`, and to have bounds exactly as large as the map,
+`2 * columns` by `2 * rows` meters, and every opening's transition to exist
+with an end in this place.
+
+### The Layout
+
+`UndergroundRoomLayout.Create` builds a valid map into plain data in the
+room's space. A piece of the kit has its local +Z on the kit's north, and its
+yaw turns +Z toward +X; a wall has the room on its +Z side, a stair cell rises
+toward +Z, and a transition stair leads toward -Z.
+
+- An edge between a solid and an open cell gets a `Wall` at its middle, at the
+  open cell's base, facing into the open cell; the entry edge of a `StairUp`
+  gets the `StairUp` instead, and the other edges of a `StairUp`'s cells get
+  nothing. A `StairDown` stands at the middle of its entry edge, at its cells'
+  level, with its -Z along `toward`.
+- An edge between two open cells with a partition gets a `Partition`, and with
+  a gateway an `Arch` and two `GateLeaf` pieces that stand open toward the
+  marked cell. `Wall` and `WallB`, and `Partition` and `PartitionB`, alternate
+  along a run.
+- A `Post` stands at every corner of the grid where walls, partitions, arches,
+  or a `StairUp` meet, but not where one straight run of walls or of
+  partitions at one level passes. It stands 0.2 m from the corner toward the
+  side with more solid cells, so it covers the middle of the walls, and names
+  the pieces that meet at it, so a cut run of wall ends on a cut post. An arch
+  names the partitions in line with it.
+- A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m, and a
+  piece's mark the named piece at the cell's center plus its offset, turned by
+  `turnDegrees`.
+- The floor covers every flat cell. A ledge, an upright face, closes every edge
+  between two open cells of different base but the high end of a stair cell,
+  and a foundation closes the space under every wall above the room's lowest
+  base, so nobody sees under a raised floor.
+- The footprint covers every open cell grown by the 0.4 m of a wall on every
+  side, and the two cells of every `StairUp` grown by 0.4 m to both sides of
+  the flight.
+
+A small room with a stair up in its north wall, a storeroom in its south-west
+corner behind a partition with a gateway, and an east end 0.5 m higher,
+reached by a stair cell, with a stair down in its floor:
+
+```json
+{
+    "formatVersion": 1,
+    "kit": "Masonry",
+    "rows": [
+        "#A#####",
+        "#A#####",
+        "#..e..#",
+        "#.....#",
+        "#..T.D#",
+        "#b...D#",
+        "#######"
+    ],
+    "levels": [
+        "0000000",
+        "0000000",
+        "0000110",
+        "0000110",
+        "0000110",
+        "0000110",
+        "0000000"
+    ],
+    "partitions": [
+        ".......",
+        ".......",
+        "._.....",
+        "..|....",
+        "..G....",
+        "..|....",
+        "......."
+    ],
+    "pieces": [
+        { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "b", "piece": "Barrel", "turnDegrees": 90, "east": -0.3, "north": 0.0 }
+    ],
+    "openings": [
+        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "cellar-stairs" },
+        { "mark": "D", "piece": "StairDown", "toward": "south", "transition": "deeper-stairs" }
+    ]
 }
 ```
 

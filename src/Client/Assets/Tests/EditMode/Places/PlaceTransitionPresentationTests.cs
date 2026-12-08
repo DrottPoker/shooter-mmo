@@ -23,15 +23,22 @@ namespace Mmorpg.Client.Tests.EditMode
         private const string LocalPlayerPrefabPath = "Assets/Prefabs/Player/LocalPlayer.prefab";
         private const string TransitionId = DevelopmentWorld2Builder.CellarTransitionId;
 
+        private const string StairTransitionId = "keep-cellar-stair";
+
+        // The curb around a StairDown of the underground kit, 0.3 m wide and 0.5 m high.
+        private const float WellCurb = 0.3f;
+        private const float WellCurbHeight = 0.5f;
+
         private static readonly Vector3 OnTheSurface = new Vector3(-16.6f, 0f, 19.4f);
-        private static readonly Vector3 InTheCellar = new Vector3(1.75f, 0f, 1008.25f);
+        private static readonly Vector3 InTheCellar = new Vector3(3f, 0f, 1011f);
 
         // The click areas the world builder names: the keep's cellar stair with its curbs and the
-        // dark it ends in, each whole stair up, and the stairwell with its curbs and black sides.
+        // dark it ends in, each whole stair up with its black panels, and the stair down with its
+        // curbs and black sides.
         private static readonly Bounds KeepStairArea = Area(-17.9f, -2.5f, 20.2f, -15.6f, 0.6f, 23.7f);
-        private static readonly Bounds CellarStairArea = Area(0f, 0f, 1009f, 2.7f, 5.3f, 1014f);
-        private static readonly Bounds StairwellArea = Area(17.2f, -2.7f, 1001.7f, 19.7f, 0.6f, 1005.2f);
-        private static readonly Bounds LowerCellarStairArea = Area(0f, 0f, 1227f, 2.7f, 5.3f, 1232f);
+        private static readonly Bounds CellarStairArea = Area(1.6f, 0f, 1014f, 4.4f, 4.8f, 1018f);
+        private static readonly Bounds StairwellArea = Area(18f, -3f, 1002f, 20f, 0.6f, 1006.2f);
+        private static readonly Bounds LowerCellarStairArea = Area(1.6f, 0f, 1232f, 4.4f, 4.8f, 1236f);
 
         // The mine's frames from 0.1 m below the floor to 0.1 m above the lintel, and the shaft top
         // with its curbs and ladder.
@@ -266,13 +273,13 @@ namespace Mmorpg.Client.Tests.EditMode
 
             // The stair's opening: its top treads, found from the ground under the pointer.
             builder.Begin(default(Ray), null);
-            menu.AddOptionsAt(builder, new Vector3(1.5f, stair.minimumY + 0.2f, stair.maximumZ - 0.2f));
+            menu.AddOptionsAt(builder, new Vector3((stair.minimumX + stair.maximumX) * 0.5f, stair.minimumY + 0.2f, stair.maximumZ - 0.2f));
             builder.Finish();
             Assert.That(builder.Default.Label, Is.EqualTo("Climb up the stairs"));
             Assert.That(builder.Options[1].Argument, Is.EqualTo("Stairs that lead up into the dark."));
 
-            // The stairwell's opening in the upper cellar: its lowest steps below the floor.
-            var stairwell = places.Volume(places.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId), 0);
+            // The stair down in the upper cellar: its lowest steps below the floor.
+            var stairwell = places.Volume(places.TransitionIndex(StairTransitionId), 0);
             builder.Begin(default(Ray), null);
             menu.AddOptionsAt(builder, new Vector3((stairwell.minimumX + stairwell.maximumX) * 0.5f, -1.65f, stairwell.maximumZ - 0.25f));
             builder.Finish();
@@ -303,11 +310,9 @@ namespace Mmorpg.Client.Tests.EditMode
         public void AnOpeningIsFoundInItsClickArea()
         {
             var entryTransition = places.TransitionIndex(TransitionId);
-            var stairTransition = places.TransitionIndex(DevelopmentWorld2Builder.CellarStairTransitionId);
+            var stairTransition = places.TransitionIndex(StairTransitionId);
             var rise = DevelopmentWorld2Builder.CellarStairRise;
             var tread = DevelopmentWorld2Builder.CellarStairTread;
-            var curb = DevelopmentWorld2Builder.HatchCurbWidth;
-            var curbTop = DevelopmentWorld2Builder.HatchCurbHeight;
 
             // The keep's cellar stair: each of its six steps, which descend toward +Z, its sill,
             // the tops of the curb on its west side and at its far end, not the floor 0.3 m outside
@@ -329,43 +334,53 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertNotFound(new Vector3(keepWell.center.x, 0f, keepWell.yMax + lining + 0.3f));
             AssertNotFound(new Vector3(keepWell.center.x, 0f, keepWell.yMin - DevelopmentWorld2Builder.KeepCellarSill - 0.3f));
 
-            // Each stair up: its first step, its top step, and the black panel it ends in, not the
-            // floor 0.3 m in front of it.
+            // Each stair up of an underground room, which rises toward +Z to its volume's far
+            // edge: its first step, its top step, and the black panel it ends in, not the floor
+            // 0.3 m in front of it.
+            var upRise = UndergroundRoomBuilder.StairUpRise;
+            var upTread = UndergroundRoomBuilder.StairUpTread;
             var stairs = new[] { (entryTransition, 1), (stairTransition, 1) };
             foreach (var (stairOf, end) in stairs)
             {
                 var volume = places.Volume(stairOf, end);
                 var x = (volume.minimumX + volume.maximumX) * 0.5f;
                 var top = volume.maximumZ;
-                var foot = top - (DevelopmentWorld2Builder.CellarStairSteps * tread);
-                AssertFound(new Vector3(x, rise, foot + (tread * 0.5f)), stairOf, end);
-                AssertFound(new Vector3(x, DevelopmentWorld2Builder.CellarStairSteps * rise, top - (tread * 0.5f)), stairOf, end);
+                var foot = top - UndergroundRoomBuilder.StairUpLength;
+                AssertFound(new Vector3(x, upRise, foot + (upTread * 0.5f)), stairOf, end);
+                AssertFound(new Vector3(x, UndergroundRoomBuilder.StairUpSteps * upRise, top - (upTread * 0.5f)), stairOf, end);
                 AssertFound(new Vector3(x, 4f, top), stairOf, end);
                 AssertNotFound(new Vector3(x, 0f, foot - 0.3f));
             }
 
-            // The stairwell: each of its six steps, a curb's top, and a black side just below the
-            // floor, not the floor 0.3 m outside a curb.
-            var well = DevelopmentWorld2Builder.CellarStairwell;
-            for (var step = 0; step < DevelopmentWorld2Builder.StairwellSteps; step++)
+            // The stair down in the upper cellar, which descends toward -Z from the well's north
+            // end to its volume's south edge: each of its eight steps, a curb's top, and a black
+            // side just below the floor, not the floor 0.3 m outside a curb.
+            var downVolume = places.Volume(stairTransition, 0);
+            var well = Rect.MinMaxRect(
+                downVolume.minimumX,
+                downVolume.minimumZ,
+                downVolume.maximumX,
+                downVolume.minimumZ + UndergroundRoomBuilder.StairDownWellLength);
+            var downTread = UndergroundRoomBuilder.StairDownTread;
+            for (var step = 0; step < UndergroundRoomBuilder.StairDownSteps; step++)
             {
                 AssertFound(
-                    new Vector3(well.center.x, -rise * (step + 1), well.yMax - (tread * (step + 0.5f))),
+                    new Vector3(well.center.x, -UndergroundRoomBuilder.StairDownRise * (step + 1), well.yMax - (downTread * (step + 0.5f))),
                     stairTransition,
                     0);
             }
 
-            AssertFound(new Vector3(well.xMin - (curb * 0.5f), curbTop, well.center.y), stairTransition, 0);
-            AssertFound(new Vector3(well.center.x, curbTop, well.yMin - (curb * 0.5f)), stairTransition, 0);
+            AssertFound(new Vector3(well.xMin - (WellCurb * 0.5f), WellCurbHeight, well.center.y), stairTransition, 0);
+            AssertFound(new Vector3(well.center.x, WellCurbHeight, well.yMin - (WellCurb * 0.5f)), stairTransition, 0);
             AssertFound(new Vector3(well.xMin, -0.6f, well.center.y), stairTransition, 0);
             AssertFound(new Vector3(well.center.x, -0.6f, well.yMax), stairTransition, 0);
-            AssertNotFound(new Vector3(well.xMin - curb - 0.3f, 0f, well.center.y));
-            AssertNotFound(new Vector3(well.center.x, 0f, well.yMin - curb - 0.3f));
+            AssertNotFound(new Vector3(well.xMin - WellCurb - 0.3f, 0f, well.center.y));
+            AssertNotFound(new Vector3(well.center.x, 0f, well.yMin - WellCurb - 0.3f));
 
             // A point on a face, or just beyond it, counts; farther beyond it does not.
             AssertFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 0.5f), 0f, well.center.y), stairTransition, 0);
             AssertNotFound(new Vector3(StairwellArea.min.x - (PlaceTransitionMenu.AreaTolerance * 2f), 0f, well.center.y));
-            Assert.That(PlaceTransitionMenu.TryFindOpening(null, new Vector3(well.center.x, -rise, well.center.y), out _, out _), Is.False);
+            Assert.That(PlaceTransitionMenu.TryFindOpening(null, new Vector3(well.center.x, -UndergroundRoomBuilder.StairDownRise, well.center.y), out _, out _), Is.False);
         }
 
         // The mine's openings: each frame's floor and the shaft top, with their ways through, not

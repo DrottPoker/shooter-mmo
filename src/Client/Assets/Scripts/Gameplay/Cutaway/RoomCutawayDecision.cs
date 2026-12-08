@@ -92,8 +92,15 @@ namespace Mmorpg.Client.Gameplay
                 var open = BuildingCutawayRules.FootprintContains(
                     room.Footprint,
                     new Vector2(localCharacter.x, localCharacter.z));
-                changed |= open != room.Open;
+                var wasOpen = room.Open;
+                changed |= open != wasOpen;
                 room.Open = open;
+                if (!open && !wasOpen)
+                {
+                    // A room that stays closed has no cut piece, so its pieces cost nothing.
+                    continue;
+                }
+
                 var localCamera = open ? room.Transform.InverseTransformPoint(cameraPosition) : Vector3.zero;
                 var pieces = room.Pieces;
                 for (var pieceIndex = 0; pieceIndex < pieces.Length; pieceIndex++)

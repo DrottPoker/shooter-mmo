@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mmorpg.Client.Editor;
-using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Worlds;
 using NUnit.Framework;
 using UnityEditor;
@@ -11,12 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // An underground room's model imports as a room that collides, shines, and draws its outer walls
-    // toward the room only: UndergroundRoomModelImport turns its collider proxies into colliders
-    // without a renderer, gives its light objects the lights of its export record, and gives the box
-    // of every outer wall a OneSidedWall that names the wall's drawn face. The hierarchy is built here
-    // as the FBX import leaves it, a wall's Blender +Y its local +Z; see docs/ART_PIPELINE.md,
-    // Underground Rooms.
+    // An underground room's model imports as a room that collides and shines:
+    // UndergroundRoomModelImport turns its collider proxies into colliders without a renderer and
+    // gives its light objects the lights of its export record. The hierarchy is built here as the
+    // FBX import leaves it; see docs/ART_PIPELINE.md, Underground Rooms.
     public sealed class UndergroundRoomModelImportTests
     {
         private static readonly ArtLightRecord Torch = new ArtLightRecord { name = "Light_Torch", color = "#FF8040", intensity = 1.5f, range = 3f };
@@ -37,24 +34,13 @@ namespace Mmorpg.Client.Tests.EditMode
             created.Clear();
         }
 
-        // A room as its FBX imports: the model root, the room's root, a north wall at Z 4 whose
-        // Blender +Y, its local +Z, points south into the room, with its box behind its face, a
-        // floor with its box collider, a mesh collider for a stair, and a torch.
-        private GameObject Room(Quaternion? boxTurn = null, int boxes = 1)
+        // A room as its FBX imports: the model root, the room's root, a floor with its box
+        // collider, a mesh collider for a stair, and a torch.
+        private GameObject Room()
         {
-            var model = new GameObject("Cellar_Room");
+            var model = new GameObject("Mine_Room");
             created.Add(model);
-            var room = Child(model.transform, "Cellar", Vector3.zero, Quaternion.identity);
-            var wall = Child(room, "Wall_North", new Vector3(2f, 0f, 4f), Quaternion.Euler(0f, 180f, 0f));
-            Draw(wall, Quad(4f, 3f));
-            for (var index = 0; index < boxes; index++)
-            {
-                // The box is 4.5 m long, 3 m high, and 0.5 m deep, from the face's plane back.
-                var box = Child(wall, index == 0 ? "Col_Box_North" : "Col_Box_North" + index, new Vector3(0f, 1.5f, -0.25f),
-                    boxTurn ?? Quaternion.identity);
-                Draw(box, Box(new Vector3(4.5f, 3f, 0.5f)));
-            }
-
+            var room = Child(model.transform, "Mine", Vector3.zero, Quaternion.identity);
             var floor = Child(room, "Floor", new Vector3(2f, 0f, 2f), Quaternion.identity);
             Draw(floor, Quad(4f, 4f));
             var floorBox = Child(room, "Col_Box_Floor", new Vector3(2f, -0.05f, 2f), Quaternion.identity);
@@ -120,60 +106,6 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AWallKeepsItsRendererAndItsBoxGetsAOneSidedWallOnTheFaceTowardTheRoom()
-        {
-            var model = Room();
-            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Is.Empty);
-
-            var wall = Find(model, "Wall_North");
-            Assert.That(wall.GetComponent<MeshRenderer>(), Is.Not.Null);
-            Assert.That(wall.GetComponent<MeshFilter>(), Is.Not.Null);
-            Assert.That(wall.GetComponent<Collider>(), Is.Null);
-
-            var box = Find(model, "Col_Box_North");
-            var collider = box.GetComponent<BoxCollider>();
-            Assert.That(collider, Is.Not.Null);
-            Assert.That(collider.size, Is.EqualTo(new Vector3(4.5f, 3f, 0.5f)));
-            Assert.That(box.GetComponent<Renderer>(), Is.Null);
-            Assert.That(box.GetComponent<MeshFilter>(), Is.Null);
-
-            // The box is not turned in its wall's space, so the face is its own +Z, which points south
-            // into the room in the World.
-            var oneSided = box.GetComponent<OneSidedWall>();
-            Assert.That(oneSided, Is.Not.Null);
-            Assert.That(oneSided.Face, Is.EqualTo(Vector3.forward));
-            Assert.That(Vector3.Distance(box.rotation * oneSided.Face, Vector3.back), Is.LessThan(0.0001f));
-
-            // Only the walls' boxes are one-sided, and a room has no cutaway.
-            Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Has.Length.EqualTo(1));
-            Assert.That(model.GetComponentsInChildren<BuildingCutaway>(true), Is.Empty);
-        }
-
-        [Test]
-        public void APointerRayStopsOnTheDrawnFaceFromTheRoomAndPassesTheWallFromBehind()
-        {
-            var model = Room();
-            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Is.Empty);
-            var walls = new OneSidedWalls(model.GetComponentsInChildren<OneSidedWall>(true));
-
-            // The drawn face lies on the box's south face at Z 4, and the box reaches back to Z 4.5.
-            Assert.That(walls.TryPass(new Vector3(2f, 1.5f, 0f), Vector3.forward, 4f, out _), Is.False);
-            Assert.That(walls.TryPass(new Vector3(2f, 1.5f, 10f), Vector3.back, 5.5f, out var resume), Is.True);
-            Assert.That(resume, Is.EqualTo(6f + OneSidedWalls.ResumeBeyondWall).Within(0.0001f));
-        }
-
-        [Test]
-        public void ABoxTurnedAQuarterInItsWallNamesTheAxisThatTheWallsFaceLiesOn()
-        {
-            var model = Room(Quaternion.Euler(0f, 90f, 0f));
-            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Is.Empty);
-
-            // The wall's +Z is the box's -X when the box is turned 90 degrees about its Y.
-            var box = Find(model, "Col_Box_North");
-            Assert.That(box.GetComponent<OneSidedWall>().Face, Is.EqualTo(Vector3.left));
-        }
-
-        [Test]
         public void ColliderProxiesBecomeCollidersAndLightsTakeTheirRecord()
         {
             var model = Room();
@@ -191,7 +123,6 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(stair, Is.Not.Null);
             Assert.That(stair.convex, Is.False);
             Assert.That(stair.sharedMesh, Is.Not.Null);
-            Assert.That(Find(model, "Floor").GetComponent<MeshRenderer>(), Is.Not.Null);
 
             var light = Find(model, "Light_Torch").GetComponent<Light>();
             Assert.That(light, Is.Not.Null);
@@ -206,6 +137,20 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void ADrawnMeshKeepsItsRendererWithoutAColliderAndARoomHasNoCutawayOrOneSidedWall()
+        {
+            var model = Room();
+            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Is.Empty);
+
+            var floor = Find(model, "Floor");
+            Assert.That(floor.GetComponent<MeshRenderer>(), Is.Not.Null);
+            Assert.That(floor.GetComponent<MeshFilter>(), Is.Not.Null);
+            Assert.That(floor.GetComponent<Collider>(), Is.Null);
+            Assert.That(model.GetComponentsInChildren<BuildingCutaway>(true), Is.Empty);
+            Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Is.Empty);
+        }
+
+        [Test]
         public void ALightWithoutARecordOrARecordWithoutALightFailsTheImport()
         {
             Assert.That(UndergroundRoomModelImport.Apply(Room(), Array.Empty<ArtLightRecord>()),
@@ -215,38 +160,17 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AWallWithoutExactlyOneBoxFailsTheImport()
+        public void ARoomWithMoreThanOneRootObjectFailsTheImport()
         {
-            Assert.That(UndergroundRoomModelImport.Apply(Room(boxes: 0), new[] { Torch }), Does.Contain("Wall_North needs exactly one child"));
-            Assert.That(UndergroundRoomModelImport.Apply(Room(boxes: 2), new[] { Torch }), Does.Contain("Wall_North needs exactly one child"));
-
-            // A child that is no box collider proxy is no box.
-            var model = Room(boxes: 0);
-            Draw(Child(Find(model, "Wall_North"), "Sconce", Vector3.zero, Quaternion.identity), Box(Vector3.one));
-            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Does.Contain("Wall_North needs exactly one child"));
+            var model = Room();
+            Child(model.transform, "Other", Vector3.zero, Quaternion.identity);
+            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Does.Contain("one root object"));
         }
 
+        // Every exported underground room imports with its colliders on its proxies, without a
+        // renderer, and without a cutaway or a one-sided wall.
         [Test]
-        public void ABoxTurnedAgainstItsWallFailsTheImport()
-        {
-            var model = Room(Quaternion.Euler(0f, 30f, 0f));
-            Assert.That(UndergroundRoomModelImport.Apply(model, new[] { Torch }), Does.Contain("Col_Box_North of Wall_North is turned"));
-        }
-
-        [Test]
-        public void TheAxisOfADirectionLiesWithinTheTolerance()
-        {
-            Assert.That(UndergroundRoomModelImport.TryAxis(new Vector3(0f, 0f, -1f), out var axis), Is.True);
-            Assert.That(axis, Is.EqualTo(Vector3.back));
-            Assert.That(UndergroundRoomModelImport.TryAxis(new Vector3(0.0005f, 1f, 0f), out axis), Is.True);
-            Assert.That(axis, Is.EqualTo(Vector3.up));
-            Assert.That(UndergroundRoomModelImport.TryAxis(new Vector3(0.01f, 1f, 0f), out _), Is.False);
-        }
-
-        // Every exported underground room imports with a OneSidedWall on the box of every outer
-        // wall, its colliders on its proxies, the lights of its record, and no cutaway.
-        [Test]
-        public void EveryUndergroundRoomImportsWithOneSidedWalls()
+        public void EveryUndergroundRoomImportsWithItsColliders()
         {
             foreach (var manifest in ArtAssetManifests.UndergroundRooms())
             {
@@ -254,20 +178,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 Assert.That(model, Is.Not.Null, path);
                 Assert.That(model.GetComponentsInChildren<BuildingCutaway>(true), Is.Empty, path);
-                var walls = model.GetComponentsInChildren<Transform>(true)
-                    .Where(transform => transform.name.StartsWith(UndergroundRoomModelImport.WallPrefix, StringComparison.Ordinal))
-                    .ToArray();
-                foreach (var wall in walls)
-                {
-                    var name = path + " " + wall.name;
-                    Assert.That(wall.GetComponent<MeshRenderer>(), Is.Not.Null, name);
-                    Assert.That(wall.childCount, Is.EqualTo(1), name);
-                    var oneSided = wall.GetChild(0).GetComponent<OneSidedWall>();
-                    Assert.That(oneSided, Is.Not.Null, name);
-                    Assert.That(Vector3.Distance(wall.GetChild(0).rotation * oneSided.Face, StaticModelParts.PlusYOf(wall)), Is.LessThan(0.001f), name);
-                }
-
-                Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Has.Length.EqualTo(walls.Length), path);
+                Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Is.Empty, path);
                 foreach (var collider in model.GetComponentsInChildren<Collider>(true))
                 {
                     var name = path + " " + collider.name;
@@ -280,47 +191,12 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // The two rooms of the keep's cellar import with the colliders, lights, and one-sided
-        // walls that keep_cellar.py builds, and the face of every wall points into the room: from
-        // the wall's box toward the middle of the room's colliders, its root standing at the
-        // origin.
-        [TestCase("art/Underground/KeepCellarUpper", 68, 4, 10)]
-        [TestCase("art/Underground/KeepCellarLower", 39, 4, 10)]
-        public void TheKeepsCellarRoomsImportWithTheirPartsAndWallsFacingIntoTheRoom(string asset, int boxes, int lights, int walls)
-        {
-            var path = ArtAssetManifests.LoadAsset(asset).UnityTargetPath;
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            Assert.That(model, Is.Not.Null, path);
-            var colliders = model.GetComponentsInChildren<BoxCollider>(true);
-            Assert.That(colliders, Has.Length.EqualTo(boxes), path);
-            Assert.That(model.GetComponentsInChildren<MeshCollider>(true), Is.Empty, path);
-            Assert.That(model.GetComponentsInChildren<Light>(true), Has.Length.EqualTo(lights), path);
-            var oneSided = model.GetComponentsInChildren<OneSidedWall>(true);
-            Assert.That(oneSided, Has.Length.EqualTo(walls), path);
-
-            // A prefab asset's colliders have no bounds of their own, so the room's middle is that
-            // of the corners of its boxes.
-            var corners = colliders.SelectMany(BoxCorners).ToArray();
-            var middle = (new Vector3(corners.Min(corner => corner.x), 0f, corners.Min(corner => corner.z))
-                + new Vector3(corners.Max(corner => corner.x), 0f, corners.Max(corner => corner.z))) * 0.5f;
-            foreach (var wall in oneSided)
-            {
-                var name = path + " " + wall.name;
-                var face = wall.transform.rotation * wall.Face;
-                Assert.That(Mathf.Abs(face.y), Is.LessThan(0.001f), name);
-                var box = wall.GetComponent<BoxCollider>();
-                var center = wall.transform.TransformPoint(box.center);
-                var toMiddle = middle - new Vector3(center.x, 0f, center.z);
-                Assert.That(Vector3.Dot(face, toMiddle), Is.GreaterThan(0f), name + " faces away from the room");
-            }
-        }
-
-        // The quarry mine's model, a room over a World's terrain, imports without a wall and with
-        // the colliders and lights that quarry_mine.py builds: box colliders for its pillars, the
-        // bridge, the chasm's curbs, the timber's posts, and the torch stands, no mesh collider,
-        // and the five torches' lights.
+        // The quarry mine's model, a room over a World's terrain, imports with the colliders and
+        // lights that quarry_mine.py builds: box colliders for its pillars, the bridge, the chasm's
+        // curbs, the timber's posts, and the torch stands, no mesh collider, and the five torches'
+        // lights.
         [Test]
-        public void TheQuarryMineImportsWithItsCollidersAndLightsAndNoWall()
+        public void TheQuarryMineImportsWithItsCollidersAndLights()
         {
             var path = ArtAssetManifests.LoadAsset("art/Underground/QuarryMine").UnityTargetPath;
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -330,27 +206,12 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(model.GetComponentsInChildren<MeshCollider>(true), Is.Empty, path);
             Assert.That(model.GetComponentsInChildren<Light>(true), Has.Length.EqualTo(5), path);
             Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Is.Empty, path);
-            Assert.That(
-                model.GetComponentsInChildren<Transform>(true).Where(transform => transform.name.StartsWith(UndergroundRoomModelImport.WallPrefix, StringComparison.Ordinal)),
-                Is.Empty,
-                path);
             Assert.That(boxes, Is.SupersetOf(new[]
             {
                 "Col_Box_EntryPostLeft", "Col_Box_EntryPostRight", "Col_Box_ShaftPostLeft", "Col_Box_ShaftPostRight",
                 "Col_Box_BridgeDeck", "Col_Box_BridgeRailSouth", "Col_Box_BridgeRailNorth",
                 "Col_Box_ChasmCurbWestSouth", "Col_Box_ChasmCurbWestNorth", "Col_Box_ChasmCurbEastSouth", "Col_Box_ChasmCurbEastNorth"
             }), path);
-        }
-
-        // The eight corners of a box collider in the model root's space.
-        private static IEnumerable<Vector3> BoxCorners(BoxCollider box)
-        {
-            var half = box.size * 0.5f;
-            for (var corner = 0; corner < 8; corner++)
-            {
-                var sign = new Vector3((corner & 1) == 0 ? -1f : 1f, (corner & 2) == 0 ? -1f : 1f, (corner & 4) == 0 ? -1f : 1f);
-                yield return box.transform.TransformPoint(box.center + Vector3.Scale(half, sign));
-            }
         }
     }
 }

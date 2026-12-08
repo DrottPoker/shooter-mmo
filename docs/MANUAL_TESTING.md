@@ -1364,8 +1364,8 @@ pull the camera in, as the limits of
 
 ### The Keep's Cellar
 
-The pilot keep's cellar stair leads to its upper cellar, and a stairwell there
-to the lower cellar, both underground places;
+The pilot keep's cellar stair leads to its upper cellar, and a stair down there
+to the lower cellar, both underground rooms built of the masonry kit;
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area) gives the positions.
 Needs the stack and a character in `Local Shard 1`. For step 8 add a second
 client, as [Add A Second Client](#add-a-second-client) describes, and let its
@@ -1377,26 +1377,28 @@ character stand in the keep's room east of the hall, the one with the chest.
    a lower step, and the black end below the floor in turn and close each menu.
 2. Left-click the stair's top step, and watch the screen and the HUD.
 3. In the upper cellar, click around the storeroom, onto the barrels, the
-   crates, the table, and a torch stand, then click beyond each wall. Turn the
-   camera with the
-   middle mouse button once around the room, and at each side click the floor
-   just inside the wall nearest the camera.
-4. Walk through the arched gateway in the stone wall across the room into the
-   east part.
-   Right-click the stairwell against the east wall and choose `Examine`, then
-   right-click its curb, a higher step, and a black side of the well in turn
-   and close each menu, and finally left-click any step that the camera shows.
+   crates, the table, the stool, and a torch stand, then click beyond each wall.
+   Turn the camera with the middle mouse button once around the room, slowly,
+   and at each side click the floor just inside the wall nearest the camera.
+4. Stand in the storeroom close to the wall across the room, turn the camera
+   until it looks at the character through that wall from the east part, and
+   click the floor of the storeroom beside the character. Then walk through the
+   arched gateway in that wall into the east part.
+   Right-click the stair down in the floor of the east part's south-east corner
+   and choose `Examine`, then right-click its curb, a lower step, and a black
+   side of the well in turn and close each menu, and finally left-click any
+   step that the camera shows.
 5. In the lower cellar, walk between the pillars to the raised part at the east
-   end and up its three steps to the altar. Walk back down, and click the top of
-   the raised part's edge south of the steps from below it.
-6. Right-click the first step of the stair against the lower cellar's north
-   wall, then left-click it.
-7. In the upper cellar, right-click the middle of the stair against its north
-   wall, then left-click it.
+   end and up its stair to the altar. Walk back down, and click the top of the
+   raised part's edge south of the stair from below it.
+6. Right-click the first step of the stair in the lower cellar's north wall,
+   then left-click it.
+7. In the upper cellar, right-click the middle of the stair in its north wall,
+   then left-click it.
 8. With the second client watching, walk down the keep's cellar stair again.
-9. Walk down the stairwell into the lower cellar, press F2, click `Leave Shard`,
-   wait at least 25 seconds, and click `Enter World` again. Then walk up both
-   stairs back to the keep.
+9. Walk down the stair in the upper cellar's floor into the lower cellar, press
+   F2, click `Leave Shard`, wait at least 25 seconds, and click `Enter World`
+   again. Then walk up both stairs back to the keep.
 
 Expected result:
 
@@ -1410,50 +1412,59 @@ Expected result:
 - In step 2 the character walks onto the stair from its open south side, never
   over the curb, and down the steps, and the stair ends in black. On the two
   lowest steps the picture fades to black within a quarter of a second while
-  the HUD stays readable, and fades in on
-  the stone-flagged floor of a room of painted stone in front of a stone stair,
-  the character facing into
-  the room and the camera at the same angle behind it as before. The picture
-  never shows the keep and the cellar mixed, and never jumps without the black.
-  The cellar is dark: a black background, a faint cool light from straight
-  above with the character's shadow below it, and a faint warm light around the
-  character. Two torches on iron stands along the storeroom's walls and a candle
-  on its table light it warmly; the east part has one torch beside the
-  stairwell. The black
-  fog starts 35 m away, beyond the small room.
+  the HUD stays readable, and fades in on the stone-flagged floor of a room of
+  masonry walls just south of a stone stair that leads up out of the room's
+  north-west corner, the character facing into the room and the camera at the
+  same angle behind it as before. The picture never shows the keep and the
+  cellar mixed, and never jumps without the black. The cellar is dark: a black
+  background, a faint cool light from straight above with the character's
+  shadow below it, and a faint warm light around the character. Two torches on
+  iron stands and a candle on the table light the storeroom warmly, and a third
+  torch stands in the east part beside the stair down. The black fog starts 35 m away, beyond the small
+  room.
 - In step 3 the character walks anywhere on the floor between the furniture,
-  and a click on a barrel, a crate, the table, or a torch stand walks it beside
-  it, never onto it. A click beyond a far wall walks it to the wall and stops, and a click
-  beyond the wall nearest the camera, where no floor lies, does not move it.
-  The camera passes through the walls instead of being pulled in front of
-  them. From every side the wall nearest the camera and the tops of all walls
-  are not drawn, so the whole floor shows, with the dark beyond its edge on
-  the camera's side; the far walls stand with their stone faces, and the wall
-  across the room stands whole from both sides and hides what is behind it. Nothing
-  fades or drops while the camera turns. A click on the floor just inside the
-  nearest wall walks the character there.
-- In step 4 the character passes under the gateway's arch between the two open
-  iron gate leaves.
-  The menu on the stairwell shows `Climb down the stairs` first and `Examine`
-  says `Stairs that lead down into the dark.`; the menus on the curb, the
-  higher step, and the black side also show `Climb down the stairs` first,
-  never only `Walk here`. The left click on any step walks the character around
-  the curb to the stairwell's north end and down the steps, never over the
-  curb; the well's sides below the floor are black. On the
-  lowest steps the picture fades to black and fades in on the lower cellar's
-  floor in front of its stair, facing into the crypt.
-- In step 5 the character walks up the three steps onto the raised part, and
-  the click on the edge beside them walks it up the steps instead, or stops it
-  below the edge; it never climbs the edge. Two torches light the lower part
-  and two candles the altar.
+  and a click on a barrel, a crate, the table, the stool, or a torch stand
+  walks it beside it, never onto it. A click beyond a far wall walks it to the
+  wall and stops, and a click beyond the wall nearest the camera, where no floor
+  lies, does not move it. The camera passes through the walls instead of being
+  pulled in front of them. From every side the walls stand whole with their
+  stone faces and dark copings, apart from the walls whose backs face the
+  camera: those are cut down to their dark base, 0.3 m high, together with the
+  posts at their ends, so the whole floor shows, with the dark beyond its edge
+  on the camera's side. While the camera turns, a cut wall fades back up
+  within a fifth of a second once the camera no longer looks at its back, and
+  the next one fades down; nothing else fades or drops. The stone of each wall
+  runs on from piece to piece without a seam. A click on the floor just inside
+  the cut wall, over its base, walks the character there.
+- In step 4 the part of the wall across the room that stands between the
+  camera and the character is cut down to its base while it stands in the
+  camera's way, and comes back when the camera turns away; the click on the
+  storeroom's floor behind it walks the character there. The character passes
+  under the gateway's arch between the two open iron gate leaves.
+  The menu on the stair down shows `Climb down the stairs` first and
+  `Examine` says `Stairs that lead down into the dark.`; the menus on the
+  curb, the lower step, and the black side also show `Climb down the stairs`
+  first, never only `Walk here`. The left click on any step walks the
+  character to the well's north end and down the steps, never over a curb; the
+  well's sides below the floor are black. On the two lowest steps the picture
+  fades to black and fades in on the lower cellar's floor just south of its
+  stair, facing into the crypt.
+- In step 5 the character walks up the stair onto the raised part, 1 m above
+  the floor, and the click on the edge beside it walks it up the stair instead,
+  or stops it below the edge; it never climbs the edge. The edge is a stone face
+  as high as the raised part, and nothing shows under the raised part from any
+  side. Two torches light the lower part, past the tombs and the two pillars,
+  and a third torch and the altar's own light the raised part.
 - In step 6 the menu shows `Climb up the stairs` first. The left click walks
-  the character up the stair; the picture fades to black and fades in with the
-  character in the upper cellar north of the stairwell, facing away from it.
+  the character up the stair between its cheeks; the picture fades to black and
+  fades in with the character in the upper cellar north of the stair down,
+  facing away from it.
 - In step 7 the menu shows `Climb up the stairs` first and `Examine` says
   `Stairs that lead up into the dark.`. The left click walks the character up
   the stair; the picture fades to black, and fades in with the character in the
   keep just south of the cellar stair's head, facing away from it, in daylight
-  as before. It never steps from the stair onto a wall top.
+  as before. It never steps from the stair onto a cheek or a wall top, and the
+  stair's top ends in black panels.
 - In step 8 the second client sees the first character walk down the stair and
   vanish on its lowest steps, and does not see it in the cellar, and its own
   picture does not fade. When the first comes back up the cellar's stair, the

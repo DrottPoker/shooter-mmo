@@ -32,7 +32,7 @@ namespace Mmorpg.Client.Editor
         // The folder of the buildings, static assets that collide and open; see IsBuilding.
         public const string BuildingFolder = "art/Buildings";
 
-        // The folder of the underground rooms, static assets that collide and draw their outer walls
+        // The folder of the underground rooms, static assets that collide and draw their faces
         // toward the room only; see IsUndergroundRoom.
         public const string UndergroundFolder = "art/Underground";
 
@@ -304,7 +304,7 @@ namespace Mmorpg.Client.Editor
         }
 
         // An underground room, a static asset below art/Underground, as tools/art/ArtPipelineCommon.ps1
-        // marks it: its import adds its colliders, its lights, and the one-sided walls.
+        // marks it: its import adds its colliders and its lights.
         public bool IsUndergroundRoom
         {
             get

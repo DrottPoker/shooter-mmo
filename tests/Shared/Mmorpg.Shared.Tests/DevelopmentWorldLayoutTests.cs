@@ -43,6 +43,15 @@ public sealed class DevelopmentWorldLayoutTests
     private const float KeepCellarHoleNorthZ = 23.7f;
     private const float KeepPartitionX = -20.5f;
 
+    // The cellars as their room maps in content/worlds/development-world-2/rooms lay them out: a
+    // ring of rock cells, 2 m wide, around the room, so the inner faces of its walls lie
+    // CellarRock inside the place; and in the room's north-west corner a stair up, one cell wide
+    // and two long, whose top step, 2.5 m high, ends on the place's north edge.
+    private const float CellarRock = 2f;
+    private const float CellarStairWidth = 2f;
+    private const float CellarStairLength = 4f;
+    private const float CellarStairTop = 2.5f;
+
     // The mine's numbers as DevelopmentWorld2Builder.Mine.cs builds them: the top of the rock
     // stands MineWallHeight above the floor beside it, and the chasm lies across the upper
     // passage between the bridge's rims, its deck between its rails and its curbs on both rims.
@@ -122,14 +131,14 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.Equal(end.placeId, manifest.places[WorldPlaces.FindPlace(manifest, arrival.X, arrival.Z)].id);
     }
 
-    // In each cellar from the arrival at its stair's foot up to the lower of its top two steps,
+    // In each cellar from the arrival in front of its stair up to the lower of its top two steps,
     // the middle of the stair's volume across its width. The planner keeps its clearance from
-    // the north wall, which the top step touches, so routes end on the step below it, where the
-    // body already rests on the top step's edge. Each route ends inside the transition volume of
-    // its end.
+    // the black panel behind the top step, so routes end on the step below it, where the body
+    // already rests on the top step's edge. Each route ends inside the transition volume of its
+    // end.
     [Theory]
-    [InlineData("the top of the cellar stair from its foot", CellarEntryId, 1, 1.75f, 0f, 1008.25f, 2.97f, 1012.75f)]
-    [InlineData("the top of the lower cellar's stair from its foot", CellarStairId, 1, 1.75f, 0f, 1226.25f, 2.97f, 1230.75f)]
+    [InlineData("the top of the cellar stair from its foot", CellarEntryId, 1, 3f, 0f, 1011f, CellarStairTop, 1017.25f)]
+    [InlineData("the top of the lower cellar's stair from its foot", CellarStairId, 1, 3f, 0f, 1229f, CellarStairTop, 1235.25f)]
     public void KeepCellarStairsAreReachedByWalking(
         string target,
         string transitionId,
@@ -260,11 +269,12 @@ public sealed class DevelopmentWorldLayoutTests
             $"The walk at {stop} ended at ({walked.PositionX}, {walked.PositionZ}), over the well.");
     }
 
-    // In the upper cellar from the arrival at the stair's foot through the partition's gateway
-    // and down the stairwell to its fifth step, the middle of its volume across its width. The
-    // planner keeps its clearance from the well's south side, so the route ends on the step
-    // above the lowest, which the volume covers too. The character goes down into the well only
-    // at its north end, past the curb and the black sides that close the others.
+    // In the upper cellar from the arrival in front of its stair up through the partition's
+    // gateway and down the stair down to its seventh step, the middle of its volume across its
+    // width. The planner keeps its clearance from the well's south end, so the route ends on the
+    // step above the lowest, where the body still rests on the edge of the sixth; the volume
+    // covers both. The character goes down into the well only at its north end, past the curbs
+    // and the black sides that close the others.
     [Fact]
     public void KeepCellarStairwellIsReachedThroughTheGateway()
     {
@@ -272,8 +282,8 @@ public sealed class DevelopmentWorldLayoutTests
         var settings = SettingsFor(TestWorld);
         var end = Transition(manifest, CellarStairId).ends[0];
         var volume = end.volume;
-        var start = new SimulationVector3(1.75f, 0f, 1008.25f);
-        var destination = new SimulationVector3((volume.minimumX + volume.maximumX) * 0.5f, -1.32f, 1002.75f);
+        var start = new SimulationVector3(3f, 0f, 1011f);
+        var destination = new SimulationVector3((volume.minimumX + volume.maximumX) * 0.5f, -1.875f, 1003.1f);
 
         var (plan, final) = AssertReached(TestWorld, DevelopmentWorld2.Value, "the stairwell", start, destination);
 
@@ -285,19 +295,19 @@ public sealed class DevelopmentWorldLayoutTests
         for (uint tick = 1; tick <= 3_000 && state.PathProgress.NextWaypointIndex < path.Count; tick++)
         {
             state = PlayerMovementSimulation.Step(state, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
-            if (MathF.Abs(state.PositionX - 12f) < 0.3f)
+            if (MathF.Abs(state.PositionX - 14f) < 0.3f)
             {
-                Assert.InRange(state.PositionZ, 1006f, 1008f);
+                Assert.InRange(state.PositionZ, 1008f, 1010f);
                 passedTheGateway = true;
             }
 
             if (state.PositionY < -0.05f)
             {
                 Assert.InRange(state.PositionX, volume.minimumX, volume.maximumX);
-                Assert.InRange(state.PositionZ, 1002f, 1005f);
+                Assert.InRange(state.PositionZ, volume.minimumZ, 1006f);
                 if (!enteredTheWell)
                 {
-                    Assert.True(state.PositionZ > 1004.4f, $"The route entered the well at z {state.PositionZ}, not from the north.");
+                    Assert.True(state.PositionZ > 1005.4f, $"The route entered the well at z {state.PositionZ}, not from the north.");
                     Assert.True(passedTheGateway, "The route entered the well before it passed the gateway.");
                     enteredTheWell = true;
                 }
@@ -307,8 +317,8 @@ public sealed class DevelopmentWorldLayoutTests
         Assert.True(enteredTheWell, "The route never went down into the well.");
     }
 
-    // In the lower cellar from the arrival at the stair's foot past the pillars and up the three
-    // steps onto the raised part, in front of the altar's north end.
+    // In the lower cellar from the arrival in front of its stair up past the pillars and up the
+    // stair onto the raised part, north-west of the altar.
     [Fact]
     public void LowerCellarPlatformIsReachedUpItsSteps()
     {
@@ -316,37 +326,37 @@ public sealed class DevelopmentWorldLayoutTests
             TestWorld,
             DevelopmentWorld2.Value,
             "the lower cellar's raised part",
-            new SimulationVector3(1.75f, 0f, 1226.25f),
-            new SimulationVector3(18.25f, 0.99f, 1229.25f));
+            new SimulationVector3(3f, 0f, 1229f),
+            new SimulationVector3(19f, 1f, 1229f));
 
-        Assert.Equal(0.99f, final.PositionY, 2);
+        Assert.Equal(1f, final.PositionY, 2);
     }
 
-    // Beside its steps the raised part's edge is a 0.99 m ledge: a straight walk at it stops
-    // below it, south and north of the steps.
+    // Beside its stair the raised part's edge is a 1 m ledge: a straight walk at it stops below
+    // it, south and north of the stair.
     [Theory]
-    [InlineData("south", 1222.25f)]
-    [InlineData("north", 1229.75f)]
+    [InlineData("south", 1223f)]
+    [InlineData("north", 1231f)]
     public void LowerCellarLedgeIsNotClimbedBesideTheSteps(string side, float z)
     {
         var settings = SettingsFor(TestWorld);
 
-        var walked = AssertWalksUntilBlocked(settings, new SimulationVector3(13.5f, 0f, z), new SimulationVector3(19f, 0.99f, z));
+        var walked = AssertWalksUntilBlocked(settings, new SimulationVector3(14.5f, 0f, z), new SimulationVector3(19f, 1f, z));
 
         Assert.True(walked.PositionY < 0.05f, $"The walk {side} of the steps climbed the ledge to {walked.PositionY}.");
         Assert.True(walked.PositionX < 16f, $"The walk {side} of the steps ended at x {walked.PositionX}, on the raised part.");
     }
 
     // Each cellar is closed: a route from its floor toward a point 5 m outside each wall ends
-    // inside the room. North of the lower cellar the World's bounds end, so that destination is
+    // inside the room, toward the north wall on the top of the stair up. North of the lower cellar the World's bounds end, so that destination is
     // clamped to them, and the route still ends inside.
     [Theory]
     [InlineData(CellarPlaceId, "south", 10f, 1007f, 10f, 995f)]
-    [InlineData(CellarPlaceId, "north", 10f, 1007f, 10f, 1019f)]
+    [InlineData(CellarPlaceId, "north", 10f, 1007f, 10f, 1023f)]
     [InlineData(CellarPlaceId, "west", 10f, 1007f, -5f, 1007f)]
-    [InlineData(CellarPlaceId, "east", 10f, 1007f, 25f, 1007f)]
+    [InlineData(CellarPlaceId, "east", 10f, 1007f, 27f, 1007f)]
     [InlineData(LowerCellarPlaceId, "south", 10f, 1226f, 10f, 1215f)]
-    [InlineData(LowerCellarPlaceId, "north", 10f, 1226f, 10f, 1237f)]
+    [InlineData(LowerCellarPlaceId, "north", 10f, 1226f, 10f, 1241f)]
     [InlineData(LowerCellarPlaceId, "west", 10f, 1226f, -5f, 1226f)]
     [InlineData(LowerCellarPlaceId, "east", 10f, 1226f, 29f, 1226f)]
     public void KeepCellarIsClosed(string placeId, string side, float startX, float startZ, float x, float z)
@@ -358,28 +368,29 @@ public sealed class DevelopmentWorldLayoutTests
 
         Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route out of the {side} wall ended as {plan.Status}.");
         var final = FollowToTheEnd(settings, start, plan);
-        Assert.True(final.PositionY < 1.05f, $"The route toward the {side} wall ended at height {final.PositionY}.");
-        AssertInsideTheCellar(placeId, final, "the route toward the " + side + " wall");
+        AssertOnTheCellarStairOrFloor(placeId, final, "the route toward the " + side + " wall");
     }
 
-    // Nobody climbs from a stair's top step onto a cellar wall: black panels close the top of
-    // the stair on the north wall, on the west wall beside it, and along its open side. A route
-    // to a wall top ends on the stair or the floor, or finds no route at all where barrels or a
-    // tomb stand below the wall, and a straight walk off the top stops at the panels.
+    // Nobody steps off the top of a cellar's stair up: black panels close it behind its top step
+    // and above its cheeks along its four highest steps. A route from the top step to a cheek's
+    // top, to the room's north wall beside the stair, or into the rock past the stair's end ends
+    // on the stair or the floor, and a straight walk there stops at the panels. The targets are
+    // given from the place's north edge, where the stair ends.
     [Theory]
-    [InlineData(CellarPlaceId, "the north wall's top", 5f, 3f, 1013.75f)]
-    [InlineData(CellarPlaceId, "the north wall's top above the stair", 1.75f, 3f, 1013.75f)]
-    [InlineData(CellarPlaceId, "the west wall's top", 0.25f, 3f, 1010f)]
-    [InlineData(CellarPlaceId, "the west wall's top beside the stair", 0.25f, 3f, 1013.25f)]
-    [InlineData(LowerCellarPlaceId, "the north wall's top", 5f, 3f, 1231.75f)]
-    [InlineData(LowerCellarPlaceId, "the north wall's top above the stair", 1.75f, 3f, 1231.75f)]
-    [InlineData(LowerCellarPlaceId, "the west wall's top", 0.25f, 3f, 1228f)]
-    [InlineData(LowerCellarPlaceId, "the west wall's top beside the stair", 0.25f, 3f, 1231.25f)]
-    public void KeepCellarStairTopCannotBePassed(string placeId, string target, float x, float y, float z)
+    [InlineData(CellarPlaceId, "the west cheek's top", 1.8f, 2.5f, -1f)]
+    [InlineData(CellarPlaceId, "the east cheek's top", 4.2f, 2.5f, -1f)]
+    [InlineData(CellarPlaceId, "the north wall's top east of the stair", 6f, 2.5f, -3.8f)]
+    [InlineData(CellarPlaceId, "the rock past the stair's end", 3f, 2.5f, 0.6f)]
+    [InlineData(LowerCellarPlaceId, "the west cheek's top", 1.8f, 2.5f, -1f)]
+    [InlineData(LowerCellarPlaceId, "the east cheek's top", 4.2f, 2.5f, -1f)]
+    [InlineData(LowerCellarPlaceId, "the north wall's top east of the stair", 6f, 2.5f, -3.8f)]
+    [InlineData(LowerCellarPlaceId, "the rock past the stair's end", 3f, 2.5f, 0.6f)]
+    public void KeepCellarStairTopCannotBePassed(string placeId, string target, float x, float y, float fromNorth)
     {
         var settings = SettingsFor(TestWorld);
         var north = Place(placeId).maximumZ;
-        var start = new SimulationVector3(1.75f, 2.97f, north - 0.75f);
+        var z = north + fromNorth;
+        var start = new SimulationVector3(3f, CellarStairTop, north - 0.25f);
 
         var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, y, z));
 
@@ -1394,19 +1405,21 @@ public sealed class DevelopmentWorldLayoutTests
             : AssertFollowsToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
     }
 
-    // Inside the walls of a cellar, whose outer faces lie on its place's rectangle.
-    private static void AssertInsideTheCellar(string placeId, PlayerMovementState state, string what)
-    {
-        var place = Place(placeId);
-        Assert.InRange(state.PositionX, place.minimumX + 0.5f, place.maximumX - 0.5f);
-        Assert.InRange(state.PositionZ, place.minimumZ + 0.5f, place.maximumZ - 0.5f);
-        Assert.True(state.PositionY < 3f, $"{what} ended at height {state.PositionY}, on a wall.");
-    }
-
+    // On a cellar's floor or its stair up: inside the inner faces of its walls, or between the
+    // stair's cheeks north of the room, and no higher than the stair's top step.
     private static void AssertOnTheCellarStairOrFloor(string placeId, PlayerMovementState state, string what)
     {
-        AssertInsideTheCellar(placeId, state, what);
-        Assert.True(state.PositionY <= 2.97f + 0.15f, $"{what} ended at height {state.PositionY}, above the top step.");
+        var place = Place(placeId);
+        Assert.InRange(state.PositionX, place.minimumX + CellarRock, place.maximumX - CellarRock);
+        Assert.InRange(state.PositionZ, place.minimumZ + CellarRock, place.maximumZ);
+        if (state.PositionZ > place.maximumZ - CellarStairLength)
+        {
+            Assert.True(
+                state.PositionX <= place.minimumX + CellarRock + CellarStairWidth,
+                $"{what} ended at ({state.PositionX}, {state.PositionZ}), on the room's north wall.");
+        }
+
+        Assert.True(state.PositionY <= CellarStairTop + 0.15f, $"{what} ended at height {state.PositionY}, above the top step.");
     }
 
     // Walks straight at the destination until the motor blocks the path.

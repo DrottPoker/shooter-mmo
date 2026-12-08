@@ -1,5 +1,5 @@
 """The tiling textures of the quarry mine, underground_build/mine_tiles.py, held as test_room_tiles.py
-holds the cellar's: a painter paints the same pixels every time, and every tile is 1024 pixels square,
+holds the shared stones: a painter paints the same pixels every time, and every tile is 1024 pixels square,
 in range, and continues across its edges, so it repeats without a seam. The table's materials are those
 the generator paints, and the rock's beds close with the tile. The brushes are those of
 building_build/tiles.py, whose strokes test_building_tiles.py holds. Runs without Blender: see

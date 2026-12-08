@@ -4,9 +4,6 @@ Blender axes: X east, Y north (Unity +Z), Z up. One unit is one meter. The room'
 south-west corner of its place on the floor's top. The hierarchy is the underground room convention
 of docs/ART_PIPELINE.md:
   <Room>                         the root, an empty
-    Wall_<Name>                  an outer wall piece: one flat face, drawn toward the room only;
-                                 its origin lies on that face and its local +Y points into the room
-      Col_Box_<Name>             the wall's whole box, behind the face
     Col_Box_<Name>               a box collider: a box in its own space
     Col_Mesh_<Name>              a mesh collider
     Light_<Name>                 a point light: its color, power, and reach go to Unity
@@ -28,11 +25,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.p
 from shapes import EXPORT, box_mesh, empty, painted_image, solid  # noqa: E402,F401
 import shapes  # noqa: E402
 
-WALL_HEIGHT = 3.0           # an outer wall, and the most a part of the room rises above the floor
-WALL_THICKNESS = 0.5
-BASE = 0.3                  # the darker course at a wall's foot
-FLOOR_THICKNESS = 0.5       # how far the floor's colliders reach below its top
-MAXIMUM_PIECE = 8.0         # the longest side of a floor or wall piece, so few lights reach one
 SHARP = 40.0                # the angle in degrees from which a smooth shape keeps an edge
 MAXIMUM_LIGHTS = 3          # lights that may reach one drawn piece; the fourth is the player's own
 
@@ -117,14 +109,6 @@ class Part:
     def block(self, lo, hi, mat=None):
         (x0, y0, z0), (x1, y1, z1) = lo, hi
         return self.prism([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, mat)
-
-    def box(self, lo, hi, mat, top=None):
-        """A box whose top may be of another material, as a raised floor's is."""
-        (x0, y0, z0), (x1, y1, z1) = lo, hi
-        verts = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
-                 (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
-        self.add(verts, [(0, 3, 2, 1), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat, closed=False)
-        return self.add(verts[4:], [(0, 1, 2, 3)], top or mat, closed=False)
 
     def beam(self, outline, x0, x1, mat=None):
         """An outline of (y, z) points from x0 east to x1."""
@@ -247,70 +231,6 @@ def torch(root, name, position, iron, wood, glow, watts, reach, color, flame=1.9
     collision_block(name, part.obj, (x - 0.17, y - 0.17, z), (x + 0.17, y + 0.17, z + 1.76))
     light(name, part.obj, (x, y, z + flame), watts, reach, color)
     return part
-
-
-def pieces(length):
-    """How many equal pieces of at most MAXIMUM_PIECE a length is built of."""
-    return max(1, math.ceil(length / MAXIMUM_PIECE - 0.0001))
-
-
-def cuts(low, high, inner=()):
-    """The edges of the pieces between low and high: equal pieces of at most MAXIMUM_PIECE between
-    every two of the edges that must be kept."""
-    edges = [low] + [value for value in sorted(inner) if low < value < high] + [high]
-    result = [low]
-    for a, b in zip(edges, edges[1:]):
-        count = pieces(b - a)
-        result += [a + (b - a) * (i + 1) / count for i in range(count)]
-    return result
-
-
-def wall(root, name, start, end, toward, stone, stone_dark, height=WALL_HEIGHT, thickness=WALL_THICKNESS,
-         reach=0.0):
-    """An outer wall from start to end, both on its face toward the room, in pieces of at most
-    MAXIMUM_PIECE: each one flat face with a base course, drawn toward the room only, and the
-    wall's whole box behind it. toward is the direction into the room. The boxes of the first
-    and the last piece reach further than the face by reach, into the corner behind the next wall."""
-    a, b, n = Vector(start), Vector(end), Vector(toward).normalized()
-    count = pieces((b - a).length)
-    turn = Matrix.Rotation(math.atan2(-n.x, n.y), 4, "Z")
-    for index in range(count):
-        p0, p1 = a + (b - a) * index / count, a + (b - a) * (index + 1) / count
-        middle, half = (p0 + p1) * 0.5, (p1 - p0).length * 0.5
-        full = "%s%02d" % (name, index + 1)
-        part = Part("Wall_" + full, root, Matrix.Translation((middle.x, middle.y, 0.0)) @ turn)
-        # Seen from the room, the face's right is the wall's local -X.
-        right = Vector((-n.y, n.x))
-        for z0, z1, mat in ((0.0, BASE, stone_dark), (BASE, height, stone)):
-            low, high = middle - right * half, middle + right * half
-            part.add([(low.x, low.y, z0), (high.x, high.y, z0), (high.x, high.y, z1), (low.x, low.y, z1)],
-                     [(0, 1, 2, 3)], mat, closed=False)
-        before, after = (reach if index == 0 else 0.0), (reach if index == count - 1 else 0.0)
-        along = (p1 - p0).normalized()
-        center = (p0 - along * before + p1 + along * after) * 0.5 - n * (thickness * 0.5)
-        collision_box(full, part.obj, Matrix.Translation((center.x, center.y, height * 0.5)) @ turn,
-                      (half + (before + after) * 0.5, thickness * 0.5, height * 0.5))
-
-
-def floor(root, name, x_edges, y_edges, mat, hole=None, z=0.0):
-    """The floor's drawn top: one flat piece between every two edges, but not over the hole
-    (x0, y0, x1, y1), whose edges must be among the edges given."""
-    for column, (x0, x1) in enumerate(zip(x_edges, x_edges[1:])):
-        for row, (y0, y1) in enumerate(zip(y_edges, y_edges[1:])):
-            if hole is not None and x0 >= hole[0] - 0.001 and x1 <= hole[2] + 0.001 \
-                    and y0 >= hole[1] - 0.001 and y1 <= hole[3] + 0.001:
-                continue
-            Part("%s_%d_%d" % (name, column, row), root).add(
-                [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], mat, closed=False)
-
-
-def floor_colliders(root, name, x_edges, y_edges, hole=None):
-    for column, (x0, x1) in enumerate(zip(x_edges, x_edges[1:])):
-        for row, (y0, y1) in enumerate(zip(y_edges, y_edges[1:])):
-            if hole is not None and x0 >= hole[0] - 0.001 and x1 <= hole[2] + 0.001 \
-                    and y0 >= hole[1] - 0.001 and y1 <= hole[3] + 0.001:
-                continue
-            collision_block("%s_%d_%d" % (name, column, row), root, (x0, y0, -FLOOR_THICKNESS), (x1, y1, 0.0))
 
 
 def finish(label):

@@ -181,8 +181,8 @@ pipeline, such as `ArtModelImportRules`, the import rules for every model the ar
 pipeline exports to `Assets/Art/Models`, `BuildingModelImport`, the import step
 that gives a building's model its colliders and its configured `BuildingCutaway`
 (see [Buildings](ART_PIPELINE.md#buildings)), `UndergroundRoomModelImport`, the
-import step that gives an underground room's model its colliders and a
-`OneSidedWall` on the box of every outer wall (see
+import step that gives an underground room's model its colliders and its
+lights (see
 [Underground Rooms](ART_PIPELINE.md#underground-rooms)),
 `UndergroundKitModelImport`, the import step that gives an underground kit's
 model its colliders and an `UndergroundKitPiece` on every cut piece (see
@@ -2443,8 +2443,14 @@ in the piece's local space: its cut root, and for a piece of the outer wall a
 point on its back face and the unit normal of that face out of the room.
 `TryValidate` checks that the cut root is a direct child of the piece with an
 enabled non-trigger collider below it, and that an exterior piece's normal is a
-unit vector that lies flat. A room's builder will read these values when it
-sets the pieces in a room and makes the room's `RoomCutaway`; none does yet.
+unit vector that lies flat. The World builder's `UndergroundRoomBuilder` reads
+these values when it builds a room of a kit from its map: it gives the room's
+root a `RoomCutaway` with the layout's footprint and one piece per cut piece of
+the kit, an outer wall's point and normal turned into the room's space and
+another piece's joins from the layout, and removes the `UndergroundKitPiece`
+from the scene, as
+[Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes.
 
 `RoomCutawayDecision` numbers its parts, the pieces' cut roots, room by room in
 the order of each room's pieces, and collects the boxes of the enabled
@@ -2486,10 +2492,11 @@ counts it, so the camera, the pointer, and the ground click pass it as they
 pass a cut wall. A room conceals no one: `Conceals` and the open buildings are
 about the buildings' storeys alone.
 
-No room configures a `RoomCutaway` yet, so no room's piece is cut in the game.
-The underground rooms that exist still open toward the camera through their
-one-sided walls, as [Places And Transitions](#places-and-transitions)
-describes.
+Both of the keep's cellars in Development World 2 are built of the masonry
+kit with a `RoomCutaway`, so the wall nearest the camera and every piece in
+the camera's way are cut down to their base in the game. The mine is no room of
+a kit and has none: its rock faces are drawn toward the open area only, as
+[The Mine](DEVELOPMENT_WORLDS.md#the-mine) describes.
 
 The parts reach the queries of the World in three ways:
 
@@ -2503,7 +2510,7 @@ The parts reach the queries of the World in three ways:
   parts. When a hit lies within 0.05 m of a hidden part's box, the ray goes on
   0.01 m behind the box's exit, at most 8 times. Each non-trigger collider of a
   part gives an oriented box: a `BoxCollider` exactly and a `MeshCollider` by
-  the bounds of its mesh. The same ray passes the one-sided walls of an
+  the bounds of its mesh. The same ray passes the one-sided panels of an
   underground room where they are not drawn, as
   [Places And Transitions](#places-and-transitions) describes.
   `CollisionRaycast` and the worker are unchanged.
@@ -2647,7 +2654,7 @@ The cutaway is Provisional, with these limits:
 - Only cutaway buildings open. A building without a `BuildingCutaway`, the
   terrain, sign posts, and other single things still pull the camera in.
 - A room opens only for the character in its footprint, so a room next to it
-  that stands in the camera's way stays whole. No room has a `RoomCutaway` yet.
+  that stands in the camera's way stays whole.
 - A hidden part that cannot fade, on another shader than URP Lit or without the
   fade shader, keeps URP's shadow bias, so the faces it lies flush against show
   shadow acne.
@@ -2728,23 +2735,24 @@ the other facing its arrival yaw. On a change of place it sets the camera's
 `CollisionEnabled` off in an underground place, whose walls the camera passes,
 and on again on the surface.
 
-**The open walls.** The outer walls of an underground room and the dark panels
-at the top of its stair are drawn on their face toward the room only, as
+**The open walls.** The walls of a room of a kit are cut by its
+`RoomCutaway`, as **The rooms** under [Building Cutaway](#building-cutaway)
+describes. The dark panels at the top of a stair up and around a mine's frame
+are drawn on their face toward the room only, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
-describes, so back-face culling leaves the camera's side of the room open and
-nothing at runtime lowers or fades them. Each carries a `OneSidedWall`
+describes, so back-face culling leaves the camera's side open and nothing at
+runtime lowers or fades them. Each carries a `OneSidedWall`
 (`Scripts/Worlds`) that names its drawn face in local space, set by the World
-builder or, for a [room from Blender](ART_PIPELINE.md#underground-rooms), by
-its model's import. The baked
+builder. The baked
 collision holds their whole boxes, so a pointer ray would end on a wall that
 the player does not see. `OneSidedWalls` (`Gameplay/Cutaway`) holds the box of
 every such wall's `BoxCollider` with its drawn face in world space, and
 `CutawayGroundRay` asks it after the building cutaway: when a hit lies within
 0.05 m of a wall's box but not on its drawn face met from the front, the ray
 goes on 0.01 m behind the box's exit, within the same 8 passes. So a click over
-a near wall reaches the floor behind it, and a click on a far wall's drawn face
-ends there. A wall inside a room, such as a partition, is drawn on every side,
-has no `OneSidedWall`, and stops the ray as before. The walls never change
+a near panel reaches the floor behind it, and a click on a far panel's drawn
+face ends there. A piece without a `OneSidedWall` that is not cut stops the
+ray as before. The walls never change
 while the scene is loaded, and a pass allocates nothing.
 
 **The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
@@ -2783,7 +2791,7 @@ provider at `WorldMenuOrder.WorldInteraction`. The pointer picker knows only
 server actors and players, so it finds the opening through the ground point
 under the pointer: inside an end's click area, its faces included with a
 tolerance of 0.05 m. The ground point comes from the ground click's ray
-against the baked collision, so a ray into a stairwell ends on a step, a curb,
+against the baked collision, so a ray into a stair down ends on a step, a curb,
 or a black side, and a ray at a stair up on a step or on the drawn face of one
 of the black panels it ends in, all inside the area; a ray that meets a panel
 from behind passes it, as [the open walls](#places-and-transitions) do. It adds the way through, `ui/transitions/hatch-down`,
