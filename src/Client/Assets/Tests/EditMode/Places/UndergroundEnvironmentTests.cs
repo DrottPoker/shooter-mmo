@@ -157,7 +157,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(playerCamera.clearFlags, Is.EqualTo(CameraClearFlags.Skybox));
                 Assert.That(RenderSettings.fog, Is.False);
 
-                player.transform.position = new Vector3(1.75f, 0f, 1008.25f);
+                player.transform.position = new Vector3(3f, 0f, 1011f);
                 Send(presenter, "LateUpdate");
                 Send(environment, "LateUpdate");
                 Assert.That(environment.IsUnderground, Is.True);

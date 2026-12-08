@@ -4,7 +4,6 @@ using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Mmorpg.Client.Editor
 {
@@ -235,7 +234,7 @@ namespace Mmorpg.Client.Editor
             // The model's root stands on the place's south-west corner on the World's ground
             // height, as the plan's origin does. It brings the lit part's five torches; none
             // stands in the drift or the far passages.
-            PlaceRoomModel(mine, MineAsset, place, false);
+            PlaceRoomModel(mine, MineAsset, place);
 
             // Each pillar's top is black, as the rock's top beside it is a hole.
             for (var index = 0; index < MinePillars.Length; index++)
@@ -601,10 +600,9 @@ namespace Mmorpg.Client.Editor
                     var name = "M_DevelopmentWorld2_MineFloor_" + tileX + "_" + tileZ;
                     var path = TerrainDirectory + "/" + name + ".asset";
                     var origin = MineTileOrigin(place, tileX, tileZ);
-                    var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
                     if (!floor.Build(tileX, tileZ, new Vector2(origin.x, origin.z), out var vertices, out var normals, out var uvs, out var triangles))
                     {
-                        if (mesh != null)
+                        if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null)
                         {
                             AssetDatabase.DeleteAsset(path);
                         }
@@ -612,35 +610,8 @@ namespace Mmorpg.Client.Editor
                         continue;
                     }
 
-                    if (mesh == null)
-                    {
-                        mesh = new Mesh
-                        {
-                            name = name
-                        };
-                        AssetDatabase.CreateAsset(mesh, path);
-                    }
-
-                    mesh.Clear();
-                    mesh.indexFormat = vertices.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
-                    mesh.SetVertices(vertices);
-                    mesh.SetNormals(normals);
-                    mesh.SetUVs(0, uvs);
-                    mesh.SetTriangles(triangles, 0);
-                    mesh.RecalculateBounds();
-                    EditorUtility.SetDirty(mesh);
-
-                    var floorObject = new GameObject(MinePrefix + "Floor_" + tileX + "_" + tileZ)
-                    {
-                        isStatic = true
-                    };
-                    floorObject.transform.SetParent(mine, false);
-                    floorObject.transform.localPosition = origin;
-                    floorObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var renderer = floorObject.AddComponent<MeshRenderer>();
-                    renderer.sharedMaterial = material;
-                    renderer.shadowCastingMode = ShadowCastingMode.Off;
-                    renderer.receiveShadows = true;
+                    var mesh = BuiltMeshes.CreateOrUpdate(path, vertices, normals, uvs, new[] { triangles });
+                    BuiltMeshes.AddFloorObject(mine, MinePrefix + "Floor_" + tileX + "_" + tileZ, origin, mesh, material);
                 }
             }
         }

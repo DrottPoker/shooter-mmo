@@ -19,8 +19,8 @@ namespace Mmorpg.Client.Editor
     // model is skinned to its body's armature without an avatar of its own, because the character
     // it is put on animates it. An attachment's model is static and readable, because the body that
     // holds it combines it. A building's model is static and gets its colliders and its cutaway from
-    // BuildingModelImport after it imported, an underground room's its colliders and one-sided walls
-    // from UndergroundRoomModelImport, and an underground kit's its colliders and the values of its
+    // BuildingModelImport after it imported, an underground room's its colliders and lights from
+    // UndergroundRoomModelImport, and an underground kit's its colliders and the values of its
     // cut pieces from UndergroundKitModelImport.
     public sealed class ArtModelImportRules : AssetPostprocessor
     {
@@ -452,8 +452,8 @@ namespace Mmorpg.Client.Editor
         // A building's proxies become its colliders, its light objects the lights of its export
         // record, and its storeys and walls its cutaway; an import whose lights do not match the
         // record or whose cutaway does not validate fails. An underground room gets its colliders
-        // and lights the same way and a OneSidedWall on the box of every outer wall; an import whose
-        // lights do not match the record or whose wall has no box fails. An underground kit gets its
+        // and lights the same way; an import whose lights do not match the record or that has more
+        // than one root object fails. An underground kit gets its
         // colliders and lights the same way and an UndergroundKitPiece on every cut piece; an import
         // whose lights do not match the record or whose piece does not validate fails.
         private void OnPostprocessModel(GameObject root)

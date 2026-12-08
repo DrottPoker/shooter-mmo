@@ -1,5 +1,5 @@
 """The tiling textures of the masonry kit, underground_build/kit_tiles.py, held as test_room_tiles.py
-holds the cellar's: a painter paints the same pixels every time, and every tile is square, in range,
+holds the shared stones: a painter paints the same pixels every time, and every tile is square, in range,
 and continues across its edges, so it repeats without a seam. The wall's stone is one tile of two
 pieces' length with twice the pixels, a wall shows whole courses between its base and its coping, and
 the two halves of the tile, which the two variants of a wall piece show, are not the same stones.

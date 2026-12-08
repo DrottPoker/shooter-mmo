@@ -65,7 +65,7 @@ art has one how-to:
 | Add a model for the world, such as a resource node or a prop | `New-ArtAsset.ps1 -Kind static` | [Add A New Asset](#add-a-new-asset) |
 | Add an attachment, a model held on a socket, such as a weapon, a shield, or a tool | `New-ArtAsset.ps1 -Kind static -Socket main_hand` | [Make An Attachment](#make-an-attachment) |
 | Add a building that collides and opens above the character, such as a keep or a house | `New-ArtAsset.ps1 -Asset art/Buildings/<Name> -Kind static` | [Make A Building](#make-a-building) |
-| Add an underground room, such as a cellar, whose outer walls are drawn toward the room only | `New-ArtAsset.ps1 -Asset art/Underground/<Name> -Kind static` | [Make An Underground Room](#make-an-underground-room) |
+| Add an underground room over a World's terrain, such as the quarry mine, whose faces are drawn toward the room only | `New-ArtAsset.ps1 -Asset art/Underground/<Name> -Kind static` | [Make An Underground Room](#make-an-underground-room) |
 | Add an underground kit, the pieces that a World's builder sets side by side to make underground rooms | `New-ArtAsset.ps1 -Asset art/UndergroundKits/<Kit> -Kind static` | [Make An Underground Kit](#make-an-underground-kit) |
 | Change a human body: its shape, skin texture, or weights | the body's `.blend` file, then `Sync-HumanBase.ps1` | [Edit The Human Base Characters](#edit-the-human-base-characters) |
 | Add a face or an eye color | an image packed into the body's `.blend` file | [Add A Face Or Eye Variant](#add-a-face-or-eye-variant) |
@@ -336,11 +336,11 @@ only you run Claude Code, and save your work before a live session.
 | `tools/art/blender/building_build` | The scripts that build a building's file from its plan, every vertex placed by the script, such as `pilot_keep.py`, with the generic pieces of `model_build/shapes.py`, and the painter of its tiling textures, `tiles.py`; see [Make A Building](#make-a-building). |
 | `tools/art/blender/art_pipeline/building_core.py` | The [building rules](#buildings) on plain data with the standard library only, which `validate.py` runs on a building and the Python tests run without Blender. |
 | `src/Client/Assets/Editor/Art/BuildingModelImport.cs` | The import step of a building: its collider proxies become colliders, its footprints are read and removed, and its model root gets a configured `BuildingCutaway` with each storey's collider triangles; see [Buildings](#buildings). |
-| `art/Underground/<Name>/<Name>.blend` | An [underground room](#underground-rooms): a static model with walls drawn toward the room only, or what stands on a World's terrain in a natural room, collider proxies, and lights, which the character walks in below the ground. |
-| `tools/art/blender/underground_build` | The scripts that build an underground room's file from its plan, every vertex placed by the script: `room.py`, the pieces of a room, its parts, walls, floors, colliders, and lights in the room's space, `keep_cellar.py`, the two rooms of the keep's cellar, and the painter of their tiling textures, `room_tiles.py`, with the brushes of `tiles.py`; `quarry_mine.py`, the quarry mine's model over its terrain, its plan `mine_plan.py`, pure Python, whose numbers mirror the World builder's mine constants, and the painter of its tiling textures, `mine_tiles.py`; see [Make An Underground Room](#make-an-underground-room). And the scripts that build an [underground kit](#underground-kits)'s file: `kit.py`, what a kit's generator builds with, a piece's root, its base and its cut part, a box with a material for each side, and the marker of an outer wall, on the parts of `room.py`; `masonry_kit.py`, the masonry kit; and the painter of its tiling textures, `kit_tiles.py`; see [Make An Underground Kit](#make-an-underground-kit). |
+| `art/Underground/<Name>/<Name>.blend` | An [underground room](#underground-rooms): what stands on a World's terrain in a natural room, drawn toward the room only, with collider proxies and lights, which the character walks in below the ground. |
+| `tools/art/blender/underground_build` | The scripts that build an underground room's file from its plan, every vertex placed by the script: `room.py`, the pieces of a room, its parts, colliders, and lights in the room's space, and the stones that the tiling textures of the rooms and kits share, `room_tiles.py`, with the brushes of `tiles.py`; `quarry_mine.py`, the quarry mine's model over its terrain, its plan `mine_plan.py`, pure Python, whose numbers mirror the World builder's mine constants, and the painter of its tiling textures, `mine_tiles.py`; see [Make An Underground Room](#make-an-underground-room). And the scripts that build an [underground kit](#underground-kits)'s file: `kit.py`, what a kit's generator builds with, a piece's root, its base and its cut part, a box with a material for each side, and the marker of an outer wall, on the parts of `room.py`; `masonry_kit.py`, the masonry kit; and the painter of its tiling textures, `kit_tiles.py`; see [Make An Underground Kit](#make-an-underground-kit). |
 | `tools/art/blender/model_build/shapes.py` | The generic pieces that `pilot_keep.py` and `room.py` share: the `Export` collection, emptied when the module is imported, a painted tile packed into the file, a material of one color or with a repeating tile, an empty, a closed shape with its faces turned outward, and the mesh of a box collider proxy. Each generator keeps its own space, parts, UV layouts, walls, lights, and plan. |
 | `tools/art/blender/art_pipeline/underground_core.py` | The [underground room rules](#underground-rooms) on plain data with the standard library only, which `validate.py` runs on a room and the Python tests run without Blender. |
-| `src/Client/Assets/Editor/Art/UndergroundRoomModelImport.cs` | The import step of an underground room: its collider proxies become colliders, its lights take their records, and each wall's box gets a `OneSidedWall` with the face the wall is drawn on; see [Underground Rooms](#underground-rooms). |
+| `src/Client/Assets/Editor/Art/UndergroundRoomModelImport.cs` | The import step of an underground room: its collider proxies become colliders, its lights take their records, and a model with more than one root fails; see [Underground Rooms](#underground-rooms). |
 | `art/UndergroundKits/<Kit>/<Kit>.blend` | An [underground kit](#underground-kits): a static model of many pieces, lengths of wall, posts, pillars, stairs, and props, each a root with its drawn meshes, collider proxies, and light, which a World's builder sets side by side to make an underground room. |
 | `tools/art/blender/art_pipeline/underground_kit_core.py` | The [underground kit rules](#underground-kits) on plain data with the standard library only, which `validate.py` runs on a kit and the Python tests run without Blender. |
 | `src/Client/Assets/Editor/Art/UndergroundKitModelImport.cs` | The import step of an underground kit: its collider proxies become colliders, its lights take their records, and every cut piece gets an `UndergroundKitPiece` with what its cut hides and, for a piece of the outer wall, the plane of its back face; see [Underground Kits](#underground-kits). |
@@ -1622,7 +1622,7 @@ forward pass's fragment differ; when URP is upgraded, it is made again from the
 new files with the same changes.
 
 The material of an [underground room](#underground-rooms) is URP Lit with its
-`_Cull` set to 2, Back, so a wall seen from outside the room is not drawn. URP
+`_Cull` set to 2, Back, so a face seen from outside the room is not drawn. URP
 Lit culls back faces by default, so this only keeps the rule should the default
 change, and `ArtModelImportTests` holds it. A material that already exists keeps
 its values, so a material that a room shares with another model by name must
@@ -4688,12 +4688,12 @@ own, as `cloth_core.py` is, and the old module imports it back.
 | `test_check_cache.py` | The [cache of the garment checks](#cache-of-the-garment-checks): keys that change with the content of the template and of a template of a lower layer, a body's fit, `band`, `recipe`, the cage, a texture, the stage, and a source file of the pipeline, and none when a fingerprint is missing, and that no key names a clip; entries that read back as exactly what was written and none when broken, also while several runs write and read one entry at once; the count of poses, the rest pose and the ten test poses, that a check with nothing to follow reports without stepping; and `coverage.checks` with stand-ins for Blender: the order of the checks, the faces the rest rule hides, which every body hides and the pair check follows, a pair that cannot meet, which computes no cover of the inner template and follows nothing, and a second run that takes every unit from the cache. It needs numpy. |
 | `test_building.py` | The [building rules](#buildings) of `building_core.py`: the root and its storeys, their numbers, order, and turn, one flat footprint per storey, the box and mesh collider proxies with a box's eight corners, proxies below a storey without a material, and walls turned about Z only with one upper part that holds a collider; every `art/Buildings/*/asset.json`, static with one root and exported below `Models/Buildings`; and the PowerShell lines that mark a building by its folder and pass `--building`. |
 | `test_building_tiles.py` | The tiling textures of a [building](#buildings), `building_build/tiles.py`: a stroke that leaves one edge of the tile comes in at the opposite edge, also on a canvas of another size than 1024 px, painting a tile twice gives the same pixels, every tile of the keep is 1024 px square and its edges continue each other (the mean difference across a seam is at most the 99th percentile of the neighbour pairs inside the tile, which a tile cut short fails), and the stone tiles show whole courses above a wall base. It needs numpy. |
-| `test_underground_room.py` | The [underground room rules](#underground-rooms) of `underground_core.py`: the one root, a wall's plane, normals, turn, and box, the proxies and lights anywhere below the root, at most three lights on a drawn mesh, and the names of a building; every `asset.json` below `art/Underground` against how the scripts mark a room; and the light of a room's review sheet against the client's `UndergroundEnvironment`. |
+| `test_underground_room.py` | The [underground room rules](#underground-rooms) of `underground_core.py`: the one root, the proxies and lights anywhere below the root, at most three lights on a drawn mesh, and the names of a building; every `asset.json` below `art/Underground` against how the scripts mark a room; and the light of a room's review sheet against the client's `UndergroundEnvironment`. |
 | `test_underground_kit.py` | The [underground kit rules](#underground-kits) of `underground_kit_core.py`, a kit by the convention and one failing case per rule: the roots and their names, every name below a piece that carries its piece's, so a name of `WallB` is never one of `Wall`, the base and the cut part, the box and no light below the cut part, the marker of a piece of the outer wall, one light and the triangles of a piece, and the collider proxies and lights of a building; every `asset.json` below `art/UndergroundKits` and the PowerShell lines that mark a kit by its folder and pass `--underground-kit`. |
-| `test_room_tiles.py` | The tiling textures of the keep's cellar, `underground_build/room_tiles.py`, as `test_building_tiles.py` holds the keep's: painting a tile twice gives the same pixels, every tile of both rooms is 1024 px square, in range, and its edges continue each other by the same seam measure, every tile is a material that `keep_cellar.py` paints, the wall's stone shows whole courses above its base, and each room's stone is its own, the store room's warmer than the crypt's. It needs numpy. |
+| `test_room_tiles.py` | The stones that the tiling textures of the underground rooms and kits share, `underground_build/room_tiles.py`, as `test_building_tiles.py` holds the keep's: painting a stone twice gives the same pixels and another seed another stone, and every stone is 1024 px square, in range, and its edges continue each other by the same seam measure. It needs numpy. |
 | `test_mine_plan.py` | The quarry mine's plan, `underground_build/mine_plan.py`: the floor's height in every part, the rock's rise to its top, the chasm under the bridge only, the open area as one piece with one foot line that runs along the terrain's level cells, never with a corner in the rock, and the pillars on the hall's floor. The World's Unity tests compare the model with the terrain itself. |
-| `test_mine_tiles.py` | The tiling textures of the quarry mine, `underground_build/mine_tiles.py`, as `test_room_tiles.py` holds the cellar's: painting a tile twice gives the same pixels, every tile is 1024 px square, in range, named for the mine, and continues across its edges, every tile is a material that `quarry_mine.py` paints, the rock's beds close with the tile, and the three tiles differ. It needs numpy. |
-| `test_kit_tiles.py` | The tiling textures of the masonry kit, `underground_build/kit_tiles.py`, as `test_room_tiles.py` holds the cellar's: painting a tile twice gives the same pixels, every tile is square, in range, named for the kit, and continues across its edges, every tile is a material that `masonry_kit.py` paints, the wall's stone is one tile of two pieces' length, 4 m on 2048 px, a wall shows whole courses between its base and its coping, the two halves of the stone tile, which the two variants of a wall piece show, are other stones, and the tiles differ. It needs numpy. |
+| `test_mine_tiles.py` | The tiling textures of the quarry mine, `underground_build/mine_tiles.py`, as `test_room_tiles.py` holds the shared stones: painting a tile twice gives the same pixels, every tile is 1024 px square, in range, named for the mine, and continues across its edges, every tile is a material that `quarry_mine.py` paints, the rock's beds close with the tile, and the three tiles differ. It needs numpy. |
+| `test_kit_tiles.py` | The tiling textures of the masonry kit, `underground_build/kit_tiles.py`, as `test_room_tiles.py` holds the shared stones: painting a tile twice gives the same pixels, every tile is square, in range, named for the kit, and continues across its edges, every tile is a material that `masonry_kit.py` paints, the wall's stone is one tile of two pieces' length, 4 m on 2048 px, a wall shows whole courses between its base and its coping, the two halves of the stone tile, which the two variants of a wall piece show, are other stones, and the tiles differ. It needs numpy. |
 | `test_manifest_io.py` | `manifest_io.read_json`, which every reader of an `asset.json` in the pipeline uses: it reads the file again while Windows refuses it during a replace, for a few seconds, then raises, and raises any other error at once. |
 | `test_game_view.py` | The [game views](#game-views): what a body draws of the garments it wears, rule for rule as the client's `PlayerBodyMeshPlan`, the hidden slots, the hair under headwear and its shape key, the order, the cover layers, the pull-in, the faces left out, the paint layers a body shows with the underwear it always wears, the category without case, at most four on a material, and the split of a face from its first corner, and every committed garment data read as the catalog reads it; the rule of the classes against hand-made cloth and skin, a quad that pokes through, one a millimeter under, one beside the cloth's edge, one beyond the reach or behind the body's own surface, a transparent place, contact with cloth of another part of the body against through with its own, and a garment's turned edges, which can be marked and are no cloth; the camera that frames a figure, and the exact counts of a class picture; the standard set, which shows every template and texture in outfits a player wears, every pair of templates that can meet together, and frames of the clips with their phases, below 600 views; the baseline, one line per view of the set; the code of the key, which covers every module the renderer runs; and how the scripts run the renderer, its job file, the shared cache root, the committed key, the gate of the baseline, one rule for the class of a change in `-Check` and on the review page, the hook in `Verify-ArtAssets.ps1`, the measurement in `Build-Art.ps1`, and its drawing of the changed views with staged data before its exports, with the index of pictures only from the exported data and the page after the verification. It needs numpy. |
 | `test_retarget_pose.py` | How a body that is not the rig takes a clip in the [game views](#game-views): a body equal to the rig gets the rig's pose exactly, a scaled one the scaled pose with the centre of mass where the scaled rig's lies, a body whose reference pose differs keeps the turn from its own reference, across the swing between the reference directions on a leg and without it on an arm, the local poses that give the posed bones back, the avatar skeleton of a `.fbx.meta` read in Blender's axes and refused where it does not fit the armature, and on `fixtures/retarget_game_poses.json`, four clip frames recorded from the game on 2026-11-23, the female within 10 mm of the game's bone heads in each. The fixture stays a recording of that day: after a change of a body, the rig, or one of its clips, the capture from the game holds the model to the new content. It needs numpy. |
@@ -5508,48 +5508,45 @@ the hole's edge and the model.
 
 ## Underground Rooms
 
-An underground room is a static model of a room below the ground, such as a
-cellar, that the character walks in and the camera looks into from above over
-the walls on its side: an asset of kind `static` below `art/Underground`,
-exported to `Assets/Art/Models/Underground`, with one root object, an empty at
-the origin, and no socket. It has no storeys and nothing that hides at runtime:
-its outer walls are drawn toward the room only, so a wall seen from behind is
-not drawn. The keep's two cellars in
-[Underground Area](DEVELOPMENT_WORLDS.md#underground-area) are such rooms, the
-quarry mine's model is one over a World's terrain, and
+An underground room is a static model of a room below the ground over a World's
+terrain, such as the quarry mine, that the character walks in and the camera
+looks into from above over the rock on its side: an asset of kind `static`
+below `art/Underground`, exported to `Assets/Art/Models/Underground`, with one
+root object, an empty at the origin, and no socket. It has no storeys and
+nothing that hides at runtime: its faces are drawn toward the room only, so a
+face seen from behind is not drawn. The quarry mine's model, `QuarryMine`, is
+the one such room;
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
-describes how a World places one and the dark it adds around it. The folder
-marks it: the
-manifest refuses a room outside `art/Underground` or another kind, root count,
-or a socket, the validation runs the room rules below with `--underground-room`,
-and the Unity import adds its colliders, its lights, and its one-sided walls.
+describes how a World places it and the dark it adds around it. A room with
+walls, such as the keep's two cellars, is no such asset: the room builder sets
+it together from the pieces of an [underground kit](#underground-kits). The
+folder marks an underground room: the manifest refuses a room outside
+`art/Underground` or another kind, root count, or a socket, the validation runs
+the room rules below with `--underground-room`, and the Unity import adds its
+colliders and its lights.
 
 Its hierarchy in the `Export` collection, in Blender's axes, X east, Y north, and
 Z up; the root's origin is the south-west corner of the room's place on the
-floor's top:
+World's ground height:
 
 | Object | What it is |
 | --- | --- |
-| The root, such as `KeepCellar` | An empty at the origin that holds everything else. |
-| `Wall_<Name>` | An outer wall, a drawn mesh, a direct child of the root, turned about Z only: one flat face, every vertex on y = 0 in its own space and every face's normal +Y, so its local +Y points into the room and the face is drawn toward it. |
-| `Col_Box_<Name>` below a wall | The wall's one child, its whole box: a box collider proxy that is not turned in the wall's space, its +Y face on y = 0, and covers the drawn face in x and z; it may reach further. |
-| `Col_Box_<Name>` | A box collider proxy anywhere below the root, such as the floor's slab, as in a [building](#buildings). |
-| `Col_Mesh_<Name>` | A mesh collider proxy anywhere below the root, such as stairs, as in a building. |
+| The root, such as `QuarryMine` | An empty at the origin that holds everything else. |
+| `Col_Box_<Name>` | A box collider proxy anywhere below the root, such as a pillar's, as in a [building](#buildings). |
+| `Col_Mesh_<Name>` | A mesh collider proxy anywhere below the root, as in a building. |
 | `Light_<Name>` | A point light anywhere below the root, with the rules of a building's light: Custom Distance on with a positive distance, its reach, a positive power, and no children. |
-| Anything else | Drawn as it is, such as a floor, a partition drawn on every side, or stairs. |
+| Anything else | Drawn as it is, such as the rock's face, a pillar, or a bridge. |
 
-A room over a World's terrain, such as the quarry mine, has no floor and no
-`Wall_` piece: the World's terrain is its floor and its walls in the collision,
-and the World builder draws its floor. The model holds the rest that is drawn:
-the rock's face along every steep
-side of the terrain, an open shape drawn toward the open area only, as a wall
-is, with its foot below the floor and its top above the rock's top, and the
-pillars, bridges, curbs, timber, and lights that stand on the terrain. Its
-generator lays the room out from a plan in pure Python, such as
-`underground_build/mine_plan.py`, whose numbers mirror the World builder's
-constants, so the model stands on the terrain. The builder mirrors the plan's
-foot line, `contours`, and cuts its floor meshes on it, where the rock face
-stands; the World's Unity tests compare the two, as
+The room has no floor and no walls of its own: the World's terrain is its floor
+and its walls in the collision, and the World builder draws its floor. The model
+holds the rest that is drawn: the rock's face along every steep side of the
+terrain, an open shape drawn toward the open area only, with its foot below the
+floor and its top above the rock's top, and the pillars, bridges, curbs, timber,
+and lights that stand on the terrain. Its generator lays the room out from a
+plan in pure Python, such as `underground_build/mine_plan.py`, whose numbers
+mirror the World builder's constants, so the model stands on the terrain. The
+builder mirrors the plan's foot line, `contours`, and cuts its floor meshes on
+it, where the rock face stands; the World's Unity tests compare the two, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
 describes.
 
@@ -5560,12 +5557,6 @@ neither approved nor exported:
 - Its objects are meshes, empties, and lights; any other type stops the
   validation. The rules of every static asset hold as they are, and collider
   proxies, which have no material and no modifiers, count no triangles.
-- A wall breaks the rules when it is no direct child of the root, has another
-  child than its one box, is turned about X or Y, has a vertex off its plane or
-  a face whose normal is not +Y, or when its box is turned, has its +Y face off
-  the plane, or does not cover the face, each within 0.001 m. The validation
-  reads the wall's evaluated mesh, so a modifier that thickens it breaks the
-  rules too.
 - Collider proxies and lights follow the rules of a building's, without its
   limit per storey. Instead at most three lights reach any drawn mesh: a light
   reaches a mesh when the sphere of its reach meets the mesh's bounds in the
@@ -5583,7 +5574,7 @@ The export is a building's: the export records every light in `lights`, as
 and its materials to `Assets/Art/Materials/Underground`, where they cull back
 faces, as [Unity Import Rules](#unity-import-rules) says. Its review sheet shows
 it as the game draws it underground: without its collider proxies and without a
-face from behind, so it looks into the room over the walls on the camera's side,
+face from behind, so it looks into the room over the rock on the camera's side,
 and a back face casts no shadow either; over black, without the ground and the
 sky of other sheets; and in the light of an underground place that
 `UndergroundEnvironment` in the client sets, its flat ambient and its faint sun
@@ -5608,17 +5599,12 @@ In Unity, `ArtModelImportRules` imports a room's lights and runs
 `Col_Box_` object a `BoxCollider` and every `Col_Mesh_` object a non-convex
 `MeshCollider` and makes every `Light_` object's `Light` a realtime point light
 from its record, with the code a building's import shares, `StaticModelParts`.
-Every `Wall_` object keeps its renderer, and its box gets a `OneSidedWall` whose
-face is the wall's +Y, which the baked axis conversion makes the wall's local
-+Z, in the box's own space, so a click passes the wall everywhere but on its
-drawn face seen from the front, as
-[Underground Clicks](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
-describes. A room gets no `BuildingCutaway`. A wall without exactly one box, a
-box turned against its wall, or a `Light_` object without a record or a record
-without its object fails the import with `<path> is no underground room:
-<reason>`. The model keeps the static import settings and stays unreadable, as
-a building does. `UndergroundRoomModelImportTests` holds the import on a
-hierarchy built in code and on every exported room.
+A room gets no `BuildingCutaway`. A model with more than one root object, or a
+`Light_` object without a record or a record without its object, fails the
+import with `<path> is no underground room: <reason>`. The model keeps the
+static import settings and stays unreadable, as a building does.
+`UndergroundRoomModelImportTests` holds the import on a hierarchy built in code
+and on every exported room.
 
 ### Make An Underground Room
 
@@ -5634,18 +5620,18 @@ hierarchy built in code and on every exported room.
 2. Build the room below the root by the rules above, by hand or with a script
    in `tools/art/blender/underground_build` that places every vertex with the
    pieces of `room.py`, which stand on the generic pieces of
-   `tools/art/blender/model_build/shapes.py`, as `keep_cellar.py` builds the
-   keep's cellar, and record its content:
+   `tools/art/blender/model_build/shapes.py`, as `quarry_mine.py` builds the
+   quarry mine, and record its content:
 
    ```powershell
-   & $env:BLENDER_PATH --background --factory-startup art/Underground/KeepCellarUpper/KeepCellarUpper.blend --python tools/art/blender/underground_build/keep_cellar.py
-   .\tools\art\Update-ArtContent.ps1 -Asset art/Underground/KeepCellarUpper
+   & $env:BLENDER_PATH --background --factory-startup art/Underground/QuarryMine/QuarryMine.blend --python tools/art/blender/underground_build/quarry_mine.py
+   .\tools\art\Update-ArtContent.ps1 -Asset art/Underground/QuarryMine
    ```
 
-   Expected result: the script saves the file and prints `KeepCellarUpper objects
-   125, drawn meshes 52, triangles 3238, box colliders 68, mesh colliders 0,
-   lights 4, longest piece 6.50, pieces with too many lights [], bad names []`,
-   and the content record shows the `model` stage as changed when the room
+   Expected result: the script saves the file and prints `QuarryMine objects
+   175, drawn meshes 125, triangles 7984, box colliders 44, mesh colliders 0,
+   lights 5, longest piece 11.49, pieces with too many lights [], bad names
+   []`, and the content record shows the `model` stage as changed when the room
    changed. Delete the `.blend1` backup Blender leaves next to the file.
 3. Render the review sheet and, when the reviewer approves, approve the `model`
    stage and export as in
@@ -5653,16 +5639,13 @@ hierarchy built in code and on every exported room.
    Expected result: the validation lists no room error, the export prints
    `Exported <Name> to src/Client/Assets/Art/Models/Underground/<Name>.fbx
    (triangles=<n> lights=<n>)`, and when Unity gets focus it imports the model
-   with its colliders, its lights, and a `OneSidedWall` on every wall's box,
-   creates the materials below `Assets/Art/Materials/Underground`, and
-   `UndergroundRoomModelImportTests` passes. A broken wall stops the approval
-   with a sentence that names it, such as `The wall "Wall_North" needs exactly
-   one child Col_Box_<Name>, its whole box; it has 2.`
+   with its colliders and its lights, creates the materials below
+   `Assets/Art/Materials/Underground`, and `UndergroundRoomModelImportTests`
+   passes. A broken rule stops the approval with a sentence that names the
+   object.
 4. Place the room in a World: the World's builder places the imported model
    whole on the south-west corner of the room's place, not turned, and adds the
-   black outside, the panels at the top of a stair up, and the sides and bottom
-   of a stairwell, or for a room over a terrain the terrain and the black of its
-   openings, as
+   terrain and the black of its openings, as
    [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
    describes. Rebuild the World and bake its collision as
    [Rebuild And Bake Workflow](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow)
@@ -5688,9 +5671,12 @@ another kind, without a root, or with a socket, and an asset elsewhere whose
 target lies below `Models/UndergroundKits`; the validation runs the kit rules
 below with `--underground-kit`; and the Unity import adds its colliders, its
 lights, and the values of every cut piece. The first kit is the masonry kit,
-`art/UndergroundKits/Masonry`, which [Assets](#assets) describes. No room is
-built of a kit yet: the underground rooms of the Worlds are
-[underground rooms](#underground-rooms) of one model each.
+`art/UndergroundKits/Masonry`, which [Assets](#assets) describes. The keep's two
+cellars are built of it: the World builder's room builder reads each room's
+[map](../content/README.md#underground-room-maps) and sets the kit's pieces on
+its grid, as
+[Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes.
 
 Its hierarchy in the `Export` collection, in Blender's axes, X east, Y north,
 and Z up; each piece stands at the origin in its own place on the grid:
@@ -5775,7 +5761,7 @@ own object with that child as its cut root. A piece with a child
 marker's position and the marker's Blender +Y, which the baked axis
 conversion makes its local +Z, both in the piece's space, as the point on the
 back face and the unit normal out of the room, and the import then removes the
-marker, so no stray object reaches a scene. A room's builder will read these
+marker, so no stray object reaches a scene. `UndergroundRoomBuilder` reads these
 values when it sets the pieces in a room and makes the room's `RoomCutaway`, as
 [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) describes
 under The rooms. A model without a piece, a cut root without an enabled
@@ -6066,9 +6052,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Paint/Scar` | `paint` | none | A `scar` over `M_Face`, layer 100, on a canvas of the male, moved to the female: a pale scar with a darker outline over the brow, the outer corner of the right eye, and down the cheek. Roughness 0.5. |
 | `art/Paint/Tattoo` | `paint` | none | A `tattoo` over `M_Body`, layer 200, painted on a canvas of the male and moved to the female: a Nordic armband of two thin rings with interlocking chevrons and dots around each upper arm, and a round rune emblem of eight spokes, rings, and ticks on the upper breastbone, in dark blue-black, slightly faded ink. |
 | `art/Projectiles/BronzeArrow` | `static` | `Arrow` | The arrow of every weapon that shoots arrows: a flat bronze broadhead on a six-sided shaft with three fletching vanes, the red cock vane up along +Z, and its nock 76 cm behind the point, hand-painted; see [Projectiles](#projectiles). |
-| `art/Underground/KeepCellarLower` | `static` | `KeepCellarLower` | The lower room of the keep's cellar, an [underground room](#underground-rooms) built by `tools/art/blender/underground_build/keep_cellar.py`: a crypt 24 by 12 m with walls 3 m high and 0.5 m thick, a stair of nine stone steps up along its west wall to the north wall's top, a platform three steps high across its east end with steps 6 m wide up to it, an altar with two candles on the platform, four tombs along the long walls, two square pillars, and two iron torch stands on the floor, 0.3 m from the walls. Ten outer wall pieces, each one flat face toward the room with all its detail painted, 39 box collider proxies, and four point lights: the two torches and the two candles. Three tiling textures painted stroke by stroke by `room_tiles.py`: cold stone in six courses on the walls, damp at their foot, dressed dark stone on the wall bases, steps, and stonework, and worn flagstones; iron, wax, and the flames are flat. Development World 2 places it below its keep; see [Underground](DEVELOPMENT_WORLDS.md#underground-area). |
-| `art/Underground/KeepCellarUpper` | `static` | `KeepCellarUpper` | The upper room of the keep's cellar, an [underground room](#underground-rooms) built by `tools/art/blender/underground_build/keep_cellar.py`: a store room 20 by 14 m with walls 3 m high and 0.5 m thick, a stair of nine stone steps up along its west wall to the north wall's top, an inner wall across the room at 12 m with a coping and an arch over a gateway 2 m wide, its two iron gate leaves open against the wall's east side, a stairwell in the floor against the east wall with six stone steps down toward the south and a curb along its west side and south end, six barrels, five crates, a table with a candle and two stools, and three iron torch stands on the floor, 0.3 m from the walls. Ten outer wall pieces, each one flat face toward the room with all its detail painted, 68 box collider proxies, and four point lights: the three torches and the candle. Four tiling textures painted stroke by stroke by `room_tiles.py`: warm stone in six courses on the walls, damp at their foot, dressed dark stone on the wall bases, steps, and stonework, worn flagstones, and the keep's wood; iron, wax, and the flames are flat. Development World 2 places it below its keep; see [Underground](DEVELOPMENT_WORLDS.md#underground-area). |
-| `art/Underground/QuarryMine` | `static` | `QuarryMine` | What stands on the terrain of Development World 2's quarry mine, an [underground room](#underground-rooms) over a World's terrain built by `tools/art/blender/underground_build/quarry_mine.py` from the plan `mine_plan.py`, 128 by 128 m: the rock's face along the whole edge of the open area, drawn toward it only and leaning at most 10 degrees, the ledge's face and the ramp's side in the hall, four worn rock pillars, a timber bridge of planks on two beams with rails over the chasm, four stone curbs on the chasm's rims, the timber posts, lintel, and knee braces of the entry's and the shaft's framed openings with a ladder up the shaft's panel, twelve timber sets along the passages, and five iron torch stands on the floor, 0.35 m from the rock. No wall pieces, 44 box collider proxies, and five point lights, the torches. Three tiling textures painted stroke by stroke by `mine_tiles.py`: rock in beds, dressed stone, and timber; iron and the flames are flat. Development World 2 places it in its mine; see [The Mine](DEVELOPMENT_WORLDS.md#the-mine). |
+| `art/Underground/QuarryMine` | `static` | `QuarryMine` | What stands on the terrain of Development World 2's quarry mine, an [underground room](#underground-rooms) over a World's terrain built by `tools/art/blender/underground_build/quarry_mine.py` from the plan `mine_plan.py`, 128 by 128 m: the rock's face along the whole edge of the open area, drawn toward it only and leaning at most 10 degrees, the ledge's face and the ramp's side in the hall, four worn rock pillars, a timber bridge of planks on two beams with rails over the chasm, four stone curbs on the chasm's rims, the timber posts, lintel, and knee braces of the entry's and the shaft's framed openings with a ladder up the shaft's panel, twelve timber sets along the passages, and five iron torch stands on the floor, 0.35 m from the rock. 44 box collider proxies and five point lights, the torches. Three tiling textures painted stroke by stroke by `mine_tiles.py`: rock in beds, dressed stone, and timber; iron and the flames are flat. Development World 2 places it in its mine; see [The Mine](DEVELOPMENT_WORLDS.md#the-mine). |
 | `art/UndergroundKits/Masonry` | `static` | `Wall`, `WallB`, `Partition`, `PartitionB`, `Post`, `Pillar`, `Arch`, `GateLeaf`, `Stair05`, `Stair10`, `StairUp`, `StairDown`, `Floor`, `Torch`, `Barrel`, `Barrels`, `Crate`, `CrateStack`, `Table`, `Stool`, `Tomb`, `Altar` | The masonry kit, an [underground kit](#underground-kits) built by `tools/art/blender/underground_build/masonry_kit.py`: the pieces of a built underground room, such as a cellar or a crypt, on a grid of 2 m. A wall is 2.5 m high and 0.4 m thick, with a base course 0.3 m high that stays when the piece is cut down and a dark coping 0.2 m high. `Wall` is 2 m of outer wall, its front on the piece's y = 0 and its body behind it, and `Partition` 2 m of wall between two parts of a room, centered on its line with stone on both faces; `WallB` and `PartitionB` are the same pieces half a stone tile further along, so two alternated pieces show a stone again only every 4 m. `Post` is a square post 0.46 m wide and 6 cm higher than a wall, for a corner or a wall's end; `Pillar` a pillar 0.8 m square at its base; `Arch` the arch over a gateway 2 m wide, a cut part without a base; `GateLeaf` an iron gate leaf 1 m wide and 2 m high. `Stair05` and `Stair10` are a cell of two and of four steps that rises 0.5 and 1.0 m to the north; `StairUp` is a stair that is a transition, eight steps up 2.5 m in a niche 4 m deep behind the wall's line, between two cheek walls; `StairDown` a stairwell of two cells, steps 1.4 m wide down between curbs 0.5 m high; `Floor` one cell of flagstones. The props are `Torch`, an iron torch stand with a point light, `Barrel`, `Barrels`, three of them, `Crate`, `CrateStack`, two of them, `Table` with a candle and its point light, `Stool`, `Tomb`, and `Altar` with two candles and one point light. 22 pieces of 2612 triangles together, 47 box collider proxies, three point lights, and a marker of the outer wall on `Wall`, `WallB`, and `StairUp`. Four tiling textures painted stroke by stroke by `kit_tiles.py`: warm stone in courses of 0.4 m on a tile of 4 m and 2048 px, damp at a wall's foot and streaked by water from its top, dressed dark stone on the bases, copings, steps, and stonework, worn flagstones, and wood; iron, wax, and the flames are flat. No World places it yet. |
 | `art/WorldActors/Resource_IronVein` | `static` | `Available`, `Depleted` | Three faceted rocks with chunky rust-orange iron ore in two crossing veins; the depleted state keeps the rocks with broken flat tops and loose rubble, without ore. The available state is about 1.5 m wide, 1.25 m deep, and 1.0 m high, inside the vein's 1.6 by 1.2 by 1.6 m interaction bounds; the depleted rubble spreads to about 1.9 by 1.7 m. Flat material colors. |
 | `art/WorldActors/Resource_OakTree` | `static` | `Available`, `Depleted` | A fantasy oak: a thick trunk twisted about 70 degrees on five flaring roots, three boughs into a broad crown of eight faceted leaf clumps, dark green with light green where a face looks up, and four golden acorns of 41 cm on stalks below the crown's rim, so the tree reads from every side; the depleted state is the stump cut slanted at about 0.8 m with a pale heartwood face, two splinters on its high side, the same roots, and five wood chips. The tree is about 5.6 m high and 4 m wide, inside its 4 by 5.6 by 4 m interaction bounds. Five flat materials: bark, leaves, light leaves, acorn, and heartwood. |

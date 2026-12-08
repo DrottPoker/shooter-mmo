@@ -1,0 +1,34 @@
+{
+    "formatVersion": 1,
+    "kit": "Masonry",
+    "rows": [
+        "#A##########",
+        "#A##########",
+        "#..t.Tt....#",
+        "#...P..e...#",
+        "#.T....e..L#",
+        "#...P..e...#",
+        "#..u..u..T.#",
+        "############"
+    ],
+    "levels": [
+        "000000000000",
+        "000000000000",
+        "000000002220",
+        "000000002220",
+        "000000002220",
+        "000000002220",
+        "000000002220",
+        "000000000000"
+    ],
+    "pieces": [
+        { "mark": "t", "piece": "Tomb", "turnDegrees": 0, "east": 0.0, "north": 0.4 },
+        { "mark": "u", "piece": "Tomb", "turnDegrees": 0, "east": 0.0, "north": -0.4 },
+        { "mark": "P", "piece": "Pillar", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "L", "piece": "Altar", "turnDegrees": 0, "east": 0.4, "north": 0.0 }
+    ],
+    "openings": [
+        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "keep-cellar-stair" }
+    ]
+}

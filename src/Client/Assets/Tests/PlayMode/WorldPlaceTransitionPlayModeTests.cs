@@ -25,7 +25,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         private const uint UpTick = 1100;
 
         private static readonly Vector3 EntryArrival = new Vector3(-16.6f, 0f, 19.4f);
-        private static readonly Vector3 StairArrival = new Vector3(1.75f, 0f, 1008.25f);
+        private static readonly Vector3 StairArrival = new Vector3(3f, 0f, 1011f);
 
         [UnityTest]
         [Timeout(60000)]
@@ -34,7 +34,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             var world = new ScriptedWorld(
                 "development-world-2",
                 DevelopmentWorld2Scene,
-                Rect.MinMaxRect(-190f, -190f, 190f, 1014f),
+                Rect.MinMaxRect(-190f, -190f, 190f, 1018f),
                 new RealtimePlayerState(EntryArrival.x, EntryArrival.y, EntryArrival.z, 0f, 0f, 0f, 0f, true));
             yield return world.Load(null);
             GameObject root = null;

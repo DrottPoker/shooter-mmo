@@ -37,8 +37,8 @@ class Node:
     (None for a root), its matrix in its parent's space as four rows, and for a mesh its face count, its
     material slots, its modifiers, and the vertices in its own space that a rule reads; for a light its
     type as Blender names it, its power in watts, and its reach, the custom distance, or 0 without one.
-    The rules of an underground room also read the normals of a mesh's faces and the low and high
-    corners of a mesh's bounds, both in its own space."""
+    The rules of an underground room also read the low and high corners of a mesh's bounds, in its own
+    space."""
     name: str
     type: str
     parent: str | None
@@ -51,7 +51,6 @@ class Node:
     light_type: str = ""
     power: float = 0.0
     reach: float = 0.0
-    normals: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
     bounds: tuple[tuple[float, float, float], ...] = field(default_factory=tuple)
 
 

@@ -1,0 +1,39 @@
+{
+    "formatVersion": 1,
+    "kit": "Masonry",
+    "rows": [
+        "#A#########",
+        "#A#########",
+        "#...bBB...#",
+        "#..T..T...#",
+        "#........T#",
+        "#c........#",
+        "#C.H.....D#",
+        "#cCS..b..D#",
+        "###########"
+    ],
+    "partitions": [
+        "...........",
+        "...........",
+        ".......|...",
+        ".......|...",
+        ".......G...",
+        ".......|...",
+        ".......|...",
+        ".......|...",
+        "..........."
+    ],
+    "pieces": [
+        { "mark": "b", "piece": "Barrel", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "B", "piece": "Barrels", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "c", "piece": "CrateStack", "turnDegrees": 0, "east": -0.3, "north": 0.0 },
+        { "mark": "C", "piece": "Crate", "turnDegrees": 0, "east": -0.3, "north": -0.2 },
+        { "mark": "H", "piece": "Table", "turnDegrees": 0, "east": 0.0, "north": 0.0 },
+        { "mark": "S", "piece": "Stool", "turnDegrees": 0, "east": 0.0, "north": 0.6 }
+    ],
+    "openings": [
+        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "keep-cellar-entry" },
+        { "mark": "D", "piece": "StairDown", "toward": "south", "transition": "keep-cellar-stair" }
+    ]
+}
