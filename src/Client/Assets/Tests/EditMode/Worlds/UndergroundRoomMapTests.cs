@@ -510,7 +510,7 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var rooms = UndergroundRoomMap.Directory(directory);
                 Directory.CreateDirectory(rooms);
-                File.WriteAllText(Path.Combine(rooms, UndergroundRoomSync.ReadmeName), "# Rooms");
+                File.WriteAllText(Path.Combine(rooms, UndergroundRoomSync.RoomListName), "# Rooms");
                 Assert.That(UndergroundRoomSync.LoadMaps(directory), Is.Empty);
             }
             finally

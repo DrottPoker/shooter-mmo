@@ -350,7 +350,7 @@ its map with `UndergroundRoomBuilder`, and every entrance on the surface from
 the entrance library, as
 [Underground Room Authoring](#underground-room-authoring) describes. The list
 of the rooms with their ways is generated beside the maps, in
-`content/worlds/development-world-2/rooms/README.md`. The lower cellar is the
+`content/worlds/development-world-2/rooms/room-list.md`. The lower cellar is the
 first level reached from another level: the surface leads to the upper cellar,
 and the upper cellar to the lower. The mine is the first place with two ways to
 the surface. The root cellar is the first room added without builder code, its
@@ -1087,7 +1087,7 @@ such as `town-root-cellar-hatch`. This is a convention of this document, which
 no code checks.
 
 **The rooms list.** Sync Rooms To Manifest also writes
-`content/worlds/<world-id>/rooms/README.md`, a generated table with one row per
+`content/worlds/<world-id>/rooms/room-list.md`, a generated table with one row per
 room in ordinal order of the ids: the place id, the kit, the size in meters,
 the bounds in the underground area, and every opening and drop with its mark,
 piece, transition, whether it leads both ways, only out, or only in, and its

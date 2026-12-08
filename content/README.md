@@ -215,7 +215,7 @@ Sync Rooms To Manifest writes them into `world.json`, as
 with `JsonUtility`, checks it with `UndergroundRoomMap`, and
 `UndergroundRoomLayout` turns it into the pieces of the kit, the floor, and
 the room's footprint. No compiler and no service reads it. A generated list of
-a World's rooms, `worlds/<world-id>/rooms/README.md`, lies beside the maps;
+a World's rooms, `worlds/<world-id>/rooms/room-list.md`, lies beside the maps;
 the map loader reads `*.json` files only.
 
 | Field | Meaning |

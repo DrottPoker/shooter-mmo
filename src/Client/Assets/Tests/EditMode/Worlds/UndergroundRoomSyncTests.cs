@@ -56,10 +56,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 var result = UndergroundRoomSync.Compute(ContentLayout.WorldDirectory(root, worldId));
                 Assert.That(result.ManifestChanged, Is.False, worldId + ": world.json is not synced; " + UndergroundRoomSync.RunTheSync);
                 Assert.That(result.Removals, Is.Empty, worldId);
-                if (result.ReadmeText != null)
+                if (result.RoomListText != null)
                 {
                     lists++;
-                    Assert.That(result.ReadmeChanged, Is.False, worldId + ": the room list is not synced; " + UndergroundRoomSync.RunTheSync);
+                    Assert.That(result.RoomListChanged, Is.False, worldId + ": the room list is not synced; " + UndergroundRoomSync.RunTheSync);
                 }
             }
 
@@ -92,8 +92,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(manifest.places[1].bounds.maximumX, Is.EqualTo(10f));
             Assert.That(manifest.transitions.Select(transition => transition.id), Is.EqualTo(new[] { FirstRoom + "-shaft", SecondRoom + "-shaft" }));
             Assert.That(manifest.transitions[0].ends.Select(end => end.placeId), Is.EqualTo(new[] { "surface", FirstRoom }), "a new transition's end outside the room comes first");
-            Assert.That(File.ReadAllText(result.ReadmePath), Does.StartWith("Generated from the room maps in this folder by " + UndergroundRoomSync.MenuPath));
-            Assert.That(File.ReadAllText(result.ReadmePath), Does.Contain(FirstRoom).And.Contain(SecondRoom + "-shaft"));
+            Assert.That(File.ReadAllText(result.RoomListPath), Does.StartWith("Generated from the room maps in this folder by " + UndergroundRoomSync.MenuPath));
+            Assert.That(File.ReadAllText(result.RoomListPath), Does.Contain(FirstRoom).And.Contain(SecondRoom + "-shaft"));
             Assert.That(UndergroundRoomSync.Compute(world).ManifestChanged, Is.False, "a second sync changes nothing");
 
             File.Delete(RoomPath(SecondRoom));
@@ -104,7 +104,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(result.Removals, Has.Count.EqualTo(2));
             Assert.That(result.Removals, Has.Some.Contains("removed the underground place '" + SecondRoom + "'"));
             Assert.That(result.Removals, Has.Some.Contains("removed the transition '" + SecondRoom + "-shaft'"));
-            Assert.That(File.ReadAllText(result.ReadmePath), Does.Not.Contain(SecondRoom));
+            Assert.That(File.ReadAllText(result.RoomListPath), Does.Not.Contain(SecondRoom));
         }
 
         [Test]

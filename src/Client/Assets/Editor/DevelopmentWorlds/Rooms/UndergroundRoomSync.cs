@@ -18,7 +18,7 @@ namespace Mmorpg.Client.Editor
     // does not come from maps stays untouched, places and transitions keep their positions and a
     // transition its ends' order, new ones are appended, and those whose map or opening is gone
     // are removed. The file keeps its form, and nothing is written when its text is unchanged.
-    // It also writes the room list, rooms/README.md, a table of every room and its ways.
+    // It also writes the room list, rooms/room-list.md, a table of every room and its ways.
     internal static class UndergroundRoomSync
     {
         public const string MenuPath = "MMORPG/Tools/Development Worlds/Sync Rooms To Manifest";
@@ -27,7 +27,7 @@ namespace Mmorpg.Client.Editor
         public const string RunTheSync = "run " + MenuPath + " or the World's rebuild, which runs it";
 
         // The generated room list in a World's room map directory.
-        public const string ReadmeName = "README.md";
+        public const string RoomListName = "room-list.md";
 
         [MenuItem(MenuPath)]
         private static void SyncFromMenu()
@@ -37,7 +37,7 @@ namespace Mmorpg.Client.Editor
             {
                 var result = Sync(ContentLayout.WorldDirectory(root, worldId));
                 Debug.Log("[ROOM SYNC] " + worldId + ": world.json " + (result.ManifestChanged ? "written" : "unchanged")
-                    + (result.ReadmeText == null ? "." : ", " + ReadmeName + " " + (result.ReadmeChanged ? "written." : "unchanged.")));
+                    + (result.RoomListText == null ? "." : ", " + RoomListName + " " + (result.RoomListChanged ? "written." : "unchanged.")));
             }
         }
 
@@ -63,9 +63,9 @@ namespace Mmorpg.Client.Editor
                 File.WriteAllText(result.ManifestPath, result.ManifestText, new UTF8Encoding(false));
             }
 
-            if (result.ReadmeChanged)
+            if (result.RoomListChanged)
             {
-                File.WriteAllText(result.ReadmePath, result.ReadmeText, new UTF8Encoding(false));
+                File.WriteAllText(result.RoomListPath, result.RoomListText, new UTF8Encoding(false));
             }
 
             foreach (var removal in result.Removals)
@@ -137,23 +137,23 @@ namespace Mmorpg.Client.Editor
             }
 
             var mapDirectory = UndergroundRoomMap.Directory(worldDirectory);
-            string readmePath = null;
-            string readme = null;
-            var readmeChanged = false;
+            string roomListPath = null;
+            string roomList = null;
+            var roomListChanged = false;
             if (Directory.Exists(mapDirectory))
             {
-                readmePath = Path.Combine(mapDirectory, ReadmeName);
-                readme = Readme(manifest.worldId, plan);
-                readmeChanged = !File.Exists(readmePath) || !string.Equals(File.ReadAllText(readmePath), readme, StringComparison.Ordinal);
+                roomListPath = Path.Combine(mapDirectory, RoomListName);
+                roomList = RoomList(manifest.worldId, plan);
+                roomListChanged = !File.Exists(roomListPath) || !string.Equals(File.ReadAllText(roomListPath), roomList, StringComparison.Ordinal);
             }
 
             return new UndergroundRoomSyncResult(
                 manifestPath,
                 text,
                 !string.Equals(text, original, StringComparison.Ordinal),
-                readmePath,
-                readme,
-                readmeChanged,
+                roomListPath,
+                roomList,
+                roomListChanged,
                 removals);
         }
 
@@ -518,7 +518,7 @@ namespace Mmorpg.Client.Editor
 
         // The room list: a line that says it is generated, and a table with one row per room in
         // the ordinal order of the ids, with every opening and drop.
-        public static string Readme(string worldId, UndergroundRoomWorldPlan plan)
+        public static string RoomList(string worldId, UndergroundRoomWorldPlan plan)
         {
             var text = new StringBuilder();
             text.Append("Generated from the room maps in this folder by ").Append(MenuPath)
@@ -591,17 +591,17 @@ namespace Mmorpg.Client.Editor
             string manifestPath,
             string manifestText,
             bool manifestChanged,
-            string readmePath,
-            string readmeText,
-            bool readmeChanged,
+            string roomListPath,
+            string roomListText,
+            bool roomListChanged,
             IReadOnlyList<string> removals)
         {
             ManifestPath = manifestPath;
             ManifestText = manifestText;
             ManifestChanged = manifestChanged;
-            ReadmePath = readmePath;
-            ReadmeText = readmeText;
-            ReadmeChanged = readmeChanged;
+            RoomListPath = roomListPath;
+            RoomListText = roomListText;
+            RoomListChanged = roomListChanged;
             Removals = removals;
         }
 
@@ -612,11 +612,11 @@ namespace Mmorpg.Client.Editor
         public bool ManifestChanged { get; }
 
         // Null when the World has no room map directory.
-        public string ReadmePath { get; }
+        public string RoomListPath { get; }
 
-        public string ReadmeText { get; }
+        public string RoomListText { get; }
 
-        public bool ReadmeChanged { get; }
+        public bool RoomListChanged { get; }
 
         public IReadOnlyList<string> Removals { get; }
     }
