@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Tests.EditMode
             new Dictionary<string, (TransitionOpeningKind Open, TransitionOpeningKind Closed)>
             {
                 ["Hatch"] = (TransitionOpeningKind.LadderDown, TransitionOpeningKind.ClosedHatch),
-                ["Mouth"] = (TransitionOpeningKind.MineEntrance, TransitionOpeningKind.BoardedMouth),
+                ["Mouth"] = (TransitionOpeningKind.PassageEntrance, TransitionOpeningKind.BoardedMouth),
                 ["Pit"] = (TransitionOpeningKind.PitDown, TransitionOpeningKind.None)
             };
 

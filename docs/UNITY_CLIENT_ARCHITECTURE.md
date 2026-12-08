@@ -2685,7 +2685,7 @@ under a black cover, turns the camera, and lights an underground place dark.
 `Gameplay/Places` holds the places and transitions of the World's `world.json`,
 with each end's `arrivalOnly`, read through `CanBeEntered`, and one
 `TransitionOpeningKind` per end, at index `transition * 2 + end`:
-`StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`,
+`StairsUp`, `StairsDown`, `PassageEntrance`, `PassageExit`, `LadderUp`,
 `LadderDown`, or `PitDown`, which names the option and the Examine text of the
 opening, `ClosedHatch` or `BoardedMouth` for the closed look of an entrance at
 an arrival-only end, which names only its Examine text, or `None` for an end
@@ -2810,11 +2810,14 @@ or a black side, and a ray at a stair up on a step or on the drawn face of one
 of the black panels it ends in, all inside the area; a ray that meets a panel
 from behind passes it, as [the open walls](#places-and-transitions) do. An end
 without an opening is never found. It adds the way through, `stairs-up`,
-`stairs-down`, `mine-entrance`, `mine-exit`, `ladder-up`, or
-`ladder-down` below `ui/transitions/`, with
+`stairs-down`, `passage-entrance`, `passage-exit`, `ladder-up`, `ladder-down`, or
+`pit-down` below `ui/transitions/`, with
 `WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
 takes it, and an Examine option with the opening's `-examine` text. The opening
-of an arrival-only end leads nowhere and adds only the Examine option. Going
+of an arrival-only end leads nowhere and adds only the Examine option, so the
+way-through texts of the closed looks, `closed-hatch` and `boarded-mouth`, are
+never shown; they stay because the menu offers nothing for a kind without a
+way-through text, and every kind has its pair of texts. Going
 through walks with `MoveTo` to the ground under the middle of the volume, which
 may lie up to 0.5 m below the volume's bottom; the worker moves the character
 once it stands in the volume, and the menu sends nothing. While the cover shows

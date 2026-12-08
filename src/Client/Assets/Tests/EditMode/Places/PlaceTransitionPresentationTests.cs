@@ -461,8 +461,9 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(error, Does.Contain("has no opening kind"));
         }
 
-        // The fallback openings of SetUp leave every arrival-only end without an opening, so a
-        // World with two of them still validates.
+        // The fallback openings of SetUp leave every arrival-only end without an opening of its
+        // own, so a World with two more of them still validates. An arrival-only end at an
+        // entrance of the library keeps the entrance's opening, its closed look.
         [Test]
         public void TheFallbackOpeningsLeaveEveryArrivalOnlyEndWithoutAnOpening()
         {
@@ -472,21 +473,33 @@ namespace Mmorpg.Client.Tests.EditMode
             oneWay.Configure(manifest.places, transitions, kinds.ToArray(), areas.ToArray());
 
             Assert.That(oneWay.TryValidate(out var error), Is.True, error);
-            var arrivalOnly = 0;
+            var fallbacks = 0;
             for (var transition = 0; transition < transitions.Length; transition++)
             {
                 for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
                 {
-                    if (!oneWay.CanBeEntered(transition, end))
+                    var name = transitions[transition].id + " end " + end;
+                    if (oneWay.CanBeEntered(transition, end))
                     {
-                        arrivalOnly++;
-                        Assert.That(oneWay.OpeningKind(transition, end), Is.EqualTo(TransitionOpeningKind.None));
-                        Assert.That(oneWay.OpeningArea(transition, end), Is.EqualTo(default(Bounds)));
+                        continue;
                     }
+
+                    if (entranceOpenings.TryGetValue((transitions[transition].id, transitions[transition].ends[end].placeId), out var entrance))
+                    {
+                        Assert.That(oneWay.OpeningKind(transition, end), Is.EqualTo(entrance.Kind), name);
+                        continue;
+                    }
+
+                    fallbacks++;
+                    Assert.That(oneWay.OpeningKind(transition, end), Is.EqualTo(TransitionOpeningKind.None), name);
+                    Assert.That(oneWay.OpeningArea(transition, end), Is.EqualTo(default(Bounds)), name);
                 }
             }
 
-            Assert.That(arrivalOnly, Is.EqualTo(2));
+            // The World's own arrival-only ends without an entrance, and the two drops' ends.
+            var worldFallbacks = manifest.transitions.Sum(transition => transition.ends.Count(end =>
+                !WorldPlaces.CanBeEntered(end) && !entranceOpenings.ContainsKey((transition.id, end.placeId))));
+            Assert.That(fallbacks, Is.EqualTo(worldFallbacks + 2));
         }
 
         // The opening of an arrival-only end offers only Examine, never the way through, and an

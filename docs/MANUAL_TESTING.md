@@ -1510,16 +1510,16 @@ Needs the stack and a character in `Local Shard 1`.
 
 Expected result:
 
-- In step 1 the menu shows `Enter the mine` first, and `Examine` writes
-  `A timber frame in the rock. A mine leads into the dark.`. The character walks
-  into the frame's black niche, the picture fades to black and fades in with
+- In step 1 the menu shows `Enter the passage` first, and `Examine` writes
+  `A timber frame in the rock. A passage leads into the dark.`. The character
+  walks into the frame's black niche, the picture fades to black and fades in with
   the character in the mine 3 m in front of the cave kit's timber frame,
   facing into the mine. The mine is dark beyond the torches, its floor worn
   stone, its walls painted rock about 2.5 m high with an open top, so the
   camera sees over them to the floor beyond. Everything beyond the walls is
   black.
-- In step 2 the menu shows `Leave the mine` first. Torches on iron stands light
-  the entry, the passage, and the hall, and timber sets stand across the
+- In step 2 the menu shows `Go through the passage` first. Torches on iron
+  stands light the entry, the passage, and the hall, and timber sets stand across the
   passages, their posts at the walls. Seen along its length a rock wall shows
   whole, or cut down to its base piece by piece where it stands between the
   camera and the character, with its posts; it never breaks into shards or
@@ -1564,40 +1564,72 @@ Expected result:
 
 A hatch in the town, north of the open house, leads down a shaft into the root
 cellar, an underground room built of the cave kit from its room map and
-`world.json` alone;
+`world.json` alone. A timber frame in its store leads out only, to a boarded
+mouth outside the town's west wall, and a pit in the town's south-east part
+leads in only;
 [The Root Cellar](DEVELOPMENT_WORLDS.md#the-root-cellar) gives the map and the
-positions. Needs the stack and a character in `Local Shard 1`.
+positions. Needs the stack and a character in `Local Shard 1`, with a client
+and a SimulationWorker of the same build: the bake that added the frame and
+the pit gave Development World 2 a new collision revision, so a character's
+saved position from before resets to the spawn once.
 
 1. From the spawn, walk 22 m west to the black square with a ladder's top just
    north of the open house. Right-click it, choose `Examine`, then left-click
-   it.
-2. In the root cellar, right-click the ladder in the frame behind the character
-   and close the menu. Walk east down the ramp from the landing into the store,
-   round its pillar, and into the alcove at its south-west corner. On the way,
-   stand so that a wall stands between the camera and the character.
-3. Walk back up the ramp to the landing, right-click the ladder, choose
-   `Examine`, then left-click it.
+   it. In the root cellar, right-click the ladder in the frame behind the
+   character and close the menu. Walk east down the ramp from the landing into
+   the store, round its pillar, and into the alcove at its south-west corner;
+   on the way, stand so that a wall stands between the camera and the
+   character. Walk back up the ramp to the landing, right-click the ladder,
+   choose `Examine`, then left-click it.
+2. Go down the hatch again, walk down the ramp into the store, right-click the
+   timber frame in its east wall, choose `Examine`, then left-click it.
+3. Right-click the boarded mouth in front of the character and choose
+   `Examine`. Then walk straight at the boards, and left-click the mouth.
+4. Walk around the town's walls into the town and to the black square with a
+   curb in its south-east part, about 12 m east and 16 m south of the spawn.
+   Right-click it, choose `Examine`, then left-click it.
+5. Where the character landed, look for a way up: walk around the alcove and
+   right-click its floor and walls.
 
 Expected result:
 
-- In step 1 the menu shows `Climb down the ladder` first, and `Examine` says
-  `A ladder in a shaft that leads down into the dark.`. The square has a timber
-  curb on its west, south, and east sides and a low sill on its open north
-  side. The character walks onto the square from the north, past the curb, the
-  picture fades to black and fades in with the character on the landing 3 m in
-  front of the ladder's frame, facing away from it. The root cellar is dark
-  beyond its two torches, its walls painted rock about 2.5 m high with an open
-  top. Everything beyond the walls is black.
-- In step 2 the menu shows `Climb up the ladder` first. The ramp falls 1 m from
-  the landing to the store's floor without a step, and the wall beside it leans
-  with it, without posts or steps along it. The pillar collides, and a torch on
-  an iron stand lights each end of the room. A wall between the camera and the
-  character is cut down to its base, and the diagonal wall closes the alcove's
-  corner.
-- In step 3 `Examine` says `A ladder that leads up a shaft to daylight.`. The
-  character walks into the frame, and the picture fades in with the character
-  on the surface north of the black square, facing north, in daylight, about
-  22 m west of the spawn.
+- In step 1 the hatch works both ways as before. Its menu shows `Climb down
+  the ladder` first, and `Examine` says `A ladder in a shaft that leads down
+  into the dark.`. The square has a timber curb on its west, south, and east
+  sides and a low sill on its open north side. The character walks onto the
+  square from the north, past the curb, the picture fades to black and fades
+  in with the character on the landing 3 m in front of the ladder's frame,
+  facing away from it. The root cellar is dark beyond its two torches, its
+  walls painted rock about 2.5 m high with an open top. Everything beyond the
+  walls is black. The ladder's menu shows `Climb up the ladder` first. The
+  ramp falls 1 m from the landing to the store's floor without a step, and the
+  wall beside it leans with it, without posts or steps along it. The pillar
+  collides, and a torch on an iron stand lights each end of the room. A wall
+  between the camera and the character is cut down to its base, and the
+  diagonal wall closes the alcove's corner. Going up, `Examine` says `A ladder
+  that leads up a shaft to daylight.`; the character walks into the frame, and
+  the picture fades in with the character on the surface north of the black
+  square, facing north, in daylight, about 22 m west of the spawn.
+- In step 2 the frame stands one cell north of the store's east torch. Its menu
+  shows `Go through the passage` first, and `Examine` says `A timber frame in
+  the rock. A passage leads out.`. The character walks into the frame's black
+  niche, the picture fades to black and fades in with the character outside
+  the town's west wall, in daylight, about 4 m west of a boarded mouth in a
+  rock outcrop against the wall, facing away from it.
+- In step 3 the menu shows `Walk here` and `Examine` and no option that leads
+  through. `Examine` says `Boards nailed across a timber frame in the rock. It
+  only opens from the inside.`. Walking against the boards stops the character
+  at them; the left click walks it to the boards and no further, and nothing
+  fades.
+- In step 4 the square has a curb on its west, south, and east sides and a low
+  sill on its open north side, without a ladder. The menu shows `Jump down`
+  first, and `Examine` says `A pit in the ground that drops into the dark.
+  There is no climbing back up.`. The character walks onto the square from the
+  north, the picture fades to black and fades in with the character in the
+  store's alcove, facing east toward the store.
+- In step 5 there is no way up where the character landed: no ladder, no
+  opening, and no menu but `Walk here` on the alcove's floor and walls. The
+  ladder in the landing and the timber frame in the store lead out.
 
 ### Water
 

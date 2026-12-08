@@ -976,7 +976,7 @@ namespace Mmorpg.Client.Editor
                 var area = RendererBounds(clones[index], Array.Empty<GameObject>());
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                 var ground = PieceWorld(piece, new Vector3(0f, 0f, -FrameNiche * 0.5f));
-                var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.MineExit : TransitionOpeningKind.LadderUp;
+                var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.PassageExit : TransitionOpeningKind.LadderUp;
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), kind, area);
             }
 

@@ -61,10 +61,10 @@ namespace Mmorpg.Client.WorldActors
                     return texts.Get("ui/transitions/stairs-up");
                 case TransitionOpeningKind.StairsDown:
                     return texts.Get("ui/transitions/stairs-down");
-                case TransitionOpeningKind.MineEntrance:
-                    return texts.Get("ui/transitions/mine-entrance");
-                case TransitionOpeningKind.MineExit:
-                    return texts.Get("ui/transitions/mine-exit");
+                case TransitionOpeningKind.PassageEntrance:
+                    return texts.Get("ui/transitions/passage-entrance");
+                case TransitionOpeningKind.PassageExit:
+                    return texts.Get("ui/transitions/passage-exit");
                 case TransitionOpeningKind.LadderUp:
                     return texts.Get("ui/transitions/ladder-up");
                 case TransitionOpeningKind.LadderDown:
@@ -89,10 +89,10 @@ namespace Mmorpg.Client.WorldActors
                     return texts.Get("ui/transitions/stairs-up-examine");
                 case TransitionOpeningKind.StairsDown:
                     return texts.Get("ui/transitions/stairs-down-examine");
-                case TransitionOpeningKind.MineEntrance:
-                    return texts.Get("ui/transitions/mine-entrance-examine");
-                case TransitionOpeningKind.MineExit:
-                    return texts.Get("ui/transitions/mine-exit-examine");
+                case TransitionOpeningKind.PassageEntrance:
+                    return texts.Get("ui/transitions/passage-entrance-examine");
+                case TransitionOpeningKind.PassageExit:
+                    return texts.Get("ui/transitions/passage-exit-examine");
                 case TransitionOpeningKind.LadderUp:
                     return texts.Get("ui/transitions/ladder-up-examine");
                 case TransitionOpeningKind.LadderDown:

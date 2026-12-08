@@ -6,9 +6,9 @@
         "##L#######",
         "#...ww...#",
         "#T..ww.P.#",
-        "######...#",
+        "######...F",
         "#####/..U#",
-        "#####....#",
+        "#####D...#",
         "##########"
     ],
     "levels": [
@@ -27,6 +27,12 @@
     ],
     "openings": [
         { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "town-root-cellar-hatch",
-          "surface": { "entrance": "Hatch", "x": -22.0, "z": -14.5, "facing": "north" } }
+          "surface": { "entrance": "Hatch", "x": -22.0, "z": -14.5, "facing": "north" } },
+        { "mark": "F", "piece": "Frame", "toward": "east", "transition": "town-root-cellar-back-way", "way": "out",
+          "surface": { "entrance": "Mouth", "x": -38.1, "z": -22.0, "facing": "west" } }
+    ],
+    "drops": [
+        { "mark": "D", "facing": "east", "transition": "town-root-cellar-pit",
+          "surface": { "entrance": "Pit", "x": 12.0, "z": -28.0, "facing": "north" } }
     ]
 }

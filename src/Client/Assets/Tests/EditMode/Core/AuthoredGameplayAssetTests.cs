@@ -930,6 +930,65 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // The world menu at the middle of every opening's click area in the scene finds that
+        // opening and offers its way through first where its end can be entered, and only Examine
+        // where its end is arrival only, so nobody is sent toward an end that leads nowhere.
+        [TestCase(DevelopmentWorld1ScenePath)]
+        [TestCase(DevelopmentWorld2ScenePath)]
+        public void EveryOpeningOffersItsWayThroughOnlyWhereItsEndCanBeEntered(string scenePath)
+        {
+            var texts = FixtureTexts.Ui();
+            WithScene(scenePath, scene =>
+            {
+                var authoring = scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<WorldPlacesAuthoring>(true))
+                    .Single();
+                var menuObject = new GameObject("PlaceTransitionMenu");
+                try
+                {
+                    var menu = menuObject.AddComponent<PlaceTransitionMenu>();
+                    menu.Initialize(authoring, null, null, null, new GameMessageLog(), texts);
+                    for (var index = 0; index < authoring.TransitionCount; index++)
+                    {
+                        for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+                        {
+                            var kind = authoring.OpeningKind(index, end);
+                            if (kind == TransitionOpeningKind.None)
+                            {
+                                continue;
+                            }
+
+                            var name = authoring.Transition(index).id + " end " + end;
+                            var point = authoring.OpeningArea(index, end).center;
+                            Assert.That(PlaceTransitionMenu.TryFindOpening(authoring, point, out var found, out var foundEnd), Is.True, name);
+                            Assert.That((found, foundEnd), Is.EqualTo((index, end)), name);
+
+                            var builder = new WorldMenuBuilder();
+                            builder.Begin(default(Ray), null);
+                            menu.AddOptionsAt(builder, point);
+                            builder.Finish();
+                            var examine = builder.Options.Single(option => option.Label == texts.Get("ui/world/examine"));
+                            Assert.That(examine.Argument, Is.EqualTo(PlaceTransitionMenu.ExamineText(kind, texts)), name);
+                            if (authoring.CanBeEntered(index, end))
+                            {
+                                Assert.That(builder.Options.Count, Is.EqualTo(2), name);
+                                Assert.That(builder.Default.Label, Is.EqualTo(PlaceTransitionMenu.OptionText(kind, texts)), name);
+                            }
+                            else
+                            {
+                                Assert.That(builder.Options.Count, Is.EqualTo(1), name + " is arrival only and offers its way through");
+                                Assert.That(builder.Default.IsPassive, Is.True, name);
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(menuObject);
+                }
+            });
+        }
+
         // Ends without an opening have the empty click area, which Bounds.Intersects counts as
         // touching every other empty one, so the overlap check passes over them; two openings
         // that overlap are still found.

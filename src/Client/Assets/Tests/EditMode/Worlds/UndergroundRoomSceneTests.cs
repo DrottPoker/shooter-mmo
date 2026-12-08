@@ -498,7 +498,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The volume of a Frame's or a Shaft's transition lies on the floor of its niche, the kit's
         // collider behind the opening, and holds the floor and the opening's height above it. The
-        // piece names its opening, a mine's exit or a ladder up, with its renderers as the click
+        // piece names its opening, a passage's exit or a ladder up, with its renderers as the click
         // area, and its arrival stands on a free cell of floor at the cell's height.
         [Test]
         public void EveryFrameAndShaftOfAMappedRoomHoldsItsVolumeOnItsNichesFloorAndNamesItsOpening()
@@ -532,7 +532,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(volume.minimumY, Is.LessThanOrEqualTo(niche.max.y + 0.01f), name);
                     Assert.That(volume.maximumY, Is.GreaterThanOrEqualTo(niche.max.y + UndergroundRoomBuilder.FrameOpeningHeight - 0.01f), name);
 
-                    var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.MineExit : TransitionOpeningKind.LadderUp;
+                    var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.PassageExit : TransitionOpeningKind.LadderUp;
                     Assert.That(room.Places.OpeningKind(transition, end), Is.EqualTo(kind), name);
                     var area = RendererBounds(clone.GetComponentsInChildren<Renderer>(true));
                     area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
