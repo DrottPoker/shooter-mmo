@@ -73,11 +73,10 @@ in both:
 | Sand | Beaches, banks, and the ground under water |
 | Cyan | Spawn pads, range stripes, and interest markers |
 | Charcoal | Boundary walls |
-| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stair down's well, the panel and niche of a mine's frame, the panels at the top of a stair up, drawn toward the room only, and the foundations below the walls of a room's raised part, which cast and receive no shadows. The mine's terrain is its collision only and is not drawn, so the dark shows wherever its floor meshes and its model draw nothing |
-| Earth brown | The mine's floor meshes, lit |
+| Black, unlit | The void: a shaft's opening, the dark that the keep's cellar stair ends in, the sides and bottom of a stair down's well, the panel and niche of the mine mouth's frame, the panels at the top of a stair up, drawn toward the room only, the foundations below the walls of a room's raised part, and the bottom of a chasm, which cast and receive no shadows. Nothing is drawn beyond an underground room's walls, so the dark shows there |
 
-The keep's cellars are built of the masonry kit and the mine is a model, both
-from Blender with their own painted stone, rock, wood, and iron; see
+The keep's cellars are built of the masonry kit and the mine of the cave kit,
+both from Blender with their own painted stone, rock, wood, and iron; see
 [Underground Area](#underground-area).
 
 Signs on two posts name every zone and test station, and floor labels give the
@@ -355,7 +354,7 @@ cellar to the lower. The mine is the first place with two ways to the surface.
 | `surface` | surface | X/Z `-190` to `190` | Everything above; the boundary walls stand around it |
 | `keep-cellar-upper` | underground | X `0` to `22`, Z `1000` to `1018` | The pilot keep's upper cellar: a storeroom, a partition across the room with an arched gateway, and a stair down |
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1236` | The lower cellar, a crypt with a raised part, 202 m north of the upper cellar |
-| `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, a natural room of terrain: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
+| `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
 
 Four transitions join them:
 
@@ -363,11 +362,11 @@ Four transitions join them:
 | --- | --- | --- | --- | --- |
 | `keep-cellar-entry` | Keep's cellar stair | `surface` | X `-17.6` to `-15.6`, Y `-2.2` to `-1`, Z `22.4` to `23.4` | `(-16.6, 0, 19.4)`, yaw `180`, in front of the stair's head in the keep's room east of the hall, facing away from it |
 | `keep-cellar-entry` | Cellar stair | `keep-cellar-upper` | X `2` to `4`, Y `2` to `4.5`, Z `1017` to `1018` | `(3, 0, 1011)`, yaw `180`, on the floor 3 m south of the stair's foot, facing away from it |
-| `keep-cellar-stair` | Stair down | `keep-cellar-upper` | X `18.3` to `19.7`, Y `-2.7` to `-1.5`, Z `1002.3` to `1003.225` | `(19, 0, 1007.5)`, yaw `0`, on the floor 1.5 m north of the stair down's entry, facing away from it |
+| `keep-cellar-stair` | Stair down | `keep-cellar-upper` | X `18.3` to `19.7`, Y `-2.7` to `-1.5`, Z `1002.3` to `1003.6875` | `(19, 0, 1007.5)`, yaw `0`, on the floor 1.5 m north of the stair down's entry, facing away from it |
 | `keep-cellar-stair` | Lower cellar stair | `keep-cellar-lower` | X `2` to `4`, Y `2` to `4.5`, Z `1235` to `1236` | `(3, 0, 1229)`, yaw `180`, on the floor 3 m south of the stair's foot, facing away from it |
 | `quarry-mine-mouth` | Mine mouth | `surface` | X `114.35` to `115.75`, Y `0` to `2.2`, Z `-90.95` to `-89.05` | `(111.85, 0, -90)`, yaw `270`, 2.5 m west of the volume in the quarry |
-| `quarry-mine-mouth` | Mine entry | `quarry-mine` | X `304.25` to `305.65`, Y `3.8` to `6.2`, Z `1063.05` to `1064.95` | `(308.15, 4, 1064)`, yaw `90`, 2.5 m east of the volume in the entry |
-| `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.05` to `415.95`, Y `6.8` to `9.2`, Z `1120.35` to `1121.75` | `(415, 7, 1117.85)`, yaw `180`, 2.5 m south of the volume in the shaft's room |
+| `quarry-mine-mouth` | Mine entry | `quarry-mine` | X `302.8` to `304`, Y `3.8` to `6.2`, Z `1064.3` to `1065.7` | `(307, 4, 1065)`, yaw `90`, 3 m east of the entry's wall line in the entry |
+| `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.3` to `415.7`, Y `6.8` to `9.2`, Z `1122` to `1123.2` | `(415, 7, 1119)`, yaw `180`, 3 m south of the shaft room's north wall line |
 | `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -162.3)`, yaw `0`, 2 m north of the volume on the open side |
 
 The way down is the stone stair of the keep's model in the floor of its room
@@ -376,7 +375,7 @@ reaches below the ground:
 
 | Part | Position or area | Notes |
 | --- | --- | --- |
-| Steps | The well X `-17.6` to `-15.6`, Z `20.4` to `23.4` | Six steps of 0.33 m rise and 0.5 m tread descend toward +Z from the head at Z `20.4`, the first's top at -0.33, the sixth's at -1.98 between Z `22.9` and `23.4`, each solid down to -2.5 with a box collider of the model. The volume covers the two lowest steps and reaches above the fourth's top, as a stairwell's does |
+| Steps | The well X `-17.6` to `-15.6`, Z `20.4` to `23.4` | Six steps of 0.33 m rise and 0.5 m tread descend toward +Z from the head at Z `20.4`, the first's top at -0.33, the sixth's at -1.98 between Z `22.9` and `23.4`, each solid down to -2.5 with a box collider of the model. The volume covers the two lowest steps and reaches above the fourth's top |
 | Sill, curbs, and lining | Z `20.2` to `20.4` before the head; X `-17.9` to `-17.6` along the west side and Z `23.4` to `23.7` at the far end; X `-15.6` to `-15.3` along the east side | The sill's top is the ground's. The curbs, 0.3 m wide and 0.5 m above the floor, higher than a step, close the west side and the far end, so the well is entered only at its head; on the east side the lining below the keep's wall continues the wall's inner face down |
 | Hole | X `-17.9` to `-15.3`, Z `20.2` to `23.7` | The World's ground leaves it open over the well, the sill, the curbs, and the lining, whose colliders fill it, as [World Scene Composition](#world-scene-composition) describes |
 | Dark | X `-17.6` to `-15.6`, Y `-2.5` to `0`, Z `23.4` to `23.7` | A `Void` box that collides below the far curb, built by the builder in the group `KeepCellarEntry` below `Town`, so the stair ends in black |
@@ -406,7 +405,7 @@ The upper cellar, X `2` to `20` and Z `1002` to `1014` inside its walls:
 | --- | --- | --- |
 | Partition | X `14`, from the south wall to the north wall, with an arched gateway at Z `1008` to `1010` | The kit's `Partition` and `PartitionB`, 0.4 m thick and as high as the walls, with posts where it meets the walls and the arch. A part of it is cut down to its base while it stands between the camera and the character. The gateway is the kit's `Arch` with two iron `GateLeaf` pieces, 1 m long and 2 m high, swung open, which collide |
 | Storeroom | West of the partition | Barrels at `(9, 1013)`, `(11, 1013)`, `(13, 1013)`, and `(13, 1003)`, crates along the west wall's south end between Z `1002` and `1008` and at `(4.7, 1002.8)`, a table with a candle at `(7, 1005)`, and a stool south of it; all collide, none can be climbed |
-| Stair down | X `18` to `20`, Z `1002` to `1006`, in the room's south-east corner, entered from the north | The kit's `StairDown`: a well 1.4 m wide, X `18.3` to `19.7`, and 3.7 m long inside a curb 0.3 m wide and 0.5 m high, higher than a step, on its west, east, and south sides. Eight steps of 0.3125 m rise and 0.4625 m tread descend toward -Z from Z `1006`, the lowest's top at -2.5 between Z `1002.7625` and `1002.3`. The builder adds black collidable boxes 0.2 m thick around the well below the floor's colliders and under its steps, so nobody leaves the steps and nothing shows the room's underside. Its volume covers the two lowest steps |
+| Stair down | X `18` to `20`, Z `1002` to `1006`, in the room's south-east corner, entered from the north | The kit's `StairDown`: a well 1.4 m wide, X `18.3` to `19.7`, and 3.7 m long inside a curb 0.3 m wide and 0.5 m high, higher than a step, on its west, east, and south sides. Eight steps of 0.3125 m rise and 0.4625 m tread descend toward -Z from Z `1006`, the lowest's top at -2.5 between Z `1002.7625` and `1002.3`. The builder adds black collidable boxes 0.2 m thick around the well below the floor's colliders and under its steps, so nobody leaves the steps and nothing shows the room's underside. Its volume covers the three lowest steps |
 
 The lower cellar, X `2` to `22` and Z `1222` to `1232` inside its walls:
 
@@ -438,144 +437,65 @@ check in the scene.
 
 #### The Mine
 
-The mine below the quarry is a natural room: its ground is one terrain of 4 by
-4 tiles of 32 m that covers the place, with walls of rock instead of masonry. It
-follows the rules of an underground terrain room in
-[Underground Room Authoring](#underground-room-authoring). The tiles,
-`MineTerrain_<x>_<z>` with the terrain data `TD_DevelopmentWorld2_Mine_<x>_<z>`
-in `Assets/Art/Terrain/DevelopmentWorld2`, have their origins at
-`(300 + 32x, -20, 1000 + 32z)`, a height range of 40 m, and a sample every
-0.5 m, and take their heights from one height function of the world position,
-so neighbors meet without a seam. The function has two parts: the floor height
-of the open area, the halls and the 5 m wide passages, and outside the open area
-the top of the rock, `MineWallHeight`, 2.5 m, above the floor beside it. The
-rock's side rises over 0.5 m, so it blocks like a wall. The outer 3 m of the
-place are always top of the rock.
+The mine below the quarry is an underground room built of the
+[cave kit](ART_PIPELINE.md#underground-kits) from its room map,
+`content/worlds/development-world-2/rooms/quarry-mine.json`, a map of 64 by 64
+cells that covers the place. `UndergroundRoomBuilder`, called from
+`DevelopmentWorld2Builder.Mine.cs`, builds it in the group `QuarryMine` below
+`Environment` on the place's south-west corner, as
+[Underground Room Authoring](#underground-room-authoring) describes; the cells
+map to the World as in the cellars. Its walls are the kit's rock, 0.6 m thick
+and about 2.5 m high, `Wall`, `WallB`, and `WallC` in turn along each run, with
+a `WallDiagonal` across every half cell that cuts a corner, a `Post` where runs
+meet or turn, and the floor drawn 0.2 m in under every wall. Each wall and post
+is cut down to its base while it stands between the camera and the character.
+Its passages are two cells, 4 m, wide. The heights are the map's levels of
+0.5 m, so 4 m is level 8:
 
-The terrain is the mine's collision only: each tile is a `TerrainCollider`
-without a `Terrain` component, so nothing of the terrain is drawn, and its
-terrain data holds no layers and the smallest paint a terrain allows. A drawn
-terrain's rising side would stand over the floor seen from behind a wall that
-runs askew: where the rock's top is clamped flat and where the stair of samples
-turns, its triangles face east or north or lie flat instead of facing along the
-wall, so back-face culling does not hide them, and no paint hides geometry.
-Every cell of the terrain whose four corners lie on the top of the rock is a
-hole. The baked collision leaves the holes out, as
-[Collision Data And Streaming](SERVICE_FEATURES.md#collision-data-and-streaming)
-describes, so nothing collides above the rock's top inside the place, a click
-over the rock reaches the floor behind it, and nobody stands there, since the
-rock's side rises steeper than a character climbs. A chunk of the mine that
-holds nothing but holes holds no collision and is not baked. The cells along the rock's side, with a corner below its top, stay, and
-the ends of the chasm's curbs that reach into the rock stand in open cells of
-its top.
-
-The builder draws the floor as meshes it generates from the same heights: one
-per tile that holds floor, `MineFloor_<x>_<z>` at the tile's origin, with the
-mesh `M_DevelopmentWorld2_MineFloor_<x>_<z>` in
-`Assets/Art/Terrain/DevelopmentWorld2` and the lit earth brown palette
-material `M_DevelopmentWorld_MineFloor`. Each receives shadows, casts none, and
-has no collider. A cell is floor when all four of its samples lie in the open
-area, none lies in the chasm, and its heights differ by at most the rise of
-40 degrees over one sample. Each floor cell is drawn as the two triangles that
-the collision splits it into, along the diagonal from its lowest to its highest
-sample coordinates, at the heights the terrain data stores, so the drawn floor
-is the surface a character stands on. Where the rock's foot line, the line the
-model's rock face stands on, cuts the corner of a step off, the triangles of
-the floor cells in that corner are cut on the line and a new corner takes the
-height of its triangle's plane, so the floor ends on the face's straight foot,
-also seen from behind the face. A sample's normal is the mean of the floor
-triangles around it, weighted by their area and taken over the whole place, so
-two tiles agree along their shared edge, a slope shades evenly, and neither the
-rock's side nor the chasm beside the floor tilts the light on its edge; the UVs
-are world X and Z in meters.
-Nothing else is drawn: the chasm, the rock's side and its top, and the steep
-cells of the ledge's edge and the ramp's side show the dark beyond the room, and
-so does any gap the model's rock face leaves.
-`DevelopmentWorld2Builder.MineCells` sorts the cells into floor, chasm, rock,
-steep across X, steep across Z, and steep both ways.
-`DevelopmentWorld2Builder.MineFootLines` gives the foot line, which mirrors
-`contours` of `mine_plan.py`: the edge of the cells whose four samples lie in
-the open area, without its collinear points, with each step of single samples
-cut straight over at most 1 m along its sides. Both the floor meshes and the
-tests read them.
-
-What stands on the terrain is the
-[underground room](ART_PIPELINE.md#underground-rooms) model
-`art/Underground/QuarryMine`, which
-`tools/art/blender/underground_build/quarry_mine.py` builds from the plan in
-`mine_plan.py`, the same plan the builder's constants mirror. The builder
-places it whole in the group `QuarryMine` below `Environment`, its root on the
-place's south-west corner at the World's ground height, not turned. The model
-holds:
-
-- the rock's face along the whole edge of the open area, drawn toward the open
-  area only, its foot below the floor and its broken top over the rock's top,
-  so no gap shows between the floor and the face; over the chasm its foot reaches 2.2 m
-  below the floor, into the dark;
-- the ledge's face toward the hall and the ramp's side, each with a strip of
-  rock that closes its top against the floor above;
-- the hall's four rock pillars with their box colliders;
-- the timber bridge over the chasm with its rails, and the four stone curbs on
-  the chasm's rims, each with its box collider;
-- the timber posts, lintel, and knee braces at the mouth of the entry's and the
-  shaft's niche, with the posts' colliders, and a ladder up the shaft's panel;
-- twelve timber sets that hold the roof where the passages run level: a post at
-  each wall, which collides, a cap across them above a character's head, and
-  knee braces;
-- five torches on iron stands with their lights.
-
-The builder keeps the terrain, the floor meshes, the black tops of the pillars,
-and for each opening in the mine the black panel, the cheeks, the floor decal
-with the volume, and the click area; the mouth in the quarry and the shaft's top
-on the surface stay the builder's greybox.
-
-The parts, with their center points and floor heights:
-
-| Part | Center or area | Floor | Notes |
+| Part | Area | Floor | Notes |
 | --- | --- | --- | --- |
-| Entry | X `304` to `315`, Z `1061.5` to `1066.5` | 4 | The frame of `quarry-mine-mouth`'s end 1 against its west face, the panel's front at X `304.25`, Z `1064` |
-| Passage to the hall | `(313, 1064)` east to `(326, 1064)`, south to `(326, 1044.5)`, east to `(336, 1044.5)` | 4 | Lit |
-| Hall | X `334` to `362`, Z `1034` to `1056`, 28 by 22 m | 4 | The model's four rock pillars, square at foot and head and worn at the waist, each colliding as a box of 1.6 by 1.6 m, `MineWallHeight` high, with the builder's black top, at `(340, 1039)`, `(348, 1039)`, `(340, 1046)`, and `(348, 1046)`; three Feral Wolves at `(344, 1042.5)`, `(353, 1038)`, and `(344, 1049)` |
-| Ledge | X `334` to `362`, Z `1051.25` to `1056` | 6.5 | A shelf `MineWallHeight` above the hall; its edge toward the hall is a 2.5 m drop |
-| Ramp | X `356.75` to `362`, Z `1044.25` to `1051.25` | 4 to 6.5 | Rises north along the hall's east wall at 19.7 degrees onto the ledge |
-| Climb | `(360, 1038)` east to `(380, 1038)`, north to `(380, 1082)` | 4 to 9 | Dark; climbs 5 m between 26 m and 50 m along its line |
-| Side drift | From `(370, 1038)` south to `(370, 1016)`, into the room X `362` to `386`, Z `1006` to `1018` | 4 to 2 | A dead end; five Iron Veins on its flat floor at `(365.5, 1009.5)`, `(371, 1008.5)`, `(377, 1008.5)`, `(382.5, 1009.5)`, and `(382.5, 1015)` |
-| Hairpin | `(380, 1082)` to `(396, 1066)` | 9 | Turns 135 degrees back to the south-east |
-| Chasm | X `403.25` to `409.25` across the passage from `(396, 1066)` to `(416, 1066)` | -6 | 15 m deep, black to its bottom. The model's stone curbs, 0.5 m wide and 0.5 m high, line both rims from the bridge's rails into the rock; each collides from 0.5 m below the floor over 2 m |
-| Bridge | X `402` to `410.5`, Z `1064.5` to `1067.5` | 9.05 | The model's timber deck of planks on two beams from floor to floor, with timber rails 0.1 m thick and 0.5 m high along both sides |
-| Passage to the shaft | `(416, 1066)` north to `(416, 1112)` | 9 to 7 | Dark |
-| Shaft's room | X `408` to `422`, Z `1110` to `1122` | 7 | The frame of `quarry-mine-shaft`'s end 0 against its north face, the panel's front at `(415, 1121.75)`, with the model's ladder up the panel |
+| Entry | X `304` to `328`, Z `1062` to `1068`, narrower at its north | 4 | The kit's `Frame` of `quarry-mine-mouth`'s end 1 in its west wall, the opening at Z `1064.3` to `1065.7` on the wall's line X `304`; a torch |
+| Passage to the hall | X `324` to `328`, from the entry south to Z `1042`, then east into the hall | 4 | A torch on its west wall; timber sets |
+| Hall | X `334` to `362`, Z `1034` to `1052`, its south corners cut | 4 | Four `Pillar`s at `(341, 1039)`, `(349, 1039)`, `(341, 1047)`, and `(349, 1047)`; two torches; three Feral Wolves at `(344, 1042.5)`, `(353, 1038)`, and `(344, 1049)` |
+| Ledge | X `334` to `362`, Z `1052` to `1056`, its north corners cut | 6.5 | A shelf 2.5 m above the hall along its north side, its edge toward the hall a 2.5 m face; a torch |
+| Ramp | X `360` to `362`, Z `1042` to `1052` | 4 to 6.5 | Five ramp cells along the hall's east wall that rise north onto the ledge, 0.5 m per cell |
+| Climb | X `378` to `382`, from the passage east of the hall at Z `1036` north to Z `1084` | 4 to 9 | Ten ramp cells, Z `1046` to `1066`, rise 5 m toward the north; dark |
+| Hairpin | X `378` to `388`, Z `1076` to `1084`, and the passage that runs back south-east from it to Z `1064` | 9 | Turns about 135 degrees back toward the chasm; dark |
+| Chasm and bridge | X `404` to `410`, Z `1062` to `1070`, across the passage | 9 | The chasm is open, its black bottom 2 m below the floor; the kit's `Curb`s stand on its rims beside the bridge, the walls on its sides reach down into it as linings, and three `Bridge` cells cross it at Z `1064` to `1066`; dark |
+| Way down to the shaft | X `414` to `418`, from the chasm north to Z `1110` | 9 to 7 | Four ramp cells, Z `1076` to `1084`, descend 2 m toward the north; dark |
+| Shaft's room | X `408` to `422`, Z `1110` to `1122`, its corners cut | 7 | The kit's `Shaft` of `quarry-mine-shaft`'s end 0 in its north wall, the opening at X `414.3` to `415.7` on the wall's line Z `1122`; dark |
+| Drift | X `368` to `372`, from the passage east of the hall at Z `1036` south to Z `1018` | 4 to 2 | Four ramp cells, Z `1024` to `1032`, descend 2 m toward the south; dark |
+| Drift's room | X `362` to `386`, Z `1006` to `1018`, its corners cut | 2 | A dead end; five Iron Veins at `(365.5, 1009.5)`, `(371, 1008.5)`, `(377, 1008.5)`, `(382.5, 1009.5)`, and `(382.5, 1015)` |
 
-The floor eases between its heights with a slope of at most 20 degrees, and no
-step on it is higher than 0.3 m. Each opening in the rock is a framed niche:
-a black `Void` panel 2.4 m wide and 2.6 m high on the rock, black collidable
-cheeks that make a niche 1.4 m deep in front of it, timber posts and a lintel at
-the niche's mouth, and a black decal on its floor, which holds the volume. In
-the mine the timber is the model's and the rest the builder's, and the panel
-and the cheeks are one-sided boxes drawn toward the niche, like the panels at
-the top of a cellar's stair up, so they hide nothing while the camera is behind the opening. The
-mine mouth in the quarry is the same frame, all of it the builder's, against the east rock wall, with rock
-0.4 m thick around the sides and over the top of its niche, without a collider,
-so in daylight it reads as a mouth in an outcrop of the wall, and its panel and
-cheeks stand whole inside that rock. The
-volumes in the mine reach 0.2 m below the floor, since a terrain stores its
-heights in 16 bits and a character on it stands up to a millimeter below the
-authored height. The shaft's top on the surface is a hatch: a
-black 2 m square, X `164` to `166`, Z `-166` to `-164`, with a timber curb 0.3 m
-wide and 0.5 m high on its west, south, and east sides, a low sill on its open
-north side, and a ladder's top 1 m high.
+A wall beside a ramp leans with it from the ramp's low end to its high end, so
+no post or step breaks the wall along a ramp. Fifteen of the kit's `TimberSet`s,
+two posts and a cap 2.2 m above the floor, stand across the passages: in the
+entry, along the passage to the hall and the passage east of it, at the foot
+and the head of the climb, beside the bridge on both sides, along the way to
+the shaft, and in the drift.
 
-The mine is lit only from the entry to the hall, by the model's five torches,
-each on an iron stand on the floor 0.35 m from the rock, as the cellar's stands
-are, and colliding: at the entry's north wall at `(311, 1066.15)`, at the
-passage's west wall at `(323.85, 1050)`, at the hall's south wall at
-`(344, 1034.35)` and east wall at `(361.65, 1042.5)`, and at the ledge's north
-wall at `(345, 1055.65)`. Their values come from `quarry_mine.py` through the
-export record, as the cellar's do: the color `#FF9E4C`, which Unity imports as
-(1.00, 0.62, 0.30), range 7 m, intensity 3, and the flame 1.9 m above the floor.
-The climb, the side drift, the hairpin, the chasm, and the shaft are dark. The
-most lights on one tile are the three of the hall on the tile X `332` to `364`,
-Z `1032` to `1064`.
+The mine is lit only in its first part, by five of the kit's torches on iron
+stands, each colliding: in the entry at `(311, 1067.6)`, on the passage's west
+wall at `(324.4, 1051)`, on the ledge at `(345, 1055.6)`, in the hall at
+`(359, 1041)` beside the ramp's foot and at `(345, 1034.4)` by its south wall.
+The climb, the hairpin, the chasm, the way to the shaft, the shaft's room, the
+drift, and the drift's room are dark.
+
+The mine's two ways out are the kit's openings: the `Frame` in the entry, a
+timber frame around an opening 1.4 m wide and 2.1 m high with a black niche
+1.2 m deep behind it, and the `Shaft` in the shaft's room, the same with a
+ladder up the niche's back. Each transition's volume lies on its niche's floor.
+On the surface the builder keeps its own greybox. The mine mouth in the
+quarry's east rock wall is a framed niche: a black `Void` panel 2.4 m wide and
+2.6 m high on the rock, black collidable cheeks that make a niche 1.4 m deep in
+front of it, timber posts and a lintel at the niche's mouth, and a black decal
+on its floor, which holds the volume, with rock 0.4 m thick around the sides
+and over the top of its niche, without a collider, so in daylight it reads as a
+mouth in an outcrop of the wall, and its panel and cheeks stand whole inside
+that rock. The shaft's top on the surface is a hatch: a black 2 m square, X
+`164` to `166`, Z `-166` to `-164`, with a timber curb 0.3 m wide and 0.5 m high
+on its west, south, and east sides, a low sill on its open north side, and a
+ladder's top 1 m high.
 
 The builder names the look of each end's opening, which the client's menu
 offers: the keep's cellar stair and the upper cellar's stair down are
@@ -590,8 +510,8 @@ shaft's foot `LadderUp`, and the shaft's top `LadderDown`. Their click areas, as
 | Upper cellar's stair down | X `18` to `20`, Y `-3` to `0.6`, Z `1002` to `1006.2` |
 | Lower cellar's stair up | X `1.6` to `4.4`, Y `0` to `4.8`, Z `1232` to `1236` |
 | Mine mouth | X `114.1` to `116.45`, Y `-0.1` to `2.7`, Z `-91.2` to `-88.8` |
-| Mine entry | X `304.25` to `305.9`, Y `3.9` to `6.7`, Z `1062.8` to `1065.2` |
-| Shaft foot | X `413.8` to `416.2`, Y `6.9` to `9.7`, Z `1120.1` to `1121.75` |
+| Mine entry | X `302.6` to `304`, Y `4` to `6.75`, Z `1064` to `1066` |
+| Shaft foot | X `414` to `416`, Y `7` to `9.8`, Z `1122` to `1123.4` |
 | Shaft top | X `163.7` to `166.3`, Y `-0.1` to `1.1`, Z `-166.3` to `-163.7` |
 
 The client darkens the cellars and the mine and covers the change of place in
@@ -828,28 +748,34 @@ simulation:
   beyond each wall ends on the floor inside the walls or on the stair up, and
   from the top of a stair up no route or straight walk reaches a cheek's top,
   the north wall's top beside the stair, or the rock past the stair's end.
+- Every transition end is walked into: the planner's route to the middle of its
+  volume, from its arrival and from 1.25 m to the left and to the right of it
+  across its yaw where a body stands there, ends with the body inside the
+  volume. The end of the stair down in the upper cellar is skipped from the
+  west, where the route ends 0.03 m north of the volume.
 - The arrivals of both ends of the mine mouth and of the shaft stand on clear
   ground and are grounded at once. A route from the quarry's floor ends in the
-  mine mouth's volume, one from the open ground in the shaft top's, one from the
-  mine's arrival in the entry's, and one from the far side of the bridge in the
-  shaft foot's. In the mine, routes followed to their end by the movement
-  simulation go from the arrival into the hall, up the ramp onto the ledge, up
-  the 5 m climb to the hairpin, round the hairpin and over the bridge, and down
-  into the side drift's room. Over the chasm the route walks on the bridge's deck
-  between its rails, and a straight walk at the chasm beside the bridge stops at
-  a curb, or at a rail off the deck's side, without falling. A route onto the top
-  of the rock, where no ground lies, ends as `Closest` at the closest point a
-  character stands on, on the floor below or, where the rock stood level with
-  the ledge, on the ledge, and on ground of the baked collision; a route to 5 m
-  beyond each edge of the place ends inside it.
-- The rules of an underground terrain room: on the mine's terrain every cell
-  reached from an arrival lies at most `MineWallHeight` above or below each
-  neighbor, apart from the chasm, and is no hole and has no hole beside it; the
-  closed 3 m rim of the place is holes, and no arrival lies in one; the chasm is at least 14 m deep and lined by
-  curbs higher than a step wherever the bridge is not, and the bridge's rails are
-  as high; every actor of the mine stands on a flat patch of floor at the height
-  the builder states; and in every checked-in World every spawn and patrol point
-  of an aggressive Mob lies at least 20 m from every arrival of its place.
+  mine mouth's volume, one from the open ground in the shaft top's, and in the
+  mine one from each arrival in its `Frame`'s or its `Shaft`'s; each niche is
+  also walked into at an angle, from the south-east to a point off its middle,
+  so no post beside an opening narrows it. In the mine, routes followed to
+  their end by the movement simulation walk its parts in legs: from the entry's
+  arrival into the hall, up the ramp onto the ledge, down into the drift's
+  room, up the climb into the upper passage, over the bridge into the shaft's
+  room, and from the shaft's arrival back the same way to the entry's.
+  Wherever the route to the ledge climbs, its body is on the ramp, and a
+  straight walk at the ledge's face west of the ramp and right beside it stops
+  below it. Over the chasm the route walks on the bridge's deck between its
+  rails; a straight walk at the chasm from either rim stops at a curb, and one
+  off the deck's side at a rail, without falling; the chasm's bottom lies 2 m
+  below the passage, and the curbs and the rails are higher than a step. A
+  route onto the top of the rock, south of the hall, west of the ledge, and
+  south of the drift's room, ends as `Closest` on the floor it starts from; a
+  route to 5 m beyond each edge of the place ends inside it; and every actor of
+  the mine stands on a flat patch of floor at the height its part's level
+  gives.
+- In every checked-in World every spawn and patrol point of an aggressive Mob
+  lies at least 20 m from every arrival of its place.
 - The waterside lake stops a walker where it gets too deep and plans a click into
   its middle to the edge, a click across it walks around it instead of wading
   along the deep water, its shore is waded at the wading speed and its bank
@@ -883,54 +809,44 @@ step colliders in the builder's well, the hole over the well with its sill,
 curbs, and lining, the volume on the two lowest steps behind curbs higher than
 a step, the black collidable dark below the far curb, and nothing flat on the
 ground drawn over the hole but the keep's own open floor), that the mine
-matches its transitions (its
-16 terrain tiles on its place with equal heights along every shared edge, each
-a `TerrainCollider` without a `Terrain` or a terrain layer, a hole on exactly
-every cell whose four corners lie on the
-rock's top and no collision within a step below that top there, the model
-placed on the place's corner, its four pillars with the builder's black tops,
-the chasm's curbs and the bridge's rails higher than a step, each
-frame's floor on its end's volume, and the shaft's top with its curbs), that
-the mine's model covers its terrain (each rock face over the cells of the edge
-it covers, every foot on the terrain, and the bridge's deck from rim to rim),
-that the builder's foot line is one closed line with the open area on its left
-and the model's: the lowest point of every crease of the rock face lies within
-0.14 m inside it and one lies near each of its corners, that the floor meshes
-draw exactly the floor's cells inside that line, each corner and triangle's
-middle within 2 mm of the collision's surface, every triangle facing up, no
-normal leaning more than the steepest floor, and two tiles agreeing on the
-normal of a sample they share, that
-the baked mine collision matches its terrain across the tile edges away from
-the holes, that every
-light of the mine is a realtime point light without shadows or a cookie, that
-at most three reach any lit piece of it, its floor meshes among them,
-and that the mine's five lights are its model's and none stands beyond the
-mine's hall, while the scene keeps one
+matches its place and transitions (its room unturned on the place's
+south-west corner, the mouth's black floor in the quarry on its end's volume,
+and the shaft's top a hatch with curbs higher than a step), that the mine draws
+no terrain and its only lights are its five torches', while the scene keeps one
 directional light, that the scene names the look and the click area of every
 transition end, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
 placed resource node, in the chunks of the surface and the chunks that the
-boxes and solid terrain cells of each underground place reach.
+boxes of each underground place reach.
 `UndergroundRoomSceneTests` checks every room of every World that has a room
 map, without naming one: its group holds exactly the layout's pieces at their
-places and turns, each drawing the meshes of the kit's model, and besides them
-only the floor's meshes and colliders, the foundations, and the dark of its
-stairs; its `RoomCutaway` validates and holds every piece that the kit cuts
-with the layout's joins, an outer wall with a normal that points away from the
-room's floor; a ray down at the middle of every flat cell meets the floor's
-collider at the cell's height, and a floor mesh draws the cell's quad there in
-the kit floor's material; the volume of every stair's transition lies on its
-two far steps and holds their tops, its opening is named with the stair and its
-dark as the click area, and its arrival stands on a free floor cell; at most
-three of the room's lights, all realtime point lights of the kit without
+places and turns, each drawing the meshes of the kit's model or, for a wall
+that leans beside a ramp, the sheared copies of them, and besides them
+only the floor's meshes and colliders, the foundations, the chasms' bottoms,
+and the dark of its stairs; its `RoomCutaway` validates and holds every piece
+that the kit cuts with the layout's joins, an outer wall with a normal that
+points away from the room's floor; a ray down at the middle of every flat cell
+meets the floor's collider at the cell's height, and a floor mesh draws the
+cell's quad there in the kit floor's material; a ray down at every ramp cell
+meets the ramp's collider at the slope's height, at a half cell's open half
+the floor's collider, at a chasm cell nothing above its black bottom, and at a
+bridge cell the deck; the lowest point that a leaning wall draws at each end
+lies on the floor in front of it, and its collider reaches from the lower
+floor to the wall's height above the higher; the volume of every stair's
+transition lies on its two far steps and holds their tops, that of every
+`Frame` and `Shaft` on its niche's floor, each opening is named with its pieces
+as the click area, and its arrival stands on a free floor cell; the opening of
+every `Frame` and `Shaft` is free for its whole width, so a box across it, from
+0.5 m in front of the wall's line to its niche's back, meets no collider; at
+most three of the room's lights, all realtime point lights of the kit without
 shadows or a cookie, reach any renderer of it; along every run of wall the
 texture coordinates of two neighbors' faces toward the room agree, modulo 1,
-where they meet, apart from the dark stone of the base and the coping; the
-builder's stair measures are those of the kit's colliders; and a click from
-the orbit camera's default pitch outside every outer wall reaches the floor
-behind it while the cutaway cuts the wall, and ends on the wall's back face
-without the cutaway.
+where their feet meet at one height, apart from the dark stone of the base and
+the coping; the builder's stair, niche, and chasm measures are those of the
+kit's colliders; and a click from the orbit camera's default pitch outside
+every outer wall reaches the floor behind it while the cutaway cuts the wall,
+and ends on the wall's back face without the cutaway.
 `CutawayWallBuilderTests` checks the builders' wall helper,
 `OneSidedWallsTests` that a click passes a one-sided wall everywhere but on
 its drawn face seen from the front, and `WorldBuilderTests` that the World's
@@ -1049,30 +965,29 @@ margin:
 
 An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-A built room, such as either of the keep's cellars in
+Every room, the keep's cellars and the mine in
 [Underground Area](#underground-area), is made of an
-[underground kit](ART_PIPELINE.md#underground-kits) from a room map. A natural
-room, such as the mine, follows the rules of a terrain room at the end of this
-section.
+[underground kit](ART_PIPELINE.md#underground-kits) from a room map: a built
+room of the masonry kit, a natural room of the cave kit.
 
 To add a room of a kit:
 
 1. Draw its map in `content/worlds/<world-id>/rooms/<place-id>.json`, as
    [Underground Room Maps](../content/README.md#underground-room-maps)
-   describes: its cells, levels, partitions, pieces, and the stairs that are its
-   openings.
+   describes: its cells, levels, partitions, pieces, and the stairs, frames, or
+   shafts that are its openings.
 2. Add its place and its transitions to the World's `world.json`: the place of
    kind `underground`, its bounds exactly the map's size, its rectangle north
    of `undergroundStartZ`, inside the World's bounds, and at least 200 m from
    every other underground place; each end in the room with its volume on its
-   stair's two far steps, as below, and its arrival on a free floor cell at the
-   cell's height, at least 1 m from every volume. The manifest's validation,
-   the map's validation against the manifest, and the builder require these,
-   and the worker checks at its start that each arrival stands on walkable
-   floor.
+   opening, as below, and its arrival on a free floor cell at the cell's
+   height, at least 1 m from every volume. The manifest's validation, the map's
+   validation against the manifest, and the builder require these, and the
+   worker checks at its start that each arrival stands on walkable floor.
 3. Call `UndergroundRoomBuilder.Build` from the World's builder with the room's
    group name and place id, as `BuildKeepCellarUpper` in
-   `DevelopmentWorld2Builder.Underground.cs` does, then rebuild and bake as
+   `DevelopmentWorld2Builder.Underground.cs` and `BuildQuarryMine` in
+   `DevelopmentWorld2Builder.Mine.cs` do, then rebuild and bake as
    [Rebuild And Bake Workflow](#rebuild-and-bake-workflow) describes.
    `UndergroundRoomSceneTests` finds the new room by its map and checks it.
 
@@ -1082,33 +997,58 @@ origin is the place's south-west corner at the World's ground height:
 
 - A copy of the kit's piece for every piece of the
   [layout](../content/README.md#the-layout), `<Piece>_<index>`, at its place
-  and turn: the walls, posts, partitions, arches, gate leaves, stair cells, the
-  stairs, and the pieces of the map, each with the kit's meshes, colliders, and
-  light.
+  and turn: the walls, diagonal walls, posts, partitions, arches, gate leaves,
+  stair cells, curbs, bridges, the stairs, frames, and shafts, and the pieces of
+  the map, each with the kit's meshes, colliders, and light.
+- A wall beside a ramp, a piece with a `Slope`, leans with the ramp: the
+  builder shears every mesh of the copy upright, `y + k x` in the piece's own
+  frame with `k` its slope per meter, so its ends keep the kit's profile and
+  meet the next wall's ends at their heights, and its texture coordinates
+  stay. One sheared mesh asset per source mesh and slope,
+  `M_<Scene>_<Group>Sheared_<Mesh>_<Rise|Fall><centimeters>`, lies in the
+  World's terrain folder beside the floor's meshes and is shared by every wall
+  that leans by it; an asset that no wall uses any more is deleted. A box
+  collider of the copy keeps its footprint and grows to reach from its low
+  end's bottom to its high end's top. So a kit's wall that leans must have both
+  ends alike and its origin at the middle of its length, as every rock wall of
+  the cave kit does.
 - A `RoomCutaway` on the group with the layout's footprint and every piece that
   the kit cuts: an outer wall with the point on its back face and its normal out
   of the room, turned into the room's space, and any other piece with the
-  pieces it joins. The kit's `UndergroundKitPiece` leaves the scene. So the
-  wall nearest the camera and every piece in the camera's way are cut down to
-  their base, as **The rooms** under
-  [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) describes.
-- The floor: one mesh per chunk of 2 by 2 cells that holds a flat cell or the
-  top of a ledge, `<Group>Floor_<x>_<z>`, with its mesh asset
-  `M_<Scene>_<Group>Floor_<x>_<z>` in the World's terrain folder,
-  `Assets/Art/Terrain/<Scene>`. It draws every flat cell as a quad in the kit
-  floor's material and every ledge, the upright face between two cells of
-  different levels, in the material of the kit wall's base, its texture
-  running on across cells and chunks at the scale of the kit's own pieces; it
-  receives shadows and casts none. A mesh asset that no chunk makes any more
-  is deleted. Below the flat cells stand box colliders, one per run of cells
-  of one level along a row, `<Group>FloorBox_<column>_<z>` with the run's
-  first column and its row counted from the south, from the cells' top down to
-  0.5 m below the room's lowest floor. Stair cells and a stair down have none:
-  their pieces collide.
+  pieces it joins. A lining below a chasm's floor is never cut. The kit's
+  `UndergroundKitPiece` leaves the scene. So the wall nearest the camera and
+  every piece in the camera's way are cut down to their base, as **The rooms**
+  under [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway)
+  describes.
+- The floor: one mesh per chunk of the kit's chunk size, 2 by 2 cells for the
+  masonry kit and 4 by 4 for the cave kit, that holds floor,
+  `<Group>Floor_<x>_<z>`, with its mesh asset `M_<Scene>_<Group>Floor_<x>_<z>`
+  in the World's terrain folder, `Assets/Art/Terrain/<Scene>`. It draws every
+  flat cell as a quad, every ramp cell as its slope, the open half of every
+  half cell, and, for a kit with a floor margin, the strip that reaches in
+  under every wall, all in the kit floor's material, and every ledge, the
+  upright face between two floors of different heights, in the material of the
+  kit wall's base, its texture running on across cells and chunks at the scale
+  of the kit's own pieces; it receives shadows and casts none. A mesh asset
+  that no chunk makes any more is deleted. Below the flat cells and the half
+  cells stand box colliders, one per run of cells of one level along a row,
+  `<Group>FloorBox_<column>_<z>` with the run's first column and its row
+  counted from the south, from the cells' top down to 0.5 m below the room's
+  lowest floor; a half cell's box is the whole cell, since the diagonal wall's
+  collider closes its rock half. A run of ramp cells has a tilted box,
+  `<Group>Ramp_<column>_<z>`, its top face the slope, over an upright box,
+  `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
+  a stair down, and chasm and bridge cells have none: their pieces collide.
 - Black foundations, `<Group>Foundation_<n>`, `Void` boxes without colliders
-  below every wall that stands above the room's lowest floor, in the wall's
-  thickness from that floor up to the wall, so nothing shows below a raised
-  part.
+  below every wall, diagonal wall, frame, and shaft that stands above the
+  room's lowest floor, in the wall's thickness from that floor up to the wall,
+  so nothing shows below a raised part. Below a wall that leans beside a ramp
+  the box leans with it, its top along the wall's foot.
+- Below every run of chasm and bridge cells along a row, a black collidable
+  `Void` box, `<Group>ChasmBottom_<column>_<z>`, 0.2 m thick with its top 2 m
+  below the chasm's level, where the curbs' rock ends, grown by the wall's
+  thickness on every side. The walls on a chasm's edges reach down to it as
+  their linings.
 - For a stair up, three black panels that collide, 2.2 m high above the
   flight's top, drawn on their face toward the stair only with
   `DevelopmentWorldBuilder.OneSidedBox`: one 0.2 m thick behind its highest
@@ -1116,31 +1056,37 @@ origin is the place's south-west corner at the World's ground height:
   steps off the stair. For a stair down, five black collidable `Void` boxes
   0.2 m thick, around its well below the floor's colliders and under its steps,
   so nobody leaves the steps and nothing shows the room's underside. Each
-  stair's dark is the group `<Piece>_<index>Dark` at the stair's place.
-- The opening of each stair, named with `NameOpening`: `StairsUp` or
-  `StairsDown`, with the bounds of the stair's pieces and its dark, raised by
-  `OpeningAreaClearance`, as its click area.
+  stair's dark is the group `<Piece>_<index>Dark` at the stair's place. A frame
+  or a shaft brings its black niche in the kit's piece.
+- The opening of each stair, frame, and shaft, named with `NameOpening`:
+  `StairsUp` or `StairsDown` with the bounds of the stair's pieces and its dark,
+  and `MineExit` for a frame or `LadderUp` for a shaft with the bounds of its
+  piece, each raised by `OpeningAreaClearance` as its click area.
 
 The builder stops the rebuild with every error it finds, each naming the map's
 file: the map's own errors and those against the manifest, as
 [Validation](../content/README.md#validation) lists, after `is no valid room
 map:`; a piece that the kit lacks, `the kit <kit> has no piece <piece> for
-column <c>, row <r>.`; a cut piece that joins a piece the kit does not cut, or a
-`RoomCutaway` that does not validate; a stair whose transition has no end in
-the room, `the volume of <transition> in <place> must be x <x0> to <x1> and z
-<z0> to <z1>, and its y must hold <y0> and <y1>.` when the volume does not lie
-on the stair's two far steps, and `the arrival (<x>, <y>, <z>) of <transition>
-in <place> must stand on a free cell of floor at its height.`; and `breaks the
-light rule:` with every renderer that more than three lights reach and those
-lights. A kit without a model, without its `Floor` or `Wall` piece, or a
-missing terrain folder stops it too.
+column <c>, row <r>.`; a kit that places one mesh in two ways in its leaning
+walls, `the kit <kit> places the mesh <mesh> in two ways, so its sheared copy
+cannot be shared.`, or a box collider of a leaning wall that is not upright,
+`<collider> is not upright in its piece, so it cannot lean.`; a cut piece that
+joins a piece the kit does not cut, or a `RoomCutaway` that does not validate;
+an opening whose transition has no end in the room, `the volume of
+<transition> in <place> must be x <x0> to <x1> and z <z0> to <z1>, and its y
+must hold <y0> and <y1>.` when the volume does not lie on the stair's two far
+steps or on the niche's floor, and `the arrival (<x>, <y>, <z>) of
+<transition> in <place> must stand on a free cell of floor at its height.`;
+and `breaks the light rule:` with every renderer that more than three lights
+reach and those lights. A kit without a model, without its `Floor` or `Wall`
+piece, or a missing terrain folder stops it too.
 
 The rules of every underground room:
 
 - The floor's top is at 0 above the World's ground height, a raised cell's 0.5 m
-  higher per level. In a room of a kit the outer walls stand in the rock cells
-  around the room, inside the place's rectangle, so nothing collides outside
-  its place. The room has no ceiling.
+  higher per level. The outer walls stand in the rock cells around the room,
+  inside the place's rectangle, so nothing collides outside its place. The
+  room has no ceiling.
 - A stair that leads up to a transition rises out of the room through its
   wall, with the rises and treads of a building's staircase, up to the walls'
   height, and holds the transition's volume on its two highest treads, across
@@ -1150,12 +1096,21 @@ The rules of every underground room:
   2.5 m; it ends on the place's edge, where its end panel stands.
 - A stair that leads down to a transition is a well in the floor, entered from
   one end, with the rises of a building's staircase descending from the floor.
-  Its volume covers the two lowest steps across the well's width and holds both
-  their tops, since a body on the step above the lowest still rests on that
-  edge. The masonry kit's `StairDown` is a well 1.4 m wide and 3.7 m long
+  Its volume covers the three lowest steps across the well's width and holds
+  their tops, so the ground under its middle, where the client's "go down"
+  walks, lies inside it from every side of the arrival, and a body on the step
+  above the lowest, which still rests on that edge, stands in it too. The
+  masonry kit's `StairDown` is a well 1.4 m wide and 3.7 m long
   inside a curb higher than a step on every side but the entry, with eight
   steps of 0.3125 m rise and 0.4625 m tread, the lowest's top 2.5 m below the
   floor. The route planner walks down it like any staircase.
+- A frame or a shaft that leads to a transition is an opening in the wall's
+  line with a black niche behind it. Its volume lies on the niche's floor,
+  across the opening and from the wall's line to the niche's back, and holds
+  the floor and the opening's height above it. The cave kit's `Frame` and
+  `Shaft` have an opening 1.4 m wide and 2.1 m high and a niche 1.2 m deep. A
+  wall in line beside it passes without a post, so the opening keeps its full
+  width.
 - A stair down from the surface inside a building from Blender, such as the
   pilot keep's cellar stair, follows the same rules, but the model builds the
   steps, the curbs, and the lining with their colliders, as
@@ -1182,89 +1137,41 @@ The rules of every underground room:
   panels it ends in, from the front of its first step to the place's edge and
   from the floor, because a pointer on the stair's upper part ends on a panel as
   often as on a step; a stair down's is the well with its curbs and its black
-  sides, from its black bottom; a framed niche's, such as a mine mouth, is its
-  panel, cheeks, posts, lintel, floor, and ladder, from 0.1 m below the floor,
-  derived from the builder's constants also where the model brings the timber;
-  and a shaft's top, like a hatch, is its square with the curb, the sill, and
-  the ladder's top. The area holds the middle of its end's volume seen from
-  above, and no two areas overlap.
-- Keep the ways free: nothing but the room's walls and the stair stands within
+  sides, from its black bottom; a frame's or a shaft's in a room is its piece;
+  a framed niche on the surface, such as the mine mouth, is its panel, cheeks,
+  posts, lintel, and floor, from 0.1 m below the floor; and a shaft's top, like
+  a hatch, is its square with the curb, the sill, and the ladder's top. The
+  area holds the middle of its end's volume seen from above, and no two areas
+  overlap.
+- Keep the ways free: nothing but the room's walls and the opening stands within
   1.5 m of an arrival, and a lane at least 1.5 m wide stays free between a
   stair's foot, every gateway, and a stair down's entry. A gateway is at least
-  1.5 m wide, as a building's door, and a raised part is reached by stair cells
-  whose edge beside them is higher than a step. Furniture that collides is higher than
-  a step, so nobody climbs onto it.
-- Light a room with the lights of its kit or its model: realtime point lights
-  without shadows or a cookie, which the import makes from the export record,
-  in holders that stand free, such as a torch on an iron stand, since what
-  hangs on an outer wall is cut with the wall or hangs in the air wherever the
-  wall is not drawn. A light without shadows
-  shines through walls and floors, and URP draws at most four additional
-  lights per object, so at most three of a room's lights may reach any lit
-  piece of it: a light reaches a piece when the sphere of its range meets the
-  piece's bounds. The fourth light on a piece is the player's own, which
-  [the client](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) adds
-  underground. Place the lights, and split pieces where needed, so the rule
-  holds; `UndergroundRoomBuilder` checks it for a room of a kit, and the Unity
-  tests check it in the scene for every room.
-  The unlit void takes no light and does not count, while a model's glowing
-  flame is lit and counts. The scene keeps exactly one directional light, the
-  sun.
-- Name every object the builder adds to a room with the room's group name or
-  prefix, such as `KeepCellarUpperFloor_0_0` or `MinePillar01Top`, or below a
-  group of the piece it belongs to, such as `StairUp_<index>Dark/EndPanel`, never
-  `Ground` or a boundary wall's name, which the tests read as the surface's.
-
-A natural room, such as the [mine](#the-mine), is an underground terrain room:
-its ground is a terrain whose steep sides are the walls. The rules above hold
-for it where they apply, and these besides, each checked by a layout or Unity
-test:
-
-- Cover the place with terrain tiles of at most 32 m, unrotated and unscaled,
-  with their heights from one height function of the world position, so the
-  tiles meet without a seam in the collision.
-- The height function is the floor height of an open area of halls and
-  passages, and outside it the top of the rock, `MineWallHeight` above the
-  floor beside it, whose side rises steeper than a character climbs. Keep the
-  outer 3 m of the place top of the rock, so the room is closed all around.
-- The terrain is the collision only: a `TerrainCollider` without a `Terrain`
-  component, whose terrain data holds no layers, since a drawn terrain's rising
-  side shows over the floor where its triangles do not face along the rock, and
-  paint cannot hide geometry. Draw the floor as meshes the builder generates
-  from the same heights, one per tile, so no renderer is larger than a tile and
-  the light rule can hold: only the floor's cells, a cell whose four samples lie
-  in the open area, none in a chasm, and which is not steeper than 40 degrees,
-  each as the collision's two triangles, cut on the foot line that the model's
-  rock face stands on, so the floor ends where the face does. Draw nothing else
-  of the ground, so the rest reads as the dark beyond the room.
-- Draw what the floor meshes do not as an
-  [underground room](ART_PIPELINE.md#underground-rooms) model over the
-  terrain, which the builder places whole with
-  `PlaceRoomModel` in the room's group, its root on the place's south-west
-  corner at the World's ground height and not turned, and stops the rebuild
-  when the model is missing: the rock's face along every steep side,
-  drawn toward the open area only, pillars, bridges, curbs, timber, and the
-  lights. The model's plan mirrors the builder's constants, the builder
-  mirrors the plan's foot line, and the Unity tests check that every face
-  covers the terrain: no point of a face over a cell of the edge it covers lies
-  more than 0.03 m below the terrain, the rock face's foot stands on the
-  builder's foot line, and every foot of a post, pillar, or stand stands within
-  0.02 m of the terrain.
-- A steep edge inside the room is at most `MineWallHeight` high, so the camera
-  sees over it; only a chasm goes deeper.
-- A chasm is lined by curbs higher than a step on both rims wherever its bridge
+  1.5 m wide, as a building's door, and a raised part is reached by stair or
+  ramp cells whose edge beside them is higher than a step. Furniture that
+  collides is higher than a step, so nobody climbs onto it.
+- A chasm is lined by curbs higher than a step on its rims wherever its bridge
   is not, and its bridge has rails as high on both sides.
-- The floor along a passage is at most 20 degrees steep, a ramp at most 25
-  degrees, and no step on it is higher than 0.3 m.
-- Every actor stands on a flat patch of floor whose height the builder states
-  in a named constant, and `actor-spawns.json` uses that height.
-- Every spawn and patrol point of an aggressive Mob lies at least 20 m from
-  every arrival of its place, so nobody arrives into a fight.
-- A transition end's volume on a terrain floor reaches 0.2 m below the floor,
-  since a terrain stores its heights in 16 bits and a character on it stands up
-  to a millimeter below the authored height.
-- The light rule holds per renderer: at most three of the model's lights reach
-  any floor mesh or lit piece of the model or the builder.
+- Every actor stands on a flat patch of floor at the height of its cell's
+  level, and every spawn and patrol point of an aggressive Mob lies at least
+  20 m from every arrival of its place, so nobody arrives into a fight.
+- Light a room with the lights of its kit: realtime point lights without
+  shadows or a cookie, which the import makes from the export record, in
+  holders that stand free, such as a torch on an iron stand, since what hangs
+  on an outer wall is cut with the wall or hangs in the air wherever the wall
+  is not drawn. A light without shadows shines through walls and floors, and
+  URP draws at most four additional lights per object, so at most three of a
+  room's lights may reach any lit piece of it: a light reaches a piece when the
+  sphere of its range meets the piece's bounds. The fourth light on a piece is
+  the player's own, which
+  [the client](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) adds
+  underground. Place the lights so the rule holds; `UndergroundRoomBuilder`
+  checks it for every room, and the Unity tests check it in the scene. The
+  unlit void takes no light and does not count. The scene keeps exactly one
+  directional light, the sun.
+- Name every object the builder adds to a room with the room's group name or
+  prefix, such as `KeepCellarUpperFloor_0_0`, or below a group of the piece it
+  belongs to, such as `StairUp_<index>Dark/EndPanel`, never `Ground` or a
+  boundary wall's name, which the tests read as the surface's.
 
 ## Terrain And Mesh Collision Authoring
 

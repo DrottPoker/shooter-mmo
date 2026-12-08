@@ -2327,10 +2327,10 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $problems.Add("a building is a static asset with one root object, the empty at its origin, and no socket")
     }
 
-    # An underground room, such as the quarry mine, is a static asset below art/Underground,
-    # exported below Models/Underground, with one root object; its file follows the rules of an
-    # underground room of docs/ART_PIPELINE.md, which the validation checks, and Unity gives it
-    # colliders and lights on import.
+    # An underground room is a static asset below art/Underground, exported below
+    # Models/Underground, with one root object; its file follows the rules of an underground room
+    # of docs/ART_PIPELINE.md, which the validation checks, and Unity gives it colliders and lights
+    # on import.
     $undergroundRoom = (Split-Path -Leaf (Split-Path -Parent $AssetDirectory)) -ceq "Underground"
     if ($undergroundRoom -ne $target.StartsWith("$script:ArtModelFolder/Underground/", [System.StringComparison]::Ordinal)) {
         $problems.Add("an underground room lies below art/Underground and exports below $script:ArtModelFolder/Underground, and no other asset does either")

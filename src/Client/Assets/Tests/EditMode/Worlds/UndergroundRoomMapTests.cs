@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
@@ -72,8 +73,8 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertError(Map(WithStairUp(rows)), "rows has the unknown character '?' at column 2, row 3");
 
             var document = WithStairUp(Rows());
-            document.levels = new[] { "000000", "000000", "000000", "000x00", "000000", "000000" };
-            AssertError(Map(document), "levels has the unknown character 'x' at column 3, row 3");
+            document.levels = new[] { "000000", "000000", "000000", "000X00", "000000", "000000" };
+            AssertError(Map(document), "levels has the unknown character 'X' at column 3, row 3");
 
             document = WithStairUp(Rows());
             document.partitions = new[] { "......", "......", "......", "......", "..+...", "......" };
@@ -246,9 +247,9 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void APieceStandsNearItsCellsCenter()
         {
-            AssertError(Map(PieceRoom(Piece("b", "Barrel", east: 0.9f))), "the piece 'b' stands too far from its cell's center");
-            AssertError(Map(PieceRoom(Piece("b", "Barrel", north: -0.81f))), "the piece 'b' stands too far from its cell's center");
-            AssertValid(Map(PieceRoom(Piece("b", "Barrel", east: 0.8f, north: -0.8f))));
+            AssertError(Map(PieceRoom(Piece("b", "Barrel", east: 1.1f))), "the piece 'b' stands too far from its cell's center");
+            AssertError(Map(PieceRoom(Piece("b", "Barrel", north: -1.01f))), "the piece 'b' stands too far from its cell's center");
+            AssertValid(Map(PieceRoom(Piece("b", "Barrel", east: 1f, north: -1f))));
         }
 
         [Test]
@@ -357,6 +358,248 @@ namespace Mmorpg.Client.Tests.EditMode
             manifest = Manifest();
             manifest.transitions[0].ends[1].placeId = "surface";
             AssertError(Map(StairDownRoom()).Validate(manifest), "the opening 'A' names the transition 'test-entry', which has no end in the place 'test-room'");
+        }
+
+        [Test]
+        public void ACaveRoomIsValid()
+        {
+            AssertValid(Map(CaveRoom()));
+        }
+
+        [Test]
+        public void TheKitIsKnown()
+        {
+            var document = WithStairUp(Rows());
+            document.kit = "Granite";
+            AssertError(Map(document), "kit names the unknown kit 'Granite'; the known kits are Masonry and Cave");
+        }
+
+        [Test]
+        public void AMasonryMapHasNoCaveCharacter()
+        {
+            foreach (var character in new[] { '/', '\\', '~', '=', '|' })
+            {
+                var rows = Rows();
+                SetCell(rows, 2, 3, character);
+                AssertError(Map(WithStairUp(rows)), "rows has the character '" + character + "' at column 2, row 3, which the kit Masonry does not allow");
+            }
+        }
+
+        [Test]
+        public void ACaveMapHasNoMasonryOpening()
+        {
+            var document = CaveRoom();
+            document.openings[0] = StairUp("F");
+            AssertError(Map(document), "the opening 'F' names the piece 'StairUp', which the kit Cave does not allow");
+        }
+
+        [Test]
+        public void AMasonryMapHasNoFrame()
+        {
+            var rows = Rows();
+            rows[0] = "#F####";
+            rows[1] = "######";
+            AssertError(Map(Document(rows, Frame(toward: "north"))), "the opening 'F' names the piece 'Frame', which the kit Masonry does not allow");
+        }
+
+        [Test]
+        public void ACaveMapHasNoPartition()
+        {
+            var document = CaveRoom();
+            document.partitions = new[] { "..........", "..........", "...|......", "..........", "..........", "..........", "..........", "..........", ".........." };
+            AssertError(Map(document), "partitions has the character '|' at column 3, row 2, which the kit Cave does not allow");
+        }
+
+        [Test]
+        public void LevelsRunFromZeroToZ()
+        {
+            Assert.That(UndergroundRoomMap.ParseLevel('9'), Is.EqualTo(9));
+            Assert.That(UndergroundRoomMap.ParseLevel('a'), Is.EqualTo(10));
+            Assert.That(UndergroundRoomMap.ParseLevel('z'), Is.EqualTo(35));
+            Assert.That(UndergroundRoomMap.ParseLevel('A'), Is.EqualTo(-1));
+
+            // The cave room 5 m higher, levels 0 and 1 as a and b.
+            var document = CaveRoom();
+            for (var row = 0; row < document.levels.Length; row++)
+            {
+                document.levels[row] = document.levels[row].Replace('1', 'b').Replace('0', 'a');
+            }
+
+            AssertValid(Map(document));
+            var layout = UndergroundRoomLayout.Create(Map(document));
+            Assert.That(layout.Floor.Single(cell => cell.Cell == new UnityEngine.Vector2Int(1, 2)).Level, Is.EqualTo(11));
+        }
+
+        [Test]
+        public void AFrameOrAShaftStandsInOneCell()
+        {
+            var document = CaveRoom();
+            SetCell(document.rows, 0, 3, 'F');
+            AssertError(Map(document), "the opening 'F' at column 0, row 2 must stand in exactly one cell");
+        }
+
+        [Test]
+        public void TheOuterRingOfACaveMapIsRockOrAFrameOrAShaft()
+        {
+            var document = CaveRoom();
+            SetCell(document.rows, 9, 3, '.');
+            AssertError(Map(document), "column 9, row 3 lies on the map's outer ring and must be rock (#) or a cell of a Frame or a Shaft");
+        }
+
+        [Test]
+        public void StairCellsMayFollowEachOther()
+        {
+            var document = StairRoom("000120");
+            document.rows[3] = "#.ee.#";
+            AssertValid(Map(document));
+        }
+
+        [Test]
+        public void AStairCellStartsOnAStairCellOfItsDirection()
+        {
+            // The stair cell at column 2 rises north, so the one at column 3, which rises east,
+            // has no low end.
+            var document = StairRoom("000010");
+            document.rows[3] = "#.ne.#";
+            document.levels[2] = "001000";
+            AssertError(
+                Map(document),
+                "the stair cell at column 3, row 3 needs a flat cell at its own level behind its low end, at column 2, row 3, or there a stair cell of the same direction 0.5 m or 1 m lower");
+        }
+
+        [Test]
+        public void AStairCellEndsOnAStairCellOfItsDirection()
+        {
+            // The stair cell at column 3 rises north, so the one at column 2, which rises east,
+            // has no high end.
+            var document = StairRoom("000000");
+            document.rows[3] = "#.en.#";
+            document.levels[2] = "000100";
+            AssertError(
+                Map(document),
+                "the stair cell at column 2, row 3 needs a flat cell at its high end, at column 3, row 3, or there a stair cell of the same direction");
+        }
+
+        [Test]
+        public void NoFloorCrossesARampsSide()
+        {
+            AssertValid(Map(RampRoom('0')));
+            AssertValid(Map(RampRoom('2')));
+            AssertError(
+                Map(RampRoom('1')),
+                "column 3, row 2 beside the ramp cell at column 2, row 2 must be rock, a ramp cell of its direction, level, and rise, or a flat cell no higher than its low end or no lower than its high end");
+
+            // Ramp cells side by side of one direction, level, and rise.
+            var document = RampRoom('2');
+            SetCell(document.rows, 3, 2, 'n');
+            SetCell(document.levels, 3, 2, '0');
+            AssertValid(Map(document));
+        }
+
+        [Test]
+        public void TheSidesOfAStairCellAreNotChecked()
+        {
+            // The stair cell rises 1 m, and the floor beside it lies 0.5 m up.
+            var document = StairRoom("000200");
+            document.levels[2] = "001000";
+            document.levels[4] = "001000";
+            AssertValid(Map(document));
+        }
+
+        [Test]
+        public void AHalfCellHasOneOpenHalfAndOneOfRock()
+        {
+            // Neither half is open.
+            var document = CaveRoom();
+            SetCell(document.levels, 2, 1, '0');
+            AssertError(Map(document), "the half cell at column 1, row 1 needs flat cells at its level across both edges of one half and solid cells across both edges of the other");
+
+            // The half of rock borders an open cell.
+            document = CaveRoom();
+            SetCell(document.rows, 7, 1, '.');
+            SetCell(document.levels, 7, 1, '1');
+            AssertError(Map(document), "the half cell at column 6, row 1 needs flat cells");
+        }
+
+        [Test]
+        public void AChasmBordersCellsOfItsLevel()
+        {
+            var document = CaveRoom();
+            SetCell(document.levels, 3, 3, '2');
+            AssertError(Map(document), "column 3, row 3 beside the chasm cell at column 3, row 4 must have the chasm cell's level");
+        }
+
+        [Test]
+        public void AChasmBordersNoBridgesEnd()
+        {
+            var document = CaveRoom();
+            SetCell(document.rows, 4, 3, '~');
+            AssertHasError(Map(document), "column 4, row 4 beside the chasm cell at column 4, row 3 must be rock, a chasm cell, a bridge cell across the chasm, or a flat cell");
+        }
+
+        [Test]
+        public void ABridgeLeadsAcrossAChasmAtItsLevel()
+        {
+            var document = CaveRoom();
+            SetCell(document.levels, 4, 3, '2');
+            // The raised cell also cuts the path to the Shaft.
+            AssertHasError(Map(document), "the bridge cell at column 4, row 4 needs a flat cell or a bridge cell of its direction at its level at its north end, at column 4, row 3");
+
+            document = CaveRoom();
+            SetCell(document.rows, 5, 4, '#');
+            AssertError(Map(document), "column 5, row 4 beside the bridge cell at column 4, row 4 must be a chasm cell (~)");
+        }
+
+        [Test]
+        public void AFrameOpensToAFlatCell()
+        {
+            var document = CaveDocument(new[] { "#####", "F/..#", "#...#", "#####" }, null, Frame());
+            AssertError(Map(document), "the entry cell of the Frame 'F' at column 1, row 1 must be a flat cell");
+        }
+
+        [Test]
+        public void AFrameHasRockAroundIt()
+        {
+            var rows = new[] { "######", "##F###", "#....#", "#....#", "######" };
+            AssertValid(Map(CaveDocument(rows, null, Frame(toward: "north"))));
+            rows[1] = "##F.##";
+            AssertError(Map(CaveDocument(rows, null, Frame(toward: "north"))), "column 3, row 1 beside the Frame 'F' must be rock (#)");
+        }
+
+        [Test]
+        public void ACaveRoomNeedsAFrameOrAShaft()
+        {
+            AssertError(
+                Map(CaveDocument(new[] { "######", "#....#", "######" }, null)),
+                "the room needs at least one opening, a Frame or a Shaft");
+        }
+
+        [Test]
+        public void ThePathCrossesABridgeAndNeverAChasm()
+        {
+            var document = CaveRoom();
+            SetCell(document.rows, 4, 4, '~');
+            AssertError(
+                Map(document),
+                "the entry cell of the opening 'L' at column 4, row 7 cannot be reached from the entry cell of the opening 'F' at column 1, row 2");
+        }
+
+        [Test]
+        public void ThePathTurnsThroughAHalfCell()
+        {
+            var rows = new[] { "######", "F...\\#", "####.#", "####L#", "######" };
+            AssertValid(Map(CaveDocument(rows, null, Frame(), Shaft())));
+        }
+
+        // A Cave room of six by six cells with a Frame 'F' that opens west at column 1, row 1, all
+        // at level 2 in row 1 and 0 from row 3 on, and a ramp at column 2, row 2 that rises 1 m
+        // north. Beside it, column 1 is at level 2 and column 3 at the given level.
+        private static UndergroundRoomDocument RampRoom(char sideLevel)
+        {
+            return CaveDocument(
+                new[] { "######", "F....#", "#.n..#", "#....#", "#....#", "######" },
+                new[] { "000000", "022220", "020" + sideLevel + "00", "000000", "000000", "000000" },
+                Frame());
         }
 
         // The base room with a stair cell at column 2, row 3 that rises east, and the given levels

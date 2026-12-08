@@ -1,10 +1,9 @@
-"""The tiling textures of the quarry mine, hand-painted by this script the way tiles.py of
-building_build paints the keep's: every stroke is placed on purpose, and a stroke that leaves one
-edge of a tile comes in at the opposite edge.
+"""The mine's rock and timber, hand-painted by this script the way tiles.py of building_build paints
+the keep's: every stroke is placed on purpose, and a stroke that leaves one edge of a tile comes in at
+the opposite edge. kit_tiles.py paints the cave kit's tiles with them.
 
 Pure Python with numpy, without Blender. A painter returns its tile's pixels in linear color, rows
-bottom up. mine_tiles() gives each painted material of the mine its painter and the size of its tile
-in meters. See Underground Rooms in docs/ART_PIPELINE.md.
+bottom up. See Underground Kits in docs/ART_PIPELINE.md.
 """
 import math
 import os
@@ -14,9 +13,9 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from room_tiles import N, Canvas, Tile, dressed_stone, image_name, srgb8, tone  # noqa: E402,F401
+from room_tiles import N, Canvas, image_name, srgb8, tone  # noqa: E402,F401
 
-ROCK_TILE = 3.0             # the rock's tile in meters: a face of WALL_HEIGHT shows most of it once
+ROCK_TILE = 3.0             # the rock's tile in meters: a wall's height shows most of it once
 ROCK = (0.20, 0.175, 0.15)
 STONE = (0.16, 0.15, 0.14)
 TIMBER = (0.15, 0.095, 0.055)
@@ -181,13 +180,3 @@ def timber(color, seed):
         c.stroke(c.line(x, y, x + reach, y + rng.uniform(-30.0, 30.0), 8.0), rng.uniform(30.0, 60.0), tone(color, 0.45),
                  0.3, 0.05, 0.5)
     return c.px
-
-
-def mine_tiles(room):
-    """The tiles of the mine's painted materials: the rock of its faces and pillars, the dressed
-    stone of its curbs, and its timber."""
-    return {
-        "M_%s_Rock" % room: Tile(lambda: rock(ROCK, 101), ROCK_TILE, 0.0),
-        "M_%s_Stone" % room: Tile(lambda: dressed_stone(STONE, 103), 1.5, 0.0),
-        "M_%s_Wood" % room: Tile(lambda: timber(TIMBER, 107), 1.0, 0.0),
-    }

@@ -14,7 +14,14 @@ namespace Mmorpg.Client.Editor
         Stair,
         Prop,
         StairUp,
-        StairDown
+        StairDown,
+        Frame,
+        Shaft,
+        Curb,
+        Bridge,
+
+        // A copy of a wall or a post that lines a chasm below the floor, never cut.
+        Lining
     }
 
     // A piece of the kit set in the room, in room space: x east, z north, y up from the World's
@@ -29,7 +36,8 @@ namespace Mmorpg.Client.Editor
             int yawDegrees,
             Vector2Int cell,
             IReadOnlyList<int> joins = null,
-            string transitionId = "")
+            string transitionId = "",
+            float slope = 0f)
         {
             Name = name;
             Kind = kind;
@@ -38,6 +46,7 @@ namespace Mmorpg.Client.Editor
             Cell = cell;
             Joins = joins ?? Array.Empty<int>();
             TransitionId = transitionId ?? string.Empty;
+            Slope = slope;
         }
 
         // The name of the kit's root, such as Wall or WallB.
@@ -45,8 +54,14 @@ namespace Mmorpg.Client.Editor
 
         public UndergroundRoomPieceKind Kind { get; }
 
+        // The middle of the piece's length, for a sloped wall at the middle of its two end heights.
         public Vector3 Position { get; }
 
+        // How far the piece's local +X end stands above its local -X end, in meters: a wall beside
+        // a ramp follows the ramp. 0 for every other piece.
+        public float Slope { get; }
+
+        // A multiple of 90 degrees, or of 45 for a diagonal wall.
         public int YawDegrees { get; }
 
         // The cell of the map the piece comes from, for messages.
@@ -55,11 +70,12 @@ namespace Mmorpg.Client.Editor
         // For a post or an arch, the indices of the pieces whose cut also cuts it.
         public IReadOnlyList<int> Joins { get; }
 
-        // For a StairUp or a StairDown, the transition it is an end of.
+        // For a StairUp, a StairDown, a Frame, or a Shaft, the transition it is an end of.
         public string TransitionId { get; }
     }
 
-    // A flat cell, where the builder draws the floor.
+    // A cell and its level: a flat cell, where the builder draws the floor, or a chasm or bridge
+    // cell, which the builder closes from below.
     internal readonly struct UndergroundRoomFloorCell
     {
         public UndergroundRoomFloorCell(Vector2Int cell, int level)
@@ -73,17 +89,63 @@ namespace Mmorpg.Client.Editor
         public int Level { get; }
     }
 
-    // An upright face along an edge of the grid, in room space: its end points and its horizontal
-    // unit normal in plan (x east, y for z north), and its bottom and top heights.
+    // A ramp's cell: its floor rises Rise levels from Level toward Direction.
+    internal readonly struct UndergroundRoomSlopeCell
+    {
+        public UndergroundRoomSlopeCell(Vector2Int cell, int level, int rise, UndergroundRoomDirection direction)
+        {
+            Cell = cell;
+            Level = level;
+            Rise = rise;
+            Direction = direction;
+        }
+
+        public Vector2Int Cell { get; }
+
+        public int Level { get; }
+
+        public int Rise { get; }
+
+        public UndergroundRoomDirection Direction { get; }
+    }
+
+    // A half cell: its floor is the open half, at its level.
+    internal readonly struct UndergroundRoomHalfCell
+    {
+        public UndergroundRoomHalfCell(Vector2Int cell, int level, UndergroundRoomHalf openHalf)
+        {
+            Cell = cell;
+            Level = level;
+            OpenHalf = openHalf;
+        }
+
+        public Vector2Int Cell { get; }
+
+        public int Level { get; }
+
+        public UndergroundRoomHalf OpenHalf { get; }
+    }
+
+    // An upright face along a line of the grid, in room space: its end points and its horizontal
+    // unit normal in plan (x east, y for z north), and its bottom and top heights at each end.
     internal readonly struct UndergroundRoomFace
     {
-        public UndergroundRoomFace(Vector2 start, Vector2 end, Vector2 normal, float bottom, float top)
+        public UndergroundRoomFace(
+            Vector2 start,
+            Vector2 end,
+            Vector2 normal,
+            float startBottom,
+            float startTop,
+            float endBottom,
+            float endTop)
         {
             Start = start;
             End = end;
             Normal = normal;
-            Bottom = bottom;
-            Top = top;
+            StartBottom = startBottom;
+            StartTop = startTop;
+            EndBottom = endBottom;
+            EndTop = endTop;
         }
 
         public Vector2 Start { get; }
@@ -92,9 +154,13 @@ namespace Mmorpg.Client.Editor
 
         public Vector2 Normal { get; }
 
-        public float Bottom { get; }
+        public float StartBottom { get; }
 
-        public float Top { get; }
+        public float StartTop { get; }
+
+        public float EndBottom { get; }
+
+        public float EndTop { get; }
     }
 
     // What a valid room map builds: every piece of the kit where it stands, the floor, the faces
@@ -102,33 +168,60 @@ namespace Mmorpg.Client.Editor
     // content/README.md describes the rules; it is plain data, the scene builder sets it.
     internal sealed class UndergroundRoomLayout
     {
+        // How far a chasm's lining stands below the wall it copies: the wall's top lies 2.3 m to
+        // 2.7 m up (TOP in cave_kit.py), so the copy's top hides in the wall's base.
+        public const float ChasmLiningDrop = 2.3f;
+
         private UndergroundRoomLayout(
             IReadOnlyList<UndergroundRoomPiece> pieces,
             IReadOnlyList<UndergroundRoomFloorCell> floor,
+            IReadOnlyList<UndergroundRoomSlopeCell> slopes,
+            IReadOnlyList<UndergroundRoomHalfCell> halfFloors,
+            IReadOnlyList<UndergroundRoomFloorCell> chasms,
             IReadOnlyList<UndergroundRoomFace> ledges,
             IReadOnlyList<UndergroundRoomFace> foundations,
+            IReadOnlyList<UndergroundRoomFace> margins,
             Vector2[] footprint)
         {
             Pieces = pieces;
             Floor = floor;
+            Slopes = slopes;
+            HalfFloors = halfFloors;
+            Chasms = chasms;
             Ledges = ledges;
             Foundations = foundations;
+            Margins = margins;
             Footprint = footprint;
         }
 
         public IReadOnlyList<UndergroundRoomPiece> Pieces { get; }
 
+        // The flat cells.
         public IReadOnlyList<UndergroundRoomFloorCell> Floor { get; }
 
-        // The upright faces between two open cells of different base, each facing the lower cell.
+        // Every slope cell of a kit whose slopes are ramps; none for a kit with stair pieces.
+        public IReadOnlyList<UndergroundRoomSlopeCell> Slopes { get; }
+
+        public IReadOnlyList<UndergroundRoomHalfCell> HalfFloors { get; }
+
+        // Every chasm cell and every bridge cell.
+        public IReadOnlyList<UndergroundRoomFloorCell> Chasms { get; }
+
+        // The upright faces between two open cells whose floors differ along their edge, each facing
+        // the lower cell.
         public IReadOnlyList<UndergroundRoomFace> Ledges { get; }
 
         // The faces under every wall above the room's lowest base, from that base up to the wall,
         // each facing out of the room.
         public IReadOnlyList<UndergroundRoomFace> Foundations { get; }
 
+        // For a kit with a floor margin, every stretch of floor that reaches in under a wall: its
+        // normal into the rock, and its bottom and top both the floor's height at each end.
+        public IReadOnlyList<UndergroundRoomFace> Margins { get; }
+
         // The room's area seen from above, as triangles in plan, three points each, x and z: every
-        // open cell grown by the wall thickness, and every StairUp grown to both sides of its flight.
+        // open cell grown by the wall thickness, every StairUp grown to both sides of its flight,
+        // and the cell of every Frame and Shaft.
         public Vector2[] Footprint { get; }
 
         public static UndergroundRoomLayout Create(UndergroundRoomMap map)
@@ -181,21 +274,80 @@ namespace Mmorpg.Client.Editor
             }
         }
 
+        // The unit direction in plan, x east and y for z north, of a piece's local +Z at a yaw.
+        public static Vector2 Forward(int yawDegrees)
+        {
+            if (yawDegrees % 90 == 0)
+            {
+                var turned = Turn(Vector3.forward, yawDegrees);
+                return new Vector2(turned.x, turned.z);
+            }
+
+            var radians = yawDegrees * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+        }
+
+        // Where a post stands in plan at a corner of the grid, given the distinct unit normals that
+        // point from the lines of the walls that end there into their rock: at the corner without
+        // one, half the thickness into the rock with one, and with two where the middle lines of
+        // the two walls meet. A valid map gives no more than two, and never two nearly opposite.
+        public static Vector2 PostPlace(Vector2 corner, IReadOnlyList<Vector2> normals, float thickness)
+        {
+            var distinct = new List<Vector2>();
+            foreach (var normal in normals)
+            {
+                if (!distinct.Exists(known => Vector2.Dot(known, normal) > 0.999f))
+                {
+                    distinct.Add(normal);
+                }
+            }
+
+            var half = thickness * 0.5f;
+            switch (distinct.Count)
+            {
+                case 0:
+                    return corner;
+                case 1:
+                    return corner + (half * distinct[0]);
+                case 2:
+                    var denominator = 1f + Vector2.Dot(distinct[0], distinct[1]);
+                    if (denominator < 0.1f)
+                    {
+                        throw new InvalidOperationException("The walls at the corner " + corner + " face each other.");
+                    }
+
+                    return corner + (half * (distinct[0] + distinct[1]) / denominator);
+                default:
+                    throw new InvalidOperationException("More than two walls of different ways end at the corner " + corner + ".");
+            }
+        }
+
         private sealed class Builder
         {
+            private static readonly string[] PartitionVariants = { "Partition", "PartitionB" };
+
             private readonly UndergroundRoomMap map;
             private readonly UndergroundRoomGrid grid;
+            private readonly UndergroundRoomKit kit;
             private readonly List<UndergroundRoomPiece> pieces = new List<UndergroundRoomPiece>();
             private readonly List<UndergroundRoomFace> foundations = new List<UndergroundRoomFace>();
+            private readonly List<UndergroundRoomFace> margins = new List<UndergroundRoomFace>();
 
-            // The wall, partition, arch, or StairUp on each edge of the grid, by piece index, or -1:
-            // the west edges of the cells, one more column than the map, and the north edges, one
-            // more row.
+            // The wall, partition, arch, StairUp, Frame, or Shaft on each edge of the grid, by piece
+            // index, or -1: the west edges of the cells, one more column than the map, and the north
+            // edges, one more row.
             private readonly int[,] westEdges;
             private readonly int[,] northEdges;
 
-            // The level of every piece on an edge, by piece index.
-            private readonly Dictionary<int, int> edgeLevels = new Dictionary<int, int>();
+            // The diagonal wall of each half cell, by piece index, or -1.
+            private readonly int[,] diagonals;
+
+            // The levels at both ends of every piece on an edge and of every diagonal wall, by piece
+            // index, the western or southern end first; they differ only for a wall beside a ramp.
+            private readonly Dictionary<int, (int Start, int End)> pieceLevels = new Dictionary<int, (int Start, int End)>();
+
+            // The walls on a chasm's edge, which have a lining.
+            private readonly HashSet<int> linedWalls = new HashSet<int>();
             private readonly List<int> arches = new List<int>();
             private readonly int lowestBase;
 
@@ -203,8 +355,10 @@ namespace Mmorpg.Client.Editor
             {
                 this.map = map;
                 this.grid = grid;
+                kit = grid.Kit;
                 westEdges = Filled(grid.Columns + 1, grid.Rows);
                 northEdges = Filled(grid.Columns, grid.Rows + 1);
+                diagonals = Filled(grid.Columns, grid.Rows);
                 lowestBase = int.MaxValue;
                 for (var row = 0; row < grid.Rows; row++)
                 {
@@ -237,11 +391,14 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
+                PlaceDiagonals();
+                PlaceBridges();
                 JoinArches();
                 PlaceStairsDown();
                 PlacePosts();
                 PlaceCells();
-                return new UndergroundRoomLayout(pieces, Floor(), Ledges(), foundations, Footprint());
+                return new UndergroundRoomLayout(
+                    pieces, Floor(), Slopes(), HalfFloors(), Chasms(), Ledges(), foundations, margins, Footprint());
             }
 
             // The edge between the cell and its neighbor to the east or to the south.
@@ -258,41 +415,25 @@ namespace Mmorpg.Client.Editor
                 var middle = EdgeMiddle(cell, direction);
                 if (cellSolid || neighborSolid)
                 {
-                    var open = cellSolid ? neighbor : cell;
-                    var rock = cellSolid ? cell : neighbor;
-                    var inward = cellSolid ? direction : UndergroundRoomDirections.Opposite(direction);
-                    var level = grid.Level(open);
-                    var yaw = UndergroundRoomDirections.Yaw(inward);
-                    var position = new Vector3(middle.x, Height(level), middle.y);
-                    var stairUp = grid.Opening(rock);
-                    if (stairUp != null)
-                    {
-                        // Only the entry edge of a StairUp holds a piece: its own.
-                        if (rock == stairUp.First && open == stairUp.Entry)
-                        {
-                            Record(cell, direction, level, Add(new UndergroundRoomPiece(
-                                UndergroundRoomMap.StairUpPiece,
-                                UndergroundRoomPieceKind.StairUp,
-                                position,
-                                yaw,
-                                stairUp.First,
-                                transitionId: stairUp.TransitionId)));
-                        }
+                    PlaceSolidEdge(cell, direction, cellSolid ? neighbor : cell, cellSolid ? cell : neighbor, middle);
+                    return;
+                }
 
-                        return;
-                    }
-
-                    Record(cell, direction, level, Add(new UndergroundRoomPiece(
-                        Variant("Wall", "WallB", position, yaw),
-                        UndergroundRoomPieceKind.Wall,
-                        position,
-                        yaw,
-                        open)));
-                    if (level > lowestBase)
+                var cellChasm = grid.Kind(cell) == UndergroundRoomCellKind.Chasm;
+                var neighborChasm = grid.Kind(neighbor) == UndergroundRoomCellKind.Chasm;
+                if (cellChasm || neighborChasm)
+                {
+                    // A curb on the edge of a floor toward a chasm, facing the floor.
+                    var floor = cellChasm ? neighbor : cell;
+                    if (cellChasm != neighborChasm && grid.IsFlat(floor))
                     {
-                        var outward = UndergroundRoomDirections.Plan(UndergroundRoomDirections.Opposite(inward));
-                        EdgeEnds(cell, direction, out var start, out var end);
-                        foundations.Add(new UndergroundRoomFace(start, end, outward, Height(lowestBase), Height(level)));
+                        var towardFloor = cellChasm ? direction : UndergroundRoomDirections.Opposite(direction);
+                        Add(new UndergroundRoomPiece(
+                            "Curb",
+                            UndergroundRoomPieceKind.Curb,
+                            new Vector3(middle.x, Height(grid.Level(floor)), middle.y),
+                            UndergroundRoomDirections.Yaw(towardFloor),
+                            floor));
                     }
 
                     return;
@@ -314,7 +455,7 @@ namespace Mmorpg.Client.Editor
                 if (mark == UndergroundRoomEdgeMark.Partition)
                 {
                     Record(cell, direction, partitionLevel, Add(new UndergroundRoomPiece(
-                        Variant("Partition", "PartitionB", partitionPosition, partitionYaw),
+                        Variant(PartitionVariants, partitionPosition, partitionYaw),
                         UndergroundRoomPieceKind.Partition,
                         partitionPosition,
                         partitionYaw,
@@ -334,6 +475,145 @@ namespace Mmorpg.Client.Editor
                         partitionPosition + Turn(hinge, partitionYaw),
                         partitionYaw,
                         marked));
+                }
+            }
+
+            // The edge between an open cell and a solid one: a wall, or the piece of an opening in
+            // the wall on its entry edge.
+            private void PlaceSolidEdge(Vector2Int cell, UndergroundRoomDirection direction, Vector2Int open, Vector2Int rock, Vector2 middle)
+            {
+                var inward = open == cell ? UndergroundRoomDirections.Opposite(direction) : direction;
+                var outward = UndergroundRoomDirections.Plan(UndergroundRoomDirections.Opposite(inward));
+                var level = grid.Level(open);
+                var yaw = UndergroundRoomDirections.Yaw(inward);
+                var position = new Vector3(middle.x, Height(level), middle.y);
+                EdgeEnds(cell, direction, out var start, out var end);
+                var opening = grid.Opening(rock);
+                if (opening != null)
+                {
+                    // Only the entry edge of a StairUp, a Frame, or a Shaft holds a piece: its own.
+                    if (rock == opening.First && open == opening.Entry)
+                    {
+                        var kind = PieceKind(opening.Kind);
+                        Record(cell, direction, level, Add(new UndergroundRoomPiece(
+                            UndergroundRoomOpeningKinds.Piece(opening.Kind),
+                            kind,
+                            position,
+                            yaw,
+                            opening.First,
+                            transitionId: opening.TransitionId)));
+                        if (kind != UndergroundRoomPieceKind.StairUp)
+                        {
+                            AddFoundation(start, end, outward, level);
+                            AddOpeningMargins(start, end, outward, level);
+                        }
+                    }
+
+                    return;
+                }
+
+                var openKind = grid.Kind(open);
+                if (openKind == UndergroundRoomCellKind.Half || openKind == UndergroundRoomCellKind.Bridge)
+                {
+                    return;
+                }
+
+                // Beside a ramp the wall follows the floor along its edge: at the mean of the
+                // edge's two heights, leaning by their difference along its local X.
+                var startLevel = level;
+                var endLevel = level;
+                var slope = 0f;
+                if (kit.HasRamps && openKind == UndergroundRoomCellKind.Stair)
+                {
+                    EdgeLevels(open, UndergroundRoomDirections.Opposite(inward), out startLevel, out endLevel);
+                    var alongX = Turn(Vector3.right, yaw);
+                    var startToEnd = end - start;
+                    var sign = Mathf.Sign((alongX.x * startToEnd.x) + (alongX.z * startToEnd.y));
+                    slope = sign * (Height(endLevel) - Height(startLevel));
+                    position.y = (Height(startLevel) + Height(endLevel)) * 0.5f;
+                }
+
+                var wall = Add(new UndergroundRoomPiece(
+                    Variant(kit.WallVariants, position, yaw),
+                    UndergroundRoomPieceKind.Wall,
+                    position,
+                    yaw,
+                    open,
+                    slope: slope));
+                Record(cell, direction, startLevel, endLevel, wall);
+                if (openKind == UndergroundRoomCellKind.Chasm)
+                {
+                    Add(new UndergroundRoomPiece(
+                        pieces[wall].Name,
+                        UndergroundRoomPieceKind.Lining,
+                        position + (Vector3.down * ChasmLiningDrop),
+                        yaw,
+                        open));
+                    linedWalls.Add(wall);
+                    return;
+                }
+
+                AddFoundation(start, end, outward, startLevel, endLevel);
+                if (openKind != UndergroundRoomCellKind.StairDown)
+                {
+                    EdgeLevels(open, UndergroundRoomDirections.Opposite(inward), out var marginStart, out var marginEnd);
+                    AddMargin(start, end, outward, Height(marginStart), Height(marginEnd));
+                }
+            }
+
+            // A WallDiagonal on every half cell, facing its open half.
+            private void PlaceDiagonals()
+            {
+                for (var row = 0; row < grid.Rows; row++)
+                {
+                    for (var column = 0; column < grid.Columns; column++)
+                    {
+                        var cell = new Vector2Int(column, row);
+                        if (grid.Kind(cell) != UndergroundRoomCellKind.Half)
+                        {
+                            continue;
+                        }
+
+                        var level = grid.Level(cell);
+                        var yaw = UndergroundRoomHalves.Yaw(grid.OpenHalf(cell));
+                        var center = CellCenter(cell, grid.Rows);
+                        var index = Add(new UndergroundRoomPiece(
+                            "WallDiagonal",
+                            UndergroundRoomPieceKind.Wall,
+                            new Vector3(center.x, Height(level), center.y),
+                            yaw,
+                            cell));
+                        diagonals[column, row] = index;
+                        pieceLevels.Add(index, (level, level));
+                        DiagonalEnds(cell, out var start, out var end);
+                        var rockNormal = -Forward(yaw);
+                        AddFoundation(start, end, rockNormal, level);
+                        AddMargin(start, end, rockNormal, Height(level), Height(level));
+                    }
+                }
+            }
+
+            // A Bridge on every bridge cell, along the way it is crossed.
+            private void PlaceBridges()
+            {
+                for (var row = 0; row < grid.Rows; row++)
+                {
+                    for (var column = 0; column < grid.Columns; column++)
+                    {
+                        var cell = new Vector2Int(column, row);
+                        if (grid.Kind(cell) != UndergroundRoomCellKind.Bridge)
+                        {
+                            continue;
+                        }
+
+                        var center = CellCenter(cell, grid.Rows);
+                        Add(new UndergroundRoomPiece(
+                            "Bridge",
+                            UndergroundRoomPieceKind.Bridge,
+                            new Vector3(center.x, Height(grid.Level(cell)), center.y),
+                            UndergroundRoomDirections.Yaw(grid.BridgeDirection(cell)),
+                            cell));
+                    }
                 }
             }
 
@@ -364,7 +644,7 @@ namespace Mmorpg.Client.Editor
             {
                 foreach (var opening in grid.Openings)
                 {
-                    if (opening.StairUp)
+                    if (opening.Kind != UndergroundRoomOpeningKind.StairDown)
                     {
                         continue;
                     }
@@ -381,50 +661,57 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // A post where walls, partitions, arches, or a StairUp meet, unless one straight run of
-            // walls or of partitions at one level passes the corner.
+            // A post where pieces on edges or diagonal walls end at a corner of the grid, unless
+            // exactly two pieces of one run (IsRun) leave it in line.
             private void PlacePosts()
             {
-                var offset = UndergroundRoomMap.WallThickness * 0.5f;
                 for (var row = 0; row <= grid.Rows; row++)
                 {
                     for (var column = 0; column <= grid.Columns; column++)
                     {
-                        // The edges that meet at the corner, north, east, south, and west of it.
-                        var north = WestEdge(column, row - 1);
-                        var east = NorthEdge(column, row);
-                        var south = WestEdge(column, row);
-                        var west = NorthEdge(column - 1, row);
-                        var joins = new List<int>();
-                        var level = int.MaxValue;
-                        foreach (var edge in new[] { north, east, south, west })
-                        {
-                            if (edge >= 0)
-                            {
-                                joins.Add(edge);
-                                level = Math.Min(level, edgeLevels[edge]);
-                            }
-                        }
-
-                        if (joins.Count == 0 || joins.Count == 2 && (IsRun(north, south) || IsRun(west, east)))
+                        // The pieces that end at the corner and the ways they leave it in, in
+                        // eighths of a turn clockwise from north: the edges north, east, south, and
+                        // west of it, then the diagonals of the cells north-west, north-east,
+                        // south-west, and south-east of it.
+                        var ending = new List<(int Piece, int Way)>();
+                        AddEnding(ending, WestEdge(column, row - 1), 0);
+                        AddEnding(ending, NorthEdge(column, row), 2);
+                        AddEnding(ending, WestEdge(column, row), 4);
+                        AddEnding(ending, NorthEdge(column - 1, row), 6);
+                        AddEnding(ending, Diagonal(new Vector2Int(column - 1, row - 1), UndergroundRoomHalf.NorthEast), 7);
+                        AddEnding(ending, Diagonal(new Vector2Int(column, row - 1), UndergroundRoomHalf.NorthWest), 1);
+                        AddEnding(ending, Diagonal(new Vector2Int(column - 1, row), UndergroundRoomHalf.NorthWest), 5);
+                        AddEnding(ending, Diagonal(new Vector2Int(column, row), UndergroundRoomHalf.NorthEast), 3);
+                        if (ending.Count == 0
+                            || ending.Count == 2 && (ending[0].Way + 4) % 8 == ending[1].Way && IsRun(ending[0], ending[1]))
                         {
                             continue;
                         }
 
-                        var northWest = new Vector2Int(column - 1, row - 1);
-                        var northEast = new Vector2Int(column, row - 1);
-                        var southWest = new Vector2Int(column - 1, row);
-                        var southEast = new Vector2Int(column, row);
-                        var westSolid = Solid(northWest) + Solid(southWest);
-                        var eastSolid = Solid(northEast) + Solid(southEast);
-                        var northSolid = Solid(northWest) + Solid(northEast);
-                        var southSolid = Solid(southWest) + Solid(southEast);
-                        var position = new Vector3(
-                            column * UndergroundRoomMap.CellSize + Math.Sign(eastSolid - westSolid) * offset,
-                            Height(level),
-                            (grid.Rows - row) * UndergroundRoomMap.CellSize + Math.Sign(northSolid - southSolid) * offset);
-                        var cell = southEast;
-                        foreach (var candidate in new[] { northWest, northEast, southWest, southEast })
+                        var joins = new List<int>();
+                        var normals = new List<Vector2>();
+                        var level = int.MaxValue;
+                        var lined = false;
+                        foreach (var (piece, way) in ending)
+                        {
+                            joins.Add(piece);
+                            level = Math.Min(level, LevelAtCorner(piece, way));
+                            lined |= linedWalls.Contains(piece);
+                            if (HasRock(pieces[piece].Kind))
+                            {
+                                normals.Add(-Forward(pieces[piece].YawDegrees));
+                            }
+                        }
+
+                        var corner = new Vector2(column * UndergroundRoomMap.CellSize, (grid.Rows - row) * UndergroundRoomMap.CellSize);
+                        var place = PostPlace(corner, normals, kit.WallThickness);
+                        var position = new Vector3(place.x, Height(level), place.y);
+                        var cell = new Vector2Int(column, row);
+                        foreach (var candidate in new[]
+                                 {
+                                     new Vector2Int(column - 1, row - 1), new Vector2Int(column, row - 1),
+                                     new Vector2Int(column - 1, row), new Vector2Int(column, row)
+                                 })
                         {
                             if (grid.IsOpen(candidate))
                             {
@@ -434,25 +721,73 @@ namespace Mmorpg.Client.Editor
                         }
 
                         Add(new UndergroundRoomPiece("Post", UndergroundRoomPieceKind.Post, position, 0, cell, joins));
+                        if (lined)
+                        {
+                            Add(new UndergroundRoomPiece(
+                                "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * ChasmLiningDrop), 0, cell));
+                        }
                     }
                 }
             }
 
-            // Two opposite edges that carry walls, or partitions, at one level.
-            private bool IsRun(int first, int second)
+            private static void AddEnding(List<(int Piece, int Way)> ending, int piece, int way)
             {
-                if (first < 0 || second < 0)
+                if (piece >= 0)
+                {
+                    ending.Add((piece, way));
+                }
+            }
+
+            // The diagonal wall of the cell when it runs through the cell's corners the half holds
+            // at its north edge: NorthEast for \, NorthWest for /. Else -1.
+            private int Diagonal(Vector2Int cell, UndergroundRoomHalf northHalf)
+            {
+                if (!grid.Contains(cell) || grid.Kind(cell) != UndergroundRoomCellKind.Half || grid.Halves(cell)[0] != northHalf)
+                {
+                    return -1;
+                }
+
+                return diagonals[cell.x, cell.y];
+            }
+
+            // A piece with rock behind it, whose -Z points into the rock.
+            private static bool HasRock(UndergroundRoomPieceKind kind)
+            {
+                return kind == UndergroundRoomPieceKind.Wall || kind == UndergroundRoomPieceKind.StairUp
+                    || kind == UndergroundRoomPieceKind.Frame || kind == UndergroundRoomPieceKind.Shaft;
+            }
+
+            // Two pieces that end at one height at a corner and join there without a post: two
+            // walls, two partitions, or a wall and a Frame or a Shaft, which ends with a wall's seam.
+            private bool IsRun((int Piece, int Way) first, (int Piece, int Way) second)
+            {
+                if (LevelAtCorner(first.Piece, first.Way) != LevelAtCorner(second.Piece, second.Way))
                 {
                     return false;
                 }
 
-                var kind = pieces[first].Kind;
-                return kind == pieces[second].Kind
-                    && (kind == UndergroundRoomPieceKind.Wall || kind == UndergroundRoomPieceKind.Partition)
-                    && edgeLevels[first] == edgeLevels[second];
+                var kind = pieces[first.Piece].Kind;
+                var other = pieces[second.Piece].Kind;
+                return (kind == other && (kind == UndergroundRoomPieceKind.Wall || kind == UndergroundRoomPieceKind.Partition))
+                    || (kind == UndergroundRoomPieceKind.Wall && IsFrameOrShaft(other))
+                    || (other == UndergroundRoomPieceKind.Wall && IsFrameOrShaft(kind));
             }
 
-            // The stair cells and the pieces on cells, row by row.
+            // The level at which a piece ends at a corner that it leaves in the way: a piece that
+            // leaves north or east starts there, one that leaves south or west ends there. A
+            // diagonal wall has one level.
+            private int LevelAtCorner(int piece, int way)
+            {
+                var levels = pieceLevels[piece];
+                return way == 4 || way == 6 ? levels.End : levels.Start;
+            }
+
+            private static bool IsFrameOrShaft(UndergroundRoomPieceKind kind)
+            {
+                return kind == UndergroundRoomPieceKind.Frame || kind == UndergroundRoomPieceKind.Shaft;
+            }
+
+            // The stair cells of a kit with stair pieces and the pieces on cells, row by row.
             private void PlaceCells()
             {
                 for (var row = 0; row < grid.Rows; row++)
@@ -463,15 +798,13 @@ namespace Mmorpg.Client.Editor
                         var center = CellCenter(cell, grid.Rows);
                         var level = grid.Level(cell);
                         var kind = grid.Kind(cell);
-                        if (kind == UndergroundRoomCellKind.Stair)
+                        if (kind == UndergroundRoomCellKind.Stair && !kit.HasRamps)
                         {
-                            var direction = grid.StairDirection(cell);
-                            var high = cell + UndergroundRoomDirections.Step(direction);
                             Add(new UndergroundRoomPiece(
-                                grid.Level(high) - level == 1 ? "Stair05" : "Stair10",
+                                grid.Rise(cell) == 1 ? "Stair05" : "Stair10",
                                 UndergroundRoomPieceKind.Stair,
                                 new Vector3(center.x, Height(level), center.y),
-                                UndergroundRoomDirections.Yaw(direction),
+                                UndergroundRoomDirections.Yaw(grid.StairDirection(cell)),
                                 cell));
                         }
                         else if (kind == UndergroundRoomCellKind.Prop)
@@ -490,24 +823,51 @@ namespace Mmorpg.Client.Editor
 
             private List<UndergroundRoomFloorCell> Floor()
             {
-                var floor = new List<UndergroundRoomFloorCell>();
+                return Cells(cell => grid.IsFlat(cell), cell => new UndergroundRoomFloorCell(cell, grid.Level(cell)));
+            }
+
+            private List<UndergroundRoomSlopeCell> Slopes()
+            {
+                return Cells(
+                    cell => kit.HasRamps && grid.Kind(cell) == UndergroundRoomCellKind.Stair,
+                    cell => new UndergroundRoomSlopeCell(cell, grid.Level(cell), grid.Rise(cell), grid.StairDirection(cell)));
+            }
+
+            private List<UndergroundRoomHalfCell> HalfFloors()
+            {
+                return Cells(
+                    cell => grid.Kind(cell) == UndergroundRoomCellKind.Half,
+                    cell => new UndergroundRoomHalfCell(cell, grid.Level(cell), grid.OpenHalf(cell)));
+            }
+
+            private List<UndergroundRoomFloorCell> Chasms()
+            {
+                return Cells(
+                    cell => grid.Kind(cell) == UndergroundRoomCellKind.Chasm || grid.Kind(cell) == UndergroundRoomCellKind.Bridge,
+                    cell => new UndergroundRoomFloorCell(cell, grid.Level(cell)));
+            }
+
+            // The cells that match, row by row.
+            private List<T> Cells<T>(Func<Vector2Int, bool> match, Func<Vector2Int, T> create)
+            {
+                var cells = new List<T>();
                 for (var row = 0; row < grid.Rows; row++)
                 {
                     for (var column = 0; column < grid.Columns; column++)
                     {
                         var cell = new Vector2Int(column, row);
-                        if (grid.IsFlat(cell))
+                        if (match(cell))
                         {
-                            floor.Add(new UndergroundRoomFloorCell(cell, grid.Level(cell)));
+                            cells.Add(create(cell));
                         }
                     }
                 }
 
-                return floor;
+                return cells;
             }
 
-            // A face on every edge between two open cells of different base, but on the edge
-            // between a stair cell and the cell at its high end.
+            // A face on every edge between two open cells whose floors differ along it, but on an
+            // edge of a chasm or a bridge cell.
             private List<UndergroundRoomFace> Ledges()
             {
                 var ledges = new List<UndergroundRoomFace>();
@@ -527,30 +887,70 @@ namespace Mmorpg.Client.Editor
             private void AddLedge(List<UndergroundRoomFace> ledges, Vector2Int cell, UndergroundRoomDirection direction)
             {
                 var neighbor = cell + UndergroundRoomDirections.Step(direction);
-                if (!grid.IsOpen(cell) || !grid.IsOpen(neighbor) || grid.Level(cell) == grid.Level(neighbor))
+                if (!grid.IsOpen(cell) || !grid.IsOpen(neighbor) || IsChasmOrBridge(cell) || IsChasmOrBridge(neighbor))
                 {
                     return;
                 }
 
-                var cellHigher = grid.Level(cell) > grid.Level(neighbor);
-                var high = cellHigher ? cell : neighbor;
-                var low = cellHigher ? neighbor : cell;
-                if (grid.Kind(low) == UndergroundRoomCellKind.Stair
-                    && high == low + UndergroundRoomDirections.Step(grid.StairDirection(low)))
+                EdgeLevels(cell, direction, out var cellStart, out var cellEnd);
+                EdgeLevels(neighbor, UndergroundRoomDirections.Opposite(direction), out var neighborStart, out var neighborEnd);
+                if (cellStart == neighborStart && cellEnd == neighborEnd)
                 {
                     return;
                 }
 
+                var cellHigher = cellStart >= neighborStart && cellEnd >= neighborEnd;
                 var normal = UndergroundRoomDirections.Plan(cellHigher ? direction : UndergroundRoomDirections.Opposite(direction));
                 EdgeEnds(cell, direction, out var start, out var end);
-                ledges.Add(new UndergroundRoomFace(start, end, normal, Height(grid.Level(low)), Height(grid.Level(high))));
+                ledges.Add(new UndergroundRoomFace(
+                    start,
+                    end,
+                    normal,
+                    Height(Math.Min(cellStart, neighborStart)),
+                    Height(Math.Max(cellStart, neighborStart)),
+                    Height(Math.Min(cellEnd, neighborEnd)),
+                    Height(Math.Max(cellEnd, neighborEnd))));
             }
 
-            // Every row's runs of open cells and every StairUp, as rectangles of two triangles.
+            private bool IsChasmOrBridge(Vector2Int cell)
+            {
+                var kind = grid.Kind(cell);
+                return kind == UndergroundRoomCellKind.Chasm || kind == UndergroundRoomCellKind.Bridge;
+            }
+
+            // The levels of the cell's floor along its edge in the direction, at the edge's western
+            // or southern end first. A slope cell is at its level along its low edge and at its
+            // level plus its rise along its high edge; along a side a ramp rises from its low end
+            // to its high end, and a stair piece, which brings its own sides, is at its level.
+            private void EdgeLevels(Vector2Int cell, UndergroundRoomDirection direction, out int start, out int end)
+            {
+                var level = grid.Level(cell);
+                start = end = level;
+                if (grid.Kind(cell) != UndergroundRoomCellKind.Stair)
+                {
+                    return;
+                }
+
+                var rises = grid.StairDirection(cell);
+                var rise = grid.Rise(cell);
+                if (direction == rises)
+                {
+                    start = end = level + rise;
+                }
+                else if (direction != UndergroundRoomDirections.Opposite(rises) && kit.HasRamps)
+                {
+                    var lowFirst = rises == UndergroundRoomDirection.North || rises == UndergroundRoomDirection.East;
+                    start = lowFirst ? level : level + rise;
+                    end = lowFirst ? level + rise : level;
+                }
+            }
+
+            // Every row's runs of open cells, every StairUp, and the cell of every Frame and
+            // Shaft, as rectangles of two triangles.
             private Vector2[] Footprint()
             {
                 var points = new List<Vector2>();
-                var grow = UndergroundRoomMap.WallThickness;
+                var grow = kit.WallThickness;
                 for (var row = 0; row < grid.Rows; row++)
                 {
                     var column = 0;
@@ -576,17 +976,20 @@ namespace Mmorpg.Client.Editor
 
                 foreach (var opening in grid.Openings)
                 {
-                    if (!opening.StairUp)
+                    if (opening.Kind == UndergroundRoomOpeningKind.StairUp)
                     {
-                        continue;
+                        var minimum = Vector2.Min(CellCorner(opening.First, grid.Rows), CellCorner(opening.Second, grid.Rows));
+                        var maximum = Vector2.Max(CellCorner(opening.First, grid.Rows), CellCorner(opening.Second, grid.Rows))
+                            + Vector2.one * UndergroundRoomMap.CellSize;
+                        var flight = UndergroundRoomDirections.Plan(opening.Toward);
+                        var sideways = new Vector2(Mathf.Abs(flight.y), Mathf.Abs(flight.x)) * grow;
+                        AddRectangle(points, minimum - sideways, maximum + sideways);
                     }
-
-                    var minimum = Vector2.Min(CellCorner(opening.First, grid.Rows), CellCorner(opening.Second, grid.Rows));
-                    var maximum = Vector2.Max(CellCorner(opening.First, grid.Rows), CellCorner(opening.Second, grid.Rows))
-                        + Vector2.one * UndergroundRoomMap.CellSize;
-                    var flight = UndergroundRoomDirections.Plan(opening.Toward);
-                    var sideways = new Vector2(Mathf.Abs(flight.y), Mathf.Abs(flight.x)) * grow;
-                    AddRectangle(points, minimum - sideways, maximum + sideways);
+                    else if (opening.Kind != UndergroundRoomOpeningKind.StairDown)
+                    {
+                        var corner = CellCorner(opening.First, grid.Rows);
+                        AddRectangle(points, corner, corner + Vector2.one * UndergroundRoomMap.CellSize);
+                    }
                 }
 
                 return points.ToArray();
@@ -602,13 +1005,62 @@ namespace Mmorpg.Client.Editor
                 points.Add(new Vector2(minimum.x, maximum.y));
             }
 
-            // Wall and WallB, or Partition and PartitionB, alternate along a run: by the piece's
+            // The black under a wall above the room's lowest base, from that base up to the wall.
+            private void AddFoundation(Vector2 start, Vector2 end, Vector2 outward, int level)
+            {
+                AddFoundation(start, end, outward, level, level);
+            }
+
+            // The same under a wall whose foot lies at a level at each end, the start's first.
+            private void AddFoundation(Vector2 start, Vector2 end, Vector2 outward, int startLevel, int endLevel)
+            {
+                if (Math.Max(startLevel, endLevel) > lowestBase)
+                {
+                    foundations.Add(new UndergroundRoomFace(
+                        start, end, outward, Height(lowestBase), Height(startLevel), Height(lowestBase), Height(endLevel)));
+                }
+            }
+
+            // The floor that reaches in under a wall, for a kit with a floor margin.
+            private void AddMargin(Vector2 start, Vector2 end, Vector2 outward, float startHeight, float endHeight)
+            {
+                if (kit.FloorMargin > 0f)
+                {
+                    margins.Add(new UndergroundRoomFace(start, end, outward, startHeight, startHeight, endHeight, endHeight));
+                }
+            }
+
+            // The margins beside the opening of a Frame or a Shaft, at both ends of its edge.
+            private void AddOpeningMargins(Vector2 start, Vector2 end, Vector2 outward, int level)
+            {
+                var length = (UndergroundRoomMap.CellSize - UndergroundRoomKit.FrameOpening) * 0.5f;
+                var along = (end - start).normalized * length;
+                AddMargin(start, start + along, outward, Height(level), Height(level));
+                AddMargin(end - along, end, outward, Height(level), Height(level));
+            }
+
+            // Wall variants, or Partition and PartitionB, take turns along a run: by the piece's
             // position along its own local X in room space, in steps of one cell.
-            private static string Variant(string first, string second, Vector3 position, int yawDegrees)
+            private static string Variant(IReadOnlyList<string> names, Vector3 position, int yawDegrees)
             {
                 var alongX = Vector3.Dot(position, Turn(Vector3.right, yawDegrees));
                 var step = Mathf.FloorToInt(alongX / UndergroundRoomMap.CellSize);
-                return (step & 1) == 0 ? first : second;
+                return names[((step % names.Count) + names.Count) % names.Count];
+            }
+
+            private static UndergroundRoomPieceKind PieceKind(UndergroundRoomOpeningKind kind)
+            {
+                switch (kind)
+                {
+                    case UndergroundRoomOpeningKind.StairUp:
+                        return UndergroundRoomPieceKind.StairUp;
+                    case UndergroundRoomOpeningKind.StairDown:
+                        return UndergroundRoomPieceKind.StairDown;
+                    case UndergroundRoomOpeningKind.Frame:
+                        return UndergroundRoomPieceKind.Frame;
+                    default:
+                        return UndergroundRoomPieceKind.Shaft;
+                }
             }
 
             // The middle of the edge between the cell and its neighbor in the direction, in plan.
@@ -627,6 +1079,24 @@ namespace Mmorpg.Client.Editor
                 end = middle + along;
             }
 
+            // The ends of a half cell's diagonal, the western first: from the south-west corner to
+            // the north-east for /, from the north-west to the south-east for \.
+            private void DiagonalEnds(Vector2Int cell, out Vector2 start, out Vector2 end)
+            {
+                var corner = CellCorner(cell, grid.Rows);
+                var size = UndergroundRoomMap.CellSize;
+                if (grid.Halves(cell)[0] == UndergroundRoomHalf.NorthWest)
+                {
+                    start = corner;
+                    end = corner + new Vector2(size, size);
+                }
+                else
+                {
+                    start = corner + new Vector2(0f, size);
+                    end = corner + new Vector2(size, 0f);
+                }
+            }
+
             private int Add(UndergroundRoomPiece piece)
             {
                 pieces.Add(piece);
@@ -635,6 +1105,12 @@ namespace Mmorpg.Client.Editor
 
             // Notes the piece on the edge between the cell and its neighbor to the east or south.
             private void Record(Vector2Int cell, UndergroundRoomDirection direction, int level, int piece)
+            {
+                Record(cell, direction, level, level, piece);
+            }
+
+            // The same with the levels at the edge's western or southern end and at its other end.
+            private void Record(Vector2Int cell, UndergroundRoomDirection direction, int startLevel, int endLevel, int piece)
             {
                 if (direction == UndergroundRoomDirection.East)
                 {
@@ -645,7 +1121,7 @@ namespace Mmorpg.Client.Editor
                     northEdges[cell.x, cell.y + 1] = piece;
                 }
 
-                edgeLevels.Add(piece, level);
+                pieceLevels.Add(piece, (startLevel, endLevel));
             }
 
             // The piece on the west edge of the cell, by the grid's line of columns, or -1.
@@ -658,11 +1134,6 @@ namespace Mmorpg.Client.Editor
             private int NorthEdge(int column, int row)
             {
                 return column >= 0 && column < grid.Columns && row >= 0 && row <= grid.Rows ? northEdges[column, row] : -1;
-            }
-
-            private int Solid(Vector2Int cell)
-            {
-                return grid.IsSolid(cell) ? 1 : 0;
             }
 
             private static int[,] Filled(int columns, int rows)

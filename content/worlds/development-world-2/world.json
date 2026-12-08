@@ -104,7 +104,7 @@
             "minimumY": -2.7,
             "maximumY": -1.5,
             "minimumZ": 1002.3,
-            "maximumZ": 1003.225
+            "maximumZ": 1003.6875
           },
           "arrival": {
             "x": 19.0,
@@ -155,17 +155,17 @@
         {
           "placeId": "quarry-mine",
           "volume": {
-            "minimumX": 304.25,
-            "maximumX": 305.65,
+            "minimumX": 302.8,
+            "maximumX": 304.0,
             "minimumY": 3.8,
             "maximumY": 6.2,
-            "minimumZ": 1063.05,
-            "maximumZ": 1064.95
+            "minimumZ": 1064.3,
+            "maximumZ": 1065.7
           },
           "arrival": {
-            "x": 308.15,
+            "x": 307.0,
             "y": 4.0,
-            "z": 1064.0,
+            "z": 1065.0,
             "yawDegrees": 90.0
           }
         }
@@ -177,17 +177,17 @@
         {
           "placeId": "quarry-mine",
           "volume": {
-            "minimumX": 414.05,
-            "maximumX": 415.95,
+            "minimumX": 414.3,
+            "maximumX": 415.7,
             "minimumY": 6.8,
             "maximumY": 9.2,
-            "minimumZ": 1120.35,
-            "maximumZ": 1121.75
+            "minimumZ": 1122.0,
+            "maximumZ": 1123.2
           },
           "arrival": {
             "x": 415.0,
             "y": 7.0,
-            "z": 1117.85,
+            "z": 1119.0,
             "yawDegrees": 180.0
           }
         },

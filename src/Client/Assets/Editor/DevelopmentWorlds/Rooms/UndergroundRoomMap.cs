@@ -24,11 +24,8 @@ namespace Mmorpg.Client.Editor
         // One step of a cell's level, in meters: two steps of a stair cell (RISE in masonry_kit.py).
         public const float LevelHeight = 0.5f;
 
-        // A wall's and a partition's thickness, in meters (T in masonry_kit.py).
-        public const float WallThickness = 0.4f;
-
         // How far a cell's piece may stand from the cell's center, in meters on each axis.
-        public const float MaximumPieceOffset = 0.8f;
+        public const float MaximumPieceOffset = 1f;
 
         // The hinges of the two GateLeaf pieces in an arch's frame, so they stand open toward the
         // arch's +Z side: just past the partition's face (T / 2 in masonry_kit.py), inside the
@@ -38,16 +35,23 @@ namespace Mmorpg.Client.Editor
 
         public const string StairUpPiece = "StairUp";
         public const string StairDownPiece = "StairDown";
+        public const string FramePiece = "Frame";
+        public const string ShaftPiece = "Shaft";
 
         // The pieces the layout places itself, which no entry of pieces may name.
         public static readonly string[] LayoutPieces =
         {
-            "Wall", "WallB", "Partition", "PartitionB", "Post", "Arch", "GateLeaf", "Stair05", "Stair10",
-            StairUpPiece, StairDownPiece, "Floor"
+            "Wall", "WallB", "WallC", "WallDiagonal", "Partition", "PartitionB", "Post", "Arch", "GateLeaf",
+            "Stair05", "Stair10", "Curb", "Bridge", StairUpPiece, StairDownPiece, FramePiece, ShaftPiece, "Floor"
         };
 
         private const string PartitionCharacters = ".|_LGg";
-        private const int HighestLevel = 9;
+
+        // The characters of rows besides rock, floor, slope cells, and marks.
+        private const string CellCharacters = "/\\~=|";
+
+        // The highest level, z.
+        private const int HighestLevel = 35;
 
         // How far a place's size may differ from the map's, in meters.
         private const float BoundsTolerance = 0.001f;
@@ -107,8 +111,19 @@ namespace Mmorpg.Client.Editor
             return new UndergroundRoomMap(path, document);
         }
 
+        // A character of levels as a level: 0 to 9, then a to z for 10 to 35, or -1.
+        public static int ParseLevel(char character)
+        {
+            if (character >= '0' && character <= '9')
+            {
+                return character - '0';
+            }
+
+            return character >= 'a' && character <= 'z' ? 10 + (character - 'a') : -1;
+        }
+
         // Every error of the file and its grid. The grid's rules are checked once the file has the
-        // right shape, characters, marks, and openings.
+        // right shape, kit, characters, marks, and openings.
         public IReadOnlyList<string> Validate()
         {
             var errors = new List<string>();
@@ -124,6 +139,10 @@ namespace Mmorpg.Client.Editor
             CheckStairsUp(grid, errors);
             CheckStairsDown(grid, errors);
             CheckPartitions(grid, errors);
+            CheckHalfCells(grid, errors);
+            CheckChasms(grid, errors);
+            CheckBridges(grid, errors);
+            CheckFramesAndShafts(grid, errors);
             CheckPaths(grid, errors);
             return errors;
         }
@@ -152,11 +171,13 @@ namespace Mmorpg.Client.Editor
         // The cells of a map whose file passes the first checks of Validate().
         internal UndergroundRoomGrid CreateGrid()
         {
+            UndergroundRoomKit.TryFind(document.kit, out var kit);
             var rows = document.rows;
             var columns = rows[0].Length;
             var kinds = new UndergroundRoomCellKind[columns, rows.Length];
             var levels = new int[columns, rows.Length];
-            var stairs = new UndergroundRoomDirection[columns, rows.Length];
+            var directions = new UndergroundRoomDirection[columns, rows.Length];
+            var northHalves = new UndergroundRoomHalf[columns, rows.Length];
             var declarations = new int[columns, rows.Length];
             var westMarks = new UndergroundRoomEdgeMark[columns, rows.Length];
             var southMarks = new UndergroundRoomEdgeMark[columns, rows.Length];
@@ -171,7 +192,7 @@ namespace Mmorpg.Client.Editor
                     var cell = new Vector2Int(column, row);
                     if (Given(document.levels))
                     {
-                        levels[column, row] = document.levels[row][column] - '0';
+                        levels[column, row] = ParseLevel(document.levels[row][column]);
                     }
 
                     if (Given(document.partitions))
@@ -179,37 +200,60 @@ namespace Mmorpg.Client.Editor
                         ReadPartition(document.partitions[row][column], out westMarks[column, row], out southMarks[column, row]);
                     }
 
-                    if (character == '#')
+                    switch (character)
                     {
-                        kinds[column, row] = UndergroundRoomCellKind.Rock;
+                        case '#':
+                            kinds[column, row] = UndergroundRoomCellKind.Rock;
+                            continue;
+                        case '.':
+                            kinds[column, row] = UndergroundRoomCellKind.Floor;
+                            continue;
+                        case '/':
+                            kinds[column, row] = UndergroundRoomCellKind.Half;
+                            northHalves[column, row] = UndergroundRoomHalf.NorthWest;
+                            continue;
+                        case '\\':
+                            kinds[column, row] = UndergroundRoomCellKind.Half;
+                            northHalves[column, row] = UndergroundRoomHalf.NorthEast;
+                            continue;
+                        case '~':
+                            kinds[column, row] = UndergroundRoomCellKind.Chasm;
+                            continue;
+                        case '=':
+                            kinds[column, row] = UndergroundRoomCellKind.Bridge;
+                            directions[column, row] = UndergroundRoomDirection.East;
+                            continue;
+                        case '|':
+                            kinds[column, row] = UndergroundRoomCellKind.Bridge;
+                            directions[column, row] = UndergroundRoomDirection.North;
+                            continue;
                     }
-                    else if (character == '.')
-                    {
-                        kinds[column, row] = UndergroundRoomCellKind.Floor;
-                    }
-                    else if (UndergroundRoomDirections.TryParseStair(character, out var direction))
+
+                    if (UndergroundRoomDirections.TryParseStair(character, out var direction))
                     {
                         kinds[column, row] = UndergroundRoomCellKind.Stair;
-                        stairs[column, row] = direction;
+                        directions[column, row] = direction;
+                        continue;
                     }
-                    else
-                    {
-                        var piece = IndexOfMark(pieces, character);
-                        if (piece >= 0)
-                        {
-                            kinds[column, row] = UndergroundRoomCellKind.Prop;
-                            declarations[column, row] = piece;
-                            continue;
-                        }
 
-                        var opening = IndexOfMark(openingDocuments, character);
-                        kinds[column, row] = IsStairUp(openingDocuments[opening])
-                            ? UndergroundRoomCellKind.StairUp
-                            : UndergroundRoomCellKind.StairDown;
-                        declarations[column, row] = opening;
-                        openingCells[opening] = openingCells[opening] ?? new List<Vector2Int>();
-                        openingCells[opening].Add(cell);
+                    var piece = IndexOfMark(pieces, character);
+                    if (piece >= 0)
+                    {
+                        kinds[column, row] = UndergroundRoomCellKind.Prop;
+                        declarations[column, row] = piece;
+                        continue;
                     }
+
+                    var opening = IndexOfMark(openingDocuments, character);
+                    UndergroundRoomOpeningKinds.TryParse(openingDocuments[opening].piece, out var openingKind);
+                    kinds[column, row] = openingKind == UndergroundRoomOpeningKind.StairUp
+                        ? UndergroundRoomCellKind.StairUp
+                        : openingKind == UndergroundRoomOpeningKind.StairDown
+                            ? UndergroundRoomCellKind.StairDown
+                            : UndergroundRoomCellKind.Niche;
+                    declarations[column, row] = opening;
+                    openingCells[opening] = openingCells[opening] ?? new List<Vector2Int>();
+                    openingCells[opening].Add(cell);
                 }
             }
 
@@ -218,12 +262,13 @@ namespace Mmorpg.Client.Editor
             {
                 var opening = openingDocuments[index];
                 UndergroundRoomDirections.TryParse(opening.toward, out var toward);
+                UndergroundRoomOpeningKinds.TryParse(opening.piece, out var kind);
                 var cells = openingCells[index];
-                var first = cells[0] + UndergroundRoomDirections.Step(toward) == cells[1] ? cells[0] : cells[1];
-                openings[index] = new UndergroundRoomOpening(opening.mark, IsStairUp(opening), toward, opening.transition, first);
+                var first = cells.Count == 1 || cells[0] + UndergroundRoomDirections.Step(toward) == cells[1] ? cells[0] : cells[1];
+                openings[index] = new UndergroundRoomOpening(opening.mark, kind, toward, opening.transition, first);
             }
 
-            return new UndergroundRoomGrid(kinds, levels, stairs, declarations, westMarks, southMarks, openings);
+            return new UndergroundRoomGrid(kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings);
         }
 
         public static string CellName(Vector2Int cell)
@@ -232,8 +277,8 @@ namespace Mmorpg.Client.Editor
                 + ", row " + cell.y.ToString(CultureInfo.InvariantCulture);
         }
 
-        // The checks of the file itself, rule 1 and rule 8, and that every opening stands in two
-        // cells in line. Returns whether the grid can be read.
+        // The checks of the file itself, rule 1 and rule 8, and that every opening stands in its
+        // cells. Returns whether the grid can be read.
         private bool CheckFile(List<string> errors)
         {
             if (document.formatVersion != FormatVersion)
@@ -242,15 +287,24 @@ namespace Mmorpg.Client.Editor
                     + "; the format is " + FormatVersion.ToString(CultureInfo.InvariantCulture) + "."));
             }
 
+            var ready = true;
+            UndergroundRoomKit kit = null;
             if (string.IsNullOrWhiteSpace(document.kit))
             {
                 errors.Add(Error("kit names no kit."));
+                ready = false;
+            }
+            else if (!UndergroundRoomKit.TryFind(document.kit, out kit))
+            {
+                errors.Add(Error("kit names the unknown kit '" + document.kit + "'; the known kits are "
+                    + UndergroundRoomKit.KnownNames + "."));
+                ready = false;
             }
 
-            var ready = CheckShape(errors);
-            var declared = CheckDeclarations(errors, ref ready);
+            ready &= CheckShape(errors);
+            var declared = CheckDeclarations(kit, errors, ref ready);
             var marks = new Dictionary<char, List<Vector2Int>>();
-            foreach (var mark in CheckCharacters(errors, ref ready))
+            foreach (var mark in CheckCharacters(kit, errors, ref ready))
             {
                 marks.Add(mark.Key, mark.Value);
                 if (!declared.Contains(mark.Key))
@@ -278,7 +332,20 @@ namespace Mmorpg.Client.Editor
             foreach (var opening in document.openings ?? Array.Empty<UndergroundRoomOpeningDocument>())
             {
                 UndergroundRoomDirections.TryParse(opening.toward, out var toward);
+                UndergroundRoomOpeningKinds.TryParse(opening.piece, out var kind);
                 var cells = marks[opening.mark[0]];
+                if (UndergroundRoomOpeningKinds.CellCount(kind) == 1)
+                {
+                    if (cells.Count != 1)
+                    {
+                        errors.Add(Error("the opening '" + opening.mark + "' at " + CellName(cells[0])
+                            + " must stand in exactly one cell."));
+                        ready = false;
+                    }
+
+                    continue;
+                }
+
                 var step = UndergroundRoomDirections.Step(toward);
                 if (cells.Count != 2 || cells[0] + step != cells[1] && cells[1] + step != cells[0])
                 {
@@ -357,8 +424,9 @@ namespace Mmorpg.Client.Editor
             return ready;
         }
 
-        // Rule 1 for the marks of pieces and openings, and rule 8. Returns the valid marks.
-        private HashSet<char> CheckDeclarations(List<string> errors, ref bool ready)
+        // Rule 1 for the marks of pieces and openings, with the openings the kit allows, and rule
+        // 8. Returns the valid marks.
+        private HashSet<char> CheckDeclarations(UndergroundRoomKit kit, List<string> errors, ref bool ready)
         {
             var declared = new HashSet<char>();
             var pieces = document.pieces ?? Array.Empty<UndergroundRoomPieceDocument>();
@@ -419,11 +487,16 @@ namespace Mmorpg.Client.Editor
                 }
 
                 var name = "the opening '" + opening.mark + "'";
-                if (!string.Equals(opening.piece, StairUpPiece, StringComparison.Ordinal)
-                    && !string.Equals(opening.piece, StairDownPiece, StringComparison.Ordinal))
+                if (!UndergroundRoomOpeningKinds.TryParse(opening.piece, out var kind))
                 {
                     errors.Add(Error(name + " names the piece '" + opening.piece + "'; an opening is a "
-                        + StairUpPiece + " or a " + StairDownPiece + "."));
+                        + StairUpPiece + ", a " + StairDownPiece + ", a " + FramePiece + ", or a " + ShaftPiece + "."));
+                    ready = false;
+                }
+                else if (kit != null && !kit.Allows(kind))
+                {
+                    errors.Add(Error(name + " names the piece '" + opening.piece + "', which the kit " + kit.Name
+                        + " does not allow; its openings are " + OpeningNames(kit) + "."));
                     ready = false;
                 }
 
@@ -457,9 +530,9 @@ namespace Mmorpg.Client.Editor
             return true;
         }
 
-        // Rule 1 for the characters of every layer. Returns the cells of every mark in rows, the
-        // marks in the order they first stand.
-        private List<KeyValuePair<char, List<Vector2Int>>> CheckCharacters(List<string> errors, ref bool ready)
+        // Rule 1 for the characters of every layer, and those the kit allows. Returns the cells of
+        // every mark in rows, the marks in the order they first stand.
+        private List<KeyValuePair<char, List<Vector2Int>>> CheckCharacters(UndergroundRoomKit kit, List<string> errors, ref bool ready)
         {
             var marks = new List<KeyValuePair<char, List<Vector2Int>>>();
             var rows = document.rows ?? Array.Empty<string>();
@@ -472,6 +545,17 @@ namespace Mmorpg.Client.Editor
                     var cell = new Vector2Int(column, row);
                     if (character == '#' || character == '.' || UndergroundRoomDirections.TryParseStair(character, out _))
                     {
+                        continue;
+                    }
+
+                    if (CellCharacters.IndexOf(character) >= 0)
+                    {
+                        if (kit != null && !kit.AllowsCharacter(character))
+                        {
+                            errors.Add(NotAllowed("rows", character, cell, kit));
+                            ready = false;
+                        }
+
                         continue;
                     }
 
@@ -493,12 +577,19 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            ready &= CheckLayerCharacters("levels", document.levels, character => character >= '0' && character <= '0' + HighestLevel, errors);
-            ready &= CheckLayerCharacters("partitions", document.partitions, character => PartitionCharacters.IndexOf(character) >= 0, errors);
+            ready &= CheckLayerCharacters("levels", document.levels, character => ParseLevel(character) >= 0 && ParseLevel(character) <= HighestLevel, null, errors);
+            ready &= CheckLayerCharacters(
+                "partitions",
+                document.partitions,
+                character => PartitionCharacters.IndexOf(character) >= 0,
+                kit == null || kit.AllowsPartitions ? null : kit,
+                errors);
             return marks;
         }
 
-        private bool CheckLayerCharacters(string field, string[] lines, Func<char, bool> known, List<string> errors)
+        // A layer's characters are known, and when a kit is given, which allows no mark of the
+        // layer, every character is '.'.
+        private bool CheckLayerCharacters(string field, string[] lines, Func<char, bool> known, UndergroundRoomKit forbiddingKit, List<string> errors)
         {
             var ready = true;
             if (!Given(lines))
@@ -511,9 +602,15 @@ namespace Mmorpg.Client.Editor
                 var line = lines[row] ?? string.Empty;
                 for (var column = 0; column < line.Length; column++)
                 {
+                    var cell = new Vector2Int(column, row);
                     if (!known(line[column]))
                     {
-                        errors.Add(UnknownCharacter(field, line[column], new Vector2Int(column, row)));
+                        errors.Add(UnknownCharacter(field, line[column], cell));
+                        ready = false;
+                    }
+                    else if (forbiddingKit != null && line[column] != '.')
+                    {
+                        errors.Add(NotAllowed(field, line[column], cell, forbiddingKit));
                         ready = false;
                     }
                 }
@@ -522,7 +619,7 @@ namespace Mmorpg.Client.Editor
             return ready;
         }
 
-        // Rule 2: the outer ring is rock or a StairUp.
+        // Rule 2: the outer ring is rock or the cell of an opening in the wall.
         private void CheckRing(UndergroundRoomGrid grid, List<string> errors)
         {
             for (var row = 0; row < grid.Rows; row++)
@@ -531,11 +628,10 @@ namespace Mmorpg.Client.Editor
                 {
                     var cell = new Vector2Int(column, row);
                     var ring = row == 0 || column == 0 || row == grid.Rows - 1 || column == grid.Columns - 1;
-                    var kind = grid.Kind(cell);
-                    if (ring && kind != UndergroundRoomCellKind.Rock && kind != UndergroundRoomCellKind.StairUp)
+                    if (ring && !grid.IsSolid(cell))
                     {
-                        errors.Add(Error(CellName(cell) + " lies on the map's outer ring and must be rock (#) or a cell of a "
-                            + StairUpPiece + "."));
+                        errors.Add(Error(CellName(cell) + " lies on the map's outer ring and must be rock (#) or a cell of "
+                            + WallOpeningNames(grid.Kit) + "."));
                     }
                 }
             }
@@ -573,9 +669,12 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // Rule 4: a stair cell leads from a flat cell at its level to a flat cell 0.5 m or 1 m higher.
+        // Rule 4: a slope cell leads from a flat cell at its level, or a slope cell of its
+        // direction below it, to a flat cell or a slope cell of its direction 0.5 m or 1 m higher.
+        // Where the kit's slopes are ramps, no floor crosses a ramp's sides.
         private void CheckStairs(UndergroundRoomGrid grid, List<string> errors)
         {
+            var noun = grid.Kit.HasRamps ? "ramp cell" : "stair cell";
             for (var row = 0; row < grid.Rows; row++)
             {
                 for (var column = 0; column < grid.Columns; column++)
@@ -586,30 +685,59 @@ namespace Mmorpg.Client.Editor
                         continue;
                     }
 
-                    var step = UndergroundRoomDirections.Step(grid.StairDirection(cell));
+                    var direction = grid.StairDirection(cell);
+                    var step = UndergroundRoomDirections.Step(direction);
                     var low = cell - step;
                     var high = cell + step;
-                    var name = "the stair cell at " + CellName(cell);
-                    if (!grid.IsFlat(low) || grid.Level(low) != grid.Level(cell))
+                    var level = grid.Level(cell);
+                    var name = "the " + noun + " at " + CellName(cell);
+                    var lowSlope = IsSlope(grid, low, direction) && (level - grid.Level(low) == 1 || level - grid.Level(low) == 2);
+                    if (!lowSlope && (!grid.IsFlat(low) || grid.Level(low) != level))
                     {
                         errors.Add(Error(name + " needs a flat cell at its own level behind its low end, at "
-                            + CellName(low) + "."));
+                            + CellName(low) + ", or there a " + noun + " of the same direction 0.5 m or 1 m lower."));
                     }
 
-                    if (!grid.IsFlat(high))
+                    if (!grid.IsFlat(high) && !IsSlope(grid, high, direction))
                     {
-                        errors.Add(Error(name + " needs a flat cell at its high end, at " + CellName(high) + "."));
+                        errors.Add(Error(name + " needs a flat cell at its high end, at " + CellName(high) + ", or there a "
+                            + noun + " of the same direction."));
                         continue;
                     }
 
-                    var rise = grid.Level(high) - grid.Level(cell);
+                    var rise = grid.Level(high) - level;
                     if (rise != 1 && rise != 2)
                     {
                         errors.Add(Error(name + " rises " + Meters(rise * LevelHeight) + " to " + CellName(high)
-                            + "; a stair cell rises 0.5 m or 1 m."));
+                            + "; a " + noun + " rises 0.5 m or 1 m."));
+                        continue;
+                    }
+
+                    if (!grid.Kit.HasRamps)
+                    {
+                        continue;
+                    }
+
+                    foreach (var across in UndergroundRoomDirections.Across(direction))
+                    {
+                        var side = cell + UndergroundRoomDirections.Step(across);
+                        if (grid.IsSolid(side)
+                            || IsSlope(grid, side, direction) && grid.Level(side) == level && grid.Rise(side) == rise
+                            || grid.IsFlat(side) && (grid.Level(side) <= level || grid.Level(side) >= level + rise))
+                        {
+                            continue;
+                        }
+
+                        errors.Add(Error(CellName(side) + " beside " + name + " must be rock, a ramp cell of its direction, "
+                            + "level, and rise, or a flat cell no higher than its low end or no lower than its high end."));
                     }
                 }
             }
+        }
+
+        private static bool IsSlope(UndergroundRoomGrid grid, Vector2Int cell, UndergroundRoomDirection direction)
+        {
+            return grid.Kind(cell) == UndergroundRoomCellKind.Stair && grid.StairDirection(cell) == direction;
         }
 
         // Rule 5: a StairUp opens to a flat entry cell, with rock beside both its cells.
@@ -617,7 +745,7 @@ namespace Mmorpg.Client.Editor
         {
             foreach (var opening in grid.Openings)
             {
-                if (!opening.StairUp)
+                if (opening.Kind != UndergroundRoomOpeningKind.StairUp)
                 {
                     continue;
                 }
@@ -653,7 +781,7 @@ namespace Mmorpg.Client.Editor
         {
             foreach (var opening in grid.Openings)
             {
-                if (opening.StairUp)
+                if (opening.Kind != UndergroundRoomOpeningKind.StairDown)
                 {
                     continue;
                 }
@@ -743,13 +871,156 @@ namespace Mmorpg.Client.Editor
             }
         }
 
+        // Rule 10: exactly one half of a half cell is open, and across the edges of the other lies
+        // solid rock.
+        private void CheckHalfCells(UndergroundRoomGrid grid, List<string> errors)
+        {
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    var cell = new Vector2Int(column, row);
+                    if (grid.Kind(cell) != UndergroundRoomCellKind.Half)
+                    {
+                        continue;
+                    }
+
+                    var halves = grid.Halves(cell);
+                    var firstOpen = grid.IsHalfOpen(cell, halves[0]);
+                    var secondOpen = grid.IsHalfOpen(cell, halves[1]);
+                    var valid = firstOpen != secondOpen;
+                    if (valid)
+                    {
+                        foreach (var edge in UndergroundRoomHalves.Edges(firstOpen ? halves[1] : halves[0]))
+                        {
+                            valid &= grid.IsSolid(cell + UndergroundRoomDirections.Step(edge));
+                        }
+                    }
+
+                    if (!valid)
+                    {
+                        errors.Add(Error("the half cell at " + CellName(cell) + " needs flat cells at its level across both"
+                            + " edges of one half and solid cells across both edges of the other."));
+                    }
+                }
+            }
+        }
+
+        // Rule 11: a chasm cell borders only solid cells, chasm cells, bridges across it, and flat
+        // cells, the open ones at its level.
+        private void CheckChasms(UndergroundRoomGrid grid, List<string> errors)
+        {
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    var cell = new Vector2Int(column, row);
+                    if (grid.Kind(cell) != UndergroundRoomCellKind.Chasm)
+                    {
+                        continue;
+                    }
+
+                    var name = "the chasm cell at " + CellName(cell);
+                    foreach (var direction in UndergroundRoomDirections.All)
+                    {
+                        var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                        var kind = grid.Kind(neighbor);
+                        if (grid.IsSolid(neighbor))
+                        {
+                            continue;
+                        }
+
+                        if (kind != UndergroundRoomCellKind.Chasm && !grid.IsFlat(neighbor)
+                            && !(kind == UndergroundRoomCellKind.Bridge
+                                && !UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(neighbor))))
+                        {
+                            errors.Add(Error(CellName(neighbor) + " beside " + name
+                                + " must be rock, a chasm cell, a bridge cell across the chasm, or a flat cell."));
+                            continue;
+                        }
+
+                        if (grid.Level(neighbor) != grid.Level(cell))
+                        {
+                            errors.Add(Error(CellName(neighbor) + " beside " + name + " must have the chasm cell's level."));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rule 12: a bridge cell leads from a flat cell or a bridge cell of its direction at its
+        // level to another, with a chasm cell on each side.
+        private void CheckBridges(UndergroundRoomGrid grid, List<string> errors)
+        {
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    var cell = new Vector2Int(column, row);
+                    if (grid.Kind(cell) != UndergroundRoomCellKind.Bridge)
+                    {
+                        continue;
+                    }
+
+                    var name = "the bridge cell at " + CellName(cell);
+                    var along = grid.BridgeDirection(cell);
+                    foreach (var direction in new[] { along, UndergroundRoomDirections.Opposite(along) })
+                    {
+                        var end = cell + UndergroundRoomDirections.Step(direction);
+                        var bridge = grid.Kind(end) == UndergroundRoomCellKind.Bridge && grid.BridgeDirection(end) == along;
+                        if (!(grid.IsFlat(end) || bridge) || grid.Level(end) != grid.Level(cell))
+                        {
+                            errors.Add(Error(name + " needs a flat cell or a bridge cell of its direction at its level at its "
+                                + UndergroundRoomDirections.Name(direction) + " end, at " + CellName(end) + "."));
+                        }
+                    }
+
+                    foreach (var direction in UndergroundRoomDirections.Across(along))
+                    {
+                        var side = cell + UndergroundRoomDirections.Step(direction);
+                        if (grid.Kind(side) != UndergroundRoomCellKind.Chasm)
+                        {
+                            errors.Add(Error(CellName(side) + " beside " + name + " must be a chasm cell (~)."));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rule 13: a Frame or a Shaft opens to a flat entry cell, with rock around its cell.
+        private void CheckFramesAndShafts(UndergroundRoomGrid grid, List<string> errors)
+        {
+            foreach (var opening in grid.Openings)
+            {
+                if (opening.Kind != UndergroundRoomOpeningKind.Frame && opening.Kind != UndergroundRoomOpeningKind.Shaft)
+                {
+                    continue;
+                }
+
+                var name = "the " + UndergroundRoomOpeningKinds.Piece(opening.Kind) + " '" + opening.Mark + "'";
+                if (!grid.IsFlat(opening.Entry))
+                {
+                    errors.Add(Error("the entry cell of " + name + " at " + CellName(opening.Entry)
+                        + " must be a flat cell."));
+                }
+
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    var neighbor = opening.First + UndergroundRoomDirections.Step(direction);
+                    if (neighbor != opening.Entry && grid.Kind(neighbor) != UndergroundRoomCellKind.Rock)
+                    {
+                        errors.Add(Error(CellName(neighbor) + " beside " + name + " must be rock (#)."));
+                    }
+                }
+            }
+        }
+
         // Rule 9: the room has an opening, and every entry cell is reached from every other.
         private void CheckPaths(UndergroundRoomGrid grid, List<string> errors)
         {
             if (grid.Openings.Count == 0)
             {
-                errors.Add(Error("the room needs at least one opening, a " + StairUpPiece + " or a "
-                    + StairDownPiece + "."));
+                errors.Add(Error("the room needs at least one opening, " + OpeningNames(grid.Kit) + "."));
                 return;
             }
 
@@ -759,7 +1030,7 @@ namespace Mmorpg.Client.Editor
             foreach (var opening in grid.Openings)
             {
                 if (grid.IsFlat(opening.Entry)
-                    && (opening.StairUp || grid.Level(opening.Entry) == grid.Level(opening.First)))
+                    && (opening.Kind != UndergroundRoomOpeningKind.StairDown || grid.Level(opening.Entry) == grid.Level(opening.First)))
                 {
                     entries.Add(opening);
                 }
@@ -803,7 +1074,8 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // A cell of floor without a piece, a stair cell, or an entry cell.
+        // A cell of floor without a piece, a slope cell, a half cell, a bridge cell, or an entry
+        // cell.
         private static bool IsWalkable(UndergroundRoomGrid grid, List<UndergroundRoomOpening> entries, Vector2Int cell)
         {
             if (!grid.Contains(cell))
@@ -812,7 +1084,8 @@ namespace Mmorpg.Client.Editor
             }
 
             var kind = grid.Kind(cell);
-            if (kind == UndergroundRoomCellKind.Floor || kind == UndergroundRoomCellKind.Stair)
+            if (kind == UndergroundRoomCellKind.Floor || kind == UndergroundRoomCellKind.Stair
+                || kind == UndergroundRoomCellKind.Half || kind == UndergroundRoomCellKind.Bridge)
             {
                 return true;
             }
@@ -820,19 +1093,47 @@ namespace Mmorpg.Client.Editor
             return entries.Exists(opening => opening.Entry == cell);
         }
 
-        // A step between two walkable neighbors: through a stair cell between its two ends, or
-        // between two flat cells of the same level without a partition between them.
+        // A step between two walkable neighbors: through a slope cell between its two ends, or
+        // between two cells of the same level without a partition between them, onto and off a
+        // half cell across the edges of its open half, and onto and off a bridge cell along it.
         private static bool CanStep(UndergroundRoomGrid grid, Vector2Int from, Vector2Int to, UndergroundRoomDirection direction)
         {
-            var fromStair = grid.Kind(from) == UndergroundRoomCellKind.Stair;
-            var toStair = grid.Kind(to) == UndergroundRoomCellKind.Stair;
-            if (fromStair || toStair)
+            if (!CanCross(grid, from, direction) || !CanCross(grid, to, UndergroundRoomDirections.Opposite(direction)))
             {
-                return (!fromStair || grid.IsStairEnd(from, to)) && (!toStair || grid.IsStairEnd(to, from));
+                return false;
+            }
+
+            if (grid.Kind(from) == UndergroundRoomCellKind.Stair || grid.Kind(to) == UndergroundRoomCellKind.Stair)
+            {
+                return true;
             }
 
             return grid.Level(from) == grid.Level(to)
                 && grid.EdgeMark(from, direction) != UndergroundRoomEdgeMark.Partition;
+        }
+
+        // Whether a step leaves or enters the cell across its edge in the direction.
+        private static bool CanCross(UndergroundRoomGrid grid, Vector2Int cell, UndergroundRoomDirection direction)
+        {
+            switch (grid.Kind(cell))
+            {
+                case UndergroundRoomCellKind.Stair:
+                    return UndergroundRoomDirections.SameAxis(direction, grid.StairDirection(cell));
+                case UndergroundRoomCellKind.Bridge:
+                    return UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(cell));
+                case UndergroundRoomCellKind.Half:
+                    foreach (var half in grid.Halves(cell))
+                    {
+                        if (UndergroundRoomHalves.HasEdge(half, direction) && grid.IsHalfOpen(cell, half))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                default:
+                    return true;
+            }
         }
 
         private void CheckPlace(WorldManifestDocument manifest, List<string> errors)
@@ -902,6 +1203,33 @@ namespace Mmorpg.Client.Editor
                 + "', which World '" + manifest.worldId + "' does not have."));
         }
 
+        // The kit's openings for messages: "a StairUp or a StairDown".
+        private static string OpeningNames(UndergroundRoomKit kit)
+        {
+            var names = new List<string>();
+            foreach (var kind in kit.Openings)
+            {
+                names.Add("a " + UndergroundRoomOpeningKinds.Piece(kind));
+            }
+
+            return UndergroundRoomText.List(names, "or");
+        }
+
+        // The kit's openings in the wall for messages: "a StairUp".
+        private static string WallOpeningNames(UndergroundRoomKit kit)
+        {
+            var names = new List<string>();
+            foreach (var kind in kit.Openings)
+            {
+                if (UndergroundRoomOpeningKinds.InWall(kind))
+                {
+                    names.Add("a " + UndergroundRoomOpeningKinds.Piece(kind));
+                }
+            }
+
+            return UndergroundRoomText.List(names, "or");
+        }
+
         private static void ReadPartition(char character, out UndergroundRoomEdgeMark west, out UndergroundRoomEdgeMark south)
         {
             west = character == '|' || character == 'L'
@@ -938,11 +1266,6 @@ namespace Mmorpg.Client.Editor
             return -1;
         }
 
-        private static bool IsStairUp(UndergroundRoomOpeningDocument opening)
-        {
-            return string.Equals(opening.piece, StairUpPiece, StringComparison.Ordinal);
-        }
-
         private static bool Given(string[] lines)
         {
             return lines != null && lines.Length > 0;
@@ -961,6 +1284,12 @@ namespace Mmorpg.Client.Editor
         private string UnknownCharacter(string field, char character, Vector2Int cell)
         {
             return Error(field + " has the unknown character '" + character + "' at " + CellName(cell) + ".");
+        }
+
+        private string NotAllowed(string field, char character, Vector2Int cell, UndergroundRoomKit kit)
+        {
+            return Error(field + " has the character '" + character + "' at " + CellName(cell) + ", which the kit "
+                + kit.Name + " does not allow.");
         }
 
         private string Error(string sentence)
