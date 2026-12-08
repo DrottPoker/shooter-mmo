@@ -6,7 +6,6 @@ using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Editor;
-using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
 using UnityEngine;
 using static Mmorpg.Client.Tests.EditMode.UndergroundRoomTestMaps;
@@ -23,9 +22,9 @@ namespace Mmorpg.Client.Tests.EditMode
         public void AnInvalidMapHasNoLayout()
         {
             var document = WithStairUp(Rows());
-            document.formatVersion = 2;
+            document.formatVersion = 1;
             var exception = Assert.Throws<InvalidOperationException>(() => Layout(document));
-            Assert.That(exception.Message, Does.Contain("formatVersion is 2"));
+            Assert.That(exception.Message, Does.Contain("formatVersion is 1; the format is 2"));
         }
 
         [Test]
@@ -621,107 +620,6 @@ namespace Mmorpg.Client.Tests.EditMode
             var margin = Margin(layout, new Vector2(6f, 6f), Vector2.right);
             Assert.That(margin.End, Is.EqualTo(new Vector2(6f, 8f)));
             AssertHeights(margin, 0.5f, 0.5f, 1f, 1f);
-        }
-
-        // A hatch's square lies around the middle of its end's volume, x and z 4.3 to 5.7, and
-        // opens toward the side of its arrival: the back curb lies across from it, the sill on it,
-        // and the curbs and the ladder's rails are named by their side seen from there.
-        [Test]
-        public void AHatchOpensTowardItsArrival()
-        {
-            foreach (var (arrival, open, right) in new[]
-                     {
-                         (new Vector2(5f, 7.5f), UndergroundRoomDirection.North, Vector2.left),
-                         (new Vector2(7.5f, 5f), UndergroundRoomDirection.East, Vector2.up),
-                         (new Vector2(5f, 2.5f), UndergroundRoomDirection.South, Vector2.right),
-                         (new Vector2(2.5f, 5.9f), UndergroundRoomDirection.West, Vector2.down)
-                     })
-            {
-                var hatch = UndergroundRoomHatch.Plan("cellar-hatch", HatchEnd(arrival), 0f);
-                var name = "toward " + open;
-                Assert.That(hatch.Square, Is.EqualTo(Rect.MinMaxRect(4f, 4f, 6f, 6f)), name);
-                Assert.That(hatch.OpenSide, Is.EqualTo(open), name);
-                Assert.That(hatch.GroundPoint, Is.EqualTo(new Vector2(5f, 5f)), name);
-                Assert.That(Vector3.Distance(hatch.Area.min, new Vector3(3.7f, -0.1f, 3.7f)), Is.LessThan(Tolerance), name);
-                Assert.That(Vector3.Distance(hatch.Area.max, new Vector3(6.3f, 1.1f, 6.3f)), Is.LessThan(Tolerance), name);
-
-                // Seen from above, from the square's middle: each piece by its role.
-                Vector2 Offset(string role)
-                {
-                    var center = hatch.Pieces.Single(piece => piece.Role == role).Center;
-                    return new Vector2(center.x - 5f, center.z - 5f);
-                }
-
-                var outward = UndergroundRoomDirections.Plan(open);
-                AssertNear(Offset("Opening"), Vector2.zero);
-                AssertNear(Offset("CurbBack"), -outward * 1.15f);
-                AssertNear(Offset("Sill"), outward * 1.15f);
-                Assert.That(Vector2.Dot(Offset("CurbRight"), right), Is.EqualTo(1.15f).Within(Tolerance), name);
-                Assert.That(Vector2.Dot(Offset("CurbLeft"), right), Is.EqualTo(-1.15f).Within(Tolerance), name);
-                Assert.That(Vector2.Dot(Offset("LadderRailRight"), right), Is.EqualTo(0.42f).Within(Tolerance), name);
-                Assert.That(Vector2.Dot(Offset("LadderRailLeft"), -outward), Is.EqualTo(0.97f).Within(Tolerance), name);
-                Assert.That(hatch.Pieces.Where(piece => piece.Kind == UndergroundRoomHatchPieceKind.Curb).Select(piece => piece.Role),
-                    Is.EquivalentTo(new[] { "CurbRight", "CurbBack", "CurbLeft" }), name);
-            }
-        }
-
-        // The volume of a hatch's end is its square inset by the curb's width, from the ground up
-        // 2 m; any other stops the rebuild with the transition and the numbers.
-        [Test]
-        public void AHatchsVolumeIsItsSquareInsetByItsCurb()
-        {
-            var high = HatchEnd(new Vector2(5f, 7.5f));
-            high.volume.maximumY = 2.5f;
-            var wide = HatchEnd(new Vector2(5f, 7.5f));
-            wide.volume.minimumX = 4.1f;
-            wide.volume.maximumX = 5.9f;
-            foreach (var (end, groundHeight) in new[] { (high, 0f), (wide, 0f), (HatchEnd(new Vector2(5f, 7.5f)), 1f) })
-            {
-                var exception = Assert.Throws<InvalidOperationException>(() => UndergroundRoomHatch.Plan("cellar-hatch", end, groundHeight));
-                Assert.That(exception.Message, Does.StartWith("The surface end of cellar-hatch is a hatch, so its volume must be"));
-                Assert.That(exception.Message, Does.Contain(string.Format(
-                    CultureInfo.InvariantCulture,
-                    "y {0:0.###} to {1:0.###}",
-                    groundHeight,
-                    groundHeight + UndergroundRoomHatch.VolumeHeight)));
-            }
-
-            Assert.That(
-                Assert.Throws<InvalidOperationException>(() => UndergroundRoomHatch.Plan("cellar-hatch", high, 0f)).Message,
-                Does.Contain("x 4.3 to 5.7, y 0 to 2, and z 4.3 to 5.7, not x 4.3 to 5.7, y 0 to 2.5, and z 4.3 to 5.7."));
-        }
-
-        // A hatch's arrival lies beyond one side of its square and within the square's width
-        // along it, or the rebuild stops with the transition.
-        [Test]
-        public void AHatchsArrivalLiesBeyondOneSide()
-        {
-            foreach (var arrival in new[] { new Vector2(7.5f, 7.5f), new Vector2(5f, 5f), new Vector2(5f, 6f), new Vector2(2.5f, 3.9f) })
-            {
-                var exception = Assert.Throws<InvalidOperationException>(() => UndergroundRoomHatch.Plan("cellar-hatch", HatchEnd(arrival), 0f));
-                Assert.That(exception.Message, Does.StartWith("The surface end of cellar-hatch is a hatch, so its arrival"), arrival.ToString());
-                Assert.That(exception.Message, Does.Contain("must lie beyond one side of its square x 4 to 6 and z 4 to 6"), arrival.ToString());
-            }
-        }
-
-        // A transition's end on the surface whose volume is the hatch's at x and z 4.3 to 5.7, from
-        // the ground at 0 up 2 m, with its arrival at the point.
-        private static WorldTransitionEndDocument HatchEnd(Vector2 arrival)
-        {
-            return new WorldTransitionEndDocument
-            {
-                placeId = "surface",
-                volume = new WorldVolumeDocument
-                {
-                    minimumX = 4.3f,
-                    maximumX = 5.7f,
-                    minimumY = 0f,
-                    maximumY = 2f,
-                    minimumZ = 4.3f,
-                    maximumZ = 5.7f
-                },
-                arrival = new WorldArrivalDocument { x = arrival.x, y = 0f, z = arrival.y, yawDegrees = 0f }
-            };
         }
 
         private static void AssertPinned(string placeId, string[] pieces, string[] ledges, string[] foundations)

@@ -139,6 +139,15 @@ Underground; this section is the file format.
 - Every height, the ground height, the spawn, the volumes, and the arrivals,
   stays within 511 m of 0, which the snapshot record carries.
 
+In a World with [room maps](#underground-room-maps), the underground places and
+every transition with an end in one are not written by hand:
+`MMORPG > Tools > Development Worlds > Sync Rooms To Manifest`, which the
+World's rebuild runs first, writes them from the maps, as
+[Underground Room Authoring](../docs/DEVELOPMENT_WORLDS.md#underground-room-authoring)
+describes. Only the surface end of an opening whose entrance is `Custom` is
+written by hand, and the sync keeps it as it stands. Everything else, the
+surface places, the bounds, the spawn, and every other field, is the author's.
+
 Development World 1 has one surface place over its whole bounds and no
 transition. Development World 2 has underground places and transitions too,
 which [Underground Area](../docs/DEVELOPMENT_WORLDS.md#underground-area)
@@ -199,20 +208,53 @@ and a drop that leads only into it, looks like this:
 An underground room that a World builds of an
 [underground kit](../docs/ART_PIPELINE.md#underground-kits) is drawn as a map
 of cells in `worlds/<world-id>/rooms/<place-id>.json`. The file name is the id
-of the room's place in `world.json`. The Unity World builder reads the file
+of the room's place in `world.json`. The map is the only source of the room's
+place and of the transitions of its openings and drops: the Unity Editor's
+Sync Rooms To Manifest writes them into `world.json`, as
+[World Manifest](#world-manifest) says. The Unity World builder reads the file
 with `JsonUtility`, checks it with `UndergroundRoomMap`, and
 `UndergroundRoomLayout` turns it into the pieces of the kit, the floor, and
-the room's footprint. No compiler and no service reads it.
+the room's footprint. No compiler and no service reads it. A generated list of
+a World's rooms, `worlds/<world-id>/rooms/README.md`, lies beside the maps;
+the map loader reads `*.json` files only.
 
 | Field | Meaning |
 | --- | --- |
-| `formatVersion` | `1`, `UndergroundRoomMap.FormatVersion` |
+| `formatVersion` | `2`, `UndergroundRoomMap.FormatVersion`, the only version read |
 | `kit` | The kit the room is built of, `Masonry` or `Cave` |
+| `origin` | The world `x` and `z` of the room's south-west corner, in meters. The place's bounds are the origin plus the map's size, 2 m per column and per row |
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
 | `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |
 | `partitions` | Optional, none when left out, `Masonry` only: one character per cell for a wall inside the room on its west or south edge |
 | `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -1 to 1, so a piece can stand on the line between two cells |
-| `openings` | Each a `mark`, the `piece`, one of the kit's openings, `toward`, `north`, `east`, `south`, or `west`, the way the opening leads away from its entry edge, and the `transition` of the World it is an end of |
+| `openings` | Each a `mark`, the `piece`, one of the kit's openings, `toward`, `north`, `east`, `south`, or `west`, the way the opening leads away from its entry edge, the `transition` of the World it is an end of, and optionally `way` and `surface` |
+| `drops` | Optional, none when left out: each a `mark`, `facing`, `north`, `east`, `south`, or `west`, the `transition`, and its `surface`. A drop is where a transition that leads only into the room arrives |
+
+An opening's and a drop's fields:
+
+| Field | Meaning |
+| --- | --- |
+| `surface` | The entrance at the transition's other end on the surface: `entrance`, the name of an entrance of the library, `Hatch`, `Mouth`, `Pit`, or `Custom`; `x` and `z`, its anchor in world meters; and `facing`, `north`, `east`, `south`, or `west`, the way a character walks out of it. `Custom` takes only `entrance`: the surface end is built by other code and written by hand in `world.json`. An opening without `surface` leads to another room: exactly one opening of another map of the World names the same transition. A drop always has a `surface` |
+| `way` | An opening's only: `both`, the default when left out, or `out`. With `out` the opening leads only out of the room: its end on the surface is arrival only and its entrance is built in its closed look, so it needs a `surface` whose entrance has one |
+
+The entrances, their measures, what each pairs with, and their closed looks are
+in
+[Underground Room Authoring](../docs/DEVELOPMENT_WORLDS.md#underground-room-authoring).
+A `Hatch` pairs with a `Shaft`, a `Mouth` with a `Frame`, a `Pit` with a drop,
+and `Custom` with any opening. A drop's mark stands in one cell of floor
+without a piece; its end in the room is arrival only, at the middle of its cell
+and the cell's height, facing `facing`, with no opening in the room.
+
+The quarry mine's two openings, for example:
+
+```json
+"openings": [
+    { "mark": "F", "piece": "Frame", "toward": "west", "transition": "quarry-mine-mouth",
+      "surface": { "entrance": "Mouth", "x": 115.75, "z": -90.0, "facing": "west" } },
+    { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "quarry-mine-shaft",
+      "surface": { "entrance": "Hatch", "x": 165.0, "z": -165.0, "facing": "north" } }
+]
+```
 
 Each kit has a profile, `UndergroundRoomKit`, with the facts that the map and
 the layout need:
@@ -226,7 +268,6 @@ the layout need:
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
 | Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
-| Openings with a hatch as their surface end | none | `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
 | Floor chunk, in cells | 2 | 4 |
 
@@ -248,7 +289,7 @@ The characters of `rows`:
 | `\` | A half cell whose diagonal wall runs from its north-west corner to its south-east corner |
 | `~` | A chasm cell: open, without a floor |
 | `=`, `\|` | A bridge cell crossed east-west or north-south |
-| Any other ASCII letter | The `mark` of an entry of `pieces`, a floor cell with that piece on it, or of `openings` |
+| Any other ASCII letter | The `mark` of an entry of `pieces`, a floor cell with that piece on it, of `openings`, or of `drops`, a floor cell without a piece |
 
 The characters of `partitions`: `.` nothing, `|` a partition on the cell's
 west edge, `_` a partition on its south edge, `L` both, `G` a gateway, an arch
@@ -270,16 +311,6 @@ the entry cell is the neighbor against `toward`, and the entry edge lies
 between the two. The kit's pieces are described with the
 [underground kits](../docs/ART_PIPELINE.md#underground-kits).
 
-An opening with a hatch, a `Cave` room's `Shaft`, whose transition's other end
-lies in a place of kind `surface`, gets its hatch at that end from the builder,
-so its surface end needs no code: a black 2 m square around the middle of that
-end's volume, curbs on three sides, a sill on the side of the end's arrival,
-and a ladder's top. That end's volume must be the square inset by 0.3 m on
-every side, from the World's ground height up 2 m, and its arrival must lie
-beyond exactly one side of the square, within the square's width along it.
-[Underground Room Authoring](../docs/DEVELOPMENT_WORLDS.md#underground-room-authoring)
-describes the hatch and its errors.
-
 A cell is solid when it is rock, a cell of a `StairUp`, the niche cell of a
 `Frame` or a `Shaft`, or outside the map, and open otherwise. A flat cell is a
 `.` or a cell with a piece's mark; half, chasm, and bridge cells are not flat.
@@ -291,18 +322,25 @@ is floor, its open half, and the other is rock.
 ### Validation
 
 `UndergroundRoomMap.Validate` returns every error, each a sentence that names
-the file and, where it applies, the cell as `column <c>, row <r>`. The rules
-of the grid, 2 to 7 and 9 to 13, are checked once the file passes rule 1 and
-its openings stand in their cells:
+the file and, where it applies, the cell as `column <c>, row <r>` and the mark
+of the opening or drop. The rules of the grid, 2 to 7 and 9 to 13, are checked
+once the file passes rule 1 and its openings stand in their cells:
 
-1. `formatVersion` is 1, `kit` names a known kit, `rows` is not empty and
-   every row has the same length, and `levels` and `partitions`, when given,
-   have the shape of `rows`. Every character is one the format knows and the
-   kit allows, and every opening's `piece` is one of the kit's openings. Every
-   mark in `rows` is declared, every declared mark is used, no mark is
-   declared twice, and a mark is one ASCII letter other than `n`, `e`, `s`,
-   and `w`. A `StairUp` or a `StairDown` stands in two cells, a `Frame` or a
-   `Shaft` in one.
+1. `formatVersion` is 2; a map of format 1 is an error that names what format
+   2 adds. `kit` names a known kit, `origin` holds `x` and `z`, `rows` is not
+   empty and every row has the same length, and `levels` and `partitions`,
+   when given, have the shape of `rows`. Every character is one the format
+   knows and the kit allows, and every opening's `piece` is one of the kit's
+   openings. Every mark in `rows` is declared in `pieces`, `openings`, or
+   `drops`, every declared mark is used, no mark is declared twice, and a mark
+   is one ASCII letter other than `n`, `e`, `s`, and `w`. A `StairUp` or a
+   `StairDown` stands in two cells, a `Frame`, a `Shaft`, or a drop in one.
+   Every key of the file, at every level, is one of the format's: Unity's
+   `JsonUtility` drops a key it does not know, so the loader reads the file's
+   keys with its own reader, `UndergroundRoomJson`, and reports an unknown key
+   with its path, such as `openings[0].surfce`, and a missing one, such as
+   `origin.z` or a surface's `x`. A `Custom` surface gives no `x`, `z`, or
+   `facing`.
 2. Every cell on the map's outer ring is rock or a cell of a `StairUp`, a
    `Frame`, or a `Shaft`.
 3. No two open cells touch only at a corner, with both cells between them
@@ -323,10 +361,15 @@ its openings stand in their cells:
    lies on an edge of its cells.
 7. A partition or a gateway lies between two flat cells of the same level.
 8. A piece's `turnDegrees`, `east`, and `north` are in range, and it names no
-   piece that the layout places. An opening's `piece` and `toward` are among
-   the allowed values.
-9. The room has at least one opening, and every entry cell is reached from
-   every other by steps between neighboring cells: from a `.` cell to a
+   piece that the layout places. An opening's `piece` and `toward`, a drop's
+   `facing`, and a surface's `facing` are among the allowed values, and every
+   opening and drop names a transition. A surface names a known entrance that
+   pairs with its opening's piece or with a drop. An opening's `way` is `both`
+   or `out`, and one whose way is `out` has a surface whose entrance has a
+   closed look, `Hatch` or `Mouth`. No two openings or drops of the room name
+   one transition. A drop does not stand on an opening's entry cell.
+9. The room has at least one opening, and every entry cell and every drop is
+   reached from the first entry cell by steps between neighboring cells: from a `.` cell to a
    neighboring `.` cell of the same level, through a slope cell between its
    two ends, onto and off a half cell only across the two edges of its open
    half, onto and off a bridge cell only along it, at the same level, never
@@ -345,9 +388,17 @@ its openings stand in their cells:
     neighbors are rock or outside the map.
 
 Validated with the World's manifest, the map also needs its place to exist, to
-be of kind `underground`, and to have bounds exactly as large as the map,
-`2 * columns` by `2 * rows` meters, and every opening's transition to exist
-with an end in this place.
+be of kind `underground`, and to have exactly the bounds of its origin and
+size, `2 * columns` by `2 * rows` meters, and every opening's and drop's
+transition to exist with an end in this place. Each of these errors ends by
+telling to run Sync Rooms To Manifest, which writes them. The sync stops with
+an error that names the values that would work when a room lies outside the
+World's bounds or south of `undergroundStartZ`, lies nearer than 200 m to
+another room, or has a surface entrance outside every surface place; when an
+opening without a surface names a transition that no other map names; and when
+the `Custom` end that it keeps is missing from `world.json`. When the written
+file would fail `WorldManifestValidator`, it writes nothing and gives the
+validator's message.
 
 ### The Layout
 
@@ -423,12 +474,15 @@ toward +Z, and a transition stair leads toward -Z.
 
 A small room with a stair up in its north wall, a storeroom in its south-west
 corner behind a partition with a gateway, and an east end 0.5 m higher,
-reached by a stair cell, with a stair down in its floor:
+reached by a stair cell, with a stair down in its floor to a room of another
+map. The stair up leads to a stair inside a building that other code builds,
+so its entrance is `Custom`:
 
 ```json
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Masonry",
+    "origin": { "x": 0.0, "z": 1000.0 },
     "rows": [
         "#A#####",
         "#A#####",
@@ -461,26 +515,30 @@ reached by a stair cell, with a stair down in its floor:
         { "mark": "b", "piece": "Barrel", "turnDegrees": 90, "east": -0.3, "north": 0.0 }
     ],
     "openings": [
-        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "cellar-stairs" },
+        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "cellar-stairs",
+          "surface": { "entrance": "Custom" } },
         { "mark": "D", "piece": "StairDown", "toward": "south", "transition": "deeper-stairs" }
     ]
 }
 ```
 
-A small cave at level 1 with a `Frame` in its west wall, its north-west and
-north-east corners cut off by half cells, and a torch, a chasm across it
-with a bridge, and south of the chasm a ramp down to a passage at level 0 with
-a `Shaft` in its south wall:
+A small cave at level 1 with a `Frame` in its west wall that a `Mouth` on the
+surface leads into, its north-west and north-east corners cut off by half
+cells, a torch, and a drop that a `Pit` on the surface leads into, a chasm
+across it with a bridge, and south of the chasm a ramp down to a passage at
+level 0 with a `Shaft` in its south wall that leads only out, to a closed
+`Hatch`:
 
 ```json
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Cave",
+    "origin": { "x": 300.0, "z": 1000.0 },
     "rows": [
         "##########",
         "#/....\\###",
         "F......###",
-        "#.T....###",
+        "#.T..P.###",
         "###~|~####",
         "###...####",
         "####n#####",
@@ -502,8 +560,14 @@ a `Shaft` in its south wall:
         { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": 0.0, "north": 0.0 }
     ],
     "openings": [
-        { "mark": "F", "piece": "Frame", "toward": "west", "transition": "cave-entry" },
-        { "mark": "L", "piece": "Shaft", "toward": "south", "transition": "cave-shaft" }
+        { "mark": "F", "piece": "Frame", "toward": "west", "transition": "cave-entry",
+          "surface": { "entrance": "Mouth", "x": -60.0, "z": -40.0, "facing": "west" } },
+        { "mark": "L", "piece": "Shaft", "toward": "south", "transition": "cave-back-way", "way": "out",
+          "surface": { "entrance": "Hatch", "x": -20.0, "z": -60.0, "facing": "north" } }
+    ],
+    "drops": [
+        { "mark": "P", "facing": "south", "transition": "cave-pit",
+          "surface": { "entrance": "Pit", "x": -40.0, "z": -30.0, "facing": "north" } }
     ]
 }
 ```

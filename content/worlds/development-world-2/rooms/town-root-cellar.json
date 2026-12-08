@@ -1,6 +1,7 @@
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Cave",
+    "origin": { "x": 0, "z": 1440 },
     "rows": [
         "##L#######",
         "#...ww...#",
@@ -25,6 +26,7 @@
         { "mark": "U", "piece": "Torch", "turnDegrees": 0, "east": 0.4, "north": 0.0 }
     ],
     "openings": [
-        { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "town-root-cellar-hatch" }
+        { "mark": "L", "piece": "Shaft", "toward": "north", "transition": "town-root-cellar-hatch",
+          "surface": { "entrance": "Hatch", "x": -22.0, "z": -14.5, "facing": "north" } }
     ]
 }

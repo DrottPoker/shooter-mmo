@@ -5,13 +5,16 @@ using System.Linq;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Networking;
 using Mmorpg.Client.Ui;
+using Mmorpg.Client.Worlds;
+using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
 using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
     // The client measurements: their statistics, the jump detector on constructed tracks, a
-    // recording that writes only on request, and the Debug menu's numbers, which are theirs.
+    // recording that writes only on request, and the Debug menu's numbers, which are theirs, and
+    // its place.
     public sealed class ClientMeasurementsTests
     {
         private const float Frame = 1f / 60f;
@@ -283,6 +286,40 @@ namespace Mmorpg.Client.Tests.EditMode
             var summary = measurements.LatestSummary;
             Assert.That(DebugMenuReadout.RecordedCorrections(summary), Is.EqualTo("0.750 m / 0"));
             measurements.StopRecording();
+        }
+
+        [Test]
+        public void TheDebugMenuNamesThePlaceThePlayerStandsIn()
+        {
+            Assert.That(DebugMenuReadout.Place(null, Vector3.zero), Is.EqualTo(DebugMenuReadout.NoPlace));
+
+            var gameObject = new GameObject("Places");
+            try
+            {
+                var places = gameObject.AddComponent<WorldPlacesAuthoring>();
+                places.Configure(
+                    new[]
+                    {
+                        new WorldPlaceDocument { id = "surface", kind = WorldPlaceKinds.Surface, bounds = Rectangle(-50f, 50f, -50f, 50f) },
+                        new WorldPlaceDocument { id = "test-cellar", kind = WorldPlaceKinds.Underground, bounds = Rectangle(0f, 12f, 1000f, 1012f) }
+                    },
+                    Array.Empty<WorldTransitionDocument>(),
+                    Array.Empty<TransitionOpeningKind>(),
+                    Array.Empty<Bounds>());
+
+                Assert.That(DebugMenuReadout.Place(places, new Vector3(3f, 0f, -4f)), Is.EqualTo("surface"));
+                Assert.That(DebugMenuReadout.Place(places, new Vector3(6f, -2f, 1006f)), Is.EqualTo("test-cellar"));
+                Assert.That(DebugMenuReadout.Place(places, new Vector3(500f, 0f, 500f)), Is.EqualTo(DebugMenuReadout.NoPlace));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
+        }
+
+        private static WorldBoundsDocument Rectangle(float minimumX, float maximumX, float minimumZ, float maximumZ)
+        {
+            return new WorldBoundsDocument { minimumX = minimumX, maximumX = maximumX, minimumZ = minimumZ, maximumZ = maximumZ };
         }
 
         private sealed class FakeRemoteSource : IRemoteMotionSource

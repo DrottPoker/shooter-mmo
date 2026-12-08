@@ -25,6 +25,16 @@ namespace Mmorpg.Client.Worlds
         LadderUp = 6,
 
         // A ladder that leads down into a shaft in the ground.
-        LadderDown = 7
+        LadderDown = 7,
+
+        // A pit in the ground that a character jumps down into.
+        PitDown = 8,
+
+        // A hatch under a nailed lid, which only opens from below: an arrival-only end.
+        ClosedHatch = 9,
+
+        // A mine mouth with boards nailed across it, which only opens from inside: an
+        // arrival-only end.
+        BoardedMouth = 10
     }
 }

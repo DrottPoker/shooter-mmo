@@ -19,7 +19,6 @@ namespace Mmorpg.Client.Editor
             diagonals: false,
             chasms: false,
             openings: new[] { UndergroundRoomOpeningKind.StairUp, UndergroundRoomOpeningKind.StairDown },
-            hatches: Array.Empty<UndergroundRoomOpeningKind>(),
             floorMargin: 0f,
             floorChunkCells: 2);
 
@@ -32,14 +31,12 @@ namespace Mmorpg.Client.Editor
             diagonals: true,
             chasms: true,
             openings: new[] { UndergroundRoomOpeningKind.Frame, UndergroundRoomOpeningKind.Shaft },
-            hatches: new[] { UndergroundRoomOpeningKind.Shaft },
             floorMargin: 0.2f,
             floorChunkCells: 4);
 
         public static readonly IReadOnlyList<UndergroundRoomKit> All = new[] { Masonry, Cave };
 
         private readonly UndergroundRoomOpeningKind[] openings;
-        private readonly UndergroundRoomOpeningKind[] hatches;
 
         private UndergroundRoomKit(
             string name,
@@ -50,7 +47,6 @@ namespace Mmorpg.Client.Editor
             bool diagonals,
             bool chasms,
             UndergroundRoomOpeningKind[] openings,
-            UndergroundRoomOpeningKind[] hatches,
             float floorMargin,
             int floorChunkCells)
         {
@@ -62,7 +58,6 @@ namespace Mmorpg.Client.Editor
             AllowsDiagonals = diagonals;
             AllowsChasms = chasms;
             this.openings = openings;
-            this.hatches = hatches;
             FloorMargin = floorMargin;
             FloorChunkCells = floorChunkCells;
         }
@@ -133,13 +128,6 @@ namespace Mmorpg.Client.Editor
         public bool Allows(UndergroundRoomOpeningKind kind)
         {
             return Array.IndexOf(openings, kind) >= 0;
-        }
-
-        // Whether an opening of the kind has a hatch as its surface end, which the room builder
-        // builds when its transition leads to the surface.
-        public bool HasHatch(UndergroundRoomOpeningKind kind)
-        {
-            return Array.IndexOf(hatches, kind) >= 0;
         }
 
         // Whether a character of rows that the format knows may stand in a map of the kit.

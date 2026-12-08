@@ -1,8 +1,10 @@
 using System;
+using System.IO;
 using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
+using UnityEngine;
 using static Mmorpg.Client.Tests.EditMode.UndergroundRoomTestMaps;
 
 namespace Mmorpg.Client.Tests.EditMode
@@ -24,11 +26,11 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void TheFormatVersionIsOne()
+        public void TheFormatVersionIsTwo()
         {
             var document = WithStairUp(Rows());
-            document.formatVersion = 2;
-            AssertError(Map(document), "formatVersion is 2");
+            document.formatVersion = 1;
+            AssertError(Map(document), "formatVersion is 1; the format is 2, which adds origin, an opening's surface and way, and drops");
         }
 
         [Test]
@@ -86,7 +88,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var rows = Rows();
             rows[3] = "#..Q.#";
-            AssertError(Map(WithStairUp(rows)), "the mark 'Q' at column 3, row 3 is declared in neither");
+            AssertError(Map(WithStairUp(rows)), "the mark 'Q' at column 3, row 3 is declared in none of pieces, openings, and drops");
         }
 
         [Test]
@@ -341,11 +343,17 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void ThePlaceIsAsLargeAsTheMap()
+        public void ThePlaceIsTheMapsOriginAndSize()
         {
             var manifest = Manifest();
             manifest.places[1].bounds.maximumZ -= 2f;
-            AssertError(Map(StairDownRoom()).Validate(manifest), "the place 'test-room' is 12 m by 10 m; the map is 12 m by 12 m");
+            AssertError(Map(StairDownRoom()).Validate(manifest),
+                "the place 'test-room' lies at x 0 m to 12 m and z 1000 m to 1010 m; the map's origin and size give x 0 m to 12 m and z 1000 m to 1012 m",
+                UndergroundRoomSync.MenuPath);
+
+            var moved = StairDownRoom();
+            moved.origin.x = 2f;
+            AssertError(Map(moved).Validate(Manifest()), "the map's origin and size give x 2 m to 14 m");
         }
 
         [Test]
@@ -353,18 +361,162 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var manifest = Manifest();
             manifest.transitions[1].id = "other";
-            AssertError(Map(StairDownRoom()).Validate(manifest), "the opening 'D' names the transition 'test-down', which World 'test-world' does not have");
+            AssertError(Map(StairDownRoom()).Validate(manifest),
+                "the opening 'D' names the transition 'test-down', which World 'test-world' does not have", UndergroundRoomSync.MenuPath);
 
             manifest = Manifest();
             manifest.transitions[0].ends[1].placeId = "surface";
             AssertError(Map(StairDownRoom()).Validate(manifest), "the opening 'A' names the transition 'test-entry', which has no end in the place 'test-room'");
 
-            // An opening is an end that is entered, which an arrival-only end is not.
             manifest = Manifest();
-            manifest.transitions[0].ends[1].arrivalOnly = true;
-            manifest.transitions[0].ends[1].volume = new WorldVolumeDocument();
-            AssertError(Map(StairDownRoom()).Validate(manifest),
-                "the opening 'A' names the transition 'test-entry', whose end in the place 'test-room' is arrival only; the map cannot express an arrival-only end yet");
+            var withDrop = StairDownRoom();
+            withDrop.rows[2] = "#...P#";
+            withDrop.drops = new[] { Drop() };
+            AssertError(Map(withDrop).Validate(manifest), "the drop 'P' names the transition 'test-pit', which World 'test-world' does not have");
+        }
+
+        [Test]
+        public void AnOpeningsSurfaceNamesAnEntranceThatPairsWithIt()
+        {
+            var opening = Shaft();
+            opening.surface = Surface("Trapdoor");
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L' names the unknown entrance 'Trapdoor'; the entrances are Hatch, Mouth, Pit, and Custom");
+
+            opening = Shaft();
+            opening.surface = Surface("Mouth");
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L', a Shaft, has the entrance Mouth, which pairs with a Frame; a Shaft's entrance is Hatch or Custom");
+
+            opening = Frame();
+            opening.surface = Surface("Pit");
+            AssertError(Map(CaveRoomWith(frame: opening)), "the opening 'F', a Frame, has the entrance Pit, which pairs with a drop; a Frame's entrance is Mouth or Custom");
+
+            opening = Shaft();
+            opening.surface = Surface("Hatch", facing: "up");
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L' has an entrance that faces 'up'");
+
+            opening = Shaft();
+            opening.surface = Surface("Hatch");
+            AssertValid(Map(CaveRoomWith(shaft: opening)));
+            opening.surface = new UndergroundRoomSurfaceDocument { entrance = "Custom" };
+            AssertValid(Map(CaveRoomWith(shaft: opening)));
+        }
+
+        [Test]
+        public void AnOpeningThatLeadsOnlyOutHasAClosedEntrance()
+        {
+            var opening = Shaft();
+            opening.way = "in";
+            opening.surface = Surface("Hatch");
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L' has the way 'in'; way is both or out");
+
+            opening = Shaft();
+            opening.way = UndergroundRoomMap.WayOut;
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L' leads only out but has no surface", "Hatch or Mouth");
+
+            opening.surface = new UndergroundRoomSurfaceDocument { entrance = "Custom" };
+            AssertError(Map(CaveRoomWith(shaft: opening)), "the opening 'L' leads only out, but its entrance Custom has no closed look");
+
+            opening.surface = Surface("Hatch");
+            AssertValid(Map(CaveRoomWith(shaft: opening)));
+        }
+
+        [Test]
+        public void ADropStandsOnFreeFloorWithAPitAbove()
+        {
+            AssertValid(Map(CaveRoomWith(drop: Drop())));
+
+            var drop = Drop();
+            drop.surface = Surface("Hatch");
+            AssertError(Map(CaveRoomWith(drop: drop)), "the drop 'P' has the entrance Hatch, which does not pair with a drop; a drop's entrance is Pit");
+
+            drop = Drop();
+            drop.surface = null;
+            AssertError(Map(CaveRoomWith(drop: drop)), "the drop 'P' has no surface");
+
+            drop = Drop();
+            drop.facing = "down";
+            AssertError(Map(CaveRoomWith(drop: drop)), "the drop 'P' faces 'down'");
+
+            drop = Drop();
+            drop.transition = " ";
+            AssertError(Map(CaveRoomWith(drop: drop)), "the drop 'P' names no transition");
+
+            // On the entry cell of the Frame, at column 1, row 2.
+            var document = CaveRoomWith(drop: Drop());
+            SetCell(document.rows, 4, 5, '.');
+            SetCell(document.rows, 1, 2, 'P');
+            AssertError(Map(document), "the drop 'P' at column 1, row 2 is not on free floor: it stands on the entry cell of the opening 'F'");
+
+            document = CaveRoomWith(drop: Drop());
+            SetCell(document.rows, 5, 5, 'P');
+            AssertError(Map(document), "the drop 'P' at column 4, row 5 must stand in exactly one cell");
+        }
+
+        [Test]
+        public void ATransitionHasOneEndInARoom()
+        {
+            var drop = Drop(transition: UndergroundRoomTestMaps.Transition);
+            AssertError(Map(CaveRoomWith(drop: drop)), "the mark 'P' names the transition 'test-entry', which the mark 'F' names already");
+        }
+
+        [Test]
+        public void TheLoaderFindsEveryUnknownAndMissingKey()
+        {
+            const string valid = "{ \"formatVersion\": 2, \"kit\": \"Cave\", \"origin\": { \"x\": 0, \"z\": 1000 },"
+                + " \"rows\": [ \"#####\", \"#...#\", \"#P..#\", \"##L##\" ],"
+                + " \"pieces\": [],"
+                + " \"openings\": [ { \"mark\": \"L\", \"piece\": \"Shaft\", \"toward\": \"south\", \"transition\": \"test-down\", \"way\": \"both\","
+                + " \"surface\": { \"entrance\": \"Hatch\", \"x\": 20, \"z\": 20, \"facing\": \"north\" } } ],"
+                + " \"drops\": [ { \"mark\": \"P\", \"facing\": \"south\", \"transition\": \"test-pit\","
+                + " \"surface\": { \"entrance\": \"Pit\", \"x\": 40, \"z\": 20, \"facing\": \"north\" } } ] }";
+            var map = LoadText(valid);
+            AssertValid(map);
+            Assert.That(map.Origin, Is.EqualTo(new Vector2(0f, 1000f)));
+            Assert.That(map.Openings[0].surface.entrance, Is.EqualTo("Hatch"));
+            Assert.That(map.Drops[0].surface.x, Is.EqualTo(40f));
+
+            foreach (var (from, to, key, noun) in new[]
+                     {
+                         ("\"kit\"", "\"kitt\": \"Cave\", \"kit\"", "kitt", "a room map"),
+                         ("\"x\": 0, \"z\": 1000", "\"x\": 0, \"y\": 0, \"z\": 1000", "origin.y", "origin"),
+                         ("\"pieces\": []", "\"pieces\": [ { \"mark\": \"b\", \"piece\": \"Barrel\", \"turn\": 90 } ]", "pieces[0].turn", "a piece"),
+                         ("\"way\": \"both\"", "\"way\": \"both\", \"surfce\": {}", "openings[0].surfce", "an opening"),
+                         ("\"x\": 20,", "\"x\": 20, \"height\": 1,", "openings[0].surface.height", "a surface"),
+                         ("\"facing\": \"south\", \"transition\": \"test-pit\"", "\"facing\": \"south\", \"cell\": 1, \"transition\": \"test-pit\"", "drops[0].cell", "a drop"),
+                         ("\"x\": 40,", "\"x\": 40, \"depth\": 3,", "drops[0].surface.depth", "a surface")
+                     })
+            {
+                Assert.That(valid, Does.Contain(from));
+                var errors = LoadText(valid.Replace(from, to)).Validate();
+                Assert.That(errors, Has.Some.Contains("the key '" + key + "' is no part of the format; the keys of " + noun + " are"), key);
+            }
+
+            AssertHasError(LoadText(valid.Replace("\"origin\": { \"x\": 0, \"z\": 1000 },", string.Empty)), "origin is missing");
+            AssertHasError(LoadText(valid.Replace("\"x\": 0, \"z\": 1000", "\"x\": 0")), "origin.z is missing");
+            AssertHasError(LoadText(valid.Replace("\"x\": 20, \"z\": 20, ", "\"x\": 20, ")), "openings[0].surface.z is missing");
+            AssertHasError(LoadText(valid.Replace("\"entrance\": \"Hatch\", \"x\": 20, \"z\": 20, \"facing\": \"north\"", "\"entrance\": \"Custom\", \"x\": 20")),
+                "openings[0].surface.x is given, but the entrance Custom takes only its name");
+
+            // Without a surface, the opening's surface is none, not an empty one.
+            var rooms = LoadText(valid.Replace(", \"way\": \"both\", \"surface\": { \"entrance\": \"Hatch\", \"x\": 20, \"z\": 20, \"facing\": \"north\" }", string.Empty));
+            Assert.That(rooms.Openings[0].surface, Is.Null);
+        }
+
+        [Test]
+        public void TheLoaderTakesNoRoomListForAMap()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "room-maps-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var rooms = UndergroundRoomMap.Directory(directory);
+                Directory.CreateDirectory(rooms);
+                File.WriteAllText(Path.Combine(rooms, UndergroundRoomSync.ReadmeName), "# Rooms");
+                Assert.That(UndergroundRoomSync.LoadMaps(directory), Is.Empty);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
         }
 
         [Test]
@@ -649,6 +801,22 @@ namespace Mmorpg.Client.Tests.EditMode
                 StairDown());
             document.partitions = new[] { ".......", ".......", partitions, partitions, partitions, "......." };
             return document;
+        }
+
+        // A map read from the text, as a file of the content is.
+        private static UndergroundRoomMap LoadText(string text)
+        {
+            var path = Path.Combine(Path.GetTempPath(), "room-map-" + Guid.NewGuid().ToString("N"), PlaceId + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            try
+            {
+                File.WriteAllText(path, text);
+                return UndergroundRoomMap.Load(path);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(path), true);
+            }
         }
 
         // A World whose place 'test-room' is 12 m by 12 m, with both transitions of the test maps.

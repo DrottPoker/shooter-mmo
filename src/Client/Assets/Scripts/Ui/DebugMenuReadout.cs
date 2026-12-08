@@ -1,12 +1,30 @@
 using System.Globalization;
 using Mmorpg.Client.Gameplay;
+using Mmorpg.Client.Worlds;
+using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
     // The texts of the Debug menu's numbers, every one read from the client measurements, so the
-    // menu shows what the recorder measured and computes nothing of its own.
+    // menu shows what the recorder measured and computes nothing of its own, and the place the
+    // player stands in, read from the scene's places.
     public static class DebugMenuReadout
     {
+        public const string NoPlace = "No place";
+
+        // The id of the place whose rectangle holds the position, as the place presenter finds
+        // it, or NoPlace when the position lies in none or the scene has no places.
+        public static string Place(WorldPlacesAuthoring places, Vector3 position)
+        {
+            if (places == null)
+            {
+                return NoPlace;
+            }
+
+            var place = places.FindPlace(position);
+            return place >= 0 ? places.Place(place).id : NoPlace;
+        }
+
         public static string FrameGlance(ClientMeasurements measurements)
         {
             var telemetry = measurements.Telemetry;

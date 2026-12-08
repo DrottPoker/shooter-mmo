@@ -605,178 +605,105 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(openings, Is.GreaterThan(0), "no room has a Frame or a Shaft");
         }
 
-        // Every opening that its kit gives a hatch has the hatch at its transition's other end when
-        // that end lies on the surface, in the group HatchGroupName of the transition below
-        // Environment at the World's ground height: the black square around the middle of the
-        // end's volume, which does not collide, the volume the square inset by the curb's width
-        // from the ground up; on the open side, the side the end's arrival lies on, a sill lower
-        // than a step that does not collide, and on each of the three other sides a curb higher
-        // than a step that does, named by its side seen from the open side; the ladder's top
-        // against the curb across from the open side; and the opening, a ladder down, whose click
-        // area covers all of them from below the ground to above the ladder. An opening whose
-        // transition leads to another underground place has no hatch.
+        // Every entrance of the library that a map names on the surface stands in the scene as
+        // the library plans it, in its group UndergroundRoomEntrance.GroupName of its transition
+        // below Environment at the plan's place and turn: one object per box of the plan, named
+        // by the group and the box's role, drawn where the box lies, unlit black where the box is
+        // black, and with a collider exactly where the box collides; and the opening of its end
+        // with the plan's kind and click area. Every entrance group below Environment is one of
+        // the plan's.
         [Test]
-        public void EveryOpeningWithAHatchHasItOnTheSurface()
+        public void EveryPlannedEntranceStandsOnTheSurface()
         {
-            var hatches = 0;
+            var entrances = 0;
             ForEveryWorld((worldId, scene, rooms) =>
             {
                 var manifest = DevelopmentWorldBuilder.LoadManifest(worldId);
-                var ground = manifest.groundHeight;
+                var plan = UndergroundRoomSync.Plan(UndergroundRoomBuilder.WorldDirectory(worldId), manifest);
                 var environment = scene.GetRootGameObjects().Single(root => root.name == "Environment").transform;
-                const float curb = UndergroundRoomHatch.CurbWidth;
-                foreach (var room in rooms)
+                var places = rooms[0].Places;
+                var planned = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var transition in plan.Transitions)
                 {
-                    foreach (var piece in room.Layout.Pieces.Where(candidate => UndergroundRoomBuilder.HasHatch(room.Grid.Kit, candidate)))
+                    foreach (var end in transition.Ends.Where(candidate => candidate.Entrance != null))
                     {
-                        var name = room.Name + " " + piece.TransitionId;
-                        var transition = room.Places.TransitionIndex(piece.TransitionId);
-                        Assert.That(transition, Is.GreaterThanOrEqualTo(0), name);
-                        var ends = room.Places.Transition(transition).ends;
-                        var end = Array.FindIndex(ends, candidate => candidate.placeId != room.Map.PlaceId);
-                        Assert.That(end, Is.GreaterThanOrEqualTo(0), name);
-                        var groupName = UndergroundRoomBuilder.HatchGroupName(piece.TransitionId);
+                        entrances++;
+                        var entrance = end.Entrance;
+                        var groupName = UndergroundRoomEntrance.GroupName(transition.Id);
+                        var name = worldId + " " + groupName;
+                        planned.Add(groupName);
                         var group = environment.Find(groupName);
-                        if (manifest.places.Single(candidate => candidate.id == ends[end].placeId).kind != WorldPlaceKinds.Surface)
-                        {
-                            Assert.That(group, Is.Null, name + " leads underground and has no hatch");
-                            continue;
-                        }
-
-                        hatches++;
                         Assert.That(group, Is.Not.Null, name);
-                        Assert.That(Vector3.Distance(group.position, new Vector3(0f, ground, 0f)), Is.LessThan(Tolerance), name);
-                        Assert.That(group.rotation, Is.EqualTo(Quaternion.identity), name);
-
-                        // The square around the volume.
-                        var opening = group.Find(groupName + "Opening");
-                        Assert.That(opening, Is.Not.Null, name);
-                        Assert.That(opening.GetComponent<Collider>(), Is.Null, name);
-                        Assert.That(AssetDatabase.GetAssetPath(opening.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), name);
-                        var drawn = opening.GetComponent<Renderer>().bounds;
-                        Assert.That(drawn.max.y, Is.InRange(ground, ground + 0.1f), name);
-                        var square = Rect.MinMaxRect(drawn.min.x, drawn.min.z, drawn.max.x, drawn.max.z);
-                        Assert.That(square.width, Is.EqualTo(UndergroundRoomHatch.Size).Within(Tolerance), name);
-                        Assert.That(square.height, Is.EqualTo(UndergroundRoomHatch.Size).Within(Tolerance), name);
-                        var volume = ends[end].volume;
-                        Assert.That(volume.minimumX, Is.EqualTo(square.xMin + curb).Within(0.01f), name);
-                        Assert.That(volume.maximumX, Is.EqualTo(square.xMax - curb).Within(0.01f), name);
-                        Assert.That(volume.minimumZ, Is.EqualTo(square.yMin + curb).Within(0.01f), name);
-                        Assert.That(volume.maximumZ, Is.EqualTo(square.yMax - curb).Within(0.01f), name);
-                        Assert.That(volume.minimumY, Is.EqualTo(ground).Within(0.01f), name);
-                        Assert.That(volume.maximumY, Is.EqualTo(ground + UndergroundRoomHatch.VolumeHeight).Within(0.01f), name);
-
-                        // The open side toward the arrival, the curbs on the others, each named by its
-                        // side for someone who steps in from the open side.
-                        var outward = OpenSide(square, new Vector2(ends[end].arrival.x, ends[end].arrival.z), name);
-                        var right = new Vector2(-outward.y, outward.x);
-                        var curbs = group.GetComponentsInChildren<BoxCollider>(true);
-                        Assert.That(curbs.Select(collider => collider.name), Is.EquivalentTo(new[] { "CurbRight", "CurbBack", "CurbLeft" }.Select(side => groupName + side)), name);
-                        foreach (var side in new[] { Vector2.up, Vector2.right, Vector2.down, Vector2.left })
+                        Assert.That(Vector3.Distance(group.position, entrance.GroupPosition), Is.LessThan(Tolerance), name);
+                        Assert.That(Quaternion.Angle(group.rotation, Quaternion.Euler(0f, entrance.GroupYaw, 0f)), Is.LessThan(0.01f), name);
+                        Assert.That(group.Cast<Transform>().Select(child => child.name),
+                            Is.EquivalentTo(entrance.Boxes.Select(box => groupName + box.Role)), name);
+                        foreach (var box in entrance.Boxes)
                         {
-                            var strip = Strip(square, side, curb);
-                            var covering = curbs.Where(collider => Covers(collider.bounds, strip)).ToArray();
-                            if (side == outward)
+                            var part = group.Find(groupName + box.Role);
+                            var expected = EntranceBox(group, box);
+                            var drawn = part.GetComponent<Renderer>().bounds;
+                            if (box.Decal)
                             {
-                                Assert.That(curbs.Where(collider => OverlapDepth(collider.bounds, strip) > Tolerance), Is.Empty, name + ": a curb on the open side");
-                                var sill = group.Find(groupName + "Sill");
-                                Assert.That(sill, Is.Not.Null, name);
-                                Assert.That(sill.GetComponent<Collider>(), Is.Null, name);
-                                Assert.That(Covers(sill.GetComponent<Renderer>().bounds, strip), Is.True, name + ": the sill");
-                                Assert.That(sill.GetComponent<Renderer>().bounds.max.y, Is.LessThan(ground + DevelopmentWorldBuilder.StepHeight), name);
-                                continue;
+                                Assert.That(drawn.center.x, Is.EqualTo(expected.center.x).Within(Tolerance), part.name);
+                                Assert.That(drawn.center.z, Is.EqualTo(expected.center.z).Within(Tolerance), part.name);
+                                Assert.That(drawn.size.x, Is.EqualTo(expected.size.x).Within(Tolerance), part.name);
+                                Assert.That(drawn.size.z, Is.EqualTo(expected.size.z).Within(Tolerance), part.name);
+                                Assert.That(drawn.max.y, Is.InRange(entrance.GroupPosition.y, entrance.GroupPosition.y + 0.1f), part.name);
+                            }
+                            else
+                            {
+                                AssertBounds(drawn, expected, part.name);
                             }
 
-                            Assert.That(covering, Has.Length.EqualTo(1), name + ": the curb toward " + side);
-                            var bounds = covering[0].bounds;
-                            Assert.That(bounds.min.y, Is.EqualTo(ground).Within(Tolerance), covering[0].name);
-                            Assert.That(bounds.max.y, Is.GreaterThan(ground + DevelopmentWorldBuilder.StepHeight), covering[0].name);
-                            var role = side == -outward ? "CurbBack" : Vector2.Dot(side, right) > 0f ? "CurbRight" : "CurbLeft";
-                            Assert.That(covering[0].name, Is.EqualTo(groupName + role), name + ": the curb toward " + side);
+                            // In daylight an entrance stands whole: nothing of it is drawn from one side only.
+                            Assert.That(part.GetComponent<OneSidedWall>(), Is.Null, part.name);
+                            var black = AssetDatabase.GetAssetPath(part.GetComponent<Renderer>().sharedMaterial) == DevelopmentWorldPalette.VoidMaterialPath;
+                            Assert.That(black, Is.EqualTo(box.Material == UndergroundRoomEntranceMaterial.Void), part.name + " is black");
+                            var collider = part.GetComponent<Collider>();
+                            Assert.That(collider != null && collider.enabled, Is.EqualTo(box.Collides), part.name + " collides");
+                            if (box.Collides)
+                            {
+                                AssertBounds(collider.bounds, expected, part.name + "'s collider");
+                            }
                         }
 
-                        // The ladder's top rises inside the square against the back curb.
-                        var back = square.center - (outward * (UndergroundRoomHatch.Size * 0.5f));
-                        var ladder = group.Cast<Transform>().Where(child => child.name.StartsWith(groupName + "Ladder", StringComparison.Ordinal)).ToArray();
-                        Assert.That(ladder.Select(part => part.name), Does.Contain(groupName + "LadderRailRight").And.Contain(groupName + "LadderRailLeft"), name);
-                        foreach (var part in ladder)
-                        {
-                            Assert.That(part.GetComponent<Collider>(), Is.Null, part.name);
-                            var bounds = part.GetComponent<Renderer>().bounds;
-                            var center = new Vector2(bounds.center.x, bounds.center.z);
-                            Assert.That(Vector2.Dot(center - back, outward), Is.InRange(0f, 0.1f), part.name + " stands against the back curb");
-                            Assert.That(Mathf.Abs(Vector2.Dot(center - square.center, right)), Is.LessThan(UndergroundRoomHatch.Size * 0.5f), part.name);
-                            Assert.That(bounds.max.y, Is.LessThanOrEqualTo(ground + UndergroundRoomHatch.LadderHeight + Tolerance), part.name);
-                        }
-
-                        Assert.That(group.Find(groupName + "LadderRailRight").GetComponent<Renderer>().bounds.max.y, Is.EqualTo(ground + UndergroundRoomHatch.LadderHeight).Within(Tolerance), name);
-
-                        // The opening, a ladder down, whose click area covers every piece.
-                        Assert.That(room.Places.OpeningKind(transition, end), Is.EqualTo(TransitionOpeningKind.LadderDown), name);
-                        var pieces = RendererBounds(group.GetComponentsInChildren<Renderer>(true));
-                        var area = room.Places.OpeningArea(transition, end);
-                        var clearance = DevelopmentWorld2Builder.OpeningAreaClearance;
-                        Assert.That(area.min.x, Is.EqualTo(pieces.min.x).Within(Tolerance), name);
-                        Assert.That(area.max.x, Is.EqualTo(pieces.max.x).Within(Tolerance), name);
-                        Assert.That(area.min.z, Is.EqualTo(pieces.min.z).Within(Tolerance), name);
-                        Assert.That(area.max.z, Is.EqualTo(pieces.max.z).Within(Tolerance), name);
-                        Assert.That(area.min.y, Is.EqualTo(pieces.min.y - clearance).Within(Tolerance), name);
-                        Assert.That(area.max.y, Is.EqualTo(pieces.max.y + clearance).Within(Tolerance), name);
+                        var index = places.TransitionIndex(transition.Id);
+                        Assert.That(index, Is.GreaterThanOrEqualTo(0), name);
+                        var endIndex = Array.FindIndex(places.Transition(index).ends, candidate => candidate.placeId == end.PlaceId);
+                        Assert.That(endIndex, Is.GreaterThanOrEqualTo(0), name);
+                        Assert.That(places.OpeningKind(index, endIndex), Is.EqualTo(entrance.OpeningKind), name);
+                        AssertBounds(places.OpeningArea(index, endIndex), entrance.Area, name + "'s click area");
                     }
                 }
+
+                var built = environment.Cast<Transform>().Select(child => child.name).Where(child => child.EndsWith("Entrance", StringComparison.Ordinal));
+                Assert.That(built, Is.EquivalentTo(planned), worldId);
             });
 
-            Assert.That(hatches, Is.GreaterThan(0), "no opening has a hatch on the surface");
+            Assert.That(entrances, Is.GreaterThan(0), "no map names an entrance of the library");
         }
 
-        // The side of the square, outward, that the arrival lies beyond: beyond it on exactly one
-        // axis and within the square's width on the other.
-        private static Vector2 OpenSide(Rect square, Vector2 arrival, string name)
+        // The world box of an entrance's box in its group.
+        private static Bounds EntranceBox(Transform group, UndergroundRoomEntranceBox box)
         {
-            var beyondX = arrival.x < square.xMin || arrival.x > square.xMax;
-            var beyondZ = arrival.y < square.yMin || arrival.y > square.yMax;
-            Assert.That(beyondX != beyondZ, Is.True, name + ": the arrival " + arrival + " lies beyond one side of the square " + square);
-            if (beyondZ)
+            var bounds = new Bounds(group.TransformPoint(box.Center), Vector3.zero);
+            for (var corner = 0; corner < 8; corner++)
             {
-                return arrival.y > square.yMax ? Vector2.up : Vector2.down;
+                var offset = new Vector3(
+                    (corner & 1) == 0 ? -0.5f : 0.5f,
+                    (corner & 2) == 0 ? -0.5f : 0.5f,
+                    (corner & 4) == 0 ? -0.5f : 0.5f);
+                bounds.Encapsulate(group.TransformPoint(box.Center + Vector3.Scale(offset, box.Size)));
             }
 
-            return arrival.x > square.xMax ? Vector2.right : Vector2.left;
+            return bounds;
         }
 
-        // The strip of the given width outside the square along its side toward the direction, x
-        // and z in a rectangle.
-        private static Rect Strip(Rect square, Vector2 side, float width)
+        private static void AssertBounds(Bounds actual, Bounds expected, string name)
         {
-            if (side == Vector2.up)
-            {
-                return Rect.MinMaxRect(square.xMin, square.yMax, square.xMax, square.yMax + width);
-            }
-
-            if (side == Vector2.down)
-            {
-                return Rect.MinMaxRect(square.xMin, square.yMin - width, square.xMax, square.yMin);
-            }
-
-            return side == Vector2.right
-                ? Rect.MinMaxRect(square.xMax, square.yMin, square.xMax + width, square.yMax)
-                : Rect.MinMaxRect(square.xMin - width, square.yMin, square.xMin, square.yMax);
-        }
-
-        // Whether the bounds cover the rectangle of x and z.
-        private static bool Covers(Bounds bounds, Rect rect)
-        {
-            return bounds.min.x <= rect.xMin + Tolerance && bounds.max.x >= rect.xMax - Tolerance
-                && bounds.min.z <= rect.yMin + Tolerance && bounds.max.z >= rect.yMax - Tolerance;
-        }
-
-        // How far the bounds reach into the rectangle of x and z: the narrower side of their
-        // overlap, 0 when they only touch.
-        private static float OverlapDepth(Bounds bounds, Rect rect)
-        {
-            var width = Mathf.Min(bounds.max.x, rect.xMax) - Mathf.Max(bounds.min.x, rect.xMin);
-            var depth = Mathf.Min(bounds.max.z, rect.yMax) - Mathf.Max(bounds.min.z, rect.yMin);
-            return width > 0f && depth > 0f ? Mathf.Min(width, depth) : 0f;
+            Assert.That(Vector3.Distance(actual.min, expected.min), Is.LessThan(Tolerance), name + ": the minimum " + actual.min.ToString("F3") + ", not " + expected.min.ToString("F3"));
+            Assert.That(Vector3.Distance(actual.max, expected.max), Is.LessThan(Tolerance), name + ": the maximum " + actual.max.ToString("F3") + ", not " + expected.max.ToString("F3"));
         }
 
         // An arrival stands on a free cell of floor at the cell's height.

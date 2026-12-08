@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "25d59368f05eb3befc2dd698869863609b6cf6992894a6b35f254eed09ba2905",
+  "revision": "111eb413c8ca96e38f4d73e7c9498808d16b453280b4bae7f49bdd199637803b",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -1589,6 +1589,22 @@
       "text": "Ready to turn in"
     },
     {
+      "key": "ui/transitions/boarded-mouth",
+      "text": "Open the boarded mouth"
+    },
+    {
+      "key": "ui/transitions/boarded-mouth-examine",
+      "text": "Boards nailed across a mine mouth. It only opens from the inside."
+    },
+    {
+      "key": "ui/transitions/closed-hatch",
+      "text": "Open the hatch"
+    },
+    {
+      "key": "ui/transitions/closed-hatch-examine",
+      "text": "A hatch under a nailed lid. It only opens from below."
+    },
+    {
       "key": "ui/transitions/ladder-down",
       "text": "Climb down the ladder"
     },
@@ -1619,6 +1635,14 @@
     {
       "key": "ui/transitions/mine-exit-examine",
       "text": "A timber frame in the rock. The way back out of the mine."
+    },
+    {
+      "key": "ui/transitions/pit-down",
+      "text": "Jump down"
+    },
+    {
+      "key": "ui/transitions/pit-down-examine",
+      "text": "A pit in the ground that drops into the dark. There is no climbing back up."
     },
     {
       "key": "ui/transitions/stairs-down",

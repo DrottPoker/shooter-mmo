@@ -1,6 +1,7 @@
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Masonry",
+    "origin": { "x": 0, "z": 1000 },
     "rows": [
         "#A#########",
         "#A#########",
@@ -33,7 +34,8 @@
         { "mark": "S", "piece": "Stool", "turnDegrees": 0, "east": 0.0, "north": 0.6 }
     ],
     "openings": [
-        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "keep-cellar-entry" },
+        { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "keep-cellar-entry",
+          "surface": { "entrance": "Custom" } },
         { "mark": "D", "piece": "StairDown", "toward": "south", "transition": "keep-cellar-stair" }
     ]
 }

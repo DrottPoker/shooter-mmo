@@ -1,6 +1,7 @@
 {
-    "formatVersion": 1,
+    "formatVersion": 2,
     "kit": "Masonry",
+    "origin": { "x": 0, "z": 1220 },
     "rows": [
         "#A##########",
         "#A##########",

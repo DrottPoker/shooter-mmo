@@ -43,6 +43,7 @@ namespace Mmorpg.Client.Ui
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private ClientContentReport content;
         private LocalPlayerSource localPlayers;
+        private WorldPlacesAuthoring places;
         private UiWindowManager windowManager;
         // The local player of this frame.
         private LocalPlayerController localPlayerController;
@@ -55,6 +56,7 @@ namespace Mmorpg.Client.Ui
         private Vector3 pointerPoint;
 
         private TextMeshProUGUI playerPosition;
+        private TextMeshProUGUI playerPlace;
         private TextMeshProUGUI playerFacing;
         private TextMeshProUGUI playerChunk;
         private TextMeshProUGUI playerWater;
@@ -136,6 +138,7 @@ namespace Mmorpg.Client.Ui
             IRealtimeMovementChannel movement,
             IRealtimePlayerChannel players,
             LocalPlayerSource localPlayerSource,
+            WorldPlacesAuthoring worldPlaces,
             PlayerBodyTintSetting tintSetting,
             WorldDebugViewSettings debugViewSettings,
             Material debugLineMaterial,
@@ -150,6 +153,7 @@ namespace Mmorpg.Client.Ui
             realtimeMovement = movement;
             realtimePlayers = players;
             localPlayers = localPlayerSource;
+            places = worldPlaces;
             bodyTint = tintSetting;
             viewSettings = debugViewSettings;
             lineMaterial = debugLineMaterial;
@@ -272,6 +276,7 @@ namespace Mmorpg.Client.Ui
         {
             TemporaryMenuWindow.AddSection(page, "Position");
             playerPosition = TemporaryMenuWindow.AddValue(page, "Player");
+            playerPlace = TemporaryMenuWindow.AddValue(page, "Place");
             playerFacing = TemporaryMenuWindow.AddValue(page, "Facing");
             playerChunk = TemporaryMenuWindow.AddValue(page, "Collision chunk");
             playerWater = TemporaryMenuWindow.AddValue(page, "Water depth");
@@ -540,6 +545,7 @@ namespace Mmorpg.Client.Ui
             if (localPlayerController == null || !localPlayerController.IsServerAuthoritative || session == null)
             {
                 Set(playerPosition, "No local player", WorldDebugHealth.Unavailable);
+                Set(playerPlace, "-", WorldDebugHealth.Unavailable);
                 Set(playerFacing, "-", WorldDebugHealth.Unavailable);
                 Set(playerChunk, "-", WorldDebugHealth.Unavailable);
                 Set(playerWater, "-", WorldDebugHealth.Unavailable);
@@ -548,6 +554,8 @@ namespace Mmorpg.Client.Ui
             {
                 var state = localPlayerController.PredictedState;
                 Set(playerPosition, Coordinates(state.PositionX, state.PositionY, state.PositionZ));
+                var place = DebugMenuReadout.Place(places, new Vector3(state.PositionX, state.PositionY, state.PositionZ));
+                Set(playerPlace, place, place == DebugMenuReadout.NoPlace ? WorldDebugHealth.Unavailable : WorldDebugHealth.Neutral);
                 Set(playerFacing, state.YawDegrees.ToString("0", CultureInfo.InvariantCulture) + " degrees");
                 var chunkSize = session.CollisionWorld.ChunkSize;
                 Set(
@@ -834,7 +842,7 @@ namespace Mmorpg.Client.Ui
             }
 
             var state = localPlayerController.PredictedState;
-            Copy("player position", state.PositionX, state.PositionY, state.PositionZ);
+            Copy("player position", state.PositionX, state.PositionY, state.PositionZ, DebugMenuReadout.Place(places, new Vector3(state.PositionX, state.PositionY, state.PositionZ)));
         }
 
         private void CopyPointerPosition()
@@ -848,9 +856,10 @@ namespace Mmorpg.Client.Ui
             Copy("ground at the pointer", pointerPoint.x, pointerPoint.y, pointerPoint.z);
         }
 
-        private void Copy(string what, float x, float y, float z)
+        // The coordinates, and after them the place when one is given.
+        private void Copy(string what, float x, float y, float z, string place = null)
         {
-            var text = Format(x) + ", " + Format(y) + ", " + Format(z);
+            var text = Format(x) + ", " + Format(y) + ", " + Format(z) + (place != null ? " (" + place + ")" : string.Empty);
             GUIUtility.systemCopyBuffer = text;
             SetStatus("Copied the " + what + ": " + text, TemporaryUiKit.SuccessColor);
         }
