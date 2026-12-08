@@ -84,7 +84,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var entry = plan.Transition(UndergroundRoomTestMaps.Transition);
             Assert.That(entry.Ends.Select(end => end.PlaceId), Is.EqualTo(new[] { "surface", PlaceId }));
             Assert.That(entry.Ends.Any(end => end.ArrivalOnly), Is.False);
-            Assert.That(entry.Ends[0].Entrance.OpeningKind, Is.EqualTo(TransitionOpeningKind.MineEntrance));
+            Assert.That(entry.Ends[0].Entrance.OpeningKind, Is.EqualTo(TransitionOpeningKind.PassageEntrance));
 
             var down = plan.Transition(DownTransition);
             Assert.That(down.Ends.Select(end => end.PlaceId), Is.EqualTo(new[] { "surface", PlaceId }));

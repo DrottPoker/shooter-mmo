@@ -370,14 +370,15 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // A mine's mouth: a framed niche against a rock face, its anchor the middle of its
-        // panel's front on the ground and its facing the way out of the rock. A black panel on
-        // the face, black cheeks that make a niche NicheDepth deep in front of it, timber posts
-        // and a lintel at the niche's mouth, a black floor, and rock around the niche's sides,
-        // over it, and behind the panel, so in daylight it reads as a mouth in an outcrop. Its
-        // end's volume is the niche's floor between the posts, VolumeHeight high. Closed, boards
-        // are nailed across the niche's mouth and one black collider closes it. Its boxes are in
-        // the frame's own space, in a group at the anchor turned to the facing.
+        // A mouth: a framed niche against a rock face that leads into a room's passage, its
+        // anchor the middle of its panel's front on the ground and its facing the way out of the
+        // rock. A black panel on the face, black cheeks that make a niche NicheDepth deep in
+        // front of it, timber posts and a lintel at the niche's mouth, a black floor, and rock
+        // around the niche's sides, over it, and behind the panel, so in daylight it reads as a
+        // mouth in an outcrop. Its end's volume is the niche's floor between the posts,
+        // VolumeHeight high. Closed, boards are nailed across the niche's mouth and one black
+        // collider closes it. Its boxes are in the frame's own space, in a group at the anchor
+        // turned to the facing.
         private sealed class MouthEntrance : UndergroundRoomEntrance
         {
             public override string Name
@@ -415,7 +416,7 @@ namespace Mmorpg.Client.Editor
                 {
                     GroupPosition = panelFront,
                     GroupYaw = yaw,
-                    OpeningKind = closed ? TransitionOpeningKind.BoardedMouth : TransitionOpeningKind.MineEntrance
+                    OpeningKind = closed ? TransitionOpeningKind.BoardedMouth : TransitionOpeningKind.PassageEntrance
                 };
 
                 var inside = width - (post * 2f);
@@ -574,7 +575,7 @@ namespace Mmorpg.Client.Editor
         public const float BattenInset = 0.4f;
     }
 
-    // The measures of a mine's mouth, in meters.
+    // The measures of a mouth, in meters.
     internal static class UndergroundRoomMouthMeasures
     {
         // The framed opening against the rock face: a black panel PanelThickness thick on the

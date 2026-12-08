@@ -514,7 +514,9 @@ lead to a shaft whose ladder climbs to open ground in the World's south-east
 corner; a side drift holds five Iron Veins. In the town, a hatch with a ladder
 just north of the open house leads down a shaft into a small root cellar of
 the same rock: a landing, a ramp down, and a store with a pillar and an alcove,
-lit by two torches. See
+lit by two torches. A timber frame in the store's east wall leads out only, to
+a boarded mouth against the outside of the town's west wall, and a pit in the
+town's south-east part leads in only, down into the store's alcove. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character walks down the keep's cellar stair from its head; a stone curb
@@ -544,25 +546,27 @@ lit by two torches. See
   beside the bridge and the bridge's rails keep everyone from falling in, so the
   chasm is crossed only on the bridge. The posts of the timber sets and the torch stands are obstacles
   that the character walks around.
-- A left click on a mine's frame, on the ground inside it, or on a shaft's
+- A left click on a timber frame, on the ground inside it, or on a shaft's
   top, the mine's or the root cellar's hatch, takes the way through, as on a
   stair. The right-click menu offers
-  `Enter the mine` at the mine mouth, `Leave the mine` at the frame inside, which
+  `Enter the passage` at a framed mouth in a rock face, such as the mine mouth,
+  `Go through the passage` at a frame inside a room, such as the mine's, which
   leads back to the quarry, `Climb up the ladder` at a shaft's foot, and
   `Climb down the ladder` at a shaft's top on the surface, each with its
-  `Examine` text, such as `A timber frame in the rock. A mine leads into the
+  `Examine` text, such as `A timber frame in the rock. A passage leads into the
   dark.`.
 - A transition can lead one way only, so that its end in the new place is
   where characters arrive and never a way back. A character that walks onto that
   spot stays where it is, and its opening, if it has one, offers only
   `Examine`. On the surface such an end is a closed entrance: a hatch under a
-  nailed lid, `A hatch under a nailed lid. It only opens from below.`, or a mine
-  mouth with boards nailed across it, `Boards nailed across a mine mouth. It
-  only opens from the inside.`, which a character cannot walk into. A pit in
-  the ground leads only down: `Jump down` takes it, and its `Examine` says `A
-  pit in the ground that drops into the dark. There is no climbing back up.`
-  No development World has a one-way transition, a closed entrance, or a pit
-  yet.
+  nailed lid, `A hatch under a nailed lid. It only opens from below.`, or a
+  framed mouth with boards nailed across it, `Boards nailed across a timber
+  frame in the rock. It only opens from the inside.`, which a character cannot
+  walk into. A pit in the ground leads only down: `Jump down` takes it, and its
+  `Examine` says `A pit in the ground that drops into the dark. There is no
+  climbing back up.` The root cellar has both: its timber frame leads out to
+  the boarded mouth outside the town's west wall, and the pit in the town's
+  south-east part drops into its alcove, where nothing leads back up.
 - As the character steps onto the lowest steps of the keep's cellar stair or
   the stairwell, or onto a stair's top, the picture fades to black within a quarter of a
   second, and it stays black until the

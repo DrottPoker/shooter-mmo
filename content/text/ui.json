@@ -1592,7 +1592,7 @@
     },
     {
       "key": "ui/transitions/boarded-mouth-examine",
-      "text": "Boards nailed across a mine mouth. It only opens from the inside."
+      "text": "Boards nailed across a timber frame in the rock. It only opens from the inside."
     },
     {
       "key": "ui/transitions/closed-hatch",
@@ -1619,20 +1619,20 @@
       "text": "A ladder that leads up a shaft to daylight."
     },
     {
-      "key": "ui/transitions/mine-entrance",
-      "text": "Enter the mine"
+      "key": "ui/transitions/passage-entrance",
+      "text": "Enter the passage"
     },
     {
-      "key": "ui/transitions/mine-entrance-examine",
-      "text": "A timber frame in the rock. A mine leads into the dark."
+      "key": "ui/transitions/passage-entrance-examine",
+      "text": "A timber frame in the rock. A passage leads into the dark."
     },
     {
-      "key": "ui/transitions/mine-exit",
-      "text": "Leave the mine"
+      "key": "ui/transitions/passage-exit",
+      "text": "Go through the passage"
     },
     {
-      "key": "ui/transitions/mine-exit-examine",
-      "text": "A timber frame in the rock. The way back out of the mine."
+      "key": "ui/transitions/passage-exit-examine",
+      "text": "A timber frame in the rock. A passage leads out."
     },
     {
       "key": "ui/transitions/pit-down",

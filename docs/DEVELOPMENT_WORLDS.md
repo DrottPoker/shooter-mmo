@@ -143,6 +143,8 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | Arcade | Four pillars around X/Z `16` to `28` with a roof at 4 m | Walk under a roof, which fades while the character stands below it |
 | Open house | X `-27.5` to `-16.5`, Z `-27.5` to `-16.5`, doorway on the east side at Z `-23.2` to `-20.8` | Walk into a room through a door; the roof fades and the 4 m walls are cut to their base on the camera's side |
 | Root cellar hatch | X `-23` to `-21`, Z `-15.5` to `-13.5`, 1 m north of the open house, open toward the north | The way down to the [root cellar](#the-root-cellar), the library's `Hatch`; the builder builds it in the group `TownRootCellarHatchEntrance` below `Environment`, not below `Town` |
+| Root cellar pit | X `11` to `13`, Z `-29` to `-27`, in the town's south-east part, open toward the north | The way in only to the [root cellar](#the-root-cellar), the library's `Pit`, in the group `TownRootCellarPitEntrance` below `Environment` |
+| Root cellar back way | Against the outer face of the town's west wall, X `-39.8` to `-37`, Z `-23.6` to `-20.4`, facing west | The way out only of the [root cellar](#the-root-cellar), the library's `Mouth` in its closed look, in the group `TownRootCellarBackWayEntrance` below `Environment`; outside the town |
 | Test house | X `16` to `28`, Z `-15.5` to `-7.5`, turned so its door faces west, at Z `-10.8` to `-9.2` | Two storeys that open, described below |
 | Crates | Around `(23, 0, -23)` | Small obstacles |
 
@@ -354,7 +356,8 @@ of the rooms with their ways is generated beside the maps, in
 first level reached from another level: the surface leads to the upper cellar,
 and the upper cellar to the lower. The mine is the first place with two ways to
 the surface. The root cellar is the first room added without builder code, its
-hatch in the town included.
+hatch in the town included, and the first place with ways that lead one way
+only: a way out to a boarded mouth and a pit that leads in.
 
 | Place | Kind | Area | Contents |
 | --- | --- | --- | --- |
@@ -362,9 +365,10 @@ hatch in the town included.
 | `keep-cellar-upper` | underground | X `0` to `22`, Z `1000` to `1018` | The pilot keep's upper cellar: a storeroom, a partition across the room with an arched gateway, and a stair down |
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1236` | The lower cellar, a crypt with a raised part, 202 m north of the upper cellar |
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
-| `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, and a store |
+| `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, a store with a timber frame that leads out, and an alcove that a pit drops into |
 
-Five transitions join them:
+Seven transitions join them, two of them one way only, each with an
+arrival-only end that has no volume:
 
 | Transition | End | Place | Volume | Arrival |
 | --- | --- | --- | --- | --- |
@@ -378,6 +382,10 @@ Five transitions join them:
 | `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -162.3)`, yaw `0`, 2 m north of the volume on the open side |
 | `town-root-cellar-hatch` | Shaft foot | `town-root-cellar` | X `4.3` to `5.7`, Y `0.8` to `3.2`, Z `1452` to `1453.2` | `(5, 1, 1449)`, yaw `180`, on the landing 3 m south of the shaft's wall line |
 | `town-root-cellar-hatch` | Hatch | `surface` | X `-22.7` to `-21.3`, Y `0` to `2`, Z `-15.2` to `-13.8` | `(-22, 0, -11.8)`, yaw `0`, 2.6 m north of the volume on the open side |
+| `town-root-cellar-back-way` | Boarded mouth | `surface` | None: arrival only | `(-42, 0, -22)`, yaw `270`, 3.9 m west of the mouth's panel, outside the town's west wall |
+| `town-root-cellar-back-way` | Frame | `town-root-cellar` | X `18` to `19.2`, Y `-0.2` to `2.2`, Z `1446.3` to `1447.7` | `(15, 0, 1447)`, yaw `270`, in the store 3 m west of the frame's wall line |
+| `town-root-cellar-pit` | Pit | `surface` | X `11.3` to `12.7`, Y `0` to `2`, Z `-28.7` to `-27.3` | `(12, 0, -25.3)`, yaw `0`, 2.6 m north of the volume on the open side |
+| `town-root-cellar-pit` | Drop | `town-root-cellar` | None: arrival only | `(11, 0, 1443)`, yaw `90`, in the middle of the alcove's floor, facing east |
 
 The way down is the stone stair of the keep's model in the floor of its room
 east of the hall, the model's west room, which follows [Buildings](ART_PIPELINE.md#buildings) for a part that
@@ -513,9 +521,11 @@ side, toward its arrival, and a ladder's top 1 m high against the south curb.
 
 The builder names the look of each end's opening, which the client's menu
 offers: the keep's cellar stair and the upper cellar's stair down are
-`StairsDown`, both stairs up `StairsUp`, the mine mouth `MineEntrance`, the
-mine's entry `MineExit`, each shaft's foot `LadderUp`, and each hatch
-`LadderDown`. Their click areas, as
+`StairsDown`, both stairs up `StairsUp`, the mine mouth `PassageEntrance`, the
+mine's entry and the root cellar's frame `PassageExit`, each shaft's foot
+`LadderUp`, each hatch `LadderDown`, the root cellar's pit `PitDown`, and the
+boarded mouth of its way out `BoardedMouth`. The root cellar's drop has no
+opening. Their click areas, as
 [Underground Room Authoring](#underground-room-authoring) defines them:
 
 | Opening | Click area |
@@ -530,6 +540,9 @@ mine's entry `MineExit`, each shaft's foot `LadderUp`, and each hatch
 | Shaft top | X `163.7` to `166.3`, Y `-0.1` to `1.1`, Z `-166.3` to `-163.7` |
 | Root cellar's shaft foot | X `4` to `6`, Y `1` to `3.8`, Z `1452` to `1453.4` |
 | Root cellar's hatch | X `-23.3` to `-20.7`, Y `-0.1` to `1.1`, Z `-15.8` to `-13.2` |
+| Root cellar's frame | X `18` to `19.4`, Y `0` to `2.752`, Z `1446` to `1448` |
+| Root cellar's boarded mouth | X `-39.8` to `-37.4`, Y `-0.1` to `2.7`, Z `-23.2` to `-20.8` |
+| Root cellar's pit | X `10.7` to `13.3`, Y `-0.1` to `0.6`, Z `-29.3` to `-26.7` |
 
 The client darkens the cellars, the mine, and the root cellar and covers the
 change of place in black; see
@@ -542,10 +555,17 @@ The root cellar below the town is an underground room built of the
 `content/worlds/development-world-2/rooms/town-root-cellar.json`, a map of 10
 by 7 cells that covers the place. The builder builds it in the group
 `TownRootCellar` below `Environment` on the place's south-west corner, and its
-hatch in the town, the library's `Hatch` anchored at `(-22, -14.5)`, facing
-north, in the group `TownRootCellarHatchEntrance`, both from the map alone;
-the cells map to the World as in the cellars. Its walls are
-the mine's: the kit's rock, `Wall`, `WallB`, and `WallC` in turn along each
+three entrances on the surface in their groups below `Environment`, all from
+the map alone; the cells map to the World as in the cellars. It has three
+ways:
+
+| Way | In the room | On the surface | Leads |
+| --- | --- | --- | --- |
+| `town-root-cellar-hatch` | The kit's `Shaft` in the landing's north wall | The library's `Hatch` anchored at `(-22, -14.5)`, facing north, in the group `TownRootCellarHatchEntrance`, 1 m north of the open house | Both ways |
+| `town-root-cellar-back-way` | The kit's `Frame` in the store's east wall, its way `out` | The library's `Mouth` in its closed look anchored at `(-38.1, -22)`, facing west, in the group `TownRootCellarBackWayEntrance`, against the outside of the town's west wall | Out only: the frame leads to the boarded mouth, which nobody enters |
+| `town-root-cellar-pit` | A drop on the alcove's floor, facing east, with nothing built in the room | The library's `Pit` anchored at `(12, -28)`, facing north, in the group `TownRootCellarPitEntrance`, in the town's south-east part | In only: a character jumps down the pit and lands in the alcove, where nothing leads up |
+
+Its walls are the mine's: the kit's rock, `Wall`, `WallB`, and `WallC` in turn along each
 run, a `WallDiagonal` across the half cell that cuts the alcove's corner, and a
 `Post` where runs meet or turn.
 
@@ -553,13 +573,33 @@ run, a `WallDiagonal` across the half cell that cuts the alcove's corner, and a
 | --- | --- | --- | --- |
 | Landing | X `2` to `8`, Z `1448` to `1452` | 1 | The kit's `Shaft` of `town-root-cellar-hatch`'s end 0 in its north wall, the opening at X `4.3` to `5.7` on the wall's line Z `1452`; a torch at `(2.6, 1448.6)` |
 | Ramp | X `8` to `12`, Z `1448` to `1452` | 1 to 0 | Four ramp cells, two wide, that fall 1 m toward the east |
-| Store | X `12` to `18`, Z `1442` to `1452` | 0 | A `Pillar` at `(15, 1449)` and a torch at `(17.4, 1445)` |
-| Alcove | X `10` to `12`, Z `1442` to `1446` | 0 | West of the store's south part, its north-west half cell closed by the diagonal wall |
+| Store | X `12` to `18`, Z `1442` to `1452` | 0 | A `Pillar` at `(15, 1449)` and a torch at `(17.4, 1445)`; the kit's `Frame` of `town-root-cellar-back-way`'s end 1 in its east wall, the opening at Z `1446.3` to `1447.7` on the wall's line X `18`, one cell north of the torch |
+| Alcove | X `10` to `12`, Z `1442` to `1446` | 0 | West of the store's south part, its north-west half cell closed by the diagonal wall; the drop of `town-root-cellar-pit` arrives in its south cell at `(11, 1443)` |
 
 The hatch stands in the town 1 m north of the open house: its black square X
 `-23` to `-21`, Z `-15.5` to `-13.5`, with the curb on its west, south, and east
 sides and its sill on the open north side, toward its arrival 22 m west of the
 spawn.
+
+The boarded mouth stands outside the town against its west wall, whose outer
+face lies on X `-37`, between the south-west tower and the west gate. The
+mouth faces west, so its panel's front lies on X `-38.1`, its panel 0.7 m
+thick reaches to X `-37.4`, and the rock 0.4 m thick behind the panel,
+`CasingBack`, ends on X `-37`, on the wall's face: the outcrop, 3 m high like
+the wall, touches the wall without reaching into it. Boards and the black
+`Barrier` close its niche, so a character that comes out at its arrival 3.9 m
+west of the panel cannot walk back in.
+
+The pit stands in the town's south-east part, its black square X `11` to `13`,
+Z `-29` to `-27`, with the curb on its west, south, and east sides and its sill
+on the open north side, toward its arrival. A character that jumps down lands
+in the alcove facing east, toward the store, and leaves by the frame or up the
+ladder.
+
+The bake that added the frame and the pit gave Development World 2 a new
+collision revision, so a client and a SimulationWorker of that build are
+needed together, and every character's saved position resets to the spawn
+once, as [Rebuild And Bake Workflow](#rebuild-and-bake-workflow) describes.
 
 ### Resource Node Placements
 
@@ -1117,7 +1157,7 @@ nobody goes in.
 | Entrance | Pairs with | Anchor | Open look | Closed look | Opening kind, open and closed |
 | --- | --- | --- | --- | --- | --- |
 | `Hatch` | a `Shaft` | The square's middle on the ground | A black `Void` decal 2 m square that does not collide, `Opening`; a timber curb 0.3 m wide and 0.5 m high on the three sides away from the facing, `CurbRight`, `CurbBack`, and `CurbLeft`, which collide; a sill 0.06 m high on the facing's side, `Sill`; and the ladder's top against the back curb, 1 m high, `LadderRailRight`, `LadderRailLeft`, and `LadderRung01` to `03`; right and left as seen by someone who steps in from the open side. Its boxes are in world x and z in a group at the ground height | Curbs on all four sides, `CurbFront` too, under a lid of four planks, `LidPlank01` to `04`, 0.06 m thick across the curbs' outer edges, which collide, and two battens across them, `LidBattenBack` and `LidBattenFront`, which do not; no black square and no ladder | `LadderDown`, `ClosedHatch` |
-| `Mouth` | a `Frame` | The middle of its panel's front on the ground | The framed niche of [The Mine](#the-mine): a black panel 2.4 m wide, 2.6 m high, and 0.7 m thick, `Panel`; black cheeks 0.25 m wide that make a niche 1.4 m deep in front of it, `CheekLeft` and `CheekRight`; timber posts 0.25 m square and a lintel 0.2 m high at the niche's mouth, `PostLeft`, `PostRight`, and `Lintel`; a black decal on the niche's floor, `Floor`; and rock 0.4 m thick around the niche's sides, over it, and behind the panel, `CasingLeft`, `CasingRight`, `CasingTop`, and `CasingBack`, without a collider, so a mouth that stands free shows rock from behind. The panel, the cheeks, and the posts collide. Its boxes are in the frame's own space, in a group at the anchor turned to the facing | Four boards 0.3 m high nailed across the posts' outer faces, `Board01` to `04`, which do not collide, and behind them one black box between the posts from the floor to the lintel, `Barrier`, which closes the niche | `MineEntrance`, `BoardedMouth` |
+| `Mouth` | a `Frame` | The middle of its panel's front on the ground | The framed niche of [The Mine](#the-mine): a black panel 2.4 m wide, 2.6 m high, and 0.7 m thick, `Panel`; black cheeks 0.25 m wide that make a niche 1.4 m deep in front of it, `CheekLeft` and `CheekRight`; timber posts 0.25 m square and a lintel 0.2 m high at the niche's mouth, `PostLeft`, `PostRight`, and `Lintel`; a black decal on the niche's floor, `Floor`; and rock 0.4 m thick around the niche's sides, over it, and behind the panel, `CasingLeft`, `CasingRight`, `CasingTop`, and `CasingBack`, without a collider, so a mouth that stands free shows rock from behind. The panel, the cheeks, and the posts collide. Its boxes are in the frame's own space, in a group at the anchor turned to the facing | Four boards 0.3 m high nailed across the posts' outer faces, `Board01` to `04`, which do not collide, and behind them one black box between the posts from the floor to the lintel, `Barrier`, which closes the niche | `PassageEntrance`, `BoardedMouth` |
 | `Pit` | a drop | As the `Hatch` | The `Hatch` without its ladder: a character jumps down | None: a pit is only entered | `PitDown` |
 | `Custom` | any opening | None | Nothing is built: other code builds the surface end, and its end is written by hand in `world.json`, which the sync keeps | Not available | Named by that code |
 
@@ -1275,7 +1315,7 @@ origin is the place's south-west corner at the World's ground height:
   or a shaft brings its black niche in the kit's piece.
 - The opening of each stair, frame, and shaft, named with `NameOpening`:
   `StairsUp` or `StairsDown` with the bounds of the stair's pieces and its dark,
-  and `MineExit` for a frame or `LadderUp` for a shaft with the bounds of its
+  and `PassageExit` for a frame or `LadderUp` for a shaft with the bounds of its
   piece, each raised by `OpeningAreaClearance` as its click area.
 - For every opening and drop with a surface, the entrance of the library that
   it names, in the open look or, for an opening whose way is `out`, the closed

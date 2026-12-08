@@ -580,8 +580,9 @@ large mine below the quarry, built of a kit of rock and timber, entered through
 a mine mouth and left up a shaft to another spot of the surface, whose rock
 walls, ramps, ledge, and chasm with a bridge are the first natural underground
 room, and a root cellar of the same rock below the town, reached down a shaft
-from a hatch; transition ends that are arrival only, which no development
-World uses yet; the fade
+from a hatch; transition ends that are arrival only, which the root cellar's
+way out to a boarded mouth outside the town's west wall and its pit down from
+the town use; the fade
 through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own

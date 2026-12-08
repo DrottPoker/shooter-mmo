@@ -15,11 +15,11 @@ namespace Mmorpg.Client.Worlds
         // A stair that leads down through the floor.
         StairsDown = 3,
 
-        // A mine mouth in a rock face, seen from outside the mine.
-        MineEntrance = 4,
+        // A framed mouth in a rock face that leads into a passage, seen from outside.
+        PassageEntrance = 4,
 
-        // The way out of a mine, a framed opening in its rock seen from inside.
-        MineExit = 5,
+        // A framed opening in a room's rock that leads out through a passage, seen from inside.
+        PassageExit = 5,
 
         // A ladder that leads up through a shaft.
         LadderUp = 6,
@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Worlds
         // A hatch under a nailed lid, which only opens from below: an arrival-only end.
         ClosedHatch = 9,
 
-        // A mine mouth with boards nailed across it, which only opens from inside: an
+        // A framed mouth with boards nailed across it, which only opens from inside: an
         // arrival-only end.
         BoardedMouth = 10
     }
