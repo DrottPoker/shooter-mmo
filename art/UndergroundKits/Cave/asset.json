@@ -1,0 +1,129 @@
+{
+    "schemaVersion": 1,
+    "kind": "static",
+    "target": "src/Client/Assets/Art/Models/UndergroundKits/Cave.fbx",
+    "rootObjects": [
+        "Wall",
+        "WallB",
+        "WallC",
+        "WallDiagonal",
+        "Post",
+        "Pillar",
+        "Curb",
+        "Bridge",
+        "Frame",
+        "Shaft",
+        "TimberSet",
+        "Torch",
+        "Floor"
+    ],
+    "triangleBudget": 2800,
+    "content": {
+        "version": 1,
+        "sourceSha256": "dc601f24926221659ca62b2f6958bd0556e39a2b98c6c869bf22c6975394398a",
+        "stages": {
+            "model": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d"
+        },
+        "parts": {
+            "materials": "ff2f8b25256d32dd53c39db2f2b1ee9e4e96c9f618a16134273eb5d449957cdf",
+            "shape": "1c79949d2ef7d9b62d668ca1b60847172a0ac4a93a679b5ee64b65494721cbdf",
+            "uv": "4c2e84d3883eda704988099164378f7ef1ff81e47721e5cc25e87edb2789a0de"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-08",
+            "contentSha256": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d"
+        }
+    },
+    "export": {
+        "contentSha256": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d",
+        "targetSha256": "e14922b9749602a842b8df9d99efc337bc07e8364008fed5c12ac21bb785149f",
+        "materials": [
+            {
+                "name": "M_Cave_Floor",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Cave_Floor",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_Glow",
+                "baseColor": "#FFDA95",
+                "metallic": 0.0,
+                "smoothness": 0.15,
+                "emission": "#FFDA95"
+            },
+            {
+                "name": "M_Cave_Iron",
+                "baseColor": "#4B4B50",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_Rock",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Cave_Rock",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_RockDark",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Cave_RockDark",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_Stone",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Cave_Stone",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_Void",
+                "baseColor": "#000000",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            },
+            {
+                "name": "M_Cave_Wood",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Cave_Wood",
+                "metallic": 0.0,
+                "smoothness": 0.15
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_Cave_Floor",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Cave_Floor.png",
+                "sha256": "02c6aabbd5396478ffef2ce9b913f6c6b49be723cfb35e0d90a47f6824927ffd"
+            },
+            {
+                "name": "T_Cave_Rock",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Cave_Rock.png",
+                "sha256": "52e5a018778c18998edb7f6d724d22c3e4675030b34414fa262f4de138181b2d"
+            },
+            {
+                "name": "T_Cave_RockDark",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Cave_RockDark.png",
+                "sha256": "782c7bed8e7555d3a1bbf9c03c2ac61fb15fb714a63191b3faa24dd64feabae8"
+            },
+            {
+                "name": "T_Cave_Stone",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Cave_Stone.png",
+                "sha256": "8d75f8349d689dd296f99eab12ba079426a2ae7f6fdf047292b1fc4d245d84d4"
+            },
+            {
+                "name": "T_Cave_Wood",
+                "target": "src/Client/Assets/Art/Textures/UndergroundKits/T_Cave_Wood.png",
+                "sha256": "dd6b2330f347223abecae7192aeae88c24c63d792f1e208235936cb45c9741e3"
+            }
+        ],
+        "lights": [
+            { "name": "Light_Torch", "color": "#FF9E4C", "intensity": 3.0, "range": 7.0 }
+        ]
+    }
+}
