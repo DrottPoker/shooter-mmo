@@ -120,11 +120,14 @@ namespace Mmorpg.Client.Editor
 
             tree.Set("places", syncedPlaces);
             tree.Set("transitions", syncedTransitions);
-            var text = tree.Write() + original.Substring(original.TrimEnd().Length);
+            // The file keeps its line endings and its own end: only the written tree is converted.
+            var body = tree.Write();
             if (original.Contains("\r\n"))
             {
-                text = text.Replace("\n", "\r\n");
+                body = body.Replace("\n", "\r\n");
             }
+
+            var text = body + original.Substring(original.TrimEnd().Length);
 
             try
             {

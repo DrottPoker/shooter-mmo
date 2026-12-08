@@ -108,6 +108,19 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void AManifestWithWindowsLineEndingsKeepsThem()
+        {
+            WriteRoom(FirstRoom, 1000f, HatchAtTwenty);
+            File.WriteAllText(ManifestPath, Manifest().Replace("\n", "\r\n"));
+            UndergroundRoomSync.Sync(world);
+            var synced = File.ReadAllText(ManifestPath);
+            Assert.That(synced, Does.Contain(FirstRoom));
+            Assert.That(synced, Does.EndWith("}\r\n"));
+            Assert.That(synced.Replace("\r\n", string.Empty), Does.Not.Contain("\r").And.Not.Contain("\n"), "every line ends the same way");
+            Assert.That(UndergroundRoomSync.Compute(world).ManifestChanged, Is.False, "a second sync changes nothing");
+        }
+
+        [Test]
         public void AnExistingTransitionKeepsTheOrderOfItsEnds()
         {
             WriteRoom(FirstRoom, 1000f, HatchAtTwenty);
