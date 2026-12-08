@@ -13,7 +13,8 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The planner gives every place and transition end of the rooms from their maps alone: the
     // content's World manifests hold exactly its ends, an opening that leads only out and a drop
-    // give arrival-only ends, and two rooms' openings pair by their transition.
+    // give arrival-only ends, two rooms' openings pair by their transition, and the arrival of an
+    // opening's end stands on free floor at the opening's level.
     public sealed class UndergroundRoomPlannerTests
     {
         private const float Tolerance = 0.001f;
@@ -29,7 +30,8 @@ namespace Mmorpg.Client.Tests.EditMode
         };
 
         // Every World with room maps holds every planned place and end as the planner gives it,
-        // and every transition with an end in a room is planned.
+        // and every transition with an end in a room is planned. The plan passes every check of
+        // the planner, the arrivals on free floor among them.
         [Test]
         public void TheContentsManifestsHoldThePlannedEnds()
         {
@@ -77,7 +79,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var shaft = Shaft();
             shaft.surface = Surface("Hatch");
             shaft.way = UndergroundRoomMap.WayOut;
-            var plan = UndergroundRoomPlanner.Plan(new[] { Map(CaveRoomWith(frame, shaft)) }, 0f, SurfaceOnly);
+            var plan = UndergroundRoomPlanner.Plan(new[] { Map(PlannedCaveRoom(frame, shaft)) }, 0f, SurfaceOnly);
 
             var entry = plan.Transition(UndergroundRoomTestMaps.Transition);
             Assert.That(entry.Ends.Select(end => end.PlaceId), Is.EqualTo(new[] { "surface", PlaceId }));
@@ -105,7 +107,7 @@ namespace Mmorpg.Client.Tests.EditMode
             frame.surface = Surface("Mouth", -40f, 0f, "west");
             var shaft = Shaft();
             shaft.surface = Surface("Hatch");
-            var map = Map(CaveRoomWith(frame, shaft, Drop()));
+            var map = Map(PlannedCaveRoom(frame, shaft, Drop()));
             var plan = UndergroundRoomPlanner.Plan(new[] { map }, 0f, SurfaceOnly);
 
             var pit = plan.Transition("test-pit");
@@ -153,9 +155,80 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var shaft = Shaft();
             shaft.surface = Surface("Hatch", 150f);
-            var exception = Assert.Throws<InvalidOperationException>(() => UndergroundRoomPlanner.Plan(new[] { Map(CaveRoomWith(shaft: shaft)) }, 0f, SurfaceOnly));
+            var exception = Assert.Throws<InvalidOperationException>(() => UndergroundRoomPlanner.Plan(new[] { Map(PlannedCaveRoom(shaft: shaft)) }, 0f, SurfaceOnly));
             Assert.That(exception.Message, Does.Contain("the opening 'L' has the entrance Hatch at x 150, z 20, which lies in no surface place; "
                 + "'surface' holds x -100 to 100 and z -100 to 100"));
+        }
+
+        // A Shaft's arrival lies 3 m into the room from the wall's line, one cell beyond its entry
+        // cell; there the map has rock, which the map's rules do not see.
+        [Test]
+        public void AnOpeningsArrivalInRockIsRejected()
+        {
+            var shaft = Shaft();
+            shaft.surface = Surface("Hatch");
+            var map = Map(CaveDocument(new[] { "#####", "#.#.#", "#...#", "##L##" }, null, shaft));
+            AssertValid(map);
+
+            AssertArrivalError(map, FilePath + ": the opening 'L' arrives at x 5, y 0, z 1005, in the cell at column 2, row 1, which is rock; "
+                + "a Shaft's arrival lies 3 m into the room from the wall's line, so the cell at column 2, row 1 must be free floor (.) at level 0.");
+        }
+
+        // A StairUp's arrival lies 3 m into the room from the stair's edge, on a cell that holds
+        // a piece.
+        [Test]
+        public void AnOpeningsArrivalOnAPieceIsRejected()
+        {
+            var stair = StairUp();
+            stair.surface = new UndergroundRoomSurfaceDocument { entrance = "Custom" };
+            var rows = Rows();
+            rows[3] = "#b...#";
+            var document = Document(rows, stair);
+            document.pieces = new[] { Piece("b", "Barrel") };
+            var map = Map(document);
+            AssertValid(map);
+
+            AssertArrivalError(map, FilePath + ": the opening 'A' arrives at x 3, y 0, z 1005, in the cell at column 1, row 3, which holds a piece; "
+                + "a StairUp's arrival lies 3 m into the room from the stair's edge, so the cell at column 1, row 3 must be free floor (.) at level 0.");
+        }
+
+        // A Frame's arrival on floor of another level than its entry cell would stand inside or
+        // above that floor.
+        [Test]
+        public void AnOpeningsArrivalAtAnotherLevelIsRejected()
+        {
+            var frame = Frame(toward: "south");
+            frame.surface = Surface("Mouth", -40f, 0f, "south");
+            var map = Map(CaveDocument(
+                new[] { "#####", "#...#", "#...#", "##F##" },
+                new[] { "00000", "01110", "00000", "00000" },
+                frame));
+            AssertValid(map);
+
+            AssertArrivalError(map, FilePath + ": the opening 'F' arrives at x 5, y 0, z 1005, in the cell at column 2, row 1, which is floor at level 1, "
+                + "not at the opening's level; a Frame's arrival lies 3 m into the room from the wall's line, so the cell at column 2, row 1 "
+                + "must be free floor (.) at level 0.");
+        }
+
+        // The planner throws the one error.
+        private static void AssertArrivalError(UndergroundRoomMap map, string expected)
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => UndergroundRoomPlanner.Plan(new[] { map }, 0f, SurfaceOnly));
+            Assert.That(exception.Message, Is.EqualTo(expected));
+        }
+
+        // The Cave room of the test maps with its Shaft 'L' moved to column 6, row 7, toward east,
+        // so its arrival stands on the floor of the south room and not on the ramp north of it.
+        private static UndergroundRoomDocument PlannedCaveRoom(
+            UndergroundRoomOpeningDocument frame = null,
+            UndergroundRoomOpeningDocument shaft = null,
+            UndergroundRoomDropDocument drop = null)
+        {
+            var document = CaveRoomWith(frame, shaft, drop);
+            SetCell(document.rows, 4, 8, '#');
+            SetCell(document.rows, 6, 7, 'L');
+            document.openings[1].toward = "east";
+            return document;
         }
     }
 }

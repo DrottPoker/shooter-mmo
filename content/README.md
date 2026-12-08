@@ -400,6 +400,19 @@ the `Custom` end that it keeps is missing from `world.json`. When the written
 file would fail `WorldManifestValidator`, it writes nothing and gives the
 validator's message.
 
+The planner, which both the sync and the room builder use, also checks where
+an opening's end in the room puts an arriving character, beyond the entry cell
+that the rules above check. The arrival of a `Frame` or a `Shaft` lies 3 m into
+the room from the wall's line, of a `StairUp` 3 m from the stair's edge, and of
+a `StairDown` 1.5 m from the stair's edge, in its entry cell; for a `Frame`, a
+`Shaft`, and a `StairUp` that is the middle of the cell beyond the entry cell.
+That cell must be free floor, a `.` without a piece, at the level of the entry
+cell. Otherwise the plan stops with an error that names the file, the opening's
+mark, the arrival's world position, the cell, and what is wrong: rock, a piece,
+another kind of cell, or floor at another level. A drop needs no such check:
+its mark makes its own cell a cell of floor without a piece, at that cell's
+level, and its end arrives in the middle of that cell.
+
 ### The Layout
 
 `UndergroundRoomLayout.Create` builds a valid map into plain data in the

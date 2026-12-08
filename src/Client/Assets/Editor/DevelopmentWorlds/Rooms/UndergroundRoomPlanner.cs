@@ -42,7 +42,8 @@ namespace Mmorpg.Client.Editor
 
         // Plans every room of the maps and the transitions of their openings and drops, in the
         // ordinal order of the rooms and then of their openings and drops as the maps list them.
-        // The surface ends stand in the World's surface places. Throws with every error.
+        // The surface ends stand in the World's surface places, and the arrival of every opening's
+        // end in its room on free floor. Throws with every error.
         public static UndergroundRoomWorldPlan Plan(IReadOnlyList<UndergroundRoomMap> maps, float groundHeight, IReadOnlyList<WorldPlaceDocument> places)
         {
             var errors = new List<string>();
@@ -76,6 +77,7 @@ namespace Mmorpg.Client.Editor
                     var document = map.Openings[index];
                     var end = OpeningEnd(map, room.Grid, opening, groundHeight);
                     var name = map.FilePath + ": the opening '" + opening.Mark + "'";
+                    CheckArrival(map, room.Grid, opening, end, name, errors);
                     if (document.surface == null)
                     {
                         Pair(transitions, pending, owners, opening.TransitionId, end, name, errors);
@@ -189,6 +191,84 @@ namespace Mmorpg.Client.Editor
                 null,
                 opening.TransitionId,
                 map.FilePath + ": the opening '" + opening.Mark + "'");
+        }
+
+        // The arrival of an opening's end in its room stands on a cell of floor without a piece,
+        // at the level of the opening's entry cell, so a character arriving stands on the floor.
+        // The map's rules check the entry cell only; the arrival lies beyond it for every opening
+        // but a StairDown. A drop needs no check: its mark is the floor of its cell.
+        private static void CheckArrival(
+            UndergroundRoomMap map,
+            UndergroundRoomGrid grid,
+            UndergroundRoomOpening opening,
+            UndergroundRoomPlannedEnd end,
+            string name,
+            List<string> errors)
+        {
+            var origin = map.Origin;
+            var cell = new Vector2Int(
+                Mathf.FloorToInt((end.Arrival.x - origin.x) / UndergroundRoomMap.CellSize),
+                grid.Rows - 1 - Mathf.FloorToInt((end.Arrival.z - origin.y) / UndergroundRoomMap.CellSize));
+            var level = grid.Level(opening.Entry);
+            var problem = ArrivalProblem(grid, cell, level);
+            if (problem == null)
+            {
+                return;
+            }
+
+            var cellName = UndergroundRoomMap.CellName(cell);
+            errors.Add(name + " arrives at x " + Meters(end.Arrival.x) + ", y " + Meters(end.Arrival.y) + ", z " + Meters(end.Arrival.z)
+                + ", in the cell at " + cellName + ", which " + problem + "; " + ArrivalRule(opening.Kind)
+                + ", so the cell at " + cellName + " must be free floor (.) at level " + level.ToString(CultureInfo.InvariantCulture) + ".");
+        }
+
+        // What keeps a character from standing on the cell at the level, or null.
+        private static string ArrivalProblem(UndergroundRoomGrid grid, Vector2Int cell, int level)
+        {
+            if (!grid.Contains(cell))
+            {
+                return "lies outside the map";
+            }
+
+            switch (grid.Kind(cell))
+            {
+                case UndergroundRoomCellKind.Floor:
+                {
+                    var cellLevel = grid.Level(cell);
+                    return cellLevel == level
+                        ? null
+                        : "is floor at level " + cellLevel.ToString(CultureInfo.InvariantCulture) + ", not at the opening's level";
+                }
+
+                case UndergroundRoomCellKind.Rock:
+                    return "is rock";
+                case UndergroundRoomCellKind.Prop:
+                    return "holds a piece";
+                case UndergroundRoomCellKind.Stair:
+                    return "is a slope cell";
+                case UndergroundRoomCellKind.Half:
+                    return "is a half cell";
+                case UndergroundRoomCellKind.Chasm:
+                    return "is a chasm cell";
+                case UndergroundRoomCellKind.Bridge:
+                    return "is a bridge cell";
+                default:
+                    return "is a cell of an opening";
+            }
+        }
+
+        // Where the arrival of the opening's kind lies.
+        private static string ArrivalRule(UndergroundRoomOpeningKind kind)
+        {
+            switch (kind)
+            {
+                case UndergroundRoomOpeningKind.StairUp:
+                    return "a " + UndergroundRoomMap.StairUpPiece + "'s arrival lies " + Meters(StairUpArrivalDistance) + " m into the room from the stair's edge";
+                case UndergroundRoomOpeningKind.StairDown:
+                    return "a " + UndergroundRoomMap.StairDownPiece + "'s arrival lies " + Meters(StairDownArrivalDistance) + " m into the room from the stair's edge, in its entry cell";
+                default:
+                    return "a " + UndergroundRoomOpeningKinds.Piece(kind) + "'s arrival lies " + Meters(FrameArrivalDistance) + " m into the room from the wall's line";
+            }
         }
 
         // The end of a drop's transition in its room: arrival only, at the middle of its cell and

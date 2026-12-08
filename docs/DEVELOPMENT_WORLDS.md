@@ -1163,6 +1163,11 @@ the constants of `UndergroundRoomPlanner`:
 - A drop: arrival only, at the middle of its cell and the cell's height,
   facing the drop's `facing`, with no volume and no opening in the room.
 
+The planner stops with an error when an opening's arrival in the room does not
+stand on a cell of free floor at the level of its entry cell, as the
+[room map rules](../content/README.md#validation) describe; the map's rules
+check only the entry cell.
+
 The surface end is its entrance's, as above, or the other room's end when the
 opening has no surface; the surface end of an opening whose way is `out` is
 arrival only, with the open look's arrival.
