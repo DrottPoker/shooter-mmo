@@ -13,10 +13,8 @@ plan, in the room's space: the origin is the south-west corner of the place on t
 height, X east, Y north, Z up.
 
 The rock's face is drawn toward the open area only, as the terrain's side is, so the camera sees
-into a passage over the rock on its own side. Seen from behind and above, a face that leans back
-turns its front to the camera once the camera looks down steeper than the face leans, so no face of
-the rock leans more than MAXIMUM_LEAN from upright, which the camera's steepest pitch of 80 degrees
-allows.
+into a passage over the rock on its own side. No face of the rock leans more than MAXIMUM_LEAN from
+upright; rock_face.py, which the cave kit shares, says why.
 """
 import math
 import os
@@ -32,10 +30,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mine_plan as plan  # noqa: E402
 import room  # noqa: E402
 from mine_tiles import image_name, mine_tiles, srgb8  # noqa: E402
-from room import Part, collision_block  # noqa: E402
+from rock_face import MAXIMUM_LEAN, Wave, ribbon, stations_of  # noqa: E402
+from room import Part, collision_block, strut  # noqa: E402
 
 ROOM = "QuarryMine"
-MAXIMUM_LEAN = 10.0         # degrees from upright that a face of the rock may lean, either way
 COLUMN = (0.5, 0.95)        # the distance between two upright creases of the rock's face
 PIECE = 12                  # the creases of one piece of the rock's face
 TORCH_WATTS, TORCH_REACH, TORCH_GAP = 300.0, 7.0, 0.35
@@ -69,24 +67,6 @@ root = room.empty(ROOM)
 steepest = [0.0]
 
 
-class Wave:
-    """A smooth value between -1 and 1 along a line that closes after its length."""
-
-    def __init__(self, seed, length, period):
-        rng = random.Random(seed)
-        self.count = max(3, round(length / period))
-        self.step = length / self.count
-        self.values = [rng.uniform(-1.0, 1.0) for _ in range(self.count)]
-
-    def __call__(self, station):
-        position = station / self.step
-        index = math.floor(position)
-        t = position - index
-        t = t * t * (3.0 - 2.0 * t)
-        a, b = self.values[index % self.count], self.values[(index + 1) % self.count]
-        return a + (b - a) * t
-
-
 def skin(name, columns, stations, closed=False):
     """The rock's face over upright creases, each a list of points from its foot to its top, given
     in the order in which the open area lies on the left: triangles seen from the open area, in
@@ -105,26 +85,11 @@ def skin(name, columns, stations, closed=False):
         for k in range(start, min(start + PIECE, spans)):
             near, far = columns[k], columns[(k + 1) % count]
             u_near, u_far = -stations[k] * stretch, -stations[k + 1] * stretch
-            for row in range(len(near) - 1):
-                for corners in ((far[row], near[row], near[row + 1]), (far[row], near[row + 1], far[row + 1])):
-                    a, b, c = (Vector(p) for p in corners)
-                    normal = (b - a).cross(c - a)
-                    if normal.length < 1e-9:
-                        continue
-                    steepest[0] = max(steepest[0], abs(normal.normalized().z))
-                    if abs(normal.normalized().z) > limit:
-                        raise SystemExit("%s leans more than %.0f degrees at %s." % (name, MAXIMUM_LEAN, tuple(a)))
-                    part.add(corners, [(0, 1, 2)], ROCK, closed=False,
-                             uvs=[[(u_far if p in far else u_near, p[2]) for p in corners]])
-
-
-def stations_of(columns, closed=False):
-    """The distance along the foot of a face at each of its creases, and at its end where it closes."""
-    feet = [column[0] for column in columns] + ([columns[0][0]] if closed else [])
-    result = [0.0]
-    for a, b in zip(feet, feet[1:]):
-        result.append(result[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
-    return result
+            for _, corners, uvs, lean in ribbon(near, far, u_near, u_far):
+                steepest[0] = max(steepest[0], lean)
+                if lean > limit:
+                    raise SystemExit("%s leans more than %.0f degrees at %s." % (name, MAXIMUM_LEAN, tuple(corners[0])))
+                part.add(corners, [(0, 1, 2)], ROCK, closed=False, uvs=[uvs])
 
 
 def cap(name, tops, backs):
@@ -250,18 +215,6 @@ def pillar(name, x, y):
             part.add(corners, [(0, 1, 2), (0, 2, 3)], ROCK, closed=False,
                      uvs=[[uvs[0], uvs[1], uvs[2]], [uvs[0], uvs[2], uvs[3]]])
     collision_block(name, part.obj, (x - half, y - half, floor), (x + half, y + half, floor + plan.WALL_HEIGHT))
-
-
-def strut(part, a, b, width, depth, mat):
-    """A straight timber between two points."""
-    a, b = Vector(a), Vector(b)
-    axis = (b - a).normalized()
-    side = axis.cross(Vector((0.0, 0.0, 1.0)))
-    side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
-    up = side.cross(axis)
-    verts = [tuple(end + side * sx * width * 0.5 + up * sy * depth * 0.5)
-             for end in (a, b) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    part.add(verts, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
 
 
 def bridge():

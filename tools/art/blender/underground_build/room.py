@@ -189,6 +189,18 @@ class Part:
         self.mesh.update()
 
 
+def strut(part, a, b, width, depth, mat):
+    """A straight timber between two points, such as a knee brace."""
+    a, b = Vector(a), Vector(b)
+    axis = (b - a).normalized()
+    side = axis.cross(Vector((0.0, 0.0, 1.0)))
+    side = side.normalized() if side.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+    up = side.cross(axis)
+    verts = [tuple(end + side * sx * width * 0.5 + up * sy * depth * 0.5)
+             for end in (a, b) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    part.add(verts, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
+
+
 def collision_box(name, parent, placement, half):
     """A box collider: a box around its own origin, placed by a matrix in the room's space."""
     obj = bpy.data.objects.new("Col_Box_" + name, box_mesh("Col_Box_" + name, half))

@@ -1,5 +1,6 @@
-"""The tiling textures of the masonry kit, hand-painted by this script with the brushes of
-building_build/tiles.py and the stones of room_tiles.py.
+"""The tiling textures of the underground kits, hand-painted by this script: the masonry kit's with
+the brushes of building_build/tiles.py and the stones of room_tiles.py, and the cave kit's with the
+rock and timber of mine_tiles.py.
 
 Pure Python with numpy, without Blender. A painter returns its tile's pixels in linear color, rows
 bottom up. See Underground Kits in docs/ART_PIPELINE.md.
@@ -9,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from mine_tiles import ROCK, ROCK_TILE, STONE, TIMBER, rock, timber  # noqa: E402
 from room_tiles import MORTAR, Canvas, Tile, dressed_stone, flagstones, paint_courses, tone, wood  # noqa: E402
 
 WALL_TILE = 4.0             # two pieces of wall side by side, and twice a wall's courses in height
@@ -69,4 +71,18 @@ def masonry_tiles(kit, base):
         "M_%s_StoneDark" % kit: Tile(lambda: dressed_stone(dark, 73), 1.5, 0.0),
         "M_%s_Floor" % kit: Tile(lambda: flagstones(floor, 79), 3.0, 0.0),
         "M_%s_Wood" % kit: Tile(wood, 1.0, 0.0),
+    }
+
+
+def cave_tiles(kit):
+    """The tiles of the cave kit's painted materials, those of the quarry mine on their own seeds: the
+    rock of its faces, the darker rock of its tops, backs, and ends, the dressed stone of its curbs,
+    the floor's worn stone, and its timber. The rock's tile is the mine's, 3 m."""
+    floor = (0.17, 0.145, 0.115)
+    return {
+        "M_%s_Rock" % kit: Tile(lambda: rock(ROCK, 111), ROCK_TILE, 0.0),
+        "M_%s_RockDark" % kit: Tile(lambda: rock(tone(ROCK, 0.55), 113), ROCK_TILE, 0.0),
+        "M_%s_Stone" % kit: Tile(lambda: dressed_stone(STONE, 115), 1.5, 0.0),
+        "M_%s_Floor" % kit: Tile(lambda: dressed_stone(floor, 117), 2.0, 0.0),
+        "M_%s_Wood" % kit: Tile(lambda: timber(TIMBER, 119), 1.0, 0.0),
     }
