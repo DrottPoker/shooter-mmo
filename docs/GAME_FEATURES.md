@@ -511,7 +511,10 @@ four rock pillars, three Feral Wolves, and a ledge up a ramp, and from there dar
 passages climb 5 m to a sharp bend, cross a deep black chasm on a timber bridge
 between stone curbs, and
 lead to a shaft whose ladder climbs to open ground in the World's south-east
-corner; a side drift holds five Iron Veins. See
+corner; a side drift holds five Iron Veins. In the town, a hatch with a ladder
+just north of the open house leads down a shaft into a small root cellar of
+the same rock: a landing, a ramp down, and a store with a pillar and an alcove,
+lit by two torches. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character walks down the keep's cellar stair from its head; a stone curb
@@ -541,11 +544,12 @@ corner; a side drift holds five Iron Veins. See
   beside the bridge and the bridge's rails keep everyone from falling in, so the
   chasm is crossed only on the bridge. The posts of the timber sets and the torch stands are obstacles
   that the character walks around.
-- A left click on a mine's frame, on the ground inside it, or on the shaft's
-  top takes the way through, as on a stair. The right-click menu offers
+- A left click on a mine's frame, on the ground inside it, or on a shaft's
+  top, the mine's or the root cellar's hatch, takes the way through, as on a
+  stair. The right-click menu offers
   `Enter the mine` at the mine mouth, `Leave the mine` at the frame inside, which
-  leads back to the quarry, `Climb up the ladder` at the shaft's foot, and
-  `Climb down the ladder` at the shaft's top on the surface, each with its
+  leads back to the quarry, `Climb up the ladder` at a shaft's foot, and
+  `Climb down the ladder` at a shaft's top on the surface, each with its
   `Examine` text, such as `A timber frame in the rock. A mine leads into the
   dark.`.
 - As the character steps onto the lowest steps of the keep's cellar stair or

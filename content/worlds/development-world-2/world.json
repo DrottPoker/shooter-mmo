@@ -8,7 +8,7 @@
     "minimumX": -190.0,
     "maximumX": 428.0,
     "minimumZ": -190.0,
-    "maximumZ": 1236.0
+    "maximumZ": 1454.0
   },
   "undergroundStartZ": 1000.0,
   "places": [
@@ -50,6 +50,16 @@
         "maximumX": 428.0,
         "minimumZ": 1000.0,
         "maximumZ": 1128.0
+      }
+    },
+    {
+      "id": "town-root-cellar",
+      "kind": "underground",
+      "bounds": {
+        "minimumX": 0.0,
+        "maximumX": 20.0,
+        "minimumZ": 1440.0,
+        "maximumZ": 1454.0
       }
     }
   ],
@@ -205,6 +215,45 @@
             "x": 165.0,
             "y": 0.0,
             "z": -162.3,
+            "yawDegrees": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "town-root-cellar-hatch",
+      "ends": [
+        {
+          "placeId": "town-root-cellar",
+          "volume": {
+            "minimumX": 4.3,
+            "maximumX": 5.7,
+            "minimumY": 0.8,
+            "maximumY": 3.2,
+            "minimumZ": 1452.0,
+            "maximumZ": 1453.2
+          },
+          "arrival": {
+            "x": 5.0,
+            "y": 1.0,
+            "z": 1449.0,
+            "yawDegrees": 180.0
+          }
+        },
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": -22.7,
+            "maximumX": -21.3,
+            "minimumY": 0.0,
+            "maximumY": 2.0,
+            "minimumZ": -15.2,
+            "maximumZ": -13.8
+          },
+          "arrival": {
+            "x": -22.0,
+            "y": 0.0,
+            "z": -11.8,
             "yawDegrees": 0.0
           }
         }

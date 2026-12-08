@@ -1560,6 +1560,45 @@ Expected result:
   sides, and fades in in the shaft's room 3 m in front of the ladder, facing
   away from it.
 
+### The Root Cellar
+
+A hatch in the town, north of the open house, leads down a shaft into the root
+cellar, an underground room built of the cave kit from its room map and
+`world.json` alone;
+[The Root Cellar](DEVELOPMENT_WORLDS.md#the-root-cellar) gives the map and the
+positions. Needs the stack and a character in `Local Shard 1`.
+
+1. From the spawn, walk 22 m west to the black square with a ladder's top just
+   north of the open house. Right-click it, choose `Examine`, then left-click
+   it.
+2. In the root cellar, right-click the ladder in the frame behind the character
+   and close the menu. Walk east down the ramp from the landing into the store,
+   round its pillar, and into the alcove at its south-west corner. On the way,
+   stand so that a wall stands between the camera and the character.
+3. Walk back up the ramp to the landing, right-click the ladder, choose
+   `Examine`, then left-click it.
+
+Expected result:
+
+- In step 1 the menu shows `Climb down the ladder` first, and `Examine` says
+  `A ladder in a shaft that leads down into the dark.`. The square has a timber
+  curb on its west, south, and east sides and a low sill on its open north
+  side. The character walks onto the square from the north, past the curb, the
+  picture fades to black and fades in with the character on the landing 3 m in
+  front of the ladder's frame, facing away from it. The root cellar is dark
+  beyond its two torches, its walls painted rock about 2.5 m high with an open
+  top. Everything beyond the walls is black.
+- In step 2 the menu shows `Climb up the ladder` first. The ramp falls 1 m from
+  the landing to the store's floor without a step, and the wall beside it leans
+  with it, without posts or steps along it. The pillar collides, and a torch on
+  an iron stand lights each end of the room. A wall between the camera and the
+  character is cut down to its base, and the diagonal wall closes the alcove's
+  corner.
+- In step 3 `Examine` says `A ladder that leads up a shaft to daylight.`. The
+  character walks into the frame, and the picture fades in with the character
+  on the surface north of the black square, facing north, in daylight, about
+  22 m west of the spawn.
+
 ### Water
 
 The waterside in the northwest of Development World 2 has a lake with a

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
@@ -62,21 +63,38 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             manifest = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId);
             places = Create<WorldPlacesAuthoring>("Places");
-            places.Configure(
-                manifest.places,
-                manifest.transitions,
-                new[]
+
+            // The openings these tests use, by transition. Every other transition of the World
+            // gets ladders with its volumes as their areas, which no test here reaches.
+            var named = new Dictionary<string, (TransitionOpeningKind Kind, Bounds Area)[]>
+            {
+                [TransitionId] = new[] { (TransitionOpeningKind.StairsDown, KeepStairArea), (TransitionOpeningKind.StairsUp, CellarStairArea) },
+                [StairTransitionId] = new[] { (TransitionOpeningKind.StairsDown, StairwellArea), (TransitionOpeningKind.StairsUp, LowerCellarStairArea) },
+                [DevelopmentWorld2Builder.MineMouthTransitionId] = new[] { (TransitionOpeningKind.MineEntrance, MineMouthArea), (TransitionOpeningKind.MineExit, MineEntryArea) },
+                [DevelopmentWorld2Builder.MineShaftTransitionId] = new[] { (TransitionOpeningKind.LadderUp, MineShaftArea), (TransitionOpeningKind.LadderDown, MineShaftTopArea) }
+            };
+            var kinds = new List<TransitionOpeningKind>();
+            var areas = new List<Bounds>();
+            foreach (var transition in manifest.transitions)
+            {
+                for (var end = 0; end < transition.ends.Length; end++)
                 {
-                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp,
-                    TransitionOpeningKind.StairsDown, TransitionOpeningKind.StairsUp,
-                    TransitionOpeningKind.MineEntrance, TransitionOpeningKind.MineExit,
-                    TransitionOpeningKind.LadderUp, TransitionOpeningKind.LadderDown
-                },
-                new[]
-                {
-                    KeepStairArea, CellarStairArea, StairwellArea, LowerCellarStairArea,
-                    MineMouthArea, MineEntryArea, MineShaftArea, MineShaftTopArea
-                });
+                    if (named.TryGetValue(transition.id, out var openings))
+                    {
+                        kinds.Add(openings[end].Kind);
+                        areas.Add(openings[end].Area);
+                    }
+                    else
+                    {
+                        var volume = transition.ends[end].volume;
+                        kinds.Add(end == 0 ? TransitionOpeningKind.LadderUp : TransitionOpeningKind.LadderDown);
+                        areas.Add(Area(volume.minimumX, volume.minimumY, volume.minimumZ, volume.maximumX, volume.maximumY, volume.maximumZ));
+                    }
+                }
+            }
+
+            Assert.That(named.Keys, Is.SubsetOf(manifest.transitions.Select(transition => transition.id)));
+            places.Configure(manifest.places, manifest.transitions, kinds.ToArray(), areas.ToArray());
             Assert.That(places.TryValidate(out var error), Is.True, error);
 
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LocalPlayerPrefabPath);

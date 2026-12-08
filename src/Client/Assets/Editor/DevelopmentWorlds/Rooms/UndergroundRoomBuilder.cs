@@ -13,13 +13,14 @@ using Object = UnityEngine.Object;
 
 namespace Mmorpg.Client.Editor
 {
-    // Builds an underground room in a World's scene from its map and the map's kit, as Underground
-    // Room Authoring in docs/DEVELOPMENT_WORLDS.md describes: the kit's pieces where the layout
-    // sets them, the room's cutaway, the floor's meshes and colliders, the black below raised walls,
-    // around the stairs, and under a chasm, and the room's openings. It checks the map against the
-    // World's manifest, the transitions of its openings against the pieces, and the light rule, and
-    // throws with every error it finds. Room space is the group's local space: x east, z north, y up
-    // from the World's ground height, with the origin at the place's south-west corner.
+    // Builds every underground room of a World's scene from its map and the map's kit, as
+    // Underground Room Authoring in docs/DEVELOPMENT_WORLDS.md describes: the kit's pieces where
+    // the layout sets them, the room's cutaway, the floor's meshes and colliders, the black below
+    // raised walls, around the stairs, and under a chasm, the room's openings, and the hatch on the
+    // surface of each opening that has one. It checks the map against the World's manifest, the
+    // transitions of its openings against the pieces and the hatches, and the light rule, and
+    // throws with every error it finds. Room space is the group's local space: x east, z north, y
+    // up from the World's ground height, with the origin at the place's south-west corner.
     internal static class UndergroundRoomBuilder
     {
         // The floor's colliders reach this far below the room's lowest base, so a raised floor
@@ -99,11 +100,74 @@ namespace Mmorpg.Client.Editor
             return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
         }
 
+        // The group of a room below Environment: its place id in Pascal case, so keep-cellar-upper
+        // gives KeepCellarUpper.
+        public static string GroupName(string placeId)
+        {
+            return PascalCase(placeId);
+        }
+
+        // The group below Environment of the hatch on the surface of a transition whose opening
+        // has one: the transition's id in Pascal case and Top, so quarry-mine-shaft gives
+        // QuarryMineShaftTop.
+        public static string HatchGroupName(string transitionId)
+        {
+            return PascalCase(transitionId) + "Top";
+        }
+
+        // The directory of a World's room maps.
+        public static string MapDirectory(string worldId)
+        {
+            var world = ContentLayout.WorldDirectory(RepositoryLayout.ContentRoot(RepositoryLayout.FindRoot()), worldId);
+            return UndergroundRoomMap.Directory(world);
+        }
+
         // The path of a room's map in its World's content.
         public static string MapPath(string worldId, string placeId)
         {
-            var world = ContentLayout.WorldDirectory(RepositoryLayout.ContentRoot(RepositoryLayout.FindRoot()), worldId);
-            return Path.Combine(UndergroundRoomMap.Directory(world), placeId + ".json");
+            return Path.Combine(MapDirectory(worldId), placeId + ".json");
+        }
+
+        // The place ids of every room map of the World, in ordinal order; none when the World has
+        // no room map directory.
+        public static IReadOnlyList<string> MappedPlaceIds(string worldId)
+        {
+            var directory = MapDirectory(worldId);
+            if (!Directory.Exists(directory))
+            {
+                return Array.Empty<string>();
+            }
+
+            return Directory.GetFiles(directory, "*.json")
+                .Select(Path.GetFileNameWithoutExtension)
+                .OrderBy(placeId => placeId, StringComparer.Ordinal)
+                .ToArray();
+        }
+
+        // Whether the piece is an opening that the kit gives a hatch as its surface end.
+        public static bool HasHatch(UndergroundRoomKit kit, UndergroundRoomPiece piece)
+        {
+            switch (piece.Kind)
+            {
+                case UndergroundRoomPieceKind.StairUp:
+                    return kit.HasHatch(UndergroundRoomOpeningKind.StairUp);
+                case UndergroundRoomPieceKind.StairDown:
+                    return kit.HasHatch(UndergroundRoomOpeningKind.StairDown);
+                case UndergroundRoomPieceKind.Frame:
+                    return kit.HasHatch(UndergroundRoomOpeningKind.Frame);
+                case UndergroundRoomPieceKind.Shaft:
+                    return kit.HasHatch(UndergroundRoomOpeningKind.Shaft);
+                default:
+                    return false;
+            }
+        }
+
+        // An id in Pascal case: each part between hyphens with its first letter in upper case.
+        private static string PascalCase(string id)
+        {
+            return string.Concat(id.Split('-')
+                .Where(part => part.Length > 0)
+                .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1)));
         }
 
         // The model of a kit, imported from art/UndergroundKits/<kit>.
@@ -147,8 +211,21 @@ namespace Mmorpg.Client.Editor
             return renderer.sharedMaterials.All(material => material != null && material.shader.name == DevelopmentWorldPalette.UnlitShaderName);
         }
 
-        public static Transform Build(DevelopmentWorldBuilder builder, string groupName, string placeId, string meshDirectory)
+        // Builds every room of the builder's World that has a map, in the ordinal order of their
+        // place ids, each in its group, GroupName of its place id, with the hatches on the
+        // surface of its openings that have one. A World without a room map directory builds no
+        // room. The rooms' meshes go to the mesh directory.
+        public static void BuildRooms(DevelopmentWorldBuilder builder, string meshDirectory)
         {
+            foreach (var placeId in MappedPlaceIds(builder.Manifest.worldId))
+            {
+                Build(builder, placeId, meshDirectory);
+            }
+        }
+
+        private static void Build(DevelopmentWorldBuilder builder, string placeId, string meshDirectory)
+        {
+            var groupName = GroupName(placeId);
             var manifest = builder.Manifest;
             var path = MapPath(manifest.worldId, placeId);
             var map = UndergroundRoomMap.Load(path);
@@ -179,7 +256,6 @@ namespace Mmorpg.Client.Editor
             room.BuildChasmBottoms();
             room.BuildOpenings();
             room.CheckLights();
-            return group;
         }
 
         private static WorldPlaceDocument FindPlace(WorldManifestDocument manifest, string placeId)
@@ -814,8 +890,55 @@ namespace Mmorpg.Client.Editor
                         case UndergroundRoomPieceKind.Shaft:
                             BuildFrame(piece, index);
                             break;
+                        default:
+                            continue;
+                    }
+
+                    if (HasHatch(grid.Kit, piece))
+                    {
+                        BuildHatch(piece);
                     }
                 }
+            }
+
+            // The hatch at the other end of the opening's transition when that end lies in a place
+            // of kind surface, as UndergroundRoomHatch places it, in its group below Environment at
+            // the World's ground height, with its opening named. An end in another underground
+            // place gets nothing here: that place's room builds it.
+            private void BuildHatch(UndergroundRoomPiece piece)
+            {
+                var manifest = builder.Manifest;
+                var transition = manifest.transitions.First(candidate => string.Equals(candidate.id, piece.TransitionId, StringComparison.Ordinal));
+                var end = transition.ends.FirstOrDefault(candidate => !string.Equals(candidate.placeId, map.PlaceId, StringComparison.Ordinal));
+                var place = end == null ? null : manifest.places.FirstOrDefault(candidate => string.Equals(candidate.id, end.placeId, StringComparison.Ordinal));
+                if (place == null || !string.Equals(place.kind, WorldPlaceKinds.Surface, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var hatch = UndergroundRoomHatch.Plan(piece.TransitionId, end, manifest.groundHeight);
+                var groupName = HatchGroupName(piece.TransitionId);
+                var top = builder.Group(builder.Environment, groupName, new Vector3(0f, manifest.groundHeight, 0f));
+                var wood = builder.Palette.Trunk;
+                foreach (var part in hatch.Pieces)
+                {
+                    var name = groupName + part.Role;
+                    switch (part.Kind)
+                    {
+                        case UndergroundRoomHatchPieceKind.Opening:
+                            DevelopmentWorldBuilder.CastNoShadows(builder.Decal(
+                                top, name, new Vector2(part.Center.x, part.Center.z), new Vector2(part.Size.x, part.Size.z), builder.Palette.Void, 2));
+                            break;
+                        case UndergroundRoomHatchPieceKind.Curb:
+                            builder.Box(top, name, part.Center, part.Size, wood);
+                            break;
+                        default:
+                            builder.Box(top, name, part.Center, part.Size, wood, false);
+                            break;
+                    }
+                }
+
+                builder.NameOpening(piece.TransitionId, hatch.GroundPoint, TransitionOpeningKind.LadderDown, hatch.Area);
             }
 
             // A Frame or a Shaft brings its black niche. Its transition's volume lies on the

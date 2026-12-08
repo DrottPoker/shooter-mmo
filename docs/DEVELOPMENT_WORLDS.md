@@ -16,7 +16,7 @@ change that reference only while the shard is fully offline and drained; see
 | World ID | Unity scene | Purpose | Local shard | Playable bounds | Authoritative spawn |
 | --- | --- | --- | --- | --- | --- |
 | `development-world-1` | `DevelopmentWorld1` | Stress arena: many bots and clients on a small area | `local-shard-2`, `Local Stress Arena` | X/Z `-31` to `31` | `(0, 0, 0)`, yaw `0` |
-| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `428`, Z `-190` to `1236`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
+| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `428`, Z `-190` to `1454`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
 
 The checked-in SimulationWorker configuration requests `development-world-2`
 for `local-shard-1`, and its `StressArena` launch profile requests
@@ -142,6 +142,7 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | Pilot keep | X `-33` to `-14.6`, Z `14` to `28.4`, the model's origin at `(-22, 0, 23)` turned 180 degrees, the gate at X `-24.25` to `-21.75` on Z `18` facing the square | The [building from Blender](ART_PIPELINE.md#buildings), described below |
 | Arcade | Four pillars around X/Z `16` to `28` with a roof at 4 m | Walk under a roof, which fades while the character stands below it |
 | Open house | X `-27.5` to `-16.5`, Z `-27.5` to `-16.5`, doorway on the east side at Z `-23.2` to `-20.8` | Walk into a room through a door; the roof fades and the 4 m walls are cut to their base on the camera's side |
+| Root cellar hatch | X `-23` to `-21`, Z `-15.5` to `-13.5`, 1 m north of the open house, open toward the north | The way down to the [root cellar](#the-root-cellar); the builder builds it in the group `TownRootCellarHatchTop` below `Environment`, not below `Town` |
 | Test house | X `16` to `28`, Z `-15.5` to `-7.5`, turned so its door faces west, at Z `-10.8` to `-9.2` | Two storeys that open, described below |
 | Crates | Around `(23, 0, -23)` | Small obstacles |
 
@@ -342,12 +343,13 @@ The rooms below the surface lie in the underground area, north of
 Each room is a place of the World's `world.json`, and a transition is the only
 way between places: a character whose position enters the volume of one end
 stands at the arrival of the other end. The builder reads the places and the
-transitions from `world.json` and builds the cellars on them from their room
-maps with `UndergroundRoomBuilder`, called from
-`DevelopmentWorld2Builder.Underground.cs`, and the mine in
-`DevelopmentWorld2Builder.Mine.cs`. The lower cellar is the first level
-reached from another level: the surface leads to the upper cellar, and the upper
-cellar to the lower. The mine is the first place with two ways to the surface.
+transitions from `world.json` and builds every room on them from its room map
+with `UndergroundRoomBuilder`, as
+[Underground Room Authoring](#underground-room-authoring) describes. The lower
+cellar is the first level reached from another level: the surface leads to the
+upper cellar, and the upper cellar to the lower. The mine is the first place
+with two ways to the surface. The root cellar is the first room added with its
+map and `world.json` only, its hatch in the town included.
 
 | Place | Kind | Area | Contents |
 | --- | --- | --- | --- |
@@ -355,8 +357,9 @@ cellar to the lower. The mine is the first place with two ways to the surface.
 | `keep-cellar-upper` | underground | X `0` to `22`, Z `1000` to `1018` | The pilot keep's upper cellar: a storeroom, a partition across the room with an arched gateway, and a stair down |
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1236` | The lower cellar, a crypt with a raised part, 202 m north of the upper cellar |
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
+| `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, and a store |
 
-Four transitions join them:
+Five transitions join them:
 
 | Transition | End | Place | Volume | Arrival |
 | --- | --- | --- | --- | --- |
@@ -368,6 +371,8 @@ Four transitions join them:
 | `quarry-mine-mouth` | Mine entry | `quarry-mine` | X `302.8` to `304`, Y `3.8` to `6.2`, Z `1064.3` to `1065.7` | `(307, 4, 1065)`, yaw `90`, 3 m east of the entry's wall line in the entry |
 | `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.3` to `415.7`, Y `6.8` to `9.2`, Z `1122` to `1123.2` | `(415, 7, 1119)`, yaw `180`, 3 m south of the shaft room's north wall line |
 | `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -162.3)`, yaw `0`, 2 m north of the volume on the open side |
+| `town-root-cellar-hatch` | Shaft foot | `town-root-cellar` | X `4.3` to `5.7`, Y `0.8` to `3.2`, Z `1452` to `1453.2` | `(5, 1, 1449)`, yaw `180`, on the landing 3 m south of the shaft's wall line |
+| `town-root-cellar-hatch` | Hatch | `surface` | X `-22.7` to `-21.3`, Y `0` to `2`, Z `-15.2` to `-13.8` | `(-22, 0, -11.8)`, yaw `0`, 2.6 m north of the volume on the open side |
 
 The way down is the stone stair of the keep's model in the floor of its room
 east of the hall, the model's west room, which follows [Buildings](ART_PIPELINE.md#buildings) for a part that
@@ -440,8 +445,8 @@ check in the scene.
 The mine below the quarry is an underground room built of the
 [cave kit](ART_PIPELINE.md#underground-kits) from its room map,
 `content/worlds/development-world-2/rooms/quarry-mine.json`, a map of 64 by 64
-cells that covers the place. `UndergroundRoomBuilder`, called from
-`DevelopmentWorld2Builder.Mine.cs`, builds it in the group `QuarryMine` below
+cells that covers the place. `UndergroundRoomBuilder` builds it in the group
+`QuarryMine` below
 `Environment` on the place's south-west corner, as
 [Underground Room Authoring](#underground-room-authoring) describes; the cells
 map to the World as in the cellars. Its walls are the kit's rock, 0.6 m thick
@@ -492,15 +497,18 @@ front of it, timber posts and a lintel at the niche's mouth, and a black decal
 on its floor, which holds the volume, with rock 0.4 m thick around the sides
 and over the top of its niche, without a collider, so in daylight it reads as a
 mouth in an outcrop of the wall, and its panel and cheeks stand whole inside
-that rock. The shaft's top on the surface is a hatch: a black 2 m square, X
-`164` to `166`, Z `-166` to `-164`, with a timber curb 0.3 m wide and 0.5 m high
-on its west, south, and east sides, a low sill on its open north side, and a
-ladder's top 1 m high.
+that rock. The shaft's top on the surface is the hatch that the builder builds
+for a `Shaft`, as [Underground Room Authoring](#underground-room-authoring)
+describes, in the group `QuarryMineShaftTop`: a black 2 m square, X `164` to
+`166`, Z `-166` to `-164`, with a timber curb 0.3 m wide and 0.5 m high on its
+west, south, and east sides, a low sill on its open north side, toward its
+arrival, and a ladder's top 1 m high against the south curb.
 
 The builder names the look of each end's opening, which the client's menu
 offers: the keep's cellar stair and the upper cellar's stair down are
-`StairsDown`, both stairs up `StairsUp`, the mine mouth `MineEntrance`, the mine's entry `MineExit`, the
-shaft's foot `LadderUp`, and the shaft's top `LadderDown`. Their click areas, as
+`StairsDown`, both stairs up `StairsUp`, the mine mouth `MineEntrance`, the
+mine's entry `MineExit`, each shaft's foot `LadderUp`, and each hatch
+`LadderDown`. Their click areas, as
 [Underground Room Authoring](#underground-room-authoring) defines them:
 
 | Opening | Click area |
@@ -513,9 +521,37 @@ shaft's foot `LadderUp`, and the shaft's top `LadderDown`. Their click areas, as
 | Mine entry | X `302.6` to `304`, Y `4` to `6.75`, Z `1064` to `1066` |
 | Shaft foot | X `414` to `416`, Y `7` to `9.8`, Z `1122` to `1123.4` |
 | Shaft top | X `163.7` to `166.3`, Y `-0.1` to `1.1`, Z `-166.3` to `-163.7` |
+| Root cellar's shaft foot | X `4` to `6`, Y `1` to `3.8`, Z `1452` to `1453.4` |
+| Root cellar's hatch | X `-23.3` to `-20.7`, Y `-0.1` to `1.1`, Z `-15.8` to `-13.2` |
 
-The client darkens the cellars and the mine and covers the change of place in
-black; see [Moving Between Places](GAME_FEATURES.md#moving-between-places).
+The client darkens the cellars, the mine, and the root cellar and covers the
+change of place in black; see
+[Moving Between Places](GAME_FEATURES.md#moving-between-places).
+
+#### The Root Cellar
+
+The root cellar below the town is an underground room built of the
+[cave kit](ART_PIPELINE.md#underground-kits) from its room map,
+`content/worlds/development-world-2/rooms/town-root-cellar.json`, a map of 10
+by 7 cells that covers the place. The builder builds it in the group
+`TownRootCellar` below `Environment` on the place's south-west corner, and its
+hatch in the town in the group `TownRootCellarHatchTop`, both from the map and
+`world.json` alone; the cells map to the World as in the cellars. Its walls are
+the mine's: the kit's rock, `Wall`, `WallB`, and `WallC` in turn along each
+run, a `WallDiagonal` across the half cell that cuts the alcove's corner, and a
+`Post` where runs meet or turn.
+
+| Part | Area | Floor | Notes |
+| --- | --- | --- | --- |
+| Landing | X `2` to `8`, Z `1448` to `1452` | 1 | The kit's `Shaft` of `town-root-cellar-hatch`'s end 0 in its north wall, the opening at X `4.3` to `5.7` on the wall's line Z `1452`; a torch at `(2.6, 1448.6)` |
+| Ramp | X `8` to `12`, Z `1448` to `1452` | 1 to 0 | Four ramp cells, two wide, that fall 1 m toward the east |
+| Store | X `12` to `18`, Z `1442` to `1452` | 0 | A `Pillar` at `(15, 1449)` and a torch at `(17.4, 1445)` |
+| Alcove | X `10` to `12`, Z `1442` to `1446` | 0 | West of the store's south part, its north-west half cell closed by the diagonal wall |
+
+The hatch stands in the town 1 m north of the open house: its black square X
+`-23` to `-21`, Z `-15.5` to `-13.5`, with the curb on its west, south, and east
+sides and its sill on the open north side, toward its arrival 22 m west of the
+spawn.
 
 ### Resource Node Placements
 
@@ -621,7 +657,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 159 chunks; the revision is a SHA-256 of
+bodies and their deep water edges in 160 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. A rebuild still
 rewrites three files with serialization noise only: the tunnel arch mesh
@@ -730,15 +766,20 @@ simulation:
   across the top room on the side of the keep's roof, where the roof's collider
   ends at the tower, and one through the postern into its west room, to a point
   1.5 m north of the cellar stair's far curb.
-- The arrivals of both ends of the keep's cellar entry and of the stair between
-  the cellars stand on clear ground, a character placed there is grounded at
-  once, and each lies in the place of its end. A route from outside the keep's
-  gate through the hall and the partition's doorway, round the south end of the
-  curb, goes down into the keep's cellar stair only at its head and ends in its
-  volume on the fifth step. Below every point of the ground's hole, sampled
-  every 0.1 m, collision lies no lower than the lowest step, and on the sill,
-  the curbs, and the lining no lower than the ground; a straight walk at the
-  well from the west and from the north stops at a curb without falling. In
+- The arrivals of both ends of every transition of every checked-in World,
+  read from its `world.json`, stand on clear ground, a character placed there
+  is grounded at once, and each lies in the place of its end. A World without
+  transitions adds no case.
+- Nobody walks out of an underground place of any checked-in World: from each
+  arrival in the place, the route toward a point 6 m outside the middle of
+  each of the place's four sides ends inside the place's bounds.
+- A route from outside the keep's gate through the hall and the partition's
+  doorway, round the south end of the curb, goes down into the keep's cellar
+  stair only at its head and ends in its volume on the fifth step. Below every
+  point of the ground's hole, sampled every 0.1 m, collision lies no lower
+  than the lowest step, and on the sill, the curbs, and the lining no lower
+  than the ground; a straight walk at the well from the west and from the north
+  stops at a curb without falling. In
   each cellar a route from the arrival up the stair up ends in the stair's
   volume. In the upper cellar a route from the arrival passes the gateway in
   the partition and goes down into the stair down only at its north end,
@@ -748,15 +789,15 @@ simulation:
   beyond each wall ends on the floor inside the walls or on the stair up, and
   from the top of a stair up no route or straight walk reaches a cheek's top,
   the north wall's top beside the stair, or the rock past the stair's end.
-- Every transition end is walked into: the planner's route to the middle of its
-  volume, from its arrival and from 1.25 m to the left and to the right of it
-  across its yaw where a body stands there, ends with the body inside the
-  volume. The end of the stair down in the upper cellar is skipped from the
-  west, where the route ends 0.03 m north of the volume.
-- The arrivals of both ends of the mine mouth and of the shaft stand on clear
-  ground and are grounded at once. A route from the quarry's floor ends in the
-  mine mouth's volume, one from the open ground in the shaft top's, and in the
-  mine one from each arrival in its `Frame`'s or its `Shaft`'s; each niche is
+- Every transition end of every checked-in World is walked into: the planner's
+  route to the middle of its volume, from its arrival and from 1.25 m to the
+  left and to the right of it across its yaw where a body stands there, ends
+  with the body inside the volume. The end of the stair down in the upper
+  cellar is skipped from the west, where the route ends 0.03 m north of the
+  volume.
+- A route from the quarry's floor ends in the mine mouth's volume, one from
+  the open ground in the shaft top's, and in the mine one from each arrival in
+  its `Frame`'s or its `Shaft`'s; each niche is
   also walked into at an angle, from the south-east to a point off its middle,
   so no post beside an opening narrows it. In the mine, routes followed to
   their end by the movement simulation walk its parts in legs: from the entry's
@@ -838,7 +879,16 @@ transition lies on its two far steps and holds their tops, that of every
 `Frame` and `Shaft` on its niche's floor, each opening is named with its pieces
 as the click area, and its arrival stands on a free floor cell; the opening of
 every `Frame` and `Shaft` is free for its whole width, so a box across it, from
-0.5 m in front of the wall's line to its niche's back, meets no collider; at
+0.5 m in front of the wall's line to its niche's back, meets no collider;
+every opening with a hatch whose transition leads to the surface has its
+hatch's group, unturned at the World's ground height, with the black 2 m
+square that does not collide, the end's volume the square inset by the curb
+from the ground up 2 m, exactly three curbs that collide, higher than a step,
+on the three sides away from the arrival, named by their role, the sill lower
+than a step without a collider on the open side toward the arrival, the
+ladder's top against the back curb without colliders, and the `LadderDown`
+opening with the pieces as the click area, while one whose transition stays
+underground has no hatch; at
 most three of the room's lights, all realtime point lights of the kit without
 shadows or a cookie, reach any renderer of it; along every run of wall the
 texture coordinates of two neighbors' faces toward the room agree, modulo 1,
@@ -965,7 +1015,7 @@ margin:
 
 An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-Every room, the keep's cellars and the mine in
+Every room, the keep's cellars, the mine, and the root cellar in
 [Underground Area](#underground-area), is made of an
 [underground kit](ART_PIPELINE.md#underground-kits) from a room map: a built
 room of the masonry kit, a natural room of the cave kit.
@@ -984,12 +1034,27 @@ To add a room of a kit:
    height, at least 1 m from every volume. The manifest's validation, the map's
    validation against the manifest, and the builder require these, and the
    worker checks at its start that each arrival stands on walkable floor.
-3. Call `UndergroundRoomBuilder.Build` from the World's builder with the room's
-   group name and place id, as `BuildKeepCellarUpper` in
-   `DevelopmentWorld2Builder.Underground.cs` and `BuildQuarryMine` in
-   `DevelopmentWorld2Builder.Mine.cs` do, then rebuild and bake as
-   [Rebuild And Bake Workflow](#rebuild-and-bake-workflow) describes.
-   `UndergroundRoomSceneTests` finds the new room by its map and checks it.
+3. Rebuild and bake as
+   [Rebuild And Bake Workflow](#rebuild-and-bake-workflow) describes. No
+   builder code names a room: the World's builder calls
+   `UndergroundRoomBuilder.BuildRooms` once, which builds every map in the
+   World's `rooms` folder in ordinal order of the place id, each in the group
+   that `UndergroundRoomBuilder.GroupName` names, the place id in Pascal case,
+   so `keep-cellar-upper` builds `KeepCellarUpper`. `UndergroundRoomSceneTests`
+   finds the new room by its map and checks it and its hatch, and
+   `DevelopmentWorldLayoutTests` walks every transition end and every
+   underground place of `world.json`.
+
+The surface end of a transition costs no code either when the room's end is
+an opening whose kit gives it a hatch, the cave kit's `Shaft`: the builder
+builds the hatch, as below. Its end's volume must be the hatch's square, 2 m
+around the volume's middle, inset by the curb's width, 0.3 m, from the World's
+ground height up 2 m, and its arrival must lie beyond exactly one side of the
+square and within the square's width along that side, the open side. Any
+other surface end stays custom code in the scenery it belongs to: a framed
+niche in a rock wall, such as the mine mouth in
+`DevelopmentWorld2Builder.Mine.cs`, or a stair inside a building, such as the
+keep's cellar stair in `DevelopmentWorld2Builder.Underground.cs`.
 
 The builder reads the map and the kit, `art/UndergroundKits/<kit>` as Unity
 imported it, and builds the room in its group below `Environment`, whose
@@ -1062,9 +1127,25 @@ origin is the place's south-west corner at the World's ground height:
   `StairsUp` or `StairsDown` with the bounds of the stair's pieces and its dark,
   and `MineExit` for a frame or `LadderUp` for a shaft with the bounds of its
   piece, each raised by `OpeningAreaClearance` as its click area.
+- For an opening whose kit gives it a hatch, when the other end of its
+  transition lies in a place of kind `surface`, the hatch at that end, in the
+  group that `UndergroundRoomBuilder.HatchGroupName` names below `Environment`,
+  the transition id in Pascal case plus `Top`, at the World's ground height.
+  When the other end lies underground, nothing is built there. The hatch's
+  pieces are named by their role, right and left as seen by someone who steps
+  in from the open side: `<Group>Opening`, a black `Void` decal 2 m square that
+  does not collide; `<Group>CurbRight`, `<Group>CurbBack`, and
+  `<Group>CurbLeft`, a timber curb 0.3 m wide and 0.5 m high on the three
+  closed sides; `<Group>Sill`, a sill 0.06 m high without a collider on the
+  open side; and the ladder's top against the back curb, 1 m high,
+  `<Group>LadderRailRight`, `<Group>LadderRailLeft`, and
+  `<Group>LadderRung01` to `03`, without colliders. Its opening is
+  `LadderDown`, with the square's middle as its ground point and the click
+  area of a hatch below.
 
 The builder stops the rebuild with every error it finds, each naming the map's
-file: the map's own errors and those against the manifest, as
+file or, for a hatch, the transition: the map's own errors and those against the
+manifest, as
 [Validation](../content/README.md#validation) lists, after `is no valid room
 map:`; a piece that the kit lacks, `the kit <kit> has no piece <piece> for
 column <c>, row <r>.`; a kit that places one mesh in two ways in its leaning
@@ -1077,6 +1158,12 @@ an opening whose transition has no end in the room, `the volume of
 must hold <y0> and <y1>.` when the volume does not lie on the stair's two far
 steps or on the niche's floor, and `the arrival (<x>, <y>, <z>) of
 <transition> in <place> must stand on a free cell of floor at its height.`;
+a hatch's end whose volume is not its inset square, `The surface end of
+<transition> is a hatch, so its volume must be its square ... inset by 0.3 m,
+from the ground up 2 m:` with the volume it must be and the one it is, or whose
+arrival does not lie beyond one side, `The surface end of <transition> is a
+hatch, so its arrival (<x>, <z>) must lie beyond one side of its square ...,
+within the square's width along that side.`;
 and `breaks the light rule:` with every renderer that more than three lights
 reach and those lights. A kit without a model, without its `Floor` or `Wall`
 piece, or a missing terrain folder stops it too.
@@ -1124,7 +1211,7 @@ The rules of every underground room:
 - A hatch on the surface is a `Void` decal that does not collide, with its
   volume inset 0.3 m from its edges, and a curb higher than a step on every side
   but the one that faces its arrival, so a character steps onto it from that
-  side only.
+  side only. The builder builds it for every opening with a hatch, as above.
 - Every opening names its look and its click area with
   `DevelopmentWorldBuilder.NameOpening`, where its pieces are built: an
   axis-aligned box in world space around everything the player sees as the
@@ -1132,16 +1219,16 @@ The rules of every underground room:
   [Places And Transitions](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions)
   describes. Derive it from the constants and rectangles of the pieces, or from
   the bounds of their renderers, and reach `OpeningAreaClearance`, 0.1 m, above
-  their top. A hatch's area is its square with the curb around it, from 0.1 m
-  below the floor; a stair up's is the whole stair with its cheeks and the black
+  their top. A hatch's area is its square with the curb around it, which holds
+  the sill and the ladder's top, from 0.1 m below the floor; a stair up's is the
+  whole stair with its cheeks and the black
   panels it ends in, from the front of its first step to the place's edge and
   from the floor, because a pointer on the stair's upper part ends on a panel as
   often as on a step; a stair down's is the well with its curbs and its black
   sides, from its black bottom; a frame's or a shaft's in a room is its piece;
   a framed niche on the surface, such as the mine mouth, is its panel, cheeks,
-  posts, lintel, and floor, from 0.1 m below the floor; and a shaft's top, like
-  a hatch, is its square with the curb, the sill, and the ladder's top. The
-  area holds the middle of its end's volume seen from above, and no two areas
+  posts, lintel, and floor, from 0.1 m below the floor. The area holds the
+  middle of its end's volume seen from above, and no two areas
   overlap.
 - Keep the ways free: nothing but the room's walls and the opening stands within
   1.5 m of an arrival, and a lane at least 1.5 m wide stays free between a
@@ -1414,7 +1501,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 159 chunks, at the revisions the bake reported, and
+`development-world-2` with 160 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

@@ -85,6 +85,9 @@ public sealed class DevelopmentWorldLayoutTests
     // A transition end is also walked into from this far to the left and the right of its arrival.
     private const float ArrivalSideStep = 1.25f;
 
+    // An underground place is walked out of toward points this far outside its sides.
+    private const float UndergroundEscapeDistance = 6f;
+
     private static readonly Lazy<ChunkedStaticCollisionWorld> DevelopmentWorld1 =
         new(() => LoadCheckedInWorld(StressArena));
 
@@ -96,6 +99,49 @@ public sealed class DevelopmentWorldLayoutTests
     private static readonly Lazy<MineMapDocument> MineMap = new(LoadMineMap);
 
     public static TheoryData<string> CheckedInWorldIds => new(WorldActorTestData.CheckedInWorldIds());
+
+    // Every end of every transition of every development World, read from its world.json; a
+    // World without transitions adds no case.
+    public static TheoryData<string, string, int> TransitionEnds
+    {
+        get
+        {
+            var data = new TheoryData<string, string, int>();
+            foreach (var worldId in WorldActorTestData.CheckedInWorldIds())
+            {
+                foreach (var transition in LoadManifest(worldId).transitions ?? [])
+                {
+                    for (var end = 0; end < transition.ends.Length; end++)
+                    {
+                        data.Add(worldId, transition.id, end);
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    // Every underground place of every development World, read from its world.json.
+    public static TheoryData<string, string> UndergroundPlaces
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var worldId in WorldActorTestData.CheckedInWorldIds())
+            {
+                foreach (var place in LoadManifest(worldId).places ?? [])
+                {
+                    if (place.kind == WorldPlaceKinds.Underground)
+                    {
+                        data.Add(worldId, place.id);
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(CheckedInWorldIds))]
@@ -119,72 +165,58 @@ public sealed class DevelopmentWorldLayoutTests
         }
     }
 
-    // Both ends of every transition: of the keep's cellar stair, of the stair between the two
-    // cellars, of the mine mouth, and of the mine's shaft. A character arrives on the floor on
-    // clear ground, grounded at once, and in the place of its end.
+    // Both ends of every transition of every development World. A character arrives on the
+    // floor on clear ground, grounded at once, and in the place of its end.
     [Theory]
-    [InlineData(CellarEntryId, 0)]
-    [InlineData(CellarEntryId, 1)]
-    [InlineData(CellarStairId, 0)]
-    [InlineData(CellarStairId, 1)]
-    [InlineData(MineMouthId, 0)]
-    [InlineData(MineMouthId, 1)]
-    [InlineData(MineShaftId, 0)]
-    [InlineData(MineShaftId, 1)]
-    public void TransitionArrivalsStandOnClearGround(string transitionId, int endIndex)
+    [MemberData(nameof(TransitionEnds))]
+    public void TransitionArrivalsStandOnClearGround(string worldId, string transitionId, int endIndex)
     {
-        var manifest = LoadManifest(TestWorld);
+        var manifest = LoadManifest(worldId);
         var end = Transition(manifest, transitionId).ends[endIndex];
         var arrival = new SimulationVector3(end.arrival.x, end.arrival.y, end.arrival.z);
         var name = $"the arrival of {transitionId} end {endIndex}";
 
-        AssertStandsOnClearGround(LoadSceneCollision(TestWorld), name, arrival);
+        AssertStandsOnClearGround(LoadSceneCollision(worldId), name, arrival);
         var state = PlayerMovementSimulation.CreateInitialState(
-            SettingsFor(TestWorld), DevelopmentWorld2.Value, arrival.X, arrival.Y, arrival.Z, end.arrival.yawDegrees);
+            SettingsFor(worldId), CollisionWorld(worldId), arrival.X, arrival.Y, arrival.Z, end.arrival.yawDegrees);
         Assert.True(state.IsGrounded, $"{name} is not grounded.");
         Assert.Equal(arrival.Y, state.PositionY, 3);
         Assert.Equal(end.placeId, manifest.places[WorldPlaces.FindPlace(manifest, arrival.X, arrival.Z)].id);
     }
 
-    // Both ends of every transition are walked into, not only straight at their middle: the
-    // planner's route to the middle of the end's volume, from the arrival and from the points
-    // ArrivalSideStep to its left and right across its yaw where a body stands there, ends with
-    // the body inside the volume across x and z.
+    // Both ends of every transition of every development World are walked into, not only
+    // straight at their middle: the planner's route to the middle of the end's volume, from the
+    // arrival and from the points ArrivalSideStep to its left and right across its yaw where a
+    // body stands there, ends with the body inside the volume across x and z.
     [Theory]
-    [InlineData(CellarEntryId, 0)]
-    [InlineData(CellarEntryId, 1)]
-    [InlineData(CellarStairId, 0)]
-    [InlineData(CellarStairId, 1)]
-    [InlineData(MineMouthId, 0)]
-    [InlineData(MineMouthId, 1)]
-    [InlineData(MineShaftId, 0)]
-    [InlineData(MineShaftId, 1)]
-    public void TransitionEndsAreWalkedIntoFromBesideTheirArrivals(string transitionId, int endIndex)
+    [MemberData(nameof(TransitionEnds))]
+    public void TransitionEndsAreWalkedIntoFromBesideTheirArrivals(string worldId, string transitionId, int endIndex)
     {
-        var manifest = LoadManifest(TestWorld);
+        var manifest = LoadManifest(worldId);
+        var world = CollisionWorld(worldId);
         var end = Transition(manifest, transitionId).ends[endIndex];
         var volume = end.volume;
         var arrival = new SimulationVector3(end.arrival.x, end.arrival.y, end.arrival.z);
         var middleX = (volume.minimumX + volume.maximumX) * 0.5f;
         var middleZ = (volume.minimumZ + volume.maximumZ) * 0.5f;
-        var destination = new SimulationVector3(middleX, GroundInTheVolume(volume, middleX, middleZ), middleZ);
+        var destination = new SimulationVector3(middleX, GroundInTheVolume(world, volume, middleX, middleZ), middleZ);
         var yaw = end.arrival.yawDegrees * MathF.PI / 180f;
         var right = new SimulationVector3(MathF.Cos(yaw), 0f, -MathF.Sin(yaw));
-        var settings = SettingsFor(TestWorld);
+        var settings = SettingsFor(worldId);
         var starts = 0;
         var failures = new List<string>();
         foreach (var side in new[] { 0f, -ArrivalSideStep, ArrivalSideStep })
         {
             var start = new SimulationVector3(arrival.X + (right.X * side), arrival.Y, arrival.Z + (right.Z * side));
-            if (side != 0f && !TryStandAt(DevelopmentWorld2.Value, ref start))
+            if (side != 0f && !TryStandAt(world, ref start))
             {
                 continue;
             }
 
             starts++;
             var name = $"{transitionId} end {endIndex} from ({start.X}, {start.Y}, {start.Z})";
-            var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, destination);
-            var final = FollowToTheEnd(settings, start, plan);
+            var plan = Planner(world, settings).Plan(start, destination);
+            var final = FollowToTheEnd(world, settings, start, plan);
             if (final.PositionX < volume.minimumX || final.PositionX > volume.maximumX
                 || final.PositionZ < volume.minimumZ || final.PositionZ > volume.maximumZ)
             {
@@ -194,6 +226,54 @@ public sealed class DevelopmentWorldLayoutTests
         }
 
         Assert.True(starts > 1, $"{transitionId} end {endIndex} has no standable point beside its arrival.");
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    // Nobody walks out of an underground place of any development World: from each arrival in
+    // the place, the route toward a point UndergroundEscapeDistance outside the middle of each
+    // of the place's four sides ends inside the place's bounds. A destination beyond the
+    // World's bounds is clamped to them.
+    [Theory]
+    [MemberData(nameof(UndergroundPlaces))]
+    public void UndergroundPlacesAreClosed(string worldId, string placeId)
+    {
+        var manifest = LoadManifest(worldId);
+        var world = CollisionWorld(worldId);
+        var settings = SettingsFor(worldId);
+        var bounds = manifest.places.Single(place => place.id == placeId).bounds;
+        var middleX = (bounds.minimumX + bounds.maximumX) * 0.5f;
+        var middleZ = (bounds.minimumZ + bounds.maximumZ) * 0.5f;
+        var sides = new (string Name, float X, float Z)[]
+        {
+            ("west", bounds.minimumX - UndergroundEscapeDistance, middleZ),
+            ("east", bounds.maximumX + UndergroundEscapeDistance, middleZ),
+            ("south", middleX, bounds.minimumZ - UndergroundEscapeDistance),
+            ("north", middleX, bounds.maximumZ + UndergroundEscapeDistance),
+        };
+        var arrivals = (manifest.transitions ?? [])
+            .SelectMany(transition => transition.ends.Select((end, index) => (transition.id, Index: index, End: end)))
+            .Where(candidate => candidate.End.placeId == placeId)
+            .ToArray();
+        var failures = new List<string>();
+
+        Assert.NotEmpty(arrivals);
+        foreach (var (transitionId, index, end) in arrivals)
+        {
+            var start = new SimulationVector3(end.arrival.x, end.arrival.y, end.arrival.z);
+            foreach (var (side, x, z) in sides)
+            {
+                var plan = Planner(world, settings).Plan(start, new SimulationVector3(x, start.Y, z));
+                var final = FollowToTheEnd(world, settings, start, plan);
+                if (final.PositionX < bounds.minimumX || final.PositionX > bounds.maximumX
+                    || final.PositionZ < bounds.minimumZ || final.PositionZ > bounds.maximumZ)
+                {
+                    failures.Add($"The route from the arrival of {transitionId} end {index} toward the {side} side ended as {plan.Status} "
+                        + $"at ({final.PositionX}, {final.PositionY}, {final.PositionZ}), outside x {bounds.minimumX} to {bounds.maximumX} "
+                        + $"and z {bounds.minimumZ} to {bounds.maximumZ}.");
+                }
+            }
+        }
+
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
@@ -414,8 +494,7 @@ public sealed class DevelopmentWorldLayoutTests
     }
 
     // Each cellar is closed: a route from its floor toward a point 5 m outside each wall ends
-    // inside the room, toward the north wall on the top of the stair up. North of the lower cellar the World's bounds end, so that destination is
-    // clamped to them, and the route still ends inside.
+    // inside the room, toward the north wall on the top of the stair up.
     [Theory]
     [InlineData(CellarPlaceId, "south", 10f, 1007f, 10f, 995f)]
     [InlineData(CellarPlaceId, "north", 10f, 1007f, 10f, 1023f)]
@@ -433,7 +512,7 @@ public sealed class DevelopmentWorldLayoutTests
         var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, 0f, z));
 
         Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route out of the {side} wall ended as {plan.Status}.");
-        var final = FollowToTheEnd(settings, start, plan);
+        var final = FollowToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
         AssertOnTheCellarStairOrFloor(placeId, final, "the route toward the " + side + " wall");
     }
 
@@ -461,7 +540,7 @@ public sealed class DevelopmentWorldLayoutTests
         var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, y, z));
 
         Assert.True(plan.Status != MovementPathPlanStatus.Reached, $"The route to {target} ended as {plan.Status}.");
-        var planned = FollowToTheEnd(settings, start, plan);
+        var planned = FollowToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
         AssertOnTheCellarStairOrFloor(placeId, planned, "the route to " + target);
 
         // Straight on 3 m past the wall top, so the walk is blocked well before its end.
@@ -708,7 +787,7 @@ public sealed class DevelopmentWorldLayoutTests
         var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, y, z));
 
         Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route to {target} ended as {plan.Status}.");
-        var final = FollowToTheEnd(settings, start, plan);
+        var final = FollowToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
         Assert.InRange(final.PositionY, floor - 0.05f, floor + 0.15f);
         AssertInsideTheMine(final, "the route to " + target);
     }
@@ -730,7 +809,7 @@ public sealed class DevelopmentWorldLayoutTests
         var plan = Planner(DevelopmentWorld2.Value, settings).Plan(start, new SimulationVector3(x, startY, z));
 
         Assert.True(plan.Status == MovementPathPlanStatus.Closest, $"The route out of the {side} edge ended as {plan.Status}.");
-        var final = FollowToTheEnd(settings, start, plan);
+        var final = FollowToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
         Assert.InRange(final.PositionY, startY - 0.05f, startY + 0.15f);
         AssertInsideTheMine(final, "the route toward the " + side + " edge");
     }
@@ -1418,11 +1497,11 @@ public sealed class DevelopmentWorldLayoutTests
     }
 
     // The ground at the point that lies inside the volume, the highest one below its top.
-    private static float GroundInTheVolume(WorldVolumeDocument volume, float x, float z)
+    private static float GroundInTheVolume(ICollisionWorld world, WorldVolumeDocument volume, float x, float z)
     {
         Assert.True(
             CollisionRaycast.TryRaycast(
-                DevelopmentWorld2.Value,
+                world,
                 new SimulationVector3(x, volume.maximumY, z),
                 new SimulationVector3(0f, -1f, 0f),
                 volume.maximumY - volume.minimumY + 1f,
@@ -1493,13 +1572,25 @@ public sealed class DevelopmentWorldLayoutTests
 
     // Follows a plan that may have no waypoint at all, when the start is the closest point.
     private static PlayerMovementState FollowToTheEnd(
+        ICollisionWorld world,
         MovementSimulationSettings settings,
         SimulationVector3 start,
         MovementPathPlan plan)
     {
         return plan.Waypoints.Count == 0
-            ? PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, start.X, start.Y, start.Z, 0f)
-            : AssertFollowsToTheEnd(DevelopmentWorld2.Value, settings, start, plan);
+            ? PlayerMovementSimulation.CreateInitialState(settings, world, start.X, start.Y, start.Z, 0f)
+            : AssertFollowsToTheEnd(world, settings, start, plan);
+    }
+
+    // The baked collision of a development World, its scene with its resource nodes.
+    private static ChunkedStaticCollisionWorld CollisionWorld(string worldId)
+    {
+        return worldId switch
+        {
+            StressArena => DevelopmentWorld1.Value,
+            TestWorld => DevelopmentWorld2.Value,
+            _ => throw new ArgumentOutOfRangeException(nameof(worldId), worldId, "Not a development World."),
+        };
     }
 
     // On a cellar's floor or its stair up: inside the inner faces of its walls, or between the
