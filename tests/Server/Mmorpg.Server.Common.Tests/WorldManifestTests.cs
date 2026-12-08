@@ -22,11 +22,14 @@ public sealed class WorldManifestTests
         Assert.Equal("DevelopmentWorld2", worldTwo.clientSceneName);
     }
 
-    [Fact]
-    public void ManifestRejectsTheRetiredFormatVersion()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ManifestRejectsARetiredFormatVersion(int formatVersion)
     {
         var manifest = CreateManifest();
-        manifest.formatVersion = 1;
+        manifest.formatVersion = formatVersion;
 
         var exception = Assert.Throws<WorldManifestValidationException>(
             () => WorldManifestValidator.Validate(manifest));
@@ -101,6 +104,25 @@ public sealed class WorldManifestTests
         }
     }
 
+    // An arrival-only end leaves its volume out of the file; an unknown field still fails.
+    [Fact]
+    public void FileStoreLoadsAnArrivalOnlyEndWithoutAVolumeAndRejectsAnUnknownField()
+    {
+        var loaded = LoadFromFile(OneWayManifestJson(string.Empty));
+
+        var end = loaded.transitions.Single().ends[1];
+        Assert.True(end.arrivalOnly);
+        Assert.False(WorldPlaces.CanBeEntered(end));
+        Assert.Equal(
+            (0f, 0f, 0f, 0f, 0f, 0f),
+            (end.volume.minimumX, end.volume.maximumX, end.volume.minimumY, end.volume.maximumY, end.volume.minimumZ, end.volume.maximumZ));
+        Assert.Equal((-6f, 9f, 90f), (end.arrival.x, end.arrival.z, end.arrival.yawDegrees));
+        Assert.True(WorldPlaces.CanBeEntered(loaded.transitions.Single().ends[0]));
+
+        var exception = Assert.Throws<InvalidDataException>(() => LoadFromFile(OneWayManifestJson("\"enteredOnly\": true,")));
+        Assert.Contains("enteredOnly", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FileStoreRejectsWorldIdPathTraversal()
     {
@@ -142,6 +164,11 @@ public sealed class WorldManifestTests
     [InlineData("arrival near a volume", "The arrival of transition 'cellar-stairs' end 0 must lie at least 1 m outside the volume of transition 'cellar-stairs'.")]
     [InlineData("volume too high", "Transition 'cave-passage' end 0.Volume.MaximumY must stay within 511 m of 0")]
     [InlineData("arrival too low", "Transition 'cave-passage' end 1.Arrival.Y must stay within 511 m of 0")]
+    [InlineData("arrival-only end with a volume", "Transition 'cellar-stairs' end 1 is arrival only, so it must not have a volume.")]
+    [InlineData("both ends arrival only", "Transition 'cave-passage' needs an end that can be entered: at most one of its ends is arrival only.")]
+    [InlineData("only way out arrival only", "Place 'cave-b' cannot be left: no chain of transition ends that can be entered leads from it to place 'surface', which holds the spawn.")]
+    [InlineData("chain without a way out", "Place 'cave-a' cannot be left: no chain of transition ends that can be entered leads from it to place 'surface', which holds the spawn.")]
+    [InlineData("one way into a second surface place", "Place 'field' cannot be left: no chain of transition ends that can be entered leads from it to place 'surface', which holds the spawn.")]
     public void ManifestRejectsAPlaceOrTransitionThatBreaksARule(string rule, string expected)
     {
         var manifest = CreateManifest();
@@ -150,6 +177,95 @@ public sealed class WorldManifestTests
         var exception = Assert.Throws<WorldManifestValidationException>(() => WorldManifestValidator.Validate(manifest));
 
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    // One-way transitions that leave nobody trapped. The World's spawn is (0, 0, 0), where the
+    // all-zero volume of an arrival-only end's document lies, and that volume is no volume: the
+    // spawn and the arrivals beside it are no closer to a transition, and nothing finds the end.
+    [Theory]
+    [InlineData("chain through a second underground place")]
+    [InlineData("one way down into a cave with another exit")]
+    public void AOneWayTransitionThatLeavesNobodyTrappedIsValid(string shape)
+    {
+        var manifest = CreateManifest();
+        var stairs = manifest.transitions[0];
+        var passage = manifest.transitions[1];
+        switch (shape)
+        {
+            case "chain through a second underground place":
+                // Down the stairs into cave A, through the passage into cave B, and up its ladder,
+                // which arrives on the surface beside the origin.
+                MakeArrivalOnly(stairs.ends[1]);
+                manifest.transitions =
+                [
+                    stairs,
+                    passage,
+                    new WorldTransitionDocument
+                    {
+                        id = "cave-ladder",
+                        ends =
+                        [
+                            End("cave-b", 280f, 282f, 720f, 722f, 278f, 721f, 270f),
+                            End("surface", 50f, 52f, 50f, 52f, 0.5f, 0.5f, 0f)
+                        ]
+                    }
+                ];
+                break;
+            case "one way down into a cave with another exit":
+                // A drop from the surface into cave A, whose stairs lead back up; it arrives
+                // beside the origin's zero volume.
+                manifest.transitions =
+                [
+                    stairs,
+                    passage,
+                    new WorldTransitionDocument
+                    {
+                        id = "cave-drop",
+                        ends =
+                        [
+                            End("surface", 30f, 32f, 30f, 32f, -0.5f, 0f, 180f),
+                            ArrivalOnlyEnd("cave-a", -260f, 760f, 0f)
+                        ]
+                    }
+                ];
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown shape.");
+        }
+
+        WorldManifestValidator.Validate(manifest);
+
+        Assert.False(WorldPlaces.TryFindTransitionEnd(manifest, 0f, 0f, 0f, out _, out _));
+        var oneWay = manifest.transitions.Single(transition => transition.ends.Any(end => end.arrivalOnly));
+        Assert.Single(oneWay.ends, end => WorldPlaces.CanBeEntered(end));
+    }
+
+    // A second surface place needs no way to the spawn's place when it has no transition end,
+    // and has one when a two-way transition joins them.
+    [Theory]
+    [InlineData("second surface place without an end")]
+    [InlineData("two-way transition into a second surface place")]
+    public void ASecondSurfacePlaceThatLeavesNobodyTrappedIsValid(string shape)
+    {
+        var manifest = CreateManifest();
+        AddField(manifest);
+        if (shape == "two-way transition into a second surface place")
+        {
+            manifest.transitions =
+            [
+                manifest.transitions[0],
+                manifest.transitions[1],
+                FieldTransition(End("field", 200f, 202f, 0f, 2f, 198f, 1f, 90f))
+            ];
+        }
+        else if (shape != "second surface place without an end")
+        {
+            throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown shape.");
+        }
+
+        WorldManifestValidator.Validate(manifest);
+
+        Assert.Equal(3, WorldPlaces.FindPlace(manifest, 200f, 0f));
     }
 
     // The edges of a place and of a volume belong to it.
@@ -297,8 +413,103 @@ public sealed class WorldManifestTests
             case "arrival too low":
                 passage.ends[1].arrival.y = -512f;
                 break;
+            case "arrival-only end with a volume":
+                stairs.ends[1].arrivalOnly = true;
+                break;
+            case "both ends arrival only":
+                MakeArrivalOnly(passage.ends[0]);
+                MakeArrivalOnly(passage.ends[1]);
+                break;
+            case "only way out arrival only":
+                // Cave B is reached from cave A, and its only end leads nowhere.
+                MakeArrivalOnly(passage.ends[1]);
+                break;
+            case "chain without a way out":
+                // The stairs lead only down, and the passage joins two caves without a way up.
+                MakeArrivalOnly(stairs.ends[1]);
+                break;
+            case "one way into a second surface place":
+                // A surface place is no way out by itself: only the spawn's place is.
+                AddField(manifest);
+                manifest.transitions = [stairs, passage, FieldTransition(ArrivalOnlyEnd("field", 200f, 0f, 90f))];
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(rule), rule, "Unknown rule.");
+        }
+    }
+
+    // Adds the surface place 'field' east of the spawn's place, without a transition end.
+    private static void AddField(WorldManifestDocument manifest)
+    {
+        manifest.places = [.. manifest.places, Place("field", WorldPlaceKinds.Surface, Bounds(150f, 290f, -100f, 100f))];
+    }
+
+    // A transition from the box around (31, 31) in the spawn's place to the given end in 'field'.
+    private static WorldTransitionDocument FieldTransition(WorldTransitionEndDocument fieldEnd)
+    {
+        return new WorldTransitionDocument
+        {
+            id = "field-path",
+            ends = [End("surface", 30f, 32f, 30f, 32f, 28f, 31f, 270f), fieldEnd]
+        };
+    }
+
+    // A surface World with a transition from the box around (9, -9) to an arrival-only end at
+    // (-6, 0, 9); extraEndField goes into the arrival-only end.
+    private static string OneWayManifestJson(string extraEndField)
+    {
+        return $$"""
+            {
+              "formatVersion": 4,
+              "worldId": "test-world",
+              "displayName": "Test World",
+              "clientSceneName": "TestWorld",
+              "groundHeight": 0.0,
+              "bounds": { "minimumX": -14.0, "maximumX": 14.0, "minimumZ": -14.0, "maximumZ": 1000.0 },
+              "undergroundStartZ": 700.0,
+              "places": [
+                {
+                  "id": "surface",
+                  "kind": "surface",
+                  "bounds": { "minimumX": -14.0, "maximumX": 14.0, "minimumZ": -14.0, "maximumZ": 14.0 }
+                }
+              ],
+              "transitions": [
+                {
+                  "id": "one-way",
+                  "ends": [
+                    {
+                      "placeId": "surface",
+                      "volume": { "minimumX": 8.0, "maximumX": 10.0, "minimumY": -1.0, "maximumY": 2.0, "minimumZ": -10.0, "maximumZ": -8.0 },
+                      "arrival": { "x": 6.0, "y": 0.0, "z": -9.0, "yawDegrees": 180.0 }
+                    },
+                    {
+                      "placeId": "surface",
+                      "arrivalOnly": true,{{extraEndField}}
+                      "arrival": { "x": -6.0, "y": 0.0, "z": 9.0, "yawDegrees": 90.0 }
+                    }
+                  ]
+                }
+              ],
+              "spawn": { "x": 0.0, "y": 0.0, "z": -1.0, "yawDegrees": 0.0 }
+            }
+            """;
+    }
+
+    // Writes the manifest of World test-world into a temporary World data root and loads it.
+    private static WorldManifestDocument LoadFromFile(string json)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "MmorpgWorldManifestTests", Guid.NewGuid().ToString("N"));
+        var worldDirectory = Path.Combine(root, "test-world");
+        Directory.CreateDirectory(worldDirectory);
+        try
+        {
+            File.WriteAllText(Path.Combine(worldDirectory, WorldManifestFormat.FileName), json);
+            return WorldManifestFileStore.Load(root, "test-world");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -330,6 +541,24 @@ public sealed class WorldManifestTests
             volume = Volume(minimumX, maximumX, minimumZ, maximumZ),
             arrival = Arrival(arrivalX, arrivalZ, yaw)
         };
+    }
+
+    // An end in the place that a character arrives at on the ground and cannot enter.
+    private static WorldTransitionEndDocument ArrivalOnlyEnd(string placeId, float arrivalX, float arrivalZ, float yaw)
+    {
+        return new WorldTransitionEndDocument
+        {
+            placeId = placeId,
+            arrivalOnly = true,
+            arrival = Arrival(arrivalX, arrivalZ, yaw)
+        };
+    }
+
+    // Makes the end arrival only, which leaves it without a volume.
+    private static void MakeArrivalOnly(WorldTransitionEndDocument end)
+    {
+        end.arrivalOnly = true;
+        end.volume = new WorldVolumeDocument();
     }
 
     private static WorldVolumeDocument Volume(float minimumX, float maximumX, float minimumZ, float maximumZ)

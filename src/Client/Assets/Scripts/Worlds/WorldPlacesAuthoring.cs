@@ -5,9 +5,9 @@ using UnityEngine;
 namespace Mmorpg.Client.Worlds
 {
     // The places and transitions of the World manifest in the World scene, which the world builder
-    // writes on every rebuild, and the look of every transition end's opening. The client asks it
-    // which place a point lies in and which transition end holds a point, with the lookups of the
-    // worker. It has no collider: a transition happens because the worker finds the character in
+    // writes on every rebuild, and the look of every transition end's opening. The copy carries
+    // which ends are arrival only. The client asks it which place a point lies in and which
+    // transition end that can be entered holds a point, with the lookups of the worker. It has no collider: a transition happens because the worker finds the character in
     // the volume of an end, never through Unity physics. A scene without it counts as one surface.
     [DisallowMultipleComponent]
     public sealed class WorldPlacesAuthoring : MonoBehaviour
@@ -46,8 +46,10 @@ namespace Mmorpg.Client.Worlds
             openingAreas = openingClickAreas ?? throw new ArgumentNullException(nameof(openingClickAreas));
         }
 
-        // Whether every transition has its two ends, and every end a named opening and a click
-        // area of positive size that holds the horizontal middle of the end's volume.
+        // Whether every transition has its two ends, and every end that can be entered a named
+        // opening and a click area of positive size that holds the horizontal middle of the end's
+        // volume. An arrival-only end has no volume: it may have no opening, kind None with an
+        // empty area, and an opening it has needs an area of positive size anywhere.
         public bool TryValidate(out string error)
         {
             var endCount = transitions.Length * WorldPlaces.TransitionEndCount;
@@ -76,18 +78,36 @@ namespace Mmorpg.Client.Worlds
                 for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
                 {
                     var index = OpeningIndex(transition, end);
+                    var enterable = WorldPlaces.CanBeEntered(transitions[transition].ends[end]);
+                    var area = openingAreas[index];
                     if (openings[index] == TransitionOpeningKind.None)
                     {
-                        error = "End " + end + " of the transition " + transitions[transition].id + " has no opening kind.";
-                        return false;
+                        if (enterable)
+                        {
+                            error = "End " + end + " of the transition " + transitions[transition].id + " has no opening kind.";
+                            return false;
+                        }
+
+                        if (area.size != Vector3.zero || area.center != Vector3.zero)
+                        {
+                            error = "End " + end + " of the transition " + transitions[transition].id
+                                + " is arrival only without an opening, but has an opening area.";
+                            return false;
+                        }
+
+                        continue;
                     }
 
-                    var area = openingAreas[index];
                     if (area.size.x <= 0f || area.size.y <= 0f || area.size.z <= 0f)
                     {
                         error = "End " + end + " of the transition " + transitions[transition].id
                             + " has an opening area without size.";
                         return false;
+                    }
+
+                    if (!enterable)
+                    {
+                        continue;
                     }
 
                     var volume = transitions[transition].ends[end].volume;
@@ -138,7 +158,8 @@ namespace Mmorpg.Client.Worlds
             return string.Equals(PlaceKind(place), WorldPlaceKinds.Underground, StringComparison.Ordinal);
         }
 
-        // The transition end whose volume holds the point, as the worker finds it.
+        // The transition end whose volume holds the point, as the worker finds it: never an
+        // arrival-only end.
         public bool TryFindTransitionEnd(Vector3 point, out int transition, out int end)
         {
             return WorldPlaces.TryFindTransitionEnd(transitions, point.x, point.y, point.z, out transition, out end);
@@ -158,6 +179,14 @@ namespace Mmorpg.Client.Worlds
             return -1;
         }
 
+        // Whether a character goes through the transition by standing in the end's volume; an
+        // arrival-only end is only arrived at.
+        public bool CanBeEntered(int transition, int end)
+        {
+            return WorldPlaces.CanBeEntered(transitions[transition].ends[end]);
+        }
+
+        // The end's volume; an arrival-only end has none, and its volume is all zero.
         public WorldVolumeDocument Volume(int transition, int end)
         {
             return transitions[transition].ends[end].volume;

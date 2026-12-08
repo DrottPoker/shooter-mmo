@@ -2679,23 +2679,30 @@ the arrival of the other end and sends its owner `OwnerPlaceTransition`, as
 under a black cover, turns the camera, and lights an underground place dark.
 
 **The scene's places.** `WorldPlacesAuthoring` (`Scripts/Worlds`) on
-`Gameplay/Places` holds the places and transitions of the World's `world.json`
-and one `TransitionOpeningKind` per end, at index `transition * 2 + end`:
-`HatchDown`, `StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`,
-or `LadderDown`, which names the option and the Examine text of the opening. Beside the kind it holds each end's click area at
+`Gameplay/Places` holds the places and transitions of the World's `world.json`,
+with each end's `arrivalOnly`, read through `CanBeEntered`, and one
+`TransitionOpeningKind` per end, at index `transition * 2 + end`:
+`StairsUp`, `StairsDown`, `MineEntrance`, `MineExit`, `LadderUp`, or
+`LadderDown`, which names the option and the Examine text of the opening, or
+`None` for an end without an opening. The scenes store the kinds as numbers,
+so a kind keeps its number and the number of a removed kind stays unused. Beside the kind it holds each end's click area at
 the same index, read through `OpeningArea`: a world space `Bounds` around
 everything the player sees as the opening. The click area is presentation only;
 it is not in `world.json`, and the worker does not know it. `TryValidate`
-requires one opening kind and one click area per end, every area with a positive
-size on all three axes, and the horizontal middle of the end's volume inside its
-area. The world builder writes the component on every rebuild, as
+requires one opening kind and one click area per end. An end that can be
+entered needs an opening kind and an area with a positive size on all three
+axes that holds the horizontal middle of the end's volume. An arrival-only end
+has no volume: it may have no opening, kind `None` with an empty area, and an
+opening it has needs an area of positive size, anywhere. The world builder writes the component on every rebuild, as
 [Development Worlds](DEVELOPMENT_WORLDS.md#world-scene-composition) describes:
 the builder of each opening names its kind and its click area with
-`NameOpening`. An EditMode test checks the places and transitions field by
+`NameOpening`, which finds the end by the volume that holds the opening's
+ground point, or with `NameArrivalOpening`, by transition and end, for an
+arrival-only end. An EditMode test checks the places and transitions field by
 field against the manifest, each click area against the colliders of its
 opening's pieces, and that no two click areas overlap. It has no
 collider and asks the shared `WorldPlaces` lookups of the worker: `FindPlace`
-and `TryFindTransitionEnd`. A scene without it counts as one surface: nothing
+and `TryFindTransitionEnd`, which never finds an arrival-only end. A scene without it counts as one surface: nothing
 covers, and the light stays the scene's.
 
 **The presenter.** `PlaceTransitionPresenter` (`Gameplay/Places`) runs in
@@ -2704,7 +2711,9 @@ the camera. Its movement handlers only note the message and the newest owner
 snapshot's tick, because their order against the local player's own snapshot
 handler is not fixed. Each frame it feeds the plain class `PlaceTransitionCover`
 the place of the character's presented position and whether the predicted
-position stands in an end's volume, and raises `PlaceChanged` when the place
+position stands in the volume of an end that can be entered, so a position at
+an arrival-only end, or at the origin where its document's all-zero volume
+lies, never raises the cover, and raises `PlaceChanged` when the place
 changed, also for the first place of a new local player. The cover's alpha goes
 from 0, clear, to 1, black:
 
@@ -2730,7 +2739,8 @@ When the message arrives the presenter turns the camera with `RotateYaw` by
 `TurnDegrees`: the arrival yaw minus the entered end's arrival yaw plus 180
 degrees, so the camera keeps its angle to the direction of travel. A character
 that walks into an end walks against that end's arrival yaw, and comes out of
-the other facing its arrival yaw. On a change of place it sets the camera's
+the other facing its arrival yaw. The entered end's arrival yaw counts also
+at a one-way transition, where nobody arrives at that end. On a change of place it sets the camera's
 `CollisionEnabled` off in an underground place, whose walls the camera passes,
 and on again on the surface.
 
@@ -2793,11 +2803,13 @@ tolerance of 0.05 m. The ground point comes from the ground click's ray
 against the baked collision, so a ray into a stair down ends on a step, a curb,
 or a black side, and a ray at a stair up on a step or on the drawn face of one
 of the black panels it ends in, all inside the area; a ray that meets a panel
-from behind passes it, as [the open walls](#places-and-transitions) do. It adds the way through, `ui/transitions/hatch-down`,
-`stairs-up`, `stairs-down`, `mine-entrance`, `mine-exit`, `ladder-up`, or
+from behind passes it, as [the open walls](#places-and-transitions) do. An end
+without an opening is never found. It adds the way through, `stairs-up`,
+`stairs-down`, `mine-entrance`, `mine-exit`, `ladder-up`, or
 `ladder-down` below `ui/transitions/`, with
 `WorldMenuOption.ForGround(..., first: true)`, so a left click on the opening
-takes it, and an Examine option with the opening's `-examine` text. Going
+takes it, and an Examine option with the opening's `-examine` text. The opening
+of an arrival-only end leads nowhere and adds only the Examine option. Going
 through walks with `MoveTo` to the ground under the middle of the volume, which
 may lie up to 0.5 m below the volume's bottom; the worker moves the character
 once it stands in the volume, and the menu sends nothing. While the cover shows

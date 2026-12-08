@@ -161,6 +161,8 @@ namespace Mmorpg.Client.Gameplay
             }
 
             ClearArrivals();
+            // Only an end that can be entered has a volume: a position at an arrival-only end, or
+            // where its document's all-zero volume lies, is in none.
             var inVolume = false;
             if (player.IsServerAuthoritative)
             {

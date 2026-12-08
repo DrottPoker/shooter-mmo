@@ -6,9 +6,10 @@ using UnityEngine;
 
 namespace Mmorpg.Client.WorldActors
 {
-    // The world menu's options for the opening of a transition end, such as a cellar hatch or a
-    // stair: going through comes first, so a left click on the opening walks the character into
-    // it, and Examine describes it. The pointer picker knows only server actors and players, so
+    // The world menu's options for the opening of a transition end, such as a ladder or a stair:
+    // going through comes first, so a left click on the opening walks the character into it, and
+    // Examine describes it. The opening of an arrival-only end, which leads nowhere, offers only
+    // Examine. The pointer picker knows only server actors and players, so
     // the opening is found through the ground under the pointer, in the authored click area of an
     // end. Going through only walks: the worker moves the character once it stands in the end's
     // volume, and the menu sends nothing. It offers nothing while the place cover shows; a dead
@@ -56,8 +57,6 @@ namespace Mmorpg.Client.WorldActors
         {
             switch (kind)
             {
-                case TransitionOpeningKind.HatchDown:
-                    return texts.Get("ui/transitions/hatch-down");
                 case TransitionOpeningKind.StairsUp:
                     return texts.Get("ui/transitions/stairs-up");
                 case TransitionOpeningKind.StairsDown:
@@ -80,8 +79,6 @@ namespace Mmorpg.Client.WorldActors
         {
             switch (kind)
             {
-                case TransitionOpeningKind.HatchDown:
-                    return texts.Get("ui/transitions/hatch-down-examine");
                 case TransitionOpeningKind.StairsUp:
                     return texts.Get("ui/transitions/stairs-up-examine");
                 case TransitionOpeningKind.StairsDown:
@@ -100,7 +97,8 @@ namespace Mmorpg.Client.WorldActors
         }
 
         // The transition end whose opening a ground point lies on: inside the end's click area,
-        // its faces included, with AreaTolerance.
+        // its faces included, with AreaTolerance. An end without an opening, which only an
+        // arrival-only end may be, is never found.
         public static bool TryFindOpening(WorldPlacesAuthoring places, Vector3 point, out int transition, out int end)
         {
             transition = -1;
@@ -114,6 +112,11 @@ namespace Mmorpg.Client.WorldActors
             {
                 for (var side = 0; side < WorldPlaces.TransitionEndCount; side++)
                 {
+                    if (places.OpeningKind(index, side) == TransitionOpeningKind.None)
+                    {
+                        continue;
+                    }
+
                     var area = places.OpeningArea(index, side);
                     var minimum = area.min;
                     var maximum = area.max;
@@ -158,7 +161,12 @@ namespace Mmorpg.Client.WorldActors
                 return;
             }
 
-            worldMenu.Add(WorldMenuOption.ForGround(this, GoThroughAction, verb, worldMenu.Ray, true));
+            // The opening of an arrival-only end leads nowhere, so it is only examined.
+            if (places.CanBeEntered(transition, end))
+            {
+                worldMenu.Add(WorldMenuOption.ForGround(this, GoThroughAction, verb, worldMenu.Ray, true));
+            }
+
             worldMenu.Add(WorldMenuOption.ForExamine(
                 this,
                 ExamineAction,
@@ -195,13 +203,14 @@ namespace Mmorpg.Client.WorldActors
         }
 
         // Walks to the ground under the middle of the opening's volume. The option may be old, so
-        // the opening is found again under its ray.
+        // the opening is found again under its ray; an arrival-only end has no volume to walk to.
         private bool GoThrough(Ray ray)
         {
             var player = localPlayers != null ? localPlayers.Controller : null;
             if (player == null
                 || !player.TryFindGroundPoint(ray, out var point)
-                || !TryFindOpening(places, point, out var transition, out var end))
+                || !TryFindOpening(places, point, out var transition, out var end)
+                || !places.CanBeEntered(transition, end))
             {
                 return false;
             }

@@ -8,7 +8,8 @@ namespace Mmorpg.WorldData.Worlds
     {
         // Version 2 removed radius service points; world actor capabilities grant item services.
         // Version 3 added the underground area, the places, and the transitions between them.
-        public const int Version = 3;
+        // Version 4 added transition ends that are arrival only.
+        public const int Version = 4;
         public const string FileName = "world.json";
 
         // How far from the origin a World may reach on x and z, and up or down on y, in meters:
@@ -86,7 +87,8 @@ namespace Mmorpg.WorldData.Worlds
     }
 
     // The only connection between places. A character whose position is inside the volume of one
-    // end is moved to the arrival point of the other end.
+    // end is moved to the arrival point of the other end. An end that is arrival only has no
+    // volume, so the transition leads to it and never away from it.
     [Serializable]
     public sealed class WorldTransitionDocument
     {
@@ -100,6 +102,10 @@ namespace Mmorpg.WorldData.Worlds
     public sealed class WorldTransitionEndDocument
     {
         public string placeId = string.Empty;
+
+        // True for an end that a character arrives at and cannot enter: it has no volume, which
+        // is left out of the file and stays all zero here. WorldPlaces.CanBeEntered answers it.
+        public bool arrivalOnly;
         public WorldVolumeDocument volume = new WorldVolumeDocument();
         public WorldArrivalDocument arrival = new WorldArrivalDocument();
     }
@@ -174,8 +180,8 @@ namespace Mmorpg.WorldData.Worlds
             return -1;
         }
 
-        // The transition end whose volume holds the point. Volumes never overlap, so there is at
-        // most one.
+        // The transition end whose volume holds the point, among the ends that can be entered.
+        // Volumes never overlap, so there is at most one.
         public static bool TryFindTransitionEnd(
             WorldManifestDocument document,
             float x,
@@ -192,8 +198,8 @@ namespace Mmorpg.WorldData.Worlds
             return TryFindTransitionEnd(document.transitions, x, y, z, out transitionIndex, out endIndex);
         }
 
-        // The transition end whose volume holds the point. Volumes never overlap, so there is at
-        // most one.
+        // The transition end whose volume holds the point, among the ends that can be entered.
+        // Volumes never overlap, so there is at most one.
         public static bool TryFindTransitionEnd(
             WorldTransitionDocument[] transitions,
             float x,
@@ -212,7 +218,7 @@ namespace Mmorpg.WorldData.Worlds
                 var ends = transitions[transition].ends;
                 for (var end = 0; end < ends.Length; end++)
                 {
-                    if (Contains(ends[end].volume, x, y, z))
+                    if (CanBeEntered(ends[end]) && Contains(ends[end].volume, x, y, z))
                     {
                         transitionIndex = transition;
                         endIndex = end;
@@ -224,6 +230,18 @@ namespace Mmorpg.WorldData.Worlds
             transitionIndex = -1;
             endIndex = -1;
             return false;
+        }
+
+        // Whether a character goes through the transition by standing in the end's volume. An
+        // end that is arrival only has no volume and is never entered.
+        public static bool CanBeEntered(WorldTransitionEndDocument end)
+        {
+            if (end == null)
+            {
+                throw new ArgumentNullException(nameof(end));
+            }
+
+            return !end.arrivalOnly;
         }
 
         // The end a character arrives at when it enters the given end.
@@ -314,14 +332,15 @@ namespace Mmorpg.WorldData.Worlds
                 throw new WorldManifestValidationException("Spawn must be inside a surface place.");
             }
 
-            ValidateTransitions(document);
+            ValidateTransitions(document, spawnPlace);
             foreach (var transition in document.transitions)
             {
                 foreach (var end in transition.ends)
                 {
                     // A character that starts or respawns must not go through a transition.
-                    if (Distance(end.volume, document.spawn.x, document.spawn.y, document.spawn.z)
-                        < WorldPlaceRules.MinimumArrivalClearance)
+                    if (WorldPlaces.CanBeEntered(end)
+                        && Distance(end.volume, document.spawn.x, document.spawn.y, document.spawn.z)
+                            < WorldPlaceRules.MinimumArrivalClearance)
                     {
                         throw new WorldManifestValidationException(
                             "Spawn must lie at least "
@@ -437,7 +456,7 @@ namespace Mmorpg.WorldData.Worlds
             }
         }
 
-        private static void ValidateTransitions(WorldManifestDocument document)
+        private static void ValidateTransitions(WorldManifestDocument document, int spawnPlace)
         {
             var transitions = document.transitions;
             if (transitions == null)
@@ -478,9 +497,21 @@ namespace Mmorpg.WorldData.Worlds
                         + " ends.");
                 }
 
+                var entered = 0;
                 for (var end = 0; end < transition.ends.Length; end++)
                 {
                     ValidateTransitionEnd(document, transition, end);
+                    if (WorldPlaces.CanBeEntered(transition.ends[end]))
+                    {
+                        entered++;
+                    }
+                }
+
+                if (entered == 0)
+                {
+                    throw new WorldManifestValidationException(
+                        "Transition '" + transition.id + "' needs an end that can be entered: "
+                        + "at most one of its ends is arrival only.");
                 }
             }
 
@@ -488,7 +519,61 @@ namespace Mmorpg.WorldData.Worlds
             {
                 for (var firstEnd = 0; firstEnd < WorldPlaces.TransitionEndCount; firstEnd++)
                 {
-                    ValidateAgainstOtherVolumes(document, first, firstEnd);
+                    if (WorldPlaces.CanBeEntered(transitions[first].ends[firstEnd]))
+                    {
+                        ValidateAgainstOtherVolumes(document, first, firstEnd);
+                    }
+                }
+            }
+
+            ValidatePlacesCanBeLeft(document, spawnPlace);
+        }
+
+        // Nobody is trapped: from every place that has a transition end, a chain of transitions,
+        // each entered at an end that can be entered, leads to the place that holds the spawn.
+        private static void ValidatePlacesCanBeLeft(WorldManifestDocument document, int spawnPlace)
+        {
+            var places = document.places;
+            var indexOf = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var index = 0; index < places.Length; index++)
+            {
+                indexOf[places[index].id] = index;
+            }
+
+            // A place leads back when it holds the spawn, or when one of its ends that can be
+            // entered arrives in a place that leads back. Repeat until nothing changes.
+            var leadsBack = new bool[places.Length];
+            var hasEnd = new bool[places.Length];
+            leadsBack[spawnPlace] = true;
+
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var transition in document.transitions)
+                {
+                    for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+                    {
+                        var from = indexOf[transition.ends[end].placeId];
+                        var to = indexOf[transition.ends[WorldPlaces.OtherEnd(end)].placeId];
+                        hasEnd[from] = true;
+                        if (WorldPlaces.CanBeEntered(transition.ends[end]) && leadsBack[to] && !leadsBack[from])
+                        {
+                            leadsBack[from] = true;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            for (var index = 0; index < places.Length; index++)
+            {
+                if (hasEnd[index] && !leadsBack[index])
+                {
+                    throw new WorldManifestValidationException(
+                        "Place '" + places[index].id + "' cannot be left: no chain of transition ends "
+                        + "that can be entered leads from it to place '" + places[spawnPlace].id
+                        + "', which holds the spawn.");
                 }
             }
         }
@@ -522,7 +607,30 @@ namespace Mmorpg.WorldData.Worlds
                 throw new WorldManifestValidationException(name + " names a place that does not exist.");
             }
 
+            var arrival = end.arrival;
+            ValidatePosition(arrival.x, arrival.y, arrival.z, name + ".Arrival");
+            ValidateFinite(arrival.yawDegrees, name + ".Arrival.YawDegrees");
+            ValidateHeight(arrival.y, name + ".Arrival.Y");
+            if (!WorldPlaces.Contains(place.bounds, arrival.x, arrival.z))
+            {
+                throw new WorldManifestValidationException(
+                    name + " arrival must be inside place '" + place.id + "'.");
+            }
+
             var volume = end.volume;
+            if (!WorldPlaces.CanBeEntered(end))
+            {
+                if (volume.minimumX != 0f || volume.maximumX != 0f
+                    || volume.minimumY != 0f || volume.maximumY != 0f
+                    || volume.minimumZ != 0f || volume.maximumZ != 0f)
+                {
+                    throw new WorldManifestValidationException(
+                        name + " is arrival only, so it must not have a volume.");
+                }
+
+                return;
+            }
+
             ValidateFinite(volume.minimumX, name + ".Volume.MinimumX");
             ValidateFinite(volume.maximumX, name + ".Volume.MaximumX");
             ValidateFinite(volume.minimumY, name + ".Volume.MinimumY");
@@ -547,19 +655,10 @@ namespace Mmorpg.WorldData.Worlds
                 throw new WorldManifestValidationException(
                     name + " volume must be inside place '" + place.id + "'.");
             }
-
-            var arrival = end.arrival;
-            ValidatePosition(arrival.x, arrival.y, arrival.z, name + ".Arrival");
-            ValidateFinite(arrival.yawDegrees, name + ".Arrival.YawDegrees");
-            ValidateHeight(arrival.y, name + ".Arrival.Y");
-            if (!WorldPlaces.Contains(place.bounds, arrival.x, arrival.z))
-            {
-                throw new WorldManifestValidationException(
-                    name + " arrival must be inside place '" + place.id + "'.");
-            }
         }
 
-        // Checks one end's volume against every later volume, and every arrival against it.
+        // Checks the volume of one end that can be entered against every later volume, and every
+        // arrival against it.
         private static void ValidateAgainstOtherVolumes(
             WorldManifestDocument document,
             int transitionIndex,
@@ -574,7 +673,9 @@ namespace Mmorpg.WorldData.Worlds
                     var otherVolume = transitions[other].ends[otherEnd].volume;
                     var isLater = other > transitionIndex
                         || other == transitionIndex && otherEnd > endIndex;
-                    if (isLater && Overlap(volume, otherVolume))
+                    if (isLater
+                        && WorldPlaces.CanBeEntered(transitions[other].ends[otherEnd])
+                        && Overlap(volume, otherVolume))
                     {
                         throw new WorldManifestValidationException(
                             "The volumes of transitions '" + transitions[transitionIndex].id

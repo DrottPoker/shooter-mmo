@@ -1701,22 +1701,30 @@ format is in [Game Content](../content/README.md#world-manifest).
    validated manifest as a `WorldPlaceLayout`, copied into flat struct arrays,
    so the lookups that run for every player on every tick never allocate; they
    answer as the shared `WorldPlaces` lookups that the tools and the client use.
-   The transition lookup is a linear scan over the transition ends. A config
+   The transition lookup is a linear scan over the transition ends. An end that
+   is arrival only keeps its slot in the scan with an empty volume, every
+   minimum at positive and every maximum at negative infinity, which holds no
+   point, so the lookup never finds it and a position at its arrival, or at
+   the origin where its document's all-zero volume lies, goes nowhere. A config
    without a manifest has no places, which puts every position in one place.
    A World with an underground place needs an `InterestManagement:ExitRadius`
    below the 200 m between two underground places, as
    [Interest Management](SERVICE_FEATURES.md#interest-management)
    describes.
 2. Before its loop starts, the worker loads the collision around the World
-   spawn and the arrival of every transition end, and checks each arrival with
+   spawn and the arrival of every transition end, whether the end can be
+   entered or not, and checks each arrival with
    the state that a transition builds there. An arrival without walkable ground
    stops the worker with an error that names the transition and the end. The
    collision streaming then keeps every arrival loaded, so a transition never
-   waits for a chunk.
+   waits for a chunk. `PlaceArrivalCheck` and
+   `CollisionStreamingTickPhase.ArrivalAnchorsOf` go over both ends of every
+   transition, so the arrival of a one-way transition's end that can be
+   entered, where nobody arrives, is checked and kept loaded too.
 3. The place transitions phase, at `SimulationTickOrder.PlaceTransitions` after
    movement and before the player grid, finds every living player whose
-   position lies in the volume of a transition end. A lingering body and a dead
-   player stay.
+   position lies in the volume of a transition end that can be entered. A
+   lingering body and a dead player stay.
 4. The player stands on the ground at the arrival of the other end, facing its
    yaw, as an admin teleport places it: `PlayerMovementSimulation` builds the
    state. Should an arrival still lack walkable ground, the phase moves nobody,

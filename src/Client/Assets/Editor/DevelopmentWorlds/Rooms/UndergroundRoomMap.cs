@@ -1190,6 +1190,13 @@ namespace Mmorpg.Client.Editor
                 {
                     if (end != null && string.Equals(end.placeId, PlaceId, StringComparison.Ordinal))
                     {
+                        if (!WorldPlaces.CanBeEntered(end))
+                        {
+                            errors.Add(Error("the opening '" + opening.mark + "' names the transition '" + opening.transition
+                                + "', whose end in the place '" + PlaceId + "' is arrival only; the map cannot express an "
+                                + "arrival-only end yet."));
+                        }
+
                         return;
                     }
                 }

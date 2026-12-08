@@ -358,6 +358,13 @@ namespace Mmorpg.Client.Tests.EditMode
             manifest = Manifest();
             manifest.transitions[0].ends[1].placeId = "surface";
             AssertError(Map(StairDownRoom()).Validate(manifest), "the opening 'A' names the transition 'test-entry', which has no end in the place 'test-room'");
+
+            // An opening is an end that is entered, which an arrival-only end is not.
+            manifest = Manifest();
+            manifest.transitions[0].ends[1].arrivalOnly = true;
+            manifest.transitions[0].ends[1].volume = new WorldVolumeDocument();
+            AssertError(Map(StairDownRoom()).Validate(manifest),
+                "the opening 'A' names the transition 'test-entry', whose end in the place 'test-room' is arrival only; the map cannot express an arrival-only end yet");
         }
 
         [Test]

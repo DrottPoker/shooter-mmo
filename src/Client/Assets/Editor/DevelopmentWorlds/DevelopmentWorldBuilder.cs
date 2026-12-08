@@ -162,10 +162,10 @@ namespace Mmorpg.Client.Editor
             GameObjectUtility.SetStaticEditorFlags(owner, GameObjectUtility.GetStaticEditorFlags(owner) & ~flags);
         }
 
-        // Names the look and the click area of the opening of the transition end whose volume
-        // holds the point on the ground, seen from above; the builder of the opening calls it with
-        // a point inside it and a world space box around every piece the player sees as the
-        // opening.
+        // Names the look and the click area of the opening of the transition end that can be
+        // entered and whose volume holds the point on the ground, seen from above; the builder of
+        // the opening calls it with a point inside it and a world space box around every piece the
+        // player sees as the opening. An arrival-only end has no volume: see NameArrivalOpening.
         public void NameOpening(string transitionId, Vector2 groundPoint, TransitionOpeningKind kind, Bounds area)
         {
             for (var transition = 0; transition < Manifest.transitions.Length; transition++)
@@ -178,6 +178,11 @@ namespace Mmorpg.Client.Editor
                 var ends = Manifest.transitions[transition].ends;
                 for (var end = 0; end < ends.Length; end++)
                 {
+                    if (!WorldPlaces.CanBeEntered(ends[end]))
+                    {
+                        continue;
+                    }
+
                     var volume = ends[end].volume;
                     if (groundPoint.x >= volume.minimumX
                         && groundPoint.x <= volume.maximumX
@@ -193,6 +198,40 @@ namespace Mmorpg.Client.Editor
 
                 throw new InvalidOperationException(
                     "No end of the transition '" + transitionId + "' lies at " + groundPoint + ".");
+            }
+
+            throw new InvalidOperationException("World '" + Manifest.worldId + "' has no transition '" + transitionId + "'.");
+        }
+
+        // Names the look and the click area of the opening of an arrival-only end, which has no
+        // volume to find it by: the opening a character comes out of and cannot go back through,
+        // which the world menu only examines. An arrival-only end that no builder names has no
+        // opening.
+        public void NameArrivalOpening(string transitionId, int endIndex, TransitionOpeningKind kind, Bounds area)
+        {
+            if (kind == TransitionOpeningKind.None)
+            {
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An opening has a kind.");
+            }
+
+            for (var transition = 0; transition < Manifest.transitions.Length; transition++)
+            {
+                if (!string.Equals(Manifest.transitions[transition].id, transitionId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var ends = Manifest.transitions[transition].ends;
+                if (endIndex < 0 || endIndex >= ends.Length || WorldPlaces.CanBeEntered(ends[endIndex]))
+                {
+                    throw new InvalidOperationException(
+                        "End " + endIndex + " of the transition '" + transitionId + "' is not arrival only.");
+                }
+
+                var index = WorldPlacesAuthoring.OpeningIndex(transition, endIndex);
+                openings[index] = kind;
+                openingAreas[index] = area;
+                return;
             }
 
             throw new InvalidOperationException("World '" + Manifest.worldId + "' has no transition '" + transitionId + "'.");
@@ -249,7 +288,8 @@ namespace Mmorpg.Client.Editor
 
         // Writes the manifest's places and transitions with the named openings into the scene's
         // places object below the Gameplay root, which the client reads at runtime. A transition
-        // end whose opening no builder named fails the rebuild.
+        // end that can be entered and whose opening no builder named fails the rebuild; an
+        // arrival-only end may have no opening.
         private void WritePlaces()
         {
             var gameplay = FindGameObject(Scene, "Gameplay");

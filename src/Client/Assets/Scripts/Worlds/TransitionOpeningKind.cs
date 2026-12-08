@@ -2,13 +2,12 @@ namespace Mmorpg.Client.Worlds
 {
     // What the opening of a transition end looks like, which names its option in the world menu.
     // It is presentation that the world builder sets where it builds the look of the opening,
-    // not content of the World manifest. None is an end whose look nobody named.
+    // not content of the World manifest. None is an end whose look nobody named, which only an
+    // arrival-only end may be. The scenes store the kinds as numbers, so a kind keeps its number
+    // and a removed kind's number stays unused: 1 was a hatch in the floor.
     public enum TransitionOpeningKind
     {
         None = 0,
-
-        // A hatch in the floor that leads down.
-        HatchDown = 1,
 
         // A stair that leads up.
         StairsUp = 2,
