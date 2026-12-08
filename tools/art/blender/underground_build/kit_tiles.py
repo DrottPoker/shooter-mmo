@@ -75,7 +75,7 @@ def masonry_tiles(kit, base):
 
 
 def cave_tiles(kit):
-    """The tiles of the cave kit's painted materials, those of the quarry mine on their own seeds: the
+    """The tiles of the cave kit's painted materials, with the rock and timber of mine_tiles.py: the
     rock of its faces, the darker rock of its tops, backs, and ends, the dressed stone of its curbs,
     the floor's worn stone, and its timber. The rock's tile is the mine's, 3 m."""
     floor = (0.17, 0.145, 0.115)

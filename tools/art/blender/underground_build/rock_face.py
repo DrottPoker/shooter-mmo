@@ -1,6 +1,6 @@
-"""The rock's face that the quarry mine and the cave kit share: upright creases of the rock, each a
-list of points from its foot to its top, skinned with triangles that lean at most MAXIMUM_LEAN from
-upright, so the top-down camera reads the face as a wall.
+"""The rock's face of the cave kit: upright creases of the rock, each a list of points from its foot
+to its top, skinned with triangles that lean at most MAXIMUM_LEAN from upright, so the top-down
+camera reads the face as a wall.
 
 Seen from behind and above, a face that leans back turns its front to the camera once the camera
 looks down steeper than the face leans, so no face of the rock leans more than MAXIMUM_LEAN from

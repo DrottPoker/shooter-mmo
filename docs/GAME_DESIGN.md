@@ -576,18 +576,17 @@ Development World 2, the pilot keep's upper cellar, reached down a stone stair
 through the keep's floor, and its lower cellar, a crypt with a raised part reached down a stairwell in
 the upper cellar's floor, the first level reached from another level, both
 built of pieces from a kit whose walls are cut down toward the camera, and a
-large mine of terrain below the quarry, entered through a mine mouth and left
-up a shaft to another spot of the surface, whose low rock walls, ledge, and
-chasm with a bridge are the first natural underground room; the fade
+large mine below the quarry, built of a kit of rock and timber, entered through
+a mine mouth and left up a shaft to another spot of the surface, whose rock
+walls, ramps, ledge, and chasm with a bridge are the first natural underground
+room; the fade
 through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own
 character, as
 [Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.
 Planned: the fade of single things that cover the character outdoors, such as
-trees and cliffs; and tunnels under terrain whose ground fades. The mine is not
-built of pieces: it draws its rock faces toward the room only, so a face seen
-from behind is not drawn and nothing of it is lowered. A tunnel under terrain
+trees and cliffs; and tunnels under terrain whose ground fades. A tunnel under terrain
 and everything outdoors stay solid in the picture, and only pull the camera in
 front of them.
 

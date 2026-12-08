@@ -6,9 +6,10 @@ using UnityEngine.Rendering;
 
 namespace Mmorpg.Client.Editor
 {
-    // The meshes that a World's builder makes and keeps as assets, such as the mine's floor and the
-    // floor of an underground room. A mesh is made the first time and cleared and filled again on
-    // every rebuild, so its asset keeps its GUID and the scene's reference to it holds.
+    // The meshes that a World's builder makes and keeps as assets, such as the floor of an
+    // underground room and its walls that lean beside a ramp. A mesh is made the first time and
+    // cleared and filled again on every rebuild, so its asset keeps its GUID and the scene's
+    // reference to it holds.
     internal static class BuiltMeshes
     {
         // The mesh asset at the path, named as its file, with one submesh per list of triangles.
@@ -45,6 +46,65 @@ namespace Mmorpg.Client.Editor
             if (tangents)
             {
                 mesh.RecalculateTangents();
+            }
+
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
+        // The mesh asset at the path as a copy of the source, with its own vertices, normals, and
+        // tangents: the source's texture coordinates, colors, and submeshes stay.
+        public static Mesh CreateOrUpdateCopy(string path, Mesh source, Vector3[] vertices, Vector3[] normals, Vector4[] tangents)
+        {
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh == null)
+            {
+                mesh = new Mesh
+                {
+                    name = Path.GetFileNameWithoutExtension(path)
+                };
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+
+            mesh.Clear();
+            mesh.indexFormat = source.indexFormat;
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.tangents = tangents;
+            for (var channel = 0; channel < 8; channel++)
+            {
+                var attribute = VertexAttribute.TexCoord0 + channel;
+                if (!source.HasVertexAttribute(attribute))
+                {
+                    continue;
+                }
+
+                switch (source.GetVertexAttributeDimension(attribute))
+                {
+                    case 2:
+                        var flat = new List<Vector2>();
+                        source.GetUVs(channel, flat);
+                        mesh.SetUVs(channel, flat);
+                        break;
+                    case 3:
+                        var deep = new List<Vector3>();
+                        source.GetUVs(channel, deep);
+                        mesh.SetUVs(channel, deep);
+                        break;
+                    default:
+                        var full = new List<Vector4>();
+                        source.GetUVs(channel, full);
+                        mesh.SetUVs(channel, full);
+                        break;
+                }
+            }
+
+            mesh.colors = source.colors;
+            mesh.subMeshCount = source.subMeshCount;
+            for (var submesh = 0; submesh < source.subMeshCount; submesh++)
+            {
+                mesh.SetIndices(source.GetIndices(submesh), source.GetTopology(submesh), submesh);
             }
 
             mesh.RecalculateBounds();

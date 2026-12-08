@@ -2493,10 +2493,9 @@ pass a cut wall. A room conceals no one: `Conceals` and the open buildings are
 about the buildings' storeys alone.
 
 Both of the keep's cellars in Development World 2 are built of the masonry
-kit with a `RoomCutaway`, so the wall nearest the camera and every piece in
-the camera's way are cut down to their base in the game. The mine is no room of
-a kit and has none: its rock faces are drawn toward the open area only, as
-[The Mine](DEVELOPMENT_WORLDS.md#the-mine) describes.
+kit and the [mine](DEVELOPMENT_WORLDS.md#the-mine) of the cave kit, each with a
+`RoomCutaway`, so the wall nearest the camera and every piece in the camera's
+way are cut down to their base in the game.
 
 The parts reach the queries of the World in three ways:
 
@@ -2737,8 +2736,8 @@ and on again on the surface.
 
 **The open walls.** The walls of a room of a kit are cut by its
 `RoomCutaway`, as **The rooms** under [Building Cutaway](#building-cutaway)
-describes. The dark panels at the top of a stair up and around a mine's frame
-are drawn on their face toward the room only, as
+describes. The dark panels at the top of a stair up are drawn on their face
+toward the room only, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
 describes, so back-face culling leaves the camera's side open and nothing at
 runtime lowers or fades them. Each carries a `OneSidedWall`
@@ -4818,7 +4817,8 @@ compare budgets.
 providers ask for the ground point under the pointer through
 `LocalPlayerController.TryFindGroundPoint`, a collision raycast. Baked terrain
 is two triangles per height cell, about 131 000 in the
-[mine](DEVELOPMENT_WORLDS.md#the-mine) of Development World 2. When a raycast
+[mine](DEVELOPMENT_WORLDS.md#the-mine) of Development World 2 while it was a
+terrain of 16 tiles; it is built of the cave kit since. When a raycast
 asked the collision world once for every shape in the box around the whole ray,
 a slanting pointer ray over the mine sorted and tested most of them, and
 `WorldMenuController.Update` took 6.3 ms of a frame. `CollisionRaycast` now
@@ -4840,10 +4840,16 @@ baselines above; they compare the places with each other:
 | Surface, in the quarry | 1.8 / 2.2 / 2.5 ms | 1.8 / 2.1 / 2.5 ms |
 | Upper cellar, 9 seconds | 1.8 / 2.1 / 2.6 ms | not measured again |
 
-With the stretches the mine's 16 terrain tiles and five torches cost a frame
-about what the surface costs. Before them, 9 seconds with the mine's terrain not
+The mine's rows measure that terrain. With the stretches the mine's 16 terrain
+tiles and five torches cost a frame about what the surface costs. Before them,
+9 seconds with the mine's terrain not
 drawn gave 8.7 ms a frame against 8.9 ms with it drawn, which showed that the
 drawing was not the cost.
+
+The mine of the cave kit, whose pieces are separate objects in one
+`RoomCutaway`, costs a frame the same. Measured on 2026-12-08 in the same way,
+for 12 seconds per place: 2.1 / 2.6 / 3.0 ms on the ledge over the lit hall and
+2.1 / 2.5 / 2.9 ms at the bridge in the dark part.
 
 ## World Actor And Interaction Client
 

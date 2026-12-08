@@ -17,10 +17,6 @@ namespace Mmorpg.Client.Editor
         public const string VoidMaterialPath = MaterialDirectory + "/M_DevelopmentWorld_Void.mat";
         public const string UnlitShaderName = "Universal Render Pipeline/Unlit";
 
-        // The lit earth brown that the mine's floor meshes draw with.
-        public const string MineFloorMaterialName = "M_DevelopmentWorld_MineFloor";
-        public const string MineFloorMaterialPath = MaterialDirectory + "/" + MineFloorMaterialName + ".mat";
-
         // One texture tile covers four meters: thin lines every meter, a strong line every four.
         public const float GridTileMeters = 4f;
         private const int GridTexturePixels = 256;
@@ -61,9 +57,6 @@ namespace Mmorpg.Client.Editor
 
         public Material SignBoard { get; private set; }
 
-        // The earth brown of the mine's floor meshes.
-        public Material MineFloor { get; private set; }
-
         // Unlit black: the void outside underground rooms and the dark that an opening ends in.
         public Material Void { get; private set; }
 
@@ -91,7 +84,6 @@ namespace Mmorpg.Client.Editor
                 Marker = CreateOrUpdateMaterial("M_DevelopmentWorld_Marker", new Color(0.26f, 0.72f, 0.82f)),
                 SignPost = CreateOrUpdateMaterial("M_DevelopmentWorld_SignPost", new Color(0.30f, 0.22f, 0.14f)),
                 SignBoard = CreateOrUpdateMaterial("M_DevelopmentWorld_SignBoard", new Color(0.12f, 0.13f, 0.15f)),
-                MineFloor = CreateOrUpdateMaterial(MineFloorMaterialName, new Color(0.40f, 0.35f, 0.29f)),
                 Void = CreateOrUpdateMaterial("M_DevelopmentWorld_Void", Color.black, unlit: true)
             };
         }

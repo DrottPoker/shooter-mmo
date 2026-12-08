@@ -1446,7 +1446,7 @@ Expected result:
   curb, the lower step, and the black side also show `Climb down the stairs`
   first, never only `Walk here`. The left click on any step walks the
   character to the well's north end and down the steps, never over a curb; the
-  well's sides below the floor are black. On the two lowest steps the picture
+  well's sides below the floor are black. On the three lowest steps the picture
   fades to black and fades in on the lower cellar's floor just south of its
   stair, facing into the crypt.
 - In step 5 the character walks up the stair onto the raised part, 1 m above
@@ -1476,8 +1476,8 @@ Expected result:
 ### The Mine
 
 The mine mouth in the quarry's east rock wall leads into the mine, an
-underground place of terrain, and a shaft in its far north-east part leads up
-to the surface;
+underground room built of the cave kit, and a shaft in its far north-east part
+leads up to the surface;
 [The Mine](DEVELOPMENT_WORLDS.md#the-mine) gives the map and the positions.
 Needs the stack and a character in `Local Shard 1`.
 
@@ -1485,70 +1485,80 @@ Needs the stack and a character in `Local Shard 1`.
    against the inner face of its east rock wall. Choose `Examine`, then
    left-click the frame.
 2. In the mine, right-click the frame behind the character and close the menu.
-   Walk the lit passage south to the hall, between its four pillars, and click
-   the top of a pillar and the top of the rock beside the hall.
-3. Walk up the ramp along the hall's east wall onto the ledge, then click the
+   Walk the lit passage south to the hall. On the way, turn the camera to look
+   along a rock wall from both ends, and stand so that a wall stands between
+   the camera and the character.
+3. In the hall, walk between its four pillars and stand so that a pillar stands
+   between the camera and the character. Then click the floor of the passage
+   behind a cut wall, and the top of the rock beside the hall.
+4. Walk up the ramp along the hall's east wall onto the ledge, then click the
    hall's floor below the ledge's edge.
-4. Walk toward a Feral Wolf in the hall until it attacks, then run back along
+5. Walk toward a Feral Wolf in the hall until it attacks, then run back along
    the passage to the entry, left-click its frame, and go back in through the
    mine mouth.
-5. From the hall's east side walk the dark passage east and north up the climb,
+6. From the hall's east side walk the dark passage east and north up the climb,
    round the sharp bend, and over the bridge. On the way, click into the chasm
    beside the bridge from both rims, and click beyond the bridge's rails.
-6. Walk back to the climb's foot and south down the side drift to its room with
-   the five Iron Veins.
-7. Let the wolves of the hall kill the character, and wait for the respawn.
-8. Go back in through the mine mouth, past the wolves, over the bridge, and
+7. Walk back to the climb's foot and south down the drift to its room with the
+   five Iron Veins.
+8. Let the wolves of the hall kill the character, and wait for the respawn.
+9. Go back in through the mine mouth, past the wolves, over the bridge, and
    north to the shaft's room. Right-click the ladder in the frame at its north
    wall, choose `Examine`, then left-click the ladder.
-9. On the surface, right-click the black square with the ladder's top, choose
-   `Examine`, then left-click it.
+10. On the surface, right-click the black square with the ladder's top, choose
+    `Examine`, then left-click it.
 
 Expected result:
 
 - In step 1 the menu shows `Enter the mine` first, and `Examine` writes
   `A timber frame in the rock. A mine leads into the dark.`. The character walks
   into the frame's black niche, the picture fades to black and fades in with
-  the character in the mine 2.5 m in front of a frame like the one in the
-  quarry, facing into the mine. The mine is dark beyond the torches, its floor
-  brown, its walls a face of painted rock about 2.5 m high with an open top, so
-  the camera sees over them, and over the rock on its side to the floor beyond.
-  Everything beyond the rock's face is black, and no brown or lit slope shows
-  between the floor and the rock's face.
+  the character in the mine 3 m in front of the cave kit's timber frame,
+  facing into the mine. The mine is dark beyond the torches, its floor worn
+  stone, its walls painted rock about 2.5 m high with an open top, so the
+  camera sees over them to the floor beyond. Everything beyond the walls is
+  black.
 - In step 2 the menu shows `Leave the mine` first. Torches on iron stands light
   the entry, the passage, and the hall, and timber sets stand across the
-  passages, their posts at the walls. A click on a pillar, on the rock's face,
-  or into the open top of the rock walks the character on the floor, never
-  onto a pillar or the rock.
-- In step 3 the character walks up the ramp onto the ledge, 2.5 m above the
-  hall's floor. The click below the ledge's edge walks it back down the ramp,
+  passages, their posts at the walls. Seen along its length a rock wall shows
+  whole, or cut down to its base piece by piece where it stands between the
+  camera and the character, with its posts; it never breaks into shards or
+  shows gaps between its pieces. A wall between the camera and the character
+  is cut down to its base.
+- In step 3 a pillar between the camera and the character is cut down to its
+  foot. The click on the floor behind a cut wall walks the character there. A
+  click on the top of the rock walks the character on the floor, never onto
+  the rock.
+- In step 4 the character walks up the ramp onto the ledge, 2.5 m above the
+  hall's floor. The wall beside the ramp leans with it, without posts or steps
+  along it. The click below the ledge's edge walks it back down the ramp,
   never over the edge.
-- In step 4 the wolf follows at most 30 m from its spawn, never through the
+- In step 5 the wolf follows at most 30 m from its spawn, never through the
   frame, then gives up and walks back to its place in the hall. The character
   comes out in the quarry west of the mouth, facing west. Back in the mine the
   wolf stands in the hall again, and no wolf stands within 20 m of the entry's
   arrival.
-- In step 5 the climb, the bend, the bridge, and the passages beyond have no
+- In step 6 the climb, the bend, the bridge, and the passages beyond have no
   torches and are dark but for the light around the character. The floor rises
-  5 m without a step. The chasm is black to its bottom, and the timber bridge
-  between its stone curbs reaches from rim to rim. A click into the chasm walks
-  the character to the stone curb on the rim and stops, or around over the
-  bridge; a click beyond a rail stops it at the rail. It never falls into the
-  chasm.
-- In step 6 the floor falls 2 m into the drift's room, which is dark, and the
+  5 m without a step. The chasm is open to its black bottom, and the timber
+  bridge between the curbs on its rims reaches from rim to rim. The character
+  crosses the chasm on the bridge. A click into the chasm walks the character
+  to the curb on the rim and stops, or around over the bridge; a click beyond a
+  rail stops it at the rail. It never enters the chasm.
+- In step 7 the floor falls 2 m into the drift's room, which is dark, and the
   five Iron Veins stand on its flat floor.
-- In step 7 the character respawns at the World spawn in the town, as after any
+- In step 8 the character respawns at the World spawn in the town, as after any
   death.
-- In step 8 the menu shows `Climb up the ladder` first, and `Examine` says
+- In step 9 the menu shows `Climb up the ladder` first, and `Examine` says
   `A ladder that leads up a shaft to daylight.`. The character walks into the
   frame, and the picture fades in with the character on the surface in the
   World's south-east corner, north of the black square, facing north, in
   daylight.
-- In step 9 the menu shows `Climb down the ladder` first, and `Examine` says
+- In step 10 the menu shows `Climb down the ladder` first, and `Examine` says
   `A ladder in a shaft that leads down into the dark.`. The character walks
   onto the square from its open north side, past the timber curb on its other
-  sides, and fades in in the shaft's room in front of the ladder, facing away
-  from it.
+  sides, and fades in in the shaft's room 3 m in front of the ladder, facing
+  away from it.
 
 ### Water
 

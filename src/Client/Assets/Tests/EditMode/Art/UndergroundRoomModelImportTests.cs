@@ -190,28 +190,5 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
             }
         }
-
-        // The quarry mine's model, a room over a World's terrain, imports with the colliders and
-        // lights that quarry_mine.py builds: box colliders for its pillars, the bridge, the chasm's
-        // curbs, the timber's posts, and the torch stands, no mesh collider, and the five torches'
-        // lights.
-        [Test]
-        public void TheQuarryMineImportsWithItsCollidersAndLights()
-        {
-            var path = ArtAssetManifests.LoadAsset("art/Underground/QuarryMine").UnityTargetPath;
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            Assert.That(model, Is.Not.Null, path);
-            var boxes = model.GetComponentsInChildren<BoxCollider>(true).Select(box => box.name).ToArray();
-            Assert.That(boxes, Has.Length.EqualTo(44), path);
-            Assert.That(model.GetComponentsInChildren<MeshCollider>(true), Is.Empty, path);
-            Assert.That(model.GetComponentsInChildren<Light>(true), Has.Length.EqualTo(5), path);
-            Assert.That(model.GetComponentsInChildren<OneSidedWall>(true), Is.Empty, path);
-            Assert.That(boxes, Is.SupersetOf(new[]
-            {
-                "Col_Box_EntryPostLeft", "Col_Box_EntryPostRight", "Col_Box_ShaftPostLeft", "Col_Box_ShaftPostRight",
-                "Col_Box_BridgeDeck", "Col_Box_BridgeRailSouth", "Col_Box_BridgeRailNorth",
-                "Col_Box_ChasmCurbWestSouth", "Col_Box_ChasmCurbWestNorth", "Col_Box_ChasmCurbEastSouth", "Col_Box_ChasmCurbEastNorth"
-            }), path);
-        }
     }
 }

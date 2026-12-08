@@ -67,6 +67,78 @@ namespace Mmorpg.Client.Tests.EditMode
             };
         }
 
+        public static UndergroundRoomOpeningDocument Frame(string mark = "F", string toward = "west")
+        {
+            return new UndergroundRoomOpeningDocument
+            {
+                mark = mark,
+                piece = UndergroundRoomMap.FramePiece,
+                toward = toward,
+                transition = Transition
+            };
+        }
+
+        public static UndergroundRoomOpeningDocument Shaft(string mark = "L", string toward = "south")
+        {
+            return new UndergroundRoomOpeningDocument
+            {
+                mark = mark,
+                piece = UndergroundRoomMap.ShaftPiece,
+                toward = toward,
+                transition = DownTransition
+            };
+        }
+
+        // A map of the Cave kit with the given levels.
+        public static UndergroundRoomDocument CaveDocument(string[] rows, string[] levels, params UndergroundRoomOpeningDocument[] openings)
+        {
+            var document = Document(rows, openings);
+            document.kit = UndergroundRoomKit.Cave.Name;
+            document.levels = levels ?? Array.Empty<string>();
+            return document;
+        }
+
+        // Ten by nine cells of the Cave kit, all of it at level 1 but the south room: a Frame 'F'
+        // that opens west at column 1, row 2, half cells at columns 1 and 6 of row 1, a chasm across
+        // row 4 with a bridge at column 4, a ramp at column 4, row 6 that rises north from the south
+        // room at level 0, and a Shaft 'L' at column 4, row 8 that opens to that room.
+        public static UndergroundRoomDocument CaveRoom()
+        {
+            return CaveDocument(
+                new[]
+                {
+                    "##########",
+                    "#/....\\###",
+                    "F......###",
+                    "#......###",
+                    "###~|~####",
+                    "###...####",
+                    "####n#####",
+                    "###...####",
+                    "####L#####"
+                },
+                new[]
+                {
+                    "0000000000",
+                    "0111111000",
+                    "0111111000",
+                    "0111111000",
+                    "0001110000",
+                    "0001110000",
+                    "0000000000",
+                    "0000000000",
+                    "0000000000"
+                },
+                Frame(),
+                Shaft());
+        }
+
+        // Replaces one character of a map's layer.
+        public static void SetCell(string[] lines, int column, int row, char character)
+        {
+            lines[row] = lines[row].Substring(0, column) + character + lines[row].Substring(column + 1);
+        }
+
         public static UndergroundRoomPieceDocument Piece(string mark, string piece, int turnDegrees = 0, float east = 0f, float north = 0f)
         {
             return new UndergroundRoomPieceDocument
@@ -109,6 +181,21 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Assert.That(errors[0], Does.Contain(fragment));
             }
+        }
+
+        // One of the map's errors holds every fragment; for a map that breaks two rules at once.
+        public static void AssertHasError(UndergroundRoomMap map, params string[] fragments)
+        {
+            var errors = map.Validate();
+            foreach (var error in errors)
+            {
+                if (Array.TrueForAll(fragments, fragment => error.Contains(fragment)))
+                {
+                    return;
+                }
+            }
+
+            Assert.Fail("No error holds " + string.Join(" and ", fragments) + ":" + Environment.NewLine + string.Join(Environment.NewLine, errors));
         }
 
         // Whether a point in plan lies in one of the triangles.

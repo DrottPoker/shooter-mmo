@@ -522,7 +522,7 @@ corner; a side drift holds five Iron Veins. See
   from it.
 - In the upper cellar the character walks through the gateway and down the
   stairwell from its north end; the curb along its other sides keeps it from
-  stepping in from the side. On the two lowest steps it stands at once on the
+  stepping in from the side. On the three lowest steps it stands at once on the
   lower cellar's floor in front of its stair, and one that walks up that stair
   stands at once in the upper cellar beside the stairwell.
 - In the lower cellar a flight of steps 6 m wide leads onto the raised part;
@@ -535,11 +535,11 @@ corner; a side drift holds five Iron Veins. See
   of the upper cellar's stairwell. On any step of a stair up the same offers
   `Climb up the stairs` and `Stairs that lead up into the dark.`. Each walks the
   character to the end of the way through.
-- In the mine the character walks the passages, which climb and fall gently,
+- In the mine the character walks the passages, which climb and fall on ramps,
   and up the ramp onto the ledge; the ledge's edge toward the hall and the rock
-  walls are too high to climb. A stone curb on both rims of the chasm and the
-  bridge's rails keep everyone from falling in, so the chasm is crossed only on
-  the bridge. The posts of the timber sets and the torch stands are obstacles
+  walls are too high to climb. A curb of rough stones on both rims of the chasm
+  beside the bridge and the bridge's rails keep everyone from falling in, so the
+  chasm is crossed only on the bridge. The posts of the timber sets and the torch stands are obstacles
   that the character walks around.
 - A left click on a mine's frame, on the ground inside it, or on the shaft's
   top takes the way through, as on a stair. The right-click menu offers
@@ -563,18 +563,18 @@ corner; a side drift holds five Iron Veins. See
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
   the surface the daylight is as it was.
-- A cellar opens toward the camera as a building does: every outer wall that
-  faces the camera drops to its 0.3 m base, and so does a length of the wall
-  across the upper cellar, a post, or a pillar while, seen from above, it lies
-  on the line between the character and the camera. The walls on the far side
-  stand, so the player sees the whole floor over the walls on the camera's
-  side, and turning the camera cuts the walls on its new side and brings back
-  the others. The dark around the top of a stair up shows only from inside the
-  room. In the mine the rock's face shows only from the passages and the top of
-  the rock is open, so the camera sees the floor over the rock on its side;
-  beyond the rock's face everything is black, and nothing fades or drops while
-  the camera turns. A click over a cut wall or the rock walks the character to
-  the floor behind it; the walls still keep everyone inside.
+- A cellar and the mine open toward the camera as a building does: every outer
+  wall that faces the camera drops to its 0.3 m base, and so does a length of
+  the wall across the upper cellar, a post, or a pillar while, seen from above,
+  it lies on the line between the character and the camera. The walls on the
+  far side stand, so the player sees the whole floor over the walls on the
+  camera's side, and turning the camera cuts the walls on its new side and
+  brings back the others. The mine's rock walls are cut piece by piece in the
+  same way, so a rock wall seen along itself shows whole or cut, never in
+  shards, and beyond the walls everything is black. The dark around the top of
+  a stair up shows only from inside the room. A click over a cut wall or the
+  rock walks the character to the floor behind it; the walls still keep
+  everyone inside.
 - Other players see a character that goes through vanish, and see it appear
   where it arrives once it comes within their view. The cellars' and the
   mine's walls keep everyone inside.

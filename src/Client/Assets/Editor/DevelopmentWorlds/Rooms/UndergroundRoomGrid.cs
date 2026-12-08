@@ -17,10 +17,43 @@ namespace Mmorpg.Client.Editor
     {
         Rock,
         Floor,
+
+        // A slope cell, n, e, s, or w: a stair piece or a ramp, by the kit.
         Stair,
         Prop,
         StairUp,
-        StairDown
+        StairDown,
+
+        // A half cell, / or \, its wall on the diagonal.
+        Half,
+
+        // A chasm cell, ~: open, without a floor.
+        Chasm,
+
+        // A bridge cell, = or |, over a chasm.
+        Bridge,
+
+        // The cell of a Frame or a Shaft in the rock, which holds the piece's niche.
+        Niche
+    }
+
+    // The four kinds of an opening, each named as its piece of the kit.
+    internal enum UndergroundRoomOpeningKind
+    {
+        StairUp,
+        StairDown,
+        Frame,
+        Shaft
+    }
+
+    // The halves of a half cell, each a triangle with two of the cell's edges, in the order of
+    // their yaws: 45, 135, 225, and 315 degrees.
+    internal enum UndergroundRoomHalf
+    {
+        NorthEast,
+        SouthEast,
+        SouthWest,
+        NorthWest
     }
 
     // What lies on the edge between two cells.
@@ -112,21 +145,100 @@ namespace Mmorpg.Client.Editor
             direction = UndergroundRoomDirection.North;
             return false;
         }
+
+        // Whether two directions lie on one line, north and south or east and west.
+        public static bool SameAxis(UndergroundRoomDirection first, UndergroundRoomDirection second)
+        {
+            return ((int)first & 1) == ((int)second & 1);
+        }
+
+        // The two directions across a direction's line, clockwise first.
+        public static UndergroundRoomDirection[] Across(UndergroundRoomDirection direction)
+        {
+            return new[]
+            {
+                (UndergroundRoomDirection)(((int)direction + 1) % 4),
+                (UndergroundRoomDirection)(((int)direction + 3) % 4)
+            };
+        }
     }
 
-    // An opening of a valid map: its two cells, First the one at its entry edge, and the entry cell
-    // across that edge.
+    internal static class UndergroundRoomHalves
+    {
+        // The two edges of the half, the directions across them.
+        public static UndergroundRoomDirection[] Edges(UndergroundRoomHalf half)
+        {
+            return new[] { (UndergroundRoomDirection)(int)half, (UndergroundRoomDirection)(((int)half + 1) % 4) };
+        }
+
+        public static UndergroundRoomHalf Opposite(UndergroundRoomHalf half)
+        {
+            return (UndergroundRoomHalf)(((int)half + 2) % 4);
+        }
+
+        // The yaw that turns a diagonal wall's local +Z toward the half.
+        public static int Yaw(UndergroundRoomHalf half)
+        {
+            return 45 + (int)half * 90;
+        }
+
+        public static bool HasEdge(UndergroundRoomHalf half, UndergroundRoomDirection direction)
+        {
+            var edges = Edges(half);
+            return edges[0] == direction || edges[1] == direction;
+        }
+    }
+
+    internal static class UndergroundRoomOpeningKinds
+    {
+        // The kit's piece of the opening, as the file names it.
+        public static string Piece(UndergroundRoomOpeningKind kind)
+        {
+            return kind.ToString();
+        }
+
+        public static bool TryParse(string piece, out UndergroundRoomOpeningKind kind)
+        {
+            foreach (UndergroundRoomOpeningKind candidate in Enum.GetValues(typeof(UndergroundRoomOpeningKind)))
+            {
+                if (string.Equals(piece, Piece(candidate), StringComparison.Ordinal))
+                {
+                    kind = candidate;
+                    return true;
+                }
+            }
+
+            kind = UndergroundRoomOpeningKind.StairUp;
+            return false;
+        }
+
+        // A StairUp and a StairDown stand in two cells, a Frame and a Shaft in one.
+        public static int CellCount(UndergroundRoomOpeningKind kind)
+        {
+            return kind == UndergroundRoomOpeningKind.StairUp || kind == UndergroundRoomOpeningKind.StairDown ? 2 : 1;
+        }
+
+        // A StairUp, a Frame, and a Shaft lie in the rock behind the wall's line, their piece on
+        // their entry edge.
+        public static bool InWall(UndergroundRoomOpeningKind kind)
+        {
+            return kind != UndergroundRoomOpeningKind.StairDown;
+        }
+    }
+
+    // An opening of a valid map: First its cell at its entry edge, for a StairUp and a StairDown
+    // Second its other cell, and the entry cell across that edge.
     internal sealed class UndergroundRoomOpening
     {
         public UndergroundRoomOpening(
             string mark,
-            bool stairUp,
+            UndergroundRoomOpeningKind kind,
             UndergroundRoomDirection toward,
             string transitionId,
             Vector2Int first)
         {
             Mark = mark;
-            StairUp = stairUp;
+            Kind = kind;
             Toward = toward;
             TransitionId = transitionId;
             First = first;
@@ -134,8 +246,7 @@ namespace Mmorpg.Client.Editor
 
         public string Mark { get; }
 
-        // A StairUp, or else a StairDown.
-        public bool StairUp { get; }
+        public UndergroundRoomOpeningKind Kind { get; }
 
         public UndergroundRoomDirection Toward { get; }
 
@@ -143,6 +254,7 @@ namespace Mmorpg.Client.Editor
 
         public Vector2Int First { get; }
 
+        // The second cell of a StairUp or a StairDown.
         public Vector2Int Second
         {
             get { return First + UndergroundRoomDirections.Step(Toward); }
@@ -155,7 +267,7 @@ namespace Mmorpg.Client.Editor
 
         public bool Holds(Vector2Int cell)
         {
-            return cell == First || cell == Second;
+            return cell == First || UndergroundRoomOpeningKinds.CellCount(Kind) == 2 && cell == Second;
         }
     }
 
@@ -165,7 +277,12 @@ namespace Mmorpg.Client.Editor
     {
         private readonly UndergroundRoomCellKind[,] kinds;
         private readonly int[,] levels;
-        private readonly UndergroundRoomDirection[,] stairs;
+
+        // A slope cell's direction, and a bridge cell's: North for |, East for =.
+        private readonly UndergroundRoomDirection[,] directions;
+
+        // The half of a half cell that holds its north edge: NorthWest for /, NorthEast for \.
+        private readonly UndergroundRoomHalf[,] northHalves;
 
         // The index of a prop's entry in the document's pieces, or of an opening in Openings.
         private readonly int[,] declarations;
@@ -173,22 +290,28 @@ namespace Mmorpg.Client.Editor
         private readonly UndergroundRoomEdgeMark[,] southMarks;
 
         public UndergroundRoomGrid(
+            UndergroundRoomKit kit,
             UndergroundRoomCellKind[,] kinds,
             int[,] levels,
-            UndergroundRoomDirection[,] stairs,
+            UndergroundRoomDirection[,] directions,
+            UndergroundRoomHalf[,] northHalves,
             int[,] declarations,
             UndergroundRoomEdgeMark[,] westMarks,
             UndergroundRoomEdgeMark[,] southMarks,
             IReadOnlyList<UndergroundRoomOpening> openings)
         {
+            Kit = kit;
             this.kinds = kinds;
             this.levels = levels;
-            this.stairs = stairs;
+            this.directions = directions;
+            this.northHalves = northHalves;
             this.declarations = declarations;
             this.westMarks = westMarks;
             this.southMarks = southMarks;
             Openings = openings;
         }
+
+        public UndergroundRoomKit Kit { get; }
 
         public int Columns
         {
@@ -212,11 +335,12 @@ namespace Mmorpg.Client.Editor
             return Contains(cell) ? kinds[cell.x, cell.y] : UndergroundRoomCellKind.Rock;
         }
 
-        // Rock, a cell of a StairUp, or outside the map.
+        // Rock, a cell of a StairUp, the cell of a Frame or a Shaft, or outside the map.
         public bool IsSolid(Vector2Int cell)
         {
             var kind = Kind(cell);
-            return kind == UndergroundRoomCellKind.Rock || kind == UndergroundRoomCellKind.StairUp;
+            return kind == UndergroundRoomCellKind.Rock || kind == UndergroundRoomCellKind.StairUp
+                || kind == UndergroundRoomCellKind.Niche;
         }
 
         public bool IsOpen(Vector2Int cell)
@@ -237,9 +361,52 @@ namespace Mmorpg.Client.Editor
             return Contains(cell) ? levels[cell.x, cell.y] : 0;
         }
 
+        // The way a slope cell rises.
         public UndergroundRoomDirection StairDirection(Vector2Int cell)
         {
-            return stairs[cell.x, cell.y];
+            return directions[cell.x, cell.y];
+        }
+
+        // A slope cell's rise in levels, to the cell at its high end.
+        public int Rise(Vector2Int cell)
+        {
+            return Level(cell + UndergroundRoomDirections.Step(StairDirection(cell))) - Level(cell);
+        }
+
+        // The way a bridge cell is crossed: North for |, East for =.
+        public UndergroundRoomDirection BridgeDirection(Vector2Int cell)
+        {
+            return directions[cell.x, cell.y];
+        }
+
+        // The two halves of a half cell, the one that holds its north edge first.
+        public UndergroundRoomHalf[] Halves(Vector2Int cell)
+        {
+            var north = northHalves[cell.x, cell.y];
+            return new[] { north, UndergroundRoomHalves.Opposite(north) };
+        }
+
+        // Whether a half cell's half is open: the cells across both its edges are flat cells at the
+        // half cell's level.
+        public bool IsHalfOpen(Vector2Int cell, UndergroundRoomHalf half)
+        {
+            foreach (var edge in UndergroundRoomHalves.Edges(half))
+            {
+                var neighbor = cell + UndergroundRoomDirections.Step(edge);
+                if (!IsFlat(neighbor) || Level(neighbor) != Level(cell))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The open half of a half cell of a valid map.
+        public UndergroundRoomHalf OpenHalf(Vector2Int cell)
+        {
+            var halves = Halves(cell);
+            return IsHalfOpen(cell, halves[0]) ? halves[0] : halves[1];
         }
 
         // The index of the cell's entry in the document's pieces.
@@ -248,11 +415,12 @@ namespace Mmorpg.Client.Editor
             return declarations[cell.x, cell.y];
         }
 
-        // The opening that the cell is one of the two cells of, or null.
+        // The opening that the cell is a cell of, or null.
         public UndergroundRoomOpening Opening(Vector2Int cell)
         {
             var kind = Kind(cell);
             return kind == UndergroundRoomCellKind.StairUp || kind == UndergroundRoomCellKind.StairDown
+                || kind == UndergroundRoomCellKind.Niche
                 ? Openings[declarations[cell.x, cell.y]]
                 : null;
         }

@@ -15,20 +15,29 @@ namespace Mmorpg.Client.Editor
 {
     // Builds an underground room in a World's scene from its map and the map's kit, as Underground
     // Room Authoring in docs/DEVELOPMENT_WORLDS.md describes: the kit's pieces where the layout
-    // sets them, the room's cutaway, the floor's meshes and colliders, the black below raised walls
-    // and around the stairs, and the openings of its stairs. It checks the map against the World's
-    // manifest, the transitions of its stairs against the pieces, and the light rule, and throws
-    // with every error it finds. Room space is the group's local space: x east, z north, y up
+    // sets them, the room's cutaway, the floor's meshes and colliders, the black below raised walls,
+    // around the stairs, and under a chasm, and the room's openings. It checks the map against the
+    // World's manifest, the transitions of its openings against the pieces, and the light rule, and
+    // throws with every error it finds. Room space is the group's local space: x east, z north, y up
     // from the World's ground height, with the origin at the place's south-west corner.
     internal static class UndergroundRoomBuilder
     {
-        // The floor's meshes are chunks of this many cells on a side, counted from the map's
-        // south-west corner.
-        public const int FloorChunkCells = 2;
-
         // The floor's colliders reach this far below the room's lowest base, so a raised floor
         // is solid down to the lowest floor.
         public const float FloorDepth = 0.5f;
+
+        // A Frame's or a Shaft's opening and the niche behind it, whose floor holds the
+        // transition's volume: 1.4 m wide, 2.1 m high, and 1.2 m deep from the wall's line into
+        // the rock. These mirror OPENING, OPENING_HEIGHT, and NICHE of
+        // tools/art/blender/underground_build/cave_kit.py.
+        public const float FrameOpening = UndergroundRoomKit.FrameOpening;
+        public const float FrameOpeningHeight = 2.1f;
+        public const float FrameNiche = 1.2f;
+
+        // The black box that closes a chasm from below has its top this far below the chasm's
+        // level, as CHASM_DEPTH of cave_kit.py, where the curbs' rock face ends, and is this thick.
+        public const float ChasmDepth = 2f;
+        public const float ChasmBottomThickness = 0.2f;
 
         // A StairUp's flight, which rises along the piece's -Z from the room's edge: eight steps
         // of 0.5 m tread and 0.3125 m rise, 2 m wide between two cheeks 0.4 m thick that reach the
@@ -132,6 +141,12 @@ namespace Mmorpg.Client.Editor
             throw new InvalidOperationException(mesh.name + " has no face toward " + normal + ".");
         }
 
+        // Whether every material of the renderer is unlit, so no light reaches it.
+        public static bool IsUnlit(Renderer renderer)
+        {
+            return renderer.sharedMaterials.All(material => material != null && material.shader.name == DevelopmentWorldPalette.UnlitShaderName);
+        }
+
         public static Transform Build(DevelopmentWorldBuilder builder, string groupName, string placeId, string meshDirectory)
         {
             var manifest = builder.Manifest;
@@ -156,11 +171,13 @@ namespace Mmorpg.Client.Editor
                 new Vector3(place.bounds.minimumX, manifest.groundHeight, place.bounds.minimumZ));
             var room = new Room(builder, map, group, groupName);
             room.PlacePieces();
+            room.ShearPieces(meshDirectory);
             room.BuildCutaway();
             room.BuildFloor(meshDirectory);
             room.BuildFloorColliders();
             room.BuildFoundations();
-            room.BuildStairs();
+            room.BuildChasmBottoms();
+            room.BuildOpenings();
             room.CheckLights();
             return group;
         }
@@ -249,16 +266,156 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            // A piece with a slope, a wall beside a ramp, leans along its length: every mesh below
+            // it is sheared upright, y + k x in the piece's own frame with k its slope per meter,
+            // so its ends keep their profile and meet the next piece's ends at their heights, and
+            // its texture coordinates stay. One mesh asset per source mesh and slope is shared by
+            // every piece that leans by it; an asset that no piece uses any more is deleted. A box
+            // collider keeps its footprint and grows to reach from the low end's bottom to the
+            // high end's top. The cutaway's data does not move under a vertical shear.
+            public void ShearPieces(string meshDirectory)
+            {
+                var prefix = "M_" + builder.Scene.name + "_" + groupName + "Sheared_";
+                var made = new Dictionary<string, (Mesh Mesh, Matrix4x4 ToPiece)>(StringComparer.Ordinal);
+                for (var index = 0; index < layout.Pieces.Count; index++)
+                {
+                    var piece = layout.Pieces[index];
+                    if (piece.Slope == 0f)
+                    {
+                        continue;
+                    }
+
+                    var shear = piece.Slope / UndergroundRoomMap.CellSize;
+                    var root = clones[index].transform;
+                    foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        var toPiece = root.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                        var source = filter.sharedMesh;
+                        var path = meshDirectory + "/" + prefix + source.name + "_" + SlopeName(piece.Slope) + ".asset";
+                        if (!made.TryGetValue(path, out var sheared))
+                        {
+                            sheared = (ShearedMesh(path, source, toPiece, shear), toPiece);
+                            made.Add(path, sheared);
+                        }
+                        else if (!Same(sheared.ToPiece, toPiece))
+                        {
+                            throw new InvalidOperationException(map.FilePath + ": the kit " + map.Kit + " places the mesh "
+                                + source.name + " in two ways, so its sheared copy cannot be shared.");
+                        }
+
+                        filter.sharedMesh = sheared.Mesh;
+                    }
+
+                    foreach (var box in root.GetComponentsInChildren<BoxCollider>(true))
+                    {
+                        Lean(root, box, shear);
+                    }
+                }
+
+                foreach (var stale in Directory.GetFiles(meshDirectory, prefix + "*.asset"))
+                {
+                    var path = stale.Replace('\\', '/');
+                    if (!made.ContainsKey(path))
+                    {
+                        AssetDatabase.DeleteAsset(path);
+                    }
+                }
+            }
+
+            // Rise50 for a slope of 0.5 m, Fall50 for -0.5 m, in centimeters.
+            private static string SlopeName(float slope)
+            {
+                var centimeters = Mathf.RoundToInt(Mathf.Abs(slope) * 100f).ToString(CultureInfo.InvariantCulture);
+                return (slope > 0f ? "Rise" : "Fall") + centimeters;
+            }
+
+            private static bool Same(Matrix4x4 first, Matrix4x4 second)
+            {
+                for (var element = 0; element < 16; element++)
+                {
+                    if (Mathf.Abs(first[element] - second[element]) > 0.0001f)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            // The source mesh sheared in the piece's frame: a vertex v of a part placed by
+            // toPiece becomes toPiece^-1 S toPiece v, with S: y += k x. Normals take the inverse
+            // transpose, tangents the shear itself.
+            private static Mesh ShearedMesh(string path, Mesh source, Matrix4x4 toPiece, float shear)
+            {
+                var fromPiece = toPiece.inverse;
+                var vertices = source.vertices;
+                var normals = source.normals;
+                var tangents = source.tangents;
+                for (var vertex = 0; vertex < vertices.Length; vertex++)
+                {
+                    var point = toPiece.MultiplyPoint3x4(vertices[vertex]);
+                    point.y += shear * point.x;
+                    vertices[vertex] = fromPiece.MultiplyPoint3x4(point);
+                }
+
+                for (var vertex = 0; vertex < normals.Length; vertex++)
+                {
+                    var normal = fromPiece.transpose.MultiplyVector(normals[vertex]);
+                    normal.x -= shear * normal.y;
+                    normals[vertex] = toPiece.transpose.MultiplyVector(normal).normalized;
+                }
+
+                for (var vertex = 0; vertex < tangents.Length; vertex++)
+                {
+                    var tangent = tangents[vertex];
+                    var direction = toPiece.MultiplyVector(tangent);
+                    direction.y += shear * direction.x;
+                    direction = fromPiece.MultiplyVector(direction).normalized;
+                    tangents[vertex] = new Vector4(direction.x, direction.y, direction.z, tangent.w);
+                }
+
+                return BuiltMeshes.CreateOrUpdateCopy(path, source, vertices, normals, tangents);
+            }
+
+            // A box collider of a leaning piece keeps its footprint and grows in height by what the
+            // shear lifts and lowers it across its length.
+            private static void Lean(Transform root, BoxCollider box, float shear)
+            {
+                var toPiece = root.worldToLocalMatrix * box.transform.localToWorldMatrix;
+                var up = toPiece.MultiplyVector(Vector3.up);
+                if (Mathf.Abs(up.x) > 0.0001f || Mathf.Abs(up.z) > 0.0001f || up.y <= 0f)
+                {
+                    throw new InvalidOperationException(box.name + " is not upright in its piece, so it cannot lean.");
+                }
+
+                var half = box.size * 0.5f;
+                var lowest = float.PositiveInfinity;
+                var highest = float.NegativeInfinity;
+                foreach (var x in new[] { -half.x, half.x })
+                {
+                    foreach (var z in new[] { -half.z, half.z })
+                    {
+                        var lift = shear * toPiece.MultiplyPoint3x4(box.center + new Vector3(x, 0f, z)).x;
+                        lowest = Mathf.Min(lowest, lift);
+                        highest = Mathf.Max(highest, lift);
+                    }
+                }
+
+                box.center += Vector3.up * ((lowest + highest) * 0.5f / up.y);
+                box.size += Vector3.up * ((highest - lowest) / up.y);
+            }
+
             // Every piece that the kit cuts becomes a piece of the room's cutaway: an outer wall's
-            // with the plane of its back face in room space, another's with its joins. The kit's
-            // own description of the piece is import data and leaves the scene.
+            // with the plane of its back face in room space, another's with its joins. A lining
+            // below a chasm's floor is never cut. The kit's own description of the piece is import
+            // data and leaves the scene.
             public void BuildCutaway()
             {
                 var cutIndices = new int[clones.Length];
                 var count = 0;
                 for (var index = 0; index < clones.Length; index++)
                 {
-                    cutIndices[index] = clones[index].GetComponent<UndergroundKitPiece>() != null ? count++ : -1;
+                    cutIndices[index] = IsCut(index) ? count++ : -1;
                 }
 
                 var pieces = new List<RoomCutawayPiece>();
@@ -268,6 +425,12 @@ namespace Mmorpg.Client.Editor
                     var kitPiece = clone.GetComponent<UndergroundKitPiece>();
                     if (kitPiece == null)
                     {
+                        continue;
+                    }
+
+                    if (!IsCut(index))
+                    {
+                        Object.DestroyImmediate(kitPiece);
                         continue;
                     }
 
@@ -307,8 +470,15 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // The floor's meshes, one per chunk that holds a flat cell or the higher cell of a
-            // ledge: the flat cells with the kit floor's material, and the ledges with the
+            private bool IsCut(int index)
+            {
+                return layout.Pieces[index].Kind != UndergroundRoomPieceKind.Lining
+                    && clones[index].GetComponent<UndergroundKitPiece>() != null;
+            }
+
+            // The floor's meshes, one per chunk of the kit's chunk size that holds floor: the flat
+            // cells, the slopes of the ramps, the open halves of the half cells, and the margins
+            // that reach in under the walls with the kit floor's material, and the ledges with the
             // material of the kit wall's base. Their texture runs on across cells and chunks, at
             // the scale of the kit's own pieces. A chunk mesh that no chunk makes any more is
             // deleted.
@@ -318,14 +488,16 @@ namespace Mmorpg.Client.Editor
                 var baseRenderer = KitRenderer(kit.transform.Find(WallPiece + "/" + WallPiece + BaseSuffix));
                 var floorScale = UvPerMeter(floorRenderer.GetComponent<MeshFilter>().sharedMesh, Vector3.up);
                 var baseScale = UvPerMeter(baseRenderer.GetComponent<MeshFilter>().sharedMesh, Vector3.forward);
+                var chunkCells = grid.Kit.FloorChunkCells;
+                const float cellSize = UndergroundRoomMap.CellSize;
 
                 var chunks = new SortedDictionary<(int X, int Z), FloorChunk>();
                 FloorChunk Chunk(Vector2Int cell)
                 {
-                    var key = (cell.x / FloorChunkCells, (grid.Rows - 1 - cell.y) / FloorChunkCells);
+                    var key = (cell.x / chunkCells, (grid.Rows - 1 - cell.y) / chunkCells);
                     if (!chunks.TryGetValue(key, out var chunk))
                     {
-                        var size = FloorChunkCells * UndergroundRoomMap.CellSize;
+                        var size = chunkCells * cellSize;
                         chunk = new FloorChunk(new Vector3(key.Item1 * size, 0f, key.Item2 * size));
                         chunks.Add(key, chunk);
                     }
@@ -336,17 +508,61 @@ namespace Mmorpg.Client.Editor
                 foreach (var floorCell in layout.Floor)
                 {
                     var corner = UndergroundRoomLayout.CellCorner(floorCell.Cell, grid.Rows);
-                    Chunk(floorCell.Cell).AddFloor(corner, UndergroundRoomMap.CellSize, UndergroundRoomLayout.Height(floorCell.Level), floorScale);
+                    Chunk(floorCell.Cell).AddFloor(corner, cellSize, UndergroundRoomLayout.Height(floorCell.Level), floorScale);
+                }
+
+                foreach (var slope in layout.Slopes)
+                {
+                    var corner = UndergroundRoomLayout.CellCorner(slope.Cell, grid.Rows);
+                    var center = corner + (Vector2.one * (cellSize * 0.5f));
+                    var step = UndergroundRoomDirections.Step(slope.Direction);
+                    var up = new Vector2(step.x, -step.y);
+                    var low = UndergroundRoomLayout.Height(slope.Level);
+                    var high = UndergroundRoomLayout.Height(slope.Level + slope.Rise);
+                    var points = CellCorners(corner, cellSize)
+                        .Select(point => new Vector3(point.x, Mathf.Lerp(low, high, (Vector2.Dot(point - center, up) / cellSize) + 0.5f), point.y))
+                        .ToArray();
+                    var normal = new Vector3(-up.x * (high - low), cellSize, -up.y * (high - low)).normalized;
+                    Chunk(slope.Cell).AddFloorPolygon(points, normal, floorScale);
+                }
+
+                foreach (var half in layout.HalfFloors)
+                {
+                    // The corners of the cell but the one across from the open half's corner.
+                    var corner = UndergroundRoomLayout.CellCorner(half.Cell, grid.Rows);
+                    var height = UndergroundRoomLayout.Height(half.Level);
+                    var corners = CellCorners(corner, cellSize);
+                    var points = Enumerable.Range(0, corners.Length)
+                        .Where(index => index != (int)half.OpenHalf)
+                        .Select(index => new Vector3(corners[index].x, height, corners[index].y))
+                        .ToArray();
+                    Chunk(half.Cell).AddFloorPolygon(points, Vector3.up, floorScale);
+                }
+
+                foreach (var margin in layout.Margins)
+                {
+                    var inward = margin.Normal * grid.Kit.FloorMargin;
+                    var points = new[]
+                    {
+                        new Vector3(margin.Start.x, margin.StartTop, margin.Start.y),
+                        new Vector3(margin.End.x, margin.EndTop, margin.End.y),
+                        new Vector3(margin.End.x + inward.x, margin.EndTop, margin.End.y + inward.y),
+                        new Vector3(margin.Start.x + inward.x, margin.StartTop, margin.Start.y + inward.y)
+                    };
+                    var along = points[1] - points[0];
+                    var normal = Vector3.Cross(new Vector3(inward.x, 0f, inward.y), along).normalized;
+                    if (normal.y < 0f)
+                    {
+                        normal = -normal;
+                    }
+
+                    Chunk(CellAt(((margin.Start + margin.End) * 0.5f) - (margin.Normal * (cellSize * 0.5f)))).AddFloorPolygon(points, normal, floorScale);
                 }
 
                 foreach (var ledge in layout.Ledges)
                 {
                     var middle = (ledge.Start + ledge.End) * 0.5f;
-                    var high = middle - (ledge.Normal * (UndergroundRoomMap.CellSize * 0.5f));
-                    var cell = new Vector2Int(
-                        Mathf.FloorToInt(high.x / UndergroundRoomMap.CellSize),
-                        grid.Rows - 1 - Mathf.FloorToInt(high.y / UndergroundRoomMap.CellSize));
-                    Chunk(cell).AddFace(ledge, baseScale);
+                    Chunk(CellAt(middle - (ledge.Normal * (cellSize * 0.5f)))).AddFace(ledge, baseScale);
                 }
 
                 var prefix = "M_" + builder.Scene.name + "_" + groupName + "Floor_";
@@ -377,82 +593,246 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // Box colliders under the flat cells, one per run of cells of one level along a row,
-            // from the cells' height down to below the room's lowest base. Stair cells and the
-            // cells of a StairDown have none: their pieces collide.
+            // Box colliders under the flat cells and the half cells, one per run of cells of one
+            // level along a row, from the cells' height down to below the room's lowest base; a
+            // half cell's box is the whole cell, since the diagonal wall's collider closes its
+            // rock half. A ramp has a tilted box per run of its cells along a row, its top face the
+            // slope, over an upright box down to below the lowest base. Stair cells, the cells of a
+            // StairDown, and chasm and bridge cells have none: their pieces collide.
             public void BuildFloorColliders()
             {
                 var bottom = FloorUnderside;
+                bool IsFloor(Vector2Int cell) => grid.IsFlat(cell) || grid.Kind(cell) == UndergroundRoomCellKind.Half;
+                bool IsRamp(Vector2Int cell) => grid.Kit.HasRamps && grid.Kind(cell) == UndergroundRoomCellKind.Stair;
                 for (var row = 0; row < grid.Rows; row++)
                 {
                     var column = 0;
                     while (column < grid.Columns)
                     {
                         var cell = new Vector2Int(column, row);
-                        if (!grid.IsFlat(cell))
+                        if (IsFloor(cell))
+                        {
+                            var level = grid.Level(cell);
+                            var first = column;
+                            while (column < grid.Columns && IsFloor(new Vector2Int(column, row)) && grid.Level(new Vector2Int(column, row)) == level)
+                            {
+                                column++;
+                            }
+
+                            var top = UndergroundRoomLayout.Height(level);
+                            UprightBox("FloorBox_", first, column, row, top, bottom);
+                        }
+                        else if (IsRamp(cell))
+                        {
+                            var level = grid.Level(cell);
+                            var direction = grid.StairDirection(cell);
+                            var rise = grid.Rise(cell);
+                            var first = column;
+                            while (column < grid.Columns && IsRamp(new Vector2Int(column, row))
+                                && grid.Level(new Vector2Int(column, row)) == level
+                                && grid.StairDirection(new Vector2Int(column, row)) == direction
+                                && grid.Rise(new Vector2Int(column, row)) == rise)
+                            {
+                                column++;
+                            }
+
+                            var low = UndergroundRoomLayout.Height(level);
+                            RampBox(first, column, row, direction, low, UndergroundRoomLayout.Height(level + rise));
+                            if (low - bottom > Tolerance)
+                            {
+                                UprightBox("RampBox_", first, column, row, low, bottom);
+                            }
+                        }
+                        else
+                        {
+                            column++;
+                        }
+                    }
+                }
+            }
+
+            // An upright box under the cells from the first column up to the end of the row, from
+            // the top down to the bottom.
+            private void UprightBox(string part, int first, int end, int row, float top, float bottom)
+            {
+                var corner = UndergroundRoomLayout.CellCorner(new Vector2Int(first, row), grid.Rows);
+                var width = (end - first) * UndergroundRoomMap.CellSize;
+                var box = new GameObject(CollidersName(part, first, row))
+                {
+                    isStatic = true
+                };
+                box.transform.SetParent(group, false);
+                box.transform.localPosition = new Vector3(
+                    corner.x + (width * 0.5f),
+                    (top + bottom) * 0.5f,
+                    corner.y + (UndergroundRoomMap.CellSize * 0.5f));
+                box.transform.localScale = new Vector3(width, top - bottom, UndergroundRoomMap.CellSize);
+                box.AddComponent<BoxCollider>();
+            }
+
+            // A tilted box under the ramp cells from the first column up to the end of the row:
+            // its top face the slope from the low to the high height along the direction, and as
+            // thick as the slope rises, so below it the upright box under the low height closes it.
+            private void RampBox(int first, int end, int row, UndergroundRoomDirection direction, float low, float high)
+            {
+                var corner = UndergroundRoomLayout.CellCorner(new Vector2Int(first, row), grid.Rows);
+                var width = (end - first) * UndergroundRoomMap.CellSize;
+                var step = UndergroundRoomDirections.Step(direction);
+                var along = step.x != 0 ? width : UndergroundRoomMap.CellSize;
+                var across = step.x != 0 ? UndergroundRoomMap.CellSize : width;
+                var rise = high - low;
+                var slope = Mathf.Atan2(rise, along) * Mathf.Rad2Deg;
+                var yaw = (int)direction * 90f;
+                var rotation = Quaternion.Euler(-slope, yaw, 0f);
+                var surface = new Vector3(corner.x + (width * 0.5f), (low + high) * 0.5f, corner.y + (UndergroundRoomMap.CellSize * 0.5f));
+                var box = new GameObject(CollidersName("Ramp_", first, row))
+                {
+                    isStatic = true
+                };
+                box.transform.SetParent(group, false);
+                box.transform.localPosition = surface - (rotation * Vector3.up * (rise * 0.5f));
+                box.transform.localRotation = rotation;
+                box.transform.localScale = new Vector3(across, rise, Mathf.Sqrt((along * along) + (rise * rise)));
+                box.AddComponent<BoxCollider>();
+            }
+
+            private string CollidersName(string part, int first, int row)
+            {
+                return groupName + part + first.ToString(CultureInfo.InvariantCulture) + "_"
+                    + (grid.Rows - 1 - row).ToString(CultureInfo.InvariantCulture);
+            }
+
+            // Black below every wall above the room's lowest base: along the wall, from the kit's
+            // floor margin behind the wall's line to its thickness behind it, from the lowest base
+            // up to the wall, turned with the wall when it runs across a cell. Below a wall that
+            // leans beside a ramp the box leans with it: its top runs from the wall's foot at one
+            // end to its foot at the other, and it reaches down to the lowest base at the high end
+            // and further down at the low end; its ends lean too, but only below the floor.
+            public void BuildFoundations()
+            {
+                var margin = grid.Kit.FloorMargin;
+                var thickness = grid.Kit.WallThickness - margin;
+                for (var index = 0; index < layout.Foundations.Count; index++)
+                {
+                    var face = layout.Foundations[index];
+                    var middle = ((face.Start + face.End) * 0.5f) + (face.Normal * (margin + (thickness * 0.5f)));
+                    var along = face.End - face.Start;
+                    var height = face.StartTop - face.StartBottom;
+                    var center = new Vector3(middle.x, (face.StartBottom + face.StartTop) * 0.5f, middle.y);
+                    var name = groupName + "Foundation_" + index.ToString(CultureInfo.InvariantCulture);
+                    if (Mathf.Abs(face.EndTop - face.StartTop) > Tolerance)
+                    {
+                        var length = new Vector3(along.x, face.EndTop - face.StartTop, along.y);
+                        var normal = new Vector3(face.Normal.x, 0f, face.Normal.y);
+                        var up = Vector3.Cross(normal, length.normalized);
+                        if (up.y < 0f)
+                        {
+                            up = -up;
+                        }
+
+                        var cosine = along.magnitude / length.magnitude;
+                        var depth = (Mathf.Max(face.StartTop, face.EndTop) - face.StartBottom) * cosine;
+                        var top = new Vector3(middle.x, (face.StartTop + face.EndTop) * 0.5f, middle.y);
+                        DevelopmentWorldBuilder.CastNoShadows(builder.Box(
+                            group,
+                            name,
+                            top - (up * (depth * 0.5f)),
+                            new Vector3(length.magnitude, depth, thickness),
+                            builder.Palette.Void,
+                            false,
+                            Quaternion.LookRotation(normal, up)));
+                    }
+                    else if (Mathf.Abs(along.x) < Tolerance || Mathf.Abs(along.y) < Tolerance)
+                    {
+                        var size = Mathf.Abs(along.x) > Mathf.Abs(along.y)
+                            ? new Vector3(Mathf.Abs(along.x), height, thickness)
+                            : new Vector3(thickness, height, Mathf.Abs(along.y));
+                        builder.VoidBox(group, name, center, size);
+                    }
+                    else
+                    {
+                        var rotation = Quaternion.LookRotation(new Vector3(face.Normal.x, 0f, face.Normal.y), Vector3.up);
+                        DevelopmentWorldBuilder.CastNoShadows(builder.Box(
+                            group, name, center, new Vector3(along.magnitude, height, thickness), builder.Palette.Void, false, rotation));
+                    }
+                }
+            }
+
+            // A black collidable box under every run of chasm and bridge cells of one level along a
+            // row, ChasmDepth below their level, grown by the wall's thickness on every side.
+            public void BuildChasmBottoms()
+            {
+                var levels = new Dictionary<Vector2Int, int>();
+                foreach (var chasm in layout.Chasms)
+                {
+                    levels.Add(chasm.Cell, chasm.Level);
+                }
+
+                var grow = grid.Kit.WallThickness;
+                for (var row = 0; row < grid.Rows; row++)
+                {
+                    var column = 0;
+                    while (column < grid.Columns)
+                    {
+                        if (!levels.TryGetValue(new Vector2Int(column, row), out var level))
                         {
                             column++;
                             continue;
                         }
 
-                        var level = grid.Level(cell);
                         var first = column;
-                        while (column < grid.Columns && grid.IsFlat(new Vector2Int(column, row)) && grid.Level(new Vector2Int(column, row)) == level)
+                        while (levels.TryGetValue(new Vector2Int(column, row), out var next) && next == level)
                         {
                             column++;
                         }
 
                         var corner = UndergroundRoomLayout.CellCorner(new Vector2Int(first, row), grid.Rows);
                         var width = (column - first) * UndergroundRoomMap.CellSize;
-                        var top = UndergroundRoomLayout.Height(level);
-                        var box = new GameObject(groupName + "FloorBox_" + first.ToString(CultureInfo.InvariantCulture) + "_"
-                            + (grid.Rows - 1 - row).ToString(CultureInfo.InvariantCulture))
-                        {
-                            isStatic = true
-                        };
-                        box.transform.SetParent(group, false);
-                        box.transform.localPosition = new Vector3(
-                            corner.x + (width * 0.5f),
-                            (top + bottom) * 0.5f,
-                            corner.y + (UndergroundRoomMap.CellSize * 0.5f));
-                        box.transform.localScale = new Vector3(width, top - bottom, UndergroundRoomMap.CellSize);
-                        box.AddComponent<BoxCollider>();
+                        var top = UndergroundRoomLayout.Height(level) - ChasmDepth;
+                        builder.VoidBox(group, CollidersName("ChasmBottom_", first, row),
+                            new Vector3(corner.x + (width * 0.5f), top - (ChasmBottomThickness * 0.5f), corner.y + (UndergroundRoomMap.CellSize * 0.5f)),
+                            new Vector3(width + (2f * grow), ChasmBottomThickness, UndergroundRoomMap.CellSize + (2f * grow)),
+                            true);
                     }
                 }
             }
 
-            // Black below every wall above the room's lowest base: 2 m along the edge, a wall's
-            // thickness behind it, from the lowest base up to the wall.
-            public void BuildFoundations()
-            {
-                for (var index = 0; index < layout.Foundations.Count; index++)
-                {
-                    var face = layout.Foundations[index];
-                    var middle = ((face.Start + face.End) * 0.5f) + (face.Normal * (UndergroundRoomMap.WallThickness * 0.5f));
-                    var along = face.End - face.Start;
-                    var thickness = UndergroundRoomMap.WallThickness;
-                    var size = Mathf.Abs(along.x) > Mathf.Abs(along.y)
-                        ? new Vector3(Mathf.Abs(along.x), face.Top - face.Bottom, thickness)
-                        : new Vector3(thickness, face.Top - face.Bottom, Mathf.Abs(along.y));
-                    builder.VoidBox(group, groupName + "Foundation_" + index.ToString(CultureInfo.InvariantCulture),
-                        new Vector3(middle.x, (face.Bottom + face.Top) * 0.5f, middle.y), size);
-                }
-            }
-
-            public void BuildStairs()
+            public void BuildOpenings()
             {
                 for (var index = 0; index < layout.Pieces.Count; index++)
                 {
                     var piece = layout.Pieces[index];
-                    if (piece.Kind == UndergroundRoomPieceKind.StairUp)
+                    switch (piece.Kind)
                     {
-                        BuildStairUp(piece, index);
-                    }
-                    else if (piece.Kind == UndergroundRoomPieceKind.StairDown)
-                    {
-                        BuildStairDown(piece, index);
+                        case UndergroundRoomPieceKind.StairUp:
+                            BuildStairUp(piece, index);
+                            break;
+                        case UndergroundRoomPieceKind.StairDown:
+                            BuildStairDown(piece, index);
+                            break;
+                        case UndergroundRoomPieceKind.Frame:
+                        case UndergroundRoomPieceKind.Shaft:
+                            BuildFrame(piece, index);
+                            break;
                     }
                 }
+            }
+
+            // A Frame or a Shaft brings its black niche. Its transition's volume lies on the
+            // niche's floor, across the opening and from the wall's line to the niche's back, and
+            // holds the floor and the opening's height above it.
+            private void BuildFrame(UndergroundRoomPiece piece, int index)
+            {
+                var half = FrameOpening * 0.5f;
+                var niche = PieceBox(piece, new Vector3(-half, 0f, -FrameNiche), new Vector3(half, 0f, 0f));
+                var end = RequireEnd(piece, niche, 0f, FrameOpeningHeight);
+
+                var area = RendererBounds(clones[index], Array.Empty<GameObject>());
+                area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
+                var ground = PieceWorld(piece, new Vector3(0f, 0f, -FrameNiche * 0.5f));
+                var kind = piece.Kind == UndergroundRoomPieceKind.Frame ? TransitionOpeningKind.MineExit : TransitionOpeningKind.LadderUp;
+                builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), kind, area);
+                RequireArrival(piece, end);
             }
 
             // Three black panels close a StairUp's top, so nobody steps off it: one behind its
@@ -498,7 +878,7 @@ namespace Mmorpg.Client.Editor
             // Black collidable boxes around a StairDown's well below the floor's colliders, on its
             // four sides down past its bottom and under its steps, so nobody leaves the steps
             // sideways and nothing shows through from outside. Its transition's volume lies on its
-            // two lowest steps.
+            // three lowest steps, so the ground under the volume's middle lies inside it.
             private void BuildStairDown(UndergroundRoomPiece piece, int index)
             {
                 var dark = builder.Group(group, DarkGroupName(piece, index), piece.Position, piece.YawDegrees);
@@ -533,8 +913,8 @@ namespace Mmorpg.Client.Editor
                 var tread = StairDownTread;
                 var volume = PieceBox(piece,
                     new Vector3(-half, 0f, -length),
-                    new Vector3(half, 0f, -(length - (2f * tread))));
-                var end = RequireEnd(piece, volume, -StairDownSteps * StairDownRise, -(StairDownSteps - 1) * StairDownRise);
+                    new Vector3(half, 0f, -(length - (3f * tread))));
+                var end = RequireEnd(piece, volume, -StairDownSteps * StairDownRise, -(StairDownSteps - 3) * StairDownRise);
 
                 var area = RendererBounds(clones[index], boxes);
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
@@ -549,7 +929,8 @@ namespace Mmorpg.Client.Editor
             }
 
             // The end of the piece's transition in this room, whose volume must lie on the box of
-            // two steps in x and z and hold both their tops, given above the piece's base.
+            // its steps in x and z and hold the tops of its lowest and highest step, given above
+            // the piece's base.
             private WorldTransitionEndDocument RequireEnd(UndergroundRoomPiece piece, Bounds steps, float lowerTop, float upperTop)
             {
                 var manifest = builder.Manifest;
@@ -597,14 +978,21 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // At most MaximumLightsPerPiece lights of the room reach any renderer of it, a light
-            // reaching a renderer when the sphere of its range touches the renderer's bounds.
+            // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it, a light
+            // reaching a renderer when the sphere of its range touches the renderer's bounds. A
+            // renderer whose materials are all unlit, such as the black below the floor, takes no
+            // light and does not count.
             public void CheckLights()
             {
                 var lights = group.GetComponentsInChildren<Light>(true);
                 var errors = new List<string>();
                 foreach (var renderer in group.GetComponentsInChildren<Renderer>(true))
                 {
+                    if (IsUnlit(renderer))
+                    {
+                        continue;
+                    }
+
                     var bounds = renderer.bounds;
                     var reaching = lights
                         .Where(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range)
@@ -621,6 +1009,22 @@ namespace Mmorpg.Client.Editor
                     throw new InvalidOperationException(map.FilePath + " breaks the light rule:" + Environment.NewLine
                         + string.Join(Environment.NewLine, errors));
                 }
+            }
+
+            // The corners of a cell from its south-west corner, around it clockwise seen from above:
+            // south-west, north-west, north-east, and south-east, so the corner across from a
+            // half's corner has the half's index.
+            private static Vector2[] CellCorners(Vector2 corner, float size)
+            {
+                return new[] { corner, corner + new Vector2(0f, size), corner + new Vector2(size, size), corner + new Vector2(size, 0f) };
+            }
+
+            // The cell that holds a point of room space.
+            private Vector2Int CellAt(Vector2 point)
+            {
+                return new Vector2Int(
+                    Mathf.FloorToInt(point.x / UndergroundRoomMap.CellSize),
+                    grid.Rows - 1 - Mathf.FloorToInt(point.y / UndergroundRoomMap.CellSize));
             }
 
             private string RelativePath(Transform transform)
@@ -687,6 +1091,9 @@ namespace Mmorpg.Client.Editor
         // triangles of its flat cells and of its upright faces.
         private sealed class FloorChunk
         {
+            // A face's end lower than this has no height.
+            private const float FlatFace = 0.001f;
+
             public FloorChunk(Vector3 origin)
             {
                 Origin = origin;
@@ -726,23 +1133,57 @@ namespace Mmorpg.Client.Editor
                 FloorTriangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
             }
 
+            // A convex polygon of the floor in room space, wound to face along its normal, with
+            // its texture in room-space meters seen from above.
+            public void AddFloorPolygon(IReadOnlyList<Vector3> points, Vector3 normal, float scale)
+            {
+                var first = Vertices.Count;
+                var facing = Vector3.Dot(Vector3.Cross(points[1] - points[0], points[2] - points[0]), normal) >= 0f;
+                for (var index = 0; index < points.Count; index++)
+                {
+                    var point = points[facing ? index : points.Count - 1 - index];
+                    Vertices.Add(point - Origin);
+                    Normals.Add(normal);
+                    Uvs.Add(new Vector2(point.x, point.z) * scale);
+                }
+
+                for (var corner = 1; corner + 1 < points.Count; corner++)
+                {
+                    FloorTriangles.AddRange(new[] { first, first + corner, first + corner + 1 });
+                }
+            }
+
             // An upright face toward its normal, its texture running to the right of a viewer who
-            // faces it, as on the kit's walls, and up, both in room-space meters.
+            // faces it, as on the kit's walls, and up, both in room-space meters: a quad, or a
+            // triangle where one end has no height, as beside a ramp.
             public void AddFace(UndergroundRoomFace face, float scale)
             {
                 var right = new Vector2(-face.Normal.y, face.Normal.x);
-                var left = Vector2.Dot(face.Start, right) <= Vector2.Dot(face.End, right) ? face.Start : face.End;
-                var rightEnd = left == face.Start ? face.End : face.Start;
+                var startLeft = Vector2.Dot(face.Start, right) <= Vector2.Dot(face.End, right);
+                var left = startLeft ? face.Start : face.End;
+                var rightEnd = startLeft ? face.End : face.Start;
+                var leftBottom = startLeft ? face.StartBottom : face.EndBottom;
+                var leftTop = startLeft ? face.StartTop : face.EndTop;
+                var rightBottom = startLeft ? face.EndBottom : face.StartBottom;
+                var rightTop = startLeft ? face.EndTop : face.StartTop;
                 var normal = new Vector3(face.Normal.x, 0f, face.Normal.y);
                 var first = Vertices.Count;
-                foreach (var (point, height) in new[] { (left, face.Bottom), (left, face.Top), (rightEnd, face.Top), (rightEnd, face.Bottom) })
+                foreach (var (point, height) in new[] { (left, leftBottom), (left, leftTop), (rightEnd, rightTop), (rightEnd, rightBottom) })
                 {
                     Vertices.Add(new Vector3(point.x, height, point.y) - Origin);
                     Normals.Add(normal);
                     Uvs.Add(new Vector2(Vector2.Dot(point, right), height) * scale);
                 }
 
-                FaceTriangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+                if (leftTop - leftBottom > FlatFace)
+                {
+                    FaceTriangles.AddRange(new[] { first, first + 1, first + 2 });
+                }
+
+                if (rightTop - rightBottom > FlatFace)
+                {
+                    FaceTriangles.AddRange(new[] { first, first + 2, first + 3 });
+                }
             }
         }
     }

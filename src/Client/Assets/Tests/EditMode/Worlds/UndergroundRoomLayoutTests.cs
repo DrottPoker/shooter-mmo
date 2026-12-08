@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Mmorpg.Client.Editor;
@@ -261,7 +262,7 @@ namespace Mmorpg.Client.Tests.EditMode
             // and the two jambs of the arch = 9.
             // Props: b B B, T T, T, c, C H, c C S b = 13.
             // Floor: 54 open cells less the 2 of the StairDown = 52.
-            var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(CellarPath("keep-cellar-upper")));
+            var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(MapPath("keep-cellar-upper")));
             AssertCounts(layout, new Dictionary<UndergroundRoomPieceKind, int>
             {
                 { UndergroundRoomPieceKind.Wall, 29 },
@@ -294,7 +295,7 @@ namespace Mmorpg.Client.Tests.EditMode
             // Floor: 50 open cells less the 3 stair cells = 47.
             // Ledges: between columns 7 and 8 in rows 2 and 6, beside the stair = 2.
             // Foundations: the raised walls, 3 north, 3 south, 5 east = 11.
-            var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(CellarPath("keep-cellar-lower")));
+            var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(MapPath("keep-cellar-lower")));
             AssertCounts(layout, new Dictionary<UndergroundRoomPieceKind, int>
             {
                 { UndergroundRoomPieceKind.Wall, 29 },
@@ -312,10 +313,363 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(layout.Floor, Has.Count.EqualTo(47));
             Assert.That(layout.Ledges, Has.Count.EqualTo(2));
             Assert.That(layout.Foundations, Has.Count.EqualTo(11));
-            Assert.That(layout.Foundations.All(face => face.Bottom == 0f && face.Top == 1f));
+            Assert.That(layout.Foundations.All(face => face.StartBottom == 0f && face.StartTop == 1f && face.EndBottom == 0f && face.EndTop == 1f));
         }
 
-        private static string CellarPath(string placeId)
+        [Test]
+        public void TheKeepCellarsKeepTheirLayouts()
+        {
+            AssertPinned("keep-cellar-upper", UndergroundRoomPinnedLayouts.UpperCellarPieces,
+                UndergroundRoomPinnedLayouts.UpperCellarLedges, UndergroundRoomPinnedLayouts.UpperCellarFoundations);
+            AssertPinned("keep-cellar-lower", UndergroundRoomPinnedLayouts.LowerCellarPieces,
+                UndergroundRoomPinnedLayouts.LowerCellarLedges, UndergroundRoomPinnedLayouts.LowerCellarFoundations);
+        }
+
+        [Test]
+        public void TheQuarryMineIsValidAndHasItsPieces()
+        {
+            var map = UndergroundRoomMap.Load(MapPath("quarry-mine"));
+            var errors = map.Validate(DevelopmentWorldBuilder.LoadManifest("development-world-2"));
+            Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            var layout = UndergroundRoomLayout.Create(map);
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Frame) + Count(layout, UndergroundRoomPieceKind.Shaft), Is.EqualTo(2));
+            Assert.That(layout.Pieces.Single(piece => piece.Kind == UndergroundRoomPieceKind.Frame).TransitionId, Is.EqualTo("quarry-mine-mouth"));
+            Assert.That(layout.Pieces.Single(piece => piece.Kind == UndergroundRoomPieceKind.Shaft).TransitionId, Is.EqualTo("quarry-mine-shaft"));
+            Assert.That(layout.Pieces.Count(piece => piece.Name == "Pillar"), Is.EqualTo(4));
+            Assert.That(layout.Pieces.Count(piece => piece.Name == "Torch"), Is.EqualTo(5));
+            Assert.That(layout.Pieces.Count(piece => piece.Name == "TimberSet"), Is.EqualTo(15));
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Curb), Is.EqualTo(2));
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Bridge), Is.EqualTo(3));
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Stair), Is.Zero);
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Post), Is.EqualTo(64));
+            Assert.That(layout.Slopes, Is.Not.Empty);
+            Assert.That(layout.HalfFloors, Is.Not.Empty);
+        }
+
+        [Test]
+        public void CaveWallsTakeTurnsOfThreeAlongARun()
+        {
+            // Five cells in a row, x 2 to 12 and z 2 to 4.
+            var layout = Layout(CaveDocument(new[] { "#######", "F.....#", "#######" }, null, Frame()));
+            var south = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Wall && piece.YawDegrees == 0)
+                .OrderBy(piece => piece.Position.x).Select(piece => piece.Name);
+            Assert.That(south, Is.EqualTo(new[] { "WallB", "WallC", "Wall", "WallB", "WallC" }));
+            var north = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Wall && piece.YawDegrees == 180)
+                .OrderBy(piece => piece.Position.x).Select(piece => piece.Name);
+            Assert.That(north, Is.EqualTo(new[] { "WallB", "Wall", "WallC", "WallB", "Wall" }));
+        }
+
+        [Test]
+        public void AFrameStandsOnItsEntryEdgeAndItsNicheIsInTheFootprint()
+        {
+            // The Frame's niche is the cell x 0 to 2, z 2 to 4; its entry edge lies at x 2.
+            var layout = Layout(CaveDocument(new[] { "#######", "F.....#", "#######" }, null, Frame()));
+            var frame = layout.Pieces[Index(layout, UndergroundRoomPieceKind.Frame)];
+            AssertPiece(frame, "Frame", UndergroundRoomPieceKind.Frame, new Vector3(2f, 0f, 3f), 90);
+            Assert.That(frame.TransitionId, Is.EqualTo(Transition));
+            Assert.That(frame.Cell, Is.EqualTo(new Vector2Int(0, 1)));
+
+            // The post where the Frame meets the north wall sits on the middle of both, 0.3 m out.
+            IndexAt(layout, UndergroundRoomPieceKind.Post, new Vector3(1.7f, 0f, 4.3f));
+
+            Assert.That(Covers(layout.Footprint, new Vector2(1f, 3f)), "the niche");
+            Assert.That(Covers(layout.Footprint, new Vector2(0.1f, 2.1f)), "the niche's corner");
+            Assert.That(Covers(layout.Footprint, new Vector2(1.5f, 1.5f)), "the floor's cells grown by 0.6 m");
+            Assert.That(Covers(layout.Footprint, new Vector2(1f, 1.9f)), Is.False, "the niche is not grown");
+            Assert.That(Covers(layout.Footprint, new Vector2(-0.1f, 3f)), Is.False);
+        }
+
+        [Test]
+        public void AFrameInAStraightWallHasNoPostAtItsEnds()
+        {
+            // A room of three by two cells, x 2 to 8 and z 2 to 6, with a Frame in its south wall
+            // on the edge x 4 to 6. The Frame ends with a wall's seam, so it joins the walls beside
+            // it in line, and posts stand only at the room's four corners.
+            var layout = Layout(CaveDocument(new[] { "#####", "#...#", "#...#", "##F##" }, null, Frame(toward: "south")));
+            AssertPiece(layout.Pieces[Index(layout, UndergroundRoomPieceKind.Frame)], "Frame", UndergroundRoomPieceKind.Frame, new Vector3(5f, 0f, 2f), 0);
+            var posts = Positions(layout, UndergroundRoomPieceKind.Post);
+            Assert.That(posts.Where(post => Vector2.Distance(new Vector2(post.x, post.z), new Vector2(4f, 2f)) < 1f), Is.Empty, "a post at the Frame's west end");
+            Assert.That(posts.Where(post => Vector2.Distance(new Vector2(post.x, post.z), new Vector2(6f, 2f)) < 1f), Is.Empty, "a post at the Frame's east end");
+            Assert.That(posts, Has.Count.EqualTo(4));
+            AssertHolds(posts, new Vector3(1.7f, 0f, 1.7f));
+            AssertHolds(posts, new Vector3(8.3f, 0f, 1.7f));
+            AssertHolds(posts, new Vector3(1.7f, 0f, 6.3f));
+            AssertHolds(posts, new Vector3(8.3f, 0f, 6.3f));
+        }
+
+        [Test]
+        public void TheFloorReachesInUnderEveryWallAndBesideAFramesOpening()
+        {
+            var layout = Layout(CaveDocument(new[] { "#######", "F.....#", "#######" }, null, Frame()));
+
+            // Eleven walls, and the two ends of the Frame's edge beside its opening of 1.4 m.
+            Assert.That(layout.Margins, Has.Count.EqualTo(13));
+            AssertFace(Margin(layout, new Vector2(2f, 2f), Vector2.left), new Vector2(2f, 2f), new Vector2(2f, 2.3f), Vector2.left, 0f, 0f);
+            AssertFace(Margin(layout, new Vector2(2f, 3.7f)), new Vector2(2f, 3.7f), new Vector2(2f, 4f), Vector2.left, 0f, 0f);
+            AssertFace(Margin(layout, new Vector2(2f, 2f), Vector2.down), new Vector2(2f, 2f), new Vector2(4f, 2f), Vector2.down, 0f, 0f);
+
+            // A Masonry room has none.
+            Assert.That(Layout(WithStairUp("#A###", "#A###", "#...#", "#####")).Margins, Is.Empty);
+        }
+
+        // A corridor one cell wide with a ramp of two cells, rising one level each, between a
+        // passage at level 0 and one at level 2, and a Frame at its high end; for a ramp rising
+        // north, east, south, and west.
+        [TestCase("north", new[] { "#F#", "#.#", "#.#", "#n#", "#n#", "#.#", "#.#", "###" }, new[] { "020", "020", "020", "010", "000", "000", "000", "000" })]
+        [TestCase("east", new[] { "########", "#..ee..F", "########" }, new[] { "00000000", "00001222", "00000000" })]
+        [TestCase("south", new[] { "###", "#.#", "#.#", "#s#", "#s#", "#.#", "#.#", "#F#" }, new[] { "000", "000", "000", "000", "010", "020", "020", "020" })]
+        [TestCase("west", new[] { "########", "F..ww..#", "########" }, new[] { "00000000", "22210000", "00000000" })]
+        public void AWallBesideARampFollowsIt(string rises, string[] rows, string[] levels)
+        {
+            var map = Map(CaveDocument(rows, levels, Frame(toward: rises)));
+            AssertValid(map);
+            var layout = UndergroundRoomLayout.Create(map);
+            var grid = map.CreateGrid();
+            var direction = new Dictionary<string, Vector3>
+            {
+                { "north", Vector3.forward }, { "east", Vector3.right }, { "south", Vector3.back }, { "west", Vector3.left }
+            }[rises];
+
+            // Each wall beside a ramp cell stands at the middle of its edge's two heights and
+            // leans by the cell's rise of 0.5 m: up toward its local +X where that points up the
+            // ramp, down where it points down it, so the two sides lean opposite ways.
+            var slopes = new List<float>();
+            foreach (var piece in layout.Pieces)
+            {
+                if (piece.Kind != UndergroundRoomPieceKind.Wall || grid.Kind(piece.Cell) != UndergroundRoomCellKind.Stair)
+                {
+                    Assert.That(piece.Slope, Is.Zero, piece.Name + " at " + piece.Position);
+                    continue;
+                }
+
+                var alongX = UndergroundRoomLayout.Turn(Vector3.right, piece.YawDegrees);
+                var level = grid.Level(piece.Cell);
+                Assert.That(piece.Position.y, Is.EqualTo(UndergroundRoomLayout.Height(level) + 0.25f).Within(Tolerance), piece.Name + " at " + piece.Position);
+                Assert.That(piece.Slope, Is.EqualTo(0.5f * Vector3.Dot(alongX, direction)).Within(Tolerance), piece.Name + " at " + piece.Position);
+                slopes.Add(piece.Slope);
+            }
+
+            Assert.That(slopes, Has.Count.EqualTo(4));
+            Assert.That(slopes.Count(slope => slope > 0f), Is.EqualTo(2));
+
+            // The side walls run straight from the low passage over the ramp to the high one, so
+            // posts stand only at the corridor's four corners: two at its low end and two where
+            // the Frame meets them.
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Post), Is.EqualTo(4));
+
+            // The black under each wall beside the ramp follows its foot.
+            Assert.That(layout.Foundations.Count(face => Mathf.Abs(face.EndTop - face.StartTop) > Tolerance), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AMasonryWallBesideAStairCellStaysLevel()
+        {
+            var map = Map(MasonryStairCorridor());
+            AssertValid(map);
+            var layout = UndergroundRoomLayout.Create(map);
+            Assert.That(layout.Pieces.Select(piece => piece.Slope), Is.All.EqualTo(0f));
+            Assert.That(layout.Foundations.Select(face => face.EndTop - face.StartTop), Is.All.EqualTo(0f));
+        }
+
+        // A Masonry corridor with two stair cells rising north and a StairUp at its high end.
+        private static UndergroundRoomDocument MasonryStairCorridor()
+        {
+            var document = WithStairUp("#A#", "#A#", "#.#", "#n#", "#n#", "#.#", "###");
+            document.levels = new[] { "000", "000", "020", "010", "000", "000", "000" };
+            return document;
+        }
+
+        [Test]
+        public void AHalfCellHasADiagonalWallTowardItsOpenHalf()
+        {
+            // A room of five by three cells, x 2 to 12 and z 2 to 8, with a half cell in each corner.
+            var layout = Layout(CaveDocument(new[] { "#######", "#/...\\#", "F.....#", "#\\.../#", "#######" }, null, Frame()));
+            var diagonals = layout.Pieces.Where(piece => piece.Name == "WallDiagonal").ToArray();
+            Assert.That(diagonals, Has.Length.EqualTo(4));
+            AssertPiece(diagonals[0], "WallDiagonal", UndergroundRoomPieceKind.Wall, new Vector3(3f, 0f, 7f), 135);
+            AssertPiece(diagonals[1], "WallDiagonal", UndergroundRoomPieceKind.Wall, new Vector3(11f, 0f, 7f), 225);
+            AssertPiece(diagonals[2], "WallDiagonal", UndergroundRoomPieceKind.Wall, new Vector3(3f, 0f, 3f), 45);
+            AssertPiece(diagonals[3], "WallDiagonal", UndergroundRoomPieceKind.Wall, new Vector3(11f, 0f, 3f), 315);
+            Assert.That(layout.HalfFloors.Select(cell => cell.OpenHalf), Is.EqualTo(new[]
+            {
+                UndergroundRoomHalf.SouthEast, UndergroundRoomHalf.SouthWest, UndergroundRoomHalf.NorthEast, UndergroundRoomHalf.NorthWest
+            }));
+
+            // The edges of a half cell have no wall: three north, one east, and three south.
+            Assert.That(layout.Pieces.Count(piece => piece.Kind == UndergroundRoomPieceKind.Wall && piece.Name != "WallDiagonal"), Is.EqualTo(7));
+
+            // The floor reaches in under the diagonal from its south-west end to its north-east end.
+            var diagonal = new Vector2(-1f, 1f).normalized;
+            AssertFace(Margin(layout, new Vector2(2f, 6f), diagonal), new Vector2(2f, 6f), new Vector2(4f, 8f), diagonal, 0f, 0f);
+        }
+
+        [Test]
+        public void APostJoinsADiagonalWallAndAStraightOneOnTheirMiddleLines()
+        {
+            var layout = Layout(CaveDocument(new[] { "#######", "#/...\\#", "F.....#", "#\\.../#", "#######" }, null, Frame()));
+
+            // The diagonal of column 1, row 1 meets the north wall at x 4, z 8, and the Frame at
+            // x 2, z 6: each post stands where the middle lines, 0.3 m behind the faces, cross.
+            var offset = 0.3f * Mathf.Sqrt(0.5f) / (1f + Mathf.Sqrt(0.5f));
+            var north = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Post, new Vector3(4f - offset, 0f, 8.3f))];
+            Assert.That(north.Joins, Has.Count.EqualTo(2));
+            Assert.That(north.Joins.Select(index => layout.Pieces[index].Kind), Is.All.EqualTo(UndergroundRoomPieceKind.Wall));
+            Assert.That(north.Joins.Select(index => layout.Pieces[index].Name), Has.Exactly(1).EqualTo("WallDiagonal"));
+            var west = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Post, new Vector3(1.7f, 0f, 6f + offset))];
+            Assert.That(west.Joins.Select(index => layout.Pieces[index].Name), Is.EquivalentTo(new[] { "Frame", "WallDiagonal" }));
+        }
+
+        [Test]
+        public void TwoDiagonalWallsInLineHaveNoPost()
+        {
+            // The diagonals of column 3, row 1 and column 4, row 2 meet at x 8, z 6.
+            var layout = Layout(CaveDocument(new[] { "#######", "F..\\###", "#...\\##", "#.....#", "#######" }, null, Frame()));
+            Assert.That(Positions(layout, UndergroundRoomPieceKind.Post).Where(post => Vector2.Distance(new Vector2(post.x, post.z), new Vector2(8f, 6f)) < 1f), Is.Empty);
+
+            // Where the first meets the north wall at x 6, z 8, a post.
+            var offset = 0.3f * Mathf.Sqrt(0.5f) / (1f + Mathf.Sqrt(0.5f));
+            IndexAt(layout, UndergroundRoomPieceKind.Post, new Vector3(6f + offset, 0f, 8.3f));
+        }
+
+        [Test]
+        public void APostStandsWhereTheMiddleLinesOfItsWallsMeet()
+        {
+            var corner = new Vector2(4f, 6f);
+            var half = Mathf.Sqrt(0.5f);
+            AssertNear(UndergroundRoomLayout.PostPlace(corner, Array.Empty<Vector2>(), 0.6f), corner);
+            AssertNear(UndergroundRoomLayout.PostPlace(corner, new[] { Vector2.up, Vector2.up }, 0.6f), new Vector2(4f, 6.3f));
+            AssertNear(UndergroundRoomLayout.PostPlace(corner, new[] { Vector2.up, Vector2.left }, 0.4f), new Vector2(3.8f, 6.2f));
+
+            // Two diagonal walls at a right angle, their rock toward north-east and north-west.
+            AssertNear(UndergroundRoomLayout.PostPlace(corner, new[] { new Vector2(half, half), new Vector2(-half, half) }, 0.6f),
+                new Vector2(4f, 6f + (0.6f * half)));
+
+            Assert.Throws<InvalidOperationException>(() => UndergroundRoomLayout.PostPlace(corner, new[] { Vector2.up, Vector2.down }, 0.6f));
+            Assert.Throws<InvalidOperationException>(() => UndergroundRoomLayout.PostPlace(corner, new[] { Vector2.up, Vector2.left, Vector2.right }, 0.6f));
+        }
+
+        [Test]
+        public void AChasmHasCurbsABridgeAndLinings()
+        {
+            // The chasm in row 4, z 8 to 10, at level 1: chasm cells at x 6 to 8 and 10 to 12, the
+            // bridge between them.
+            var layout = Layout(CaveRoom());
+            var curbs = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Curb).ToArray();
+            Assert.That(curbs, Has.Length.EqualTo(4));
+            AssertPiece(curbs[0], "Curb", UndergroundRoomPieceKind.Curb, new Vector3(7f, 0.5f, 10f), 0);
+            AssertPiece(curbs[1], "Curb", UndergroundRoomPieceKind.Curb, new Vector3(11f, 0.5f, 10f), 0);
+            AssertPiece(curbs[2], "Curb", UndergroundRoomPieceKind.Curb, new Vector3(7f, 0.5f, 8f), 180);
+            AssertPiece(curbs[3], "Curb", UndergroundRoomPieceKind.Curb, new Vector3(11f, 0.5f, 8f), 180);
+            AssertPiece(layout.Pieces[Index(layout, UndergroundRoomPieceKind.Bridge)], "Bridge", UndergroundRoomPieceKind.Bridge, new Vector3(9f, 0.5f, 9f), 0);
+
+            // The walls at the chasm's ends and the posts that join them have linings 2.3 m lower.
+            var linings = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Lining).ToArray();
+            Assert.That(linings, Has.Length.EqualTo(4));
+            foreach (var (position, yaw) in new[] { (new Vector3(6f, 0.5f, 9f), 90), (new Vector3(12f, 0.5f, 9f), 270) })
+            {
+                var wall = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Wall, position)];
+                var lining = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f))];
+                AssertPiece(lining, wall.Name, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f), yaw);
+            }
+
+            foreach (var position in new[] { new Vector3(5.7f, 0.5f, 9.7f), new Vector3(12.3f, 0.5f, 9.7f) })
+            {
+                IndexAt(layout, UndergroundRoomPieceKind.Post, position);
+                AssertPiece(layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f))],
+                    "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f), 0);
+            }
+
+            // The chasm's walls stand above the lowest floor but have neither foundation nor
+            // margin; the wall south of them does.
+            Assert.That(layout.Foundations.Concat(layout.Margins).Where(face => Near(face, new Vector2(6f, 9f)) || Near(face, new Vector2(12f, 9f))), Is.Empty);
+            Assert.That(layout.Foundations.Count(face => Near(face, new Vector2(6f, 7f))), Is.EqualTo(1));
+            Assert.That(layout.Chasms.Select(cell => cell.Cell), Is.EqualTo(new[] { new Vector2Int(3, 4), new Vector2Int(4, 4), new Vector2Int(5, 4) }));
+            Assert.That(layout.Chasms.All(cell => cell.Level == 1));
+            Assert.That(layout.Floor.Select(cell => cell.Cell), Has.None.EqualTo(new Vector2Int(4, 4)));
+        }
+
+        [Test]
+        public void ARampSlopesWithoutAPieceAndItsSidesFollowIt()
+        {
+            // Two ramp cells at column 2, rows 2 and 3, z 4 to 8, rise from level 0 to level 2
+            // north. West of them column 1 is at level 2; east of them lies rock.
+            var document = CaveDocument(
+                new[] { "#####", "F...#", "#.n##", "#.n##", "#...#", "#####" },
+                new[] { "00000", "02220", "02100", "02000", "00000", "00000" },
+                Frame());
+            var layout = Layout(document);
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Stair), Is.Zero);
+            Assert.That(layout.Slopes.Select(slope => (slope.Cell, slope.Level, slope.Rise, slope.Direction)), Is.EqualTo(new[]
+            {
+                (new Vector2Int(2, 2), 1, 1, UndergroundRoomDirection.North),
+                (new Vector2Int(2, 3), 0, 1, UndergroundRoomDirection.North)
+            }));
+            Assert.That(layout.Floor.Select(cell => cell.Cell), Has.None.EqualTo(new Vector2Int(2, 2)));
+
+            // The ledge beside the lower ramp cell, x 4, faces east from the floor at 1 m down to
+            // the ramp, which rises from 0 m at its south end to 0.5 m at its north end.
+            var ledge = layout.Ledges.Single(face => Near(face, new Vector2(4f, 5f)));
+            AssertLine(ledge, new Vector2(4f, 4f), new Vector2(4f, 6f), Vector2.right);
+            AssertHeights(ledge, 0f, 1f, 0.5f, 1f);
+
+            // The wall east of the upper ramp cell follows the ramp from 0.5 m to 1 m: it stands at
+            // 0.75 m and its local +X, north, ends 0.5 m higher. The floor under it follows too.
+            var wall = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Wall, new Vector3(6f, 0.75f, 7f))];
+            Assert.That(wall.YawDegrees, Is.EqualTo(270));
+            Assert.That(wall.Slope, Is.EqualTo(0.5f).Within(Tolerance));
+            var margin = Margin(layout, new Vector2(6f, 6f), Vector2.right);
+            Assert.That(margin.End, Is.EqualTo(new Vector2(6f, 8f)));
+            AssertHeights(margin, 0.5f, 0.5f, 1f, 1f);
+        }
+
+        private static void AssertPinned(string placeId, string[] pieces, string[] ledges, string[] foundations)
+        {
+            var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(MapPath(placeId)));
+            Assert.That(layout.Pieces.Select(piece => Describe(piece)), Is.EqualTo(pieces), placeId);
+            Assert.That(layout.Ledges.Select(face => Describe(face)), Is.EqualTo(ledges), placeId);
+            Assert.That(layout.Foundations.Select(face => Describe(face)), Is.EqualTo(foundations), placeId);
+        }
+
+        private static string Describe(UndergroundRoomPiece piece)
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0} {1} {2:0.###} {3:0.###} {4:0.###} {5} [{6}] {7}",
+                piece.Name, piece.Kind, piece.Position.x, piece.Position.y, piece.Position.z, piece.YawDegrees,
+                string.Join(",", piece.Joins), piece.TransitionId).TrimEnd();
+        }
+
+        private static string Describe(UndergroundRoomFace face)
+        {
+            Assert.That(face.EndBottom, Is.EqualTo(face.StartBottom));
+            Assert.That(face.EndTop, Is.EqualTo(face.StartTop));
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0:0.###} {1:0.###} {2:0.###} {3:0.###} {4:0.###} {5:0.###} {6:0.###} {7:0.###}",
+                face.Start.x, face.Start.y, face.End.x, face.End.y, face.Normal.x, face.Normal.y, face.StartBottom, face.StartTop);
+        }
+
+        // The margin that starts at the point, with the normal when given.
+        private static UndergroundRoomFace Margin(UndergroundRoomLayout layout, Vector2 start, Vector2? normal = null)
+        {
+            var found = layout.Margins.Where(face => Vector2.Distance(face.Start, start) < Tolerance
+                && (normal == null || Vector2.Distance(face.Normal, normal.Value) < Tolerance)).ToArray();
+            Assert.That(found, Has.Length.EqualTo(1), "margins from " + start);
+            return found[0];
+        }
+
+        // Whether the face's middle lies at the point.
+        private static bool Near(UndergroundRoomFace face, Vector2 middle)
+        {
+            return Vector2.Distance((face.Start + face.End) * 0.5f, middle) < Tolerance;
+        }
+
+        private static void AssertNear(Vector2 actual, Vector2 expected)
+        {
+            Assert.That(Vector2.Distance(actual, expected), Is.LessThan(Tolerance), actual.ToString("F4") + ", not " + expected.ToString("F4"));
+        }
+
+        private static string MapPath(string placeId)
         {
             var world = ContentLayout.WorldDirectory(RepositoryLayout.ContentRoot(RepositoryLayout.FindRoot()), "development-world-2");
             return Path.Combine(UndergroundRoomMap.Directory(world), placeId + ".json");
@@ -370,11 +724,23 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private static void AssertFace(UndergroundRoomFace face, Vector2 start, Vector2 end, Vector2 normal, float bottom, float top)
         {
+            AssertLine(face, start, end, normal);
+            AssertHeights(face, bottom, top, bottom, top);
+        }
+
+        private static void AssertLine(UndergroundRoomFace face, Vector2 start, Vector2 end, Vector2 normal)
+        {
             Assert.That(Vector2.Distance(face.Start, start), Is.LessThan(Tolerance), "start " + face.Start);
             Assert.That(Vector2.Distance(face.End, end), Is.LessThan(Tolerance), "end " + face.End);
-            Assert.That(face.Normal, Is.EqualTo(normal));
-            Assert.That(face.Bottom, Is.EqualTo(bottom).Within(Tolerance));
-            Assert.That(face.Top, Is.EqualTo(top).Within(Tolerance));
+            Assert.That(Vector2.Distance(face.Normal, normal), Is.LessThan(Tolerance), "normal " + face.Normal);
+        }
+
+        private static void AssertHeights(UndergroundRoomFace face, float startBottom, float startTop, float endBottom, float endTop)
+        {
+            Assert.That(face.StartBottom, Is.EqualTo(startBottom).Within(Tolerance), "start bottom");
+            Assert.That(face.StartTop, Is.EqualTo(startTop).Within(Tolerance), "start top");
+            Assert.That(face.EndBottom, Is.EqualTo(endBottom).Within(Tolerance), "end bottom");
+            Assert.That(face.EndTop, Is.EqualTo(endTop).Within(Tolerance), "end top");
         }
 
         private static bool Near(Vector3 first, Vector3 second)

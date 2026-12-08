@@ -522,9 +522,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(meshes.Count(mesh => !mesh.transform.IsChildOf(keep)), Is.EqualTo(1));
                 Assert.That(meshes.Count(mesh => mesh.transform.IsChildOf(keep)), Is.EqualTo(12));
                 Assert.That(meshes.All(mesh => !mesh.convex), Is.True);
-                // The highlands, the waterside, and the mine's tiles.
-                var mineTiles = DevelopmentWorld2Builder.MineTiles * DevelopmentWorld2Builder.MineTiles;
-                Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2 + mineTiles));
+                // The highlands and the waterside; the mine is built of the cave kit.
+                Assert.That(environment.GetComponentsInChildren<TerrainCollider>(true).Length, Is.EqualTo(2));
                 var highlands = FindGameObject(scene, "HighlandsTerrain").GetComponent<Terrain>();
                 Assert.That(highlands.transform.position, Is.EqualTo(DevelopmentWorld2Builder.HighlandsOrigin));
                 Assert.That(highlands.terrainData.size, Is.EqualTo(DevelopmentWorld2Builder.HighlandsSize));
@@ -795,63 +794,24 @@ namespace Mmorpg.Client.Tests.EditMode
             return width > 0f && depth > 0f ? Mathf.Min(width, depth) : 0f;
         }
 
-        // Every light of the mine is a realtime point light without shadows or a cookie, and at
-        // most three of them reach any lit piece of it, its floor meshes among them, so the
-        // player's own light is the fourth of URP's four lights per object. Its lights are its
-        // model's, and so are its lit pieces besides its floor meshes. A light reaches a piece
-        // when the sphere of its range meets the piece's bounds; the unlit void takes no light,
-        // while a model's glowing flame is lit and counts. The mine's terrain is not drawn. The
-        // scene keeps one directional light, the sun. UndergroundRoomSceneTests checks the rule
-        // in the rooms built from maps.
+        // The mine is built from its room map, and UndergroundRoomSceneTests checks the light rule
+        // in every room built from a map. Here: the mine draws no terrain, its only lights are
+        // its five torches' flames, and the scene keeps one directional light, the sun.
         [Test]
         public void DevelopmentWorldTwoMineKeepsTheLightRule()
         {
             WithScene(DevelopmentWorld2ScenePath, scene =>
             {
-                foreach (var groupName in new[] { DevelopmentWorld2Builder.MineGroupName })
-                {
-                    var room = FindGameObject(scene, groupName);
-                    var lights = room.GetComponentsInChildren<Light>(true);
-                    Assert.That(lights, Is.Not.Empty, groupName);
-                    foreach (var light in lights)
-                    {
-                        Assert.That(light.type, Is.EqualTo(LightType.Point), light.transform.parent.name);
-                        Assert.That(light.shadows, Is.EqualTo(LightShadows.None), light.transform.parent.name);
-                        Assert.That(light.cookie, Is.Null, light.transform.parent.name);
-                        Assert.That(light.lightmapBakeType, Is.EqualTo(LightmapBakeType.Realtime), light.transform.parent.name);
-                    }
-
-                    var lit = room.GetComponentsInChildren<MeshRenderer>(true)
-                        .Where(renderer => renderer.sharedMaterial.shader.name != DevelopmentWorldPalette.UnlitShaderName)
-                        .ToArray();
-                    Assert.That(lit, Is.Not.Empty, groupName);
-                    foreach (var renderer in lit)
-                    {
-                        var bounds = renderer.bounds;
-                        var reaching = lights.Count(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range);
-                        Assert.That(reaching, Is.LessThanOrEqualTo(DevelopmentWorld2Builder.MaximumLightsPerPiece), renderer.name);
-                    }
-                }
-
-                // The mine's floor meshes count among the lit pieces above, and it draws no
-                // terrain. Its five torches are its model's, and none stands east or south of its
-                // hall, so the side drift and the far passages stay dark.
                 var mine = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName);
-                var mineLights = mine.GetComponentsInChildren<Light>(true);
                 Assert.That(mine.GetComponentsInChildren<Terrain>(true), Is.Empty);
-                Assert.That(
-                    mine.GetComponentsInChildren<MeshRenderer>(true)
-                        .Count(renderer => renderer.name.StartsWith(DevelopmentWorld2Builder.MinePrefix + "Floor_", System.StringComparison.Ordinal)
-                            && renderer.sharedMaterial.shader.name != DevelopmentWorldPalette.UnlitShaderName),
-                    Is.GreaterThan(0));
-                var mineModel = MineModel(scene).transform;
+                Assert.That(mine.GetComponentsInChildren<TerrainCollider>(true), Is.Empty);
+                var torches = mine.transform.Cast<Transform>()
+                    .Where(child => child.name.StartsWith("Torch_", System.StringComparison.Ordinal))
+                    .ToArray();
+                var mineLights = mine.GetComponentsInChildren<Light>(true);
+                Assert.That(torches, Has.Length.EqualTo(5));
                 Assert.That(mineLights, Has.Length.EqualTo(5));
-                Assert.That(mineLights.All(light => light.transform.IsChildOf(mineModel)), Is.True, "A light of the mine is not its model's.");
-                Assert.That(
-                    mineLights.All(light => light.transform.position.x < DevelopmentWorld2Builder.MineHall.xMax + 1f
-                        && light.transform.position.z > DevelopmentWorld2Builder.MineHall.yMin - 1f),
-                    Is.True,
-                    "A torch of the mine stands beyond the hall.");
+                Assert.That(mineLights.All(light => torches.Any(torch => light.transform.IsChildOf(torch))), Is.True, "A light of the mine is no torch's.");
 
                 Assert.That(
                     scene.GetRootGameObjects()
@@ -861,13 +821,11 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
-        // The mine below the quarry matches its place and transitions in world.json: its terrain
-        // tiles cover the place unrotated, share their edge heights, and are collision only, a
-        // TerrainCollider without a Terrain or a terrain layer; its model stands unturned on the
-        // place's south-west corner; the model's pillars
-        // are as high as the rock under a black top; its chasm's curbs and the bridge's rails are
-        // higher than a step; each framed opening's floor is its end's volume; and the shaft's
-        // top is a hatch, a black square with a curb higher than a step.
+        // The mine below the quarry matches its place and transitions in world.json: its room
+        // stands unturned on the place's south-west corner; the mouth's framed floor in the quarry
+        // is its end's volume; and the shaft's top is a hatch, a black square with a curb higher
+        // than a step. The mine's own ends, its Frame and its Shaft, are its room builder's, which
+        // UndergroundRoomSceneTests checks.
         [Test]
         public void DevelopmentWorldTwoMineMatchesItsTransitions()
         {
@@ -884,100 +842,13 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).transform.parent.name, Is.EqualTo("Environment"));
                 Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthGroupName).transform.parent.name, Is.EqualTo("Quarry"));
 
-                const int tiles = DevelopmentWorld2Builder.MineTiles;
-                var size = DevelopmentWorld2Builder.MineTileSize;
-                var terrains = new TerrainCollider[tiles, tiles];
-                Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).GetComponentsInChildren<Terrain>(true), Is.Empty);
-                for (var tileZ = 0; tileZ < tiles; tileZ++)
-                {
-                    for (var tileX = 0; tileX < tiles; tileX++)
-                    {
-                        var name = DevelopmentWorld2Builder.MinePrefix + "Terrain_" + tileX + "_" + tileZ;
-                        var terrain = FindGameObject(scene, name).GetComponent<TerrainCollider>();
-                        terrains[tileX, tileZ] = terrain;
-                        Assert.That(terrain.transform.parent.name, Is.EqualTo(DevelopmentWorld2Builder.MineGroupName), name);
-                        Assert.That(terrain.transform.position, Is.EqualTo(new Vector3(
-                            place.bounds.minimumX + (tileX * size),
-                            DevelopmentWorld2Builder.MineTerrainBottom,
-                            place.bounds.minimumZ + (tileZ * size))), name);
-                        Assert.That(terrain.transform.rotation, Is.EqualTo(Quaternion.identity), name);
-                        Assert.That(terrain.transform.lossyScale, Is.EqualTo(Vector3.one), name);
-                        Assert.That(terrain.terrainData.size, Is.EqualTo(new Vector3(size, DevelopmentWorld2Builder.MineTerrainHeight, size)), name);
-                        Assert.That(terrain.terrainData.heightmapResolution, Is.EqualTo(DevelopmentWorld2Builder.MineHeightmapResolution), name);
-                        Assert.That(terrain.terrainData.terrainLayers, Is.Empty, name);
-                        Assert.That(terrain.GetComponent<Renderer>(), Is.Null, name);
-                    }
-                }
+                var room = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).transform;
+                Assert.That(room.position, Is.EqualTo(new Vector3(place.bounds.minimumX, 0f, place.bounds.minimumZ)));
+                Assert.That(room.rotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(room.lossyScale, Is.EqualTo(Vector3.one));
 
-                // Neighboring tiles share every sample of their common edge.
-                var last = DevelopmentWorld2Builder.MineHeightmapResolution - 1;
-                for (var tileZ = 0; tileZ < tiles; tileZ++)
-                {
-                    for (var tileX = 0; tileX < tiles; tileX++)
-                    {
-                        for (var sample = 0; sample <= last; sample++)
-                        {
-                            if (tileX + 1 < tiles)
-                            {
-                                Assert.That(
-                                    terrains[tileX + 1, tileZ].terrainData.GetHeight(0, sample),
-                                    Is.EqualTo(terrains[tileX, tileZ].terrainData.GetHeight(last, sample)),
-                                    "east edge of tile " + tileX + "_" + tileZ);
-                            }
-
-                            if (tileZ + 1 < tiles)
-                            {
-                                Assert.That(
-                                    terrains[tileX, tileZ + 1].terrainData.GetHeight(sample, 0),
-                                    Is.EqualTo(terrains[tileX, tileZ].terrainData.GetHeight(sample, last)),
-                                    "north edge of tile " + tileX + "_" + tileZ);
-                            }
-                        }
-                    }
-                }
-
-                var model = MineModel(scene).transform;
-                Assert.That(model.parent, Is.EqualTo(FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).transform));
-                Assert.That(model.position, Is.EqualTo(new Vector3(place.bounds.minimumX, 0f, place.bounds.minimumZ)));
-                Assert.That(model.rotation, Is.EqualTo(Quaternion.identity));
-                Assert.That(model.lossyScale, Is.EqualTo(Vector3.one));
-
-                // The pillars, the curbs, the deck, and the rails are the model's colliders.
-                var prefix = DevelopmentWorld2Builder.MinePrefix;
-                for (var index = 1; index <= DevelopmentWorld2Builder.MinePillars.Length; index++)
-                {
-                    var pillar = MinePiece(scene, "Col_Box_Pillar" + index.ToString("00")).GetComponent<BoxCollider>().bounds;
-                    var middle = DevelopmentWorld2Builder.MinePillars[index - 1];
-                    Assert.That(pillar.center.x, Is.EqualTo(middle.x).Within(0.001f));
-                    Assert.That(pillar.center.z, Is.EqualTo(middle.y).Within(0.001f));
-                    Assert.That(pillar.size.x, Is.EqualTo(DevelopmentWorld2Builder.MinePillarSize).Within(0.001f));
-                    Assert.That(pillar.size.z, Is.EqualTo(DevelopmentWorld2Builder.MinePillarSize).Within(0.001f));
-                    Assert.That(pillar.min.y, Is.EqualTo(DevelopmentWorld2Builder.MineHallFloor).Within(0.001f));
-                    Assert.That(pillar.size.y, Is.EqualTo(DevelopmentWorld2Builder.MineWallHeight).Within(0.001f));
-                    var top = FindGameObject(scene, prefix + "Pillar" + index.ToString("00") + "Top");
-                    Assert.That(AssetDatabase.GetAssetPath(top.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath));
-                    Assert.That(top.GetComponent<Renderer>().bounds.min.y, Is.GreaterThanOrEqualTo(pillar.max.y));
-                }
-
-                foreach (var curb in new[] { "ChasmCurbWestSouth", "ChasmCurbWestNorth", "ChasmCurbEastSouth", "ChasmCurbEastNorth" })
-                {
-                    var bounds = MinePiece(scene, "Col_Box_" + curb).GetComponent<BoxCollider>().bounds;
-                    Assert.That(bounds.max.y, Is.GreaterThan(DevelopmentWorld2Builder.MineUpperFloor + DevelopmentWorldBuilder.StepHeight), curb);
-                }
-
-                var deck = MinePiece(scene, "Col_Box_BridgeDeck").GetComponent<BoxCollider>().bounds;
-                foreach (var rail in new[] { "BridgeRailSouth", "BridgeRailNorth" })
-                {
-                    var bounds = MinePiece(scene, "Col_Box_" + rail).GetComponent<BoxCollider>().bounds;
-                    Assert.That(bounds.max.y, Is.GreaterThan(deck.max.y + DevelopmentWorldBuilder.StepHeight), rail);
-                    Assert.That(bounds.min.x, Is.LessThanOrEqualTo(deck.min.x + 0.001f), rail);
-                    Assert.That(bounds.max.x, Is.GreaterThanOrEqualTo(deck.max.x - 0.001f), rail);
-                }
-
-                // Each framed opening's black floor is its end's volume, seen from above.
+                // The mouth's black floor in the quarry is its end's volume, seen from above.
                 AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineMouthPrefix + "Floor", mouth.ends[0].volume);
-                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineEntryPrefix + "Floor", mouth.ends[1].volume);
-                AssertFloorIsTheVolume(scene, DevelopmentWorld2Builder.MineShaftPrefix + "Floor", shaft.ends[0].volume);
 
                 var square = DevelopmentWorld2Builder.MineShaftTop;
                 var shaftTop = shaft.ends[1].volume;
@@ -1006,27 +877,6 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(floor.min.z, Is.EqualTo(volume.minimumZ).Within(0.01f), floorName);
             Assert.That(floor.max.z, Is.EqualTo(volume.maximumZ).Within(0.01f), floorName);
             Assert.That(volume.minimumY, Is.LessThanOrEqualTo(floor.min.y), floorName);
-        }
-
-        // The mine's model: the one instance of its asset below the mine's group.
-        private static GameObject MineModel(Scene scene)
-        {
-            var path = ArtAssetManifests.LoadAsset(DevelopmentWorld2Builder.MineAsset).UnityTargetPath;
-            var group = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName);
-            Assert.That(group, Is.Not.Null);
-            var models = group.transform.Cast<Transform>()
-                .Where(child => PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(child.gameObject) == path)
-                .ToArray();
-            Assert.That(models, Has.Length.EqualTo(1), path);
-            return models[0].gameObject;
-        }
-
-        // An object of the mine's model, found below the model.
-        private static GameObject MinePiece(Scene scene, string objectName)
-        {
-            var piece = MineModel(scene).GetComponentsInChildren<Transform>(true).SingleOrDefault(transform => transform.name == objectName);
-            Assert.That(piece, Is.Not.Null, "The mine's model has no " + objectName);
-            return piece.gameObject;
         }
 
         // The scene's places are the manifest's, field by field, on Gameplay/Places without a
@@ -1080,13 +930,12 @@ namespace Mmorpg.Client.Tests.EditMode
                         .ToArray();
                     AssertArea(authoring.OpeningArea(cellar, 0), PiecesBounds(scene, keepStair), 0f, clearance, "keep's cellar stair");
 
-                    // The mine: its mouth in the quarry and the frame of its entry, the shaft's
-                    // foot with its ladder, and the shaft's top. A framed opening's area covers its
-                    // black panel and cheeks, its posts and lintel, and its floor, from below the
-                    // floor to above the frame; inside the mine the posts are the model's
-                    // colliders, and the lintel lies between them under the panel's top. The
-                    // shaft's top covers its curb, its sill, and the ladder's top, from below the
-                    // ground to above the ladder.
+                    // The mine: its mouth in the quarry, the Frame of its entry, the Shaft's foot
+                    // with its ladder, and the shaft's top. The mouth's area covers its black panel
+                    // and cheeks, its posts and lintel, and its floor, from below the floor to above
+                    // the frame. The shaft's top covers its curb, its sill, and the ladder's top,
+                    // from below the ground to above the ladder. The ends inside the mine are its
+                    // room builder's, which UndergroundRoomSceneTests checks.
                     var mouth = authoring.TransitionIndex(DevelopmentWorld2Builder.MineMouthTransitionId);
                     Assert.That(authoring.OpeningKind(mouth, 0), Is.EqualTo(TransitionOpeningKind.MineEntrance));
                     Assert.That(authoring.OpeningKind(mouth, 1), Is.EqualTo(TransitionOpeningKind.MineExit));
@@ -1097,50 +946,15 @@ namespace Mmorpg.Client.Tests.EditMode
                     AssertArea(authoring.OpeningArea(mouth, 0),
                         RendererBounds(scene, frame.Select(piece => DevelopmentWorld2Builder.MineMouthPrefix + piece).ToArray()),
                         clearance, clearance, "mine mouth");
-                    var dark = new[] { "Panel", "CheekLeft", "CheekRight", "Floor" };
-                    foreach (var (end, prefix, model) in new[]
-                             {
-                                 (authoring.OpeningArea(mouth, 1), DevelopmentWorld2Builder.MineEntryPrefix, "Entry"),
-                                 (authoring.OpeningArea(shaft, 0), DevelopmentWorld2Builder.MineShaftPrefix, "Shaft")
-                             })
-                    {
-                        var pieces = RendererBounds(scene, dark.Select(piece => prefix + piece).ToArray());
-                        pieces.Encapsulate(MinePiece(scene, "Col_Box_" + model + "PostLeft").GetComponent<BoxCollider>().bounds);
-                        pieces.Encapsulate(MinePiece(scene, "Col_Box_" + model + "PostRight").GetComponent<BoxCollider>().bounds);
-                        AssertArea(end, pieces, clearance, clearance, prefix);
-                    }
                     AssertArea(authoring.OpeningArea(shaft, 1),
                         RendererBounds(scene, new[] { "CurbWest", "CurbSouth", "CurbEast", "Sill", "LadderRailWest", "LadderRailEast" }
                             .Select(piece => DevelopmentWorld2Builder.MineShaftTopPrefix + piece).ToArray()),
                         clearance, clearance, "shaft's top");
 
-                    // Underground, a frame's panel and cheeks are drawn toward its niche only, so
-                    // they hide nothing while the camera is behind the opening. The mouth in
-                    // daylight stands whole inside its rock casing.
-                    var sides = new[] { "Panel", "CheekLeft", "CheekRight" };
-                    foreach (var prefix in new[] { DevelopmentWorld2Builder.MineEntryPrefix, DevelopmentWorld2Builder.MineShaftPrefix })
-                    {
-                        var niche = FindGameObject(scene, prefix + "Floor").GetComponent<Renderer>().bounds.center;
-                        foreach (var piece in sides)
-                        {
-                            var wall = FindGameObject(scene, prefix + piece).GetComponent<OneSidedWall>();
-                            Assert.That(wall, Is.Not.Null, prefix + piece);
-                            var toNiche = niche - wall.GetComponent<BoxCollider>().bounds.center;
-                            toNiche.y = 0f;
-                            Assert.That(Vector3.Dot(wall.transform.rotation * wall.Face, toNiche.normalized), Is.GreaterThan(0.5f), prefix + piece);
-                        }
-                    }
-
-                    foreach (var piece in sides)
+                    // The mouth in daylight stands whole inside its rock casing.
+                    foreach (var piece in new[] { "Panel", "CheekLeft", "CheekRight" })
                     {
                         Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineMouthPrefix + piece).GetComponent<OneSidedWall>(), Is.Null, piece);
-                    }
-
-                    // Inside the mine the timber is the model's alone.
-                    foreach (var piece in new[] { "PostLeft", "PostRight", "Lintel", "LadderRailLeft" })
-                    {
-                        Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineEntryPrefix + piece), Is.Null, piece);
-                        Assert.That(FindGameObject(scene, DevelopmentWorld2Builder.MineShaftPrefix + piece), Is.Null, piece);
                     }
                 }
 
@@ -1780,627 +1594,6 @@ namespace Mmorpg.Client.Tests.EditMode
                     EditorSceneManager.CloseScene(scene, true);
                 }
             }
-        }
-
-        // The baked collision of the mine matches its terrain tiles at heightmap samples on every
-        // tile edge and inside the tiles, so the tiles meet without a seam in the collision too.
-        [Test]
-        public void BakedMineCollisionMatchesItsTerrainAcrossTheTileEdges()
-        {
-            Assert.That(UnityWorldCollisionLoader.TryLoad("development-world-2", out var collisionWorld, out var error), Is.True, error);
-            WithScene(DevelopmentWorld2ScenePath, scene =>
-            {
-                var mine = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName);
-                var terrains = mine.GetComponentsInChildren<TerrainCollider>(true);
-                Assert.That(terrains, Has.Length.EqualTo(DevelopmentWorld2Builder.MineTiles * DevelopmentWorld2Builder.MineTiles));
-                var buffer = new CollisionQueryBuffer();
-                var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
-                    .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
-                // Lines along Z and along X every half tile, through the tile edges, with a
-                // heightmap sample every 3.5 m along each line.
-                var half = DevelopmentWorld2Builder.MineTileSize * 0.5f;
-                var points = new List<Vector3>();
-                for (var line = place.minimumX + half; line < place.maximumX; line += half)
-                {
-                    for (var along = place.minimumZ + 1f; along < place.maximumZ; along += 3.5f)
-                    {
-                        points.Add(new Vector3(line, 0f, along));
-                        points.Add(new Vector3(place.minimumX + (along - place.minimumZ), 0f, place.minimumZ + (line - place.minimumX)));
-                    }
-                }
-
-                var checkedPoints = 0;
-                foreach (var point in points)
-                {
-                    // A sample beside a hole, the top of the rock, has no collision there.
-                    foreach (var terrain in terrains.Where(terrain => Covers(terrain, point) && !TouchesAHole(terrain, point)))
-                    {
-                        checkedPoints++;
-                        var expected = TerrainSurfaceHeight(terrain, point);
-                        Assert.That(CollisionRaycast.TryRaycast(
-                            collisionWorld,
-                            new SimulationVector3(point.x, 100f, point.z),
-                            new SimulationVector3(0f, -1f, 0f),
-                            200f,
-                            CollisionLayers.Terrain,
-                            buffer,
-                            out var hit), Is.True, point.ToString());
-                        Assert.That(hit.Point.Y, Is.EqualTo(expected).Within(0.001f), terrain.name + " at " + point);
-                    }
-                }
-
-                Assert.That(checkedPoints, Is.GreaterThan(50), "Too few samples lie off the holes.");
-            });
-        }
-
-        // Whether a cell of the terrain that touches the point is a hole.
-        private static bool TouchesAHole(TerrainCollider terrain, Vector3 point)
-        {
-            var data = terrain.terrainData;
-            var cells = data.holesResolution;
-            var origin = terrain.transform.position;
-            var cellX = (point.x - origin.x) / data.size.x * cells;
-            var cellZ = (point.z - origin.z) / data.size.z * cells;
-            for (var z = Mathf.FloorToInt(cellZ - 0.001f); z <= Mathf.FloorToInt(cellZ + 0.001f); z++)
-            {
-                for (var x = Mathf.FloorToInt(cellX - 0.001f); x <= Mathf.FloorToInt(cellX + 0.001f); x++)
-                {
-                    if (x >= 0 && z >= 0 && x < cells && z < cells && !data.GetHoles(x, z, 1, 1)[0, 0])
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        // The top of the mine's rock is open: on every terrain tile exactly the cells whose four
-        // corners are the rock's top are holes, so no floor cell is one, and the baked collision
-        // has nothing over those cells near the rock's top, so nothing stands at or above the
-        // walls' top.
-        [Test]
-        public void TheMinesRockTopIsOpen()
-        {
-            Assert.That(UnityWorldCollisionLoader.TryLoad("development-world-2", out var collisionWorld, out var error), Is.True, error);
-            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
-                .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
-            var top = DevelopmentWorld2Builder.MineRockTopCells(place);
-            var cellsPerTile = DevelopmentWorld2Builder.MineHeightmapResolution - 1;
-            Assert.That(top.GetLength(0), Is.EqualTo(cellsPerTile * DevelopmentWorld2Builder.MineTiles));
-            WithScene(DevelopmentWorld2ScenePath, scene =>
-            {
-                var topCells = 0;
-                var buffer = new CollisionQueryBuffer();
-                var cell = DevelopmentWorld2Builder.MineTileSize / cellsPerTile;
-                for (var tileZ = 0; tileZ < DevelopmentWorld2Builder.MineTiles; tileZ++)
-                {
-                    for (var tileX = 0; tileX < DevelopmentWorld2Builder.MineTiles; tileX++)
-                    {
-                        var name = DevelopmentWorld2Builder.MinePrefix + "Terrain_" + tileX + "_" + tileZ;
-                        var terrain = FindGameObject(scene, name).GetComponent<TerrainCollider>();
-                        var data = terrain.terrainData;
-                        var terrainY = terrain.transform.position.y;
-                        Assert.That(data.holesResolution, Is.EqualTo(cellsPerTile), name);
-                        var solid = data.GetHoles(0, 0, cellsPerTile, cellsPerTile);
-                        for (var z = 0; z < cellsPerTile; z++)
-                        {
-                            for (var x = 0; x < cellsPerTile; x++)
-                            {
-                                var column = (tileX * cellsPerTile) + x;
-                                var row = (tileZ * cellsPerTile) + z;
-                                var center = new Vector3(place.minimumX + ((column + 0.5f) * cell), 0f, place.minimumZ + ((row + 0.5f) * cell));
-                                Assert.That(solid[z, x], Is.EqualTo(!top[column, row]), name + " at " + center);
-                                if (!top[column, row])
-                                {
-                                    continue;
-                                }
-
-                                // The rock's top at the cell is the lowest of its corners' heights,
-                                // which the hole keeps; only something lower, such as the end of a
-                                // chasm's curb, may stand in it.
-                                topCells++;
-                                var rockTop = terrainY + Mathf.Min(
-                                    Mathf.Min(data.GetHeight(x, z), data.GetHeight(x + 1, z)),
-                                    Mathf.Min(data.GetHeight(x, z + 1), data.GetHeight(x + 1, z + 1)));
-                                var found = CollisionRaycast.TryRaycast(
-                                    collisionWorld,
-                                    new SimulationVector3(center.x, 100f, center.z),
-                                    new SimulationVector3(0f, -1f, 0f),
-                                    200f,
-                                    CollisionLayers.All,
-                                    buffer,
-                                    out var hit);
-                                Assert.That(
-                                    !found || hit.Point.Y < rockTop - DevelopmentWorldBuilder.StepHeight,
-                                    Is.True,
-                                    "The baked collision holds a shape at the rock's top " + rockTop + " at " + center + ": " + hit.Point.Y);
-                            }
-                        }
-                    }
-                }
-
-                // The outer 3 m of the place are always top, and more of the rock is.
-                var cells = top.GetLength(0);
-                var inner = cells - (2 * Mathf.RoundToInt(DevelopmentWorld2Builder.MineClosedRim / cell));
-                Assert.That(topCells, Is.GreaterThan((cells * cells) - (inner * inner)));
-            });
-        }
-
-        // The mine's model stands on its terrain. The terrain's rising side never lies in front
-        // of the rock's face: each point of a Rock piece over a cell of the rock's rising side, of
-        // a LedgeFace piece over a cell steep across Z only, the ledge's edge, and of a RampSide
-        // piece over a cell steep across X only, the ramp's side, lies at most 0.03 m below the
-        // terrain. Over a floor cell a face's foot reaches below the floor by design and over the
-        // chasm into the dark; at a corner where two faces meet, one ends behind the other, which
-        // covers it, so those points are left out. Every post, pillar, and torch stand stands on
-        // the terrain, and the bridge's deck spans the chasm from floor to floor.
-        [Test]
-        public void TheMinesModelStandsOnItsTerrain()
-        {
-            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
-                .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
-            var cells = DevelopmentWorld2Builder.MineCells(place);
-            var cell = DevelopmentWorld2Builder.MineTileSize / (DevelopmentWorld2Builder.MineHeightmapResolution - 1);
-            WithScene(DevelopmentWorld2ScenePath, scene =>
-            {
-                var terrains = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).GetComponentsInChildren<TerrainCollider>(true);
-                float TerrainHeight(Vector3 point) => MineTerrainHeight(terrains, point);
-
-                // Points over each triangle: its middle, six inner points, and its corners.
-                var weights = new[]
-                {
-                    new Vector3(1f / 3f, 1f / 3f, 1f / 3f), new Vector3(0.8f, 0.1f, 0.1f), new Vector3(0.1f, 0.8f, 0.1f),
-                    new Vector3(0.1f, 0.1f, 0.8f), new Vector3(0.45f, 0.45f, 0.1f), new Vector3(0.45f, 0.1f, 0.45f),
-                    new Vector3(0.1f, 0.45f, 0.45f), new Vector3(1f, 0f, 0f), new Vector3(0f, 1f, 0f), new Vector3(0f, 0f, 1f)
-                };
-                var model = MineModel(scene);
-                var faces = new[]
-                {
-                    ("Rock", DevelopmentWorld2Builder.MineCellKind.Rock, 1000),
-                    ("LedgeFace", DevelopmentWorld2Builder.MineCellKind.SteepAcrossZ, 100),
-                    ("RampSide", DevelopmentWorld2Builder.MineCellKind.SteepAcrossX, 25)
-                };
-                foreach (var (face, kind, fewest) in faces)
-                {
-                    var checkedPoints = 0;
-                    var buried = new List<string>();
-                    foreach (var filter in model.GetComponentsInChildren<MeshFilter>(true)
-                                 .Where(candidate => candidate.name.StartsWith(face, System.StringComparison.Ordinal)))
-                    {
-                        var matrix = filter.transform.localToWorldMatrix;
-                        var vertices = filter.sharedMesh.vertices;
-                        var triangles = filter.sharedMesh.triangles;
-                        for (var corner = 0; corner < triangles.Length; corner += 3)
-                        {
-                            var a = matrix.MultiplyPoint3x4(vertices[triangles[corner]]);
-                            var b = matrix.MultiplyPoint3x4(vertices[triangles[corner + 1]]);
-                            var c = matrix.MultiplyPoint3x4(vertices[triangles[corner + 2]]);
-                            foreach (var weight in weights)
-                            {
-                                var point = (a * weight.x) + (b * weight.y) + (c * weight.z);
-                                var column = Mathf.FloorToInt((point.x - place.minimumX) / cell);
-                                var row = Mathf.FloorToInt((point.z - place.minimumZ) / cell);
-                                if (cells[column, row] != kind)
-                                {
-                                    continue;
-                                }
-
-                                checkedPoints++;
-                                var below = TerrainHeight(point) - point.y;
-                                if (below > 0.03f)
-                                {
-                                    buried.Add(filter.name + " at " + point.ToString("F3") + " lies " + below.ToString("F3") + " m below the terrain");
-                                }
-                            }
-                        }
-                    }
-
-                    Assert.That(buried, Is.Empty, face);
-                    Assert.That(checkedPoints, Is.GreaterThan(fewest), face + ": too few points over its cells.");
-                }
-
-                // The foot of every post, pillar, and torch stand lies on the terrain at its middle.
-                var feet = model.GetComponentsInChildren<BoxCollider>(true)
-                    .Where(box => box.name.StartsWith("Col_Box_Pillar", System.StringComparison.Ordinal)
-                        || box.name.StartsWith("Col_Box_Torch", System.StringComparison.Ordinal)
-                        || box.name.Contains("Post"))
-                    .ToArray();
-                Assert.That(feet, Has.Length.EqualTo(37));
-                foreach (var box in feet)
-                {
-                    var bounds = box.bounds;
-                    Assert.That(bounds.min.y, Is.EqualTo(TerrainHeight(bounds.center)).Within(0.02f), box.name);
-                }
-
-                // The deck lies on the floor beyond both rims at the deck's top, over the chasm.
-                var deck = MinePiece(scene, "Col_Box_BridgeDeck").GetComponent<BoxCollider>().bounds;
-                Assert.That(deck.max.y, Is.EqualTo(DevelopmentWorld2Builder.MineBridgeDeckTop).Within(0.001f));
-                Assert.That(deck.min.x, Is.LessThan(DevelopmentWorld2Builder.MineChasmWestX));
-                Assert.That(deck.max.x, Is.GreaterThan(DevelopmentWorld2Builder.MineChasmEastX));
-                foreach (var end in new[] { deck.min.x + 0.05f, deck.max.x - 0.05f })
-                {
-                    var floor = TerrainHeight(new Vector3(end, 0f, deck.center.z));
-                    Assert.That(floor, Is.EqualTo(DevelopmentWorld2Builder.MineUpperFloor).Within(0.01f), "deck end at " + end);
-                    Assert.That(floor, Is.LessThanOrEqualTo(deck.max.y));
-                }
-
-                Assert.That(
-                    TerrainHeight(deck.center),
-                    Is.LessThan(DevelopmentWorld2Builder.MineUpperFloor - DevelopmentWorld2Builder.MineChasmDepth + 1f));
-            });
-        }
-
-        // The mine's foot lines are the foot of its model's rock face. They are one closed line
-        // with the open area on its left. Every vertex of a Rock piece at least 0.15 m below the
-        // terrain, the lowest point of a crease of the face, lies within 0.14 m of the line and
-        // not outside it, and every corner of the line has such a point near it.
-        [Test]
-        public void TheMinesRockFaceStandsOnItsFootLine()
-        {
-            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
-                .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
-            var lines = DevelopmentWorld2Builder.MineFootLines(place);
-            Assert.That(lines, Has.Count.EqualTo(1));
-            var area = 0f;
-            for (var index = 0; index < lines[0].Length; index++)
-            {
-                var a = lines[0][index];
-                var b = lines[0][(index + 1) % lines[0].Length];
-                area += ((a.x * b.y) - (b.x * a.y)) * 0.5f;
-            }
-
-            Assert.That(area, Is.GreaterThan(0f), "The open area lies on the foot line's left.");
-            WithScene(DevelopmentWorld2ScenePath, scene =>
-            {
-                var terrains = FindGameObject(scene, DevelopmentWorld2Builder.MineGroupName).GetComponentsInChildren<TerrainCollider>(true);
-                var feet = new List<Vector2>();
-                var wrong = new List<string>();
-                foreach (var filter in MineModel(scene).GetComponentsInChildren<MeshFilter>(true)
-                             .Where(candidate => candidate.name.StartsWith("Rock", System.StringComparison.Ordinal)))
-                {
-                    var matrix = filter.transform.localToWorldMatrix;
-                    foreach (var vertex in filter.sharedMesh.vertices)
-                    {
-                        var point = matrix.MultiplyPoint3x4(vertex);
-                        if (MineTerrainHeight(terrains, point) - point.y < 0.15f)
-                        {
-                            continue;
-                        }
-
-                        var foot = new Vector2(point.x, point.z);
-                        feet.Add(foot);
-                        var inside = InsideFootLines(lines, foot, out var distance);
-                        if (distance > 0.14f || (!inside && distance > 0.001f))
-                        {
-                            wrong.Add(filter.name + " at " + point.ToString("F3") + " lies " + distance.ToString("F3")
-                                + " m " + (inside ? "inside" : "outside") + " the foot line");
-                        }
-                    }
-                }
-
-                Assert.That(wrong, Is.Empty);
-                Assert.That(feet, Has.Count.GreaterThanOrEqualTo(300));
-                var bare = lines.SelectMany(line => line)
-                    .Where(corner => !feet.Any(foot => Vector2.Distance(foot, corner) <= 0.2f))
-                    .Select(corner => corner.ToString("F3"))
-                    .ToArray();
-                Assert.That(bare, Is.Empty, "Corners of the foot line without a crease's foot near them.");
-            });
-        }
-
-        // The mine's floor meshes draw exactly its floor, on the surface a character stands on.
-        // Each tile that holds floor has one mesh, MineFloor_<x>_<z> below the mine's group at
-        // the tile's origin, drawn with the lit floor material, receiving shadows, casting none,
-        // and without a collider. A point in a floor cell, all four samples in the open area,
-        // none in the chasm, and not steep, that lies inside the rock's foot line by more than a
-        // millimeter lies in a triangle of its tile's mesh; a point in any other cell, or outside
-        // the foot line by more than a millimeter, lies in none. The middle of every cell is
-        // tested, and a 4 by 4 grid in every floor cell beside another cell. Every corner and
-        // every triangle's middle lies within 2 mm of the collision's surface below it, read on
-        // the bake's triangles; every triangle faces up, no normal leans more than the steepest
-        // floor, so the rock beside the floor does not tilt the light on its edge, and two tiles
-        // agree on the normal of a sample they share. A floor cell is no hole and no steeper than the
-        // rule, read from the terrain's own heights, and the middle of the hall, of the passage to
-        // it, and of the ledge is drawn.
-        [Test]
-        public void TheMinesFloorMeshesDrawExactlyItsFloor()
-        {
-            var place = DevelopmentWorldBuilder.LoadManifest(DevelopmentWorld2Builder.WorldId).places
-                .Single(candidate => candidate.id == DevelopmentWorld2Builder.MinePlaceId).bounds;
-            var cells = DevelopmentWorld2Builder.MineCells(place);
-            var lines = DevelopmentWorld2Builder.MineFootLines(place);
-            const int tiles = DevelopmentWorld2Builder.MineTiles;
-            var cellsPerTile = DevelopmentWorld2Builder.MineHeightmapResolution - 1;
-            var cell = DevelopmentWorld2Builder.MineTileSize / cellsPerTile;
-            var steep = cell * Mathf.Tan(40f * Mathf.Deg2Rad);
-            var count = cells.GetLength(0);
-            Assert.That(count, Is.EqualTo(cellsPerTile * tiles));
-            bool IsFloor(int x, int z) => x >= 0 && z >= 0 && x < count && z < count
-                && cells[x, z] == DevelopmentWorld2Builder.MineCellKind.Floor;
-
-            WithScene(DevelopmentWorld2ScenePath, scene =>
-            {
-                var wrong = new List<string>();
-
-                // The world triangles of every mesh, listed in each cell they reach, and the
-                // normal each tile gives a sample.
-                var inCell = new Dictionary<(int X, int Z), List<(int Tile, Vector3 A, Vector3 B, Vector3 C)>>();
-                var sampleNormals = new Dictionary<(int X, int Z), Vector3>();
-                (int X, int Z) CellOf(Vector3 point) => (
-                    Mathf.FloorToInt((point.x - place.minimumX) / cell),
-                    Mathf.FloorToInt((point.z - place.minimumZ) / cell));
-                for (var tileZ = 0; tileZ < tiles; tileZ++)
-                {
-                    for (var tileX = 0; tileX < tiles; tileX++)
-                    {
-                        var name = DevelopmentWorld2Builder.MinePrefix + "Floor_" + tileX + "_" + tileZ;
-                        var floor = FindGameObject(scene, name);
-                        var holdsFloor = false;
-                        for (var z = 0; z < cellsPerTile && !holdsFloor; z++)
-                        {
-                            for (var x = 0; x < cellsPerTile && !holdsFloor; x++)
-                            {
-                                holdsFloor = IsFloor((tileX * cellsPerTile) + x, (tileZ * cellsPerTile) + z);
-                            }
-                        }
-
-                        if (!holdsFloor)
-                        {
-                            Assert.That(floor, Is.Null, name);
-                            continue;
-                        }
-
-                        Assert.That(floor, Is.Not.Null, name);
-                        var collision = FindGameObject(scene, DevelopmentWorld2Builder.MinePrefix + "Terrain_" + tileX + "_" + tileZ)
-                            .GetComponent<TerrainCollider>();
-                        Assert.That(floor.transform.parent.name, Is.EqualTo(DevelopmentWorld2Builder.MineGroupName), name);
-                        Assert.That(floor.transform.position, Is.EqualTo(collision.transform.position), name);
-                        Assert.That(floor.transform.rotation, Is.EqualTo(Quaternion.identity), name);
-                        Assert.That(floor.transform.lossyScale, Is.EqualTo(Vector3.one), name);
-                        Assert.That(floor.isStatic, Is.True, name);
-                        Assert.That(floor.GetComponent<Collider>(), Is.Null, name);
-                        var renderer = floor.GetComponent<MeshRenderer>();
-                        Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.MineFloorMaterialPath), name);
-                        Assert.That(renderer.sharedMaterial.shader.name, Is.Not.EqualTo(DevelopmentWorldPalette.UnlitShaderName), name);
-                        Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off), name);
-                        Assert.That(renderer.receiveShadows, Is.True, name);
-                        var mesh = floor.GetComponent<MeshFilter>().sharedMesh;
-                        Assert.That(
-                            AssetDatabase.GetAssetPath(mesh),
-                            Is.EqualTo("Assets/Art/Terrain/DevelopmentWorld2/M_DevelopmentWorld2_MineFloor_" + tileX + "_" + tileZ + ".asset"),
-                            name);
-
-                        var tile = (tileZ * tiles) + tileX;
-                        var matrix = floor.transform.localToWorldMatrix;
-                        var vertices = mesh.vertices.Select(vertex => matrix.MultiplyPoint3x4(vertex)).ToArray();
-                        var normals = mesh.normals;
-                        for (var index = 0; index < vertices.Length; index++)
-                        {
-                            var vertex = vertices[index];
-                            var below = vertex.y - TerrainSurfaceHeight(collision, vertex);
-                            if (Mathf.Abs(below) > 0.002f)
-                            {
-                                wrong.Add(name + " corner " + vertex.ToString("F3") + " lies " + below.ToString("F4") + " m off the collision");
-                            }
-
-                            if (normals[index].y < Mathf.Cos(40f * Mathf.Deg2Rad))
-                            {
-                                wrong.Add(name + " corner " + vertex.ToString("F3") + " has the normal " + normals[index].ToString("F3"));
-                            }
-
-                            var sampleX = (vertex.x - place.minimumX) / cell;
-                            var sampleZ = (vertex.z - place.minimumZ) / cell;
-                            if (Mathf.Abs(sampleX - Mathf.Round(sampleX)) > 1e-4f || Mathf.Abs(sampleZ - Mathf.Round(sampleZ)) > 1e-4f)
-                            {
-                                continue;
-                            }
-
-                            var sample = (Mathf.RoundToInt(sampleX), Mathf.RoundToInt(sampleZ));
-                            if (!sampleNormals.TryGetValue(sample, out var shared))
-                            {
-                                sampleNormals[sample] = normals[index];
-                            }
-                            else if (Vector3.Distance(shared, normals[index]) > 1e-5f)
-                            {
-                                wrong.Add(name + " sample " + vertex.ToString("F3") + " has the normal " + normals[index].ToString("F5")
-                                    + " where a neighbor has " + shared.ToString("F5"));
-                            }
-                        }
-
-                        var triangles = mesh.triangles;
-                        for (var corner = 0; corner < triangles.Length; corner += 3)
-                        {
-                            var a = vertices[triangles[corner]];
-                            var b = vertices[triangles[corner + 1]];
-                            var c = vertices[triangles[corner + 2]];
-                            if (Vector3.Cross(b - a, c - a).y <= 0f)
-                            {
-                                wrong.Add(name + " triangle at " + a.ToString("F3") + " does not face up");
-                            }
-
-                            var middle = (a + b + c) / 3f;
-                            var off = middle.y - TerrainSurfaceHeight(collision, middle);
-                            if (Mathf.Abs(off) > 0.002f)
-                            {
-                                wrong.Add(name + " triangle middle " + middle.ToString("F3") + " lies " + off.ToString("F4") + " m off the collision");
-                            }
-
-                            var low = CellOf(Vector3.Min(Vector3.Min(a, b), c) + new Vector3(1e-4f, 0f, 1e-4f));
-                            var high = CellOf(Vector3.Max(Vector3.Max(a, b), c) - new Vector3(1e-4f, 0f, 1e-4f));
-                            for (var z = low.Z; z <= high.Z; z++)
-                            {
-                                for (var x = low.X; x <= high.X; x++)
-                                {
-                                    if (!inCell.TryGetValue((x, z), out var listed))
-                                    {
-                                        inCell[(x, z)] = listed = new List<(int Tile, Vector3 A, Vector3 B, Vector3 C)>();
-                                    }
-
-                                    listed.Add((tile, a, b, c));
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // The tile of the first triangle that holds the point seen from above, or -1.
-                int DrawnBy(Vector2 point)
-                {
-                    var key = CellOf(new Vector3(point.x, 0f, point.y));
-                    if (!inCell.TryGetValue(key, out var listed))
-                    {
-                        return -1;
-                    }
-
-                    foreach (var (tile, a, b, c) in listed)
-                    {
-                        float Side(Vector3 from, Vector3 to) => ((to.x - from.x) * (point.y - from.z)) - ((to.z - from.z) * (point.x - from.x));
-                        var ab = Side(a, b);
-                        var bc = Side(b, c);
-                        var ca = Side(c, a);
-                        if ((ab <= 1e-7f && bc <= 1e-7f && ca <= 1e-7f) || (ab >= -1e-7f && bc >= -1e-7f && ca >= -1e-7f))
-                        {
-                            return tile;
-                        }
-                    }
-
-                    return -1;
-                }
-
-                var probes = 0;
-                for (var z = 0; z < count; z++)
-                {
-                    for (var x = 0; x < count; x++)
-                    {
-                        var isFloor = IsFloor(x, z);
-                        var beside = false;
-                        for (var neighbor = 0; isFloor && neighbor < 9; neighbor++)
-                        {
-                            beside |= !IsFloor(x + (neighbor % 3) - 1, z + (neighbor / 3) - 1);
-                        }
-
-                        var steps = beside ? 4 : 1;
-                        var expectedTile = ((z / cellsPerTile) * tiles) + (x / cellsPerTile);
-                        for (var stepZ = 0; stepZ < steps; stepZ++)
-                        {
-                            for (var stepX = 0; stepX < steps; stepX++)
-                            {
-                                var point = new Vector2(
-                                    place.minimumX + ((x + ((stepX + 0.5f) / steps)) * cell),
-                                    place.minimumZ + ((z + ((stepZ + 0.5f) / steps)) * cell));
-                                var drawn = isFloor;
-                                if (isFloor)
-                                {
-                                    drawn = InsideFootLines(lines, point, out var distance);
-                                    if (distance <= 0.001f)
-                                    {
-                                        continue;
-                                    }
-                                }
-
-                                probes++;
-                                var tile = DrawnBy(point);
-                                if ((tile >= 0) != drawn || (drawn && tile != expectedTile))
-                                {
-                                    wrong.Add("The point " + point.ToString("F4") + " in a " + cells[x, z] + " cell "
-                                        + (drawn ? "is not drawn by its tile's mesh, but by " + tile : "is drawn by tile " + tile));
-                                }
-                            }
-                        }
-
-                        // The terrain's own heights: a floor cell is no hole and not steep.
-                        if (!isFloor)
-                        {
-                            continue;
-                        }
-
-                        var data = FindGameObject(scene, DevelopmentWorld2Builder.MinePrefix + "Terrain_" + (x / cellsPerTile) + "_" + (z / cellsPerTile))
-                            .GetComponent<TerrainCollider>().terrainData;
-                        var cellX = x % cellsPerTile;
-                        var cellZ = z % cellsPerTile;
-                        var heights = new[]
-                        {
-                            data.GetHeight(cellX, cellZ), data.GetHeight(cellX + 1, cellZ),
-                            data.GetHeight(cellX, cellZ + 1), data.GetHeight(cellX + 1, cellZ + 1)
-                        };
-                        if (!data.GetHoles(cellX, cellZ, 1, 1)[0, 0] || heights.Max() - heights.Min() > steep)
-                        {
-                            wrong.Add("The floor cell " + x + "," + z + " is a hole or steep");
-                        }
-                    }
-                }
-
-                Assert.That(wrong.Take(20), Is.Empty, wrong.Count + " breaks of the floor rule");
-                Assert.That(probes, Is.GreaterThan(count * count), "Too few points were tested.");
-                foreach (var point in new[] { new Vector2(344f, 1042.5f), new Vector2(326f, 1055f), new Vector2(348f, 1054f) })
-                {
-                    Assert.That(DrawnBy(point), Is.GreaterThanOrEqualTo(0), point.ToString());
-                }
-            });
-        }
-
-        private static bool Covers(TerrainCollider terrain, Vector3 point)
-        {
-            var origin = terrain.transform.position;
-            var size = terrain.terrainData.size;
-            return point.x >= origin.x && point.x <= origin.x + size.x && point.z >= origin.z && point.z <= origin.z + size.z;
-        }
-
-        // The height of the mine's collision terrain at a point's X and Z.
-        private static float MineTerrainHeight(TerrainCollider[] terrains, Vector3 point)
-        {
-            return TerrainSurfaceHeight(terrains.First(candidate => Covers(candidate, point)), point);
-        }
-
-        // The height of a terrain's collision at a point's X and Z, on the two triangles that
-        // the bake splits each cell into along the diagonal from its lowest to its highest sample
-        // coordinates, as CollisionHeightfieldAuthoringEntry does.
-        private static float TerrainSurfaceHeight(TerrainCollider terrain, Vector3 point)
-        {
-            var data = terrain.terrainData;
-            var origin = terrain.transform.position;
-            var cells = data.heightmapResolution - 1;
-            var x = (point.x - origin.x) / data.size.x * cells;
-            var z = (point.z - origin.z) / data.size.z * cells;
-            var cellX = Mathf.Clamp(Mathf.FloorToInt(x), 0, cells - 1);
-            var cellZ = Mathf.Clamp(Mathf.FloorToInt(z), 0, cells - 1);
-            var alongX = x - cellX;
-            var alongZ = z - cellZ;
-            var lowLow = data.GetHeight(cellX, cellZ);
-            var highLow = data.GetHeight(cellX + 1, cellZ);
-            var lowHigh = data.GetHeight(cellX, cellZ + 1);
-            var highHigh = data.GetHeight(cellX + 1, cellZ + 1);
-            var height = alongZ >= alongX
-                ? lowLow + ((lowHigh - lowLow) * alongZ) + ((highHigh - lowHigh) * alongX)
-                : lowLow + ((highLow - lowLow) * alongX) + ((highHigh - highLow) * alongZ);
-            return origin.y + height;
-        }
-
-        // Whether a point lies inside the closed lines by the even-odd rule, and its distance from
-        // the nearest of their sides.
-        private static bool InsideFootLines(List<Vector2[]> lines, Vector2 point, out float distance)
-        {
-            var inside = false;
-            distance = float.MaxValue;
-            foreach (var line in lines)
-            {
-                for (var index = 0; index < line.Length; index++)
-                {
-                    var a = line[index];
-                    var b = line[(index + 1) % line.Length];
-                    if ((a.y > point.y) != (b.y > point.y) && point.x < a.x + ((point.y - a.y) / (b.y - a.y) * (b.x - a.x)))
-                    {
-                        inside = !inside;
-                    }
-
-                    var along = b - a;
-                    var t = Mathf.Clamp01(Vector2.Dot(point - a, along) / along.sqrMagnitude);
-                    distance = Mathf.Min(distance, Vector2.Distance(point, a + (along * t)));
-                }
-            }
-
-            return inside;
         }
 
         private static void WithScene(string scenePath, System.Action<Scene> assertions)

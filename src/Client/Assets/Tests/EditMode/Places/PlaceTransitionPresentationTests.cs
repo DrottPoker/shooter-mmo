@@ -40,11 +40,12 @@ namespace Mmorpg.Client.Tests.EditMode
         private static readonly Bounds StairwellArea = Area(18f, -3f, 1002f, 20f, 0.6f, 1006.2f);
         private static readonly Bounds LowerCellarStairArea = Area(1.6f, 0f, 1232f, 4.4f, 4.8f, 1236f);
 
-        // The mine's frames from 0.1 m below the floor to 0.1 m above the lintel, and the shaft top
-        // with its curbs and ladder.
+        // The mine's mouth in the quarry from 0.1 m below the floor to 0.1 m above the lintel, the
+        // cave kit's Frame and Shaft inside the mine, each its piece from its floor to 0.1 m above
+        // its rock, and the shaft top with its curbs and ladder.
         private static readonly Bounds MineMouthArea = Area(114.1f, -0.1f, -91.2f, 116.45f, 2.7f, -88.8f);
-        private static readonly Bounds MineEntryArea = Area(303.55f, 3.9f, 1062.8f, 305.9f, 6.7f, 1065.2f);
-        private static readonly Bounds MineShaftArea = Area(413.8f, 6.9f, 1120.1f, 416.2f, 9.7f, 1122.45f);
+        private static readonly Bounds MineEntryArea = Area(302.6f, 4f, 1064f, 304f, 6.752f, 1066f);
+        private static readonly Bounds MineShaftArea = Area(414f, 7f, 1122f, 416f, 9.8f, 1123.4f);
         private static readonly Bounds MineShaftTopArea = Area(163.7f, -0.1f, -166.3f, 166.3f, 1.1f, -163.7f);
 
         private readonly List<Object> objects = new List<Object>();

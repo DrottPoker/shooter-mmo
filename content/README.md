@@ -174,12 +174,27 @@ the room's footprint. No compiler and no service reads it.
 | Field | Meaning |
 | --- | --- |
 | `formatVersion` | `1`, `UndergroundRoomMap.FormatVersion` |
-| `kit` | The kit the room is built of, such as `Masonry` |
+| `kit` | The kit the room is built of, `Masonry` or `Cave` |
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
-| `levels` | Optional, every cell `0` when left out: one digit per cell, the cell's height in steps of 0.5 m; a stair cell's digit is its low end; ignored for rock and for the cells of a `StairUp` |
-| `partitions` | Optional, none when left out: one character per cell for a wall inside the room on its west or south edge |
-| `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -0.8 to 0.8 |
-| `openings` | Each a `mark`, the `piece`, `StairUp` or `StairDown`, `toward`, `north`, `east`, `south`, or `west`, the way the stair leads away from its entry edge, and the `transition` of the World it is an end of |
+| `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |
+| `partitions` | Optional, none when left out, `Masonry` only: one character per cell for a wall inside the room on its west or south edge |
+| `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -1 to 1, so a piece can stand on the line between two cells |
+| `openings` | Each a `mark`, the `piece`, one of the kit's openings, `toward`, `north`, `east`, `south`, or `west`, the way the opening leads away from its entry edge, and the `transition` of the World it is an end of |
+
+Each kit has a profile, `UndergroundRoomKit`, with the facts that the map and
+the layout need:
+
+| | `Masonry` | `Cave` |
+| --- | --- | --- |
+| Wall thickness | 0.4 m | 0.6 m |
+| Wall variants along a run | `Wall`, `WallB` | `Wall`, `WallB`, `WallC` |
+| `partitions` | allowed | not allowed: every character is `.` |
+| Slope cells `n`, `e`, `s`, `w` | stair cells with the pieces `Stair05` and `Stair10` | ramps: no piece, the floor slopes |
+| Half cells `/`, `\` | not allowed | a `WallDiagonal` |
+| Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces |
+| Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
+| Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
+| Floor chunk, in cells | 2 | 4 |
 
 A cell is 2 m by 2 m. Column `c` and row `r` count from 0 from the west and
 from the north. The room's own space has its origin at the map's south-west
@@ -194,7 +209,11 @@ The characters of `rows`:
 | --- | --- |
 | `#` | Rock: no floor |
 | `.` | Floor |
-| `n`, `e`, `s`, `w` | A stair cell that rises toward north, east, south, or west |
+| `n`, `e`, `s`, `w` | A slope cell that rises toward north, east, south, or west: a stair cell in `Masonry`, a ramp cell in `Cave` |
+| `/` | A half cell whose diagonal wall runs from the cell's south-west corner to its north-east corner |
+| `\` | A half cell whose diagonal wall runs from its north-west corner to its south-east corner |
+| `~` | A chasm cell: open, without a floor |
+| `=`, `\|` | A bridge cell crossed east-west or north-south |
 | Any other ASCII letter | The `mark` of an entry of `pieces`, a floor cell with that piece on it, or of `openings` |
 
 The characters of `partitions`: `.` nothing, `|` a partition on the cell's
@@ -202,35 +221,56 @@ west edge, `_` a partition on its south edge, `L` both, `G` a gateway, an arch
 with an iron gate, on its west edge, and `g` a gateway on its south edge.
 
 A mark of `pieces` may stand in many cells. The names that the layout places
-itself are not allowed there: `Wall`, `WallB`, `Partition`, `PartitionB`,
-`Post`, `Arch`, `GateLeaf`, `Stair05`, `Stair10`, `StairUp`, `StairDown`, and
-`Floor`. A mark of `openings` stands in exactly two cells, in line along
-`toward`. Its entry edge is the edge of the first of them that faces against
-`toward`, and the cell across that edge is its entry cell. A `StairUp` is a
-flight out of the room through its wall, so its two cells lie in the rock; a
-`StairDown` is a well in the room's floor.
+itself are not allowed there: `Wall`, `WallB`, `WallC`, `WallDiagonal`,
+`Partition`, `PartitionB`, `Post`, `Arch`, `GateLeaf`, `Stair05`, `Stair10`,
+`Curb`, `Bridge`, `StairUp`, `StairDown`, `Frame`, `Shaft`, and `Floor`.
 
-A cell is solid when it is rock, a cell of a `StairUp`, or outside the map,
-and open otherwise. A flat cell is a `.` or a cell with a piece's mark. A
-cell's base is its level, for a stair cell its low end.
+A mark of a `StairUp` or a `StairDown` stands in exactly two cells, in line
+along `toward`. Its entry edge is the edge of the first of them that faces
+against `toward`, and the cell across that edge is its entry cell. A `StairUp`
+is a flight out of the room through its wall, so its two cells lie in the
+rock; a `StairDown` is a well in the room's floor. A mark of a `Frame` or a
+`Shaft` stands in exactly one cell, the niche cell in the rock behind the
+wall's line that holds the piece; `toward` points from the room into the rock,
+the entry cell is the neighbor against `toward`, and the entry edge lies
+between the two. The kit's pieces are described with the
+[underground kits](../docs/ART_PIPELINE.md#underground-kits).
+
+A cell is solid when it is rock, a cell of a `StairUp`, the niche cell of a
+`Frame` or a `Shaft`, or outside the map, and open otherwise. A flat cell is a
+`.` or a cell with a piece's mark; half, chasm, and bridge cells are not flat.
+A cell's base is its level, for a slope cell its low end. A half cell has two
+halves, each a triangle with two of the cell's edges: `/` has a north-west half
+and a south-east half, `\` a north-east half and a south-west half. One half
+is floor, its open half, and the other is rock.
 
 ### Validation
 
 `UndergroundRoomMap.Validate` returns every error, each a sentence that names
 the file and, where it applies, the cell as `column <c>, row <r>`. The rules
-of the grid, 2 to 7 and 9, are checked once the file passes rule 1 and its
-openings stand in their two cells:
+of the grid, 2 to 7 and 9 to 13, are checked once the file passes rule 1 and
+its openings stand in their cells:
 
-1. `formatVersion` is 1, `kit` is not empty, `rows` is not empty and every row
-   has the same length, and `levels` and `partitions`, when given, have the
-   shape of `rows`. Every character is one the format knows. Every mark in
-   `rows` is declared, every declared mark is used, no mark is declared twice,
-   and a mark is one ASCII letter other than `n`, `e`, `s`, and `w`.
-2. Every cell on the map's outer ring is rock or a cell of a `StairUp`.
+1. `formatVersion` is 1, `kit` names a known kit, `rows` is not empty and
+   every row has the same length, and `levels` and `partitions`, when given,
+   have the shape of `rows`. Every character is one the format knows and the
+   kit allows, and every opening's `piece` is one of the kit's openings. Every
+   mark in `rows` is declared, every declared mark is used, no mark is
+   declared twice, and a mark is one ASCII letter other than `n`, `e`, `s`,
+   and `w`. A `StairUp` or a `StairDown` stands in two cells, a `Frame` or a
+   `Shaft` in one.
+2. Every cell on the map's outer ring is rock or a cell of a `StairUp`, a
+   `Frame`, or a `Shaft`.
 3. No two open cells touch only at a corner, with both cells between them
-   solid.
-4. A stair cell has a flat cell at its own level behind its low end and a flat
-   cell 0.5 m or 1 m higher at its high end.
+   solid. A half cell counts as open.
+4. A slope cell has behind its low end a flat cell at its own level or a slope
+   cell of its direction 1 or 2 levels lower, and at its high end a flat cell
+   or a slope cell of its direction 1 or 2 levels higher; that difference is
+   its rise. So slope cells may follow each other. For a ramp cell, each of the
+   two cells beside it is solid, a ramp cell of its direction, level, and
+   rise, or a flat cell no higher than its low end or no lower than its high
+   end, so no floor crosses the ramp's side. The sides of a stair cell are not
+   checked.
 5. A `StairUp`: its two cells are in line along `toward`, its entry cell is
    flat, and the four cells beside its two cells are rock.
 6. A `StairDown`: its two cells are in line along `toward` and have the same
@@ -243,9 +283,22 @@ openings stand in their two cells:
    the allowed values.
 9. The room has at least one opening, and every entry cell is reached from
    every other by steps between neighboring cells: from a `.` cell to a
-   neighboring `.` cell of the same level, through a stair cell between its
-   two ends, and never across a partition; a gateway is passed. A cell with a
-   piece does not count as walkable, but an entry cell always does.
+   neighboring `.` cell of the same level, through a slope cell between its
+   two ends, onto and off a half cell only across the two edges of its open
+   half, onto and off a bridge cell only along it, at the same level, never
+   onto a chasm cell, and never across a partition; a gateway is passed. A
+   cell with a piece does not count as walkable, but an entry cell always
+   does.
+10. A half cell has exactly one open half: the neighbors across both edges of
+    that half are flat cells at the half cell's level, and the neighbors across
+    both edges of the other half are solid.
+11. Every neighbor of a chasm cell is solid, a chasm cell, a flat cell, or a
+    bridge cell that the chasm cell lies beside, north or south of a `=`, west
+    or east of a `|`. Every open neighbor has the chasm cell's level.
+12. A bridge cell has at each end along it a flat cell or a bridge cell of its
+    direction at its level, and a chasm cell on each side.
+13. A `Frame` or a `Shaft`: its entry cell is flat, and its three other
+    neighbors are rock or outside the map.
 
 Validated with the World's manifest, the map also needs its place to exist, to
 be of kind `underground`, and to have bounds exactly as large as the map,
@@ -259,31 +312,70 @@ room's space. A piece of the kit has its local +Z on the kit's north, and its
 yaw turns +Z toward +X; a wall has the room on its +Z side, a stair cell rises
 toward +Z, and a transition stair leads toward -Z.
 
-- An edge between a solid and an open cell gets a `Wall` at its middle, at the
-  open cell's base, facing into the open cell; the entry edge of a `StairUp`
-  gets the `StairUp` instead, and the other edges of a `StairUp`'s cells get
-  nothing. A `StairDown` stands at the middle of its entry edge, at its cells'
-  level, with its -Z along `toward`.
+- An edge between a solid cell and a flat, slope, or chasm cell gets a wall at
+  its middle, at the open cell's base, facing into the open cell. The wall's
+  variant is the kit's list of wall variants indexed by its place along the
+  wall's run in cells, so `Wall` and `WallB` alternate in `Masonry` and
+  `Wall`, `WallB`, and `WallC` take turns in `Cave`. The edges of a half cell
+  and of a bridge cell get no wall of this kind.
+- In a kit with ramps, a wall beside a ramp cell follows the ramp: it stands at
+  the mean of the floor's two heights along its edge and has a `Slope`, how far
+  its local +X end stands above its local -X end, so it runs from the ramp's
+  low end to its high end in one leaning piece. Every other piece, and every
+  wall in a kit with stair pieces, has no slope.
+- The entry edge of a `StairUp`, a `Frame`, or a `Shaft` gets the opening's
+  piece in place of a wall, facing into the entry cell, at its level, with the
+  transition's id, and the other edges of the opening's cells get nothing. A
+  `StairDown` stands at the middle of its entry edge, at its cells' level, with
+  its -Z along `toward`.
+- A half cell gets a `WallDiagonal` at its center, at its level, facing its
+  open half: yaw 45 for a north-east half, 135 for south-east, 225 for
+  south-west, and 315 for north-west.
 - An edge between two open cells with a partition gets a `Partition`, and with
   a gateway an `Arch` and two `GateLeaf` pieces that stand open toward the
-  marked cell. `Wall` and `WallB`, and `Partition` and `PartitionB`, alternate
-  along a run.
-- A `Post` stands at every corner of the grid where walls, partitions, arches,
-  or a `StairUp` meet, but not where one straight run of walls or of
-  partitions at one level passes. It stands 0.2 m from the corner toward the
-  side with more solid cells, so it covers the middle of the walls, and names
-  the pieces that meet at it, so a cut run of wall ends on a cut post. An arch
-  names the partitions in line with it.
-- A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m, and a
-  piece's mark the named piece at the cell's center plus its offset, turned by
-  `turnDegrees`.
-- The floor covers every flat cell. A ledge, an upright face, closes every edge
-  between two open cells of different base but the high end of a stair cell,
-  and a foundation closes the space under every wall above the room's lowest
-  base, so nobody sees under a raised floor.
-- The footprint covers every open cell grown by the 0.4 m of a wall on every
-  side, and the two cells of every `StairUp` grown by 0.4 m to both sides of
-  the flight.
+  marked cell. `Partition` and `PartitionB` alternate along a run.
+- An edge between a chasm cell and a flat cell gets a `Curb` at its middle,
+  facing the flat cell. A wall on a chasm cell's edge also gets a lining, a
+  copy of it 2.3 m lower that lines the chasm below the floor and is never
+  cut. A bridge cell gets a `Bridge` at its center, at its level, along its
+  direction.
+- A `Post` stands at every corner of the grid where walls, diagonal walls,
+  partitions, arches, or a `StairUp`, a `Frame`, or a `Shaft` end, but not
+  where one straight run of walls or of partitions passes whose two pieces end
+  there at one height, two diagonal walls in line included. So no post stands
+  along a wall that follows a ramp, nor where it meets the level walls at its
+  ends. A `Frame` or a `Shaft` ends with a wall's seam, so where it meets a
+  wall in line at its height, the run passes too and the opening keeps its
+  full width; where it meets a wall at an angle, a post stands. A post stands
+  at the lowest height at which those pieces end at its corner and names them,
+  so a cut run of wall ends on a cut post. Its place is
+  where the middle lines of the walls meet: the corner moved by half the kit's
+  wall thickness into the rock of one wall, or, where two walls of different
+  rock sides meet, the point where both middle lines cross; a post of
+  partitions and arches only stands on the corner. A post of a lined wall gets
+  a lining too. An arch names the partitions in line with it.
+- A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m; a
+  ramp cell gets no piece, its floor slopes. A piece's mark gets the named
+  piece at the cell's center plus its offset, turned by `turnDegrees`.
+- The floor covers every flat cell. The layout also lists every ramp cell with
+  its level, rise, and direction, every half cell with its open half, and
+  every chasm and bridge cell with its level, for the builder to close.
+- A ledge, an upright face, closes every edge between two open cells whose
+  floors differ in height along it, from the lower floor up to the higher,
+  with a height at each end, so it follows the side of a ramp. A stair cell
+  keeps its level along its sides, because the stair piece brings its own. An
+  edge of a chasm or a bridge cell gets no ledge.
+- A foundation closes the space under every wall, diagonal wall, `Frame`, and
+  `Shaft` above the room's lowest base, so nobody sees under a raised floor;
+  under a wall beside a ramp its top follows the wall's foot. A
+  wall on a chasm cell's edge has none; its lining closes it.
+- For a kit with a floor margin, a margin, a face at the floor's height at
+  each end, draws the floor in under every wall and diagonal wall on a flat,
+  slope, or half cell, and under the 0.3 m at each end of a `Frame`'s or a
+  `Shaft`'s edge beside its opening of 1.4 m.
+- The footprint covers every open cell grown by the kit's wall thickness on
+  every side, the two cells of every `StairUp` grown by it to both sides of
+  the flight, and the niche cell of every `Frame` and `Shaft`, not grown.
 
 A small room with a stair up in its north wall, a storeroom in its south-west
 corner behind a partition with a gateway, and an east end 0.5 m higher,
@@ -327,6 +419,47 @@ reached by a stair cell, with a stair down in its floor:
     "openings": [
         { "mark": "A", "piece": "StairUp", "toward": "north", "transition": "cellar-stairs" },
         { "mark": "D", "piece": "StairDown", "toward": "south", "transition": "deeper-stairs" }
+    ]
+}
+```
+
+A small cave at level 1 with a `Frame` in its west wall, its north-west and
+north-east corners cut off by half cells, and a torch, a chasm across it
+with a bridge, and south of the chasm a ramp down to a passage at level 0 with
+a `Shaft` in its south wall:
+
+```json
+{
+    "formatVersion": 1,
+    "kit": "Cave",
+    "rows": [
+        "##########",
+        "#/....\\###",
+        "F......###",
+        "#.T....###",
+        "###~|~####",
+        "###...####",
+        "####n#####",
+        "###...####",
+        "####L#####"
+    ],
+    "levels": [
+        "0000000000",
+        "0111111000",
+        "0111111000",
+        "0111111000",
+        "0001110000",
+        "0001110000",
+        "0000000000",
+        "0000000000",
+        "0000000000"
+    ],
+    "pieces": [
+        { "mark": "T", "piece": "Torch", "turnDegrees": 0, "east": 0.0, "north": 0.0 }
+    ],
+    "openings": [
+        { "mark": "F", "piece": "Frame", "toward": "west", "transition": "cave-entry" },
+        { "mark": "L", "piece": "Shaft", "toward": "south", "transition": "cave-shaft" }
     ]
 }
 ```

@@ -1,7 +1,5 @@
 using System;
 using Mmorpg.Client.Worlds;
-using Mmorpg.WorldData.Worlds;
-using UnityEditor;
 using UnityEngine;
 
 namespace Mmorpg.Client.Editor
@@ -118,36 +116,6 @@ namespace Mmorpg.Client.Editor
         {
             EnsureTerrainDirectory();
             UndergroundRoomBuilder.Build(builder, LowerCellarGroupName, LowerCellarPlaceId, TerrainDirectory);
-        }
-
-        // An underground room's model from Blender, placed whole in the room's group with its root
-        // on the place's south-west corner at the World's ground height, not turned, and staying
-        // as it is imported, such as the mine over its terrain.
-        private static void PlaceRoomModel(Transform group, string asset, WorldBoundsDocument place)
-        {
-            var path = ArtAssetManifests.LoadAsset(asset).UnityTargetPath;
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (model == null)
-            {
-                throw new InvalidOperationException(path + " must be imported as an underground room.");
-            }
-
-            var instance = (GameObject)PrefabUtility.InstantiatePrefab(model, group);
-            instance.transform.localPosition = new Vector3(place.minimumX, 0f, place.minimumZ);
-            instance.transform.localRotation = Quaternion.identity;
-        }
-
-        private static WorldPlaceDocument Place(WorldManifestDocument manifest, string placeId)
-        {
-            foreach (var place in manifest.places)
-            {
-                if (string.Equals(place.id, placeId, StringComparison.Ordinal))
-                {
-                    return place;
-                }
-            }
-
-            throw new InvalidOperationException("World '" + manifest.worldId + "' has no place '" + placeId + "'.");
         }
     }
 }
