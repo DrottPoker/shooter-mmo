@@ -1657,9 +1657,10 @@ Expected result:
   and no black panel stands over them. The clicks on a cheek's top and beyond
   the stair's end walk the character up the stair at most; it never steps onto
   a cheek, a wall top, or the rock past the stair.
-- In step 2 the well's sides, its far end, and the steps' fronts show their
-  stone without black stripes or flicker through it while the camera turns;
-  below the floor the well ends in black.
+- In step 2 the well's sides, its far end, the riser below the floor's edge
+  at its north end, and the steps' fronts show their stone without black
+  stripes or flicker through it while the camera turns; below the floor the
+  well ends in black.
 - In step 3 a wall on the chasm's side between the camera and the character is
   cut down to its base together with its stone below the floor, so nothing of
   it hangs in the chasm, and the whole wall comes back with it when the camera
