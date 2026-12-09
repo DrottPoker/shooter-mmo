@@ -554,7 +554,7 @@ namespace Mmorpg.Client.Editor
         public const float VolumeHeight = 2f;
 
         // The arrival lies this far from the anchor toward the facing.
-        public const float ArrivalDistance = 2.7f;
+        public const float ArrivalDistance = 2f;
 
         // The ladder's two rails stand this far from the square's middle across the open side,
         // and its rungs rise every LadderRungSpacing.
@@ -594,8 +594,9 @@ namespace Mmorpg.Client.Editor
         // The niche's floor is the end's volume, this high.
         public const float VolumeHeight = 2.2f;
 
-        // The arrival lies this far from the anchor toward the facing.
-        public const float ArrivalDistance = 3.9f;
+        // The arrival lies this far from the anchor toward the facing: 1.5 m in front of the
+        // niche, 1.5 m from the end's volume.
+        public const float ArrivalDistance = NicheDepth + 1.5f;
 
         // The closed look's boards across the niche's mouth.
         public const int Boards = 4;

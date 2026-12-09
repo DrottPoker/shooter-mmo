@@ -20,7 +20,8 @@ namespace Mmorpg.Client.Editor
         Curb,
         Bridge,
 
-        // A copy of a wall or a post that lines a chasm below the floor, never cut.
+        // A copy of a wall or a post that lines a chasm below the floor, which the cut of the
+        // lined wall hides too: a post's lining ends the lining of a wall that the post joins.
         Lining
     }
 
@@ -37,7 +38,8 @@ namespace Mmorpg.Client.Editor
             Vector2Int cell,
             IReadOnlyList<int> joins = null,
             string transitionId = "",
-            float slope = 0f)
+            float slope = 0f,
+            int linedPiece = -1)
         {
             Name = name;
             Kind = kind;
@@ -47,6 +49,7 @@ namespace Mmorpg.Client.Editor
             Joins = joins ?? Array.Empty<int>();
             TransitionId = transitionId ?? string.Empty;
             Slope = slope;
+            LinedPiece = linedPiece;
         }
 
         // The name of the kit's root, such as Wall or WallB.
@@ -72,6 +75,11 @@ namespace Mmorpg.Client.Editor
 
         // For a StairUp, a StairDown, a Frame, or a Shaft, the transition it is an end of.
         public string TransitionId { get; }
+
+        // For a lining, the index of the wall whose lining it is or ends, whose cut hides it
+        // too: the wall itself, or for a post's lining the first lined wall the post joins; -1
+        // for every other piece.
+        public int LinedPiece { get; }
     }
 
     // A cell and its level: a flat cell, where the builder draws the floor, or a chasm or bridge
@@ -212,7 +220,7 @@ namespace Mmorpg.Client.Editor
         public IReadOnlyList<UndergroundRoomFace> Ledges { get; }
 
         // The faces under every wall above the room's lowest base, from that base up to the wall,
-        // each facing out of the room.
+        // or for a wall on a chasm's edge up to its lining's foot, each facing out of the room.
         public IReadOnlyList<UndergroundRoomFace> Foundations { get; }
 
         // For a kit with a floor margin, every stretch of floor that reaches in under a wall: its
@@ -543,13 +551,18 @@ namespace Mmorpg.Client.Editor
                 Record(cell, direction, startLevel, endLevel, wall);
                 if (openKind == UndergroundRoomCellKind.Chasm)
                 {
+                    // The lining closes the wall's edge down into the chasm; below its foot the
+                    // black reaches down to the lowest base, so the cut that hides both leaves
+                    // no view in under the chasm.
                     Add(new UndergroundRoomPiece(
                         pieces[wall].Name,
                         UndergroundRoomPieceKind.Lining,
                         position + (Vector3.down * ChasmLiningDrop),
                         yaw,
-                        open));
+                        open,
+                        linedPiece: wall));
                     linedWalls.Add(wall);
+                    AddFoundationUpTo(start, end, outward, Height(level) - ChasmLiningDrop);
                     return;
                 }
 
@@ -691,12 +704,16 @@ namespace Mmorpg.Client.Editor
                         var joins = new List<int>();
                         var normals = new List<Vector2>();
                         var level = int.MaxValue;
-                        var lined = false;
+                        var linedWall = -1;
                         foreach (var (piece, way) in ending)
                         {
                             joins.Add(piece);
                             level = Math.Min(level, LevelAtCorner(piece, way));
-                            lined |= linedWalls.Contains(piece);
+                            if (linedWall < 0 && linedWalls.Contains(piece))
+                            {
+                                linedWall = piece;
+                            }
+
                             if (HasRock(pieces[piece].Kind))
                             {
                                 normals.Add(-Forward(pieces[piece].YawDegrees));
@@ -721,10 +738,14 @@ namespace Mmorpg.Client.Editor
                         }
 
                         Add(new UndergroundRoomPiece("Post", UndergroundRoomPieceKind.Post, position, 0, cell, joins));
-                        if (lined)
+
+                        // A post's lining is the end of the first lined wall that the post joins,
+                        // so it is hidden with that wall's lining, not with the post, which a cut
+                        // of another wall at its corner hides.
+                        if (linedWall >= 0)
                         {
                             Add(new UndergroundRoomPiece(
-                                "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * ChasmLiningDrop), 0, cell));
+                                "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * ChasmLiningDrop), 0, cell, linedPiece: linedWall));
                         }
                     }
                 }
@@ -867,7 +888,8 @@ namespace Mmorpg.Client.Editor
             }
 
             // A face on every edge between two open cells whose floors differ along it, but on an
-            // edge of a chasm or a bridge cell.
+            // edge of a chasm or a bridge cell; then the faces that close the rock around a
+            // bridge's ends.
             private List<UndergroundRoomFace> Ledges()
             {
                 var ledges = new List<UndergroundRoomFace>();
@@ -881,7 +903,72 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
+                for (var row = 0; row < grid.Rows; row++)
+                {
+                    for (var column = 0; column < grid.Columns; column++)
+                    {
+                        var cell = new Vector2Int(column, row);
+                        AddBridgeEnds(ledges, cell, UndergroundRoomDirection.East);
+                        AddBridgeEnds(ledges, cell, UndergroundRoomDirection.South);
+                    }
+                }
+
                 return ledges;
+            }
+
+            // A bridge's end has no curb, whose rock face would close the chasm below the floor's
+            // edge, so a face closes the edge between a floor and a bridge cell down to the
+            // chasm's bottom. A curb's rock face stands the curb's depth out in its chasm cell, so
+            // where a curb ends at a bridge cell a face closes the gap from the floor's edge out
+            // to that rock, on the line between the chasm and the bridge. Both face the bridge.
+            private void AddBridgeEnds(List<UndergroundRoomFace> ledges, Vector2Int cell, UndergroundRoomDirection direction)
+            {
+                var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                var cellKind = grid.Kind(cell);
+                var neighborKind = grid.Kind(neighbor);
+                var cellBridge = cellKind == UndergroundRoomCellKind.Bridge;
+                var neighborBridge = neighborKind == UndergroundRoomCellKind.Bridge;
+                if (cellBridge != neighborBridge && grid.IsFlat(cellBridge ? neighbor : cell))
+                {
+                    var floor = cellBridge ? neighbor : cell;
+                    var towardBridge = cellBridge ? UndergroundRoomDirections.Opposite(direction) : direction;
+                    EdgeEnds(floor, towardBridge, out var start, out var end);
+                    ledges.Add(BridgeEndFace(start, end, towardBridge, grid.Level(floor)));
+                    return;
+                }
+
+                var cellChasm = cellKind == UndergroundRoomCellKind.Chasm;
+                var neighborChasm = neighborKind == UndergroundRoomCellKind.Chasm;
+                if (cellChasm == neighborChasm || !grid.IsFlat(cellChasm ? neighbor : cell))
+                {
+                    return;
+                }
+
+                // The curb on this edge, from the floor toward the chasm.
+                var chasm = cellChasm ? cell : neighbor;
+                var towardChasm = cellChasm ? UndergroundRoomDirections.Opposite(direction) : direction;
+                EdgeEnds(chasm, UndergroundRoomDirections.Opposite(towardChasm), out var curbStart, out var curbEnd);
+                var outward = UndergroundRoomDirections.Plan(towardChasm) * UndergroundRoomBuilder.CurbDepth;
+                foreach (var along in UndergroundRoomDirections.Across(towardChasm))
+                {
+                    if (grid.Kind(chasm + UndergroundRoomDirections.Step(along)) != UndergroundRoomCellKind.Bridge)
+                    {
+                        continue;
+                    }
+
+                    // The curb's end on the bridge's side.
+                    var plan = UndergroundRoomDirections.Plan(along);
+                    var corner = Vector2.Dot(curbStart, plan) > Vector2.Dot(curbEnd, plan) ? curbStart : curbEnd;
+                    ledges.Add(BridgeEndFace(corner, corner + outward, along, grid.Level(chasm)));
+                }
+            }
+
+            // A face from a bridge's level down to the chasm's bottom, facing the bridge.
+            private static UndergroundRoomFace BridgeEndFace(Vector2 start, Vector2 end, UndergroundRoomDirection towardBridge, int level)
+            {
+                var top = Height(level);
+                var bottom = top - UndergroundRoomBuilder.ChasmDepth;
+                return new UndergroundRoomFace(start, end, UndergroundRoomDirections.Plan(towardBridge), bottom, top, bottom, top);
             }
 
             private void AddLedge(List<UndergroundRoomFace> ledges, Vector2Int cell, UndergroundRoomDirection direction)
@@ -1018,6 +1105,17 @@ namespace Mmorpg.Client.Editor
                 {
                     foundations.Add(new UndergroundRoomFace(
                         start, end, outward, Height(lowestBase), Height(startLevel), Height(lowestBase), Height(endLevel)));
+                }
+            }
+
+            // The black under a lining, from the room's lowest base up to the lining's foot, a
+            // height that need not be a level's; none when that foot is no higher than the base.
+            private void AddFoundationUpTo(Vector2 start, Vector2 end, Vector2 outward, float top)
+            {
+                var bottom = Height(lowestBase);
+                if (top > bottom)
+                {
+                    foundations.Add(new UndergroundRoomFace(start, end, outward, bottom, top, bottom, top));
                 }
             }
 

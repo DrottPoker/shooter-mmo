@@ -46,20 +46,28 @@ namespace Mmorpg.Client.Tests.EditMode
                 var floorChunk = group.Cast<Transform>().First(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal));
                 var meshDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(floorChunk.GetComponent<MeshFilter>().sharedMesh));
                 var expected = new HashSet<string>(StringComparer.Ordinal);
+                var names = new HashSet<string>(StringComparer.Ordinal);
                 for (var index = 0; index < room.Layout.Pieces.Count; index++)
                 {
                     var piece = room.Layout.Pieces[index];
                     var clone = room.Clone(index);
-                    Assert.That(expected.Add(clone.name), Is.True, clone.name + " is not unique");
-                    Assert.That(clone.parent, Is.EqualTo(group), clone.name);
-                    Assert.That(Vector3.Distance(clone.localPosition, piece.Position), Is.LessThan(Tolerance), clone.name);
-                    Assert.That(Quaternion.Angle(clone.localRotation, Quaternion.Euler(0f, piece.YawDegrees, 0f)), Is.LessThan(0.01f), clone.name);
-                    Assert.That(clone.localScale, Is.EqualTo(Vector3.one), clone.name);
+                    Assert.That(names.Add(clone.name), Is.True, clone.name + " is not unique");
+
+                    // A lining stands below the cut root of the piece it lines, in its own place.
+                    if (piece.Kind != UndergroundRoomPieceKind.Lining)
+                    {
+                        expected.Add(clone.name);
+                        Assert.That(clone.parent, Is.EqualTo(group), clone.name);
+                    }
+
+                    Assert.That(Vector3.Distance(clone.position, group.TransformPoint(piece.Position)), Is.LessThan(Tolerance), clone.name);
+                    Assert.That(Quaternion.Angle(clone.rotation, group.rotation * Quaternion.Euler(0f, piece.YawDegrees, 0f)), Is.LessThan(0.01f), clone.name);
+                    Assert.That(Vector3.Distance(clone.lossyScale, Vector3.one), Is.LessThan(Tolerance), clone.name);
                     Assert.That(clone.GetComponentsInChildren<UndergroundKitPiece>(true), Is.Empty, clone.name + " keeps the kit's import data");
 
                     var source = room.Kit.transform.Find(piece.Name);
                     Assert.That(source, Is.Not.Null, piece.Name);
-                    var meshes = clone.GetComponentsInChildren<MeshFilter>(true).Select(filter => filter.sharedMesh).ToArray();
+                    var meshes = room.Parts<MeshFilter>(clone).Select(filter => filter.sharedMesh).ToArray();
                     var sourceMeshes = source.GetComponentsInChildren<MeshFilter>(true).Select(filter => filter.sharedMesh).ToArray();
                     if (piece.Slope == 0f)
                     {
@@ -86,13 +94,14 @@ namespace Mmorpg.Client.Tests.EditMode
 
                     if (IsStair(piece))
                     {
-                        Assert.That(expected.Add(UndergroundRoomBuilder.DarkGroupName(piece, index)), Is.True);
+                        Assert.That(names.Add(UndergroundRoomBuilder.DarkGroupName(piece, index)), Is.True);
+                        expected.Add(UndergroundRoomBuilder.DarkGroupName(piece, index));
                     }
                 }
 
-                // Besides the pieces and the dark of the stairs, the group holds only the floor's
-                // meshes, the floor's colliders, the ramps' colliders, the black below raised
-                // walls, and the black under a chasm.
+                // Besides the pieces other than the linings and the dark of the stairs, the group
+                // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
+                // black below raised walls and linings, and the black under a chasm.
                 var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_" }
                     .Select(part => group.name + part)
                     .ToArray();
@@ -414,10 +423,11 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The volume of a stair's transition lies on the stair's steps at its far end, the two
         // highest of a stair up and the three lowest of a stair down, and holds their tops. The
-        // stair names its opening with the pieces of the stair and its dark as the click area; a
-        // stair up ends in three black one-sided panels on its top step, a stair down is closed by
-        // five black collidable boxes below the floor's colliders. Its arrival stands on a free cell
-        // of floor at the cell's height.
+        // stair names its opening with the pieces of the stair and its drawn dark as the click
+        // area; a stair up ends in three undrawn one-sided panels on its top step, a stair down
+        // is closed by five black collidable boxes below the floor's colliders, each
+        // StairDownVoidGap behind the kit's well. Its arrival stands on a free cell of floor at
+        // the cell's height.
         [Test]
         public void EveryStairOfAMappedRoomHoldsItsVolumeOnItsStepsAndNamesItsOpening()
         {
@@ -469,18 +479,27 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(boxes, Has.Length.EqualTo(up ? 3 : 5), name);
                     foreach (var part in boxes)
                     {
-                        Assert.That(AssetDatabase.GetAssetPath(part.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), part.name);
                         Assert.That(part.GetComponent<BoxCollider>(), Is.Not.Null, part.name);
                         Assert.That(part.GetComponent<OneSidedWall>() != null, Is.EqualTo(up), part.name);
                         var bounds = part.GetComponent<BoxCollider>().bounds;
                         if (up)
                         {
+                            // A stair up's panels are not drawn: from beyond the stair they would
+                            // cover the lit room.
+                            Assert.That(part.GetComponent<Renderer>(), Is.Null, part.name + " is drawn");
+                            Assert.That(part.GetComponent<MeshFilter>(), Is.Null, part.name + " has a mesh");
                             Assert.That(bounds.min.y, Is.EqualTo(steps[steps.Length - 1].max.y).Within(Tolerance), part.name + " stands on the top step");
                         }
                         else
                         {
+                            Assert.That(AssetDatabase.GetAssetPath(part.GetComponent<MeshRenderer>().sharedMaterial), Is.EqualTo(DevelopmentWorldPalette.VoidMaterialPath), part.name);
                             Assert.That(bounds.max.y, Is.LessThanOrEqualTo(room.FloorUnderside + Tolerance), part.name + " stays below the floor's colliders");
                         }
+                    }
+
+                    if (!up)
+                    {
+                        AssertWellGap(clone, dark, name);
                     }
 
                     Assert.That(room.Places.OpeningKind(transition, end), Is.EqualTo(up ? TransitionOpeningKind.StairsUp : TransitionOpeningKind.StairsDown), name);
@@ -494,6 +513,142 @@ namespace Mmorpg.Client.Tests.EditMode
             });
 
             Assert.That(stairs, Is.GreaterThan(0), "no room has a stair");
+        }
+
+        // Every black box around a stair down's well keeps StairDownVoidGap behind the face of
+        // the kit's well that it backs, the well's sides, its far end, its flight's near end,
+        // and its bottom, read from the bounds of the well's and the steps' meshes in the
+        // piece's frame, and the boxes meet at their corners.
+        private static void AssertWellGap(Transform clone, Transform dark, string name)
+        {
+            var points = clone.GetComponentsInChildren<MeshFilter>(true)
+                .Where(filter => filter.name.EndsWith("_Well", StringComparison.Ordinal) || filter.name.EndsWith("_Steps", StringComparison.Ordinal))
+                .SelectMany(filter => filter.sharedMesh.vertices.Select(vertex => dark.InverseTransformPoint(filter.transform.TransformPoint(vertex))))
+                .ToArray();
+            Assert.That(points, Is.Not.Empty, name + " has no well");
+            var well = new Bounds(points[0], Vector3.zero);
+            foreach (var point in points)
+            {
+                well.Encapsulate(point);
+            }
+
+            Bounds Local(string part)
+            {
+                var box = dark.Find(part);
+                Assert.That(box, Is.Not.Null, name + " " + part);
+                var bounds = box.GetComponent<BoxCollider>().bounds;
+                var local = new Bounds(dark.InverseTransformPoint(bounds.min), Vector3.zero);
+                local.Encapsulate(dark.InverseTransformPoint(bounds.max));
+                return local;
+            }
+
+            const float gap = UndergroundRoomBuilder.StairDownVoidGap;
+            var west = Local("VoidWest");
+            var east = Local("VoidEast");
+            var north = Local("VoidNorth");
+            var south = Local("VoidSouth");
+            var bottom = Local("VoidBottom");
+            Assert.That(west.max.x, Is.EqualTo(well.min.x - gap).Within(Tolerance), name + " VoidWest");
+            Assert.That(east.min.x, Is.EqualTo(well.max.x + gap).Within(Tolerance), name + " VoidEast");
+            Assert.That(north.min.z, Is.EqualTo(well.max.z + gap).Within(Tolerance), name + " VoidNorth");
+            Assert.That(south.max.z, Is.EqualTo(well.min.z - gap).Within(Tolerance), name + " VoidSouth");
+            Assert.That(bottom.max.y, Is.EqualTo(well.min.y - gap).Within(Tolerance), name + " VoidBottom");
+
+            // The sides reach past the ends and down past the bottom; the ends and the bottom
+            // reach from side to side, and the bottom from end to end.
+            foreach (var side in new[] { west, east })
+            {
+                Assert.That(side.min.z, Is.LessThanOrEqualTo(south.min.z + Tolerance), name + " a side at the far end");
+                Assert.That(side.max.z, Is.GreaterThanOrEqualTo(north.max.z - Tolerance), name + " a side at the near end");
+                Assert.That(side.min.y, Is.LessThanOrEqualTo(bottom.min.y + Tolerance), name + " a side at the bottom");
+            }
+
+            foreach (var across in new[] { north, south, bottom })
+            {
+                Assert.That(across.min.x, Is.EqualTo(west.max.x).Within(Tolerance), name + " from the west side");
+                Assert.That(across.max.x, Is.EqualTo(east.min.x).Within(Tolerance), name + " to the east side");
+            }
+
+            Assert.That(bottom.min.z, Is.EqualTo(south.max.z).Within(Tolerance), name + " the bottom at the far end");
+            Assert.That(bottom.max.z, Is.EqualTo(north.min.z).Within(Tolerance), name + " the bottom at the near end");
+            Assert.That(north.min.y, Is.LessThanOrEqualTo(bottom.min.y + Tolerance), name + " the near end at the bottom");
+            Assert.That(south.min.y, Is.LessThanOrEqualTo(bottom.min.y + Tolerance), name + " the far end at the bottom");
+        }
+
+        // A lining stands below the cut root of its lined wall, at its own place, so the cut hides
+        // it with that wall: a wall's lining below the wall it copies, a post's lining below a
+        // lined wall that the post joins, whose lining it ends. Every chasm's black bottom reaches past
+        // its cells on every side into the body of the walls around it, beyond the floor's
+        // margin and short of the wall's back, where it would poke through a lining's ragged
+        // lower edge.
+        [Test]
+        public void EveryLiningIsCutWithItsPieceAndEveryChasmBottomEndsInsideTheWallsAroundIt()
+        {
+            var linings = 0;
+            var bottoms = 0;
+            ForEveryRoom(room =>
+            {
+                var cutaway = room.Group.GetComponent<RoomCutaway>();
+                for (var index = 0; index < room.Layout.Pieces.Count; index++)
+                {
+                    var piece = room.Layout.Pieces[index];
+                    if (piece.Kind != UndergroundRoomPieceKind.Lining)
+                    {
+                        continue;
+                    }
+
+                    linings++;
+                    var lined = room.Layout.Pieces[piece.LinedPiece];
+                    var lining = room.Clone(index);
+                    var name = room.Name + " " + lining.name;
+                    Assert.That(lined.Kind, Is.EqualTo(UndergroundRoomPieceKind.Wall), name);
+                    if (piece.Name == "Post")
+                    {
+                        var above = piece.Position + (Vector3.up * UndergroundRoomLayout.ChasmLiningDrop);
+                        var post = room.Layout.Pieces.Single(candidate => candidate.Kind == UndergroundRoomPieceKind.Post
+                            && Vector3.Distance(candidate.Position, above) < Tolerance);
+                        Assert.That(post.Joins, Has.Member(piece.LinedPiece), name);
+                    }
+                    else
+                    {
+                        Assert.That(lined.Name, Is.EqualTo(piece.Name), name);
+                        Assert.That(Vector3.Distance(lined.Position + (Vector3.down * UndergroundRoomLayout.ChasmLiningDrop), piece.Position), Is.LessThan(Tolerance), name);
+                    }
+
+                    var cutRoot = cutaway.Pieces.Single(candidate => candidate.CutRoot.IsChildOf(room.Clone(piece.LinedPiece))).CutRoot;
+                    Assert.That(lining.parent, Is.EqualTo(cutRoot), name + " lies below " + lining.parent.name);
+                    Assert.That(Vector3.Distance(lining.position, room.Group.TransformPoint(piece.Position)), Is.LessThan(Tolerance), name);
+                }
+
+                var kit = room.Grid.Kit;
+                var size = UndergroundRoomMap.CellSize;
+                foreach (Transform child in room.Group)
+                {
+                    if (!child.name.StartsWith(room.Group.name + "ChasmBottom_", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    bottoms++;
+                    var bounds = child.GetComponent<BoxCollider>().bounds;
+                    var box = new Bounds(room.Group.InverseTransformPoint(bounds.center), bounds.size);
+                    var cells = room.Layout.Chasms
+                        .Select(chasm => UndergroundRoomLayout.CellCenter(chasm.Cell, room.Grid.Rows))
+                        .Where(center => box.Contains(new Vector3(center.x, box.center.y, center.y)))
+                        .ToArray();
+                    Assert.That(cells, Is.Not.Empty, child.name);
+                    var minimum = new Vector2(cells.Min(center => center.x), cells.Min(center => center.y)) - (Vector2.one * (size * 0.5f));
+                    var maximum = new Vector2(cells.Max(center => center.x), cells.Max(center => center.y)) + (Vector2.one * (size * 0.5f));
+                    foreach (var overhang in new[] { minimum.x - box.min.x, box.max.x - maximum.x, minimum.y - box.min.z, box.max.z - maximum.y })
+                    {
+                        Assert.That(overhang, Is.GreaterThan(kit.FloorMargin + Tolerance), child.name + " ends in front of the walls' bodies");
+                        Assert.That(overhang, Is.LessThan(kit.WallThickness - Tolerance), child.name + " reaches the walls' back");
+                    }
+                }
+            });
+
+            Assert.That(linings, Is.GreaterThan(0), "no room has a lining");
+            Assert.That(bottoms, Is.GreaterThan(0), "no room has a chasm");
         }
 
         // The volume of a Frame's or a Shaft's transition lies on the floor of its niche, the kit's
@@ -786,7 +941,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                     var clone = room.Clone(index);
                     var slope = room.Layout.Pieces[index].Slope / UndergroundRoomMap.CellSize;
-                    foreach (var renderer in clone.GetComponentsInChildren<MeshRenderer>(true))
+                    foreach (var renderer in room.Parts<MeshRenderer>(clone))
                     {
                         var mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                         var vertices = mesh.vertices;
@@ -928,7 +1083,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The builder's measures of a Frame's and a Shaft's niche are those of every kit with them
         // that a map uses, read from the niche's floor and the lintel's colliders in the piece's
-        // own frame, and a chasm's depth is where the kit's Curb ends below the floor.
+        // own frame, a chasm's depth is where the kit's Curb ends below the floor, and a curb's
+        // depth is where its collider and the top of its rock face stand out from the floor's edge.
         [Test]
         public void TheBuildersFrameAndChasmMeasuresAreTheKits()
         {
@@ -981,6 +1137,21 @@ namespace Mmorpg.Client.Tests.EditMode
                     .SelectMany(filter => filter.sharedMesh.vertices.Select(vertex => curb.InverseTransformPoint(filter.transform.TransformPoint(vertex)).y))
                     .Min();
                 Assert.That(lowest, Is.EqualTo(-UndergroundRoomBuilder.ChasmDepth).Within(Tolerance), kitName + " Curb");
+
+                // The piece's +Z points to the floor, so the curb stands out toward -Z.
+                var colliders = curb.GetComponentsInChildren<BoxCollider>(true);
+                Assert.That(colliders, Has.Length.EqualTo(1), kitName + " Curb");
+                var box = Box(curb, colliders[0].name);
+                Assert.That(box.min.z, Is.EqualTo(-UndergroundRoomBuilder.CurbDepth).Within(Tolerance), kitName + " Curb collider");
+                Assert.That(box.max.z, Is.EqualTo(0f).Within(Tolerance), kitName + " Curb collider");
+                var rock = curb.Find("Curb_Rock");
+                Assert.That(rock, Is.Not.Null, kitName + " Curb_Rock");
+                var top = rock.GetComponent<MeshFilter>().sharedMesh.vertices
+                    .Select(vertex => curb.InverseTransformPoint(rock.TransformPoint(vertex)))
+                    .Where(point => point.y > -Tolerance)
+                    .ToArray();
+                Assert.That(top, Is.Not.Empty, kitName + " Curb_Rock");
+                Assert.That(top.Select(point => point.z), Has.All.EqualTo(-UndergroundRoomBuilder.CurbDepth).Within(Tolerance), kitName + " Curb_Rock's top row");
             }
         }
 
@@ -1222,6 +1393,9 @@ namespace Mmorpg.Client.Tests.EditMode
         // place's south-west corner at the World's ground height.
         private sealed class Room
         {
+            // The objects of the room's linings, found on first use.
+            private Transform[] linings;
+
             public Room(Scene scene, WorldManifestDocument manifest, WorldPlacesAuthoring places, UndergroundRoomMap map)
             {
                 Map = map;
@@ -1279,12 +1453,35 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
             }
 
-            // The object of the layout's piece at the index.
+            // The object of the layout's piece at the index: below the room's group, or for a
+            // lining below its lined wall.
             public Transform Clone(int index)
             {
-                var clone = Group.Find(UndergroundRoomBuilder.PieceObjectName(Layout.Pieces[index], index));
-                Assert.That(clone, Is.Not.Null, Name + " has no object for piece " + index + ", " + Layout.Pieces[index].Name);
+                var piece = Layout.Pieces[index];
+                var name = UndergroundRoomBuilder.PieceObjectName(piece, index);
+                var clone = piece.Kind == UndergroundRoomPieceKind.Lining
+                    ? Clone(piece.LinedPiece).GetComponentsInChildren<Transform>(true).SingleOrDefault(candidate => candidate.name == name)
+                    : Group.Find(name);
+                Assert.That(clone, Is.Not.Null, Name + " has no object for piece " + index + ", " + piece.Name);
                 return clone;
+            }
+
+            // The components below a piece's object but those of a lining that stands below it,
+            // which is a piece of its own.
+            public T[] Parts<T>(Transform clone)
+                where T : Component
+            {
+                if (linings == null)
+                {
+                    linings = Enumerable.Range(0, Layout.Pieces.Count)
+                        .Where(index => Layout.Pieces[index].Kind == UndergroundRoomPieceKind.Lining)
+                        .Select(Clone)
+                        .ToArray();
+                }
+
+                return clone.GetComponentsInChildren<T>(true)
+                    .Where(part => !linings.Any(lining => lining != clone && part.transform.IsChildOf(lining)))
+                    .ToArray();
             }
 
             // The kit's description of the cut of the layout's piece at the index, or null.

@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // The one-sided walls of one World scene, which never change while it is loaded: the walls
-    // and panels of dark on the boundary of an underground room, each drawn on its face toward
-    // the room only. A pointer ray stops on such a wall only where it meets the drawn face from
-    // its front, which is where the player sees the wall; anywhere else the wall is not drawn,
-    // so the ray goes on behind its box. The composition root makes one per World scene.
+    // The one-sided walls of one World scene, which never change while it is loaded: the boxes
+    // on the boundary of an underground room that close it without being drawn, each with a
+    // front face toward the room. A pointer ray stops on such a wall only where it meets the
+    // front face from its front, which is where the room ends for the player; anywhere else
+    // the ray goes on behind its box. The composition root makes one per World scene.
     public sealed class OneSidedWalls
     {
-        // A hit this close to a wall's box lies in it, and one this close to the drawn face's
+        // A hit this close to a wall's box lies in it, and one this close to the front face's
         // plane lies on that face.
         public const float Tolerance = 0.05f;
 
@@ -42,7 +42,7 @@ namespace Mmorpg.Client.Gameplay
             get { return walls.Count; }
         }
 
-        // Adds a wall: its box and the outward normal of its drawn face, along one of the box's
+        // Adds a wall: its box and the outward normal of its front face, along one of the box's
         // axes, both in world space.
         public void Add(CutawayBox box, Vector3 face)
         {
@@ -55,7 +55,7 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // When the point at the hit distance along the ray lies in a wall's box but not on its
-        // drawn face met from the front, the distance at which the ray leaves that box, a little
+        // front face met from the front, the distance at which the ray leaves that box, a little
         // beyond it, so a query can go on from there. The direction need not be a unit vector.
         public bool TryPass(Vector3 origin, Vector3 direction, float hitDistance, out float resumeDistance)
         {
@@ -81,7 +81,7 @@ namespace Mmorpg.Client.Gameplay
                     continue;
                 }
 
-                // The drawn face stops the ray where the ray comes from its front.
+                // The front face stops the ray where the ray comes from its front.
                 var depth = Vector3.Dot(point - wall.Box.Center, wall.Face) - wall.Reach;
                 if (Mathf.Abs(depth) <= Tolerance && Vector3.Dot(unit, wall.Face) < 0f)
                 {
@@ -117,7 +117,7 @@ namespace Mmorpg.Client.Gameplay
 
             public Vector3 Face { get; }
 
-            // How far the drawn face lies from the box's center along its normal.
+            // How far the front face lies from the box's center along its normal.
             public float Reach { get; }
         }
     }

@@ -1463,8 +1463,8 @@ Expected result:
   `Stairs that lead up into the dark.`. The left click walks the character up
   the stair; the picture fades to black, and fades in with the character in the
   keep just south of the cellar stair's head, facing away from it, in daylight
-  as before. It never steps from the stair onto a cheek or a wall top, and the
-  stair's top ends in black panels.
+  as before. It never steps from the stair onto a cheek or a wall top, and no
+  black panel stands over the stair's top or its cheeks.
 - In step 8 the second client sees the first character walk down the stair and
   vanish on its lowest steps, and does not see it in the cellar, and its own
   picture does not fade. When the first comes back up the cellar's stair, the
@@ -1513,7 +1513,7 @@ Expected result:
 - In step 1 the menu shows `Enter the passage` first, and `Examine` writes
   `A timber frame in the rock. A passage leads into the dark.`. The character
   walks into the frame's black niche, the picture fades to black and fades in with
-  the character in the mine 3 m in front of the cave kit's timber frame,
+  the character in the mine 1.5 m in front of the cave kit's timber frame,
   facing into the mine. The mine is dark beyond the torches, its floor worn
   stone, its walls painted rock about 2.5 m high with an open top, so the
   camera sees over them to the floor beyond. Everything beyond the walls is
@@ -1557,7 +1557,7 @@ Expected result:
 - In step 10 the menu shows `Climb down the ladder` first, and `Examine` says
   `A ladder in a shaft that leads down into the dark.`. The character walks
   onto the square from its open north side, past the timber curb on its other
-  sides, and fades in in the shaft's room 3 m in front of the ladder, facing
+  sides, and fades in in the shaft's room 1.5 m in front of the ladder, facing
   away from it.
 
 ### The Root Cellar
@@ -1598,7 +1598,7 @@ Expected result:
   into the dark.`. The square has a timber curb on its west, south, and east
   sides and a low sill on its open north side. The character walks onto the
   square from the north, past the curb, the picture fades to black and fades
-  in with the character on the landing 3 m in front of the ladder's frame,
+  in with the character on the landing 1.5 m in front of the ladder's frame,
   facing away from it. The root cellar is dark beyond its two torches, its
   walls painted rock about 2.5 m high with an open top. Everything beyond the
   walls is black. The ladder's menu shows `Climb up the ladder` first. The
@@ -1614,7 +1614,7 @@ Expected result:
   shows `Go through the passage` first, and `Examine` says `A timber frame in
   the rock. A passage leads out.`. The character walks into the frame's black
   niche, the picture fades to black and fades in with the character outside
-  the town's west wall, in daylight, about 4 m west of a boarded mouth in a
+  the town's west wall, in daylight, about 3 m west of a boarded mouth in a
   rock outcrop against the wall, facing away from it.
 - In step 3 the menu shows `Walk here` and `Examine` and no option that leads
   through. `Examine` says `Boards nailed across a timber frame in the rock. It
@@ -1630,6 +1630,44 @@ Expected result:
 - In step 5 there is no way up where the character landed: no ladder, no
   opening, and no menu but `Walk here` on the alcove's floor and walls. The
   ladder in the landing and the timber frame in the store lead out.
+
+### Underground Room Details
+
+The stair panels, the black around a stair down, and the chasm's linings show
+nothing that does not belong to the room. Needs the stack and a character in
+`Local Shard 1`, with a client and a SimulationWorker of the same build.
+
+1. Go down the keep's cellar stair into the upper cellar. Stand on the floor
+   just south of the stair up in the north-west corner, then turn the camera
+   with the middle mouse button once around the character, slowly, and look
+   along the stair from the east and from the south. Walk up the stair's lower
+   steps and click the top of each cheek and the rock beyond the stair's end.
+2. Walk through the gateway into the east part and stand at the north end of
+   the stair down in its south-east corner. Turn the camera once around the
+   character, slowly, with the camera pitched as low and as high as it goes,
+   and look down the well at its sides, its far end, and below its steps.
+3. Go to the mine, walk to the bridge over the chasm, and stand in its middle.
+   Turn the camera once around the character, slowly, so that each wall on the
+   chasm's two sides stands in turn between the camera and the character, and
+   look down into the chasm beside the bridge and along its sides.
+
+Expected result:
+
+- In step 1 the stair's top steps and cheeks show their stone from every side,
+  and no black panel stands over them. The clicks on a cheek's top and beyond
+  the stair's end walk the character up the stair at most; it never steps onto
+  a cheek, a wall top, or the rock past the stair.
+- In step 2 the well's sides, its far end, and the steps' fronts show their
+  stone without black stripes or flicker through it while the camera turns;
+  below the floor the well ends in black.
+- In step 3 a wall on the chasm's side between the camera and the character is
+  cut down to its base together with its stone below the floor, so nothing of
+  it hangs in the chasm, and the whole wall comes back with it when the camera
+  turns away. The chasm's black bottom ends at the walls: no black edge shows
+  behind a wall that stands, and nothing of the room's underside shows below
+  the walls. Below each end of the bridge the floor's edge and the ends of the
+  curbs beside it are rock down to the chasm's bottom, with no black hole or
+  slot under them.
 
 ### Water
 

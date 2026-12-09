@@ -6,15 +6,15 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The walls of an underground room that are drawn toward the room only, as a pointer ray sees
-    // them: the ray stops where it meets a wall's drawn face from its front and passes the wall's
+    // The one-sided walls of an underground room, whose front faces the room, as a pointer ray sees
+    // them: the ray stops where it meets a wall's front face from its front and passes the wall's
     // box anywhere else, and a ground click reaches the floor behind a wall it passes.
     public sealed class OneSidedWallsTests
     {
         private const float MaximumDistance = 100f;
 
         // A wall 4 m long, 3 m high, and 0.5 m thick from X -2 to 2, Y 0 to 3, and Z -0.25 to
-        // 0.25, drawn on its face toward -Z, where the room lies; the next piece of the same wall
+        // 0.25, its front face toward -Z, where the room lies; the next piece of the same wall
         // continues it from X 2 to 6; and the floor under the room and the wall, its top at 0.
         private static readonly CutawayBox Wall = new CutawayBox(new Vector3(0f, 1.5f, 0f), Quaternion.identity, new Vector3(2f, 1.5f, 0.25f));
         private static readonly CutawayBox NextWall = new CutawayBox(new Vector3(4f, 1.5f, 0f), Quaternion.identity, new Vector3(2f, 1.5f, 0.25f));
@@ -48,7 +48,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(walls.TryPass(new Vector3(0f, 5f, 0f), Vector3.down, 2f, out var resume), Is.True, "straight down");
             Assert.That(resume, Is.EqualTo(5f + OneSidedWalls.ResumeBeyondWall).Within(0.0001f), "out of the bottom");
 
-            // Down toward the room: in at the top at Z 0 and out through the drawn face from behind.
+            // Down toward the room: in at the top at Z 0 and out through the front face from behind.
             var direction = new Vector3(0f, -1f, -0.1f).normalized;
             var origin = new Vector3(0f, 5f, 0.2f);
             Assert.That(walls.TryPass(origin, direction, Vector3.Distance(origin, new Vector3(0f, 3f, 0f)), out resume), Is.True, "toward the room");
@@ -119,7 +119,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // Along the wall through both pieces: the ray passes the first piece's box to the joint,
-        // goes on inside the next piece, and leaves it through its drawn face from behind.
+        // goes on inside the next piece, and leaves it through its front face from behind.
         [Test]
         public void AGroundClickPassesTwoPiecesEndToEnd()
         {
@@ -135,7 +135,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Vector3.Distance(point, top), Is.LessThan(0.001f), "without walls the top");
         }
 
-        // The composition root reads a scene's walls from their box colliders and their drawn
+        // The composition root reads a scene's walls from their box colliders and their front
         // faces, which turn with the wall.
         [Test]
         public void TheWallsOfASceneAreReadFromTheirBoxesAndFaces()
@@ -148,9 +148,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 owner.AddComponent<OneSidedWall>().Configure(Vector3.back);
                 var walls = new OneSidedWalls(new[] { owner.GetComponent<OneSidedWall>(), null });
 
-                // Turned, the wall reaches from X 4.75 to 5.25 and is drawn toward -X.
+                // Turned, the wall reaches from X 4.75 to 5.25 and faces -X.
                 Assert.That(walls.Count, Is.EqualTo(1));
-                Assert.That(walls.TryPass(new Vector3(0f, 1f, 0f), Vector3.right, 4.75f, out _), Is.False, "the drawn face");
+                Assert.That(walls.TryPass(new Vector3(0f, 1f, 0f), Vector3.right, 4.75f, out _), Is.False, "the front face");
                 Assert.That(walls.TryPass(new Vector3(10f, 1f, 0f), Vector3.left, 4.75f, out var resume), Is.True, "the outer face");
                 Assert.That(resume, Is.EqualTo(5.25f + OneSidedWalls.ResumeBeyondWall).Within(0.0001f));
             }
@@ -179,7 +179,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(found, Is.True);
         }
 
-        // Walls drawn toward -Z.
+        // Walls that face -Z.
         private static OneSidedWalls Walls(params CutawayBox[] boxes)
         {
             var walls = new OneSidedWalls();

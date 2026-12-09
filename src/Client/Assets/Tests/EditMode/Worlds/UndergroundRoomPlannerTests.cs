@@ -160,54 +160,67 @@ namespace Mmorpg.Client.Tests.EditMode
                 + "'surface' holds x -100 to 100 and z -100 to 100"));
         }
 
-        // A Shaft's arrival lies 3 m into the room from the wall's line, one cell beyond its entry
-        // cell; there the map has rock, which the map's rules do not see.
+        // Every end's arrival stands right in front of its opening, facing away from it: 1.5 m
+        // into the room from a Frame's or a Shaft's wall line, 1 m from a StairUp's foot and from
+        // a StairDown's edge, each in its entry cell, and on the surface 2 m from a Hatch's anchor
+        // and 1.5 m in front of a Mouth's niche.
         [Test]
-        public void AnOpeningsArrivalInRockIsRejected()
+        public void AnOpeningsArrivalStandsRightInFrontOfIt()
         {
+            var frame = Frame();
+            frame.surface = Surface("Mouth", -40f, 0f, "west");
             var shaft = Shaft();
             shaft.surface = Surface("Hatch");
-            var map = Map(CaveDocument(new[] { "#####", "#.#.#", "#...#", "##L##" }, null, shaft));
-            AssertValid(map);
+            var cave = UndergroundRoomPlanner.Plan(new[] { Map(PlannedCaveRoom(frame, shaft)) }, 0f, SurfaceOnly);
 
-            AssertArrivalError(map, FilePath + ": the opening 'L' arrives at x 5, y 0, z 1005, in the cell at column 2, row 1, which is rock; "
-                + "a Shaft's arrival lies 3 m into the room from the wall's line, so the cell at column 2, row 1 must be free floor (.) at level 0.");
+            // The Frame opens west from column 1, row 2, at level 1; the Shaft east from column
+            // 5, row 7, at level 0.
+            var entry = cave.Transition(UndergroundRoomTestMaps.Transition);
+            AssertArrival(entry.Ends[0], new Vector3(-42.9f, 0f, 0f), 270f);
+            AssertArrival(entry.Ends[1], new Vector3(Origin.x + 3.5f, UndergroundRoomMap.LevelHeight, Origin.y + 13f), 90f);
+            var down = cave.Transition(DownTransition);
+            AssertArrival(down.Ends[0], new Vector3(20f, 0f, 22f), 0f);
+            AssertArrival(down.Ends[1], new Vector3(Origin.x + 10.5f, 0f, Origin.y + 3f), 270f);
+
+            // The StairUp rises north from column 1, row 2 of the lower room; the StairDown
+            // descends south from column 3, row 2 of the upper one.
+            var upperStair = StairUp();
+            upperStair.surface = new UndergroundRoomSurfaceDocument { entrance = "Custom" };
+            var rows = Rows();
+            rows[3] = "#..D.#";
+            rows[4] = "#..D.#";
+            var upper = new UndergroundRoomMap("rooms/test-b-upper.json", Document(rows, upperStair, StairDown()));
+            var lowerDocument = Document(Rows(), StairUp());
+            lowerDocument.openings[0].transition = DownTransition;
+            lowerDocument.origin.z = 1300f;
+            var lower = new UndergroundRoomMap("rooms/test-a-lower.json", lowerDocument);
+            var stairs = UndergroundRoomPlanner.Plan(new[] { upper, lower }, 0f, SurfaceOnly).Transition(DownTransition);
+            AssertArrival(stairs.Ends[0], new Vector3(3f, 0f, 1307f), 180f);
+            AssertArrival(stairs.Ends[1], new Vector3(7f, 0f, 1007f), 0f);
         }
 
-        // A StairUp's arrival lies 3 m into the room from the stair's edge, on a cell that holds
-        // a piece.
+        // A StairUp's arrival lies 1 m into the room from the stair's foot, in its entry cell,
+        // which the map's rules let hold a piece.
         [Test]
         public void AnOpeningsArrivalOnAPieceIsRejected()
         {
             var stair = StairUp();
             stair.surface = new UndergroundRoomSurfaceDocument { entrance = "Custom" };
             var rows = Rows();
-            rows[3] = "#b...#";
+            rows[2] = "#b...#";
             var document = Document(rows, stair);
             document.pieces = new[] { Piece("b", "Barrel") };
             var map = Map(document);
             AssertValid(map);
 
-            AssertArrivalError(map, FilePath + ": the opening 'A' arrives at x 3, y 0, z 1005, in the cell at column 1, row 3, which holds a piece; "
-                + "a StairUp's arrival lies 3 m into the room from the stair's edge, so the cell at column 1, row 3 must be free floor (.) at level 0.");
+            AssertArrivalError(map, FilePath + ": the opening 'A' arrives at x 3, y 0, z 1007, in the cell at column 1, row 2, which holds a piece; "
+                + "a StairUp's arrival lies 1 m into the room from the stair's edge, so the cell at column 1, row 2 must be free floor (.) at level 0.");
         }
 
-        // A Frame's arrival on floor of another level than its entry cell would stand inside or
-        // above that floor.
-        [Test]
-        public void AnOpeningsArrivalAtAnotherLevelIsRejected()
+        private static void AssertArrival(UndergroundRoomPlannedEnd end, Vector3 arrival, float yaw)
         {
-            var frame = Frame(toward: "south");
-            frame.surface = Surface("Mouth", -40f, 0f, "south");
-            var map = Map(CaveDocument(
-                new[] { "#####", "#...#", "#...#", "##F##" },
-                new[] { "00000", "01110", "00000", "00000" },
-                frame));
-            AssertValid(map);
-
-            AssertArrivalError(map, FilePath + ": the opening 'F' arrives at x 5, y 0, z 1005, in the cell at column 2, row 1, which is floor at level 1, "
-                + "not at the opening's level; a Frame's arrival lies 3 m into the room from the wall's line, so the cell at column 2, row 1 "
-                + "must be free floor (.) at level 0.");
+            Assert.That(Vector3.Distance(end.Arrival, arrival), Is.LessThan(Tolerance), end.Source + " arrives at " + end.Arrival.ToString("F3"));
+            Assert.That(end.ArrivalYaw, Is.EqualTo(yaw).Within(Tolerance), end.Source);
         }
 
         // The planner throws the one error.

@@ -5,7 +5,7 @@ namespace Mmorpg.Client.Gameplay
 {
     // A ray into the baked collision that passes what is not drawn: the hidden parts of an open
     // building, so a click reaches the floor below a hidden roof or behind a cut wall, and the
-    // one-sided walls of an underground room wherever it does not meet their drawn face. The
+    // one-sided walls of an underground room wherever it does not meet their front face. The
     // baked collision still holds those parts: they stop movement for everyone alike.
     public static class CutawayGroundRay
     {

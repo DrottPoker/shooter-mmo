@@ -2451,7 +2451,11 @@ these values when it builds a room of a kit from its map: it gives the room's
 root a `RoomCutaway` with the layout's footprint and one piece per cut piece of
 the kit, an outer wall's point and normal turned into the room's space and
 another piece's joins from the layout, and removes the `UndergroundKitPiece`
-from the scene, as
+from the scene. A lining that continues a wall or a post down into a chasm is
+no cut piece of its own: the builder moves it below the cut root of its lined
+wall, the wall it continues or, for a post's lining, a lined wall that the
+post joins, whose lining it ends. So it is cut with that wall, and its
+colliders count toward that wall's space in plan, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
 describes.
 
@@ -2513,7 +2517,7 @@ The parts reach the queries of the World in three ways:
   0.01 m behind the box's exit, at most 8 times. Each non-trigger collider of a
   part gives an oriented box: a `BoxCollider` exactly and a `MeshCollider` by
   the bounds of its mesh. The same ray passes the one-sided panels of an
-  underground room where they are not drawn, as
+  underground room from every side but their face, as
   [Places And Transitions](#places-and-transitions) describes.
   `CollisionRaycast` and the worker are unchanged.
 - **The characters.** `WorldCutaway.Conceals` tells whether a position stands
@@ -2751,21 +2755,21 @@ and on again on the surface.
 
 **The open walls.** The walls of a room of a kit are cut by its
 `RoomCutaway`, as **The rooms** under [Building Cutaway](#building-cutaway)
-describes. The dark panels at the top of a stair up are drawn on their face
-toward the room only, as
+describes. The panels at the top of a stair up are not drawn at all, only
+their colliders stand, as
 [Underground Room Authoring](DEVELOPMENT_WORLDS.md#underground-room-authoring)
-describes, so back-face culling leaves the camera's side open and nothing at
-runtime lowers or fades them. Each carries a `OneSidedWall`
-(`Scripts/Worlds`) that names its drawn face in local space, set by the World
-builder. The baked
+describes, so nothing hides the stair from the camera and nothing at runtime
+lowers or fades them. Each carries a `OneSidedWall` (`Scripts/Worlds`) that
+names its face toward the stair in local space, set by the World builder. The
+baked
 collision holds their whole boxes, so a pointer ray would end on a wall that
 the player does not see. `OneSidedWalls` (`Gameplay/Cutaway`) holds the box of
-every such wall's `BoxCollider` with its drawn face in world space, and
+every such wall's `BoxCollider` with its face in world space, and
 `CutawayGroundRay` asks it after the building cutaway: when a hit lies within
-0.05 m of a wall's box but not on its drawn face met from the front, the ray
+0.05 m of a wall's box but not on its face met from the front, the ray
 goes on 0.01 m behind the box's exit, within the same 8 passes. So a click over
-a near panel reaches the floor behind it, and a click on a far panel's drawn
-face ends there. A piece without a `OneSidedWall` that is not cut stops the
+a near panel reaches the floor behind it, and a click on a far panel's face
+ends there. A piece without a `OneSidedWall` that is not cut stops the
 ray as before. The walls never change
 while the scene is loaded, and a pass allocates nothing.
 
@@ -2806,7 +2810,7 @@ server actors and players, so it finds the opening through the ground point
 under the pointer: inside an end's click area, its faces included with a
 tolerance of 0.05 m. The ground point comes from the ground click's ray
 against the baked collision, so a ray into a stair down ends on a step, a curb,
-or a black side, and a ray at a stair up on a step or on the drawn face of one
+or a black side, and a ray at a stair up on a step or on the front face of one
 of the black panels it ends in, all inside the area; a ray that meets a panel
 from behind passes it, as [the open walls](#places-and-transitions) do. An end
 without an opening is never found. It adds the way through, `stairs-up`,
