@@ -562,30 +562,147 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertPiece(curbs[3], "Curb", UndergroundRoomPieceKind.Curb, new Vector3(11f, 0.5f, 8f), 180);
             AssertPiece(layout.Pieces[Index(layout, UndergroundRoomPieceKind.Bridge)], "Bridge", UndergroundRoomPieceKind.Bridge, new Vector3(9f, 0.5f, 9f), 0);
 
-            // The walls at the chasm's ends and the posts that join them have linings 2.3 m lower.
+            // The walls at the chasm's ends and the posts that join them have linings 2.3 m lower,
+            // each linked to its lined wall, whose cut hides it too: a post's lining to the lined
+            // wall that the post joins, whose lining it ends.
             var linings = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Lining).ToArray();
             Assert.That(linings, Has.Length.EqualTo(4));
             foreach (var (position, yaw) in new[] { (new Vector3(6f, 0.5f, 9f), 90), (new Vector3(12f, 0.5f, 9f), 270) })
             {
-                var wall = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Wall, position)];
+                var wallIndex = IndexAt(layout, UndergroundRoomPieceKind.Wall, position);
+                var wall = layout.Pieces[wallIndex];
                 var lining = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f))];
                 AssertPiece(lining, wall.Name, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f), yaw);
+                Assert.That(lining.LinedPiece, Is.EqualTo(wallIndex));
+                Assert.That(wall.LinedPiece, Is.EqualTo(-1));
             }
 
             foreach (var position in new[] { new Vector3(5.7f, 0.5f, 9.7f), new Vector3(12.3f, 0.5f, 9.7f) })
             {
-                IndexAt(layout, UndergroundRoomPieceKind.Post, position);
-                AssertPiece(layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f))],
-                    "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f), 0);
+                var postIndex = IndexAt(layout, UndergroundRoomPieceKind.Post, position);
+                var lining = layout.Pieces[IndexAt(layout, UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f))];
+                AssertPiece(lining, "Post", UndergroundRoomPieceKind.Lining, position + (Vector3.down * 2.3f), 0);
+                Assert.That(layout.Pieces[postIndex].Joins, Has.Member(lining.LinedPiece));
+                Assert.That(layout.Pieces[lining.LinedPiece].Kind, Is.EqualTo(UndergroundRoomPieceKind.Wall));
+                Assert.That(layout.Pieces.Any(piece => piece.Kind == UndergroundRoomPieceKind.Lining && piece.Name != "Post"
+                    && Vector3.Distance(piece.Position, layout.Pieces[lining.LinedPiece].Position + (Vector3.down * 2.3f)) < Tolerance), Is.True);
             }
 
-            // The chasm's walls stand above the lowest floor but have neither foundation nor
-            // margin; the wall south of them does.
+            // The chasm's walls stand above the lowest floor, but their linings' feet, 1.8 m
+            // below it, do not: they have neither foundation nor margin; the wall south of them
+            // has a foundation.
             Assert.That(layout.Foundations.Concat(layout.Margins).Where(face => Near(face, new Vector2(6f, 9f)) || Near(face, new Vector2(12f, 9f))), Is.Empty);
             Assert.That(layout.Foundations.Count(face => Near(face, new Vector2(6f, 7f))), Is.EqualTo(1));
             Assert.That(layout.Chasms.Select(cell => cell.Cell), Is.EqualTo(new[] { new Vector2Int(3, 4), new Vector2Int(4, 4), new Vector2Int(5, 4) }));
             Assert.That(layout.Chasms.All(cell => cell.Level == 1));
             Assert.That(layout.Floor.Select(cell => cell.Cell), Has.None.EqualTo(new Vector2Int(4, 4)));
+        }
+
+        [Test]
+        public void TheRockAroundABridgesEndsIsClosedByFaces()
+        {
+            // The bridge at column 4, row 4, x 8 to 10 and z 8 to 10, at level 1: a face under
+            // each floor's edge toward it from 0.5 m down to the chasm's bottom 2 m lower, both
+            // facing the bridge.
+            var bottom = 0.5f - UndergroundRoomBuilder.ChasmDepth;
+            var layout = Layout(CaveRoom());
+            AssertFace(layout.Ledges.Single(face => Near(face, new Vector2(9f, 10f))),
+                new Vector2(8f, 10f), new Vector2(10f, 10f), Vector2.down, bottom, 0.5f);
+            AssertFace(layout.Ledges.Single(face => Near(face, new Vector2(9f, 8f))),
+                new Vector2(8f, 8f), new Vector2(10f, 8f), Vector2.up, bottom, 0.5f);
+
+            // Each of the four curbs ends at the bridge on one side: a face from the curb's end
+            // on the floor's edge out to its rock face, the curb's depth into the chasm, on the
+            // line between the chasm and the bridge, facing the bridge. Their other ends meet the
+            // walls at x 6 and 12 and get none.
+            var depth = UndergroundRoomBuilder.CurbDepth;
+            foreach (var (start, outward, normal) in new[]
+                     {
+                         (new Vector2(8f, 10f), Vector2.down, Vector2.right),
+                         (new Vector2(10f, 10f), Vector2.down, Vector2.left),
+                         (new Vector2(8f, 8f), Vector2.up, Vector2.right),
+                         (new Vector2(10f, 8f), Vector2.up, Vector2.left)
+                     })
+            {
+                var end = start + (outward * depth);
+                AssertFace(layout.Ledges.Single(face => Near(face, (start + end) * 0.5f)), start, end, normal, bottom, 0.5f);
+            }
+
+            // Nothing else faces the chasm or the bridge: no face between the bridge and a chasm
+            // cell, and none at the curbs' ends at the walls.
+            Assert.That(layout.Ledges.Count(face => face.StartBottom < 0f), Is.EqualTo(6));
+        }
+
+        [Test]
+        public void ACurbThatEndsAtAnotherCurbGetsNoBridgeFace()
+        {
+            // The chasm reaches one cell further west, to column 2, with rock south of it: the
+            // curb at column 2 ends at the wall at x 4 and at the curb of column 3, which in turn
+            // ends at the bridge.
+            var document = CaveRoom();
+            document.rows[4] = "##~~|~####";
+            document.levels[4] = "0011110000";
+            var layout = Layout(document);
+            var bridgeFaces = layout.Ledges.Where(face => face.StartBottom < 0f).ToArray();
+            Assert.That(bridgeFaces, Has.Length.EqualTo(6));
+            Assert.That(bridgeFaces.Where(face => face.Start.x < 7.9f || face.End.x < 7.9f), Is.Empty);
+        }
+
+        [Test]
+        public void ABridgeOfTwoCellsGetsFacesAtItsEndsOnly()
+        {
+            // The chasm two rows deep, rows 4 and 5, z 6 to 10, with the bridge across both and
+            // the floor of row 6 south of it; the rooms south of that are rock.
+            var document = CaveRoom();
+            document.rows[5] = "###~|~####";
+            document.rows[6] = "###...####";
+            document.rows[7] = "##########";
+            document.rows[8] = "##########";
+            document.levels[6] = "0001110000";
+            document.openings = new[] { Frame() };
+            var layout = Layout(document);
+            var bottom = 0.5f - UndergroundRoomBuilder.ChasmDepth;
+            var bridgeFaces = layout.Ledges.Where(face => face.StartBottom < 0f).ToArray();
+            Assert.That(bridgeFaces, Has.Length.EqualTo(6));
+            AssertFace(bridgeFaces.Single(face => Near(face, new Vector2(9f, 10f))),
+                new Vector2(8f, 10f), new Vector2(10f, 10f), Vector2.down, bottom, 0.5f);
+            AssertFace(bridgeFaces.Single(face => Near(face, new Vector2(9f, 6f))),
+                new Vector2(8f, 6f), new Vector2(10f, 6f), Vector2.up, bottom, 0.5f);
+
+            // The curbs' faces lie at the chasm's two rims; nothing stands between the bridge's
+            // two cells or between them and the chasm.
+            Assert.That(bridgeFaces.Count(face => Mathf.Abs(face.Start.y - 10f) < Tolerance && Mathf.Abs(face.End.y - 9.6f) < Tolerance), Is.EqualTo(2));
+            Assert.That(bridgeFaces.Count(face => Mathf.Abs(face.Start.y - 6f) < Tolerance && Mathf.Abs(face.End.y - 6.4f) < Tolerance), Is.EqualTo(2));
+            Assert.That(bridgeFaces.Where(face => face.Start.y > 6.5f && face.Start.y < 9.5f), Is.Empty);
+        }
+
+        [Test]
+        public void AWallOnAHighChasmsEdgeHasAFoundationUpToItsLiningsFoot()
+        {
+            // The Cave room with its north part at level 6, 3 m up, rock for the ramp and the
+            // Shaft, so the south room at level 0 is the lowest base: the chasm's walls stand at
+            // 3 m, their linings' feet at 0.7 m.
+            var document = CaveRoom();
+            SetCell(document.rows, 4, 6, '#');
+            SetCell(document.rows, 4, 8, '#');
+            document.openings = new[] { Frame() };
+            for (var row = 1; row <= 5; row++)
+            {
+                document.levels[row] = document.levels[row].Replace('1', '6');
+            }
+
+            var layout = Layout(document);
+            foreach (var (middle, normal) in new[] { (new Vector2(6f, 9f), Vector2.left), (new Vector2(12f, 9f), Vector2.right) })
+            {
+                var foundation = layout.Foundations.Single(face => Near(face, middle));
+                AssertFace(foundation, middle + new Vector2(0f, -1f), middle + new Vector2(0f, 1f), normal, 0f, 3f - 2.3f);
+            }
+
+            // Their margins stay away, and the walls of the raised floor stand on foundations up
+            // to their feet as before.
+            Assert.That(layout.Margins.Where(face => Near(face, new Vector2(6f, 9f)) || Near(face, new Vector2(12f, 9f))), Is.Empty);
+            AssertFace(layout.Foundations.Single(face => Near(face, new Vector2(6f, 7f))),
+                new Vector2(6f, 6f), new Vector2(6f, 8f), Vector2.left, 0f, 3f);
         }
 
         [Test]

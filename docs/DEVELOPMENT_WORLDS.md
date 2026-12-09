@@ -274,7 +274,7 @@ niche, the end of the transition `quarry-mine-mouth`, the library's `Mouth`
 that the builder builds below `Environment`, not below `Quarry`.
 
 The mine's second way out, the top of its shaft, lies on open ground in the
-World's south-east corner at `(165, 0, -165)`, 92 m from the mouth's arrival,
+World's south-east corner at `(165, 0, -165)`, 91 m from the mouth's arrival,
 on flat ground away from every Mob, road, and building.
 
 ### Meadow
@@ -373,18 +373,18 @@ arrival-only end that has no volume:
 | Transition | End | Place | Volume | Arrival |
 | --- | --- | --- | --- | --- |
 | `keep-cellar-entry` | Keep's cellar stair | `surface` | X `-17.6` to `-15.6`, Y `-2.2` to `-1`, Z `22.4` to `23.4` | `(-16.6, 0, 19.4)`, yaw `180`, in front of the stair's head in the keep's room east of the hall, facing away from it |
-| `keep-cellar-entry` | Cellar stair | `keep-cellar-upper` | X `2` to `4`, Y `2` to `4.5`, Z `1017` to `1018` | `(3, 0, 1011)`, yaw `180`, on the floor 3 m south of the stair's foot, facing away from it |
-| `keep-cellar-stair` | Stair down | `keep-cellar-upper` | X `18.3` to `19.7`, Y `-2.7` to `-1.5`, Z `1002.3` to `1003.6875` | `(19, 0, 1007.5)`, yaw `0`, on the floor 1.5 m north of the stair down's entry, facing away from it |
-| `keep-cellar-stair` | Lower cellar stair | `keep-cellar-lower` | X `2` to `4`, Y `2` to `4.5`, Z `1235` to `1236` | `(3, 0, 1229)`, yaw `180`, on the floor 3 m south of the stair's foot, facing away from it |
-| `quarry-mine-mouth` | Mine mouth | `surface` | X `114.35` to `115.75`, Y `0` to `2.2`, Z `-90.95` to `-89.05` | `(111.85, 0, -90)`, yaw `270`, 2.5 m west of the volume in the quarry |
-| `quarry-mine-mouth` | Mine entry | `quarry-mine` | X `302.8` to `304`, Y `3.8` to `6.2`, Z `1064.3` to `1065.7` | `(307, 4, 1065)`, yaw `90`, 3 m east of the entry's wall line in the entry |
-| `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.3` to `415.7`, Y `6.8` to `9.2`, Z `1122` to `1123.2` | `(415, 7, 1119)`, yaw `180`, 3 m south of the shaft room's north wall line |
-| `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -162.3)`, yaw `0`, 2 m north of the volume on the open side |
-| `town-root-cellar-hatch` | Shaft foot | `town-root-cellar` | X `4.3` to `5.7`, Y `0.8` to `3.2`, Z `1452` to `1453.2` | `(5, 1, 1449)`, yaw `180`, on the landing 3 m south of the shaft's wall line |
-| `town-root-cellar-hatch` | Hatch | `surface` | X `-22.7` to `-21.3`, Y `0` to `2`, Z `-15.2` to `-13.8` | `(-22, 0, -11.8)`, yaw `0`, 2.6 m north of the volume on the open side |
-| `town-root-cellar-back-way` | Boarded mouth | `surface` | None: arrival only | `(-42, 0, -22)`, yaw `270`, 3.9 m west of the mouth's panel, outside the town's west wall |
-| `town-root-cellar-back-way` | Frame | `town-root-cellar` | X `18` to `19.2`, Y `-0.2` to `2.2`, Z `1446.3` to `1447.7` | `(15, 0, 1447)`, yaw `270`, in the store 3 m west of the frame's wall line |
-| `town-root-cellar-pit` | Pit | `surface` | X `11.3` to `12.7`, Y `0` to `2`, Z `-28.7` to `-27.3` | `(12, 0, -25.3)`, yaw `0`, 2.6 m north of the volume on the open side |
+| `keep-cellar-entry` | Cellar stair | `keep-cellar-upper` | X `2` to `4`, Y `2` to `4.5`, Z `1017` to `1018` | `(3, 0, 1013)`, yaw `180`, on the floor 1 m south of the stair's foot, facing away from it |
+| `keep-cellar-stair` | Stair down | `keep-cellar-upper` | X `18.3` to `19.7`, Y `-2.7` to `-1.5`, Z `1002.3` to `1003.6875` | `(19, 0, 1007)`, yaw `0`, on the floor 1 m north of the stair down's entry, facing away from it |
+| `keep-cellar-stair` | Lower cellar stair | `keep-cellar-lower` | X `2` to `4`, Y `2` to `4.5`, Z `1235` to `1236` | `(3, 0, 1231)`, yaw `180`, on the floor 1 m south of the stair's foot, facing away from it |
+| `quarry-mine-mouth` | Mine mouth | `surface` | X `114.35` to `115.75`, Y `0` to `2.2`, Z `-90.95` to `-89.05` | `(112.85, 0, -90)`, yaw `270`, 1.5 m west of the volume in the quarry |
+| `quarry-mine-mouth` | Mine entry | `quarry-mine` | X `302.8` to `304`, Y `3.8` to `6.2`, Z `1064.3` to `1065.7` | `(305.5, 4, 1065)`, yaw `90`, 1.5 m east of the entry's wall line in the entry |
+| `quarry-mine-shaft` | Shaft foot | `quarry-mine` | X `414.3` to `415.7`, Y `6.8` to `9.2`, Z `1122` to `1123.2` | `(415, 7, 1120.5)`, yaw `180`, 1.5 m south of the shaft room's north wall line |
+| `quarry-mine-shaft` | Shaft top | `surface` | X `164.3` to `165.7`, Y `0` to `2`, Z `-165.7` to `-164.3` | `(165, 0, -163)`, yaw `0`, 1.3 m north of the volume on the open side |
+| `town-root-cellar-hatch` | Shaft foot | `town-root-cellar` | X `4.3` to `5.7`, Y `0.8` to `3.2`, Z `1452` to `1453.2` | `(5, 1, 1450.5)`, yaw `180`, on the landing 1.5 m south of the shaft's wall line |
+| `town-root-cellar-hatch` | Hatch | `surface` | X `-22.7` to `-21.3`, Y `0` to `2`, Z `-15.2` to `-13.8` | `(-22, 0, -12.5)`, yaw `0`, 1.3 m north of the volume on the open side |
+| `town-root-cellar-back-way` | Boarded mouth | `surface` | None: arrival only | `(-41, 0, -22)`, yaw `270`, 2.9 m west of the mouth's panel, outside the town's west wall |
+| `town-root-cellar-back-way` | Frame | `town-root-cellar` | X `18` to `19.2`, Y `-0.2` to `2.2`, Z `1446.3` to `1447.7` | `(16.5, 0, 1447)`, yaw `270`, in the store 1.5 m west of the frame's wall line |
+| `town-root-cellar-pit` | Pit | `surface` | X `11.3` to `12.7`, Y `0` to `2`, Z `-28.7` to `-27.3` | `(12, 0, -26)`, yaw `0`, 1.3 m north of the volume on the open side |
 | `town-root-cellar-pit` | Drop | `town-root-cellar` | None: arrival only | `(11, 0, 1443)`, yaw `90`, in the middle of the alcove's floor, facing east |
 
 The way down is the stone stair of the keep's model in the floor of its room
@@ -415,7 +415,7 @@ south-west corner. Both cellars share:
 | Rock | The ring of cells along the place's edges, 2 m wide | No floor. The outer walls stand in it, 0.4 m thick, with their faces on the room's edge, 2 m inside the place's edges |
 | Walls | Around the room, 2.5 m high | The kit's `Wall` and `WallB` in turn along each run, a `Post` at each corner: stone under a dark coping, on a dark base 0.3 m high. A wall is cut down to its base while the camera looks at its back |
 | Floor | Every flat cell, top at 0 | The builder's floor meshes, `<Group>Floor_<x>_<z>` in chunks of 2 by 2 cells, and box colliders from each cell's top down to 0.5 m below the lowest floor |
-| Stair up | The two rock cells north of the room's north-west cell, X `2` to `4`: Z `1014` to `1018` above, `1232` to `1236` below | The kit's `StairUp`: eight steps of 0.3125 m rise and 0.5 m tread rise northward from the room's edge to 2.5 m, the walls' height, on the place's north edge, between two cheeks 0.4 m thick, X `1.6` to `2` and `4` to `4.4`. The two highest treads hold the stair's volume. The builder closes its top with black panels that collide, 2.2 m high: one behind its highest step, on the place's north edge, and one on each cheek along its four highest steps, each drawn on its face toward the stair only, so nobody and no Mob steps off the stair |
+| Stair up | The two rock cells north of the room's north-west cell, X `2` to `4`: Z `1014` to `1018` above, `1232` to `1236` below | The kit's `StairUp`: eight steps of 0.3125 m rise and 0.5 m tread rise northward from the room's edge to 2.5 m, the walls' height, on the place's north edge, between two cheeks 0.4 m thick, X `1.6` to `2` and `4` to `4.4`. The two highest treads hold the stair's volume. The builder closes its top with undrawn panels that collide, 2.2 m high: one behind its highest step, on the place's north edge, and one on each cheek along its four highest steps, each a one-sided wall facing the stair, so nobody and no Mob steps off the stair |
 
 The upper cellar, X `2` to `20` and Z `1002` to `1014` inside its walls:
 
@@ -479,7 +479,7 @@ Its passages are two cells, 4 m, wide. The heights are the map's levels of
 | Ramp | X `360` to `362`, Z `1042` to `1052` | 4 to 6.5 | Five ramp cells along the hall's east wall that rise north onto the ledge, 0.5 m per cell |
 | Climb | X `378` to `382`, from the passage east of the hall at Z `1036` north to Z `1084` | 4 to 9 | Ten ramp cells, Z `1046` to `1066`, rise 5 m toward the north; dark |
 | Hairpin | X `378` to `388`, Z `1076` to `1084`, and the passage that runs back south-east from it to Z `1064` | 9 | Turns about 135 degrees back toward the chasm; dark |
-| Chasm and bridge | X `404` to `410`, Z `1062` to `1070`, across the passage | 9 | The chasm is open, its black bottom 2 m below the floor; the kit's `Curb`s stand on its rims beside the bridge, the walls on its sides reach down into it as linings, and three `Bridge` cells cross it at Z `1064` to `1066`; dark |
+| Chasm and bridge | X `404` to `410`, Z `1062` to `1070`, across the passage | 9 | The chasm is open, its black bottom 2 m below the floor; the kit's `Curb`s stand on its rims beside the bridge, the walls on its sides reach down into it as linings, and three `Bridge` cells cross it at Z `1064` to `1066`; below each end of the bridge the floor's edge and the ends of the curbs beside it are faces of rock down to the bottom; dark |
 | Way down to the shaft | X `414` to `418`, from the chasm north to Z `1110` | 9 to 7 | Four ramp cells, Z `1076` to `1084`, descend 2 m toward the north; dark |
 | Shaft's room | X `408` to `422`, Z `1110` to `1122`, its corners cut | 7 | The kit's `Shaft` of `quarry-mine-shaft`'s end 0 in its north wall, the opening at X `414.3` to `415.7` on the wall's line Z `1122`; dark |
 | Drift | X `368` to `372`, from the passage east of the hall at Z `1036` south to Z `1018` | 4 to 2 | Four ramp cells, Z `1024` to `1032`, descend 2 m toward the south; dark |
@@ -587,7 +587,7 @@ mouth faces west, so its panel's front lies on X `-38.1`, its panel 0.7 m
 thick reaches to X `-37.4`, and the rock 0.4 m thick behind the panel,
 `CasingBack`, ends on X `-37`, on the wall's face: the outcrop, 3 m high like
 the wall, touches the wall without reaching into it. Boards and the black
-`Barrier` close its niche, so a character that comes out at its arrival 3.9 m
+`Barrier` close its niche, so a character that comes out at its arrival 2.9 m
 west of the panel cannot walk back in.
 
 The pit stands in the town's south-east part, its black square X `11` to `13`,
@@ -852,9 +852,7 @@ simulation:
 - Every transition end of every checked-in World is walked into: the planner's
   route to the middle of its volume, from its arrival and from 1.25 m to the
   left and to the right of it across its yaw where a body stands there, ends
-  with the body inside the volume. The end of the stair down in the upper
-  cellar is skipped from the west, where the route ends 0.03 m north of the
-  volume.
+  with the body inside the volume.
 - A route from the quarry's floor ends in the mine mouth's volume, one from
   the open ground in the shaft top's, and in the mine one from each arrival in
   its `Frame`'s or its `Shaft`'s; each niche is
@@ -951,7 +949,14 @@ shadows or a cookie, reach any renderer of it; along every run of wall the
 texture coordinates of two neighbors' faces toward the room agree, modulo 1,
 where their feet meet at one height, apart from the dark stone of the base and
 the coping; the builder's stair, niche, and chasm measures are those of the
-kit's colliders; and a click from the orbit camera's default pitch outside
+kit's colliders, and `CurbDepth` is the depth of the kit's `Curb` collider and
+of its rock face's top row; the panels at a stair up's top collide as one-sided walls and
+draw nothing; every `Void` box of a stair down lies `StairDownVoidGap` behind
+the kit's well and steps and joins its neighbors at the corners; every lining
+stands at its own place below the cut root of its lined wall, a post's lining
+below a lined wall that the post joins; every
+chasm bottom ends inside the bodies of the walls around it, short of their
+back faces; and a click from the orbit camera's default pitch outside
 every outer wall reaches the floor behind it while the cutaway cuts the wall,
 and ends on the wall's back face without the cutaway.
 `UndergroundRoomEntranceTests` checks every entrance of the library, open and
@@ -966,7 +971,7 @@ World in a temporary folder, and `UndergroundRoomMapTests` the map's format
 and its errors.
 `CutawayWallBuilderTests` checks the builders' wall helper,
 `OneSidedWallsTests` that a click passes a one-sided wall everywhere but on
-its drawn face seen from the front, and `WorldBuilderTests` that the World's
+its front face seen from the front, and `WorldBuilderTests` that the World's
 edge leaves out the underground area.
 
 ## Building Authoring
@@ -1164,15 +1169,15 @@ nobody goes in.
 An entrance's end, from its anchor and facing on the World's ground:
 
 - A `Hatch`'s and a `Pit`'s volume is the square inset by the curb's width,
-  0.3 m, from the ground up 2 m. Its arrival lies 2.7 m from the anchor toward
-  the facing, `UndergroundRoomHatchMeasures.ArrivalDistance`, facing the
-  facing. Its click area is the square with the curb around it, from 0.1 m
+  0.3 m, from the ground up 2 m. Its arrival lies 2 m from the anchor toward
+  the facing, 1.3 m beyond the volume,
+  `UndergroundRoomHatchMeasures.ArrivalDistance`, facing the facing. Its click area is the square with the curb around it, from 0.1 m
   below the ground to 0.1 m above its highest part: the ladder's top, the
   curb, or the closed lid.
 - A `Mouth`'s volume is the niche's floor between the posts, from the panel's
-  front to the niche's mouth, 2.2 m high. Its arrival lies 3.9 m from the
-  anchor toward the facing, `UndergroundRoomMouthMeasures.ArrivalDistance`,
-  facing the facing. Its click area is its panel, cheeks, posts, lintel, and
+  front to the niche's mouth, 2.2 m high. Its arrival lies 2.9 m from the
+  anchor toward the facing, 1.5 m in front of the niche,
+  `UndergroundRoomMouthMeasures.ArrivalDistance`, facing the facing. Its click area is its panel, cheeks, posts, lintel, and
   floor, with the closed look's boards, from 0.1 m below the floor; the rock
   around is no part of the opening.
 
@@ -1192,21 +1197,22 @@ the constants of `UndergroundRoomPlanner`:
 
 - A `Frame` or a `Shaft`: the volume across the opening and from the wall's
   line to the niche's back, from 0.2 m below the floor to 2.2 m above it; the
-  arrival 3 m into the room from the wall's line, on the opening's middle, on
+  arrival 1.5 m into the room from the wall's line, on the opening's middle, on
   the floor, facing away from the opening.
 - A `StairUp`: the volume on its two highest treads across the flight's width,
-  from 0.5 m below the flight's top to 2 m above it; the arrival 3 m into the
+  from 0.5 m below the flight's top to 2 m above it; the arrival 1 m into the
   room from the stair's edge, on the floor, facing away from it.
 - A `StairDown`: the volume on its three lowest steps across the well's width,
-  from 0.2 m below the lowest step's top, 1.2 m high; the arrival 1.5 m into
-  the room from the stair's edge, in its entry cell, facing away from it.
+  from 0.2 m below the lowest step's top, 1.2 m high; the arrival 1 m into
+  the room from the stair's edge, facing away from it.
 - A drop: arrival only, at the middle of its cell and the cell's height,
   facing the drop's `facing`, with no volume and no opening in the room.
 
-The planner stops with an error when an opening's arrival in the room does not
-stand on a cell of free floor at the level of its entry cell, as the
-[room map rules](../content/README.md#validation) describe; the map's rules
-check only the entry cell.
+Every arrival in the room lies in the opening's entry cell, close to the
+opening, so a character who arrives sees where they came from. The map's
+rules hold the entry cell flat at the opening's level, but allow a piece on
+it, so the planner stops with an error when the entry cell holds one, as the
+[room map rules](../content/README.md#validation) describe.
 
 The surface end is its entrance's, as above, or the other room's end when the
 opening has no surface; the surface end of an opening whose way is `out` is
@@ -1270,8 +1276,14 @@ origin is the place's south-west corner at the World's ground height:
 - A `RoomCutaway` on the group with the layout's footprint and every piece that
   the kit cuts: an outer wall with the point on its back face and its normal out
   of the room, turned into the room's space, and any other piece with the
-  pieces it joins. A lining below a chasm's floor is never cut. The kit's
-  `UndergroundKitPiece` leaves the scene. So the wall nearest the camera and
+  pieces it joins. A lining below a chasm's floor moves below the cut root of
+  its lined wall, keeping its place, so it is cut with that wall and nothing
+  of it stays standing over the chasm when the wall is cut. A post's lining is
+  the end of the lining of the first lined wall that the post joins, so it
+  moves below that wall's cut root, not the post's: when a cut of another wall
+  at the corner hides the post, the standing wall keeps its lining's end and
+  no slot opens beside it. The
+  kit's `UndergroundKitPiece` leaves the scene. So the wall nearest the camera and
   every piece in the camera's way are cut down to their base, as **The rooms**
   under [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway)
   describes.
@@ -1282,8 +1294,9 @@ origin is the place's south-west corner at the World's ground height:
   flat cell as a quad, every ramp cell as its slope, the open half of every
   half cell, and, for a kit with a floor margin, the strip that reaches in
   under every wall, all in the kit floor's material, and every ledge, the
-  upright face between two floors of different heights, in the material of the
-  kit wall's base, its texture running on across cells and chunks at the scale
+  upright face between two floors of different heights or below a bridge's
+  end, in the material of the kit wall's base, drawn on its side toward the
+  lower floor or the bridge only and without a collider, its texture running on across cells and chunks at the scale
   of the kit's own pieces; it receives shadows and casts none. A mesh asset
   that no chunk makes any more is deleted. Below the flat cells and the half
   cells stand box colliders, one per run of cells of one level along a row,
@@ -1298,24 +1311,37 @@ origin is the place's south-west corner at the World's ground height:
   below every wall, diagonal wall, frame, and shaft that stands above the
   room's lowest floor, in the wall's thickness from that floor up to the wall,
   so nothing shows below a raised part. Below a wall that leans beside a ramp
-  the box leans with it, its top along the wall's foot.
+  the box leans with it, its top along the wall's foot. A wall on a chasm's
+  edge gets one more, from the lowest floor up to its lining's foot, 2.3 m
+  below the wall's foot, `ChasmLiningDrop`, when that foot lies above the
+  lowest floor, so the rock below a high chasm shows no gap.
 - Below every run of chasm and bridge cells along a row, a black collidable
   `Void` box, `<Group>ChasmBottom_<column>_<z>`, 0.2 m thick with its top 2 m
-  below the chasm's level, where the curbs' rock ends, grown by the wall's
-  thickness on every side. The walls on a chasm's edges reach down to it as
-  their linings.
-- For a stair up, three black panels that collide, 2.2 m high above the
-  flight's top, drawn on their face toward the stair only with
-  `DevelopmentWorldBuilder.OneSidedBox`: one 0.2 m thick behind its highest
-  step and one on each cheek along its four highest steps, so nobody and no Mob
-  steps off the stair. For a stair down, five black collidable `Void` boxes
+  below the chasm's level, where the curbs' rock ends, grown on every side by
+  half the kit's floor margin and wall thickness together, 0.4 m for the cave
+  kit, so it ends inside the walls' bodies, short of their back faces, and
+  never shows behind a wall. The walls on a chasm's edges reach down to it as
+  their linings. A bridge's ends have no curb, so the floor's ledges close the
+  rock there, facing the bridge, from its level down to the bottom: under the
+  floor's edge toward the bridge, and where a curb ends at the bridge, from the
+  floor's edge out to the curb's rock face, `CurbDepth`, 0.4 m, into the
+  chasm, as [The Layout](../content/README.md#the-layout) gives them.
+- For a stair up, three undrawn panels that collide, 2.2 m high above the
+  flight's top, each a box collider with a `OneSidedWall` and no renderer, from
+  `DevelopmentWorldBuilder.UndrawnOneSidedBox`: one 0.2 m thick behind its
+  highest step and one on each cheek along its four highest steps, so nobody
+  and no Mob steps off the stair, and nothing black stands over the stair in
+  the camera's view. For a stair down, five black collidable `Void` boxes
   0.2 m thick, around its well below the floor's colliders and under its steps,
-  so nobody leaves the steps and nothing shows the room's underside. Each
+  so nobody leaves the steps and nothing shows the room's underside. Each box's
+  face toward the well lies `StairDownVoidGap`, 0.02 m, behind the kit's face in
+  that plane, the well's sides and far end, the flight's near end, and the
+  bottom, so the black never flickers through the stone. Each
   stair's dark is the group `<Piece>_<index>Dark` at the stair's place. A frame
   or a shaft brings its black niche in the kit's piece.
 - The opening of each stair, frame, and shaft, named with `NameOpening`:
-  `StairsUp` or `StairsDown` with the bounds of the stair's pieces and its dark,
-  and `PassageExit` for a frame or `LadderUp` for a shaft with the bounds of its
+  `StairsUp` with the bounds of the stair's piece, `StairsDown` with the
+  bounds of the stair's piece and its dark, and `PassageExit` for a frame or `LadderUp` for a shaft with the bounds of its
   piece, each raised by `OpeningAreaClearance` as its click area.
 - For every opening and drop with a surface, the entrance of the library that
   it names, in the open look or, for an opening whose way is `out`, the closed

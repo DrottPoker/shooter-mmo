@@ -401,15 +401,14 @@ file would fail `WorldManifestValidator`, it writes nothing and gives the
 validator's message.
 
 The planner, which both the sync and the room builder use, also checks where
-an opening's end in the room puts an arriving character, beyond the entry cell
-that the rules above check. The arrival of a `Frame` or a `Shaft` lies 3 m into
-the room from the wall's line, of a `StairUp` 3 m from the stair's edge, and of
-a `StairDown` 1.5 m from the stair's edge, in its entry cell; for a `Frame`, a
-`Shaft`, and a `StairUp` that is the middle of the cell beyond the entry cell.
-That cell must be free floor, a `.` without a piece, at the level of the entry
-cell. Otherwise the plan stops with an error that names the file, the opening's
-mark, the arrival's world position, the cell, and what is wrong: rock, a piece,
-another kind of cell, or floor at another level. A drop needs no such check:
+an opening's end in the room puts an arriving character. The arrival of a
+`Frame` or a `Shaft` lies 1.5 m into the room from the wall's line, of a
+`StairUp` and a `StairDown` 1 m from the stair's edge, so every arrival lies in
+the opening's entry cell, close to the opening. The rules above hold that cell
+flat at the opening's level, but allow a piece on it, so the cell must also be
+free floor, a `.` without a piece. Otherwise the plan stops with an error that
+names the file, the opening's mark, the arrival's world position, the cell, and
+that it holds a piece. A drop needs no such check:
 its mark makes its own cell a cell of floor without a piece, at that cell's
 level, and its end arrives in the middle of that cell.
 
@@ -444,8 +443,8 @@ toward +Z, and a transition stair leads toward -Z.
   marked cell. `Partition` and `PartitionB` alternate along a run.
 - An edge between a chasm cell and a flat cell gets a `Curb` at its middle,
   facing the flat cell. A wall on a chasm cell's edge also gets a lining, a
-  copy of it 2.3 m lower that lines the chasm below the floor and is never
-  cut. A bridge cell gets a `Bridge` at its center, at its level, along its
+  copy of it 2.3 m lower that lines the chasm below the floor and names the
+  wall it lines, so the builder cuts it with that wall. A bridge cell gets a `Bridge` at its center, at its level, along its
   direction.
 - A `Post` stands at every corner of the grid where walls, diagonal walls,
   partitions, arches, or a `StairUp`, a `Frame`, or a `Shaft` end, but not
@@ -461,7 +460,9 @@ toward +Z, and a transition stair leads toward -Z.
   wall thickness into the rock of one wall, or, where two walls of different
   rock sides meet, the point where both middle lines cross; a post of
   partitions and arches only stands on the corner. A post of a lined wall gets
-  a lining too. An arch names the partitions in line with it.
+  a lining too, the end of a wall's lining: it names the first lined wall
+  among the pieces that the post joins, so the builder cuts it with that wall,
+  not with the post. An arch names the partitions in line with it.
 - A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m; a
   ramp cell gets no piece, its floor slopes. A piece's mark gets the named
   piece at the cell's center plus its offset, turned by `turnDegrees`.
@@ -472,11 +473,20 @@ toward +Z, and a transition stair leads toward -Z.
   floors differ in height along it, from the lower floor up to the higher,
   with a height at each end, so it follows the side of a ramp. A stair cell
   keeps its level along its sides, because the stair piece brings its own. An
-  edge of a chasm or a bridge cell gets no ledge.
+  edge of a chasm or a bridge cell gets no ledge of this kind.
+- A bridge's ends have no curb, so the layout closes the rock around them with
+  ledges that face the bridge, from its level down 2 m to the chasm's bottom:
+  one along every edge between a flat cell and a bridge cell, and, where a
+  curb ends at a bridge cell, one on the line between the curb's chasm cell
+  and the bridge cell, from the floor's edge out by the curb's depth, 0.4 m,
+  to the curb's rock face.
 - A foundation closes the space under every wall, diagonal wall, `Frame`, and
   `Shaft` above the room's lowest base, so nobody sees under a raised floor;
   under a wall beside a ramp its top follows the wall's foot. A
-  wall on a chasm cell's edge has none; its lining closes it.
+  wall on a chasm cell's edge has none of these, since its lining closes it,
+  but when its lining's foot, 2.3 m below the wall's foot, lies above the
+  room's lowest base, a foundation closes the space from that base up to the
+  lining's foot.
 - For a kit with a floor margin, a margin, a face at the floor's height at
   each end, draws the floor in under every wall and diagonal wall on a flat,
   slope, or half cell, and under the 0.3 m at each end of a `Frame`'s or a

@@ -40,6 +40,10 @@ namespace Mmorpg.Client.Editor
         public const float ChasmDepth = 2f;
         public const float ChasmBottomThickness = 0.2f;
 
+        // A Curb's stones and the top of its rock face stand this far out from the floor's edge
+        // into the chasm cell, as CURB_DEPTH of cave_kit.py.
+        public const float CurbDepth = 0.4f;
+
         // A StairUp's flight, which rises along the piece's -Z from the room's edge: eight steps
         // of 0.5 m tread and 0.3125 m rise, 2 m wide between two cheeks 0.4 m thick that reach the
         // flight's top. These mirror FLIGHT_STEPS, FLIGHT_TREAD, FLIGHT_RISE, CELL, and T of
@@ -51,8 +55,8 @@ namespace Mmorpg.Client.Editor
         public const float StairUpCheek = 0.4f;
         public const float StairUpLength = StairUpSteps * StairUpTread;
 
-        // The black panels that close a StairUp's top reach this high above the flight's top, and
-        // the one behind its highest step is this thick.
+        // The undrawn panels that close a StairUp's top reach this high above the flight's top,
+        // and the one behind its highest step is this thick.
         public const float StairPanelHeight = 2.2f;
         public const float StairPanelThickness = 0.2f;
 
@@ -66,8 +70,11 @@ namespace Mmorpg.Client.Editor
         public const float StairDownWellLength = 3.7f;
         public const float StairDownDepth = 2.8f;
 
-        // The black collidable boxes around a StairDown's well below the floor are this thick.
+        // The black collidable boxes around a StairDown's well below the floor are this thick, and
+        // each lies this far behind the kit's face in the plane of its face toward the well, so
+        // the two never share a plane and flicker.
         public const float StairDownVoidThickness = 0.2f;
+        public const float StairDownVoidGap = 0.02f;
 
         // The kit's pieces whose meshes give the floor its materials and its texture's scale.
         public const string FloorPiece = "Floor";
@@ -554,8 +561,11 @@ namespace Mmorpg.Client.Editor
 
             // Every piece that the kit cuts becomes a piece of the room's cutaway: an outer wall's
             // with the plane of its back face in room space, another's with its joins. A lining
-            // below a chasm's floor is never cut. The kit's own description of the piece is import
-            // data and leaves the scene.
+            // below a chasm's floor is no piece of its own: it moves below the cut root of its
+            // lined wall, the wall it lines or, for a post's lining, the wall whose lining it
+            // ends, where it stays in place, so the cut hides it with that wall and a click
+            // passes it with that wall. The kit's own description of a piece is
+            // import data and leaves the scene.
             public void BuildCutaway()
             {
                 var cutIndices = new int[clones.Length];
@@ -566,6 +576,7 @@ namespace Mmorpg.Client.Editor
                 }
 
                 var pieces = new List<RoomCutawayPiece>();
+                var cutRoots = new Transform[clones.Length];
                 for (var index = 0; index < clones.Length; index++)
                 {
                     var clone = clones[index];
@@ -581,6 +592,7 @@ namespace Mmorpg.Client.Editor
                         continue;
                     }
 
+                    cutRoots[index] = kitPiece.CutRoot;
                     if (kitPiece.Exterior)
                     {
                         var transform = clone.transform;
@@ -614,6 +626,24 @@ namespace Mmorpg.Client.Editor
                 if (!cutaway.TryValidate(out var error))
                 {
                     throw new InvalidOperationException(map.FilePath + ": the room's cutaway is invalid: " + error);
+                }
+
+                for (var index = 0; index < clones.Length; index++)
+                {
+                    var piece = layout.Pieces[index];
+                    if (piece.Kind != UndergroundRoomPieceKind.Lining)
+                    {
+                        continue;
+                    }
+
+                    var root = piece.LinedPiece >= 0 ? cutRoots[piece.LinedPiece] : null;
+                    if (root == null)
+                    {
+                        throw new InvalidOperationException(map.FilePath + ": " + clones[index].name
+                            + " lines no piece that the kit cuts.");
+                    }
+
+                    clones[index].transform.SetParent(root, true);
                 }
             }
 
@@ -906,7 +936,9 @@ namespace Mmorpg.Client.Editor
             }
 
             // A black collidable box under every run of chasm and bridge cells of one level along a
-            // row, ChasmDepth below their level, grown by the wall's thickness on every side.
+            // row, ChasmDepth below their level, grown on every side to the middle of a wall's
+            // body, between the floor's margin and the wall's back: its sides end inside the
+            // linings, so they never show through a lining's ragged lower edge.
             public void BuildChasmBottoms()
             {
                 var levels = new Dictionary<Vector2Int, int>();
@@ -915,7 +947,7 @@ namespace Mmorpg.Client.Editor
                     levels.Add(chasm.Cell, chasm.Level);
                 }
 
-                var grow = grid.Kit.WallThickness;
+                var grow = (grid.Kit.FloorMargin + grid.Kit.WallThickness) * 0.5f;
                 for (var row = 0; row < grid.Rows; row++)
                 {
                     var column = 0;
@@ -980,10 +1012,11 @@ namespace Mmorpg.Client.Editor
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), kind, area);
             }
 
-            // Three black panels close a StairUp's top, so nobody steps off it: one behind its
-            // highest step, drawn toward the room, and one on each cheek along its four highest
-            // steps, drawn toward the flight. Its transition's volume lies on its two highest
-            // steps, as UndergroundRoomPlanner gives it.
+            // Three panels close a StairUp's top, so nobody steps off it: one behind its highest
+            // step, facing the room, and one on each cheek along its four highest steps, facing
+            // the flight. They are not drawn: against the void they would not show, and from the
+            // far side of the stair they would cover the lit room. Its transition's volume lies
+            // on its two highest steps, as UndergroundRoomPlanner gives it.
             private void BuildStairUp(UndergroundRoomPiece piece, int index)
             {
                 var dark = builder.Group(group, DarkGroupName(piece, index), piece.Position, piece.YawDegrees);
@@ -991,23 +1024,20 @@ namespace Mmorpg.Client.Editor
                 var panelY = flightTop + (StairPanelHeight * 0.5f);
                 var cheekX = (StairUpWidth + StairUpCheek) * 0.5f;
                 var cheekLength = 4f * StairUpTread;
-                var panels = new[]
-                {
-                    Panel(dark, "EndPanel",
-                        new Vector3(0f, panelY, -(StairUpLength + (StairPanelThickness * 0.5f))),
-                        new Vector3(StairUpWidth + (2f * StairUpCheek), StairPanelHeight, StairPanelThickness),
-                        Vector3.forward),
-                    Panel(dark, "WestCheekPanel",
-                        new Vector3(-cheekX, panelY, -(StairUpLength - (cheekLength * 0.5f))),
-                        new Vector3(StairUpCheek, StairPanelHeight, cheekLength),
-                        Vector3.right),
-                    Panel(dark, "EastCheekPanel",
-                        new Vector3(cheekX, panelY, -(StairUpLength - (cheekLength * 0.5f))),
-                        new Vector3(StairUpCheek, StairPanelHeight, cheekLength),
-                        Vector3.left)
-                };
+                Panel(dark, "EndPanel",
+                    new Vector3(0f, panelY, -(StairUpLength + (StairPanelThickness * 0.5f))),
+                    new Vector3(StairUpWidth + (2f * StairUpCheek), StairPanelHeight, StairPanelThickness),
+                    Vector3.forward);
+                Panel(dark, "WestCheekPanel",
+                    new Vector3(-cheekX, panelY, -(StairUpLength - (cheekLength * 0.5f))),
+                    new Vector3(StairUpCheek, StairPanelHeight, cheekLength),
+                    Vector3.right);
+                Panel(dark, "EastCheekPanel",
+                    new Vector3(cheekX, panelY, -(StairUpLength - (cheekLength * 0.5f))),
+                    new Vector3(StairUpCheek, StairPanelHeight, cheekLength),
+                    Vector3.left);
 
-                var area = RendererBounds(clones[index], panels);
+                var area = RendererBounds(clones[index], Array.Empty<GameObject>());
                 area.max += Vector3.up * DevelopmentWorld2Builder.OpeningAreaClearance;
                 var ground = PieceWorld(piece, new Vector3(0f, flightTop, -(StairUpLength - (StairUpTread * 0.5f))));
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), TransitionOpeningKind.StairsUp, area);
@@ -1015,18 +1045,21 @@ namespace Mmorpg.Client.Editor
 
             // Black collidable boxes around a StairDown's well below the floor's colliders, on its
             // four sides down past its bottom and under its steps, so nobody leaves the steps
-            // sideways and nothing shows through from outside. Its transition's volume lies on its
-            // three lowest steps, as UndergroundRoomPlanner gives it, so the ground under the
-            // volume's middle lies inside it.
+            // sideways and nothing shows through from outside. The kit draws the well's sides, its
+            // far end, its flight's near end, and its bottom, so each box keeps StairDownVoidGap
+            // behind that face, and the boxes meet at their corners. Its transition's volume lies
+            // on its three lowest steps, as UndergroundRoomPlanner gives it, so the ground under
+            // the volume's middle lies inside it.
             private void BuildStairDown(UndergroundRoomPiece piece, int index)
             {
                 var dark = builder.Group(group, DarkGroupName(piece, index), piece.Position, piece.YawDegrees);
                 const float t = StairDownVoidThickness;
+                const float gap = StairDownVoidGap;
                 var half = StairDownWellWidth * 0.5f;
                 var length = StairDownWellLength;
                 var bottom = -StairDownDepth;
                 var sideTop = FloorUnderside - piece.Position.y;
-                var sideBottom = bottom - t;
+                var sideBottom = bottom - gap - t;
                 if (sideTop <= sideBottom)
                 {
                     throw new InvalidOperationException(map.FilePath + ": the well of " + clones[index].name
@@ -1035,18 +1068,20 @@ namespace Mmorpg.Client.Editor
 
                 var sideY = (sideTop + sideBottom) * 0.5f;
                 var sideHeight = sideTop - sideBottom;
+                var sideX = half + gap + (t * 0.5f);
+                var inside = StairDownWellWidth + (2f * gap);
                 var boxes = new[]
                 {
-                    builder.VoidBox(dark, "VoidWest", new Vector3(-(half + (t * 0.5f)), sideY, -length * 0.5f),
-                        new Vector3(t, sideHeight, length + (2f * t)), true),
-                    builder.VoidBox(dark, "VoidEast", new Vector3(half + (t * 0.5f), sideY, -length * 0.5f),
-                        new Vector3(t, sideHeight, length + (2f * t)), true),
-                    builder.VoidBox(dark, "VoidNorth", new Vector3(0f, sideY, t * 0.5f),
-                        new Vector3(StairDownWellWidth, sideHeight, t), true),
-                    builder.VoidBox(dark, "VoidSouth", new Vector3(0f, sideY, -(length + (t * 0.5f))),
-                        new Vector3(StairDownWellWidth, sideHeight, t), true),
-                    builder.VoidBox(dark, "VoidBottom", new Vector3(0f, bottom - (t * 0.5f), -length * 0.5f),
-                        new Vector3(StairDownWellWidth, t, length), true)
+                    builder.VoidBox(dark, "VoidWest", new Vector3(-sideX, sideY, -length * 0.5f),
+                        new Vector3(t, sideHeight, length + (2f * (gap + t))), true),
+                    builder.VoidBox(dark, "VoidEast", new Vector3(sideX, sideY, -length * 0.5f),
+                        new Vector3(t, sideHeight, length + (2f * (gap + t))), true),
+                    builder.VoidBox(dark, "VoidNorth", new Vector3(0f, sideY, gap + (t * 0.5f)),
+                        new Vector3(inside, sideHeight, t), true),
+                    builder.VoidBox(dark, "VoidSouth", new Vector3(0f, sideY, -(length + gap + (t * 0.5f))),
+                        new Vector3(inside, sideHeight, t), true),
+                    builder.VoidBox(dark, "VoidBottom", new Vector3(0f, bottom - gap - (t * 0.5f), -length * 0.5f),
+                        new Vector3(inside, t, length + (2f * gap)), true)
                 };
 
                 var tread = StairDownTread;
@@ -1056,9 +1091,9 @@ namespace Mmorpg.Client.Editor
                 builder.NameOpening(piece.TransitionId, new Vector2(ground.x, ground.z), TransitionOpeningKind.StairsDown, area);
             }
 
-            private GameObject Panel(Transform parent, string name, Vector3 center, Vector3 size, Vector3 face)
+            private static void Panel(Transform parent, string name, Vector3 center, Vector3 size, Vector3 face)
             {
-                return DevelopmentWorldBuilder.CastNoShadows(builder.OneSidedBox(parent, name, center, size, face, builder.Palette.Void));
+                DevelopmentWorldBuilder.UndrawnOneSidedBox(parent, name, center, size, face);
             }
 
             // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it, a light

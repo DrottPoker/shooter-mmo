@@ -20,21 +20,21 @@ namespace Mmorpg.Client.Editor
         // from the wall's line.
         public const float FrameVolumeBelowFloor = 0.2f;
         public const float FrameVolumeAboveFloor = 2.2f;
-        public const float FrameArrivalDistance = 3f;
+        public const float FrameArrivalDistance = 1.5f;
 
         // A StairUp's end: its volume on its two highest steps reaches this far below the
         // flight's top and this high above it, and its arrival lies this far into the room from
         // the stair's edge.
         public const float StairUpVolumeBelowTop = 0.5f;
         public const float StairUpVolumeAboveTop = 2f;
-        public const float StairUpArrivalDistance = 3f;
+        public const float StairUpArrivalDistance = 1f;
 
         // A StairDown's end: its volume on its three lowest steps reaches this far below the
         // lowest step's top and is this high, and its arrival lies this far into the room from the
         // stair's edge, in its entry cell.
         public const float StairDownVolumeBelowStep = 0.2f;
         public const float StairDownVolumeHeight = 1.2f;
-        public const float StairDownArrivalDistance = 1.5f;
+        public const float StairDownArrivalDistance = 1f;
 
         // The steps of a StairUp and of a StairDown that hold the volume.
         private const int StairUpVolumeSteps = 2;
@@ -195,8 +195,9 @@ namespace Mmorpg.Client.Editor
 
         // The arrival of an opening's end in its room stands on a cell of floor without a piece,
         // at the level of the opening's entry cell, so a character arriving stands on the floor.
-        // The map's rules check the entry cell only; the arrival lies beyond it for every opening
-        // but a StairDown. A drop needs no check: its mark is the floor of its cell.
+        // Every opening's arrival lies in its entry cell, which the map's rules hold flat at the
+        // opening's level but let hold a piece; the check also holds should an arrival lie
+        // beyond it. A drop needs no check: its mark is the floor of its cell.
         private static void CheckArrival(
             UndergroundRoomMap map,
             UndergroundRoomGrid grid,
