@@ -593,7 +593,9 @@ as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Planned: tunnels
 under terrain whose ground fades. Only the walls and roofs of buildings and
 rooms open. A tunnel under terrain and everything else, such as a tree, a
 cliff, a prop, a pillar, a bridge, or a timber frame, stay solid in the
-picture, and outdoors they only pull the camera in front of them.
+picture. Outdoors the camera passes small single things, such as a tree trunk
+or a sign post, and world barriers, such as the ground, a wall, or a bridge,
+pull it in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides
@@ -729,6 +731,13 @@ RuneScape does, opened above the character.
   character is visible or on the character itself. This holds in every place:
   on the surface, in buildings, and underground. Other characters, NPCs, and
   Mobs show no silhouette.
+- Outdoors the camera passes small single things, such as props, tree trunks,
+  boulders, sign posts, cover blocks, crates, and corpses, so they may stand
+  between the camera and the character, where the silhouette shows the
+  character. World barriers stop the camera: the ground and terrain, mountains
+  and big rock, walls, buildings, stairs, platforms, and bridges. A thing is a
+  world barrier unless it is marked as one the camera passes, so a new wall or
+  floor is never passed by mistake. Underground the camera passes everything.
 - Darkness is presentation only. It hides nobody: the server sends the
   characters near a player as it does outdoors, and SimulationWorker knows
   nothing about what a client lights.

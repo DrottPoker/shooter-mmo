@@ -1,3 +1,4 @@
+using Mmorpg.Client.Worlds;
 using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
@@ -290,9 +291,17 @@ namespace Mmorpg.Client.Gameplay
                     continue;
                 }
 
-                resolvedDistance = Mathf.Min(
-                    resolvedDistance,
-                    Mathf.Max(0.1f, hit.distance - collisionPadding));
+                // A small single thing marked CameraPassable stands in front of the character
+                // instead, where the silhouette shows it. The mark is looked up only for a hit
+                // that would pull the camera in.
+                var hitDistance = Mathf.Max(0.1f, hit.distance - collisionPadding);
+                if (hitDistance >= resolvedDistance
+                    || hit.collider.GetComponentInParent<CameraPassable>() != null)
+                {
+                    continue;
+                }
+
+                resolvedDistance = hitDistance;
             }
 
             return resolvedDistance;

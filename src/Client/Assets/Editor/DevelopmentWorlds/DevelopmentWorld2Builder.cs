@@ -110,11 +110,18 @@ namespace Mmorpg.Client.Editor
             BuildOpenHouse(builder, town);
             BuildTestHouse(builder, town);
 
+            // The camera passes every crate.
             var crates = builder.Group(town, "Crates");
-            builder.Box(crates, "Crate01", new Vector3(20f, 1f, -20f), new Vector3(2f, 2f, 2f), palette.Traversal);
-            builder.Box(crates, "Crate02", new Vector3(23f, 0.75f, -21f), new Vector3(1.5f, 1.5f, 1.5f), palette.Traversal, true, 20f);
-            builder.Box(crates, "Crate03", new Vector3(21f, 0.5f, -24f), new Vector3(1f, 1f, 1f), palette.Traversal, true, -15f);
-            builder.Box(crates, "Crate04", new Vector3(26f, 1f, -26f), new Vector3(2f, 2f, 2f), palette.Traversal, true, 10f);
+            foreach (var crate in new[]
+                     {
+                         builder.Box(crates, "Crate01", new Vector3(20f, 1f, -20f), new Vector3(2f, 2f, 2f), palette.Traversal),
+                         builder.Box(crates, "Crate02", new Vector3(23f, 0.75f, -21f), new Vector3(1.5f, 1.5f, 1.5f), palette.Traversal, true, 20f),
+                         builder.Box(crates, "Crate03", new Vector3(21f, 0.5f, -24f), new Vector3(1f, 1f, 1f), palette.Traversal, true, -15f),
+                         builder.Box(crates, "Crate04", new Vector3(26f, 1f, -26f), new Vector3(2f, 2f, 2f), palette.Traversal, true, 10f)
+                     })
+            {
+                DevelopmentWorldBuilder.CameraPasses(crate);
+            }
         }
 
         // The pilot keep, a building from Blender that opens, as its imported model: its
@@ -137,7 +144,8 @@ namespace Mmorpg.Client.Editor
         }
 
         // Four pillars carry a roof with 4 m of headroom: camera and roof clicks. The roof
-        // fades while the character stands below it.
+        // fades while the character stands below it. The camera passes the pillars but stops at
+        // the roof.
         private static void BuildArcade(DevelopmentWorldBuilder builder, Transform town)
         {
             var palette = builder.Palette;
@@ -145,7 +153,8 @@ namespace Mmorpg.Client.Editor
             var pillars = builder.Group(arcade, "Pillars");
             foreach (var corner in new[] { new Vector2(16f, 16f), new Vector2(28f, 16f), new Vector2(16f, 28f), new Vector2(28f, 28f) })
             {
-                builder.Box(pillars, "Pillar" + corner.x + "_" + corner.y, new Vector3(corner.x, 2f, corner.y), new Vector3(1f, 4f, 1f), palette.Structure);
+                DevelopmentWorldBuilder.CameraPasses(builder.Box(pillars, "Pillar" + corner.x + "_" + corner.y,
+                    new Vector3(corner.x, 2f, corner.y), new Vector3(1f, 4f, 1f), palette.Structure));
             }
 
             var roof = builder.Group(arcade, "Roof");

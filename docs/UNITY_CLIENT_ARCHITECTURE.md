@@ -2192,7 +2192,17 @@ Camera's field of view at runtime.
 
 A non-allocating spherecast from the pivot pulls the camera in front of
 obstructions at once and eases it back out, and it filters the local player
-hierarchy. While `CollisionEnabled` is off the camera skips the spherecast and
+hierarchy. It also skips a collider with a `CameraPassable` (Worlds assembly)
+on itself or on a parent, the mark of a small single thing the camera passes,
+such as a tree, a sign, a crate, a boulder, a pillar, a cover block, or a
+corpse; the mark is looked up only for a hit that would pull the camera in, and
+`GetComponentInParent` allocates nothing in a player. A collider without the
+mark is a world barrier, so a new wall or floor is never passed by mistake.
+The development World builders put the mark on the root of each such thing,
+see [Development Worlds](DEVELOPMENT_WORLDS.md), and
+`CorpsePresentationController` on each corpse's presentation, whose collider
+still takes the pointer's clicks. Movement and the baked collision do not read
+the mark. While `CollisionEnabled` is off the camera skips the spherecast and
 stands at its wanted distance, as in an underground place, whose walls it
 passes. `RotateYaw` turns it around the player by degrees, as after a
 transition; see [Places And Transitions](#places-and-transitions). Scrolling over
@@ -2664,8 +2674,10 @@ The cutaway is Provisional, with these limits:
   flush against the far face of a hidden part's box, such as the base of a cut
   wall, is passed too, because the ray goes on just behind the box.
 - Nameplates behind walls or floors that are not hidden still show.
-- Only cutaway buildings open. A building without a `BuildingCutaway`, the
-  terrain, sign posts, and other single things still pull the camera in.
+- Only cutaway buildings open. A building without a `BuildingCutaway` and the
+  terrain still pull the camera in; sign posts and other small single things
+  marked `CameraPassable` stay whole, and the camera passes them, see
+  [Orbit Camera](#orbit-camera).
 - A room opens only for the character in its footprint, so a room next to it
   that stands in the camera's way stays whole.
 - A hidden part that cannot fade, on another shader than URP Lit or without the
@@ -2689,7 +2701,11 @@ Only the walls and roofs of buildings and underground rooms open, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 Everything else stays solid and may hide the local player's character, and
 there the client draws a dark silhouette of the character on it, as
-[Orbit Camera](GAME_FEATURES.md#orbit-camera) describes.
+[Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Outdoors the camera
+passes the small single things marked `CameraPassable`, such as a tree trunk,
+a sign post, or a corpse, so these stand in front of the character with the
+silhouette on them instead of pulling the camera in; see
+[Orbit Camera](#orbit-camera).
 
 - **Marking.** A renderer is marked by a rendering layer bit,
   `OccludedSilhouette.RenderingLayer`, bit 30, which is added to its
