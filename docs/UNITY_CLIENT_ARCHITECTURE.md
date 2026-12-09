@@ -94,6 +94,7 @@ largest, is split by area:
 | `Editor/WorldBuilder` | The [World Builder](DEVELOPMENT_WORLDS.md#world-builder): `WorldBuilder`, which rebuilds and validates a scene, its window, its live rebuild, the rebuild from the saved scene after its changes are thrown away, the shapes it adds, the mesh assets it writes, the shared handles of an outline, and `TerrainCarver`, which carves the water's beds into a terrain and keeps what it changed in a hidden part of the terrain asset |
 | `Editor/Water` | `WaterAssets`, which writes the water's textures and materials, and the water of the World Builder: the builders of the lake, river, sea, and waterfall meshes, the beds the water carves, the editors of their shapes, and the water validation |
 | `Editor/Ui` | `UiSpriteImportRules` and `UiThemeBuilder`, the import and build side of [UI Art](ART_PIPELINE.md#ui-art) |
+| `Editor/Rendering` | `OccludedSilhouetteRendererSetup`, which puts the [occluded character silhouette](#occluded-character-silhouette)'s renderer feature on the URP renderers |
 
 The item catalog, Actor Studio, Spawn Authoring, and Quest Studio windows live
 in the shared WorldData package at `src/Shared/WorldData/Editor`.
@@ -102,7 +103,7 @@ in the shared WorldData package at `src/Shared/WorldData/Editor`.
 
 | Folder | Holds |
 | --- | --- |
-| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Cutaway`, `Items`, `Movement`, `Networking`, `Places`, `Progression`, `Protocol`, `Quests`, and `WorldActors` |
+| `Tests/EditMode` | The EditMode assembly, with a folder per area: `Art`, `Bodies`, `Cloth`, `Combat`, `Core`, `Cutaway`, `Items`, `Movement`, `Networking`, `Places`, `Progression`, `Protocol`, `Quests`, `WorldActors`, and `Worlds` |
 | `Tests/EditMode/Fixtures` | Test-owned fixtures: a collision world, an item catalog, actor content, the quest catalog, and a copy of the quest content |
 | `Tests/Shared` | The assembly `Mmorpg.SharedTests`: test sources that the .NET test projects compile too and that the EditMode and PlayMode tests run, the PlayMode tests also in a built player |
 | `Tests/PlayMode` | The PlayMode assembly; `Player` holds the goldens that run in a built player |
@@ -127,6 +128,7 @@ goes there too:
 | `Art Pipeline > Wardrobe`, `Update Appearance Catalogs`, `Create Missing Materials`, `Build Creature Presentations`, `Measure Cloth`, `Write Cloth Fixtures` | Art pipeline tools | [Art Pipeline](ART_PIPELINE.md) |
 | `UI > Build UI Fonts`, `UI > Build UI Theme` | Makes the UI font assets and fills the UI theme from its sprites | [UI Art](ART_PIPELINE.md#ui-art) |
 | `Water > Create Water Textures And Materials` | Writes the water's textures and materials | [Water](ART_PIPELINE.md#water) |
+| `Rendering > Add Occluded Silhouette To Renderers` | Puts the silhouette's renderer feature with its shader on every URP renderer | [Occluded Character Silhouette](#occluded-character-silhouette) |
 | `World Builder` | Adds and shapes lakes, rivers, seas, and waterfalls, lets them shape a terrain, lists their problems, and rebuilds and bakes | [World Builder](DEVELOPMENT_WORLDS.md#world-builder) |
 
 ## Assemblies
@@ -141,7 +143,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Cloth` | `ClothPose`, the cloth's target pose on plain data, `ClothSprings`, the springs that swing the cloth on it, `ClothWorld` and its Burst jobs, `ClothMath`, and the cloth's data types | none |
 | `Mmorpg.Client.Api` | `ApiClient`, HTTP contracts, `ApiError` | none |
 | `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves the content set at start | Api |
-| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, those of one cut piece of an underground kit, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
+| `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, `OccludedSilhouette` and `OccludedSilhouetteRendererFeature`, the [occluded character silhouette](#occluded-character-silhouette), the World Builder's shapes: `WorldBuilderShape`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, those of one cut piece of an underground kit, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
 | `Mmorpg.Client.Networking` | `RealtimeSimulationClient` with its transport `IRealtimeTransport` and `LiteNetLibRealtimeTransport`, and its parts: `RealtimeSession` with `IRealtimeSession`, `RealtimeMessageTable`, `RealtimePresenceRegistry`, a channel per feature such as `IRealtimeCorpseChannel`, `RealtimeDiagnostics` with `IRealtimeDiagnostics`, `RealtimeSender`, and `RealtimeConnection`; `NetworkMovementSession`, `ClientSessionRecovery`, `WorldExit`, and `ProgressionClientState`, which the items, quests, and UI read the character's level from | Api, Core, Worlds |
 | `Mmorpg.Client.Items` | Inventory, corpse, and vendor client state, prediction, and rules, the item catalog, presentation catalog loading | Api, Core, Networking |
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
@@ -161,7 +163,7 @@ without the inventory's assembly. Cloth references the packages `Unity.Burst`,
 `Unity.Collections`, and `Unity.Mathematics`; Gameplay references Cloth,
 `Unity.Mathematics`, and `Unity.Collections`. Worlds references
 `Unity.RenderPipelines.Core.Runtime` and `Unity.RenderPipelines.Universal.Runtime`
-for the water's renderer feature and for `CameraRendering`, so Gameplay copies a
+for the renderer features of the water and the silhouette and for `CameraRendering`, so Gameplay copies a
 camera's pipeline settings without a reference of its own. Ui references
 `Unity.TextMeshPro`, because every new text is TextMesh Pro, as
 [Text And Fonts](#text-and-fonts) describes.
@@ -194,7 +196,10 @@ writes the appearance catalogs of the exported bodies; see
 which signs in and enters a World through the running client as the PlayMode
 tests of the live stack do, it also references Api, Networking, App, whose
 `ClientBootstrap` holds the running client's session, and
-`Unity.ResourceManager`, whose handle the World scene's load returns. Gameplay
+`Unity.ResourceManager`, whose handle the World scene's load returns. It
+references `Unity.RenderPipelines.Core.Runtime` and
+`Unity.RenderPipelines.Universal.Runtime` so `OccludedSilhouetteRendererSetup`
+can put its feature on the URP renderers. Gameplay
 shows its internals to the Editor assembly, besides the EditMode and PlayMode
 tests, so the capture dresses its bodies with `WorldSceneContext`'s shared
 `BodyMeshes` and `BodyMaterials` and keeps their lids out of `EyelidScheduler`.
@@ -253,7 +258,9 @@ downsampling on PC, because the water shaders read the ground and the color
 behind their surfaces, and both renderers carry `WaterRendererFeature`, the only
 pass that draws the water surfaces: before the other transparent objects, after
 which it copies the camera's color with the water to
-`_WaterSceneColorTexture` for the waterfalls; see [Water](ART_PIPELINE.md#water). Every project
+`_WaterSceneColorTexture` for the waterfalls; see [Water](ART_PIPELINE.md#water). Both
+renderers also carry `OccludedSilhouetteRendererFeature`, which draws the
+[occluded character silhouette](#occluded-character-silhouette). Every project
 material uses a URP shader, one of the project's shaders built on URP Lit, or one
 of the project's URP water shaders; the runtime fallback presentation sets both
 `_BaseColor` and `_Color`, so it stays correct in any pipeline. There is no
@@ -2675,6 +2682,90 @@ The cutaway is Provisional, with these limits:
   would need its keyword set among the variants, which
   `BuildingCutawayFadeVariants` adds once such a material is a building's, an
   underground kit's, or the palette's.
+
+### Occluded Character Silhouette
+
+Only the walls and roofs of buildings and underground rooms open, as
+[Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
+Everything else stays solid and may hide the local player's character, and
+there the client draws a dark silhouette of the character on it, as
+[Orbit Camera](GAME_FEATURES.md#orbit-camera) describes.
+
+- **Marking.** A renderer is marked by a rendering layer bit,
+  `OccludedSilhouette.RenderingLayer`, bit 30, which is added to its
+  `renderingLayerMask` and never replaces it; no GameObject layer is used.
+  `OccludedSilhouette.Mark(root)` in `Mmorpg.Client.Worlds` sets it on every
+  `MeshRenderer` and `SkinnedMeshRenderer` below a root, enabled or not, and
+  on no other renderer, such as a particle effect or a line. Neither pipeline
+  asset uses light layers or decal layers, so no other system reads the bit.
+- **Where the local body is marked.** The body, its garments, hair, and held
+  items are one `CombinedBody` renderer, which
+  `PlayerBodyAppearance.CombineParts` creates once per body and which a change
+  of the look or the equipment keeps, giving it another mesh and materials
+  only; see [Combined Bodies](#combined-bodies). A new renderer appears only
+  when `PlayerBodySlot.Show` puts in another body, at the spawn and when the
+  body model changes. `WorldSceneContext.CombineLocalBody` is the one point
+  every such path of the local player passes: it combines the body, marks the
+  local player's `PlayerBodySlot`, and tints the body. Remote players, Mobs, and
+  actors are not marked; marking one more object is one call to `Mark`.
+- **Drawing.** `OccludedSilhouetteRendererFeature` on both renderers enqueues
+  one render graph pass at `RenderPassEvent.AfterRenderingSkybox`, so after the
+  opaque objects and the sky and before the water and the other transparent
+  objects. It draws the marked renderers, filtered by the bit over every render
+  queue, twice against the camera's color and depth-stencil, with
+  `DrawingSettings.overrideShader` set to `Hidden/Mmorpg/OccludedSilhouette`
+  (`Assets/Art/Shaders/OccludedSilhouette.shader`) and its pass index. An
+  override shader, unlike an override material, keeps each material's own
+  properties and keywords. The pass draws for Game and Scene View cameras
+  only; a preview stage, such as the character select's, draws a body of its
+  own that is never marked, so it needs no exception of its own.
+- **The shader's passes.** Pass 0, `Mark`, draws where the character is
+  visible: `ColorMask 0`, `ZWrite Off`, `ZTest LEqual`, `Offset -1, -1`, so its
+  depth never loses against the character's own shader, and it sets stencil
+  bit 64. Pass 1, `Silhouette`, draws where the character is hidden:
+  `ZTest Greater`, `ZWrite Off`, `Blend SrcAlpha OneMinusSrcAlpha`, and only
+  where bit 64 is not set, setting it as it draws. The mark keeps the
+  silhouette off the character itself, such as an arm behind its torso, and
+  the replace draws each pixel once, so overlapping parts darken once. Both
+  passes draw both faces, as garments do.
+- **Alpha clip.** Every garment cuts at its alpha, such as the net shirt's
+  holes. `Mmorpg/Garment`, `Mmorpg/Character Skin`, and URP Lit name the base
+  map, its scale and offset, the color, and the cutoff alike, `_BaseMap`,
+  `_BaseMap_ST`, `_BaseColor`, and `_Cutoff`, and the silhouette shader declares
+  them in its `UnityPerMaterial` buffer. With `_ALPHATEST_ON` both passes cut
+  where the material's own depth pass cuts, with URP's `Alpha` of the base
+  map's alpha times the color's; a material without a base map reads the white
+  default and cuts nowhere. The keyword is a `multi_compile_local_fragment`,
+  because no material uses the shader, and a build would strip a shader
+  feature's variant.
+- **Stencil bits.** Bit 1 is URP's motion vectors, bit 128 the water's, and bit
+  64 the silhouette's, `OccludedSilhouette.StencilBit`.
+- **Color.** The feature's serialized color, `(0.03, 0.04, 0.06, 0.6)` by
+  default, reaches the shader as the global `_OccludedSilhouetteColor`, which
+  the pass sets before it draws, because a material property would come from
+  the character's own materials.
+- **Setup.** `MMORPG > Tools > Rendering > Add Occluded Silhouette To
+  Renderers`, `OccludedSilhouetteRendererSetup.Apply`, puts one active feature
+  with the shader on every renderer of the pipeline assets that the graphics
+  settings and the quality levels use, as URP's renderer Inspector adds one,
+  and gives a feature without a shader the shader; running it again changes
+  nothing. The feature holds the shader in a serialized field, so a player
+  build includes it. `AuthoredGameplayAssetTests` checks that both renderers
+  carry exactly one active feature with the shader.
+- **Tests.** `OccludedSilhouetteMarkTests` checks the marking,
+  `OccludedSilhouetteRenderTests` renders a stage with a wall, marked and
+  unmarked spheres, and an alpha-clipped garment quad, in the `Graphics`
+  category, and `OccludedSilhouettePlayModeTests` checks that only the local
+  player's combined body is marked, also after its body model changes.
+
+Limits:
+
+- Only the local player's character is marked.
+- The color is a first value, not yet tuned in play.
+- Transparent objects, such as the water, draw after the silhouette, so they
+  never show one.
+- A soft see-through garment, which a planned veil would be, would need its
+  own rule: the silhouette cuts only at an alpha clip.
 
 ### Places And Transitions
 

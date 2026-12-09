@@ -428,8 +428,7 @@ namespace Mmorpg.Client.Gameplay
                 return false;
             }
 
-            CombineBody(localPlayer);
-            ApplyLocalBodyTint();
+            CombineLocalBody();
             BeginEntry();
             if (bodyTint != null)
             {
@@ -1130,6 +1129,17 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
+        // The local player's body after it was put in: combined, marked for the silhouette that
+        // shows it where something hides it, and tinted. Every path that puts in a local body comes
+        // here, and only the local body is marked.
+        private void CombineLocalBody()
+        {
+            CombineBody(localPlayer);
+            var slot = SlotOf(localPlayer);
+            OccludedSilhouette.Mark(slot != null ? slot.transform : null);
+            ApplyLocalBodyTint();
+        }
+
         private void OnBodyTintChanged()
         {
             ApplyLocalBodyTint();
@@ -1171,8 +1181,7 @@ namespace Mmorpg.Client.Gameplay
                 // The World waits for the new look's content instead.
                 if (ShowLocalModel())
                 {
-                    CombineBody(localPlayer);
-                    ApplyLocalBodyTint();
+                    CombineLocalBody();
                     OfferLocalBody();
                 }
 
@@ -1194,8 +1203,7 @@ namespace Mmorpg.Client.Gameplay
 
             if (ShowLocalModel())
             {
-                CombineBody(localPlayer);
-                ApplyLocalBodyTint();
+                CombineLocalBody();
                 OfferLocalBody();
             }
 

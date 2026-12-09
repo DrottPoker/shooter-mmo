@@ -400,6 +400,15 @@ not implemented, and running with run energy is planned in
   because it stands in the camera's way, does not pull it in with its hidden
   roof, storeys, and cut walls, or with a storey that shows early on a stair,
   as [Buildings](#buildings) describes.
+- Only the walls and roofs of buildings and underground rooms open. Where
+  anything else hides the player's own character, such as a tree, a cliff, a
+  prop, a pillar, a bridge, a rail, or a timber frame, or another character, a
+  dark, half-transparent silhouette of the character shows on it, in the
+  character's shape with its garments, hair, and held items, and with the holes
+  of a garment such as a net shirt. It shows on the surface, in buildings, and
+  underground. No silhouette shows where the character is visible, and none on
+  the character itself, such as an arm behind its own body. Other players,
+  NPCs, and Mobs have none.
 - Scrolling over a panel does not zoom.
 
 ## Buildings
@@ -488,8 +497,9 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
   movement, sight, and arrows for everyone, and other players see the building
   as it is from where they stand.
 - Only buildings authored to open do so. Other buildings, terrain, trees,
-  cliffs, sign posts, and other things outdoors do not fade yet and still pull
-  the camera in.
+  cliffs, sign posts, and other things outdoors stay solid and still pull the
+  camera in; where one hides the player's own character, its dark silhouette
+  shows, as [Orbit Camera](#orbit-camera) describes.
 
 ## Moving Between Places
 

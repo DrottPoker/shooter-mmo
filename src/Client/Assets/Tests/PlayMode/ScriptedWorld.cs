@@ -64,7 +64,9 @@ namespace Mmorpg.Client.Tests.PlayMode
             get { return hub.Movement; }
         }
 
-        public IEnumerator Load(PresentationBudget budget)
+        // A look setting, if given, is the stored look of the local player's character, which the
+        // test can change as the server would.
+        public IEnumerator Load(PresentationBudget budget, PlayerBodyLookSetting lookSetting = null)
         {
             PlayModeClient.Session.SignOut();
             yield return PlayModeClient.WaitForContent();
@@ -90,7 +92,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             session.EnterWorld(joined);
             LocalPlayers = new LocalPlayerSource();
             Context.Initialize(session, hub.Session, hub.Movement, hub.Players, hub.Looks, hub.Admin, LocalPlayers,
-                new WorldInputFocus(), null, null, null, budget);
+                new WorldInputFocus(), null, lookSetting, null, budget);
             Context.enabled = true;
         }
 
