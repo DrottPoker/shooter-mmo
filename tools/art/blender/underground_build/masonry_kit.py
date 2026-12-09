@@ -216,6 +216,9 @@ def stair_down():
              [(0, 1, 2, 3)], STONE_DARK, closed=False)
     well.add([(inner, -length, bottom), (-inner, -length, bottom), (-inner, -length, 0.0), (inner, -length, 0.0)],
              [(0, 1, 2, 3)], STONE_DARK, closed=False)
+    # The riser from the first step up to the floor's edge, seen when one looks back up the stair.
+    well.add([(-inner, 0.0, -FLIGHT_RISE), (inner, 0.0, -FLIGHT_RISE), (inner, 0.0, 0.0), (-inner, 0.0, 0.0)],
+             [(0, 1, 2, 3)], STONE_DARK, closed=False)
     curb = Part("StairDown_Curb", root)
     for name, lo, hi in (("West", (-HALF, -2.0 * CELL, 0.0), (-inner, 0.0, WELL_CURB_HEIGHT)),
                          ("East", (inner, -2.0 * CELL, 0.0), (HALF, 0.0, WELL_CURB_HEIGHT)),

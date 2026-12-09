@@ -1078,6 +1078,24 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(Box(down, "CurbWest").max.x, Is.EqualTo(-half).Within(Tolerance), kitName);
                 Assert.That(Box(down, "CurbEast").min.x, Is.EqualTo(half).Within(Tolerance), kitName);
                 Assert.That(Box(down, "CurbEnd").max.z, Is.EqualTo(-UndergroundRoomBuilder.StairDownWellLength).Within(Tolerance), kitName);
+
+                // The well's riser closes it below the floor's edge, from the first step's top
+                // up to the floor across the well's width, and faces into the well.
+                var well = down.Find("StairDown_Well");
+                Assert.That(well, Is.Not.Null, kitName + " StairDown_Well");
+                var wellMesh = well.GetComponent<MeshFilter>().sharedMesh;
+                var riserFoot = wellMesh.vertices
+                    .Select((vertex, index) => (
+                        Point: down.InverseTransformPoint(well.TransformPoint(vertex)),
+                        Normal: down.InverseTransformDirection(well.TransformDirection(wellMesh.normals[index]))))
+                    .Where(vertex => Mathf.Abs(vertex.Point.z) < Tolerance
+                        && Mathf.Abs(vertex.Point.y + UndergroundRoomBuilder.StairDownRise) < Tolerance)
+                    .ToArray();
+                var riserEnds = riserFoot.Select(vertex => vertex.Point.x).OrderBy(x => x).ToArray();
+                Assert.That(riserEnds, Has.Length.EqualTo(2), kitName + " riser");
+                Assert.That(riserEnds[0], Is.EqualTo(-half).Within(Tolerance), kitName + " riser");
+                Assert.That(riserEnds[1], Is.EqualTo(half).Within(Tolerance), kitName + " riser");
+                Assert.That(riserFoot.Select(vertex => vertex.Normal.z), Has.All.EqualTo(-1f).Within(Tolerance), kitName + " riser");
             }
         }
 

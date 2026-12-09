@@ -29,25 +29,25 @@
     "triangleBudget": 4000,
     "content": {
         "version": 1,
-        "sourceSha256": "85e0b8cdad660684090d6d8c3dd8b155a420a049d56474c3e723cb92f0ddffd0",
+        "sourceSha256": "a7437febb229ec3042af271463cbe6b124730dc2c1ef2b078bd1c94713f6faa5",
         "stages": {
-            "model": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851"
+            "model": "53a6067ca78b55c8539f2e66c532a2e777b4036d1d182266b2763249ad572db0"
         },
         "parts": {
             "materials": "ec0e8a510d9c0ee35759189c5c9cd1567c673ae89a5f442bc3787c70ccbf1795",
-            "shape": "998c891ad1c1bee2ba1be6a1cb5979678bb34fc080ce2a296da2e4c66bcb439b",
-            "uv": "ad8847140eaff5d1b28b4efb94842d14d6f179c11574426f209d58ffb4ae07ec"
+            "shape": "bd295c79516e7ffada20812dc1cb85ad6f7ec17c2dbc8fce74adc43a095d4443",
+            "uv": "b48139f4eafc2e460d3d5fb1bc850c7c04764d81588c51c04f122c6994bc9067"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-12-07",
-            "contentSha256": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851"
+            "date": "2026-12-09",
+            "contentSha256": "53a6067ca78b55c8539f2e66c532a2e777b4036d1d182266b2763249ad572db0"
         }
     },
     "export": {
-        "contentSha256": "5e603d6b0c2bb198b0bbe9421932be16095f0036575318feec8695592a851851",
-        "targetSha256": "7dd096c35f448f3605e5373edb47228d3c705892cdbe1071f8ee368bc003f92f",
+        "contentSha256": "53a6067ca78b55c8539f2e66c532a2e777b4036d1d182266b2763249ad572db0",
+        "targetSha256": "65857b0cc886fc641c3d7217509aecc723e7870f4b7c4610200c9894e6123f92",
         "materials": [
             {
                 "name": "M_Masonry_Floor",
