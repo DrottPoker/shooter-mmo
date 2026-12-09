@@ -191,7 +191,10 @@ namespace Mmorpg.Client.Tests.EditMode
                     "Mmorpg.Client.Api",
                     "Mmorpg.Client.Networking",
                     "Mmorpg.Client.App",
-                    "Unity.ResourceManager"
+                    "Unity.ResourceManager",
+                    // OccludedSilhouetteRendererSetup puts its renderer feature on the URP renderers.
+                    "Unity.RenderPipelines.Core.Runtime",
+                    "Unity.RenderPipelines.Universal.Runtime"
                 }
             };
 

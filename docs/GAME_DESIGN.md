@@ -60,8 +60,8 @@ elemental damage and resistances, threat, healing abilities with Healing
 Power, potions, food, and drinking, movement impairments, Movement Speed,
 talents, an editor for Mob combat profiles, profession levels and crafting, the
 other gathering professions, open-topped underground places and the transition
-that leads there, tunnels whose ground above fades, the fade of trees and
-cliffs outdoors, gameplay rule areas with their own body times, the hostile flag
+that leads there, tunnels whose ground above fades, gameplay rule areas with
+their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
 [Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status. The status
@@ -587,11 +587,13 @@ through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own
 character, as
-[Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.
-Planned: the fade of single things that cover the character outdoors, such as
-trees and cliffs; and tunnels under terrain whose ground fades. A tunnel under terrain
-and everything outdoors stay solid in the picture, and only pull the camera in
-front of them.
+[Moving Between Places](GAME_FEATURES.md#moving-between-places) describes; and
+the dark silhouette of the player's own character where a solid thing hides it,
+as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Planned: tunnels
+under terrain whose ground fades. Only the walls and roofs of buildings and
+rooms open. A tunnel under terrain and everything else, such as a tree, a
+cliff, a prop, a pillar, a bridge, or a timber frame, stay solid in the
+picture, and outdoors they only pull the camera in front of them.
 
 The camera always looks down at the character, and every action is a click in
 the world. A roof or wall between the camera and the character therefore hides
@@ -719,6 +721,14 @@ RuneScape does, opened above the character.
   sight, a faint cool light from straight above that gives bodies their
   shadow, warm lights from torches and fires, and a faint light around the
   player's own character.
+- Only the walls and roofs of buildings and underground rooms open for the
+  character. Everything else, such as a tree, a cliff, a prop, a pillar, a
+  bridge, or a timber frame, stays solid and may hide the player's own
+  character. Where it does, a dark silhouette of the character shows on it, so
+  the player sees that the character stands behind it; none shows where the
+  character is visible or on the character itself. This holds in every place:
+  on the surface, in buildings, and underground. Other characters, NPCs, and
+  Mobs show no silhouette.
 - Darkness is presentation only. It hides nobody: the server sends the
   characters near a player as it does outdoors, and SimulationWorker knows
   nothing about what a client lights.
@@ -742,11 +752,7 @@ RuneScape does, opened above the character.
 
 - The fog ends sight at about 70 m. The picture fades to black in 0.25 s and
   fades in again in 0.35 s.
-- If a steep edge inside a place covers the player's own character too often,
-  it fades in a small area around the character.
 - Instances may use the same transition later.
-- Single things that cover the character outdoors, such as a tree crown or a
-  cliff, fade in a small area around the line from the camera to the character.
 
 ### Open
 

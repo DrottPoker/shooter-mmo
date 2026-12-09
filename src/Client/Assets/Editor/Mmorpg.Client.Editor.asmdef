@@ -20,7 +20,9 @@
     "Mmorpg.Client.Api",
     "Mmorpg.Client.Networking",
     "Mmorpg.Client.App",
-    "Unity.ResourceManager"
+    "Unity.ResourceManager",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [
     "Editor"

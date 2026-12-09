@@ -39,7 +39,8 @@ MonoBehaviour:
     probeVolumeBlendStatesCS: {fileID: 0}
   m_RendererFeatures:
   - {fileID: -1485647299225013454}
-  m_RendererFeatureMap: 32b32c14a7eb61ebl
+  - {fileID: 7249926291216527523}
+  m_RendererFeatureMap: 32b32c14a7eb61eba3f0b9d38ce99c64l
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -68,3 +69,18 @@ MonoBehaviour:
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
   m_TileOnlyMode: 0
+--- !u!114 &7249926291216527523
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ac508976c525e14f9a3ff1936d6fd90, type: 3}
+  m_Name: OccludedSilhouetteRendererFeature
+  m_EditorClassIdentifier: Mmorpg.Client.Worlds::Mmorpg.Client.Worlds.OccludedSilhouetteRendererFeature
+  m_Active: 1
+  shader: {fileID: 4800000, guid: b020960a595bb1b4e890184d3eaafd17, type: 3}
+  color: {r: 0.03, g: 0.04, b: 0.06, a: 0.6}

@@ -1302,6 +1302,16 @@ namespace Mmorpg.Client.Tests.EditMode
                         .ToArray();
                     Assert.That(water, Has.Length.EqualTo(1), renderer.name);
                     Assert.That(water[0].isActive, Is.True, renderer.name);
+
+                    // The silhouette of the local player's character where something hides it.
+                    var silhouette = Enumerable.Range(0, features.arraySize)
+                        .Select(feature => features.GetArrayElementAtIndex(feature).objectReferenceValue)
+                        .OfType<OccludedSilhouetteRendererFeature>()
+                        .ToArray();
+                    Assert.That(silhouette, Has.Length.EqualTo(1), renderer.name);
+                    Assert.That(silhouette[0].isActive, Is.True, renderer.name);
+                    Assert.That(silhouette[0].Shader, Is.Not.Null, renderer.name);
+                    Assert.That(silhouette[0].Shader.name, Is.EqualTo(OccludedSilhouetteRendererFeature.ShaderName), renderer.name);
                 }
             }
         }

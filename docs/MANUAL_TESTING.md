@@ -1670,6 +1670,44 @@ Expected result:
   curbs beside it are rock down to the chasm's bottom, with no black hole or
   slot under them.
 
+### The Character's Silhouette
+
+Where a solid thing hides the player's own character, a dark silhouette of the
+character shows on it, as [Orbit Camera](GAME_FEATURES.md#orbit-camera)
+describes. Needs the stack and a character in `Local Shard 1`, best dressed in
+the net shirt, whose holes the silhouette keeps; for step 4 add a second client,
+as [Add A Second Client](#add-a-second-client) describes.
+
+1. Outdoors in Development World 2, walk below the crown of a tree, such as the
+   meadow tree at `(-24, 0, -78)`, and stand about 4 m north of its trunk, with
+   the camera north of the character at its start height, so the crown stands
+   between the camera and the character. The trunk collides, so the camera
+   pulls in front of it instead of looking through it. Then walk out from under
+   the crown, and zoom in until the character's arms cross its body.
+2. Go down the keep's cellar stair and stand behind a barrel or a crate in the
+   storeroom, with the camera low on the other side of it.
+3. Go to the mine and stand behind a timber set of a passage, then on the
+   bridge over the chasm with its rail between the camera and the character.
+4. Let the second client's character stand between the first client's camera
+   and the first client's character. Then turn the second client's camera until
+   the first client's character hides the second client's character.
+
+Expected result:
+
+- Where the tree, the barrel or crate, the timber, or the rail hides the
+  character, a dark, half-transparent silhouette in the character's shape
+  shows on it, with its garments, hair, and held items and with the holes of
+  the net shirt open, and it moves with the character. Where the character is
+  visible, it draws as always, with no dark tint.
+- No silhouette shows on the character itself, also not where an arm or a held
+  item passes behind its own body, and overlapping parts show one even shade.
+- In step 4 each client shows the silhouette of its own character only: the
+  first client on the second client's character, and the second client on the
+  first client's character. Neither shows a silhouette of the other
+  character.
+- The character select and the paper doll of the equipment window show the
+  character as before, without a silhouette.
+
 ### Water
 
 The waterside in the northwest of Development World 2 has a lake with a
