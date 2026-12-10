@@ -60,18 +60,25 @@ namespace Mmorpg.Client.Editor
             builder.FloorLabel(spawn, "SpawnLabel", new Vector2(0f, -5f), 0f, "SPAWN AND LOOT HOTSPOT", 0.8f);
         }
 
+        // Four pillars and four cover blocks, which the camera passes.
         private static void BuildObstacles(DevelopmentWorldBuilder builder)
         {
             var obstacles = builder.Group(builder.Environment, "Obstacles");
             var palette = builder.Palette;
-            builder.Box(obstacles, "PillarNorthWest", new Vector3(-14f, 1.5f, 14f), new Vector3(2f, 3f, 2f), palette.Structure);
-            builder.Box(obstacles, "PillarNorthEast", new Vector3(14f, 1.5f, 14f), new Vector3(2f, 3f, 2f), palette.Structure);
-            builder.Box(obstacles, "PillarSouthWest", new Vector3(-14f, 1.5f, -14f), new Vector3(2f, 3f, 2f), palette.Structure);
-            builder.Box(obstacles, "PillarSouthEast", new Vector3(14f, 1.5f, -14f), new Vector3(2f, 3f, 2f), palette.Structure);
-            builder.Box(obstacles, "LowCoverWest", new Vector3(-8f, 0.6f, -12f), new Vector3(6f, 1.2f, 0.8f), palette.Traversal);
-            builder.Box(obstacles, "LowCoverEast", new Vector3(8f, 0.6f, -12f), new Vector3(6f, 1.2f, 0.8f), palette.Traversal);
-            builder.Box(obstacles, "HighCoverWest", new Vector3(-20f, 1.5f, 17f), new Vector3(4f, 3f, 0.8f), palette.Traversal);
-            builder.Box(obstacles, "HighCoverEast", new Vector3(20f, 1.5f, 17f), new Vector3(4f, 3f, 0.8f), palette.Traversal);
+            foreach (var obstacle in new[]
+                     {
+                         builder.Box(obstacles, "PillarNorthWest", new Vector3(-14f, 1.5f, 14f), new Vector3(2f, 3f, 2f), palette.Structure),
+                         builder.Box(obstacles, "PillarNorthEast", new Vector3(14f, 1.5f, 14f), new Vector3(2f, 3f, 2f), palette.Structure),
+                         builder.Box(obstacles, "PillarSouthWest", new Vector3(-14f, 1.5f, -14f), new Vector3(2f, 3f, 2f), palette.Structure),
+                         builder.Box(obstacles, "PillarSouthEast", new Vector3(14f, 1.5f, -14f), new Vector3(2f, 3f, 2f), palette.Structure),
+                         builder.Box(obstacles, "LowCoverWest", new Vector3(-8f, 0.6f, -12f), new Vector3(6f, 1.2f, 0.8f), palette.Traversal),
+                         builder.Box(obstacles, "LowCoverEast", new Vector3(8f, 0.6f, -12f), new Vector3(6f, 1.2f, 0.8f), palette.Traversal),
+                         builder.Box(obstacles, "HighCoverWest", new Vector3(-20f, 1.5f, 17f), new Vector3(4f, 3f, 0.8f), palette.Traversal),
+                         builder.Box(obstacles, "HighCoverEast", new Vector3(20f, 1.5f, 17f), new Vector3(4f, 3f, 0.8f), palette.Traversal)
+                     })
+            {
+                DevelopmentWorldBuilder.CameraPasses(obstacle);
+            }
         }
 
         // Mira stands at (0, 0, 25), facing the spawn, in front of her booth.

@@ -50,14 +50,17 @@ namespace Mmorpg.Client.Editor
                 builder.Box(arena, "Wall" + name + "South", new Vector3(side * 20.3f, 0.6f, -11.5f), new Vector3(0.6f, 1.2f, 17f), palette.Structure);
             }
 
+            // The camera passes the cover but stops at the arena's wall.
             foreach (var corner in new[] { new Vector2(-8f, -8f), new Vector2(8f, -8f), new Vector2(-8f, 8f), new Vector2(8f, 8f) })
             {
-                builder.Box(arena, "FullCover" + corner.x + "_" + corner.y, new Vector3(corner.x, 2f, corner.y),
-                    new Vector3(2f, 4f, 2f), palette.Structure);
+                DevelopmentWorldBuilder.CameraPasses(builder.Box(arena, "FullCover" + corner.x + "_" + corner.y,
+                    new Vector3(corner.x, 2f, corner.y), new Vector3(2f, 4f, 2f), palette.Structure));
             }
 
-            builder.Box(arena, "LowCoverNorth", new Vector3(0f, 0.5f, 12f), new Vector3(4f, 1f, 1f), palette.Traversal);
-            builder.Box(arena, "LowCoverSouth", new Vector3(0f, 0.5f, -12f), new Vector3(4f, 1f, 1f), palette.Traversal);
+            DevelopmentWorldBuilder.CameraPasses(
+                builder.Box(arena, "LowCoverNorth", new Vector3(0f, 0.5f, 12f), new Vector3(4f, 1f, 1f), palette.Traversal));
+            DevelopmentWorldBuilder.CameraPasses(
+                builder.Box(arena, "LowCoverSouth", new Vector3(0f, 0.5f, -12f), new Vector3(4f, 1f, 1f), palette.Traversal));
             builder.FloorLabel(arena, "LowCoverLabel", new Vector2(0f, 10f), 0f, "low cover 1.0 m");
             builder.FloorLabel(arena, "FullCoverLabel", new Vector2(-8f, 5.5f), 0f, "full cover 4 m");
 
@@ -136,8 +139,11 @@ namespace Mmorpg.Client.Editor
             builder.Decal(quarry, "QuarryFloor", new Vector2(92f, -92f), new Vector2(48f, 48f), palette.Path);
             builder.Box(quarry, "QuarryWallSouth", new Vector3(96f, 2.5f, -118f), new Vector3(44f, 5f, 3f), palette.Rock, true, 3f);
             builder.Box(quarry, "QuarryWallEast", new Vector3(118f, 2.5f, -96f), new Vector3(3f, 5f, 44f), palette.Rock, true, -3f);
-            builder.Box(quarry, "QuarryBoulder01", new Vector3(96f, 1f, -90f), new Vector3(3f, 2f, 2.5f), palette.Rock, true, 25f);
-            builder.Box(quarry, "QuarryBoulder02", new Vector3(74f, 0.75f, -92f), new Vector3(2f, 1.5f, 2f), palette.Rock, true, -10f);
+            // The camera passes the boulders but stops at the quarry's walls.
+            DevelopmentWorldBuilder.CameraPasses(
+                builder.Box(quarry, "QuarryBoulder01", new Vector3(96f, 1f, -90f), new Vector3(3f, 2f, 2.5f), palette.Rock, true, 25f));
+            DevelopmentWorldBuilder.CameraPasses(
+                builder.Box(quarry, "QuarryBoulder02", new Vector3(74f, 0.75f, -92f), new Vector3(2f, 1.5f, 2f), palette.Rock, true, -10f));
             builder.Sign(quarry, "QuarrySign", new Vector3(64f, 0f, -62f), -45f, "QUARRY\nSeven Iron Veins");
         }
 
@@ -153,11 +159,12 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // A collidable trunk under a crown that only blocks the view.
+        // A collidable trunk under a crown that only blocks the view. The camera passes it.
         private static void Tree(DevelopmentWorldBuilder builder, Transform parent, string name, Vector2 position, int variant)
         {
             var height = 5f + (variant % 3);
             var tree = builder.Group(parent, name, new Vector3(position.x, 0f, position.y), variant * 37f);
+            DevelopmentWorldBuilder.CameraPasses(tree.gameObject);
             builder.Box(tree, "Trunk", new Vector3(0f, height * 0.5f, 0f), new Vector3(0.8f, height, 0.8f), builder.Palette.Trunk);
             builder.Box(tree, "Crown", new Vector3(0f, height + 1.2f, 0f), new Vector3(4f, 3f, 4f), builder.Palette.Foliage, false);
         }

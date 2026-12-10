@@ -394,8 +394,13 @@ not implemented, and running with run energy is planned in
   about 30 centimeters from the character.
 - Tilt is limited to 10 through 80 degrees above the horizon. The camera starts
   12 meters away and 40 degrees above the horizon, behind the player.
-- Walls pull the camera in front of them at once, and it eases back out after the
-  obstruction clears. The camera never collides with its own character. A
+- World barriers pull the camera in front of them at once, and it eases back
+  out after the obstruction clears: the ground and terrain, mountains and big
+  rock, walls, buildings, stairs, platforms, and bridges. Outdoors the camera
+  passes small single things, such as props, tree trunks, boulders, sign posts,
+  cover blocks, crates, and corpses, so they may stand between the camera and
+  the character, where the character's silhouette shows. Underground the camera
+  passes everything. The camera never collides with its own character. A
   building that opens, because the character is inside it or near it or
   because it stands in the camera's way, does not pull it in with its hidden
   roof, storeys, and cut walls, or with a storey that shows early on a stair,
@@ -497,9 +502,11 @@ glowing candles on each floor; see [Town](DEVELOPMENT_WORLDS.md#town).
   movement, sight, and arrows for everyone, and other players see the building
   as it is from where they stand.
 - Only buildings authored to open do so. Other buildings, terrain, trees,
-  cliffs, sign posts, and other things outdoors stay solid and still pull the
-  camera in; where one hides the player's own character, its dark silhouette
-  shows, as [Orbit Camera](#orbit-camera) describes.
+  cliffs, sign posts, and other things outdoors stay solid; other buildings,
+  terrain, and cliffs still pull the camera in, while the camera passes trees,
+  sign posts, and other small things. Where one hides the player's own
+  character, its dark silhouette shows, as [Orbit Camera](#orbit-camera)
+  describes.
 
 ## Moving Between Places
 

@@ -1166,14 +1166,25 @@ Keep the Game view focused in Development World 2.
    Expected result: the camera moves in front of the hall at once and eases
    back out afterwards. The service hall is solid; buildings that open are in
    [Buildings That Open](#buildings-that-open).
-9. With the Debug menu open, click and scroll on it. Expected result: the
-   character does not move and the camera does not zoom.
-10. Hover Mira the Quartermaster, then left-click her from more than three
+9. At the camera's start height and distance, stand with each of these between
+   the character and the camera: a tree trunk, such as the meadow tree at
+   `(-24, 0, -78)`, the posts of the `MIRA` sign at `(-6, 0, 3)`, a quarry
+   boulder at `(96, 1, -90)`, and a full cover block of the combat range at
+   `(92, 2, -8)` and its low cover at `(100, 0.5, 12)`. Expected result: the
+   camera keeps its distance and the thing stands in front of the character,
+   with the character's dark silhouette on it where it hides the character.
+   Then do the same behind the town wall, the quarry's south wall at
+   `(96, 2.5, -118)`, a rock of the Alpha lair around `(-160, 0, -160)`, and a
+   hill of the highlands terrain. Expected result: the camera moves in front of
+   each at once, as before, and eases back out afterwards.
+10. With the Debug menu open, click and scroll on it. Expected result: the
+    character does not move and the camera does not zoom.
+11. Hover Mira the Quartermaster, then left-click her from more than three
     meters away and keep the button down. Expected result: `Talk-to Mira the
     Quartermaster / 9 more options` appears next to the pointer. The character
     walks to about 2.5 meters from her and stops, and her interaction panel
     opens; moving the pointer while holding does not steer it.
-11. Press Escape. Expected result: the interaction closes.
+12. Press Escape. Expected result: the interaction closes.
 
 Throughout, the cursor stays visible and free. WASD, Shift, Space, F1, and E do
 nothing, and the right mouse button opens the [world menu](#world-menu). The
@@ -1357,10 +1368,10 @@ its door facing the spawn, and a town guard stands on its upper floor;
 
 Throughout, the camera is not pulled in by a hidden roof, a cut wall, or a
 storey that shows early on a stair, and the
-character walks into, through, and out of the house as it does outdoors. The
-sign posts in front of the house, and at the lowest pitch the stairs, still
-pull the camera in, as the limits of
-[Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say.
+character walks into, through, and out of the house as it does outdoors. At
+the lowest pitch the stairs still pull the camera in, as the limits of
+[Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway) say, and the
+camera passes the sign posts in front of the house.
 
 ### The Keep's Cellar
 
@@ -1681,9 +1692,10 @@ as [Add A Second Client](#add-a-second-client) describes.
 1. Outdoors in Development World 2, walk below the crown of a tree, such as the
    meadow tree at `(-24, 0, -78)`, and stand about 4 m north of its trunk, with
    the camera north of the character at its start height, so the crown stands
-   between the camera and the character. The trunk collides, so the camera
-   pulls in front of it instead of looking through it. Then walk out from under
-   the crown, and zoom in until the character's arms cross its body.
+   between the camera and the character. Then step behind the trunk, so the
+   trunk stands between the camera and the character: the camera passes the
+   trunk and keeps its distance. Then walk out from under the crown, and zoom
+   in until the character's arms cross its body.
 2. Go down the keep's cellar stair and stand behind a barrel or a crate in the
    storeroom, with the camera low on the other side of it.
 3. Go to the mine and stand behind a timber set of a passage, then on the
@@ -1694,10 +1706,10 @@ as [Add A Second Client](#add-a-second-client) describes.
 
 Expected result:
 
-- Where the tree, the barrel or crate, the timber, or the rail hides the
-  character, a dark, half-transparent silhouette in the character's shape
-  shows on it, with its garments, hair, and held items and with the holes of
-  the net shirt open, and it moves with the character. Where the character is
+- Where the tree's crown or trunk, the barrel or crate, the timber, or the rail
+  hides the character, a dark, half-transparent silhouette in the character's
+  shape shows on it, with its garments, hair, and held items and with the holes
+  of the net shirt open, and it moves with the character. Where the character is
   visible, it draws as always, with no dark tint.
 - No silhouette shows on the character itself, also not where an arm or a held
   item passes behind its own body, and overlapping parts show one even shade.

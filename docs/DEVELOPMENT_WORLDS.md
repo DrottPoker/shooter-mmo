@@ -85,6 +85,23 @@ Pro text in the UI font, sharp at any distance: they hide behind walls like any
 other surface and never take pointer input. Sign posts, buildings, rocks, and tree trunks collide;
 roads, floor paint, sign boards, labels, and tree crowns do not.
 
+The orbit camera passes these small single things instead of stopping in front
+of them, as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes:
+
+- every tree and every sign, in both Worlds;
+- in Development World 2, the town's four crates, the quarry's two boulders,
+  the combat range's four full cover blocks and two low cover blocks, and the
+  arcade's four pillars, not its roof;
+- in Development World 1, the four pillars and the four cover blocks.
+
+Everything else that collides stops the camera, such as the ground, the
+terrain, every wall, building, rock, ramp, stair, platform, and bridge. A
+builder marks a new such thing with
+`DevelopmentWorldBuilder.CameraPasses(thing)` on the thing's own root, which
+adds a `CameraPassable`; `Sign` does it for every sign. Only a thing whose
+every collider is an upright box with horizontal sides of at most 6 m may be
+marked, which `CameraPassableSceneTests` checks.
+
 ## Development World 1: Stress Arena
 
 A 64 by 64 meter walled floor whose diagonal of about 88 m stays inside the

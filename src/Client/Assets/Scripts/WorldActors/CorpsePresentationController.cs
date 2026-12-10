@@ -4,6 +4,7 @@ using System.Linq;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
+using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Actors;
 using UnityEngine;
 
@@ -274,6 +275,13 @@ namespace Mmorpg.Client.WorldActors
             }
 
             collider.enabled = true;
+
+            // The orbit camera passes a corpse, which stays in front of the character, where the
+            // silhouette shows it; the collider still takes the pointer's clicks.
+            if (presentation.GetComponent<CameraPassable>() == null)
+            {
+                presentation.AddComponent<CameraPassable>();
+            }
 
             presentation.transform.position = new Vector3(
                 corpse.PositionX,

@@ -484,6 +484,20 @@ namespace Mmorpg.Client.Editor
             return box;
         }
 
+        // Marks a small single thing, such as a tree, a sign, a crate, a boulder, a pillar, or a
+        // cover block, so the orbit camera passes every collider of it instead of stopping in
+        // front of it. Pass the thing's own root object. World barriers, such as the ground,
+        // walls, buildings, big rock, stairs, platforms, and bridges, stay unmarked.
+        public static GameObject CameraPasses(GameObject thing)
+        {
+            if (thing.GetComponent<CameraPassable>() == null)
+            {
+                thing.AddComponent<CameraPassable>();
+            }
+
+            return thing;
+        }
+
         public static GameObject CastNoShadows(GameObject box)
         {
             var renderer = box.GetComponent<MeshRenderer>();
@@ -856,10 +870,11 @@ namespace Mmorpg.Client.Editor
         }
 
         // A two-sided board between two posts, so no post hides the text. The posts collide;
-        // the board hangs above the character height and is visual only.
+        // the board hangs above the character height and is visual only. The camera passes it.
         public void Sign(Transform parent, string name, Vector3 position, float yaw, string text)
         {
             var sign = Group(parent, name, position, yaw);
+            CameraPasses(sign.gameObject);
             Box(sign, "WestPost", new Vector3(-1.72f, 1.6f, 0f), new Vector3(0.2f, 3.2f, 0.2f), Palette.SignPost);
             Box(sign, "EastPost", new Vector3(1.72f, 1.6f, 0f), new Vector3(0.2f, 3.2f, 0.2f), Palette.SignPost);
             Box(sign, "Board", new Vector3(0f, 2.75f, 0f), new Vector3(3.2f, 0.9f, 0.12f), Palette.SignBoard, false);
