@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Gameplay
     [DefaultExecutionOrder(PresentationExecutionOrder.Camera)]
     public sealed class OrbitCameraController : MonoBehaviour
     {
-        private const int CollisionHitCapacity = 16;
+        private const int InitialCollisionHitCapacity = 16;
 
         [SerializeField] private Transform target;
 
@@ -34,7 +34,8 @@ namespace Mmorpg.Client.Gameplay
         [SerializeField, Min(0f)] private float collisionPadding = 0.1f;
         [SerializeField] private LayerMask collisionLayers = ~0;
 
-        private readonly RaycastHit[] collisionHits = new RaycastHit[CollisionHitCapacity];
+        // Grows when a cast fills it, so a cast never loses a hit.
+        private RaycastHit[] collisionHits = new RaycastHit[InitialCollisionHitCapacity];
         private Camera controlledCamera;
         private LocalPlayerInput playerInput;
         private WorldInputFocus inputFocus;
@@ -272,14 +273,17 @@ namespace Mmorpg.Client.Gameplay
                 return desiredDistance;
             }
 
-            var hitCount = Physics.SphereCastNonAlloc(
-                focus,
-                collisionRadius,
-                direction,
-                collisionHits,
-                desiredDistance,
-                collisionLayers,
-                QueryTriggerInteraction.Ignore);
+            var hitCount = CastForCollisions(focus, direction, desiredDistance);
+
+            // A full buffer may lack the nearest hits, and the hits it holds may all be passable
+            // things, such as a pile of corpses in front of a wall. Cast again with more room
+            // until every hit fits.
+            while (hitCount == collisionHits.Length)
+            {
+                collisionHits = new RaycastHit[collisionHits.Length * 2];
+                hitCount = CastForCollisions(focus, direction, desiredDistance);
+            }
+
             var resolvedDistance = desiredDistance;
             for (var index = 0; index < hitCount; index++)
             {
@@ -305,6 +309,18 @@ namespace Mmorpg.Client.Gameplay
             }
 
             return resolvedDistance;
+        }
+
+        private int CastForCollisions(Vector3 focus, Vector3 direction, float distance)
+        {
+            return Physics.SphereCastNonAlloc(
+                focus,
+                collisionRadius,
+                direction,
+                collisionHits,
+                distance,
+                collisionLayers,
+                QueryTriggerInteraction.Ignore);
         }
 
         private static void ReleaseCursor()

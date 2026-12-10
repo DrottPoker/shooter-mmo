@@ -2196,7 +2196,10 @@ hierarchy. It also skips a collider with a `CameraPassable` (Worlds assembly)
 on itself or on a parent, the mark of a small single thing the camera passes,
 such as a tree, a sign, a crate, a boulder, a pillar, a cover block, or a
 corpse; the mark is looked up only for a hit that would pull the camera in, and
-`GetComponentInParent` allocates nothing in a player. A collider without the
+`GetComponentInParent` allocates nothing in a player. The cast's hit buffer
+starts at 16 hits and doubles when a cast fills it, then the cast runs again,
+so many marked things in a row, such as a pile of corpses, never hide a wall
+behind them from the cast. A collider without the
 mark is a world barrier, so a new wall or floor is never passed by mistake.
 The development World builders put the mark on the root of each such thing,
 see [Development Worlds](DEVELOPMENT_WORLDS.md), and

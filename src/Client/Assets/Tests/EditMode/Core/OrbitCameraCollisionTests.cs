@@ -83,6 +83,21 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CameraDistance(), Is.InRange(6.5f, 7.6f));
         }
 
+        // More marked things than the camera's first hit buffer holds must not hide the barrier
+        // behind them from the cast.
+        [Test]
+        public void TheCameraStopsAtABarrierBehindMoreMarkedThingsThanItsHitBufferHolds()
+        {
+            for (var index = 0; index < 40; index++)
+            {
+                Box("Thing" + index, 2f + (index * 0.1f)).AddComponent<CameraPassable>();
+            }
+
+            Box("Barrier", 8f);
+
+            Assert.That(CameraDistance(), Is.InRange(6.5f, 7.6f));
+        }
+
         [Test]
         public void WithoutCollisionTheCameraPassesEverything()
         {
