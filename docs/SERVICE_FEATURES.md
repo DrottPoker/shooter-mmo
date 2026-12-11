@@ -1727,6 +1727,11 @@ SimulationWorker loads its World content before binding UDP:
 - The compiled quest catalog from `SimulationWorker:QuestCatalogPath`, verified
   strictly like GameService's copy, whose revision the worker also reports in
   each heartbeat.
+- The compiled ability catalog from `SimulationWorker:AbilityCatalogPath`,
+  verified strictly with every rule of the ability compiler and its revision,
+  with every weapon family that a requirement names checked against the item
+  catalog. It logs the revision. Nothing uses the abilities yet, as
+  [Ability System Design](ABILITY_SYSTEM_DESIGN.md#status) describes.
 - The combat rules and the character appearance content, as
   [Target-Based Combat](#target-based-combat) and
   [Character Looks](#character-looks) describe.
@@ -3276,7 +3281,7 @@ and endpoint settings, as the `StressArena` launch profile does.
 | `Movement:CharacterRadius`, `CharacterHeight`, `StepHeight`, `MaximumSlopeDegrees`, `GroundSnapDistance` | `0.35`, `2`, `0.35`, `45`, `0.4` | Character capsule and ground handling |
 | `Movement:MaximumSubstepDistance`, `MaximumPenetrationIterations` | `0.1`, `6` | Motor substep length and collision resolution |
 | `Movement:PathContinuationSeconds` | `3` | How long in all a player whose inputs stop arriving keeps walking its path, a whole number from 0 to 5 seconds, well inside the 256 inputs the client keeps for replay; 0 pauses it after three steps, as [Server-Authoritative Movement](#server-authoritative-movement) describes |
-| `ActorCatalogPath`, `ItemCatalogPath`, `QuestCatalogPath`, `CombatRulesPath`, `CharacterAppearancePath` | `WorldData/Actors/core.actor-catalog.json`, `WorldData/Items/core.item-catalog.json`, `WorldData/Quests/core.quest-catalog.json`, `WorldData/Combat/combat-rules.json`, `WorldData/Characters/appearance.json` | Content files in the output; the World's actor spawns and collision come from the World directory |
+| `ActorCatalogPath`, `ItemCatalogPath`, `QuestCatalogPath`, `AbilityCatalogPath`, `CombatRulesPath`, `CharacterAppearancePath` | `WorldData/Actors/core.actor-catalog.json`, `WorldData/Items/core.item-catalog.json`, `WorldData/Quests/core.quest-catalog.json`, `WorldData/Abilities/core.ability-catalog.json`, `WorldData/Combat/combat-rules.json`, `WorldData/Characters/appearance.json` | Content files in the output; the World's actor spawns and collision come from the World directory |
 | `DevelopmentItemInteractions:GlobalBankAndRecoveryAccess` | `true` in `appsettings.Development.json` | Development only: Bank and Recovery access from anywhere |
 | `DevelopmentAdmin:Enabled` | `true` in `appsettings.Development.json` | Development only: the admin tools |
 

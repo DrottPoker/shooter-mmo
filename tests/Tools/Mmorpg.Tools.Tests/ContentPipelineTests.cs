@@ -1,5 +1,6 @@
 using Mmorpg.Testing;
 using Mmorpg.Testing.Content;
+using Mmorpg.Tools.AbilityCatalogCompiler;
 using Mmorpg.Tools.ContentPipeline;
 using Mmorpg.Tools.ItemCatalogCompiler;
 using Mmorpg.Tools.QuestCatalogCompiler;
@@ -49,6 +50,7 @@ public sealed class ContentPipelineTests
         var items = ContentLayout.ListDefinitionFiles(ItemCatalogTestData.ItemsDirectory);
         var actors = ContentLayout.ListDefinitionFiles(WorldActorTestData.ActorsDirectory);
         var quests = ContentLayout.ListDefinitionFiles(QuestCatalogTestData.QuestsDirectory);
+        var abilities = ContentLayout.ListDefinitionFiles(AbilityCatalogTestData.AbilitiesDirectory);
 
         Assert.NotEmpty(items);
         Assert.Equal(items.Select(file => file.Id).Order(StringComparer.Ordinal), items.Select(file => file.Id));
@@ -74,6 +76,9 @@ public sealed class ContentPipelineTests
                 "quest.wolves_at_the_gate"
             ],
             quests.Select(file => file.Id));
+        Assert.Equal(
+            ["ability.fire_bolt", "ability.heavy_strike", "ability.mend"],
+            abilities.Select(file => file.Id));
     }
 
     [Fact]
@@ -87,6 +92,73 @@ public sealed class ContentPipelineTests
             () => QuestContent.LoadCatalog(content.Path));
 
         Assert.Contains("must contain id 'quest.the_beta'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AbilityDefinitionFileMustContainItsOwnId()
+    {
+        using var content = TemporaryContent.CopyOf(AbilityCatalogTestData.AbilitiesDirectory);
+        var source = ContentLayout.DefinitionPath(content.Path, "ability.mend");
+        File.Move(source, ContentLayout.DefinitionPath(content.Path, "ability.renew"));
+
+        var exception = Assert.Throws<InvalidDataException>(
+            () => AbilityContent.LoadCatalog(content.Path));
+
+        Assert.Contains("must contain id 'ability.renew'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AbilityFilesRejectUnknownProperties()
+    {
+        using var content = TemporaryContent.CopyOf(AbilityCatalogTestData.AbilitiesDirectory);
+        var path = ContentLayout.DefinitionPath(content.Path, "ability.fire_bolt");
+        File.WriteAllText(
+            path,
+            File.ReadAllText(path).Replace(
+                "\"manaCost\": 12,",
+                "\"manaCost\": 12,\n    \"rageCost\": 5,",
+                StringComparison.Ordinal));
+
+        var exception = Assert.Throws<InvalidDataException>(
+            () => AbilityContent.LoadCatalog(content.Path));
+
+        Assert.Contains("rageCost", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"manaCost\": 12,", "\"manaCost\": \"12\",")]
+    [InlineData("\"globalCooldown\": true,", "\"globalCooldown\": 1,")]
+    [InlineData("\"distance\": 10", "\"distance\": \"far\"")]
+    public void AbilityFilesRejectValuesOfTheWrongType(string field, string wrongType)
+    {
+        using var content = TemporaryContent.CopyOf(AbilityCatalogTestData.AbilitiesDirectory);
+        var path = ContentLayout.DefinitionPath(content.Path, "ability.fire_bolt");
+        var json = File.ReadAllText(path);
+        Assert.Contains(field, json, StringComparison.Ordinal);
+        File.WriteAllText(path, json.Replace(field, wrongType, StringComparison.Ordinal));
+
+        var exception = Assert.Throws<InvalidDataException>(
+            () => AbilityContent.LoadCatalog(content.Path));
+
+        Assert.Contains("ability.fire_bolt", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AbilityCatalogRejectsUnknownProperties()
+    {
+        using var content = TemporaryContent.CopyOf(AbilityCatalogTestData.AbilitiesDirectory);
+        var path = ContentLayout.CatalogPath(content.Path);
+        File.WriteAllText(
+            path,
+            File.ReadAllText(path).Replace(
+                "\"catalogId\": \"core\",",
+                "\"catalogId\": \"core\",\n    \"maximumRage\": 100,",
+                StringComparison.Ordinal));
+
+        var exception = Assert.Throws<InvalidDataException>(
+            () => AbilityContent.LoadCatalog(content.Path));
+
+        Assert.Contains("maximumRage", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -210,6 +210,7 @@ public sealed record SimulationWorkerConfig(
     public const string DefaultActorCatalogPath = "WorldData/Actors/core.actor-catalog.json";
     public const string DefaultItemCatalogPath = "WorldData/Items/core.item-catalog.json";
     public const string DefaultQuestCatalogPath = "WorldData/Quests/core.quest-catalog.json";
+    public const string DefaultAbilityCatalogPath = "WorldData/Abilities/core.ability-catalog.json";
     public const string DefaultCombatRulesPath = "WorldData/Combat/combat-rules.json";
     public const string DefaultCharacterAppearancePath = "WorldData/Characters/appearance.json";
 
@@ -224,6 +225,9 @@ public sealed record SimulationWorkerConfig(
 
     // The compiled quest catalog that the worker counts quest progress with.
     public string QuestCatalogPath { get; init; } = string.Empty;
+
+    // The compiled ability catalog that the ability system runs.
+    public string AbilityCatalogPath { get; init; } = string.Empty;
 
     // The player combat rules and the meaning of every Shard rule set.
     public string CombatRulesPath { get; init; } = string.Empty;
@@ -1030,6 +1034,7 @@ public sealed record SimulationWorkerConfig(
                 worldId!),
             ItemCatalogPath = ResolveOutputPath(section["ItemCatalogPath"], DefaultItemCatalogPath),
             QuestCatalogPath = ResolveOutputPath(section["QuestCatalogPath"], DefaultQuestCatalogPath),
+            AbilityCatalogPath = ResolveOutputPath(section["AbilityCatalogPath"], DefaultAbilityCatalogPath),
             CombatRulesPath = ResolveOutputPath(section["CombatRulesPath"], DefaultCombatRulesPath),
             CharacterAppearancePath = ResolveOutputPath(section["CharacterAppearancePath"], DefaultCharacterAppearancePath)
         };

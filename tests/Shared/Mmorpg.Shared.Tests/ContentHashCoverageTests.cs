@@ -1,4 +1,5 @@
 using Mmorpg.SharedTests;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Quests;
@@ -144,6 +145,23 @@ public sealed class ContentHashCoverageTests
                 return spawns.Revision;
             },
             "WorldActorCompiler.StampSpawns",
+            null,
+            null);
+
+        Assert.True(findings.Count == 0, string.Join(Environment.NewLine, findings));
+    }
+
+    [Fact]
+    public void TheAbilityCatalogStampCoversEveryField()
+    {
+        var findings = HashCoverage.Check(
+            HashCoverage.Sample<AbilityCatalogRuntimeDocument>,
+            catalog =>
+            {
+                AbilityCatalogCompiler.Stamp(catalog);
+                return catalog.Revision;
+            },
+            "AbilityCatalogCompiler.Stamp",
             null,
             null);
 

@@ -12,11 +12,17 @@ Mob is defined is in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md).
 
 ## Status
 
-Implemented: nothing in this document. The one target of the
-[auto attack](GAME_DESIGN.md#auto-attack) exists, as
-[Combat](GAME_FEATURES.md#combat) describes.
+Implemented: the [ability definitions](#ability-definitions) as content, compiled
+and validated into the ability catalog, as
+[Abilities](../content/README.md#abilities) describes, with three abilities:
+Heavy Strike, Fire Bolt, and Mend. The [amount](#amounts) calculation is shared
+code. SimulationWorker loads and checks the catalog at startup, and nothing uses
+it yet. The one target of the [auto attack](GAME_DESIGN.md#auto-attack) exists,
+as [Combat](GAME_FEATURES.md#combat) describes.
 
-Planned: everything below, in the order of [First Slices](#first-slices).
+Planned: everything else below, in the order of [First Slices](#first-slices):
+the catalog for GameService and the client, using an ability, the target, the
+bars, and the icon of a definition.
 
 ## Goals
 
@@ -121,6 +127,12 @@ definition holds:
 | Usable while moving | Whether it may be used, and keeps casting, while the character moves |
 | Effects | The list of [effects](#effects), each with its recipient and its amount |
 
+In content the fields are `id`, `displayName`, `description`, `combatStyle`,
+`weaponRequirement`, `targetRule`, `range`, `manaCost`, `castTimeSeconds`,
+`cooldownSeconds`, `globalCooldown`, `usableWhileMoving`, and `effects`, with
+the values and rules that [Abilities](../content/README.md#abilities) lists. The
+icon is not a field yet.
+
 - An attack ability generally requires a weapon of its combat style. Healing,
   defensive, movement, and utility abilities usually require none.
 - Ground-targeted abilities, aimed with the cursor, add a target rule of their
@@ -167,7 +179,8 @@ Examples of the shape, not of final values:
   [Healing](GAME_DESIGN.md#healing) decides. A heal is never dodged, blocked, or
   reduced by a defense.
 - All amounts are whole numbers, calculated with the deterministic math of the
-  rest of combat.
+  rest of combat: the weapon share and the stat share are added and divided by
+  100 once, rounded half away from zero, and an amount is never below 0.
 - The tooltip shows the amount for the reading character, with its parts, such
   as `62 damage (30 + 80 % Magic Power)`.
 

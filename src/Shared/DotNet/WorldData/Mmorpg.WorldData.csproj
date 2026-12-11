@@ -24,6 +24,8 @@
              Link="Runtime\ProgressionDomain\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\WorldData\Runtime\QuestDomain\**\*.cs"
              Link="Runtime\QuestDomain\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\WorldData\Runtime\AbilityDomain\**\*.cs"
+             Link="Runtime\AbilityDomain\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\WorldData\Runtime\TextDomain\**\*.cs"
              Link="Runtime\TextDomain\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

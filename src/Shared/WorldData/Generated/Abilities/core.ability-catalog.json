@@ -1,0 +1,101 @@
+{
+  "formatVersion": 1,
+  "catalogId": "core",
+  "revision": "2dd2a23125c82153bbd495903afcf27d0aea52c996ea8f82daf8a3761cac2e4f",
+  "globalCooldownSeconds": 1.5,
+  "abilities": [
+    {
+      "id": "ability.fire_bolt",
+      "combatStyle": "magic",
+      "weaponRequirement": {
+        "combatStyle": "magic",
+        "weaponFamilies": []
+      },
+      "targetRule": "hostile",
+      "range": {
+        "kind": "fixed",
+        "distance": 10
+      },
+      "manaCost": 12,
+      "castTimeSeconds": 2,
+      "cooldownSeconds": 8,
+      "globalCooldown": true,
+      "usableWhileMoving": false,
+      "effects": [
+        {
+          "kind": "damage",
+          "recipient": "target",
+          "damageType": "fire",
+          "amount": {
+            "base": 30,
+            "weaponPercent": 0,
+            "stat": "magic_power",
+            "statPercent": 80
+          }
+        }
+      ]
+    },
+    {
+      "id": "ability.heavy_strike",
+      "combatStyle": "melee",
+      "weaponRequirement": {
+        "combatStyle": "melee",
+        "weaponFamilies": []
+      },
+      "targetRule": "hostile",
+      "range": {
+        "kind": "weapon",
+        "distance": 0
+      },
+      "manaCost": 0,
+      "castTimeSeconds": 0,
+      "cooldownSeconds": 12,
+      "globalCooldown": true,
+      "usableWhileMoving": false,
+      "effects": [
+        {
+          "kind": "damage",
+          "recipient": "target",
+          "damageType": "normal",
+          "amount": {
+            "base": 0,
+            "weaponPercent": 150,
+            "stat": "melee_power",
+            "statPercent": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "ability.mend",
+      "combatStyle": "none",
+      "weaponRequirement": {
+        "combatStyle": "",
+        "weaponFamilies": []
+      },
+      "targetRule": "friendly_or_self",
+      "range": {
+        "kind": "fixed",
+        "distance": 10
+      },
+      "manaCost": 15,
+      "castTimeSeconds": 2,
+      "cooldownSeconds": 10,
+      "globalCooldown": true,
+      "usableWhileMoving": false,
+      "effects": [
+        {
+          "kind": "heal",
+          "recipient": "target",
+          "damageType": "",
+          "amount": {
+            "base": 25,
+            "weaponPercent": 0,
+            "stat": "healing_power",
+            "statPercent": 100
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -40,8 +40,8 @@ These run in CI and, when the changes call for them, in `Test-Changes.ps1`.
 
 The content compilers turn the authored files in `content/` into the deterministic data in
 `src/Shared/WorldData/Generated`, and `--verify` checks that the committed data is current.
-`Compile-Content.ps1` runs all of them in the order they need. The item, actor, and quest
-compilers also write the [text table](../content/README.md#text-tables) of their domain. See
+`Compile-Content.ps1` runs all of them in the order they need. The item, actor, quest, and
+ability compilers also write the [text table](../content/README.md#text-tables) of their domain. See
 [Game Content](../content/README.md).
 
 | Tool | Does |
@@ -50,6 +50,7 @@ compilers also write the [text table](../content/README.md#text-tables) of their
 | `ItemCatalogCompiler/` | Compiles the item catalog. See [Item Catalog Authoring](../content/items/README.md) |
 | `WorldActorCompiler/` | Compiles the actor definitions into the shared actor catalog and the actor spawns of every World against it |
 | `QuestCatalogCompiler/` | Compiles the quest catalog against the compiled items, the compiled actor catalog, and the compiled spawns of every World |
+| `AbilityCatalogCompiler/` | Compiles the ability catalog against the weapon families of the compiled items. See [Abilities](../content/README.md#abilities) |
 | `WorldCollisionCompiler/` | Compiles the collision chunks of every World, including the resource nodes that block movement, the water surfaces, and the deep water edges |
 | `ContentPipeline/` | The library the compilers share, also used by the Unity content tools |
 | `ProgressionTable/` | Prints the level table of `content/progression/progression-rules.json` for balancing: `dotnet run --project tools/ProgressionTable --configuration Release -- [--kills-per-hour 120] [--every 10]`. It compiles nothing. See [Progression Rules](../content/README.md#progression-rules) |

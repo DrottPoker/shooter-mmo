@@ -55,10 +55,10 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
 - Each image holds what its service reads at run time and nothing else. GameService: its `Config`
   folder, the World manifests, the compiled item and quest catalogs, the text tables, and the
   character appearance. The worker: its `Config` folder, the World manifests, spawns and collision
-  data, the actor, item, and quest catalogs, the combat rules, and the character appearance. The
-  Development settings and the development item packages are removed, so an image cannot run
-  Development with its wide-open settings. The Unity client, the art, the tools, and the tests
-  never enter the build context, as `.dockerignore` keeps them out.
+  data, the actor, item, quest, and ability catalogs, the combat rules, and the character
+  appearance. The Development settings and the development item packages are removed, so an
+  image cannot run Development with its wide-open settings. The Unity client, the art, the
+  tools, and the tests never enter the build context, as `.dockerignore` keeps them out.
 - With no shell, a health check cannot be `curl`. Each service answers its own, as
   [Health Checks](#health-checks) describes.
 - Every image tag is pinned to a version, and Dependabot watches the Dockerfile and the Compose

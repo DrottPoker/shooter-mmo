@@ -296,12 +296,14 @@ public sealed class TextTableTests
     [InlineData(TextTableIds.Items)]
     [InlineData(TextTableIds.Actors)]
     [InlineData(TextTableIds.Quests)]
+    [InlineData(TextTableIds.Abilities)]
     public void TheCheckedInTableMatchesItsContent(string tableId)
     {
         var expected = tableId switch
         {
             TextTableIds.Items => ContentText.FromItemCatalog(ItemCatalogTestData.LoadAuthoring()),
             TextTableIds.Actors => ContentText.FromWorldActors(WorldActorTestData.LoadActors()),
+            TextTableIds.Abilities => ContentText.FromAbilityCatalog(AbilityCatalogTestData.LoadAuthoring()),
             _ => ContentText.FromQuestCatalog(QuestCatalogTestData.LoadAuthoring())
         };
         var json = StrictContentJson.NormalizeLineEndings(File.ReadAllText(

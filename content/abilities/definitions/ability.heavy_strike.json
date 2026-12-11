@@ -1,0 +1,31 @@
+{
+    "id": "ability.heavy_strike",
+    "displayName": "Heavy Strike",
+    "description": "A slow, heavy blow with your weapon.",
+    "combatStyle": "melee",
+    "weaponRequirement": {
+        "combatStyle": "melee"
+    },
+    "targetRule": "hostile",
+    "range": {
+        "kind": "weapon"
+    },
+    "manaCost": 0,
+    "castTimeSeconds": 0,
+    "cooldownSeconds": 12,
+    "globalCooldown": true,
+    "usableWhileMoving": false,
+    "effects": [
+        {
+            "kind": "damage",
+            "recipient": "target",
+            "damageType": "normal",
+            "amount": {
+                "base": 0,
+                "weaponPercent": 150,
+                "stat": "melee_power",
+                "statPercent": 40
+            }
+        }
+    ]
+}

@@ -1,0 +1,32 @@
+{
+    "id": "ability.fire_bolt",
+    "displayName": "Fire Bolt",
+    "description": "Hurls a bolt of fire at your target.",
+    "combatStyle": "magic",
+    "weaponRequirement": {
+        "combatStyle": "magic"
+    },
+    "targetRule": "hostile",
+    "range": {
+        "kind": "fixed",
+        "distance": 10
+    },
+    "manaCost": 12,
+    "castTimeSeconds": 2,
+    "cooldownSeconds": 8,
+    "globalCooldown": true,
+    "usableWhileMoving": false,
+    "effects": [
+        {
+            "kind": "damage",
+            "recipient": "target",
+            "damageType": "fire",
+            "amount": {
+                "base": 30,
+                "weaponPercent": 0,
+                "stat": "magic_power",
+                "statPercent": 80
+            }
+        }
+    ]
+}

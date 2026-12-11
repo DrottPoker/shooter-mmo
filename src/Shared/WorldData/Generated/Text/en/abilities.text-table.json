@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "tableId": "abilities",
+  "locale": "en",
+  "revision": "b6066883c0cad03a1a4a291f32a8a9816283b40f82e931e7600b0a40f8a54a64",
+  "entries": [
+    {
+      "key": "ability/ability.fire_bolt/description",
+      "text": "Hurls a bolt of fire at your target."
+    },
+    {
+      "key": "ability/ability.fire_bolt/name",
+      "text": "Fire Bolt"
+    },
+    {
+      "key": "ability/ability.heavy_strike/description",
+      "text": "A slow, heavy blow with your weapon."
+    },
+    {
+      "key": "ability/ability.heavy_strike/name",
+      "text": "Heavy Strike"
+    },
+    {
+      "key": "ability/ability.mend/description",
+      "text": "Closes the wounds of a friend, or your own."
+    },
+    {
+      "key": "ability/ability.mend/name",
+      "text": "Mend"
+    }
+  ]
+}
