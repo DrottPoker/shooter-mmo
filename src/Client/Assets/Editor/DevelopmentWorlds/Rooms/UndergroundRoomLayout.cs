@@ -172,7 +172,7 @@ namespace Mmorpg.Client.Editor
     }
 
     // What a valid room map builds: every piece of the kit where it stands, the floor, the faces
-    // between levels and under raised walls, and the room's footprint. Underground Room Maps in
+    // between levels and under raised walls, the room's footprint, and its water. Underground Room Maps in
     // content/README.md describes the rules; it is plain data, the scene builder sets it.
     internal sealed class UndergroundRoomLayout
     {
@@ -189,7 +189,8 @@ namespace Mmorpg.Client.Editor
             IReadOnlyList<UndergroundRoomFace> ledges,
             IReadOnlyList<UndergroundRoomFace> foundations,
             IReadOnlyList<UndergroundRoomFace> margins,
-            Vector2[] footprint)
+            Vector2[] footprint,
+            UndergroundRoomWater water)
         {
             Pieces = pieces;
             Floor = floor;
@@ -200,6 +201,7 @@ namespace Mmorpg.Client.Editor
             Foundations = foundations;
             Margins = margins;
             Footprint = footprint;
+            Water = water;
         }
 
         public IReadOnlyList<UndergroundRoomPiece> Pieces { get; }
@@ -231,6 +233,9 @@ namespace Mmorpg.Client.Editor
         // open cell grown by the wall thickness, every StairUp grown to both sides of its flight,
         // and the cell of every Frame and Shaft.
         public Vector2[] Footprint { get; }
+
+        // The surfaces of the room's bodies of water and its waterfalls.
+        public UndergroundRoomWater Water { get; }
 
         public static UndergroundRoomLayout Create(UndergroundRoomMap map)
         {
@@ -406,7 +411,8 @@ namespace Mmorpg.Client.Editor
                 PlacePosts();
                 PlaceCells();
                 return new UndergroundRoomLayout(
-                    pieces, Floor(), Slopes(), HalfFloors(), Chasms(), Ledges(), foundations, margins, Footprint());
+                    pieces, Floor(), Slopes(), HalfFloors(), Chasms(), Ledges(), foundations, margins, Footprint(),
+                    UndergroundRoomWater.Create(grid));
             }
 
             // The edge between the cell and its neighbor to the east or to the south.
@@ -435,15 +441,23 @@ namespace Mmorpg.Client.Editor
                     var floor = cellChasm ? neighbor : cell;
                     if (cellChasm != neighborChasm && grid.IsFlat(floor))
                     {
-                        var towardFloor = cellChasm ? direction : UndergroundRoomDirections.Opposite(direction);
-                        Add(new UndergroundRoomPiece(
-                            "Curb",
-                            UndergroundRoomPieceKind.Curb,
-                            new Vector3(middle.x, Height(grid.Level(floor)), middle.y),
-                            UndergroundRoomDirections.Yaw(towardFloor),
-                            floor));
+                        AddCurb(floor, cellChasm ? direction : UndergroundRoomDirections.Opposite(direction), middle);
                     }
 
+                    return;
+                }
+
+                // A dry floor beside water deep enough to block a walker has the same curb, so a
+                // straight walk stops at the bank as it does at a chasm's rim.
+                if (UndergroundRoomWater.NeedsCurb(grid, cell, direction))
+                {
+                    AddCurb(cell, UndergroundRoomDirections.Opposite(direction), middle);
+                    return;
+                }
+
+                if (UndergroundRoomWater.NeedsCurb(grid, neighbor, UndergroundRoomDirections.Opposite(direction)))
+                {
+                    AddCurb(neighbor, direction, middle);
                     return;
                 }
 
@@ -1005,31 +1019,9 @@ namespace Mmorpg.Client.Editor
                 return kind == UndergroundRoomCellKind.Chasm || kind == UndergroundRoomCellKind.Bridge;
             }
 
-            // The levels of the cell's floor along its edge in the direction, at the edge's western
-            // or southern end first. A slope cell is at its level along its low edge and at its
-            // level plus its rise along its high edge; along a side a ramp rises from its low end
-            // to its high end, and a stair piece, which brings its own sides, is at its level.
             private void EdgeLevels(Vector2Int cell, UndergroundRoomDirection direction, out int start, out int end)
             {
-                var level = grid.Level(cell);
-                start = end = level;
-                if (grid.Kind(cell) != UndergroundRoomCellKind.Stair)
-                {
-                    return;
-                }
-
-                var rises = grid.StairDirection(cell);
-                var rise = grid.Rise(cell);
-                if (direction == rises)
-                {
-                    start = end = level + rise;
-                }
-                else if (direction != UndergroundRoomDirections.Opposite(rises) && kit.HasRamps)
-                {
-                    var lowFirst = rises == UndergroundRoomDirection.North || rises == UndergroundRoomDirection.East;
-                    start = lowFirst ? level : level + rise;
-                    end = lowFirst ? level + rise : level;
-                }
+                grid.EdgeLevels(cell, direction, out start, out end);
             }
 
             // Every row's runs of open cells, every StairUp, and the cell of every Frame and
@@ -1199,6 +1191,17 @@ namespace Mmorpg.Client.Editor
             {
                 pieces.Add(piece);
                 return pieces.Count - 1;
+            }
+
+            // A curb on the middle of a flat cell's edge at the cell's height, facing the cell.
+            private void AddCurb(Vector2Int floor, UndergroundRoomDirection towardFloor, Vector2 middle)
+            {
+                Add(new UndergroundRoomPiece(
+                    "Curb",
+                    UndergroundRoomPieceKind.Curb,
+                    new Vector3(middle.x, Height(grid.Level(floor)), middle.y),
+                    UndergroundRoomDirections.Yaw(towardFloor),
+                    floor));
             }
 
             // Notes the piece on the edge between the cell and its neighbor to the east or south.

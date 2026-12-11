@@ -226,6 +226,8 @@ the map loader reads `*.json` files only.
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
 | `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |
 | `partitions` | Optional, none when left out, `Masonry` only: one character per cell for a wall inside the room on its west or south edge |
+| `water` | Optional, no water when left out: one character per cell, `.` for a cell without water or the `mark` of the body of `waterBodies` whose water lies on it, as [Water](#water) describes |
+| `waterBodies` | Optional, none when left out: the room's bodies of water, each a `mark`, an `id`, a `kind`, `Lake` or `River`, and a `surface`, and for a `River` the body it flows into, `to`, and optionally its `speed` |
 | `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -1 to 1, so a piece can stand on the line between two cells |
 | `openings` | Each a `mark`, the `piece`, one of the kit's openings, `toward`, `north`, `east`, `south`, or `west`, the way the opening leads away from its entry edge, the `transition` of the World it is an end of, and optionally `way` and `surface` |
 | `drops` | Optional, none when left out: each a `mark`, `facing`, `north`, `east`, `south`, or `west`, the `transition`, and its `surface`. A drop is where a transition that leads only into the room arrives |
@@ -267,6 +269,7 @@ the layout need:
 | Slope cells `n`, `e`, `s`, `w` | stair cells with the pieces `Stair05` and `Stair10` | ramps: no piece, the floor slopes |
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
 | Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces |
+| Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so water rule 7 fails; nor has the kit a curb for a deep bank | on flat and ramp cells, a `Curb` on every bank beside deep water |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
 | Floor chunk, in cells | 2 | 4 |
@@ -319,6 +322,77 @@ halves, each a triangle with two of the cell's edges: `/` has a north-west half
 and a south-east half, `\` a north-east half and a south-west half. One half
 is floor, its open half, and the other is rock.
 
+### Water
+
+Water lies on the floor of a room's cells, which keep their floor below it: the
+`water` layer marks the cells and `waterBodies` declares the bodies. The
+water follows the rules of the water on the surface, as
+[Water Authoring](../docs/DEVELOPMENT_WORLDS.md#water-authoring) gives them:
+it is waded from 0.5 m deep at 60 % of the speed and stops a walk where it is
+deeper than 1.2 m. A body's fields:
+
+| Field | Meaning |
+| --- | --- |
+| `mark` | One ASCII letter, declared once, that stands for the body in `water`; the letters of `water` are the bodies' marks only, apart from the marks of `rows` |
+| `id` | The body's id in the room, lowercase letters and digits in parts joined by single dashes, such as `upper-pond`, unique in it. The builder names the body's objects and meshes by it in Pascal case, such as `UpperPond`, so the ids of a room also give names that differ in more than case. Its id in the World, which the bake and content such as fishing use, is `<place-id>-<id>`, such as `waterside-cave-river`, at most 64 characters long |
+| `kind` | `Lake`, still water, or `River`, water that flows into another body |
+| `surface` | The height of the body's surface in the room's space, in meters, so the water on a flat cell of level `l` is `surface - 0.5 l` m deep |
+| `to` | A `River`'s only: the `mark` of the body it flows into, which may itself be a `River`, but no river flows on round in a ring |
+| `speed` | A `River`'s only, optional: how fast it flows in its middle, in m/s, above 0; `0.8` when left out |
+
+The waterside cave's river, which flows on into its lake, for example:
+
+```json
+"waterBodies": [
+    { "mark": "r", "id": "river", "kind": "River", "surface": 1.65, "to": "l", "speed": 0.8 },
+    { "mark": "l", "id": "lake", "kind": "Lake", "surface": 1.65 }
+]
+```
+
+The depth of the water is the surface minus the floor, so a map gives a ford,
+a beach, or a deep pool by its levels: a sill of flat cells 0.65 m below the
+surface is waded, a ramp that rises out of the water is a beach, and a floor
+1.2 m or more below the surface is deep water. The bake's deep water edges are
+one-sided: they stop a walker in shallower water where the water reaches
+1.2 m, and let a walker already that deep walk out. So a walker never wades
+from shallower water into deep water, and a ford whose sill lies 1.2 m or more
+below the surface is no way across. The map's rules keep every walker able to
+leave the water, as water rule 7 below says: since every dry floor beside the
+water lies above its surface, water is left up a ramp that rises out of it to
+dry floor, and shallow water beside deep water, such as a shelf, needs a way
+out of its own. No piece stands in the water. A dry floor beside water lies at
+least 0.3 m above its surface, `DeepWaterEdges.HeightAboveSurface` of the
+shared simulation: the bake's deep water edges reach that high above the
+surface, so one that lay higher than the floor beside the water would stand on
+that floor as a wall.
+
+Everything else is derived from the cells, by `UndergroundRoomWater`:
+
+- The surface of every body: a mesh that covers exactly its cells, in quads of
+  1 m, at the body's surface, with the flow and the foam that the
+  [water shader](../docs/ART_PIPELINE.md#water) reads.
+- A river's flow, at its speed: from the cells that share an edge with the body
+  it flows into, across that edge, and from every other cell toward its
+  neighbors that lie fewer cells from those, so a river flows along its cells
+  around a bend and through a change of width. A vertex takes the mean of the
+  four quads around it and nothing from a quad outside the body, so the water
+  runs at half its speed along a bank.
+- A junction, the edges where two bodies of the same surface meet and the
+  corners where they touch across a diagonal: the flow and the foam are 0
+  there on both sides and come back over 2 m, so the two surfaces meet edge to
+  edge at one level, still and without foam, and show no seam.
+- Foam where a river runs shallow, full at 0.5 m deep or less and none from
+  0.9 m, so it foams over a ford's sill.
+- A waterfall where a river flows into a body whose surface lies at least
+  0.3 m lower, over the one straight run of edges between them: its lip at the
+  run's middle on the river's surface, as wide as the run less 0.1 m at each
+  end, as deep as the river there, the water leaving it at 1.6 m/s, and its
+  landing where that water reaches the lower surface, which water rule 6 keeps
+  over a cell of the lower body. The river foams over the
+  last 1.5 m before the lip, and the lower body churns and spreads around the
+  landing, as the World Builder's `WaterfallShape` makes a lake do.
+- A `Curb` on every bank beside deep water, as [The Layout](#the-layout) says.
+
 ### Validation
 
 `UndergroundRoomMap.Validate` returns every error, each a sentence that names
@@ -328,8 +402,8 @@ once the file passes rule 1 and its openings stand in their cells:
 
 1. `formatVersion` is 2; a map of format 1 is an error that names what format
    2 adds. `kit` names a known kit, `origin` holds `x` and `z`, `rows` is not
-   empty and every row has the same length, and `levels` and `partitions`,
-   when given, have the shape of `rows`. Every character is one the format
+   empty and every row has the same length, and `levels`, `partitions`, and
+   `water`, when given, have the shape of `rows`. Every character is one the format
    knows and the kit allows, and every opening's `piece` is one of the kit's
    openings. Every mark in `rows` is declared in `pieces`, `openings`, or
    `drops`, every declared mark is used, no mark is declared twice, and a mark
@@ -375,7 +449,9 @@ once the file passes rule 1 and its openings stand in their cells:
    half, onto and off a bridge cell only along it, at the same level, never
    onto a chasm cell, and never across a partition; a gateway is passed. A
    cell with a piece does not count as walkable, but an entry cell always
-   does.
+   does. A step into water that reaches 1.2 m deep along the edge is made
+   only by a walker already that deep, as water rule 7 says, so no path leads
+   from the dry floor through deep water.
 10. A half cell has exactly one open half: the neighbors across both edges of
     that half are flat cells at the half cell's level, and the neighbors across
     both edges of the other half are solid.
@@ -386,6 +462,77 @@ once the file passes rule 1 and its openings stand in their cells:
     direction at its level, and a chasm cell on each side.
 13. A `Frame` or a `Shaft`: its entry cell is flat, and its three other
     neighbors are rock or outside the map.
+
+The water's rules, in `UndergroundRoomMap.Water.cs`. Water rule 1 is checked
+with rule 1, and water rules 3 to 8 once water rule 2 holds, after the grid's
+rules. A cell's floor along an edge is its height at the edge's two ends, so a
+ramp's side counts at both of its heights:
+
+1. Every body of `waterBodies` has a mark of one ASCII letter that no other
+   body has, an `id` of lowercase letters and digits in parts joined by single
+   dashes that no other body of the room has and that makes a valid id in the
+   World, a `kind` of `Lake` or `River`, and a `surface`. The names that the
+   builder makes of the ids of one room, each in Pascal case, are unique
+   ignoring case, so `pond-a1` and `pond-a-1`, or `pond-a` and `pon-da`, are not
+   ids of one room; the error names both ids. A `River` names in `to` another
+   body that it flows into and has a speed above 0, and the rivers flow into
+   no ring; a `Lake` has neither. Every mark of `water` is a declared body's,
+   and every body has at least one cell.
+2. Water lies on a flat cell without a piece or on a ramp cell; never on a
+   piece's cell, rock, a stair piece's cell, a half cell, a chasm or bridge
+   cell, an opening's cells or its entry cell, or a drop's cell. The error for
+   a piece names the cell and the piece's mark.
+3. The cells of one body are connected along their edges.
+4. Every flat cell of a body lies below its surface, and every ramp cell has
+   its low end below it.
+5. The water stays in: along every edge between a cell of a body and an open
+   cell that is not of it, that cell's floor lies at least 0.3 m above the
+   surface, so a dry floor beside water is a bank above it and no baked deep
+   water edge stands on it. The edges of a junction, to a body of the same
+   surface, and of a waterfall, from a river into the lower body it flows
+   into, have water on both sides instead. No water borders a chasm, a
+   bridge, or a stair piece's cell. Where two bodies touch at a corner, their
+   surfaces are the same or lie at least 0.3 m apart, as for a fall in water
+   rule 6, since the World Builder's validation, which the bake runs, requires
+   two surfaces that touch within 0.25 m of each other to agree; the error
+   names both cells.
+6. A `River` shares an edge with the body it flows into, whose surface lies no
+   higher. It meets that body at the same surface, a junction, or falls at
+   least 0.3 m into it, more than the 0.25 m within which the World Builder's
+   validation requires two touching surfaces to agree, over edges that form one
+   straight unbroken run, the waterfall's lip. A fall lands over a cell of the
+   body it falls into, at the landing the layout gives it, which lies further
+   out from the lip the higher the fall; the error gives that distance and
+   names the cell the water would land on.
+7. Nobody gets stuck in the water: from every water cell a walk reaches dry
+   floor that the openings reach, by steps between neighboring cells, as rule
+   9 allows them, where the next cell's floor along their edge lies no higher
+   than the cell's own: a level walk or a drop. A character steps up at most
+   0.35 m, `CharacterCollisionSettings.Default.StepHeight`, less than a level,
+   so it climbs no ledge of a level out of the water, but walks up a ramp. The
+   bake's deep water edges are one-sided: they stop a walker on dry floor or
+   in shallower water where the water reaches 1.2 m deep,
+   `WaterRules.BlockDepth`, and let a walker already that deep walk on and
+   out. So a step into water that reaches 1.2 m deep at an end of the edge
+   between the two cells is made only by a walker already that deep, from
+   water that deep along that edge, in this rule and in rule 9. A walker is
+   that deep on a cell whose water reaches 1.2 m everywhere, and on a ramp
+   whose water reaches it only toward its low end when it came in at that end;
+   from such a ramp the walk starts in its shallower part. So shallow water
+   whose only way on leads into deep water traps a walker, such as a shelf
+   beside a deep pool, or a ramp down from that shelf into the pool. The error
+   names a body's first stuck cell.
+8. Wherever the water reaches 1.2 m deep, `WaterRules.BlockDepth`, at an end of
+   its edge with a dry open cell, that cell is a flat cell, which
+   [the layout](#the-layout) lines with the kit's `Curb`, and the kit has a
+   curb. A walk toward the deep water then stops on the bank instead of at the
+   baked deep water edge in the water.
+
+Each water error names the body's mark and the cell and says what would fix
+it, such as `the water 'r' at column 9, row 4 would run out over column 10,
+row 4, whose floor beside it lies at 1.5 m; a floor beside water lies at least
+0.3 m above its surface at 1.65 m. Mark that cell as water of the body, raise
+its floor there to at least 1.95 m, or lower the surface to at most 1.2 m.`
 
 Validated with the World's manifest, the map also needs its place to exist, to
 be of kind `underground`, and to have exactly the bounds of its origin and
@@ -446,6 +593,11 @@ toward +Z, and a transition stair leads toward -Z.
   copy of it 2.3 m lower that lines the chasm below the floor and names the
   wall it lines, so the builder cuts it with that wall. A bridge cell gets a `Bridge` at its center, at its level, along its
   direction.
+- An edge between a dry flat cell and a cell of water that reaches 1.2 m deep
+  at an end of the edge gets a `Curb` in the same way, at its middle, at the
+  flat cell's height, facing it, as on a chasm's rim: the curb's stones stand
+  on the water's first 0.4 m, higher than a step, so a walk toward the deep
+  water stops on the bank, and its rock face reaches 2 m down into the water.
 - A `Post` stands at every corner of the grid where walls, diagonal walls,
   partitions, arches, or a `StairUp`, a `Frame`, or a `Shaft` end, but not
   where one straight run of walls or of partitions passes whose two pieces end
@@ -466,9 +618,11 @@ toward +Z, and a transition stair leads toward -Z.
 - A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m; a
   ramp cell gets no piece, its floor slopes. A piece's mark gets the named
   piece at the cell's center plus its offset, turned by `turnDegrees`.
-- The floor covers every flat cell. The layout also lists every ramp cell with
-  its level, rise, and direction, every half cell with its open half, and
-  every chasm and bridge cell with its level, for the builder to close.
+- The floor covers every flat cell, under water too. The layout also lists
+  every ramp cell with its level, rise, and direction, every half cell with its
+  open half, and every chasm and bridge cell with its level, for the builder to
+  close, and holds the room's water, `UndergroundRoomLayout.Water`: the
+  surface of every body and every waterfall, as [Water](#water) derives them.
 - A ledge, an upright face, closes every edge between two open cells whose
   floors differ in height along it, from the lower floor up to the higher,
   with a height at each end, so it follows the side of a ramp. A stair cell

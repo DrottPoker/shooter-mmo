@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Mmorpg.Client.Editor;
 using NUnit.Framework;
 using UnityEngine;
@@ -194,6 +195,22 @@ namespace Mmorpg.Client.Tests.EditMode
         public static UndergroundRoomLayout Layout(UndergroundRoomDocument document)
         {
             return UndergroundRoomLayout.Create(Map(document));
+        }
+
+        // A map read from the text, as a file of the content is.
+        public static UndergroundRoomMap LoadText(string text)
+        {
+            var path = Path.Combine(Path.GetTempPath(), "room-map-" + Guid.NewGuid().ToString("N"), PlaceId + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            try
+            {
+                File.WriteAllText(path, text);
+                return UndergroundRoomMap.Load(path);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(path), true);
+            }
         }
 
         public static void AssertValid(UndergroundRoomMap map)

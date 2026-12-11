@@ -289,6 +289,9 @@ namespace Mmorpg.Client.Editor
         private readonly UndergroundRoomEdgeMark[,] westMarks;
         private readonly UndergroundRoomEdgeMark[,] southMarks;
 
+        // The index of the cell's body in WaterBodies, or -1.
+        private readonly int[,] water;
+
         public UndergroundRoomGrid(
             UndergroundRoomKit kit,
             UndergroundRoomCellKind[,] kinds,
@@ -298,7 +301,9 @@ namespace Mmorpg.Client.Editor
             int[,] declarations,
             UndergroundRoomEdgeMark[,] westMarks,
             UndergroundRoomEdgeMark[,] southMarks,
-            IReadOnlyList<UndergroundRoomOpening> openings)
+            IReadOnlyList<UndergroundRoomOpening> openings,
+            int[,] water,
+            IReadOnlyList<UndergroundRoomWaterBody> waterBodies)
         {
             Kit = kit;
             this.kinds = kinds;
@@ -309,9 +314,14 @@ namespace Mmorpg.Client.Editor
             this.westMarks = westMarks;
             this.southMarks = southMarks;
             Openings = openings;
+            this.water = water;
+            WaterBodies = waterBodies;
         }
 
         public UndergroundRoomKit Kit { get; }
+
+        // The bodies of water the map declares, in the order of waterBodies.
+        public IReadOnlyList<UndergroundRoomWaterBody> WaterBodies { get; }
 
         public int Columns
         {
@@ -456,6 +466,50 @@ namespace Mmorpg.Client.Editor
                 default:
                     return WestMark(cell);
             }
+        }
+
+        // The levels of the cell's floor along its edge in the direction, at the edge's western
+        // or southern end first. A slope cell is at its level along its low edge and at its
+        // level plus its rise along its high edge; along a side a ramp rises from its low end
+        // to its high end, and a stair piece, which brings its own sides, is at its level.
+        public void EdgeLevels(Vector2Int cell, UndergroundRoomDirection direction, out int start, out int end)
+        {
+            var level = Level(cell);
+            start = end = level;
+            if (Kind(cell) != UndergroundRoomCellKind.Stair)
+            {
+                return;
+            }
+
+            var rises = StairDirection(cell);
+            var rise = Rise(cell);
+            if (direction == rises)
+            {
+                start = end = level + rise;
+            }
+            else if (direction != UndergroundRoomDirections.Opposite(rises) && Kit.HasRamps)
+            {
+                var lowFirst = rises == UndergroundRoomDirection.North || rises == UndergroundRoomDirection.East;
+                start = lowFirst ? level : level + rise;
+                end = lowFirst ? level + rise : level;
+            }
+        }
+
+        // The index of the cell's body of water in WaterBodies, or -1 for a dry cell.
+        public int WaterBody(Vector2Int cell)
+        {
+            return Contains(cell) ? water[cell.x, cell.y] : -1;
+        }
+
+        public bool IsWater(Vector2Int cell)
+        {
+            return WaterBody(cell) >= 0;
+        }
+
+        // A ramp cell: a slope cell of a kit whose slopes are ramps.
+        public bool IsRamp(Vector2Int cell)
+        {
+            return Kit.HasRamps && Kind(cell) == UndergroundRoomCellKind.Stair;
         }
     }
 }

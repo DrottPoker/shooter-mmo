@@ -18,6 +18,7 @@ namespace Mmorpg.Client.Editor
             ramps: false,
             diagonals: false,
             chasms: false,
+            curb: false,
             openings: new[] { UndergroundRoomOpeningKind.StairUp, UndergroundRoomOpeningKind.StairDown },
             floorMargin: 0f,
             floorChunkCells: 2);
@@ -30,6 +31,7 @@ namespace Mmorpg.Client.Editor
             ramps: true,
             diagonals: true,
             chasms: true,
+            curb: true,
             openings: new[] { UndergroundRoomOpeningKind.Frame, UndergroundRoomOpeningKind.Shaft },
             floorMargin: 0.2f,
             floorChunkCells: 4);
@@ -46,6 +48,7 @@ namespace Mmorpg.Client.Editor
             bool ramps,
             bool diagonals,
             bool chasms,
+            bool curb,
             UndergroundRoomOpeningKind[] openings,
             float floorMargin,
             int floorChunkCells)
@@ -57,6 +60,7 @@ namespace Mmorpg.Client.Editor
             HasRamps = ramps;
             AllowsDiagonals = diagonals;
             AllowsChasms = chasms;
+            HasCurb = curb;
             this.openings = openings;
             FloorMargin = floorMargin;
             FloorChunkCells = floorChunkCells;
@@ -83,6 +87,10 @@ namespace Mmorpg.Client.Editor
 
         // Whether a map of the kit may have chasm cells, ~, and bridge cells, = and |.
         public bool AllowsChasms { get; }
+
+        // Whether the kit has a Curb piece, which lines a floor's edge toward a chasm or toward
+        // water deep enough to block a walker.
+        public bool HasCurb { get; }
 
         public IReadOnlyList<UndergroundRoomOpeningKind> Openings
         {

@@ -1642,6 +1642,77 @@ Expected result:
   opening, and no menu but `Walk here` on the alcove's floor and walls. The
   ladder in the landing and the timber frame in the store lead out.
 
+### The Waterside Cave
+
+A timber frame at the foot of the waterside plateau's east side leads into the
+waterside cave, an underground room of the cave kit whose map gives it water:
+a river from a spring pool to a lake, a ford, an island, a beach, and a terrace
+with a pond and a brook that falls into the spring pool;
+[The Waterside Cave](DEVELOPMENT_WORLDS.md#the-waterside-cave) gives the map
+and the positions. Needs the stack and a character in `Local Shard 1`, with a
+client and a SimulationWorker of the same build: the bake that added the cave
+gave Development World 2 a new collision revision, so a character's saved
+position from before resets to the spawn once. Open the Debug menu with F2 and
+keep its `Overview` tab in view.
+
+1. From the town's north gate walk west to the `WATERSIDE` sign at
+   `(-60, 0, 60)`, then about 70 m north along the foot of the plateau's east
+   side to the timber frame in a rock outcrop at `(-63.5, 0, 130)`, facing
+   east. Right-click it, choose `Examine`, then left-click it.
+2. In the cave, right-click the frame behind the character and close the menu.
+   Walk east to the river's west bank, then click the river's water just
+   beyond the curb in front of the character. Walk north along the bank and
+   click the spring pool's water just beyond the curb on its west side.
+3. Click the floor east of the river, near the torch on the cave's east wall.
+4. Walk back over the ford to the floor between the river and the lake and
+   click the lake's water just beyond the curb on its shore. Then walk to the
+   top of the beach on the lake's west shore, click the water about 2.5 m east
+   of the dry floor, and then about 2 m further east.
+5. Click the island in the lake.
+6. Walk up the ramp in the east onto the terrace, wade through the pond at its
+   north side, and walk west along the brook to its lip. Look down at the
+   waterfall into the spring pool, then click the spring pool from the
+   terrace's edge.
+7. Turn the camera to look along the river where it leaves the spring pool and
+   where it flows into the lake, and along the brook where it leaves the pond.
+   Then turn on `Collision around you` near the ford.
+
+Expected result:
+
+- In step 1 the menu shows `Enter the passage` first, and `Examine` writes
+  `A timber frame in the rock. A passage leads into the dark.`. The character
+  walks into the frame's black niche, the picture fades to black and fades in
+  with the character in the cave 1.5 m in front of its timber frame, facing
+  east into the cave. The cave is dark beyond its torches, its walls painted
+  rock about 2.5 m high with an open top.
+- In step 2 the frame's menu shows `Go through the passage` first. Every bank
+  beside the deep water is lined with a curb of rough stones. The click into
+  the river walks the character to the curb on its bank and stops there,
+  without wading, and so does the click into the spring pool; the character
+  never stands in water.
+- In step 3 the route goes down the ford's ramp into the water and over its
+  sill, the only way across. On the sill `Water depth` shows about `0.65 m`
+  and `wading at 60 % speed`, and the character visibly slows down; it never
+  enters the deep water beside the sill.
+- In step 4 the click into the lake stops the character at the curb on the
+  shore. Down the beach the water rises up the character's legs: after the
+  first click `Water depth` shows about `0.6 m`, wading at 60 % speed, after
+  the second about `1.1 m`, still wading; a few decimeters further out the
+  water is too deep to enter.
+- In step 5 the route goes over the ford to the east floor and from there over
+  the island's sill, waded at 60 % speed, onto the dry island.
+- In step 6 the pond is waded at 60 % speed, and the brook is about 0.15 m
+  deep and walked at full speed. The brook flows west and foams before its
+  lip, falls 1.5 m as a curved body of water into the spring pool, and the
+  pool foams and churns where it lands, with white water and mist. The click
+  into the spring pool stops the character at the curb on the terrace's edge.
+- In step 7 the water flows from the spring pool along the river into the
+  lake, slower along its banks, and foams over the ford. Where the river meets
+  the spring pool and the lake and where the brook meets the pond, the water
+  runs on without an edge, a step in color, or a darker patch. The collision
+  view draws the water surfaces in blue and the deep water edges as pink walls
+  along the deep parts of the river, the lake, and the spring pool.
+
 ### Underground Room Details
 
 The stair panels, the black around a stair down, and the chasm's linings show

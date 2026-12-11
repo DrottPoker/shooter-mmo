@@ -253,6 +253,16 @@ namespace Mmorpg.Client.Editor
                 ClearStaticFlags(waterfall.gameObject, StaticEditorFlags.OccluderStatic);
             }
 
+            // An underground room's waterfall has no WaterfallShape, only the waterfall material.
+            foreach (var renderer in Environment.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var material = renderer.sharedMaterial;
+                if (material != null && material.shader != null && material.shader.name == WaterAssets.WaterfallShaderName)
+                {
+                    ClearStaticFlags(renderer.gameObject, StaticEditorFlags.OccluderStatic);
+                }
+            }
+
             foreach (var sea in Environment.GetComponentsInChildren<SeaShape>(true))
             {
                 var horizon = sea.transform.Find(WaterBuilder.HorizonName);

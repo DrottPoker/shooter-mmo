@@ -135,7 +135,8 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | lake, river,     | steps, slopes,   | hills, peak,     |
 | ford, bridge,    | gaps, stairs,    | cliffs, tunnel   |
 | sea at the       | bridge, maze,    |                  |
-| World's edge     | camera tests     |                  |
+| World's edge,    | camera tests     |                  |
+| the cave mouth   |                  |                  |
 +------------------+------------------+------------------+
 | Interest road    | Town             | Combat range     |
 | to the outpost   | spawn, Mira,     | PvP arena,       |
@@ -327,6 +328,7 @@ and the sea.
 | Sea `waterside-sea` | a quarter disc around the corner `(-192, 192)`, surface at 3 m | The shore lies 60 m from the corner and the floor falls 0.15 m per meter, so the water is 1.2 m deep 52 m from the corner, and keeps falling out to the World's edge, down to a height of 0.1 m; the beach rises to the plateau over 10 m |
 | Boundary walls | the north wall starts at X `-146` and the west wall ends at Z `146` | Both end out in deep water, so the sea is the edge of the World between them |
 | Sea beyond the World | west and north of the bounds, out to 400 m | Shows only, over a sand floor that does not collide |
+| Cave mouth | anchored at `(-63.5, 130)` at the foot of the plateau's east ramp, facing east | The library's `Mouth` of `waterside-cave-mouth`, in the group `WatersideCaveMouthEntrance` below `Environment`, the way into the [waterside cave](#the-waterside-cave) and out of it; 32 m east of the waterfall outcrop, clear of the water, the signs, and the movement course |
 
 The builder writes the plateau and its ramps without any water and paints rock
 where the ground is steeper than 40 degrees and grass elsewhere. The terrain is a
@@ -374,7 +376,8 @@ first level reached from another level: the surface leads to the upper cellar,
 and the upper cellar to the lower. The mine is the first place with two ways to
 the surface. The root cellar is the first room added without builder code, its
 hatch in the town included, and the first place with ways that lead one way
-only: a way out to a boarded mouth and a pit that leads in.
+only: a way out to a boarded mouth and a pit that leads in. The waterside cave
+is the first room with water, drawn in its map like its floor.
 
 | Place | Kind | Area | Contents |
 | --- | --- | --- | --- |
@@ -383,8 +386,9 @@ only: a way out to a boarded mouth and a pit that leads in.
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1236` | The lower cellar, a crypt with a raised part, 202 m north of the upper cellar |
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
 | `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, a store with a timber frame that leads out, and an alcove that a pit drops into |
+| `waterside-cave` | underground | X `384` to `428`, Z `1416` to `1454` | The [waterside cave](#the-waterside-cave), built of the cave kit and entered from the waterside: a river with a ford, a lake with an island and a beach, a spring pool, and a terrace with a pond and a brook that falls into the pool |
 
-Seven transitions join them, two of them one way only, each with an
+Eight transitions join them, two of them one way only, each with an
 arrival-only end that has no volume:
 
 | Transition | End | Place | Volume | Arrival |
@@ -403,6 +407,8 @@ arrival-only end that has no volume:
 | `town-root-cellar-back-way` | Frame | `town-root-cellar` | X `18` to `19.2`, Y `-0.2` to `2.2`, Z `1446.3` to `1447.7` | `(16.5, 0, 1447)`, yaw `270`, in the store 1.5 m west of the frame's wall line |
 | `town-root-cellar-pit` | Pit | `surface` | X `11.3` to `12.7`, Y `0` to `2`, Z `-28.7` to `-27.3` | `(12, 0, -26)`, yaw `0`, 1.3 m north of the volume on the open side |
 | `town-root-cellar-pit` | Drop | `town-root-cellar` | None: arrival only | `(11, 0, 1443)`, yaw `90`, in the middle of the alcove's floor, facing east |
+| `waterside-cave-mouth` | Cave mouth | `surface` | X `-63.5` to `-62.1`, Y `0` to `2.2`, Z `129.05` to `130.95` | `(-60.6, 0, 130)`, yaw `90`, 1.5 m east of the volume at the waterside |
+| `waterside-cave-mouth` | Cave entry | `waterside-cave` | X `384.8` to `386`, Y `1.8` to `4.2`, Z `1432.3` to `1433.7` | `(387.5, 2, 1433)`, yaw `90`, 1.5 m east of the entry's wall line in the cave |
 
 The way down is the stone stair of the keep's model in the floor of its room
 east of the hall, the model's west room, which follows [Buildings](ART_PIPELINE.md#buildings) for a part that
@@ -538,8 +544,9 @@ side, toward its arrival, and a ladder's top 1 m high against the south curb.
 
 The builder names the look of each end's opening, which the client's menu
 offers: the keep's cellar stair and the upper cellar's stair down are
-`StairsDown`, both stairs up `StairsUp`, the mine mouth `PassageEntrance`, the
-mine's entry and the root cellar's frame `PassageExit`, each shaft's foot
+`StairsDown`, both stairs up `StairsUp`, the mine mouth and the waterside
+cave's mouth `PassageEntrance`, the mine's entry, the root cellar's frame, and
+the waterside cave's entry `PassageExit`, each shaft's foot
 `LadderUp`, each hatch `LadderDown`, the root cellar's pit `PitDown`, and the
 boarded mouth of its way out `BoardedMouth`. The root cellar's drop has no
 opening. Their click areas, as
@@ -560,9 +567,11 @@ opening. Their click areas, as
 | Root cellar's frame | X `18` to `19.4`, Y `0` to `2.752`, Z `1446` to `1448` |
 | Root cellar's boarded mouth | X `-39.8` to `-37.4`, Y `-0.1` to `2.7`, Z `-23.2` to `-20.8` |
 | Root cellar's pit | X `10.7` to `13.3`, Y `-0.1` to `0.6`, Z `-29.3` to `-26.7` |
+| Waterside cave's mouth | X `-64.2` to `-61.85`, Y `-0.1` to `2.7`, Z `128.8` to `131.2` |
+| Waterside cave's entry | X `384.6` to `386`, Y `2` to `4.752`, Z `1432` to `1434` |
 
-The client darkens the cellars, the mine, and the root cellar and covers the
-change of place in black; see
+The client darkens the cellars, the mine, the root cellar, and the waterside
+cave and covers the change of place in black; see
 [Moving Between Places](GAME_FEATURES.md#moving-between-places).
 
 #### The Root Cellar
@@ -617,6 +626,67 @@ The bake that added the frame and the pit gave Development World 2 a new
 collision revision, so a client and a SimulationWorker of that build are
 needed together, and every character's saved position resets to the spawn
 once, as [Rebuild And Bake Workflow](#rebuild-and-bake-workflow) describes.
+
+#### The Waterside Cave
+
+The waterside cave is the first room with water: an underground room built of
+the [cave kit](ART_PIPELINE.md#underground-kits) from its room map,
+`content/worlds/development-world-2/rooms/waterside-cave.json`, a map of 22 by
+19 cells that covers the place, whose `water` layer and `waterBodies` give
+its five bodies of water, as
+[Underground Room Maps](../content/README.md#water) describes. The builder
+builds it in the group `WatersideCave` below `Environment` on the place's
+south-west corner, and its mouth on the surface in the group
+`WatersideCaveMouthEntrance`, from the map alone; the cells map to the World as
+in the cellars. Its walls are the mine's rock. Its one way is
+`waterside-cave-mouth`, both ways: the kit's `Frame` in the cave's west wall
+and the library's `Mouth` anchored at `(-63.5, 130)` at the foot of the
+waterside plateau's east ramp, facing east.
+
+| Part | Area | Floor | Notes |
+| --- | --- | --- | --- |
+| West floor | X `386` to `402`, Z `1418` to `1452`, its corners cut, and on east between the river and the lake to X `412`, Z `1428` to `1434` | 2 | The kit's `Frame` of `waterside-cave-mouth`'s end 1 in its west wall, the opening at Z `1432.3` to `1433.7` on the wall's line X `386`; two `Pillar`s at `(395, 1443)` and `(395, 1427)` |
+| Ford | X `408` to `410`, Z `1430` to `1442`, across the river | 2 to 1 to 2 | Two ramp cells fall 1 m from the floor south of the river to the sill, X `408` to `410`, Z `1434` to `1438`, and two rise again to the floor north of it; the water stands 0.65 m deep on the sill and shallower up the ramps. East and west of the sill the river's bed falls 1 m over two ramp cells each, the ford's shoulders, to its full depth. The only way across the river |
+| North and east floor | X `404` to `420`, Z `1438` to `1444`, north of the ford, and on along the cave's east side, X `416` to `426`, Z `1418` to `1444` | 2 | Reached only over the ford |
+| Terrace ramp | X `420` to `424`, Z `1438` to `1444` | 2 to 3.5 | Three ramp cells, two wide, that rise north onto the terrace |
+| Terrace | X `406` to `426`, Z `1444` to `1452` | 3.5 | 1.5 m above the floors; its edge toward the floor below is a face that nobody climbs, and toward the spring pool a curb, 1.85 m above the pool |
+| Island | X `410` to `414`, Z `1422` to `1424`, in the lake | 2 | Dry, its shores lined with curbs; reached from the east floor over the island's sill |
+| Island's sill | X `414` to `424`, Z `1422` to `1424` | 2 to 1 to 2 | From the east floor two ramp cells fall 1 m to the sill, X `418` to `420`, and two rise to the island, with the lake on both sides; the water stands 0.65 m deep on the sill |
+| Beach | X `400` to `408`, Z `1420` to `1426`, on the lake's west shore | 2 to 0 | Four ramp cells, three wide, that fall 2 m from the west floor into the lake: dry west of X `401.4`, walked at full speed to X `403.4`, waded to X `406.2`, and deep beyond |
+
+The water, every body a `WaterBody` with its id in the World, in the object
+`WatersideCaveWater_<Body>`, its id in Pascal case:
+
+| Body | Kind | Cells | Surface | Notes |
+| --- | --- | --- | --- | --- |
+| `waterside-cave-upper-pond` | Lake | X `414` to `418`, Z `1446` to `1452`, on the terrace | 3.15 | 0.65 m deep on its north cells, its floor at 2.5; two ramp cells, two wide, rise south out of it onto the terrace |
+| `waterside-cave-brook` | River | X `406` to `414`, Z `1450` to `1452`, along the terrace's north wall | 3.15 | 0.15 m deep over a floor at 3, walked at full speed; it leaves the pond, which it meets at its level, flows west at 0.8 m/s, foams toward its lip, and falls 1.5 m into the spring pool |
+| `waterside-cave-spring-pool` | Lake | X `402` to `406`, Z `1448` to `1452` | 1.65 | 1.65 m deep; the brook's waterfall lands in it, at `(405.12, 1451)`, 0.88 m out from the lip at X `406`, where the water churns and spreads |
+| `waterside-cave-river` | River | From the spring pool south along X `402` to `404` to Z `1434`, east along Z `1434` to `1438` to X `416`, and south along X `412` to `416` into the lake, with the ford's two arms on X `408` to `410` | 1.65 | 1.65 m deep, but 0.65 m on the ford's sill and shallower on its ramps; it flows at 0.8 m/s from the spring pool, which it meets at its level, to the lake, slower along its banks, and foams over the ford |
+| `waterside-cave-lake` | Lake | X `400` to `424`, Z `1418` to `1428`, around the island | 1.65 | 1.65 m deep, but on the beach and on the island's sill |
+
+The waterfall, `WatersideCaveWaterfall_Brook`, is the brook's column with its
+boil, mist, and splash, as the World Builder's waterfall builds them: its lip
+on the run of the brook's edge with the spring pool, 1.8 m wide and 0.15 m
+deep. The kit's `Curb`, rough stones 0.5 m high on the water's first 0.4 m over
+a face of rock 2 m down, lines every dry floor beside water that reaches the
+block depth of 1.2 m, 46 of them: both banks of the river, the spring pool's
+shore and the terrace's edge over it, the lake's shores, and the island's. So a
+walk toward deep water stops on the bank, and a dry floor beside water lies at
+least 0.3 m above its surface everywhere, as the
+[water rules](../content/README.md#validation) require.
+
+Six of the kit's torches on iron stands light the cave's edges, each
+colliding: at `(386.4, 1437)` north of the entry, `(399, 1451.6)` in the north
+of the west floor, `(395, 1418.4)` in its south, `(423, 1451.6)` on the
+terrace, and `(425.6, 1431)` and `(425.6, 1421)` on the east floor. The ford,
+the river's middle, the island, and the lake's middle lie beyond their reach
+and are dark but for the light around the character.
+
+The bake that added the cave gave Development World 2 a new collision
+revision, with its five bodies of water and their deep water edges in four
+new chunks, so a client and a SimulationWorker of that build are needed
+together, and every character's saved position resets to the spawn once.
 
 ### Resource Node Placements
 
@@ -727,8 +797,9 @@ To rebuild and bake both Worlds:
 Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
-... resource node boxes.`, and the same for `development-world-2` with 4 water
-bodies and their deep water edges in 160 chunks; the revision is a SHA-256 of
+... resource node boxes.`, and the same for `development-world-2` with 9 water
+bodies, the waterside's four and the waterside cave's five, and their deep
+water edges in 164 chunks; the revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. The revision
 covers every collider's source path, its place in the scene's hierarchy, too,
@@ -899,6 +970,21 @@ simulation:
   water and through the ford by wading, never through deep water, the sea is
   deep along the open stretch of both bounds, the waterfall's pool is waded and
   its stream is 0.3 m deep, and the four water bodies are baked with their ids.
+- `DevelopmentWorldLayoutTests.WatersideCave.cs` walks the waterside cave:
+  `collision.json` holds the waterside's four bodies and the cave's five; the
+  ford's and the island's sills are 0.65 m deep and waded at 60 % speed, the
+  brook 0.15 m deep and walked at full speed, the upper pond waded, and the
+  spring pool, the river, and the lake 1.65 m deep; the island and the top of
+  the beach are dry. Routes from the arrival inside the mouth cross the ford's
+  sill to the east floor, the island, over its sill, and the terrace; straight
+  walks cross the ford, the island's sill, and down the beach, never deeper
+  than the block depth, and a walker on the river's bed below the spring pool
+  walks out over the ford's west shoulder. A straight walk from a dry floor
+  toward deep water, from both banks of the river, three shores of the lake,
+  the island, and the terrace over the spring pool, stops at the curb, the
+  walker's radius before the water's edge, without standing in water, and a
+  wader on a sill who turns toward the deep water beside it is stopped by the
+  baked deep water edge.
 - The outpost lies beyond the interest exit radius from the town.
 
 The Unity `AuthoredGameplayAssetTests` check that both scenes keep the World
@@ -907,7 +993,8 @@ walls stand around its surface place, south of the underground area, that the
 labels are world-space text without raycasts, that every development
 World material is used, that every project material is in the form its shader's
 Inspector keeps, so selecting one never changes its file, that the waterside has
-its lake, river, sea, and stream without colliders, out of static batching, and
+its lake, river, sea, and stream besides the rooms' water, and that every body
+of water is without colliders, out of static batching, and
 with the shared water material, that the waterfall's column and the sea beyond
 the World only show, that the World Builder finds no problem in the scene and a
 rebuild of its water and its terrain's beds changes nothing, that every building
@@ -940,7 +1027,14 @@ map, without naming one: its group holds exactly the layout's pieces at their
 places and turns, each drawing the meshes of the kit's model or, for a wall
 that leans beside a ramp, the sheared copies of them, and besides them
 only the floor's meshes and colliders, the foundations, the chasms' bottoms,
-and the dark of its stairs; its `RoomCutaway` validates and holds every piece
+the dark of its stairs, and its water and waterfalls; every body of its water
+is an object at the body's surface with its `WaterBody`, the body's id and
+kind, the layout's surface in a readable mesh whose every triangle faces up,
+the water material without shadows, no collider, and neither static batching
+nor occlusion, and every waterfall an object with the waterfall material, its
+column from the river's surface at the lip down to the water below, and its
+spray; the water of every World with rooms validates, and the waterside cave
+holds its five bodies and the brook's waterfall; its `RoomCutaway` validates and holds every piece
 that the kit cuts with the layout's joins, an outer wall with a normal that
 points away from the room's floor; a ray down at the middle of every flat cell
 meets the floor's collider at the cell's height, and a floor mesh draws the
@@ -984,8 +1078,16 @@ click area around its boxes but the rock; a closed entrance has no volume and
 something that collides across its way in. `UndergroundRoomPlannerTests` checks
 that every World's `world.json` holds the ends that the planner gives its maps,
 and the planner's rules on test maps, `UndergroundRoomSyncTests` the sync on a
-World in a temporary folder, and `UndergroundRoomMapTests` the map's format
-and its errors.
+World in a temporary folder, `UndergroundRoomMapTests` the map's format
+and its errors, and `UndergroundRoomWaterTests` the water: each water rule on a
+small map with the error that names the cell, among them a shelf of shallow
+water beside deep water that traps a walker, a ford too deep to join two
+openings, two bodies that touch at a corner, and a waterfall that would land
+beyond the body it falls into, a valid map with water, the curb
+on a bank beside deep water, a river's flow along an L-shaped course and
+through a change of width, its slowdown at a bank, flow and foam 0 on both
+sides of a junction, the waterfall's lip, width, and heights, the churn where
+it lands, and the foam before the lip and over a shallow sill.
 `CutawayWallBuilderTests` checks the builders' wall helper,
 `OneSidedWallsTests` that a click passes a one-sided wall everywhere but on
 its front face seen from the front, and `WorldBuilderTests` that the World's
@@ -1104,8 +1206,8 @@ margin:
 
 An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-Every room, the keep's cellars, the mine, and the root cellar in
-[Underground Area](#underground-area), is made of an
+Every room, the keep's cellars, the mine, the root cellar, and the waterside
+cave in [Underground Area](#underground-area), is made of an
 [underground kit](ART_PIPELINE.md#underground-kits) from a room map: a built
 room of the masonry kit, a natural room of the cave kit.
 
@@ -1117,7 +1219,8 @@ Rooms To Manifest. To add a room of a kit:
    [Underground Room Maps](../content/README.md#underground-room-maps)
    describes: its origin, the world x and z of its south-west corner, north of
    `undergroundStartZ`, inside the World's bounds, and at least 200 m from
-   every other room; its cells, levels, partitions, and pieces; the stairs,
+   every other room; its cells, levels, partitions, pieces, and water, as
+   [Water In A Room](#water-in-a-room) describes; the stairs,
    frames, or shafts that are its openings, each with the entrance on the
    surface it leads to or none when it leads to another room; and its drops.
 2. Rebuild and bake as
@@ -1367,6 +1470,19 @@ origin is the place's south-west corner at the World's ground height:
   and an opening that leads to another room build nothing there. A drop builds
   nothing in the room: its end there is arrival only and stays without an
   opening.
+- The water of the layout: one object per body, `<Group>Water_<Body>` with the
+  body's id in the room in Pascal case, at the body's surface, with a
+  `WaterBody` of its id in the World and its kind, and its surface in a mesh
+  asset `M_<Scene>_<Group>Water_<Body>` beside the floor's meshes, drawn with
+  `M_Water` without shadows and without a collider. For every waterfall an
+  object `<Group>Waterfall_<River>` at the group's origin with the column of
+  the falling water, `M_<Scene>_<Group>Waterfall_<River>`, drawn with
+  `M_Water_Waterfall`, and its spray, the boil, the mist, and the splash, all
+  built by the World Builder's waterfall code from the layout's fall. The
+  rebuild keeps the water bodies out of static batching and the water and the
+  falling water out of occlusion, as [Water Authoring](#water-authoring)
+  requires, and the bake reads the bodies as any water below the collision
+  root.
 
 Before it builds, the builder requires `world.json` to hold every place and
 every end that the planner gives the maps; an end that is missing or differs
@@ -1385,6 +1501,53 @@ joins a piece the kit does not cut, or a `RoomCutaway` that does not validate;
 and `breaks the light rule:` with every renderer that more than three lights
 reach and those lights. A kit without a model, without its `Floor` or `Wall`
 piece, or a missing terrain folder stops it too.
+
+### Water In A Room
+
+Water in a room follows the rules of the water on the surface: it is waded
+from 0.5 m deep at 60 % speed, stops a walk where it is deeper than 1.2 m, and
+is baked with its deep water edges, as [Water Authoring](#water-authoring)
+describes. Only its surface is new: the map draws it, and the layout derives
+the rest, as [Water](../content/README.md#water) gives it. Only the cave kit
+holds water, since a room needs ramps to lead out of it and a curb for a
+bank beside deep water. To add water to a room:
+
+1. Give the room's map a `water` layer of the shape of `rows` and a body in
+   `waterBodies` for every letter of it: a `Lake`, or a `River` that names the
+   body it flows into. Mark the cells the water lies on, flat cells without a
+   piece and ramp cells, and give each body an id of lowercase letters and
+   digits in parts joined by single dashes, such as `upper-pond`, and the
+   height of its surface.
+2. Shape the depths with the levels below the surface: the water on a cell is
+   the surface minus the cell's floor. A ford is a sill of flat cells less than
+   1.2 m below the surface, with ramp cells down to it; a beach is ramp cells
+   that rise out of the water; deep water lies 1.2 m or more below. Let the
+   floor beside the water lie at least 0.3 m above the surface, as a bank: no
+   dry floor lies lower, so the water stays in and no baked deep water edge
+   stands on the floor beside it.
+3. Give every water a way out: from every water cell a walk that keeps its
+   level or goes down reaches dry floor, since a character steps up at most
+   0.35 m, less than a level, and it never steps from shallower water into
+   water 1.2 m deep, since the baked deep water edges stop a walker there and
+   let only one already that deep walk on. Deep water is left up a ramp to the
+   floor, and shallow water beside it, such as a shelf or a river's sill, needs
+   a way out of its own, since a walker in it cannot step down into the deep
+   water. A map whose water would trap a walker fails with an error that names
+   the cell.
+4. Let a river flow into a body at its own level, a junction, or fall at least
+   0.3 m into a lower one over one straight run of edges, its waterfall's lip.
+   The higher the fall, the further out from the lip its water lands, and it
+   lands on a cell of the lower body. Two bodies that touch only at a corner
+   lie at the same surface or at least 0.3 m apart.
+5. Rebuild and bake. The builder builds every body and every waterfall, the
+   layout puts the kit's `Curb` on every bank beside deep water, so a walk
+   stops there, as on a chasm's rim, and the bake reads the water.
+
+A map that breaks a rule stops the rebuild with the
+[water rules'](../content/README.md#validation) errors, each naming the body
+and the cell. The surface's water carves its beds into a terrain; a room's
+floor is its bed, and the room's floor colliders lie below the water, never
+over it, so the water counts.
 
 ### The Rules Of Every Room
 
@@ -1462,6 +1625,11 @@ The rules of every underground room:
   collides is higher than a step, so nobody climbs onto it.
 - A chasm is lined by curbs higher than a step on its rims wherever its bridge
   is not, and its bridge has rails as high on both sides.
+- Water lies at least 0.3 m below every dry floor beside it, no piece stands
+  in it, a bank beside deep water has the same curb as a chasm's rim, and
+  nobody gets stuck in the water: from every water cell a level walk or a drop
+  that never steps from shallower water into deep water leads to dry floor, as
+  [Water In A Room](#water-in-a-room) describes.
 - Every actor stands on a flat patch of floor at the height of its cell's
   level, and every spawn and patrol point of an aggressive Mob lies at least
   20 m from every arrival of its place, so nobody arrives into a fight.
@@ -1477,8 +1645,9 @@ The rules of every underground room:
   [the client](UNITY_CLIENT_ARCHITECTURE.md#places-and-transitions) adds
   underground. Place the lights so the rule holds; `UndergroundRoomBuilder`
   checks it for every room, and the Unity tests check it in the scene. The
-  unlit void takes no light and does not count. The scene keeps exactly one
-  directional light, the sun.
+  unlit void, the water, the falling water, and its spray take no light of
+  the room and do not count. The scene keeps exactly one directional light,
+  the sun.
 - Name every object the builder adds to a room with the room's group name or
   prefix, such as `KeepCellarUpperFloor_0_0`, or below a group of the piece it
   belongs to, such as `StairUp_<index>Dark/EndPanel`, never `Ground` or a
@@ -1676,7 +1845,8 @@ checks them before every bake.
   26 degrees, so a river can fall toward the sea. Let the surface reach under
   the banks: the terrain hides it there, and water under terrain or inside a box
   counts as dry land. Water inside a cave below terrain is therefore not
-  supported yet.
+  supported; a cave is an open-topped room of the underground area instead,
+  whose map gives its water, as [Water In A Room](#water-in-a-room) describes.
 - Shape the beds and banks with the terrain: let the water carve them into a
   World Builder terrain, or sculpt them by hand on other ground. The shared
   compiler samples the water every 0.25 m, measures the depth from the surface down to the first

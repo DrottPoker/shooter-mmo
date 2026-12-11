@@ -571,7 +571,7 @@ everything above the character's storey or, on the way up a stair, above the
 storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
-transitions between them, with four open-topped underground places in
+transitions between them, with five open-topped underground places in
 Development World 2, the pilot keep's upper cellar, reached down a stone stair
 through the keep's floor, and its lower cellar, a crypt with a raised part reached down a stairwell in
 the upper cellar's floor, the first level reached from another level, both
@@ -579,10 +579,12 @@ built of pieces from a kit whose walls are cut down toward the camera, a
 large mine below the quarry, built of a kit of rock and timber, entered through
 a mine mouth and left up a shaft to another spot of the surface, whose rock
 walls, ramps, ledge, and chasm with a bridge are the first natural underground
-room, and a root cellar of the same rock below the town, reached down a shaft
-from a hatch; transition ends that are arrival only, which the root cellar's
-way out to a boarded mouth outside the town's west wall and its pit down from
-the town use; the fade
+room, a root cellar of the same rock below the town, reached down a shaft
+from a hatch, and a cave of the same rock entered from the waterside, the
+first water underground: a river crossed by a ford, a lake with an island, a
+spring pool, and a brook that falls into it from a terrace; transition ends
+that are arrival only, which the root cellar's way out to a boarded mouth
+outside the town's west wall and its pit down from the town use; the fade
 through black over a move between places, with the camera's turn, and the dark
 look of an underground place, its black fog, its faint light from above, the
 warm light of torches and candles, and the faint light around the player's own
@@ -756,6 +758,14 @@ RuneScape does, opened above the character.
   that its player left behind do not go through a transition.
 - A chasm is edged with stone higher than a step, so no character walks out
   into the darkness.
+- Water underground follows the rules of the water on the surface: it is
+  waded, slows the walk from about knee deep, stops it at deep water, and stops
+  neither sight nor arrows. A bank beside deep water is edged with stone higher
+  than a step, as a chasm is, so a walk toward it stops on the bank. A
+  character in shallower water never wades on into deep water, while one that
+  fell into deep water walks out of it. Nobody gets stuck in the water: from
+  wherever a character can stand in it, a way that never climbs a ledge and
+  never wades from shallower into deep water leads out to dry floor.
 
 ### Proposed
 

@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Editor
     // content/worlds/<world-id>/rooms/<place-id>.json, and its validation. Underground Room Maps in
     // content/README.md describes the format and the rules; UndergroundRoomLayout turns a valid map
     // into the pieces of the room.
-    internal sealed class UndergroundRoomMap
+    internal sealed partial class UndergroundRoomMap
     {
         public const int FormatVersion = 2;
 
@@ -62,7 +62,10 @@ namespace Mmorpg.Client.Editor
 
         // The keys of each level of the file, which JsonUtility would drop silently when they are
         // misspelled.
-        private static readonly string[] RootKeys = { "formatVersion", "kit", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops" };
+        private static readonly string[] RootKeys =
+        {
+            "formatVersion", "kit", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies"
+        };
         private static readonly string[] OriginKeys = { "x", "z" };
         private static readonly string[] PieceKeys = { "mark", "piece", "turnDegrees", "east", "north" };
         private static readonly string[] OpeningKeys = { "mark", "piece", "toward", "transition", "way", "surface" };
@@ -226,6 +229,7 @@ namespace Mmorpg.Client.Editor
                     drops[index].surface = ReadSurface(entry, "drops[" + Index(index) + "]", "the drop '" + mark + "'", drops[index].surface);
                 }
             });
+            ReadWaterKeys(tree);
         }
 
         private void ReadEntries(UndergroundRoomJson tree, string field, string noun, string[] keys, Action<int, UndergroundRoomJson, string> read)
@@ -354,6 +358,7 @@ namespace Mmorpg.Client.Editor
             CheckBridges(grid, errors);
             CheckFramesAndShafts(grid, errors);
             CheckPaths(grid, errors);
+            CheckWater(grid, errors);
             return errors;
         }
 
@@ -493,7 +498,9 @@ namespace Mmorpg.Client.Editor
                 openings[index] = new UndergroundRoomOpening(opening.mark, kind, toward, opening.transition, first);
             }
 
-            return new UndergroundRoomGrid(kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings);
+            var waterBodies = CreateWaterBodies();
+            return new UndergroundRoomGrid(
+                kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings, WaterCells(waterBodies), waterBodies);
         }
 
         public static string CellName(Vector2Int cell)
@@ -502,8 +509,8 @@ namespace Mmorpg.Client.Editor
                 + ", row " + cell.y.ToString(CultureInfo.InvariantCulture);
         }
 
-        // The checks of the file itself, rule 1 and rule 8, and that every opening stands in its
-        // cells. Returns whether the grid can be read.
+        // The checks of the file itself, rule 1, rule 8, and water rule 1, and that every opening
+        // stands in its cells. Returns whether the grid can be read.
         private bool CheckFile(List<string> errors)
         {
             if (document.formatVersion != FormatVersion)
@@ -556,6 +563,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            ready &= CheckWaterDeclarations(errors);
             if (!ready)
             {
                 return false;
@@ -591,7 +599,7 @@ namespace Mmorpg.Client.Editor
             return ready;
         }
 
-        // Rule 1: the rows, and the levels and partitions when given, have one shape.
+        // Rule 1: the rows, and the levels, partitions, and water when given, have one shape.
         private bool CheckShape(List<string> errors)
         {
             var rows = document.rows;
@@ -623,6 +631,7 @@ namespace Mmorpg.Client.Editor
 
             ready &= CheckLayerShape("levels", document.levels, rows.Length, width, errors);
             ready &= CheckLayerShape("partitions", document.partitions, rows.Length, width, errors);
+            ready &= CheckLayerShape("water", document.water, rows.Length, width, errors);
             return ready;
         }
 
@@ -1412,7 +1421,8 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // Rule 9: the room has an opening, and every entry cell is reached from every other.
+        // Rule 9: the room has an opening, and every entry cell is reached from every other, by
+        // the steps of Reach.
         private void CheckPaths(UndergroundRoomGrid grid, List<string> errors)
         {
             if (grid.Openings.Count == 0)
@@ -1421,44 +1431,13 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            // An entry cell that is not flat, or not at a StairDown's level, is the error of its
-            // opening.
-            var entries = new List<UndergroundRoomOpening>();
-            foreach (var opening in grid.Openings)
-            {
-                if (grid.IsFlat(opening.Entry)
-                    && (opening.Kind != UndergroundRoomOpeningKind.StairDown || grid.Level(opening.Entry) == grid.Level(opening.First)))
-                {
-                    entries.Add(opening);
-                }
-            }
-
+            var entries = Entries(grid);
             if (entries.Count == 0 || entries.Count < 2 && Drops.Count == 0)
             {
                 return;
             }
 
-            var reached = new bool[grid.Columns, grid.Rows];
-            var queue = new Queue<Vector2Int>();
-            reached[entries[0].Entry.x, entries[0].Entry.y] = true;
-            queue.Enqueue(entries[0].Entry);
-            while (queue.Count > 0)
-            {
-                var cell = queue.Dequeue();
-                foreach (var direction in UndergroundRoomDirections.All)
-                {
-                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
-                    if (!IsWalkable(grid, entries, neighbor) || reached[neighbor.x, neighbor.y]
-                        || !CanStep(grid, cell, neighbor, direction))
-                    {
-                        continue;
-                    }
-
-                    reached[neighbor.x, neighbor.y] = true;
-                    queue.Enqueue(neighbor);
-                }
-            }
-
+            var reached = Reach(grid, entries, new[] { entries[0].Entry });
             for (var index = 1; index < entries.Count; index++)
             {
                 var entry = entries[index].Entry;
@@ -1480,6 +1459,66 @@ namespace Mmorpg.Client.Editor
                         + CellName(entries[0].Entry) + "."));
                 }
             }
+        }
+
+        // The openings whose entry cell is flat, and for a StairDown at the stair's level; any
+        // other entry cell is the error of its opening.
+        private static List<UndergroundRoomOpening> Entries(UndergroundRoomGrid grid)
+        {
+            var entries = new List<UndergroundRoomOpening>();
+            foreach (var opening in grid.Openings)
+            {
+                if (grid.IsFlat(opening.Entry)
+                    && (opening.Kind != UndergroundRoomOpeningKind.StairDown || grid.Level(opening.Entry) == grid.Level(opening.First)))
+                {
+                    entries.Add(opening);
+                }
+            }
+
+            return entries;
+        }
+
+        // Every cell that a walker reaches from the start cells, on dry floor, by the steps of
+        // CanStep that the deep water lets through, as CanWade says.
+        private static bool[,] Reach(UndergroundRoomGrid grid, List<UndergroundRoomOpening> entries, IEnumerable<Vector2Int> starts)
+        {
+            // A walker's state is its cell and whether it stands where the water is deep.
+            var states = new bool[grid.Columns, grid.Rows, 2];
+            var queue = new Queue<(Vector2Int Cell, bool Deep)>();
+            foreach (var start in starts)
+            {
+                states[start.x, start.y, 0] = true;
+                queue.Enqueue((start, false));
+            }
+
+            while (queue.Count > 0)
+            {
+                var (cell, deep) = queue.Dequeue();
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                    if (!IsWalkable(grid, entries, neighbor) || !CanStep(grid, cell, neighbor, direction)
+                        || !CanWade(grid, cell, deep, direction, out var arrivesDeep)
+                        || states[neighbor.x, neighbor.y, arrivesDeep ? 1 : 0])
+                    {
+                        continue;
+                    }
+
+                    states[neighbor.x, neighbor.y, arrivesDeep ? 1 : 0] = true;
+                    queue.Enqueue((neighbor, arrivesDeep));
+                }
+            }
+
+            var reached = new bool[grid.Columns, grid.Rows];
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    reached[column, row] = states[column, row, 0] || states[column, row, 1];
+                }
+            }
+
+            return reached;
         }
 
         // A cell of floor without a piece, a slope cell, a half cell, a bridge cell, or an entry

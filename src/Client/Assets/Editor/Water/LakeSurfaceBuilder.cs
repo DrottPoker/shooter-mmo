@@ -84,14 +84,29 @@ namespace Mmorpg.Client.Editor
             foreach (var waterfall in body.Landings)
             {
                 var shape = waterfall.Shape;
-                var fromLanding = point - waterfall.Fall.Landing;
-                var distance = fromLanding.magnitude;
-                var amount = 1f - WorldBuilderGeometry.Smooth01((distance - shape.ChurnRadius) / shape.ChurnFade);
-                churn = Mathf.Max(churn, amount);
-                if (distance > 0.01f)
-                {
-                    flow += fromLanding * (shape.SpreadSpeed * amount * WorldBuilderGeometry.Smooth01(distance) / distance);
-                }
+                Add(point, waterfall.Fall.Landing, shape.ChurnRadius, shape.ChurnFade, shape.SpreadSpeed, ref flow, ref churn);
+            }
+        }
+
+        // What one landing adds at the point: the churn, full within the radius and fading out
+        // over the fade beyond it, raises the churn so far, and the spread away from the landing
+        // at up to the spread speed adds to the flow so far.
+        public static void Add(
+            Vector2 point,
+            Vector2 landing,
+            float radius,
+            float fade,
+            float spreadSpeed,
+            ref Vector2 flow,
+            ref float churn)
+        {
+            var fromLanding = point - landing;
+            var distance = fromLanding.magnitude;
+            var amount = 1f - WorldBuilderGeometry.Smooth01((distance - radius) / fade);
+            churn = Mathf.Max(churn, amount);
+            if (distance > 0.01f)
+            {
+                flow += fromLanding * (spreadSpeed * amount * WorldBuilderGeometry.Smooth01(distance) / distance);
             }
         }
     }
