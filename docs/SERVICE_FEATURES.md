@@ -1946,14 +1946,20 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   hand keeps its own timer, `NextAttackTick` and `OffHandNextAttackTick`, and
   only one attack is in its windup at a time. On a tick without an attack in its
   windup the main hand starts when its timer is reached, and the off hand
-  otherwise when its own is, so when both are due the main hand goes first and
-  the off hand starts on the tick after the main hand's release, its interval
-  counted from that start. When the main hand starts while the off hand has
-  been due for at least half its interval, such as at the start of a fight, the
-  off hand's timer moves to the main hand's start plus half its interval, so two
-  weapons of one speed alternate evenly. An attack in its windup that is
-  cancelled sets only its own hand's timer back to its start; the equipment
-  lockout holds both hands. An off-hand attack in its windup whose weapon left
+  otherwise when its own is; a hand that comes due in the other's windup starts
+  on the tick after that release, its interval counted from that start.
+  `Combatant.OffHandStaggerDue`, true for a new combatant, is set whenever the
+  attacking begins or is interrupted: an attack status other than `Attacking`,
+  or a target that changes or is cleared. The next start with it set, the main
+  hand's when both hands are due, moves the other hand's timer to the later of
+  its own value and that start plus half the other hand's interval, and clears
+  it, so two weapons of one speed alternate evenly again after any
+  interruption. While it is clear and both
+  hands are due, the off hand goes first when its timer is strictly earlier
+  than the main hand's, so a main hand whose interval is at most its windup
+  plus one tick never starves the off hand; otherwise the main hand goes first.
+  An attack in its windup that is cancelled sets only its own hand's timer back
+  to its start; the equipment lockout holds both hands. An off-hand attack in its windup whose weapon left
   the off hand is cancelled.
 - An attack starts on the cooldown with an `AttackStarted` event that names the
   tick at which it releases, and releases its blow, arrow, or bolt when the

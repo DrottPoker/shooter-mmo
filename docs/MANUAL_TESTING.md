@@ -3203,8 +3203,8 @@ Sword: buy one from Mira with `Trade`.
    alternate between the main hand's 11 to 19 and the off hand's 6 to 10. A
    critical hit or a block shows as for any hit.
 3. Click the ground in the middle of the fight and attack again. Expected
-   result: the attack resumes with the main hand, and both hands strike again
-   in turn.
+   result: the attack resumes with the main hand, and the blows come again
+   about 1.2 seconds apart, alternating between the hands, not in pairs.
 4. Move the off-hand sword to the inventory during the fight. Expected result:
    the status reads `Equipment changed` for a second, and then only 11 to 19
    rise, about every 2.4 seconds.
@@ -3214,6 +3214,9 @@ Sword: buy one from Mira with `Trade`.
    every 2.4 seconds.
 6. Move the sword out of `Main Hand` while a sword is in `Off Hand`, and attack.
    Expected result: the status reads `No weapon equipped` and no attack starts.
+7. Equip the Training Shortbow, with `Off Hand` empty, and right-click an Iron
+   Sword in the inventory. Expected result: the sword goes to `Main Hand`, the
+   bow goes to the inventory slot the sword left, and `Off Hand` stays empty.
 
 **Dual wield visuals.** Needs the [second client](#add-a-second-client) on
 another character, near the first.

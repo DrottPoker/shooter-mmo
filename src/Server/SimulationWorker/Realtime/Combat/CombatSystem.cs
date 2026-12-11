@@ -511,6 +511,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         CancelPendingAttack(attacker);
+        attacker.OffHandStaggerDue = true;
         attacker.TargetEntityId = targetEntityId;
         attacker.AttackStatus = targetEntityId == 0
             ? RealtimeCombatAttackStatus.Idle
@@ -540,6 +541,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         if (attacker.TargetEntityId == 0)
         {
             CancelPendingAttack(attacker);
+            attacker.OffHandStaggerDue = true;
             return;
         }
 
@@ -554,6 +556,11 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         var loadout = itemCatalog.Resolve(itemState);
         var status = DetermineStatus(attacker, combatSession, loadout, target, serverTick, attacker.Pending is not null, out var distance);
         SetAttackStatus(attacker, status);
+        if (status != RealtimeCombatAttackStatus.Attacking)
+        {
+            attacker.OffHandStaggerDue = true;
+        }
+
         if (attacker.Pending is { } pending)
         {
             // An attack in its windup releases when the windup ends. Whatever would keep a new
@@ -583,24 +590,52 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         // Each hand of a dual wielder attacks on its own weapon's interval, and one attack is
-        // made at a time: the main hand goes first when both are ready, and the off hand waits
-        // for an attack in its windup.
+        // made at a time. When both hands are ready the main hand goes first, unless the off
+        // hand has been ready for longer in a running rhythm, so a hand that waited for the
+        // other's windup is never passed over twice.
         var offHand = loadout.OffHandAttack;
-        if (CombatTicks.IsReached(serverTick, attacker.NextAttackTick))
+        var mainDue = CombatTicks.IsReached(serverTick, attacker.NextAttackTick);
+        var offHandDue = offHand is not null && CombatTicks.IsReached(serverTick, attacker.OffHandNextAttackTick);
+        if (mainDue
+            && offHandDue
+            && !attacker.OffHandStaggerDue
+            && unchecked((int)(attacker.NextAttackTick - attacker.OffHandNextAttackTick)) > 0)
         {
-            // An off hand that has rested for half its interval or more starts half an interval
-            // behind the main hand, so two weapons of one speed alternate evenly. A rested hand
-            // is one that begins a fight, not one that waited a moment for the main hand.
-            if (offHand is not null
-                && unchecked((int)(serverTick - attacker.OffHandNextAttackTick)) >= (int)(offHand.IntervalTicks / 2))
+            StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, true);
+        }
+        else if (mainDue)
+        {
+            // When the attacking begins, or begins again after anything interrupted it, the off
+            // hand falls in half its interval behind the main hand, never before its own timer,
+            // so two weapons of one speed alternate evenly.
+            if (offHand is not null && attacker.OffHandStaggerDue)
             {
-                attacker.OffHandNextAttackTick = serverTick + (offHand.IntervalTicks / 2);
+                var staggered = serverTick + (offHand.IntervalTicks / 2);
+                if (!CombatTicks.IsReached(attacker.OffHandNextAttackTick, staggered))
+                {
+                    attacker.OffHandNextAttackTick = staggered;
+                }
             }
 
+            attacker.OffHandStaggerDue = false;
             StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, false);
         }
-        else if (offHand is not null && CombatTicks.IsReached(serverTick, attacker.OffHandNextAttackTick))
+        else if (offHandDue)
         {
+            // The same when the off hand is the one that begins again: the main hand falls in
+            // half its own interval behind it.
+            if (attacker.OffHandStaggerDue)
+            {
+                var staggered = serverTick + (loadout.Attack!.IntervalTicks / 2);
+                if (!CombatTicks.IsReached(attacker.NextAttackTick, staggered))
+                {
+                    attacker.NextAttackTick = staggered;
+                    attacker.MarkOwnerStateChanged();
+                }
+
+                attacker.OffHandStaggerDue = false;
+            }
+
             StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, true);
         }
     }

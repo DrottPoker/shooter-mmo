@@ -11,16 +11,20 @@ using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
-// A dual wielder's fight tick by tick: each hand attacks on its own weapon's interval, one attack
-// is in its windup at a time, the main hand goes first, and an off hand that rested starts half an
-// interval behind it. Every attack event names its hand, and a hit of the off hand deals half.
-// At 30 ticks per second a sword winds up for 6 ticks, the quick sword attacks every 30 ticks and
-// the slow sword every 36.
+// A dual wielder's fight tick by tick: each hand attacks on its own weapon's interval and one attack
+// is in its windup at a time. When the attacking begins, or begins again after anything interrupted
+// it, the main hand starts and the off hand falls in half its interval behind it. In a running
+// rhythm the main hand goes first, unless the off hand has waited for longer. Every attack event
+// names its hand, and a hit of the off hand deals half. At 30 ticks per second a sword winds up for
+// 6 ticks, the quick sword attacks every 30 ticks and the slow sword every 36; the flicker blade
+// winds up for 14 ticks and attacks every 15, one tick more than its windup.
 public sealed class DualWieldTickTests
 {
     private const string QuickSword = "test.quick_sword";
     private const string SlowSword = "test.slow_sword";
+    private const string FlickerBlade = "test.flicker_blade";
     private const uint Windup = 6;
+    private const uint FlickerWindup = 14;
     private const uint QuickInterval = 30;
     private const uint SlowInterval = 36;
 
@@ -56,10 +60,11 @@ public sealed class DualWieldTickTests
         Assert.Empty(Events(attacker, RealtimeCombatEventKind.AttackCancelled));
     }
 
-    // A slow main hand and a quick off hand: the off hand that comes due in the main hand's windup
-    // starts on the tick after the release, and its next attack is one interval after that start.
+    // A slow main hand and a quick off hand in an uninterrupted fight: the off hand that comes due
+    // in the main hand's windup starts on the tick after the release, with no stagger, and its next
+    // attack is one interval after that start.
     [Fact]
-    public void AnOffHandDueInTheMainWindupStartsAfterTheReleaseAndCountsFromThere()
+    public void AnOffHandDueInTheMainWindupStartsAfterTheReleaseWithoutAStagger()
     {
         using var fixture = Fixture();
         var (attacker, _) = Fight(fixture, Wielded(SlowSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
@@ -84,10 +89,11 @@ public sealed class DualWieldTickTests
         Assert.Equal(first + (2 * SlowInterval) + Windup + 1 + QuickInterval, fixture.CombatantOf(attacker).OffHandNextAttackTick);
     }
 
-    // Both hands came due while the target was out of reach, the off hand for less than half its
-    // interval: the main hand starts, and the off hand follows right after its release.
+    // Both hands came due while the target was out of reach, the off hand 5 ticks ago: when the
+    // target is back the main hand starts, and the off hand falls in half an interval behind it
+    // instead of following right after the release.
     [Fact]
-    public void AfterAShortWaitTheOffHandFollowsTheMainRelease()
+    public void WhenTheTargetIsBackTheOffHandFallsInHalfAnIntervalBehind()
     {
         using var fixture = Fixture();
         var (attacker, target) = Fight(fixture, Wielded(QuickSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
@@ -108,7 +114,7 @@ public sealed class DualWieldTickTests
         var offHand = Started(attacker)[3];
         Assert.Equal(RealtimeCombatAttackHand.MainHand, main.Hand);
         Assert.True(main.Start > offHandDue);
-        Assert.Equal((RealtimeCombatAttackHand.OffHand, main.Start + Windup + 1), (offHand.Hand, offHand.Start));
+        Assert.Equal((RealtimeCombatAttackHand.OffHand, main.Start + (QuickInterval / 2)), (offHand.Hand, offHand.Start));
     }
 
     // A step in the off hand's windup cancels that attack and names the off hand. Its timer goes
@@ -143,10 +149,9 @@ public sealed class DualWieldTickTests
 
     // An equipment change holds both hands for the lockout: the main hand's windup ends, neither
     // hand starts while it lasts, and the main hand goes first after it. The off hand came due
-    // half an interval after the cancelled start, one tick before the lockout ended, so it
-    // follows the main hand's release.
+    // within the lockout, and it falls in half an interval behind the main hand's new start.
     [Fact]
-    public void TheEquipmentLockoutHoldsBothHands()
+    public void AfterTheEquipmentLockoutTheOffHandFallsInHalfAnIntervalBehind()
     {
         using var fixture = Fixture();
         var mainHand = Wielded(QuickSword);
@@ -167,7 +172,112 @@ public sealed class DualWieldTickTests
         var offHand = Started(attacker)[2];
         Assert.Equal(RealtimeCombatAttackHand.MainHand, main.Hand);
         Assert.Equal(lockoutEnd, main.Start);
-        Assert.Equal((RealtimeCombatAttackHand.OffHand, main.Start + Windup + 1), (offHand.Hand, offHand.Start));
+        Assert.Equal((RealtimeCombatAttackHand.OffHand, main.Start + (QuickInterval / 2)), (offHand.Hand, offHand.Start));
+    }
+
+    // A step in the main hand's windup cancels it, and the player walks until both hands are due.
+    // When the player stands again the main hand starts at once, the off hand falls in half an
+    // interval behind it instead of following the release, and the even rhythm holds.
+    [Fact]
+    public void AfterAStepInTheMainWindupTheHandsAlternateEvenlyAgain()
+    {
+        using var fixture = Fixture();
+        var (attacker, _) = Fight(fixture, Wielded(QuickSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
+        RunUntil(fixture, () => Started(attacker).Count >= 3, "the second main-hand attack");
+        var first = Started(attacker)[0].Start;
+
+        WalkUntil(fixture, attacker, first + 50);
+        RunUntil(fixture, () => Started(attacker).Count >= 9, "six attacks after the walk");
+
+        var cancelled = Assert.Single(Events(attacker, RealtimeCombatEventKind.AttackCancelled));
+        Assert.Equal(RealtimeCombatAttackHand.MainHand, cancelled.AttackHand);
+        Assert.Equal(
+            "M0 O15 M30 M51 O66 M81 O96 M111 O126",
+            Trace(Started(attacker), first));
+    }
+
+    // A step in the off hand's windup cancels it, and the player stands again before the main
+    // hand is due: the off hand starts at once, and the main hand falls in half its interval
+    // behind it, so the hands alternate evenly again.
+    [Fact]
+    public void AfterAStepInTheOffHandWindupTheOffHandStartsAtOnceAndTheHandsAlternate()
+    {
+        using var fixture = Fixture();
+        var (attacker, _) = Fight(fixture, Wielded(QuickSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
+        RunUntil(fixture, () => Started(attacker).Count >= 2, "the off hand's attack");
+        var first = Started(attacker)[0].Start;
+
+        WalkUntil(fixture, attacker, first + 20);
+        RunUntil(fixture, () => Started(attacker).Count >= 9, "seven attacks after the walk");
+
+        var cancelled = Assert.Single(Events(attacker, RealtimeCombatEventKind.AttackCancelled));
+        Assert.Equal(RealtimeCombatAttackHand.OffHand, cancelled.AttackHand);
+        Assert.Equal(
+            "M0 O15 O21 M36 O51 M66 O81 M96 O111",
+            Trace(Started(attacker), first));
+        AssertHandsAlternate(Started(attacker).Skip(2));
+    }
+
+    // The same, but the walk lasts past the main hand's timer: when the player stands again both
+    // hands are due, the main hand goes first, and the off hand falls in half an interval behind
+    // it, although it was due for longer.
+    [Fact]
+    public void AfterALongWalkInTheOffHandWindupTheMainHandGoesFirst()
+    {
+        using var fixture = Fixture();
+        var (attacker, _) = Fight(fixture, Wielded(QuickSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
+        RunUntil(fixture, () => Started(attacker).Count >= 2, "the off hand's attack");
+        var first = Started(attacker)[0].Start;
+
+        WalkUntil(fixture, attacker, first + 40);
+        RunUntil(fixture, () => Started(attacker).Count >= 6, "four attacks after the walk");
+
+        Assert.Equal(RealtimeCombatAttackHand.OffHand, Assert.Single(Events(attacker, RealtimeCombatEventKind.AttackCancelled)).AttackHand);
+        Assert.Equal("M0 O15 M41 O56 M71 O86", Trace(Started(attacker), first));
+    }
+
+    // A main hand whose interval is one tick more than its windup is due again on the tick after
+    // each release. The off hand that waited for it goes before the main hand attacks again, so it
+    // keeps attacking.
+    [Fact]
+    public void AQuickMainHandNeverStarvesTheOffHand()
+    {
+        using var fixture = Fixture();
+        var (attacker, _) = Fight(fixture, Wielded(FlickerBlade), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
+
+        RunTicks(fixture, 4 * fixture.TickRateHz);
+
+        var starts = Started(attacker, FlickerWindup);
+        Assert.Equal(
+            "M0 M15 O30 M37 M52 O67 M74 M89 O104 M111",
+            Trace(starts.Take(10), starts[0].Start));
+        Assert.True(starts.Count(start => start.Hand == RealtimeCombatAttackHand.OffHand) >= 3);
+    }
+
+    // A new target in the main hand's windup cancels it. The main hand starts at once on the new
+    // target, and the off hand falls in half an interval behind it instead of striking at its
+    // own timer right after the release.
+    [Fact]
+    public void ANewTargetStaggersTheOffHandAgain()
+    {
+        using var fixture = Fixture();
+        var (attacker, target) = Fight(fixture, Wielded(QuickSword), Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
+        var second = fixture.Join(3, "Second Target");
+        fixture.ShowEveryoneToEveryone();
+        RunUntil(fixture, () => Started(attacker).Count >= 3, "the second main-hand attack");
+        RunTicks(fixture, (int)Windup - 1);
+        Assert.Equal(3, Started(attacker).Count);
+
+        fixture.SendCombatIntent(attacker, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), second.EntityId));
+        RunUntil(fixture, () => Started(attacker).Count >= 7, "four attacks on the new target");
+
+        var first = Started(attacker)[0].Start;
+        Assert.Equal("M0 O15 M30 M36 O51 M66 O81", Trace(Started(attacker), first));
+        var cancelled = Assert.Single(Events(attacker, RealtimeCombatEventKind.AttackCancelled));
+        Assert.Equal((RealtimeCombatAttackHand.MainHand, target.EntityId), (cancelled.AttackHand, cancelled.TargetEntityId));
+        Assert.All(
+            Events(attacker, RealtimeCombatEventKind.AttackStarted).Skip(3),
+            started => Assert.Equal(second.EntityId, started.TargetEntityId));
     }
 
     // Once the off-hand sword is unequipped only the main hand attacks, at its own interval.
@@ -209,7 +319,8 @@ public sealed class DualWieldTickTests
     }
 
     // TestCatalog with a Melee family that winds up for 0.2 s and two one-handed swords of 4
-    // damage that fit both hands, one every 1.2 s and one every second.
+    // damage that fit both hands, one every 1.2 s and one every second, and a Melee family that
+    // winds up for 0.46 s with a blade at the shortest interval the compiler accepts, 0.5 s.
     private static CombatTickFixture Fixture()
     {
         var catalog = TestCatalog();
@@ -223,15 +334,29 @@ public sealed class DualWieldTickTests
                 AmmunitionFamily = string.Empty,
                 ProjectileSpeed = 0f,
                 WindupSeconds = 0.2f
+            },
+            new ItemWeaponFamilyEntry
+            {
+                Id = "flicker",
+                CombatStyle = CombatStyleIds.Melee,
+                AmmunitionFamily = string.Empty,
+                ProjectileSpeed = 0f,
+                WindupSeconds = 0.46f
             }
         ];
-        catalog.Definitions = [.. catalog.Definitions, Sword(QuickSword, 1f), Sword(SlowSword, 1.2f)];
+        catalog.Definitions =
+        [
+            .. catalog.Definitions,
+            Sword(QuickSword, 1f),
+            Sword(SlowSword, 1.2f),
+            Sword(FlickerBlade, CombatContentRules.MinimumAttackIntervalSeconds, "flicker")
+        ];
         var fixture = new CombatTickFixture(TestRules(), catalog, random: new LowestRoll());
         Assert.Equal(30, fixture.TickRateHz);
         return fixture;
     }
 
-    private static ItemDefinition Sword(string id, float attackIntervalSeconds)
+    private static ItemDefinition Sword(string id, float attackIntervalSeconds, string family = "sword")
     {
         return new ItemDefinition
         {
@@ -240,7 +365,7 @@ public sealed class DualWieldTickTests
             EquipmentSlots = [ItemEquipmentSlotIds.MainHand, ItemEquipmentSlotIds.OffHand],
             Weapon = new ItemWeaponEntry
             {
-                WeaponFamily = "sword",
+                WeaponFamily = family,
                 DamageType = DamageTypeIds.Normal,
                 MinimumDamage = 4,
                 MaximumDamage = 4,
@@ -252,7 +377,7 @@ public sealed class DualWieldTickTests
     }
 
     // The attacker with the given weapons and a bare target at the same spot. The loop runs for a
-    // second first, so an off hand that never attacked counts as rested, as in a live World.
+    // second first, so the tick counts are those of a World that already ran.
     private static (CombatTickPlayer Attacker, CombatTickPlayer Target) Fight(CombatTickFixture fixture, params SimulationEquippedItem[] weapons)
     {
         RunTicks(fixture, fixture.TickRateHz);
@@ -275,12 +400,46 @@ public sealed class DualWieldTickTests
         return new SimulationEquippedItem(slot, Guid.NewGuid(), definitionId, 1, 1);
     }
 
-    // The attacker's starts in order, each with its hand and the tick its windup began.
-    private static IReadOnlyList<(RealtimeCombatAttackHand Hand, uint Start, RealtimeCombatAttackStyle Style)> Started(CombatTickPlayer attacker)
+    // The attacker's starts in order, each with its hand and the tick its windup began. The off
+    // hand always holds a sword.
+    private static IReadOnlyList<(RealtimeCombatAttackHand Hand, uint Start, RealtimeCombatAttackStyle Style)> Started(
+        CombatTickPlayer attacker,
+        uint mainHandWindup = Windup)
     {
         return Events(attacker, RealtimeCombatEventKind.AttackStarted)
-            .Select(value => (value.AttackHand, value.Tick - Windup, value.AttackStyle))
+            .Select(value => (
+                value.AttackHand,
+                value.Tick - (value.AttackHand == RealtimeCombatAttackHand.OffHand ? Windup : mainHandWindup),
+                value.AttackStyle))
             .ToArray();
+    }
+
+    // The starts as "M0 O15 M30": the hand and the tick after the given one.
+    private static string Trace(IEnumerable<(RealtimeCombatAttackHand Hand, uint Start, RealtimeCombatAttackStyle Style)> starts, uint from)
+    {
+        return string.Join(
+            " ",
+            starts.Select(start => (start.Hand == RealtimeCombatAttackHand.OffHand ? "O" : "M") + (start.Start - from).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    private static void AssertHandsAlternate(IEnumerable<(RealtimeCombatAttackHand Hand, uint Start, RealtimeCombatAttackStyle Style)> starts)
+    {
+        var hands = starts.Select(start => start.Hand).ToArray();
+        Assert.All(hands.Zip(hands.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
+    }
+
+    // The attacker starts a step at once and stands still again at its spot on the given tick,
+    // so the next tick finds it ready.
+    private static void WalkUntil(CombatTickFixture fixture, CombatTickPlayer attacker, uint standingTick)
+    {
+        var position = attacker.Entity.Movement.State;
+        Assert.Equal(
+            MovementInputAcceptance.Accepted,
+            attacker.Entity.Movement.AcceptInputs(new RealtimeMovementInputBatch(
+                [new RealtimeMovementInput(1, 1, 1)],
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + 1f, 0f, position.PositionZ)]))));
+        RunToTick(fixture, standingTick);
+        fixture.Teleport(attacker, position.PositionX, position.PositionZ, 0f);
     }
 
     private static IReadOnlyList<RealtimeCombatEvent> Hits(CombatTickPlayer attacker, CombatTickPlayer target)

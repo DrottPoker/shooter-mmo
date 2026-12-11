@@ -450,7 +450,9 @@ content recommends a Gear Power instead of a level.
   gear, and it is meant to be: every character holds a weapon, so its base
   damage says little about how well a character is geared, and a weapon should
   count like about two pieces of armor, not like all the armor together. A
-  character's Gear Power is the sum of the gear it wears.
+  character's Gear Power is the sum of the gear it wears. A weapon in the off
+  hand of a [Dual Wield](#dual-wield) counts its own damage at the off-hand
+  share, as the off hand deals it, and its stats in full.
 - Ammunition counts in the character's Gear Power together with the weapon
   that fires it: its damage range as damage per second at that weapon's speed,
   valued like the weapon's own damage. Arrows that add 1-3 on a bow of speed
@@ -838,13 +840,17 @@ values are in [Combat](GAME_FEATURES.md#combat).
   a dual wielder. A shield in the off hand changes nothing, and only a Melee
   weapon pairs with another: a bow or a staff takes both hands.
 - Each hand attacks on its own weapon's interval, and only one attack is in its
-  windup at a time. When both hands are ready, the main hand goes first and the
-  off hand starts right after the main hand's release; an off hand that waited
-  this way counts its interval from its real start.
-- The hands alternate evenly: when the main hand starts and the off hand has
-  been ready for at least half its interval, such as at the start of a fight,
-  the off hand's next attack comes half its interval after the main hand's
-  start. Two weapons of one speed then strike in an even rhythm.
+  windup at a time. A hand that comes due in the other's windup starts right
+  after that release and counts its interval from its real start.
+- The hands alternate evenly: whenever the attacking begins, or begins again
+  after a step, a new target, a lockout, or anything else interrupted it, the
+  hand that starts first, the main hand when both are ready, sets the other
+  hand half that hand's interval behind it, never before its own timer. Two
+  weapons of one speed then strike in an even rhythm again instead of in pairs.
+- In a running rhythm, when both hands are ready, the main hand goes first,
+  unless the off hand became ready earlier: a hand that waited for the other's
+  windup goes before the other attacks again, so a quick main hand never
+  starves the off hand.
 - A step, a new target, or anything else that stops an attack cancels only the
   attack in its windup, and only that hand's timer starts over. An equipment change holds
   both hands for the lockout of [Equipment Changes](#equipment-changes).

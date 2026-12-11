@@ -894,9 +894,13 @@ A right-click moves an item to where it belongs, as a shortcut for a drag:
 - An equippable item in Permanent inventory or the equipped Bag equips: it
   takes the first free compatible slot, such as Ring 1 and
   then Ring 2, or else replaces the item in the first compatible slot, which
-  swaps into the slot the new item came from. A second Iron Sword thus goes into
-  the free off hand beside the first, and beside a shield it replaces the sword
-  in the main hand. Equipped items that block the slot
+  swaps into the slot the new item came from. A slot that an equipped item
+  blocks is not free, such as the off hand beside a two-handed bow, staff, or
+  greataxe: it is used only when no other compatible slot works. A second Iron
+  Sword thus goes into the free off hand beside the first, and beside a shield
+  it replaces the sword in the main hand; beside a bow it replaces the bow in
+  the main hand, the bow takes the sword's place, and the off hand stays empty.
+  Equipped items that block the slot
   move to the inventory first, so a two-handed bow takes the shield off. Arrows of
   the equipped kind top up the equipped stack.
 - An equipped item goes to the inventory.
@@ -1276,7 +1280,10 @@ Combat is target based and server authoritative:
 - A character with an Iron Sword in each hand is a
   [dual wielder](GAME_DESIGN.md#dual-wield). Each hand attacks every 2.4 s on
   its own, and the off hand strikes half an interval after the main hand, so a
-  blow lands every 1.2 s, the main hand first. An off-hand blow deals 50 percent
+  blow lands every 1.2 s, the main hand first. Whenever the attacking starts
+  again, after a step, a new target, an equipment change, or a lost line of
+  sight, the main hand strikes first and the off hand falls in half an interval
+  behind, so the blows come every 1.2 s again instead of in pairs. An off-hand blow deals 50 percent
   of its roll and Power, rounded, before a critical hit doubles it, so the pair
   deals about one and a half times the damage of one sword. Both hands reach as
   far as the shorter weapon. A step or a new target cancels only the blow in

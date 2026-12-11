@@ -66,6 +66,10 @@ internal sealed class Combatant
     // The same for the off-hand weapon of a player who wields two.
     public uint OffHandNextAttackTick { get; set; }
 
+    // The player's attacking began or was interrupted since its main hand last started an
+    // attack, so that start sets the off hand half an interval behind it again.
+    public bool OffHandStaggerDue { get; set; } = true;
+
     // The player's attack that started and has not released yet, while its windup lasts.
     public PendingAttack? Pending { get; set; }
 
