@@ -101,9 +101,9 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // Besides the pieces other than the linings and the dark of the stairs, the group
                 // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
-                // black below raised walls and linings, the black under a chasm, and the water
-                // and its waterfalls.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_" }
+                // black below raised walls and linings, the black under a chasm, the water and its
+                // waterfalls, and the movement barriers above low walls.
+                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Barrier_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -184,11 +184,12 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
-        // A ray down at the center of every flat cell meets the floor's collider at the cell's
-        // height, and nothing above it up to a head's height on a cell without a piece, since a
-        // timber set's cap lies overhead; the floor's meshes draw a quad of the kit floor's
-        // material there, as static objects that cast no shadow. Besides the flat cells they draw
-        // only the ramps' slopes, the half cells' open halves, and the margins under the walls.
+        // A ray down at the center of every flat cell, and of every bed below a bridge over water,
+        // meets the floor's collider at the cell's height, and nothing above it up to a head's
+        // height on a cell without a piece, since a timber set's cap lies overhead; the floor's
+        // meshes draw a quad of the kit floor's material there, as static objects that cast no
+        // shadow. Besides those cells they draw only the ramps' slopes, the half cells' open
+        // halves, and the margins under the walls.
         [Test]
         public void EveryFlatCellOfAMappedRoomHasItsFloorAndItsFloorsCollider()
         {
@@ -230,7 +231,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     for (var column = 0; column < room.Grid.Columns; column++)
                     {
                         var cell = new Vector2Int(column, row);
-                        if (!room.Grid.IsFlat(cell))
+                        if (!room.Grid.IsFlat(cell) && !room.Grid.IsWaterBridge(cell))
                         {
                             continue;
                         }
@@ -238,7 +239,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         flat++;
                         var name = room.Name + " " + UndergroundRoomMap.CellName(cell);
                         var corner = UndergroundRoomLayout.CellCorner(cell, room.Grid.Rows);
-                        var height = group.position.y + UndergroundRoomLayout.Height(room.Grid.Level(cell));
+                        var height = group.position.y + UndergroundRoomLayout.Height(room.Grid.BedLevel(cell));
                         var size = UndergroundRoomMap.CellSize;
                         var center = group.TransformPoint(new Vector3(corner.x + (size * 0.5f), 0f, corner.y + (size * 0.5f)));
                         var ray = new Ray(new Vector3(center.x, height + 5f, center.z), Vector3.down);
@@ -262,7 +263,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 var expected = (flat * 2) + (room.Layout.Slopes.Count * 2) + room.Layout.HalfFloors.Count + (room.Layout.Margins.Count * 2);
-                Assert.That(triangles, Has.Count.EqualTo(expected), room.Name + ": only flat cells, slopes, open halves, and margins have floor");
+                Assert.That(triangles, Has.Count.EqualTo(expected), room.Name + ": only flat cells, beds below bridges, slopes, open halves, and margins have floor");
             });
         }
 
@@ -270,11 +271,13 @@ namespace Mmorpg.Client.Tests.EditMode
         // height there, and one at the middle of every half cell's open half the floor's collider
         // at its height; the floor's meshes draw both. A ray down at a chasm cell meets nothing
         // above the chasm's black bottom, ChasmDepth below its level, and at a bridge cell the
-        // bridge's deck at the cell's level.
+        // bridge's deck at the cell's level. Below a bridge over water a ray down from under the
+        // deck's underside meets the bed's collider at the bed's level, where the floor's meshes
+        // draw it.
         [Test]
         public void EveryRampHalfCellChasmAndBridgeOfAMappedRoomHasItsFloor()
         {
-            var counts = new int[4];
+            var counts = new int[5];
             ForEveryRoom(room =>
             {
                 Physics.SyncTransforms();
@@ -355,9 +358,31 @@ namespace Mmorpg.Client.Tests.EditMode
                         Assert.That(hit, Is.EqualTo(level.y - UndergroundRoomBuilder.ChasmDepth).Within(Tolerance), name + ": the chasm's bottom");
                     }
                 }
+
+                for (var row = 0; row < room.Grid.Rows; row++)
+                {
+                    for (var column = 0; column < room.Grid.Columns; column++)
+                    {
+                        var cell = new Vector2Int(column, row);
+                        if (!room.Grid.IsWaterBridge(cell))
+                        {
+                            continue;
+                        }
+
+                        counts[4]++;
+                        var name = room.Name + " bridge over water " + UndergroundRoomMap.CellName(cell);
+                        var center = UndergroundRoomLayout.CellCenter(cell, room.Grid.Rows);
+                        var deck = group.TransformPoint(new Vector3(center.x, UndergroundRoomLayout.Height(room.Grid.Level(cell)), center.y));
+                        Assert.That(Highest(deck, HeadRoom), Is.EqualTo(deck.y).Within(0.01f), name + ": the deck");
+                        var bed = group.TransformPoint(new Vector3(center.x, UndergroundRoomLayout.Height(room.Grid.BedLevel(cell)), center.y));
+                        var underside = UndergroundRoomWater.BedHeadroom(room.Grid, cell);
+                        Assert.That(Highest(bed, underside - 0.05f), Is.EqualTo(bed.y).Within(Tolerance), name + ": the bed's collider");
+                        Assert.That(Drawn(bed), Is.EqualTo(bed.y).Within(Tolerance), name + ": the drawn bed");
+                    }
+                }
             });
 
-            Assert.That(counts, Has.All.GreaterThan(0), "no room has a ramp, a half cell, a chasm, or a bridge");
+            Assert.That(counts, Has.All.GreaterThan(0), "no room has a ramp, a half cell, a chasm, a bridge, or a bridge over water");
         }
 
         // A wall beside a ramp follows the ramp: the lowest point that it draws at each end of its
@@ -578,7 +603,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // A lining stands below the cut root of its lined wall, at its own place, so the cut hides
         // it with that wall: a wall's lining below the wall it copies, a post's lining below a
-        // lined wall that the post joins, whose lining it ends. Every chasm's black bottom reaches past
+        // lined wall that the post joins, whose lining it ends, each straight below the wall or
+        // post, or below the lining above it. Every chasm's black bottom reaches past
         // its cells on every side into the body of the walls around it, beyond the floor's
         // margin and short of the wall's back, where it would poke through a lining's ragged
         // lower edge.
@@ -603,17 +629,26 @@ namespace Mmorpg.Client.Tests.EditMode
                     var lining = room.Clone(index);
                     var name = room.Name + " " + lining.name;
                     Assert.That(lined.Kind, Is.EqualTo(UndergroundRoomPieceKind.Wall), name);
+                    // The piece or lining straight above: a lining of the same piece one drop up,
+                    // else the post or the lined wall itself.
+                    var above = piece.Position + (Vector3.up * UndergroundRoomLayout.ChasmLiningDrop);
+                    var liningAbove = room.Layout.Pieces.Any(candidate => candidate.Kind == UndergroundRoomPieceKind.Lining
+                        && candidate.LinedPiece == piece.LinedPiece && candidate.Name == piece.Name
+                        && Vector3.Distance(candidate.Position, above) < Tolerance);
                     if (piece.Name == "Post")
                     {
-                        var above = piece.Position + (Vector3.up * UndergroundRoomLayout.ChasmLiningDrop);
-                        var post = room.Layout.Pieces.Single(candidate => candidate.Kind == UndergroundRoomPieceKind.Post
-                            && Vector3.Distance(candidate.Position, above) < Tolerance);
-                        Assert.That(post.Joins, Has.Member(piece.LinedPiece), name);
+                        if (!liningAbove)
+                        {
+                            var post = room.Layout.Pieces.Single(candidate => candidate.Kind == UndergroundRoomPieceKind.Post
+                                && Vector3.Distance(candidate.Position, above) < Tolerance);
+                            Assert.That(post.Joins, Has.Member(piece.LinedPiece), name);
+                        }
                     }
                     else
                     {
                         Assert.That(lined.Name, Is.EqualTo(piece.Name), name);
-                        Assert.That(Vector3.Distance(lined.Position + (Vector3.down * UndergroundRoomLayout.ChasmLiningDrop), piece.Position), Is.LessThan(Tolerance), name);
+                        Assert.That(liningAbove || Vector3.Distance(lined.Position, above) < Tolerance, Is.True,
+                            name + " stands below neither its wall nor a lining of it");
                     }
 
                     var cutRoot = cutaway.Pieces.Single(candidate => candidate.CutRoot.IsChildOf(room.Clone(piece.LinedPiece))).CutRoot;
@@ -1012,7 +1047,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The waterside cave of Development World 2 holds its five bodies of water, the upper
         // pond and the brook on the terrace, and below it the spring pool, the river, and the
-        // lake, and the brook's waterfall into the spring pool.
+        // lake, the brook's waterfall into the spring pool, and the bridge over the river.
         [Test]
         public void TheWatersideCaveHoldsItsFiveBodiesAndItsWaterfall()
         {
@@ -1048,6 +1083,21 @@ namespace Mmorpg.Client.Tests.EditMode
                     .ToArray();
                 Assert.That(waterfalls.Select(waterfall => waterfall.name), Is.EqualTo(new[] { room.Group.name + "Waterfall_Brook" }));
                 Assert.That(waterfalls[0].GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
+
+                // Its one bridge, over the river at column 9, row 5, on its deck's level, with the
+                // bed below it as floor, which a walker in the river passes below.
+                var cell = new Vector2Int(9, 5);
+                Assert.That(room.Grid.IsWaterBridge(cell), Is.True);
+                Assert.That(UndergroundRoomWater.IsBedOpen(room.Grid, cell), Is.True);
+                var bridges = Enumerable.Range(0, room.Layout.Pieces.Count)
+                    .Where(index => room.Layout.Pieces[index].Kind == UndergroundRoomPieceKind.Bridge)
+                    .ToArray();
+                Assert.That(bridges, Has.Length.EqualTo(1));
+                var center = UndergroundRoomLayout.CellCenter(cell, room.Grid.Rows);
+                var deck = room.Group.TransformPoint(new Vector3(center.x, UndergroundRoomLayout.Height(room.Grid.Level(cell)), center.y));
+                Assert.That(Vector3.Distance(room.Clone(bridges[0]).position, deck), Is.LessThan(Tolerance));
+                Assert.That(room.Layout.Floor.Single(floor => floor.Cell == cell).Level, Is.EqualTo(room.Grid.BedLevel(cell)));
+                Assert.That(room.Layout.Chasms, Is.Empty);
             });
 
             Assert.That(found, Is.True, "Development World 2 has no waterside cave.");
@@ -1249,8 +1299,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The builder's measures of a Frame's and a Shaft's niche are those of every kit with them
         // that a map uses, read from the niche's floor and the lintel's colliders in the piece's
-        // own frame, a chasm's depth is where the kit's Curb ends below the floor, and a curb's
-        // depth is where its collider and the top of its rock face stand out from the floor's edge.
+        // own frame, a chasm's depth is where the kit's Curb ends below the floor, a curb's depth
+        // is where its collider and the top of its rock face stand out from the floor's edge, and
+        // the kit's bridge measures are where the Bridge's deck collider and its beams end below
+        // the floor.
         [Test]
         public void TheBuildersFrameAndChasmMeasuresAreTheKits()
         {
@@ -1318,7 +1370,132 @@ namespace Mmorpg.Client.Tests.EditMode
                     .ToArray();
                 Assert.That(top, Is.Not.Empty, kitName + " Curb_Rock");
                 Assert.That(top.Select(point => point.z), Has.All.EqualTo(-UndergroundRoomBuilder.CurbDepth).Within(Tolerance), kitName + " Curb_Rock's top row");
+
+                // The deck's collider reaches the kit's BridgeDeckThickness down from the floor's
+                // height, and the beams below it, the lowest that the piece draws, its
+                // BridgeStructureDepth.
+                Assert.That(UndergroundRoomKit.TryFind(kitName, out var profile), Is.True, kitName);
+                var bridge = UndergroundRoomBuilder.LoadKit(kitName).transform.Find("Bridge");
+                Assert.That(bridge, Is.Not.Null, kitName + " Bridge");
+                var deck = Box(bridge, "Bridge_Deck");
+                Assert.That(deck.min.y, Is.EqualTo(-profile.BridgeDeckThickness).Within(Tolerance), kitName + " Bridge_Deck collider");
+                Assert.That(deck.max.y, Is.EqualTo(0f).Within(Tolerance), kitName + " Bridge_Deck collider");
+                var bottom = bridge.GetComponentsInChildren<MeshFilter>(true)
+                    .SelectMany(filter => filter.sharedMesh.vertices.Select(vertex => bridge.InverseTransformPoint(filter.transform.TransformPoint(vertex)).y))
+                    .Min();
+                Assert.That(bottom, Is.EqualTo(-profile.BridgeStructureDepth).Within(Tolerance), kitName + " Bridge's beams");
             }
+        }
+
+        // The kit's wall height and thickness are those of every kit that a map uses: the top of
+        // the colliders of its walls, its diagonal wall, its Frame, and its Shaft above their
+        // foot, and how deep a wall's and a lintel's collider reach behind the piece's line,
+        // where a movement barrier stands on them.
+        [Test]
+        public void TheKitsWallHeightAndThicknessAreItsColliders()
+        {
+            var kits = MapFiles().Select(entry => UndergroundRoomMap.Load(entry.File).Kit).Distinct(StringComparer.Ordinal).ToArray();
+            Assert.That(kits, Is.Not.Empty);
+            foreach (var kitName in kits)
+            {
+                Assert.That(UndergroundRoomKit.TryFind(kitName, out var profile), Is.True, kitName);
+                var kit = UndergroundRoomBuilder.LoadKit(kitName);
+                var walls = profile.WallVariants.Select(variant => (Name: variant, Length: UndergroundRoomMap.CellSize)).ToList();
+                if (profile.AllowsDiagonals)
+                {
+                    walls.Add(("WallDiagonal", UndergroundRoomMap.CellSize * Mathf.Sqrt(2f)));
+                }
+
+                foreach (var (pieceName, length) in walls)
+                {
+                    var piece = kit.transform.Find(pieceName);
+                    var name = kitName + " " + pieceName;
+                    Assert.That(piece, Is.Not.Null, name);
+                    var boxes = Boxes(piece, string.Empty).Select(box => box.Bounds).ToArray();
+                    Assert.That(boxes, Is.Not.Empty, name);
+                    Assert.That(boxes.Max(box => box.max.y), Is.EqualTo(profile.WallHeight).Within(Tolerance), name);
+                    Assert.That(boxes.Min(box => box.min.y), Is.EqualTo(0f).Within(Tolerance), name);
+                    Assert.That(boxes.Min(box => box.min.z), Is.EqualTo(-profile.WallThickness).Within(Tolerance), name);
+                    Assert.That(boxes.Max(box => box.max.z), Is.EqualTo(0f).Within(Tolerance), name);
+                    Assert.That(boxes.Max(box => box.max.x) - boxes.Min(box => box.min.x), Is.EqualTo(length).Within(Tolerance), name);
+                }
+
+                foreach (var kind in new[] { UndergroundRoomOpeningKind.Frame, UndergroundRoomOpeningKind.Shaft })
+                {
+                    if (!profile.Allows(kind))
+                    {
+                        continue;
+                    }
+
+                    var pieceName = kind == UndergroundRoomOpeningKind.Frame ? UndergroundRoomMap.FramePiece : UndergroundRoomMap.ShaftPiece;
+                    var piece = kit.transform.Find(pieceName);
+                    var name = kitName + " " + pieceName;
+                    Assert.That(piece, Is.Not.Null, name);
+                    Assert.That(Boxes(piece, string.Empty).Max(box => box.Bounds.max.y), Is.EqualTo(profile.WallHeight).Within(Tolerance), name);
+                    var lintel = Boxes(piece, "_Lintel").Single().Bounds;
+                    Assert.That(lintel.max.y, Is.EqualTo(profile.WallHeight).Within(Tolerance), name);
+                    Assert.That(lintel.min.z, Is.EqualTo(-profile.WallThickness).Within(Tolerance), name);
+                    Assert.That(lintel.max.z, Is.EqualTo(0f).Within(Tolerance), name);
+                }
+            }
+        }
+
+        // Above every piece on a room's edge whose collider ends below the room's containment
+        // height stands the layout's movement barrier: an object without a collider, so only
+        // walking meets it, from the top of the piece's colliders up to that height.
+        [Test]
+        public void EveryMappedRoomHoldsTheBarriersOfItsLayout()
+        {
+            var total = 0;
+            ForEveryRoom(room =>
+            {
+                var prefix = room.Group.name + "Barrier_";
+                var found = room.Group.Cast<Transform>().Count(child => child.name.StartsWith(prefix, StringComparison.Ordinal));
+                Assert.That(found, Is.EqualTo(room.Layout.Barriers.Count), room.Name);
+                var containment = room.Group.TransformPoint(new Vector3(0f, room.Layout.ContainmentHeight, 0f)).y;
+                foreach (var barrier in room.Layout.Barriers)
+                {
+                    var piece = room.Layout.Pieces[barrier.Piece];
+                    var name = UndergroundRoomBuilder.BarrierObjectName(room.Group.name, piece, barrier.Piece);
+                    var owner = room.Group.Find(name);
+                    Assert.That(owner, Is.Not.Null, name);
+                    Assert.That(owner.GetComponentsInChildren<Collider>(true), Is.Empty, name + " has a collider");
+                    var component = owner.GetComponent<MovementBarrier>();
+                    Assert.That(component, Is.Not.Null, name);
+                    Assert.That(component.isActiveAndEnabled, Is.True, name);
+                    Assert.That(Vector3.Distance(owner.position, room.Group.TransformPoint(barrier.Center)), Is.LessThan(Tolerance), name);
+                    Assert.That(Quaternion.Angle(owner.rotation, room.Group.rotation * Quaternion.Euler(0f, barrier.YawDegrees, 0f)), Is.LessThan(0.01f), name);
+                    Assert.That(Vector3.Distance(owner.lossyScale, Vector3.one), Is.LessThan(Tolerance), name);
+                    Assert.That(component.Center, Is.EqualTo(Vector3.zero), name);
+                    Assert.That(Vector3.Distance(component.Size, barrier.Size), Is.LessThan(Tolerance), name);
+
+                    // From the top of the piece's colliders, a leaning wall's high end, up to the
+                    // containment height.
+                    var top = ColliderTop(room.Clone(barrier.Piece));
+                    Assert.That(owner.position.y - (component.Size.y * 0.5f), Is.EqualTo(top).Within(0.005f), name + " stands on its piece");
+                    Assert.That(owner.position.y + (component.Size.y * 0.5f), Is.EqualTo(containment).Within(0.005f), name + " reaches the containment height");
+                }
+
+                total += found;
+            });
+            Assert.That(total, Is.GreaterThan(0), "No mapped room has a barrier.");
+        }
+
+        // The highest corner of the box colliders below the transform, in world space.
+        private static float ColliderTop(Transform owner)
+        {
+            var top = float.MinValue;
+            foreach (var collider in owner.GetComponentsInChildren<BoxCollider>(true))
+            {
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    var sign = new Vector3((corner & 1) == 0 ? -0.5f : 0.5f, (corner & 2) == 0 ? -0.5f : 0.5f, (corner & 4) == 0 ? -0.5f : 0.5f);
+                    top = Mathf.Max(top, collider.transform.TransformPoint(collider.center + Vector3.Scale(collider.size, sign)).y);
+                }
+            }
+
+            Assert.That(top, Is.GreaterThan(float.MinValue), owner.name + " has no box collider");
+            return top;
         }
 
         // A click from the camera outside an outer wall reaches the floor behind it: with the baked
@@ -1332,9 +1509,10 @@ namespace Mmorpg.Client.Tests.EditMode
             ForEveryWorld((worldId, scene, rooms) =>
             {
                 Assert.That(UnityWorldCollisionLoader.TryLoad(worldId, out var collisionWorld, out var error), Is.True, error);
-                var walls = new OneSidedWalls(scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<OneSidedWall>(true))
-                    .ToArray());
+                var roots = scene.GetRootGameObjects();
+                var walls = new UndrawnBoxes(
+                    roots.SelectMany(root => root.GetComponentsInChildren<OneSidedWall>(true)).ToArray(),
+                    roots.SelectMany(root => root.GetComponentsInChildren<MovementBarrier>(true)).ToArray());
                 var buffer = new CollisionQueryBuffer();
                 var host = new GameObject("BuildingCutaway");
                 var controller = host.AddComponent<BuildingCutawayController>();

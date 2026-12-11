@@ -1503,7 +1503,9 @@ Needs the stack and a character in `Local Shard 1`.
    between the camera and the character. Then click the floor of the passage
    behind a cut wall, and the top of the rock beside the hall.
 4. Walk up the ramp along the hall's east wall onto the ledge, then click the
-   hall's floor below the ledge's edge.
+   hall's floor below the ledge's edge. Walk back up to the ledge's west end
+   and click the top of the rock south-west of it, beyond the hall's west wall,
+   then the hall's floor just inside that wall.
 5. Walk toward a Feral Wolf in the hall until it attacks, then run back along
    the passage to the entry, left-click its frame, and go back in through the
    mine mouth.
@@ -1543,7 +1545,10 @@ Expected result:
 - In step 4 the character walks up the ramp onto the ledge, 2.5 m above the
   hall's floor. The wall beside the ramp leans with it, without posts or steps
   along it. The click below the ledge's edge walks it back down the ramp,
-  never over the edge.
+  never over the edge. The click on the rock beyond the hall's west wall, whose
+  top lies level with the ledge, never puts the character on that wall's top
+  or behind it, and the click on the hall's floor inside that wall walks it
+  there down the ramp.
 - In step 5 the wolf follows at most 30 m from its spawn, never through the
   frame, then gives up and walks back to its place in the hall. The character
   comes out in the quarry west of the mouth, facing west. Back in the mine the
@@ -1646,8 +1651,8 @@ Expected result:
 
 A timber frame at the foot of the waterside plateau's east side leads into the
 waterside cave, an underground room of the cave kit whose map gives it water:
-a river from a spring pool to a lake, a ford, an island, a beach, and a terrace
-with a pond and a brook that falls into the spring pool;
+a river from a spring pool to a lake, a ford, a bridge, an island, a beach, and
+a terrace with a pond and a brook that falls into the spring pool;
 [The Waterside Cave](DEVELOPMENT_WORLDS.md#the-waterside-cave) gives the map
 and the positions. Needs the stack and a character in `Local Shard 1`, with a
 client and a SimulationWorker of the same build: the bake that added the cave
@@ -1664,6 +1669,10 @@ keep its `Overview` tab in view.
    beyond the curb in front of the character. Walk north along the bank and
    click the spring pool's water just beyond the curb on its west side.
 3. Click the floor east of the river, near the torch on the cave's east wall.
+   On the way, stop on the bridge's deck and click the river's water just
+   beyond its north rail and then beyond its south rail. Then, from the
+   river's east bank north of the bridge, look along the river below the
+   bridge with the camera pitched low.
 4. Walk back over the ford to the floor between the river and the lake and
    click the lake's water just beyond the curb on its shore. Then walk to the
    top of the beach on the lake's west shore, click the water about 2.5 m east
@@ -1690,12 +1699,19 @@ Expected result:
   the river walks the character to the curb on its bank and stops there,
   without wading, and so does the click into the spring pool; the character
   never stands in water.
-- In step 3 the route goes down the ford's ramp into the water and over its
-  sill, the only way across. On the sill `Water depth` shows about `0.65 m`
-  and `wading at 60 % speed`, and the character visibly slows down; it never
-  enters the deep water beside the sill.
-- In step 4 the click into the lake stops the character at the curb on the
-  shore. Down the beach the water rises up the character's legs: after the
+- In step 3 the route goes up a short ramp onto the bridge's west end, over
+  the bridge between its rails, and down a ramp off its east end, the shorter
+  of the two ways across; `Water depth` says `Not in water` all the way. The
+  clicks beyond the rails never take the character off the deck into the
+  water. The bridge's beams stand
+  clear above the water, and the river runs on below the bridge, with room
+  for a character in it to walk below the deck.
+- In step 4 the way back over the ford goes down the ford's ramp into the
+  water and over its sill. On the sill `Water depth` shows about `0.65 m` and
+  `wading at 60 % speed`, and the character visibly slows down; it never
+  enters the deep water beside the sill. The click into the lake stops the
+  character at the curb on the shore. Down the beach the water rises up the
+  character's legs: after the
   first click `Water depth` shows about `0.6 m`, wading at 60 % speed, after
   the second about `1.1 m`, still wading; a few decimeters further out the
   water is too deep to enter.

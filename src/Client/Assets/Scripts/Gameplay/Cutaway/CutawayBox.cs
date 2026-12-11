@@ -101,16 +101,29 @@ namespace Mmorpg.Client.Gameplay
         // or leaves it behind its origin. The direction must be a unit vector.
         public bool TryGetExit(Vector3 origin, Vector3 direction, out float distance)
         {
-            distance = 0f;
+            return TryGetSpan(origin, direction, 0f, out _, out distance);
+        }
+
+        // The distances along the ray at which its line enters and leaves the box shrunk by the
+        // inset on every side; the entry lies behind the origin when the origin is inside. False
+        // when the line misses that box, leaves it behind its origin, or the inset leaves no box.
+        // The direction must be a unit vector.
+        public bool TryGetSpan(Vector3 origin, Vector3 direction, float inset, out float entry, out float exit)
+        {
             var localOrigin = inverseRotation * (origin - Center);
             var localDirection = inverseRotation * direction;
-            var entry = float.NegativeInfinity;
-            var exit = float.PositiveInfinity;
+            entry = float.NegativeInfinity;
+            exit = float.PositiveInfinity;
             for (var axis = 0; axis < 3; axis++)
             {
                 var start = localOrigin[axis];
                 var step = localDirection[axis];
-                var half = HalfExtents[axis];
+                var half = HalfExtents[axis] - inset;
+                if (half < 0f)
+                {
+                    return false;
+                }
+
                 if (Mathf.Abs(step) < ParallelEpsilon)
                 {
                     if (Mathf.Abs(start) > half)
@@ -138,13 +151,7 @@ namespace Mmorpg.Client.Gameplay
                 }
             }
 
-            if (exit < 0f)
-            {
-                return false;
-            }
-
-            distance = exit;
-            return true;
+            return exit >= 0f;
         }
 
         // The segment test of Touches over the box's axes 0, 1, 2 with a stride of 1, or of
@@ -181,7 +188,8 @@ namespace Mmorpg.Client.Gameplay
             return true;
         }
 
-        private static CutawayBox FromLocal(Transform transform, Vector3 localCenter, Vector3 localSize)
+        // The box with the center and size in the transform's own space, in world space now.
+        public static CutawayBox FromLocal(Transform transform, Vector3 localCenter, Vector3 localSize)
         {
             return new CutawayBox(
                 transform.TransformPoint(localCenter),

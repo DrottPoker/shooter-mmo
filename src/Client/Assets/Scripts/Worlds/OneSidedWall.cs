@@ -6,7 +6,7 @@ namespace Mmorpg.Client.Worlds
     // behind it, such as a panel that closes a stair's top and is not drawn. Its box collider
     // stops movement for everyone alike, since the baked collision holds the whole box. A
     // pointer ray stops on its front face alone and passes the box anywhere else, as
-    // OneSidedWalls decides.
+    // UndrawnBoxes decides.
     [DisallowMultipleComponent]
     [RequireComponent(typeof(BoxCollider))]
     public sealed class OneSidedWall : MonoBehaviour

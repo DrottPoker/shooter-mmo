@@ -1609,7 +1609,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The checked-in bake must be current: it holds exactly the scene's boxes, terrain
         // cells, and mesh triangles, in every chunk the ground covers, and one box per placed
-        // resource node, which blocks movement but not sight.
+        // resource node and per movement barrier, which blocks movement but not sight.
         [TestCase(DevelopmentWorld1ScenePath, "development-world-1")]
         [TestCase(DevelopmentWorld2ScenePath, "development-world-2")]
         public void BakedWorldCollisionMatchesItsScene(string scenePath, string worldId)
@@ -1654,9 +1654,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 collisionWorld.QueryShapes(everything, CollisionLayers.CharacterMovement, buffer);
                 var resourceNodes = WorldCollisionBaker.ResourceNodeBoxes(worldId);
                 Assert.That(resourceNodes, Is.Not.Empty);
+                var barriers = WorldCollisionBaker.MovementBarrierBoxes(environment.transform);
+                Assert.That(barriers, Has.Length.EqualTo(environment.GetComponentsInChildren<MovementBarrier>(true).Length));
                 Assert.That(
                     buffer.Shapes.OfType<CollisionBox>().Count(),
-                    Is.EqualTo(environment.GetComponentsInChildren<BoxCollider>(true).Length + resourceNodes.Length));
+                    Is.EqualTo(environment.GetComponentsInChildren<BoxCollider>(true).Length + resourceNodes.Length + barriers.Length));
                 Assert.That(
                     buffer.Shapes.OfType<CollisionTriangle>()
                         .Count(triangle => (triangle.LayerMask & CollisionLayers.DeepWaterEdge) == 0),
@@ -1672,7 +1674,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(
                     buffer.Shapes.Any(shape => (shape.LayerMask & CollisionLayers.DeepWaterEdge) != 0),
                     Is.EqualTo(bodies.Length > 0));
-                foreach (var node in resourceNodes)
+                foreach (var node in resourceNodes.Concat(barriers))
                 {
                     var stableId = CollisionWorldCompiler.ResolveStableId(node.StableId, node.SourcePath);
                     var baked = buffer.Shapes.OfType<CollisionBox>().SingleOrDefault(shape => shape.StableId == stableId);

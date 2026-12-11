@@ -268,8 +268,8 @@ the layout need:
 | `partitions` | allowed | not allowed: every character is `.` |
 | Slope cells `n`, `e`, `s`, `w` | stair cells with the pieces `Stair05` and `Stair10` | ramps: no piece, the floor slopes |
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
-| Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces |
-| Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so water rule 7 fails; nor has the kit a curb for a deep bank | on flat and ramp cells, a `Curb` on every bank beside deep water |
+| Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces; a bridge crosses a chasm or water. The `Bridge`'s deck is 0.2 m thick and its beams reach 0.46 m below its top |
+| Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so water rule 7 fails; nor has the kit a curb for a deep bank | on flat and ramp cells and below a bridge, a `Curb` on every bank beside deep water |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
 | Floor chunk, in cells | 2 | 4 |
@@ -291,7 +291,7 @@ The characters of `rows`:
 | `/` | A half cell whose diagonal wall runs from the cell's south-west corner to its north-east corner |
 | `\` | A half cell whose diagonal wall runs from its north-west corner to its south-east corner |
 | `~` | A chasm cell: open, without a floor |
-| `=`, `\|` | A bridge cell crossed east-west or north-south |
+| `=`, `\|` | A bridge cell crossed east-west or north-south, over a chasm, or over water when `water` marks the cell |
 | Any other ASCII letter | The `mark` of an entry of `pieces`, a floor cell with that piece on it, of `openings`, or of `drops`, a floor cell without a piece |
 
 The characters of `partitions`: `.` nothing, `|` a partition on the cell's
@@ -356,7 +356,9 @@ surface is waded, a ramp that rises out of the water is a beach, and a floor
 one-sided: they stop a walker in shallower water where the water reaches
 1.2 m, and let a walker already that deep walk out. So a walker never wades
 from shallower water into deep water, and a ford whose sill lies 1.2 m or more
-below the surface is no way across. The map's rules keep every walker able to
+below the surface is no way across. A curb keeps a walk on a bank out of deep
+water, but not one that leaves a higher floor beside the bank, as water rule 8
+below says. The map's rules keep every walker able to
 leave the water, as water rule 7 below says: since every dry floor beside the
 water lies above its surface, water is left up a ramp that rises out of it to
 dry floor, and shallow water beside deep water, such as a shelf, needs a way
@@ -366,10 +368,26 @@ shared simulation: the bake's deep water edges reach that high above the
 surface, so one that lay higher than the floor beside the water would stand on
 that floor as a wall.
 
+A bridge crosses water as it crosses a chasm, a `=` or `|` in `rows` from a
+floor at its level on one end to one on the other, but its cell is a cell of
+the water, marked with the body's letter in `water`, between two flat cells of
+that body at one level, the bed below it. The bridge's level is its deck's.
+Keep the bridge's structure clear of the surface: its deck lies above the
+surface by at least the larger of 0.3 m and how far the kit's bridge reaches
+below its deck, 0.46 m for `Cave`, so its beams stay out of the water and its
+deck above the baked deep water edges. The water runs on below the bridge over the
+bed, which is floor, but water below a low bridge is closed to a walker in it:
+a walker in the water passes below only where the deck's underside, the
+deck's thickness below it, 0.2 m for `Cave`, lies at least a character's
+height, 2 m, above the bed. So over a bed at 0 m a `Cave` bridge needs its deck
+at 2.5 m, a level above a floor at 2 m, on raised ends that ramps reach, as the
+waterside cave's has. Water beyond a lower bridge needs a way out of its own.
+
 Everything else is derived from the cells, by `UndergroundRoomWater`:
 
-- The surface of every body: a mesh that covers exactly its cells, in quads of
-  1 m, at the body's surface, with the flow and the foam that the
+- The surface of every body: a mesh that covers exactly its cells, also below
+  a bridge, in quads of 1 m, at the body's surface, with the flow and the foam
+  that the
   [water shader](../docs/ART_PIPELINE.md#water) reads.
 - A river's flow, at its speed: from the cells that share an edge with the body
   it flows into, across that edge, and from every other cell toward its
@@ -446,20 +464,31 @@ once the file passes rule 1 and its openings stand in their cells:
    reached from the first entry cell by steps between neighboring cells: from a `.` cell to a
    neighboring `.` cell of the same level, through a slope cell between its
    two ends, onto and off a half cell only across the two edges of its open
-   half, onto and off a bridge cell only along it, at the same level, never
-   onto a chasm cell, and never across a partition; a gateway is passed. A
-   cell with a piece does not count as walkable, but an entry cell always
-   does. A step into water that reaches 1.2 m deep along the edge is made
-   only by a walker already that deep, as water rule 7 says, so no path leads
-   from the dry floor through deep water.
+   half, onto and off a bridge cell's deck only along it, at the same level,
+   never onto a chasm cell, and never across a partition; a gateway is passed.
+   Below a bridge over water a walker in the water walks on its bed, across
+   the bridge and along it to the bed of the bridge's next cell, as on a flat
+   cell of the bed's level, where the bridge leaves a walker's height above the
+   bed, as water rule 7 says. A cell with a piece does not count as walkable,
+   but an entry cell always does. A step into water that reaches 1.2 m deep
+   along the edge is made only by a walker already that deep, as water rule 7
+   says, so no path leads from the dry floor through deep water.
 10. A half cell has exactly one open half: the neighbors across both edges of
     that half are flat cells at the half cell's level, and the neighbors across
     both edges of the other half are solid.
 11. Every neighbor of a chasm cell is solid, a chasm cell, a flat cell, or a
     bridge cell that the chasm cell lies beside, north or south of a `=`, west
     or east of a `|`. Every open neighbor has the chasm cell's level.
-12. A bridge cell has at each end along it a flat cell or a bridge cell of its
-    direction at its level, and a chasm cell on each side.
+12. A bridge cell has at each end along it a flat cell without water or a
+    bridge cell of its direction at its level, so no water, such as a brook
+    that falls into the water below the bridge, lies at a bridge's end; that
+    error names the bridge cell and the water. A bridge over a chasm has a
+    chasm cell on each side. A bridge over water is a cell of the water and
+    has on each side a flat cell of that body, both at one level, its bed, and
+    the cells of one bridge over water share their bed. A bridge crosses a
+    chasm or water, never a chasm on one side and water on the other. The
+    error for a bridge left dry between cells of water says to mark it with
+    the body's letter.
 13. A `Frame` or a `Shaft`: its entry cell is flat, and its three other
     neighbors are rock or outside the map.
 
@@ -478,20 +507,26 @@ ramp's side counts at both of its heights:
    body that it flows into and has a speed above 0, and the rivers flow into
    no ring; a `Lake` has neither. Every mark of `water` is a declared body's,
    and every body has at least one cell.
-2. Water lies on a flat cell without a piece or on a ramp cell; never on a
-   piece's cell, rock, a stair piece's cell, a half cell, a chasm or bridge
-   cell, an opening's cells or its entry cell, or a drop's cell. The error for
-   a piece names the cell and the piece's mark.
+2. Water lies on a flat cell without a piece or on a ramp cell, or below a
+   bridge whose sides rule 12 accepts, which reports one whose sides it does
+   not; never on a piece's cell, rock, a stair piece's cell, a half cell, a
+   chasm cell, an opening's cells or its entry cell, or a drop's cell. The
+   error for a piece names the cell and the piece's mark.
 3. The cells of one body are connected along their edges.
-4. Every flat cell of a body lies below its surface, and every ramp cell has
-   its low end below it.
+4. Every flat cell of a body lies below its surface, every ramp cell has its
+   low end below it, and below a bridge the bed lies below it.
 5. The water stays in: along every edge between a cell of a body and an open
    cell that is not of it, that cell's floor lies at least 0.3 m above the
    surface, so a dry floor beside water is a bank above it and no baked deep
    water edge stands on it. The edges of a junction, to a body of the same
    surface, and of a waterfall, from a river into the lower body it flows
    into, have water on both sides instead. No water borders a chasm, a
-   bridge, or a stair piece's cell. Where two bodies touch at a corner, their
+   bridge over a chasm, or a stair piece's cell. The floors at the ends of a
+   bridge over water are banks as any other, and its deck lies at least the
+   larger of 0.3 m and the kit's `BridgeStructureDepth`, 0.46 m for `Cave`,
+   above the surface, so the bridge's structure stays out of the water; the
+   error names the cell, the deck's and the surface's heights, and the lowest
+   level for the bridge and its ends that works. Where two bodies touch at a corner, their
    surfaces are the same or lie at least 0.3 m apart, as for a fall in water
    rule 6, since the World Builder's validation, which the bake runs, requires
    two surfaces that touch within 0.25 m of each other to agree; the error
@@ -520,13 +555,28 @@ ramp's side counts at both of its heights:
    whose water reaches it only toward its low end when it came in at that end;
    from such a ramp the walk starts in its shallower part. So shallow water
    whose only way on leads into deep water traps a walker, such as a shelf
-   beside a deep pool, or a ramp down from that shelf into the pool. The error
-   names a body's first stuck cell.
+   beside a deep pool, or a ramp down from that shelf into the pool. A bridge
+   over water has two floors: its deck, dry and crossed along it, and its bed.
+   A walker in the water walks on the bed only where the deck's underside,
+   the kit's `BridgeDeckThickness` below the deck, 0.2 m for `Cave`, lies at
+   least a character's height, `CharacterCollisionSettings.Default.Height`,
+   2 m, above the bed. Below a lower bridge the water is closed, which is no
+   error by itself, but water that it traps is. The error names a body's first
+   stuck cell, and each such bridge beside the trapped water with its
+   headroom, such as `The bridge at column 5, row 3 leaves 1.8 m of headroom
+   and a walker needs 2 m, so a walker in the water does not pass below it.`
 8. Wherever the water reaches 1.2 m deep, `WaterRules.BlockDepth`, at an end of
    its edge with a dry open cell, that cell is a flat cell, which
    [the layout](#the-layout) lines with the kit's `Curb`, and the kit has a
-   curb. A walk toward the deep water then stops on the bank instead of at the
-   baked deep water edge in the water.
+   curb. A walk on the bank toward the deep water then stops on the bank
+   instead of at the baked deep water edge in the water. The floors at a
+   bridge's ends need no curb, since the walk goes on over the bridge. A curb
+   stops a walk on the bank's own floor only. A floor that lies higher beside
+   a bank, such as a bridge's raised end or a terrace above the bank, is a
+   ledge like any other: a straight walk can leave it, pass over the curb's
+   top or clear the curb while it falls, and land in the deep water. These
+   rules do not keep anybody out of the deep water; water rule 7 guarantees
+   the way out of it.
 
 Each water error names the body's mark and the cell and says what would fix
 it, such as `the water 'r' at column 9, row 4 would run out over column 10,
@@ -572,6 +622,17 @@ toward +Z, and a transition stair leads toward -Z.
   wall's run in cells, so `Wall` and `WallB` alternate in `Masonry` and
   `Wall`, `WallB`, and `WallC` take turns in `Cave`. The edges of a half cell
   and of a bridge cell get no wall of this kind.
+- A wall beside a cell of water stands at the water's bank level instead, the
+  lowest level whose floor lies at least 0.3 m above the body's surface, where
+  a dry floor beside the water may lie, so its top lies as high as the top of
+  a wall beside the bank's dry floor and a walk off a floor above the water
+  never steps onto it. Below it, copies of it line the rock down to the bed,
+  each 2.3 m below the one above, as many as it takes to reach the bed. A ramp
+  cell of water gets the same wall where both ends of its edge lie at or below
+  the bank level, lined down to the edge's lower end, and keeps the leaning
+  wall of the next bullet where an end rises above the bank level. A surface
+  at 1.65 m has its bank level at level 4, 2 m, and one at 3.15 m at level 7,
+  3.5 m.
 - In a kit with ramps, a wall beside a ramp cell follows the ramp: it stands at
   the mean of the floor's two heights along its edge and has a `Slope`, how far
   its local +X end stands above its local -X end, so it runs from the ramp's
@@ -596,8 +657,10 @@ toward +Z, and a transition stair leads toward -Z.
 - An edge between a dry flat cell and a cell of water that reaches 1.2 m deep
   at an end of the edge gets a `Curb` in the same way, at its middle, at the
   flat cell's height, facing it, as on a chasm's rim: the curb's stones stand
-  on the water's first 0.4 m, higher than a step, so a walk toward the deep
-  water stops on the bank, and its rock face reaches 2 m down into the water.
+  on the water's first 0.4 m, higher than a step, so a walk on the bank toward
+  the deep water stops there, as water rule 8 says, and its rock face reaches
+  2 m down into the water.
+  The edge between a bridge over water and the floor at its end gets none.
 - A `Post` stands at every corner of the grid where walls, diagonal walls,
   partitions, arches, or a `StairUp`, a `Frame`, or a `Shaft` end, but not
   where one straight run of walls or of partitions passes whose two pieces end
@@ -612,15 +675,18 @@ toward +Z, and a transition stair leads toward -Z.
   wall thickness into the rock of one wall, or, where two walls of different
   rock sides meet, the point where both middle lines cross; a post of
   partitions and arches only stands on the corner. A post of a lined wall gets
-  a lining too, the end of a wall's lining: it names the first lined wall
-  among the pieces that the post joins, so the builder cuts it with that wall,
-  not with the post. An arch names the partitions in line with it.
+  linings too, the end of a wall's linings, each 2.3 m below the one above, as
+  many as reach down to the lowest lining's foot of the lined walls at its
+  corner, one beside a chasm: they name the first lined wall among the pieces
+  that the post joins, so the builder cuts them with that wall, not with the
+  post. An arch names the partitions in line with it.
 - A stair cell gets `Stair05` for a rise of 0.5 m and `Stair10` for 1 m; a
   ramp cell gets no piece, its floor slopes. A piece's mark gets the named
   piece at the cell's center plus its offset, turned by `turnDegrees`.
-- The floor covers every flat cell, under water too. The layout also lists
-  every ramp cell with its level, rise, and direction, every half cell with its
-  open half, and every chasm and bridge cell with its level, for the builder to
+- The floor covers every flat cell, under water too, and the bed below every
+  bridge over water at the bed's level. The layout also lists every ramp cell
+  with its level, rise, and direction, every half cell with its open half, and
+  every chasm cell and bridge cell over a chasm with its level, for the builder to
   close, and holds the room's water, `UndergroundRoomLayout.Water`: the
   surface of every body and every waterfall, as [Water](#water) derives them.
 - A ledge, an upright face, closes every edge between two open cells whose
@@ -629,18 +695,32 @@ toward +Z, and a transition stair leads toward -Z.
   keeps its level along its sides, because the stair piece brings its own. An
   edge of a chasm or a bridge cell gets no ledge of this kind.
 - A bridge's ends have no curb, so the layout closes the rock around them with
-  ledges that face the bridge, from its level down 2 m to the chasm's bottom:
-  one along every edge between a flat cell and a bridge cell, and, where a
-  curb ends at a bridge cell, one on the line between the curb's chasm cell
-  and the bridge cell, from the floor's edge out by the curb's depth, 0.4 m,
-  to the curb's rock face.
+  ledges that face the bridge, from the floor's level down 2 m to the chasm's
+  bottom, or down to the bed below a bridge over water: one along every edge
+  between a flat cell and a bridge cell at the bridge's ends, and, where a
+  curb ends at a bridge cell, one on the line between the curb's chasm or
+  water cell and the bridge cell, from the floor's edge out by the curb's
+  depth, 0.4 m, to the curb's rock face. The sides of a bridge over water get
+  none, since the water runs on below it.
 - A foundation closes the space under every wall, diagonal wall, `Frame`, and
   `Shaft` above the room's lowest base, so nobody sees under a raised floor;
   under a wall beside a ramp its top follows the wall's foot. A
-  wall on a chasm cell's edge has none of these, since its lining closes it,
-  but when its lining's foot, 2.3 m below the wall's foot, lies above the
-  room's lowest base, a foundation closes the space from that base up to the
-  lining's foot.
+  wall on a chasm cell's edge or beside water has none of these, since its
+  linings close it, but when its lowest lining's foot, 2.3 m below the foot of
+  the piece above it, lies above the room's lowest base, a foundation closes
+  the space from that base up to that foot.
+- The rock around the room is closed for walking up to the room's
+  containment height: its highest floor, a ramp's or a stair cell's high end
+  included, plus the kit's wall height, 2.5 m, the top of the colliders of its
+  walls, diagonal walls, `Frame`, and `Shaft`. Every wall, diagonal wall,
+  `Frame`, and `Shaft` whose collider ends below that height, a leaning wall's
+  at its high end, gets a barrier above it, from that top up to the
+  containment height, along the piece and as deep as the kit's wall behind
+  its line, turned with it. A barrier stops walking only: the camera, the
+  pointer, sight, and a click pass it, so a walk from a high floor never steps
+  onto a low wall's top and falls behind it. A room whose floor lies at one
+  level has none, and a `StairUp` gets none, since its flight rises behind its
+  edge.
 - For a kit with a floor margin, a margin, a face at the floor's height at
   each end, draws the floor in under every wall and diagonal wall on a flat,
   slope, or half cell, and under the 0.3 m at each end of a `Frame`'s or a

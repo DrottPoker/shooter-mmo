@@ -72,7 +72,7 @@ largest, is split by area:
 | `Gameplay/Cloth` | The cloth chains on the bodies with their solver and scheduler; the cloth math itself is the assembly `Mmorpg.Client.Cloth` |
 | `Gameplay/Eyelids` | The eyelids of the bodies, their blink schedule, and its scheduler |
 | `Gameplay/Diagnostics` | The Debug menu's collision and path overlay and its settings |
-| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, the frame's decisions of its buildings and rooms, `BuildingCutawayDecision` and `RoomCutawayDecision`, `WorldCutaway`, the boxes of the hidden parts, `OneSidedWalls`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
+| `Gameplay/Cutaway` | The building cutaway: `BuildingCutawayController`, the frame's decisions of its buildings and rooms, `BuildingCutawayDecision` and `RoomCutawayDecision`, `WorldCutaway`, the boxes of the hidden parts, `UndrawnBoxes`, the ground ray past both, and `RendererConcealment`; see [Building Cutaway](#building-cutaway) and [Places And Transitions](#places-and-transitions) |
 | `Gameplay/Places` | The change of place: `PlaceTransitionPresenter` with its rules in `PlaceTransitionCover`, `WorldPlaceEnvironment`, `SceneLighting`, and `UndergroundEnvironment`; see [Places And Transitions](#places-and-transitions) |
 | `Worlds/Cutaway` | `BuildingCutaway`, the authored values of a building that opens, `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, the imported values of one cut piece of an underground kit, and `BuildingCutawayRules` |
 | `Networking/Channels` | A channel per feature of the realtime client, each an interface with its implementation; see [Realtime Networking Layer](#realtime-networking-layer) |
@@ -1672,7 +1672,8 @@ in a square 48 m wide and turns every shape into line segments by kind: triangle
 edges, lifted 3 cm along their normal, are walkable ground or too steep by the
 character's maximum slope, or a deep water edge by its layer, water surface
 edges are water, and the twelve edges of a box are an obstacle, a movement-only
-box such as a resource node, or a sight-only box by its layers. The
+box such as a resource node or an underground room's movement barrier, or a
+sight-only box by its layers. The
 overlay builds the lines again when the player moved 2 m or the loaded chunks
 changed, and draws one line mesh per kind every frame with `Graphics.RenderMesh`
 and the configured debug line material, whose `_BaseColor` it sets per kind.
@@ -2054,14 +2055,18 @@ Over dry land every step costs its length, so a route there is the shortest.
 `WorldCollisionAuthoring` defines the World id, chunk size, collision root, and
 layer mask on an authored scene object, and `WorldCollisionBaker` bakes the
 enabled, non-trigger BoxColliders, non-convex MeshColliders, and
-TerrainColliders below that root, and the surface meshes of its `WaterBody`
+TerrainColliders below that root, the boxes of its enabled `MovementBarrier`
+components on the character movement layer alone, like a resource node's box,
+and the surface meshes of its `WaterBody`
 components, the World Builder's and the underground rooms' alike, into neutral authoring JSON plus versioned binary chunks in
 WorldData. Mesh vertices and water surfaces are baked in world space and terrain
 heights as a heightfield, all as exact base64 floats. The shared compiler derives
 the deep water edges from the water surfaces and the ground below them and
 canonicalizes signed floating-point zero before encoding, so Unity and .NET
 produce identical chunk hashes for equivalent transforms. `WaterBody` itself does
-nothing at runtime; its mesh renders the water. Runtime code never scans the
+nothing at runtime; its mesh renders the water. `MovementBarrier` does nothing
+at runtime either and draws nothing; it has no collider on purpose, so only the
+baked collision's walkers meet it. Runtime code never scans the
 Unity scene or treats PhysX as network authority. The bake workflow and the
 authoring rules are in
 [Rebuild And Bake Workflow](DEVELOPMENT_WORLDS.md#rebuild-and-bake-workflow),
@@ -2873,14 +2878,28 @@ lowers or fades them. Each carries a `OneSidedWall` (`Scripts/Worlds`) that
 names its face toward the stair in local space, set by the World builder. The
 baked
 collision holds their whole boxes, so a pointer ray would end on a wall that
-the player does not see. `OneSidedWalls` (`Gameplay/Cutaway`) holds the box of
-every such wall's `BoxCollider` with its face in world space, and
+the player does not see. The rock above a room's walls that end below its
+highest walls' top is closed for walking by a `MovementBarrier`
+(`Scripts/Worlds`) above each such wall, a box in its object's space without
+any collider, set by the room builder; the bake holds it as a box for
+character movement alone, so the orbit camera's cast and the pointer picker,
+which ask Unity physics, never meet it, and neither does combat's line of
+sight. `UndrawnBoxes` (`Gameplay/Cutaway`) holds the box of every such wall's
+`BoxCollider` with its face in world space and the box of every barrier, and
 `CutawayGroundRay` asks it after the building cutaway: when a hit lies within
-0.05 m of a wall's box but not on its face met from the front, the ray
-goes on 0.01 m behind the box's exit, within the same 8 passes. So a click over
-a near panel reaches the floor behind it, and a click on a far panel's face
-ends there. A piece without a `OneSidedWall` that is not cut stops the
-ray as before. The walls never change
+0.05 m of a wall's box but not on its face met from the front, the ray goes on
+0.01 m behind the box's exit, and when it lies within 0.05 m of a barrier's box
+from any side, the ray goes on from where it leaves that box shrunk by 5 mm on
+every side, within the same 8 passes. That point lies inside the barrier, so the
+next cast ignores the barrier and meets what lies at its far face, such as the
+top of the wall below it, which a cast starting inside the wall would ignore. So
+a click over a near panel reaches the floor behind it, a click on a far panel's
+face ends there, a click through a barrier reaches the floor beyond it, and a
+click on a low wall's top lands there. A ray that crosses a barrier only within
+those 5 mm of its surface ends on the barrier. Each box's resume point is fixed
+along the ray and lies beyond the hit, so a ray passes each box at most once
+and the 8 passes and the ray's length bound the loop. A piece without a
+`OneSidedWall` that is not cut stops the ray as before. The boxes never change
 while the scene is loaded, and a pass allocates nothing.
 
 **The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
@@ -2937,8 +2956,9 @@ may lie up to 0.5 m below the volume's bottom; the worker moves the character
 once it stands in the volume, and the menu sends nothing. While the cover shows
 it offers and runs nothing, and combat blocks the menu of a dead character.
 
-Ownership: `ClientBootstrap` collects every `OneSidedWall` below the scene's
-roots, inactive ones included, into one `OneSidedWalls` per World scene and
+Ownership: `ClientBootstrap` collects every `OneSidedWall` and every
+`MovementBarrier` below the scene's roots, inactive ones included, into one
+`UndrawnBoxes` per World scene and
 passes it with the cutaway to each `WorldSceneContext`, which hands both to the
 local player's `TryFindGroundPoint`. It finds the scene's `WorldPlacesAuthoring`, warns
 when it does not validate, and adds `PlaceTransitionPresenter`,

@@ -13,12 +13,15 @@ namespace Mmorpg.Client.Editor
         public static readonly UndergroundRoomKit Masonry = new UndergroundRoomKit(
             "Masonry",
             0.4f,
+            2.5f,
             new[] { "Wall", "WallB" },
             partitions: true,
             ramps: false,
             diagonals: false,
             chasms: false,
             curb: false,
+            bridgeDeckThickness: 0f,
+            bridgeStructureDepth: 0f,
             openings: new[] { UndergroundRoomOpeningKind.StairUp, UndergroundRoomOpeningKind.StairDown },
             floorMargin: 0f,
             floorChunkCells: 2);
@@ -26,12 +29,15 @@ namespace Mmorpg.Client.Editor
         public static readonly UndergroundRoomKit Cave = new UndergroundRoomKit(
             "Cave",
             0.6f,
+            2.5f,
             new[] { "Wall", "WallB", "WallC" },
             partitions: false,
             ramps: true,
             diagonals: true,
             chasms: true,
             curb: true,
+            bridgeDeckThickness: 0.2f,
+            bridgeStructureDepth: 0.46f,
             openings: new[] { UndergroundRoomOpeningKind.Frame, UndergroundRoomOpeningKind.Shaft },
             floorMargin: 0.2f,
             floorChunkCells: 4);
@@ -43,24 +49,30 @@ namespace Mmorpg.Client.Editor
         private UndergroundRoomKit(
             string name,
             float wallThickness,
+            float wallHeight,
             string[] wallVariants,
             bool partitions,
             bool ramps,
             bool diagonals,
             bool chasms,
             bool curb,
+            float bridgeDeckThickness,
+            float bridgeStructureDepth,
             UndergroundRoomOpeningKind[] openings,
             float floorMargin,
             int floorChunkCells)
         {
             Name = name;
             WallThickness = wallThickness;
+            WallHeight = wallHeight;
             WallVariants = wallVariants;
             AllowsPartitions = partitions;
             HasRamps = ramps;
             AllowsDiagonals = diagonals;
             AllowsChasms = chasms;
             HasCurb = curb;
+            BridgeDeckThickness = bridgeDeckThickness;
+            BridgeStructureDepth = bridgeStructureDepth;
             this.openings = openings;
             FloorMargin = floorMargin;
             FloorChunkCells = floorChunkCells;
@@ -71,6 +83,11 @@ namespace Mmorpg.Client.Editor
         // A wall's and a partition's thickness, in meters: T in masonry_kit.py, -SEAM_BACK in
         // cave_kit.py.
         public float WallThickness { get; }
+
+        // How high the collider of a wall, a diagonal wall, a Frame, and a Shaft reaches above
+        // its foot, in meters: a wall's collision block in masonry_kit.py and cave_kit.py, as deep
+        // as the wall's thickness behind its line.
+        public float WallHeight { get; }
 
         // The wall pieces that take turns along a run.
         public IReadOnlyList<string> WallVariants { get; }
@@ -91,6 +108,15 @@ namespace Mmorpg.Client.Editor
         // Whether the kit has a Curb piece, which lines a floor's edge toward a chasm or toward
         // water deep enough to block a walker.
         public bool HasCurb { get; }
+
+        // How thick the deck's collider of the kit's Bridge piece is, below the deck's top, in
+        // meters: Bridge_Deck's collision block in cave_kit.py. 0 for a kit without chasms, which
+        // has no Bridge piece.
+        public float BridgeDeckThickness { get; }
+
+        // How far the Bridge piece's structure hangs below the deck's top, in meters: the beams'
+        // underside in cave_kit.py. 0 for a kit without chasms.
+        public float BridgeStructureDepth { get; }
 
         public IReadOnlyList<UndergroundRoomOpeningKind> Openings
         {

@@ -615,6 +615,7 @@ namespace Mmorpg.Client.App
             var buildings = new List<BuildingCutaway>();
             var rooms = new List<RoomCutaway>();
             var sceneWalls = new List<OneSidedWall>();
+            var sceneBarriers = new List<MovementBarrier>();
             WorldPlacesAuthoring places = null;
             foreach (var root in scene.GetRootGameObjects())
             {
@@ -622,6 +623,7 @@ namespace Mmorpg.Client.App
                 buildings.AddRange(root.GetComponentsInChildren<BuildingCutaway>(true));
                 rooms.AddRange(root.GetComponentsInChildren<RoomCutaway>(true));
                 sceneWalls.AddRange(root.GetComponentsInChildren<OneSidedWall>(true));
+                sceneBarriers.AddRange(root.GetComponentsInChildren<MovementBarrier>(true));
                 places = places != null ? places : root.GetComponentInChildren<WorldPlacesAuthoring>(true);
             }
 
@@ -644,9 +646,10 @@ namespace Mmorpg.Client.App
             var cutaway = AddSceneComponentIfMissing<BuildingCutawayController>(
                 controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, rooms, buildingCutawayFadeShader)).State;
 
-            // The walls of the underground rooms that are drawn toward the room only: a click
-            // passes them wherever they are not drawn.
-            var oneSidedWalls = new OneSidedWalls(sceneWalls);
+            // The walls of the underground rooms that are drawn toward the room only, and the
+            // barriers above their low walls, which are not drawn at all: a click passes them
+            // wherever they are not drawn.
+            var undrawnBoxes = new UndrawnBoxes(sceneWalls, sceneBarriers);
             WorldSceneContext sceneContext = null;
             foreach (var context in contexts)
             {
@@ -664,7 +667,7 @@ namespace Mmorpg.Client.App
                     playerEquipment,
                     presentationBudget,
                     cutaway,
-                    oneSidedWalls);
+                    undrawnBoxes);
                 sceneContext = sceneContext != null ? sceneContext : context;
             }
 

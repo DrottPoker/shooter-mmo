@@ -739,6 +739,155 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertHeights(margin, 0.5f, 0.5f, 1f, 1f);
         }
 
+        // A room of four by two cells, x 2 to 10 and z 2 to 6: the west half at level 0 and the
+        // east half at level 4, 2 m up, with the Frame on the high floor. The rock around the
+        // room is closed for walking up to the high floor's walls' top, 4.5 m: a barrier from
+        // 2.5 m up to 4.5 m stands above each of the six walls of the low floor, and none above
+        // the high floor's walls or its Frame.
+        [Test]
+        public void ABarrierClosesTheRockAboveEveryWallOfALowerFloor()
+        {
+            var layout = Layout(CaveDocument(TwoFloors("#....#", "#....F"), TwoFloorLevels(), Frame(toward: "east")));
+
+            Assert.That(layout.ContainmentHeight, Is.EqualTo(4.5f).Within(Tolerance));
+            AssertBarriers(
+                layout,
+                2.5f,
+                new Vector3(3f, 0f, 6f),
+                new Vector3(5f, 0f, 6f),
+                new Vector3(3f, 0f, 2f),
+                new Vector3(5f, 0f, 2f),
+                new Vector3(2f, 0f, 5f),
+                new Vector3(2f, 0f, 3f));
+        }
+
+        // The same room with a half cell in the low floor's north-west corner: its diagonal wall,
+        // which crosses the cell from corner to corner, gets a barrier as long as it is.
+        [Test]
+        public void ABarrierClosesTheRockAboveADiagonalWallOfALowerFloor()
+        {
+            var layout = Layout(CaveDocument(TwoFloors("#/...#", "#....F"), TwoFloorLevels(), Frame(toward: "east")));
+
+            var diagonal = layout.Pieces.Single(piece => piece.Name == "WallDiagonal");
+            Assert.That(diagonal.YawDegrees, Is.EqualTo(135));
+            AssertBarriers(
+                layout,
+                2.5f,
+                diagonal.Position,
+                new Vector3(5f, 0f, 6f),
+                new Vector3(3f, 0f, 2f),
+                new Vector3(5f, 0f, 2f),
+                new Vector3(2f, 0f, 3f));
+            var barrier = layout.Barriers.Single(candidate => layout.Pieces[candidate.Piece].Name == "WallDiagonal");
+            Assert.That(barrier.Size.x, Is.EqualTo(UndergroundRoomMap.CellSize * Mathf.Sqrt(2f)).Within(Tolerance));
+        }
+
+        // The same room with the Frame in the low floor's west wall: the rock above its lintel is
+        // closed like that above a wall.
+        [Test]
+        public void ABarrierClosesTheRockAboveAFrameOfALowerFloor()
+        {
+            var layout = Layout(CaveDocument(TwoFloors("#....#", "F....#"), TwoFloorLevels(), Frame()));
+
+            var frame = layout.Pieces[Index(layout, UndergroundRoomPieceKind.Frame)];
+            Assert.That(frame.Position, Is.EqualTo(new Vector3(2f, 0f, 3f)));
+            AssertBarriers(
+                layout,
+                2.5f,
+                new Vector3(3f, 0f, 6f),
+                new Vector3(5f, 0f, 6f),
+                new Vector3(3f, 0f, 2f),
+                new Vector3(5f, 0f, 2f),
+                new Vector3(2f, 0f, 5f),
+                frame.Position);
+        }
+
+        // A corridor with a ramp from level 0 to level 2: the containment height is the high
+        // passage's walls' top, 3.5 m. A wall beside the ramp leans to its high end's top, so the
+        // wall beside the upper ramp cell reaches it, and the one beside the lower cell gets a
+        // barrier from 3 m up; the low passage's walls get one from 2.5 m up.
+        [Test]
+        public void ABarrierAboveALeaningWallStandsOnItsHighEndsTop()
+        {
+            var layout = Layout(CaveDocument(
+                new[] { "#F#", "#.#", "#.#", "#n#", "#n#", "#.#", "#.#", "###" },
+                new[] { "020", "020", "020", "010", "000", "000", "000", "000" },
+                Frame(toward: "north")));
+
+            Assert.That(layout.ContainmentHeight, Is.EqualTo(3.5f).Within(Tolerance));
+            var leaning = layout.Barriers.Where(barrier => layout.Pieces[barrier.Piece].Slope != 0f).ToArray();
+            Assert.That(leaning, Has.Length.EqualTo(2));
+            foreach (var barrier in leaning)
+            {
+                var piece = layout.Pieces[barrier.Piece];
+                Assert.That(piece.Position.y, Is.EqualTo(0.25f).Within(Tolerance), piece.Name);
+                AssertBarrier(layout, barrier, 3f);
+            }
+
+            var level = layout.Barriers.Where(barrier => layout.Pieces[barrier.Piece].Slope == 0f).ToArray();
+            Assert.That(level, Has.Length.EqualTo(5));
+            foreach (var barrier in level)
+            {
+                AssertBarrier(layout, barrier, 2.5f);
+            }
+        }
+
+        // A room whose floor is all at one level has walls that all reach the containment height,
+        // the kit's wall height above that floor, so it has no barrier.
+        [Test]
+        public void AFlatRoomHasNoBarrier()
+        {
+            var cave = Layout(CaveDocument(new[] { "#######", "#/...\\#", "F.....#", "#\\.../#", "#######" }, null, Frame()));
+            Assert.That(cave.ContainmentHeight, Is.EqualTo(UndergroundRoomKit.Cave.WallHeight).Within(Tolerance));
+            Assert.That(cave.Barriers, Is.Empty);
+
+            var masonry = Layout(WithStairUp(Rows()));
+            Assert.That(masonry.ContainmentHeight, Is.EqualTo(UndergroundRoomKit.Masonry.WallHeight).Within(Tolerance));
+            Assert.That(masonry.Barriers, Is.Empty);
+        }
+
+        // Four rows of a room of four by two cells: rock, the two rows given, rock.
+        private static string[] TwoFloors(string north, string south)
+        {
+            return new[] { "######", north, south, "######" };
+        }
+
+        // The west half of a two-floor room at level 0 and its east half at level 4.
+        private static string[] TwoFloorLevels()
+        {
+            return new[] { "000000", "000440", "000440", "000000" };
+        }
+
+        // The layout's barriers stand exactly above the pieces at the positions, each from the
+        // bottom up to the containment height.
+        private static void AssertBarriers(UndergroundRoomLayout layout, float bottom, params Vector3[] positions)
+        {
+            var expected = positions.Select(position => layout.Pieces.Single(piece => Near(piece.Position, position)
+                && (piece.Kind == UndergroundRoomPieceKind.Wall || piece.Kind == UndergroundRoomPieceKind.Frame))).ToArray();
+            Assert.That(layout.Barriers.Select(barrier => layout.Pieces[barrier.Piece]), Is.EquivalentTo(expected));
+            foreach (var barrier in layout.Barriers)
+            {
+                AssertBarrier(layout, barrier, bottom);
+            }
+        }
+
+        // A barrier along its piece and as deep as the kit's wall behind the piece's line, from the
+        // bottom up to the containment height.
+        private static void AssertBarrier(UndergroundRoomLayout layout, UndergroundRoomBarrier barrier, float bottom)
+        {
+            var piece = layout.Pieces[barrier.Piece];
+            var name = piece.Name + " at " + piece.Position;
+            var thickness = UndergroundRoomKit.Cave.WallThickness;
+            var length = piece.YawDegrees % 90 == 0 ? UndergroundRoomMap.CellSize : UndergroundRoomMap.CellSize * Mathf.Sqrt(2f);
+            Assert.That(barrier.YawDegrees, Is.EqualTo(piece.YawDegrees), name);
+            Assert.That(barrier.Size.x, Is.EqualTo(length).Within(Tolerance), name);
+            Assert.That(barrier.Size.y, Is.EqualTo(layout.ContainmentHeight - bottom).Within(Tolerance), name);
+            Assert.That(barrier.Size.z, Is.EqualTo(thickness).Within(Tolerance), name);
+            var behind = Quaternion.Euler(0f, piece.YawDegrees, 0f) * Vector3.back * (thickness * 0.5f);
+            var center = new Vector3(piece.Position.x + behind.x, (bottom + layout.ContainmentHeight) * 0.5f, piece.Position.z + behind.z);
+            Assert.That(Vector3.Distance(barrier.Center, center), Is.LessThan(Tolerance), name + ": " + barrier.Center);
+        }
+
         private static void AssertPinned(string placeId, string[] pieces, string[] ledges, string[] foundations)
         {
             var layout = UndergroundRoomLayout.Create(UndergroundRoomMap.Load(MapPath(placeId)));

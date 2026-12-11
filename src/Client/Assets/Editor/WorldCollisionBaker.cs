@@ -217,6 +217,7 @@ namespace Mmorpg.Client.Editor
                 authoring,
                 colliders.OfType<TerrainCollider>()).ToArray();
             var water = BuildWaterEntries(authoring.CollisionRoot).ToArray();
+            var barriers = MovementBarrierBoxes(authoring.CollisionRoot);
             var document = new CollisionWorldAuthoringDocument
             {
                 FormatVersion = CollisionDataFormat.Version,
@@ -224,7 +225,7 @@ namespace Mmorpg.Client.Editor
                     ? authoredWorldId
                     : targetWorldId,
                 ChunkSize = authoring.ChunkSize,
-                Boxes = boxes,
+                Boxes = boxes.Concat(barriers).ToArray(),
                 Meshes = meshes,
                 Heightfields = heightfields,
                 Water = water
@@ -243,7 +244,7 @@ namespace Mmorpg.Client.Editor
             Debug.Log(
                 "[WORLD COLLISION] Baked world '" + result.Manifest.WorldId
                 + "' at revision " + result.Manifest.Revision
-                + " with " + boxes.Length + " boxes, " + meshes.Length + " meshes, "
+                + " with " + boxes.Length + " boxes, " + barriers.Length + " movement barriers, " + meshes.Length + " meshes, "
                 + heightfields.Length + " heightfields, " + water.Length + " water bodies with "
                 + CountDeepWaterEdges(result) + " deep water edge triangles in " + result.Chunks.Count
                 + " chunks, and " + resourceNodes.Length + " resource node boxes.");
@@ -276,6 +277,60 @@ namespace Mmorpg.Client.Editor
                     box.HalfExtentY,
                     box.HalfExtentZ))
                 .ToArray();
+        }
+
+        // Every enabled movement barrier below the root, in an active object, as a box in world
+        // space for character movement alone, like a resource node's: it stops walking but not
+        // sight or combat's queries. A barrier has no collider, so the camera, the pointer
+        // picker, and Unity physics never meet it.
+        public static CollisionBoxAuthoringEntry[] MovementBarrierBoxes(Transform root)
+        {
+            return root.GetComponentsInChildren<MovementBarrier>(true)
+                .Where(barrier => barrier.enabled && barrier.gameObject.activeInHierarchy)
+                .OrderBy(barrier => GetStableSourcePath(barrier), StringComparer.Ordinal)
+                .Select(MovementBarrierBox)
+                .ToArray();
+        }
+
+        private static CollisionBoxAuthoringEntry MovementBarrierBox(MovementBarrier barrier)
+        {
+            if (!barrier.TryValidate(out var error))
+            {
+                throw new InvalidOperationException(
+                    "Movement barrier " + GetHierarchyPath(barrier.transform) + " is invalid: " + error);
+            }
+
+            var scale = barrier.transform.lossyScale;
+            if (Mathf.Approximately(scale.x, 0f)
+                || Mathf.Approximately(scale.y, 0f)
+                || Mathf.Approximately(scale.z, 0f))
+            {
+                throw new InvalidOperationException(
+                    "Movement barrier transform has a zero scale: " + GetHierarchyPath(barrier.transform));
+            }
+
+            var center = barrier.transform.TransformPoint(barrier.Center);
+            var halfExtents = Vector3.Scale(barrier.Size * 0.5f, new Vector3(
+                Mathf.Abs(scale.x),
+                Mathf.Abs(scale.y),
+                Mathf.Abs(scale.z)));
+            var rotation = barrier.transform.rotation;
+            return new CollisionBoxAuthoringEntry
+            {
+                StableId = string.Empty,
+                SourcePath = GetStableSourcePath(barrier),
+                LayerMask = CollisionLayers.CharacterMovement,
+                CenterX = center.x,
+                CenterY = center.y,
+                CenterZ = center.z,
+                HalfExtentX = halfExtents.x,
+                HalfExtentY = halfExtents.y,
+                HalfExtentZ = halfExtents.z,
+                RotationX = rotation.x,
+                RotationY = rotation.y,
+                RotationZ = rotation.z,
+                RotationW = rotation.w
+            };
         }
 
         private static int CountDeepWaterEdges(CollisionWorldBakeResult result)

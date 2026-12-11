@@ -761,7 +761,10 @@ RuneScape does, opened above the character.
 - Water underground follows the rules of the water on the surface: it is
   waded, slows the walk from about knee deep, stops it at deep water, and stops
   neither sight nor arrows. A bank beside deep water is edged with stone higher
-  than a step, as a chasm is, so a walk toward it stops on the bank. A
+  than a step, as a chasm is, so a walk along the bank toward the water stops
+  on the bank; a floor that lies higher beside a bank is a ledge, and a walk
+  off it can land in the water, as the
+  [room map rules](../content/README.md#validation) say. A
   character in shallower water never wades on into deep water, while one that
   fell into deep water walks out of it. Nobody gets stuck in the water: from
   wherever a character can stand in it, a way that never climbs a ledge and

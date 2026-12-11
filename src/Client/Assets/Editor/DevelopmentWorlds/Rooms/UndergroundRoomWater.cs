@@ -247,26 +247,61 @@ namespace Mmorpg.Client.Editor
                 && bodies[river].Surface - bodies[landing].Surface >= MinimumFall - SurfaceTolerance;
         }
 
-        // The water's deepest depth along the water cell's edge in the direction, at its ends.
+        // The water's deepest depth along the water cell's edge in the direction, at its ends; below
+        // a bridge, down to its bed.
         public static float DeepestAt(UndergroundRoomGrid grid, Vector2Int water, UndergroundRoomDirection direction)
         {
-            grid.EdgeLevels(water, direction, out var start, out var end);
+            grid.BedEdgeLevels(water, direction, out var start, out var end);
             return grid.WaterBodies[grid.WaterBody(water)].Surface - UndergroundRoomLayout.Height(Math.Min(start, end));
         }
 
         // Whether the dry flat cell has a curb on its edge toward the water cell across it: the
-        // water reaches WaterRules.BlockDepth at an end of that edge.
+        // water reaches WaterRules.BlockDepth at an end of that edge. A bridge's end has none,
+        // since the walk goes on over the bridge.
         public static bool NeedsCurb(UndergroundRoomGrid grid, Vector2Int floor, UndergroundRoomDirection towardWater)
         {
             var water = floor + UndergroundRoomDirections.Step(towardWater);
-            return grid.IsFlat(floor) && !grid.IsWater(floor) && grid.IsWater(water)
+            return grid.IsFlat(floor) && !grid.IsWater(floor) && grid.IsWater(water) && !grid.IsWaterBridge(water)
                 && DeepestAt(grid, water, UndergroundRoomDirections.Opposite(towardWater)) >= WaterRules.BlockDepth;
         }
 
-        // The floor's height in a flat cell or a ramp cell at a point of room space in plan.
+        // The water cell's bank level: the lowest level whose floor lies at least
+        // BankHeightAboveSurface above its body's surface, the lowest a dry floor beside the water
+        // may lie, where a wall beside the water stands.
+        public static int BankLevel(UndergroundRoomGrid grid, Vector2Int water)
+        {
+            var surface = grid.WaterBodies[grid.WaterBody(water)].Surface;
+            return Mathf.CeilToInt((surface + BankHeightAboveSurface - SurfaceTolerance) / UndergroundRoomMap.LevelHeight);
+        }
+
+        // How far above the surface the deck of a bridge over water lies at least, so the kit's
+        // bridge keeps its structure out of the water and its deck above the baked deep water
+        // edges, which reach BankHeightAboveSurface above the surface.
+        public static float BridgeClearance(UndergroundRoomKit kit)
+        {
+            return Mathf.Max(BankHeightAboveSurface, kit.BridgeStructureDepth);
+        }
+
+        // The room between the bed below a bridge over water and the underside of its deck's
+        // collider (m).
+        public static float BedHeadroom(UndergroundRoomGrid grid, Vector2Int bridge)
+        {
+            return UndergroundRoomLayout.Height(grid.Level(bridge)) - UndergroundRoomLayout.Height(grid.BedLevel(bridge)) - grid.Kit.BridgeDeckThickness;
+        }
+
+        // Whether a walker in the water passes below the bridge over water: the bridge leaves a
+        // character's height, the shared simulation's CharacterCollisionSettings.Default.Height,
+        // above its bed. Below a lower bridge the water is closed to a walker in it.
+        public static bool IsBedOpen(UndergroundRoomGrid grid, Vector2Int bridge)
+        {
+            return BedHeadroom(grid, bridge) >= CharacterCollisionSettings.Default.Height - SurfaceTolerance;
+        }
+
+        // The floor's height in a flat cell or a ramp cell at a point of room space in plan; below
+        // a bridge, its bed's.
         public static float FloorAt(UndergroundRoomGrid grid, Vector2Int cell, Vector2 point)
         {
-            var low = UndergroundRoomLayout.Height(grid.Level(cell));
+            var low = UndergroundRoomLayout.Height(grid.BedLevel(cell));
             if (!grid.IsRamp(cell))
             {
                 return low;

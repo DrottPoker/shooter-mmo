@@ -711,6 +711,30 @@ public sealed partial class DevelopmentWorldLayoutTests
         Assert.True(walked.PositionZ < MineLedgeSouthZ, $"The walk {side} ended at z {walked.PositionZ}, on the ledge.");
     }
 
+    // A straight walk south-west off the ledge's west end once stepped onto the top of the hall's
+    // west wall, which stands on the hall's floor with its top 2.5 m up, level with the ledge, and
+    // fell behind it out of the mine. A movement barrier closes the rock above that wall up to the
+    // mine's containment height now, so the walk ends inside the mine, never below the hall's
+    // floor.
+    [Theory]
+    [InlineData("south-west from beside the ledge's half cell", 337f, 1055f)]
+    [InlineData("south-west from the ledge's west end", 335f, 1053f)]
+    public void QuarryMineWalkerWhoWalksOffTheLedgeTowardTheHallsWestWallStaysInTheMine(string walk, float x, float z)
+    {
+        var settings = SettingsFor(TestWorld);
+        var path = new MovementPath(1, [new SimulationVector3(x - 7.07f, MineHallFloor, z - 7.07f)]);
+        var state = PlayerMovementSimulation.CreateInitialState(settings, DevelopmentWorld2.Value, x, MineLedgeFloor, z, 0f);
+        var lowest = state.PositionY;
+        for (uint tick = 1; tick <= 600; tick++)
+        {
+            state = PlayerMovementSimulation.Step(state, new PlayerMovementInput(tick, tick, path), settings, PlayerCarryState.Default, DevelopmentWorld2.Value);
+            lowest = Math.Min(lowest, state.PositionY);
+        }
+
+        Assert.True(lowest > MineHallFloor - 0.05f, $"The walk {walk} ended at ({state.PositionX}, {state.PositionY}, {state.PositionZ}), its lowest at {lowest}.");
+        AssertInsideTheMine(state, "The walk " + walk);
+    }
+
     // The way over the chasm is the bridge's deck: wherever the route is above the chasm, the
     // character walks on the deck between its rails, at the passage's floor.
     [Fact]
@@ -1693,12 +1717,14 @@ public sealed partial class DevelopmentWorldLayoutTests
         return state;
     }
 
-    private static SimulationVector3 GroundBelow(ICollisionWorld world, float x, float z)
+    // The first ground that a ray down from the height meets, from high above everything unless a
+    // lower start looks below something, such as a bridge's deck.
+    private static SimulationVector3 GroundBelow(ICollisionWorld world, float x, float z, float from = 50f)
     {
         Assert.True(
             CollisionRaycast.TryRaycast(
                 world,
-                new SimulationVector3(x, 50f, z),
+                new SimulationVector3(x, from, z),
                 new SimulationVector3(0f, -1f, 0f),
                 100f,
                 CollisionLayers.CharacterMovement,
