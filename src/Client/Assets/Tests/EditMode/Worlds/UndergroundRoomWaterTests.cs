@@ -77,7 +77,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var document = WaterRoom();
             SetCell(document.water, 5, 4, 'x');
-            AssertError(Map(document), "the water mark 'x' at column 5, row 4 is declared in none of waterBodies.");
+            AssertError(Map(document), "the water mark 'x' at column 5, row 4 is declared in none of waterBodies and waterWalls.");
 
             document = WaterRoom();
             SetCell(document.water, 5, 4, '#');

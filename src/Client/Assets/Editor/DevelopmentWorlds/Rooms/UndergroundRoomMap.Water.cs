@@ -225,7 +225,7 @@ namespace Mmorpg.Client.Editor
                         {
                             if (standing.Add(character))
                             {
-                                errors.Add(Error("the water mark '" + character + "' at " + CellName(cell) + " is declared in none of waterBodies."));
+                                errors.Add(Error("the water mark '" + character + "' at " + CellName(cell) + " is declared in none of waterBodies and waterWalls."));
                             }
 
                             ready = false;

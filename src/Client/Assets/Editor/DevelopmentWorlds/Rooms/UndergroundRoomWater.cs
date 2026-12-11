@@ -830,12 +830,20 @@ namespace Mmorpg.Client.Editor
         // kit's Outlet width of the middle of the wall's line; within OutletFlowDistance of it the
         // water flows toward the mouth's nearest point, straight into the wall on the mouth
         // itself, faster as it nears the mouth, to OutletSpeed at it, and foams up to OutletFoam
-        // along it.
+        // along it. Water on the rock's side of the wall's line lies around the wall from the
+        // mouth and does neither.
         public static void OutletPull(UndergroundRoomGrid grid, UndergroundRoomWaterWall outlet, Vector2 point, out Vector2 flow, out float foam)
         {
             var into = UndergroundRoomDirections.Opposite(outlet.Toward);
             EdgeEnds(grid, outlet.Water, into, out var start, out var end);
             var middle = (start + end) * 0.5f;
+            if (Vector2.Dot(point - middle, UndergroundRoomDirections.Plan(outlet.Toward)) < -Epsilon)
+            {
+                flow = Vector2.zero;
+                foam = 0f;
+                return;
+            }
+
             var half = (end - start).normalized * (grid.Kit.Outlet.Width * 0.5f);
             var nearest = NearestOnSegment(point, middle - half, middle + half);
             var toward = nearest - point;

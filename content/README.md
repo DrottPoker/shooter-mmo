@@ -465,7 +465,9 @@ What the layout derives from them:
 - A `Lake` with an `Outlet` flows toward the Outlet's mouth, 1.4 m wide in the
   middle of its edge, from 3 m away, faster as it nears the mouth, at up to
   0.6 m/s at the mouth, and foams along the mouth, up to 0.6 there and none
-  from 1 m out.
+  from 1 m out. Water on the rock's side of the wall's line, such as a lake
+  that wraps around the end of a thin wall, lies around the wall from the
+  mouth and does neither.
 
 ### Validation
 

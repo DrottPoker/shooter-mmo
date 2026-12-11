@@ -96,7 +96,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             document = WallRoom();
             SetCell(document.water, 2, 0, 'x');
-            AssertError(Map(document), "the water mark 'x' at column 2, row 0 is declared in none of waterBodies.");
+            AssertError(Map(document), "the water mark 'x' at column 2, row 0 is declared in none of waterBodies and waterWalls.");
         }
 
         // Water rule 9: a water wall's mark stands on a rock cell, no opening's, that shares an
@@ -289,6 +289,27 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 AssertFlow(lake, x, 7f, Vector2.zero);
             }
+        }
+
+        // Water on the rock's side of the Outlet's wall line at x 2, as a lake that wraps around
+        // the end of a thin wall has, lies around the wall from the mouth: 0.5 m behind the
+        // mouth's middle, and 2.4 m from the mouth's south end diagonally behind the wall, it
+        // neither flows nor foams, though both lie within 3 m of the mouth.
+        [Test]
+        public void WaterBehindTheWallOfAnOutletDoesNotFlowToItsMouth()
+        {
+            var grid = Map(WithWall(BankRoom(), "u", "Outlet", "l", 0, 1)).CreateGrid();
+            var outlet = grid.WaterWalls.Single();
+            foreach (var point in new[] { new Vector2(1.5f, 7f), new Vector2(0f, 5f) })
+            {
+                UndergroundRoomWater.OutletPull(grid, outlet, point, out var flow, out var foam);
+                AssertNear(flow, Vector2.zero);
+                Assert.That(foam, Is.Zero, point.ToString());
+            }
+
+            // On the wall's line the water still flows along the wall to the mouth.
+            UndergroundRoomWater.OutletPull(grid, outlet, new Vector2(2f, 6f), out var along, out _);
+            Assert.That(along.y, Is.GreaterThan(0.5f));
         }
 
         // A River that ends in its Outlet flows toward it as toward a body it flows into: its
