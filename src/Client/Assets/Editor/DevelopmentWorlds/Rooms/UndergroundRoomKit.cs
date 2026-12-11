@@ -22,6 +22,8 @@ namespace Mmorpg.Client.Editor
             curb: false,
             bridgeDeckThickness: 0f,
             bridgeStructureDepth: 0f,
+            spout: null,
+            outlet: null,
             openings: new[] { UndergroundRoomOpeningKind.StairUp, UndergroundRoomOpeningKind.StairDown },
             floorMargin: 0f,
             floorChunkCells: 2);
@@ -38,6 +40,8 @@ namespace Mmorpg.Client.Editor
             curb: true,
             bridgeDeckThickness: 0.2f,
             bridgeStructureDepth: 0.46f,
+            spout: new UndergroundRoomSpoutMeasures(0.6f, 1.9f, 0.25f),
+            outlet: new UndergroundRoomOutletMeasures(1.4f, 0.9f, 0.85f),
             openings: new[] { UndergroundRoomOpeningKind.Frame, UndergroundRoomOpeningKind.Shaft },
             floorMargin: 0.2f,
             floorChunkCells: 4);
@@ -58,6 +62,8 @@ namespace Mmorpg.Client.Editor
             bool curb,
             float bridgeDeckThickness,
             float bridgeStructureDepth,
+            UndergroundRoomSpoutMeasures spout,
+            UndergroundRoomOutletMeasures outlet,
             UndergroundRoomOpeningKind[] openings,
             float floorMargin,
             int floorChunkCells)
@@ -73,6 +79,8 @@ namespace Mmorpg.Client.Editor
             HasCurb = curb;
             BridgeDeckThickness = bridgeDeckThickness;
             BridgeStructureDepth = bridgeStructureDepth;
+            Spout = spout;
+            Outlet = outlet;
             this.openings = openings;
             FloorMargin = floorMargin;
             FloorChunkCells = floorChunkCells;
@@ -117,6 +125,14 @@ namespace Mmorpg.Client.Editor
         // How far the Bridge piece's structure hangs below the deck's top, in meters: the beams'
         // underside in cave_kit.py. 0 for a kit without chasms.
         public float BridgeStructureDepth { get; }
+
+        // The measures of the kit's Spout, the rock wall that water pours into a room from, or
+        // null for a kit without one.
+        public UndergroundRoomSpoutMeasures Spout { get; }
+
+        // The measures of the kit's Outlet, the rock wall that water leaves a room through, or
+        // null for a kit without one.
+        public UndergroundRoomOutletMeasures Outlet { get; }
 
         public IReadOnlyList<UndergroundRoomOpeningKind> Openings
         {
@@ -164,6 +180,29 @@ namespace Mmorpg.Client.Editor
             return Array.IndexOf(openings, kind) >= 0;
         }
 
+        // Whether the kit has the piece of the water wall.
+        public bool Has(UndergroundRoomWaterWallKind kind)
+        {
+            return kind == UndergroundRoomWaterWallKind.Spout ? Spout != null : Outlet != null;
+        }
+
+        // The kit's piece of the water wall that stands in the place of the wall variant: the
+        // kind's name with the variant's suffix, so Spout, SpoutB, SpoutC for Wall, WallB, WallC.
+        // Each shows the rock where its wall variant does, so the stone runs on through it.
+        public string WaterWallPiece(UndergroundRoomWaterWallKind kind, string wallVariant)
+        {
+            return UndergroundRoomWaterWallKinds.Piece(kind) + wallVariant.Substring(WallVariants[0].Length);
+        }
+
+        // Every piece of the kit that a water wall of the kind may be.
+        public IEnumerable<string> WaterWallPieces(UndergroundRoomWaterWallKind kind)
+        {
+            foreach (var variant in WallVariants)
+            {
+                yield return WaterWallPiece(kind, variant);
+            }
+        }
+
         // Whether a character of rows that the format knows may stand in a map of the kit.
         public bool AllowsCharacter(char character)
         {
@@ -180,6 +219,52 @@ namespace Mmorpg.Client.Editor
                     return true;
             }
         }
+    }
+
+    // A Spout of a kit: a rock wall one cell long with a wall's collider and, high in its face, a
+    // mouth with a lip of stone that carries the water out over the room, all of it in the part the
+    // cut hides. The measures mirror SPOUT_WIDTH, SPOUT_SILL, and SPOUT_REACH in cave_kit.py, in
+    // meters, from the middle of the wall's line at its foot.
+    internal sealed class UndergroundRoomSpoutMeasures
+    {
+        public UndergroundRoomSpoutMeasures(float width, float sill, float reach)
+        {
+            Width = width;
+            Sill = sill;
+            Reach = reach;
+        }
+
+        // The mouth's width between its jambs, where the lip's cheeks stand.
+        public float Width { get; }
+
+        // How high the lip's top lies above the wall's foot, where the water leaves it.
+        public float Sill { get; }
+
+        // How far the lip reaches into the room from the wall's line.
+        public float Reach { get; }
+    }
+
+    // An Outlet of a kit: a rock wall one cell long with a wall's collider and no other, and at its
+    // foot a low mouth that reaches down into the water, its foot in the base that stays when the
+    // wall is cut down. The measures mirror OUTLET_WIDTH, OUTLET_BELOW, and OUTLET_ABOVE in
+    // cave_kit.py, in meters.
+    internal sealed class UndergroundRoomOutletMeasures
+    {
+        public UndergroundRoomOutletMeasures(float width, float below, float above)
+        {
+            Width = width;
+            Below = below;
+            Above = above;
+        }
+
+        // The mouth's width.
+        public float Width { get; }
+
+        // How far the mouth reaches below the wall's foot, into the water.
+        public float Below { get; }
+
+        // How far the mouth reaches above the wall's foot.
+        public float Above { get; }
     }
 
     internal static class UndergroundRoomText

@@ -226,8 +226,9 @@ the map loader reads `*.json` files only.
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
 | `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |
 | `partitions` | Optional, none when left out, `Masonry` only: one character per cell for a wall inside the room on its west or south edge |
-| `water` | Optional, no water when left out: one character per cell, `.` for a cell without water or the `mark` of the body of `waterBodies` whose water lies on it, as [Water](#water) describes |
-| `waterBodies` | Optional, none when left out: the room's bodies of water, each a `mark`, an `id`, a `kind`, `Lake` or `River`, and a `surface`, and for a `River` the body it flows into, `to`, and optionally its `speed` |
+| `water` | Optional, no water when left out: one character per cell, `.` for a cell without water, the `mark` of the body of `waterBodies` whose water lies on it, or on a rock cell the `mark` of a water wall of `waterWalls`, as [Water](#water) describes |
+| `waterBodies` | Optional, none when left out: the room's bodies of water, each a `mark`, an `id`, a `kind`, `Lake` or `River`, and a `surface`, and for a `River` the body it flows into or the `Outlet` it ends in, `to`, and optionally its `speed` |
+| `waterWalls` | Optional, none when left out: the rock walls that water comes into the room through or leaves it through, each a `mark`, the `piece`, `Spout` or `Outlet`, and the `body` whose water comes through it, as [Water Through A Wall](#water-through-a-wall) describes |
 | `pieces` | Each a `mark`, the `piece`, the name of a root of the kit's model, `turnDegrees` of 0, 90, 180, or 270, clockwise seen from above, and `east` and `north`, the meters from the cell's center, each from -1 to 1, so a piece can stand on the line between two cells |
 | `openings` | Each a `mark`, the `piece`, one of the kit's openings, `toward`, `north`, `east`, `south`, or `west`, the way the opening leads away from its entry edge, the `transition` of the World it is an end of, and optionally `way` and `surface` |
 | `drops` | Optional, none when left out: each a `mark`, `facing`, `north`, `east`, `south`, or `west`, the `transition`, and its `surface`. A drop is where a transition that leads only into the room arrives |
@@ -270,6 +271,7 @@ the layout need:
 | Half cells `/`, `\` | not allowed | a `WallDiagonal` |
 | Chasm `~`, bridges `=`, `\|` | not allowed | `Curb` and `Bridge` pieces; a bridge crosses a chasm or water. The `Bridge`'s deck is 0.2 m thick and its beams reach 0.46 m below its top |
 | Water | none in practice: water lies on no stair cell and borders none, and without ramps nothing leads out of it, so water rule 7 fails; nor has the kit a curb for a deep bank | on flat and ramp cells and below a bridge, a `Curb` on every bank beside deep water |
+| Water walls | none | `Spout`, `SpoutB`, `SpoutC`, its lip's end 0.25 m out from the wall's line and 1.9 m above its foot, its mouth 0.6 m wide; `Outlet`, `OutletB`, `OutletC`, its mouth 1.4 m wide from 0.9 m below its foot to 0.85 m above it; each with the wall's collider alone |
 | Openings | `StairUp`, `StairDown` | `Frame`, `Shaft` |
 | Floor margin, the floor drawn in under a wall | 0 | 0.2 m |
 | Floor chunk, in cells | 2 | 4 |
@@ -301,7 +303,8 @@ with an iron gate, on its west edge, and `g` a gateway on its south edge.
 A mark of `pieces` may stand in many cells. The names that the layout places
 itself are not allowed there: `Wall`, `WallB`, `WallC`, `WallDiagonal`,
 `Partition`, `PartitionB`, `Post`, `Arch`, `GateLeaf`, `Stair05`, `Stair10`,
-`Curb`, `Bridge`, `StairUp`, `StairDown`, `Frame`, `Shaft`, and `Floor`.
+`Curb`, `Bridge`, `StairUp`, `StairDown`, `Frame`, `Shaft`, `Floor`, `Spout`,
+`SpoutB`, `SpoutC`, `Outlet`, `OutletB`, and `OutletC`.
 
 A mark of a `StairUp` or a `StairDown` stands in exactly two cells, in line
 along `toward`. Its entry edge is the edge of the first of them that faces
@@ -333,11 +336,11 @@ deeper than 1.2 m. A body's fields:
 
 | Field | Meaning |
 | --- | --- |
-| `mark` | One ASCII letter, declared once, that stands for the body in `water`; the letters of `water` are the bodies' marks only, apart from the marks of `rows` |
+| `mark` | One ASCII letter, declared once, that stands for the body in `water`; the letters of `water` are the marks of the bodies and of the [water walls](#water-through-a-wall) only, apart from the marks of `rows`, and no body and no water wall share a mark |
 | `id` | The body's id in the room, lowercase letters and digits in parts joined by single dashes, such as `upper-pond`, unique in it. The builder names the body's objects and meshes by it in Pascal case, such as `UpperPond`, so the ids of a room also give names that differ in more than case. Its id in the World, which the bake and content such as fishing use, is `<place-id>-<id>`, such as `waterside-cave-river`, at most 64 characters long |
 | `kind` | `Lake`, still water, or `River`, water that flows into another body |
 | `surface` | The height of the body's surface in the room's space, in meters, so the water on a flat cell of level `l` is `surface - 0.5 l` m deep |
-| `to` | A `River`'s only: the `mark` of the body it flows into, which may itself be a `River`, but no river flows on round in a ring |
+| `to` | A `River`'s only: the `mark` of the body it flows into, which may itself be a `River`, but no river flows on round in a ring; or the `mark` of its own `Outlet`, where it ends, as [Water Through A Wall](#water-through-a-wall) describes |
 | `speed` | A `River`'s only, optional: how fast it flows in its middle, in m/s, above 0; `0.8` when left out |
 
 The waterside cave's river, which flows on into its lake, for example:
@@ -410,6 +413,59 @@ Everything else is derived from the cells, by `UndergroundRoomWater`:
   last 1.5 m before the lip, and the lower body churns and spreads around the
   landing, as the World Builder's `WaterfallShape` makes a lake do.
 - A `Curb` on every bank beside deep water, as [The Layout](#the-layout) says.
+- The water that comes in through a `Spout` and leaves through an `Outlet`, as
+  [Water Through A Wall](#water-through-a-wall) describes.
+
+#### Water Through A Wall
+
+Water comes into a room through a wall and leaves it through one where a map
+draws a water wall: a mark on a rock cell of the `water` layer, beside its
+body, that `waterWalls` declares with the kit's piece that stands in the wall
+there. The kit's `Spout` brings water in, high in the wall, and its `Outlet`
+takes it out, at the water. The masonry kit has neither. A water wall's fields:
+
+| Field | Meaning |
+| --- | --- |
+| `mark` | One ASCII letter, declared once, that no body and no other water wall has, which stands in `water` on exactly one cell: a rock cell that shares an edge with exactly one cell of its body, a flat cell that is neither a ramp nor below a bridge. That edge holds the piece |
+| `piece` | `Spout`, a mouth in the wall from which the water falls into its body, or `Outlet`, a mouth at the water's level into which it flows out; the room's kit has the piece. The map names the kind only; which of the kit's variants stands there is the layout's choice |
+| `body` | The `mark` of the body whose water comes through it. A body has at most one `Outlet` |
+
+A `River` that ends in its `Outlet` names the Outlet's mark as its `to`, and
+then flows into no body; a `River` that flows into a body has no `Outlet`. A
+`Lake` may have an `Outlet`, and any body may have Spouts. The waterside cave's
+upper pond, fed through its north wall, and its lake, which drains through its
+south wall, for example:
+
+```json
+"waterWalls": [
+    { "mark": "p", "piece": "Spout", "body": "u" },
+    { "mark": "o", "piece": "Outlet", "body": "l" }
+]
+```
+
+What the layout derives from them:
+
+- The kit's piece of the kind stands on its edge in place of the wall variant
+  that would stand there, in that variant's look, such as `SpoutB` for `WallB`,
+  at the bank level, with the wall variant as its linings and a movement
+  barrier above it, as [The Layout](#the-layout) says.
+- A `Spout`'s water falls from the end of its lip, 0.25 m out from the wall's
+  line in the middle of its edge and 1.9 m above the wall's foot, 0.06 m deep
+  and as wide as the mouth, 0.6 m, less 0.05 m at each side, leaving the lip at
+  1 m/s, onto its body's surface. Its column runs from the wall's line
+  over the lip and falls with the spray of a waterfall, and its body churns and
+  spreads around the landing as below a waterfall. Water rule 9 keeps the
+  landing over a cell of the body. The falling water is one object per Spout,
+  outside the wall's piece, so it stays in view when the cutaway cuts the wall
+  down.
+- A `River` that ends in its `Outlet` flows as one that flows into a body, but
+  toward the Outlet's edge: the cell in front of the Outlet flows across that
+  edge into the mouth, and every other cell toward its neighbors that lie
+  fewer cells from it. It has no waterfall and no junction there.
+- A `Lake` with an `Outlet` flows toward the Outlet's mouth, 1.4 m wide in the
+  middle of its edge, from 3 m away, faster as it nears the mouth, at up to
+  0.6 m/s at the mouth, and foams along the mouth, up to 0.6 there and none
+  from 1 m out.
 
 ### Validation
 
@@ -493,7 +549,7 @@ once the file passes rule 1 and its openings stand in their cells:
     neighbors are rock or outside the map.
 
 The water's rules, in `UndergroundRoomMap.Water.cs`. Water rule 1 is checked
-with rule 1, and water rules 3 to 8 once water rule 2 holds, after the grid's
+with rule 1, and water rules 3 to 9 once water rule 2 holds, after the grid's
 rules. A cell's floor along an edge is its height at the edge's two ends, so a
 ramp's side counts at both of its heights:
 
@@ -504,9 +560,13 @@ ramp's side counts at both of its heights:
    builder makes of the ids of one room, each in Pascal case, are unique
    ignoring case, so `pond-a1` and `pond-a-1`, or `pond-a` and `pon-da`, are not
    ids of one room; the error names both ids. A `River` names in `to` another
-   body that it flows into and has a speed above 0, and the rivers flow into
-   no ring; a `Lake` has neither. Every mark of `water` is a declared body's,
-   and every body has at least one cell.
+   body that it flows into, or an `Outlet` whose body is the river itself, and
+   has a speed above 0, and the rivers flow into no ring; a `Lake` has neither.
+   Every water wall of `waterWalls` has a mark of one ASCII letter that no body
+   and no other water wall has, a `piece` of `Spout` or `Outlet` that the
+   room's kit has, and a `body` that names a declared body. Every mark of
+   `water` is a declared body's or water wall's, every body has at least one
+   cell, and every water wall exactly one.
 2. Water lies on a flat cell without a piece or on a ramp cell, or below a
    bridge whose sides rule 12 accepts, which reports one whose sides it does
    not; never on a piece's cell, rock, a stair piece's cell, a half cell, a
@@ -538,7 +598,8 @@ ramp's side counts at both of its heights:
    straight unbroken run, the waterfall's lip. A fall lands over a cell of the
    body it falls into, at the landing the layout gives it, which lies further
    out from the lip the higher the fall; the error gives that distance and
-   names the cell the water would land on.
+   names the cell the water would land on. A `River` that ends in its `Outlet`
+   flows into no body, and water rule 9 holds it instead.
 7. Nobody gets stuck in the water: from every water cell a walk reaches dry
    floor that the openings reach, by steps between neighboring cells, as rule
    9 allows them, where the next cell's floor along their edge lies no higher
@@ -577,6 +638,18 @@ ramp's side counts at both of its heights:
    top or clear the curb while it falls, and land in the deep water. These
    rules do not keep anybody out of the deep water; water rule 7 guarantees
    the way out of it.
+9. A water wall's mark stands on a rock cell, not an open cell or an
+   opening's, that shares an edge with exactly one cell of its body, and that
+   cell is flat, neither a ramp cell nor below a bridge, so the piece stands in
+   a straight wall at the bank level over a level bed. A partition, an
+   opening, or a piece cannot share that edge, since a partition lies between
+   two open cells, an opening's cells are not rock, and water rule 2 keeps
+   water off an opening's entry cell and a piece's cell. A body has at most
+   one `Outlet`, and a `River` that flows into a body has none: the error says
+   to end it in the Outlet instead. A `Spout`'s water lands over a cell of its
+   body, at the landing the layout gives it, as water rule 6 asks of a
+   waterfall; the error gives the height of the fall and the distance from the
+   lip and names the cell the water would land on.
 
 Each water error names the body's mark and the cell and says what would fix
 it, such as `the water 'r' at column 9, row 4 would run out over column 10,
@@ -633,6 +706,13 @@ toward +Z, and a transition stair leads toward -Z.
   wall of the next bullet where an end rises above the bank level. A surface
   at 1.65 m has its bank level at level 4, 2 m, and one at 3.15 m at level 7,
   3.5 m.
+- The edge of a [water wall](#water-through-a-wall) gets the kit's `Spout` or
+  `Outlet` of the wall variant that would stand there, the kind's name with
+  the variant's suffix, as `UndergroundRoomKit.WaterWallPiece` gives it: `Spout`,
+  `SpoutB`, or `SpoutC` in the place of `Wall`, `WallB`, or `WallC`, so the
+  rock's tile runs on through it. It stands at the bank level, facing the water as that wall
+  would, with the wall variant as its linings down to the bed, so the mouth
+  stands once in the wall, and a movement barrier above it as above any wall.
 - In a kit with ramps, a wall beside a ramp cell follows the ramp: it stands at
   the mean of the floor's two heights along its edge and has a `Slope`, how far
   its local +X end stands above its local -X end, so it runs from the ramp's

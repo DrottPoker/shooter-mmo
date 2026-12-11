@@ -27,9 +27,13 @@ namespace Mmorpg.Client.Editor
         // Optional: the arrival points of transitions that only lead into the room.
         public UndergroundRoomDropDocument[] drops = Array.Empty<UndergroundRoomDropDocument>();
 
-        // Optional: one character per cell, '.' for no water or the mark of a body of waterBodies.
+        // Optional: one character per cell, '.' for no water, the mark of a body of waterBodies,
+        // or on a rock cell the mark of a water wall of waterWalls.
         public string[] water = Array.Empty<string>();
         public UndergroundRoomWaterBodyDocument[] waterBodies = Array.Empty<UndergroundRoomWaterBodyDocument>();
+
+        // Optional: the rock walls that water comes into the room through or leaves it through.
+        public UndergroundRoomWaterWallDocument[] waterWalls = Array.Empty<UndergroundRoomWaterWallDocument>();
     }
 
     // A point in world meters on the ground's plane.
@@ -102,12 +106,26 @@ namespace Mmorpg.Client.Editor
         // The water's height in meters in the room's heights, where level N lies N x 0.5 m up.
         public float surface;
 
-        // Only on a River: the mark of the body it flows into.
+        // Only on a River: the mark of the body it flows into, or of the Outlet it ends in.
         public string to = string.Empty;
 
         // Optional on a River: m/s in the middle; UndergroundRoomWater.DefaultRiverSpeed when left
         // out.
         public float speed;
+    }
+
+    // A rock wall of the kit that water comes through, on the one rock cell of the water layer
+    // with its mark, beside one cell of its body.
+    [Serializable]
+    internal sealed class UndergroundRoomWaterWallDocument
+    {
+        public string mark = string.Empty;
+
+        // Spout or Outlet.
+        public string piece = string.Empty;
+
+        // The mark of the body of waterBodies that the water pours into or leaves.
+        public string body = string.Empty;
     }
 
     // An entrance of the library on the surface: its name, and but for Custom its anchor in world

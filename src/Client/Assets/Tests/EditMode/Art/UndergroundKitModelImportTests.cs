@@ -333,6 +333,110 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // The cave kit's Spout and Outlet, each in the three variants of its Wall, are lengths of
+        // the outer wall with the collider of its Wall, and their mouths have the measures of
+        // UndergroundRoomKit.Cave, which the room's layout and water use: the Spout's black from
+        // its sill up, as wide as its mouth, and its lip reaching into the room, all of it in the
+        // part the cut hides; the Outlet's black from below its foot up to the top of its mouth,
+        // as wide as the mouth, with its foot and the black below the base's top in the base,
+        // which stays when the wall is cut down, and no collider but the wall's. The masonry kit
+        // has neither. cave_kit.py's Blender +Y is the piece's +Z, into the room.
+        [Test]
+        public void TheCaveKitsSpoutAndOutletHaveTheMeasuresOfItsProfile()
+        {
+            const float tolerance = 0.001f;
+            var profile = UndergroundRoomKit.Cave;
+            var kit = UndergroundRoomBuilder.LoadKit(profile.Name).transform;
+            var wallCollider = PartBounds(kit.Find("Wall"), "Col_Box_Wall");
+            var spouts = profile.WaterWallPieces(UndergroundRoomWaterWallKind.Spout).ToArray();
+            var outlets = profile.WaterWallPieces(UndergroundRoomWaterWallKind.Outlet).ToArray();
+            Assert.That(spouts, Is.EqualTo(new[] { "Spout", "SpoutB", "SpoutC" }));
+            Assert.That(outlets, Is.EqualTo(new[] { "Outlet", "OutletB", "OutletC" }));
+            foreach (var name in spouts.Concat(outlets))
+            {
+                var piece = kit.Find(name);
+                Assert.That(piece, Is.Not.Null, "The Cave kit has no " + name + ".");
+                var values = piece.GetComponent<UndergroundKitPiece>();
+                Assert.That(values, Is.Not.Null, name);
+                Assert.That(values.Exterior, Is.True, name);
+                var collider = PartBounds(piece, "Col_Box_" + name);
+                Assert.That(Vector3.Distance(collider.min, wallCollider.min), Is.LessThan(tolerance), name);
+                Assert.That(Vector3.Distance(collider.max, wallCollider.max), Is.LessThan(tolerance), name);
+            }
+
+            foreach (var name in spouts)
+            {
+                var spout = kit.Find(name);
+                var dark = PartBounds(spout, name + "_Dark");
+                Assert.That(dark.size.x, Is.EqualTo(profile.Spout.Width).Within(tolerance), name);
+                Assert.That(dark.min.y, Is.EqualTo(profile.Spout.Sill).Within(tolerance), name);
+                Assert.That(PartBounds(spout, name + "_Lip").max.z, Is.EqualTo(profile.Spout.Reach).Within(tolerance), name);
+                foreach (var part in new[] { name + "_Mouth", name + "_Lip", name + "_Dark" })
+                {
+                    Assert.That(Part(spout, part).IsChildOf(spout.Find(name + UndergroundKitModelImport.UpperSuffix)), Is.True, part);
+                }
+            }
+
+            foreach (var name in outlets)
+            {
+                var outlet = kit.Find(name);
+                var footDark = PartBounds(outlet, name + "_FootDark");
+                var upperDark = PartBounds(outlet, name + "_Dark");
+                Assert.That(footDark.size.x, Is.EqualTo(profile.Outlet.Width).Within(tolerance), name);
+                Assert.That(upperDark.size.x, Is.EqualTo(profile.Outlet.Width).Within(tolerance), name);
+                Assert.That(footDark.min.y, Is.EqualTo(-profile.Outlet.Below).Within(tolerance), name);
+                Assert.That(footDark.max.y, Is.EqualTo(upperDark.min.y).Within(tolerance), name);
+                Assert.That(upperDark.max.y, Is.EqualTo(profile.Outlet.Above).Within(tolerance), name);
+
+                // The wall's collider is its only one: a box over the stones would stand through
+                // the water's surface, which the bake takes for dry land.
+                Assert.That(outlet.GetComponentsInChildren<Collider>(true), Has.Length.EqualTo(1), name);
+                var outletBase = outlet.Find(name + UndergroundRoomBuilder.BaseSuffix);
+                foreach (var part in new[] { name + "_Foot", name + "_FootDark" })
+                {
+                    Assert.That(Part(outlet, part).IsChildOf(outletBase), Is.True, part);
+                }
+
+                foreach (var part in new[] { name + "_Stones", name + "_Dark" })
+                {
+                    Assert.That(Part(outlet, part).IsChildOf(outlet.Find(name + UndergroundKitModelImport.UpperSuffix)), Is.True, part);
+                }
+            }
+
+            var masonry = UndergroundRoomBuilder.LoadKit(UndergroundRoomKit.Masonry.Name).transform;
+            Assert.That(masonry.Find("Spout"), Is.Null);
+            Assert.That(masonry.Find("Outlet"), Is.Null);
+        }
+
+        private static Transform Part(Transform piece, string name)
+        {
+            var part = piece.GetComponentsInChildren<Transform>(true).SingleOrDefault(transform => transform.name == name);
+            Assert.That(part, Is.Not.Null, piece.name + " has no " + name + ".");
+            return part;
+        }
+
+        // The bounds of the part below the piece in the piece's own frame: of its box collider, or
+        // of the vertices it draws.
+        private static Bounds PartBounds(Transform piece, string name)
+        {
+            var part = Part(piece, name);
+            var collider = part.GetComponent<BoxCollider>();
+            var points = collider != null
+                ? Enumerable.Range(0, 8).Select(corner => collider.center + Vector3.Scale(collider.size * 0.5f, new Vector3(
+                    (corner & 1) == 0 ? -1f : 1f,
+                    (corner & 2) == 0 ? -1f : 1f,
+                    (corner & 4) == 0 ? -1f : 1f)))
+                : part.GetComponent<MeshFilter>().sharedMesh.vertices.AsEnumerable();
+            var inPiece = points.Select(point => piece.InverseTransformPoint(part.TransformPoint(point))).ToArray();
+            var bounds = new Bounds(inPiece[0], Vector3.zero);
+            foreach (var point in inPiece)
+            {
+                bounds.Encapsulate(point);
+            }
+
+            return bounds;
+        }
+
         private static void AssertError(UndergroundKitPiece piece, string expected)
         {
             Assert.That(piece.TryValidate(out var error), Is.False);

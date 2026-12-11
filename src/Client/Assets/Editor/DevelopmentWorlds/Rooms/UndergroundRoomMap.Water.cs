@@ -15,6 +15,7 @@ namespace Mmorpg.Client.Editor
         private const string RiverKind = "River";
 
         private static readonly string[] WaterBodyKeys = { "mark", "id", "kind", "surface", "to", "speed" };
+        private static readonly string[] WaterWallKeys = { "mark", "piece", "body" };
 
         // The water bodies whose entry in the file gives a speed, which JsonUtility reads as 0 when
         // it is left out, and whether an entry leaves out its surface.
@@ -36,19 +37,23 @@ namespace Mmorpg.Client.Editor
                     waterSurfaceMissing = true;
                 }
             });
+            ReadEntries(tree, "waterWalls", "a water wall", WaterWallKeys, null);
         }
 
         // Water rule 1: every body is declared once with a mark, a valid and unique id, a kind, and
-        // for a River the body it flows into and a speed above 0, the rivers flow into no ring,
-        // every mark of the water layer is declared, and every body stands in a cell. The builder
-        // names a body's objects and meshes by its id in Pascal case, so those names are unique
-        // too, ignoring case, as file names on Windows are. Returns whether the grid's water can
-        // be read.
-        private bool CheckWaterDeclarations(List<string> errors)
+        // for a River the body it flows into or its own Outlet and a speed above 0, the rivers
+        // flow into no ring, every water wall is declared once with a mark that no body has, a
+        // piece the kit has, and a declared body, every mark of the water layer is declared,
+        // every body stands in a cell, and every water wall in exactly one. The builder names a
+        // body's objects and meshes by its id in Pascal case, so those names are unique too,
+        // ignoring case, as file names on Windows are. Returns whether the grid's water can be
+        // read.
+        private bool CheckWaterDeclarations(UndergroundRoomKit kit, List<string> errors)
         {
             var bodies = document.waterBodies ?? Array.Empty<UndergroundRoomWaterBodyDocument>();
+            var walls = document.waterWalls ?? Array.Empty<UndergroundRoomWaterWallDocument>();
             var layer = document.water;
-            if (bodies.Length == 0 && !Given(layer))
+            if (bodies.Length == 0 && walls.Length == 0 && !Given(layer))
             {
                 return true;
             }
@@ -81,6 +86,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            var wallMarks = CheckWaterWallDeclarations(kit, walls, marks, errors, ref ready);
             var ids = new Dictionary<string, string>(StringComparer.Ordinal);
             var names = new Dictionary<string, UndergroundRoomWaterBodyDocument>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in marks)
@@ -140,9 +146,31 @@ namespace Mmorpg.Client.Editor
                     errors.Add(Error(river + " names no body it flows into; to is the mark of that body."));
                     ready = false;
                 }
+                else if (body.to.Length == 1 && wallMarks.TryGetValue(body.to[0], out var wallIndex))
+                {
+                    // A water wall without a known piece has its own error already.
+                    var wall = walls[wallIndex];
+                    if (!UndergroundRoomWaterWallKinds.TryParse(wall.piece, out var wallKind))
+                    {
+                        ready = false;
+                    }
+                    else if (wallKind != UndergroundRoomWaterWallKind.Outlet)
+                    {
+                        errors.Add(Error(river + " flows into '" + body.to + "', which is " + WaterWallName(wall) + "; a " + RiverKind
+                            + " flows into a body or ends in an Outlet of its own."));
+                        ready = false;
+                    }
+                    else if (!string.Equals(wall.body, body.mark, StringComparison.Ordinal))
+                    {
+                        errors.Add(Error(river + " ends in " + WaterWallName(wall) + ", whose body is '" + wall.body + "'; a " + RiverKind
+                            + " ends only in an Outlet whose body is the " + RiverKind + " itself."));
+                        ready = false;
+                    }
+                }
                 else if (body.to.Length != 1 || !marks.ContainsKey(body.to[0]))
                 {
-                    errors.Add(Error(river + " flows into '" + body.to + "', which is the mark of no water body."));
+                    errors.Add(Error(river + " flows into '" + body.to + "', which is the mark of no water body. to is the mark of the body it flows into "
+                        + "or of the Outlet it ends in."));
                     ready = false;
                 }
                 else if (body.to[0] == body.mark[0])
@@ -163,6 +191,7 @@ namespace Mmorpg.Client.Editor
             }
 
             var standing = new HashSet<char>();
+            var wallCells = new Dictionary<char, List<Vector2Int>>();
             if (Given(layer))
             {
                 for (var row = 0; row < layer.Length; row++)
@@ -181,6 +210,16 @@ namespace Mmorpg.Client.Editor
                         {
                             errors.Add(UnknownCharacter("water", character, cell));
                             ready = false;
+                        }
+                        else if (wallMarks.ContainsKey(character))
+                        {
+                            if (!wallCells.TryGetValue(character, out var cells))
+                            {
+                                cells = new List<Vector2Int>();
+                                wallCells.Add(character, cells);
+                            }
+
+                            cells.Add(cell);
                         }
                         else if (!marks.ContainsKey(character))
                         {
@@ -208,10 +247,97 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
+            foreach (var entry in wallMarks)
+            {
+                var name = WaterWallName(walls[entry.Value]);
+                if (!wallCells.TryGetValue(entry.Key, out var cells))
+                {
+                    errors.Add(Error(name + " is declared but stands in no cell of water; a water wall's mark stands in water on one rock cell."));
+                    ready = false;
+                }
+                else if (cells.Count != 1)
+                {
+                    errors.Add(Error(name + " at " + CellName(cells[0]) + " stands in " + cells.Count.ToString(CultureInfo.InvariantCulture)
+                        + " cells, also at " + CellName(cells[1]) + "; a water wall's mark stands in exactly one cell."));
+                    ready = false;
+                }
+            }
+
             return ready;
         }
 
-        // No river flows on through other rivers back into itself.
+        // The water walls of waterWalls: each declared once with a mark of one ASCII letter that no
+        // body and no other water wall has, a piece of the water walls that the kit has, and the
+        // mark of a declared body. Returns the index of each declared mark in waterWalls.
+        private Dictionary<char, int> CheckWaterWallDeclarations(
+            UndergroundRoomKit kit,
+            UndergroundRoomWaterWallDocument[] walls,
+            Dictionary<char, int> bodyMarks,
+            List<string> errors,
+            ref bool ready)
+        {
+            var marks = new Dictionary<char, int>();
+            for (var index = 0; index < walls.Length; index++)
+            {
+                var wall = walls[index];
+                if (wall == null)
+                {
+                    errors.Add(Error("waterWalls[" + Index(index) + "] is empty."));
+                    ready = false;
+                    continue;
+                }
+
+                if (wall.mark == null || wall.mark.Length != 1 || !IsAsciiLetter(wall.mark[0]))
+                {
+                    errors.Add(Error("the mark '" + wall.mark + "' of waterWalls[" + Index(index) + "] must be one ASCII letter."));
+                    ready = false;
+                    continue;
+                }
+
+                if (bodyMarks.ContainsKey(wall.mark[0]) || marks.ContainsKey(wall.mark[0]))
+                {
+                    errors.Add(Error("the water mark '" + wall.mark + "' is declared more than once."));
+                    ready = false;
+                    continue;
+                }
+
+                marks.Add(wall.mark[0], index);
+                var name = WaterWallName(wall);
+                if (!UndergroundRoomWaterWallKinds.TryParse(wall.piece, out var kind))
+                {
+                    errors.Add(Error(name + " has the piece '" + wall.piece + "'; the piece of a water wall is "
+                        + UndergroundRoomWaterWallKinds.Piece(UndergroundRoomWaterWallKind.Spout) + " or "
+                        + UndergroundRoomWaterWallKinds.Piece(UndergroundRoomWaterWallKind.Outlet) + "."));
+                    ready = false;
+                }
+                else if (kit != null && !kit.Has(kind))
+                {
+                    errors.Add(Error(name + " needs the kit's " + UndergroundRoomWaterWallKinds.Piece(kind) + ", which the kit " + kit.Name
+                        + " does not have."));
+                    ready = false;
+                }
+
+                if (string.IsNullOrEmpty(wall.body) || wall.body.Length != 1 || !bodyMarks.ContainsKey(wall.body[0]))
+                {
+                    errors.Add(Error(name + " names the body '" + wall.body + "', which is the mark of no water body; body is the mark of the body "
+                        + "whose water comes through it."));
+                    ready = false;
+                }
+            }
+
+            return marks;
+        }
+
+        // A water wall as its errors name it: by its piece and mark, such as the Spout 'o'.
+        private static string WaterWallName(UndergroundRoomWaterWallDocument wall)
+        {
+            return UndergroundRoomWaterWallKinds.TryParse(wall.piece, out var kind)
+                ? "the " + UndergroundRoomWaterWallKinds.Piece(kind) + " '" + wall.mark + "'"
+                : "the water wall '" + wall.mark + "'";
+        }
+
+        // No river flows on through other rivers back into itself. A river that ends in an Outlet
+        // ends the walk.
         private void CheckWaterRings(UndergroundRoomWaterBodyDocument[] bodies, Dictionary<char, int> marks, List<string> errors, ref bool ready)
         {
             var reported = new HashSet<string>(StringComparer.Ordinal);
@@ -221,7 +347,11 @@ namespace Mmorpg.Client.Editor
                 var current = entry.Value;
                 while (TryParseWaterKind(bodies[current].kind, out var kind) && kind == WaterBodyKind.River)
                 {
-                    var next = marks[bodies[current].to[0]];
+                    if (!marks.TryGetValue(bodies[current].to[0], out var next))
+                    {
+                        break;
+                    }
+
                     if (next == entry.Value)
                     {
                         var ring = new List<string>();
@@ -257,23 +387,71 @@ namespace Mmorpg.Client.Editor
         private List<UndergroundRoomWaterBody> CreateWaterBodies()
         {
             var documents = document.waterBodies ?? Array.Empty<UndergroundRoomWaterBodyDocument>();
+            var walls = document.waterWalls ?? Array.Empty<UndergroundRoomWaterWallDocument>();
             var bodies = new List<UndergroundRoomWaterBody>();
             for (var index = 0; index < documents.Length; index++)
             {
                 var body = documents[index];
                 TryParseWaterKind(body.kind, out var kind);
                 var to = -1;
+                var outlet = -1;
                 if (kind == WaterBodyKind.River)
                 {
                     to = Array.FindIndex(documents, candidate => candidate.mark[0] == body.to[0]);
+                    outlet = Array.FindIndex(walls, candidate => candidate.mark[0] == body.to[0]);
                 }
 
                 var speedGiven = waterSpeedsGiven.Contains(index) || body.speed != 0f;
                 var speed = kind != WaterBodyKind.River ? 0f : speedGiven ? body.speed : UndergroundRoomWater.DefaultRiverSpeed;
-                bodies.Add(new UndergroundRoomWaterBody(body.mark[0], body.id, BodyId(body.id), kind, body.surface, to, speed));
+                bodies.Add(new UndergroundRoomWaterBody(body.mark[0], body.id, BodyId(body.id), kind, body.surface, to, speed, outlet));
             }
 
             return bodies;
+        }
+
+        // The water walls of a map whose file passes the first checks of Validate(), in the order
+        // of waterWalls: each on the one cell of its mark, with the ways to the cells of its body
+        // beside that cell, which the grid's water rules hold to exactly one.
+        private List<UndergroundRoomWaterWall> CreateWaterWalls(int[,] water)
+        {
+            var documents = document.waterWalls ?? Array.Empty<UndergroundRoomWaterWallDocument>();
+            var bodies = document.waterBodies ?? Array.Empty<UndergroundRoomWaterBodyDocument>();
+            var walls = new List<UndergroundRoomWaterWall>();
+            foreach (var wall in documents)
+            {
+                UndergroundRoomWaterWallKinds.TryParse(wall.piece, out var kind);
+                var body = Array.FindIndex(bodies, candidate => candidate.mark[0] == wall.body[0]);
+                var cell = WaterMarkCell(wall.mark[0]);
+                var sides = new List<UndergroundRoomDirection>();
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                    if (neighbor.x >= 0 && neighbor.y >= 0 && neighbor.x < water.GetLength(0) && neighbor.y < water.GetLength(1)
+                        && water[neighbor.x, neighbor.y] == body)
+                    {
+                        sides.Add(direction);
+                    }
+                }
+
+                walls.Add(new UndergroundRoomWaterWall(wall.mark[0], kind, body, cell, sides));
+            }
+
+            return walls;
+        }
+
+        // The cell of the water layer with the mark.
+        private Vector2Int WaterMarkCell(char mark)
+        {
+            for (var row = 0; row < document.water.Length; row++)
+            {
+                var column = document.water[row].IndexOf(mark);
+                if (column >= 0)
+                {
+                    return new Vector2Int(column, row);
+                }
+            }
+
+            throw new InvalidOperationException("The water mark '" + mark + "' stands in no cell.");
         }
 
         // The index of every cell's body, or -1.
@@ -339,7 +517,7 @@ namespace Mmorpg.Client.Editor
             return string.Equals(kind, LakeKind, StringComparison.Ordinal) || string.Equals(kind, RiverKind, StringComparison.Ordinal);
         }
 
-        // Water rules 2 to 8 on the grid. Rule 2 decides where water may lie at all, so the others
+        // Water rules 2 to 9 on the grid. Rule 2 decides where water may lie at all, so the others
         // wait until it holds.
         private void CheckWater(UndergroundRoomGrid grid, List<string> errors)
         {
@@ -354,6 +532,75 @@ namespace Mmorpg.Client.Editor
             CheckRivers(grid, errors);
             CheckWaterExits(grid, errors);
             CheckDeepBanks(grid, errors);
+            CheckWaterWalls(grid, errors);
+        }
+
+        // Water rule 9: a water wall stands on a rock cell that shares an edge with exactly one
+        // cell of its body, a flat cell, neither a ramp nor below a bridge; a body has at most one
+        // Outlet, and a River that flows into a body has none; and the water of a Spout lands on a
+        // cell of its body, where the layout's fall lands, as rule 6 asks of a waterfall.
+        private void CheckWaterWalls(UndergroundRoomGrid grid, List<string> errors)
+        {
+            var outlets = new Dictionary<int, UndergroundRoomWaterWall>();
+            for (var index = 0; index < grid.WaterWalls.Count; index++)
+            {
+                var wall = grid.WaterWalls[index];
+                var body = grid.WaterBodies[wall.Body];
+                var name = "the " + UndergroundRoomWaterWallKinds.Piece(wall.Kind) + " '" + wall.Mark + "' at " + CellName(wall.Cell);
+                if (grid.Kind(wall.Cell) != UndergroundRoomCellKind.Rock)
+                {
+                    var opening = grid.Opening(wall.Cell);
+                    errors.Add(Error(name + " stands on " + (opening != null ? "a cell of the opening '" + opening.Mark + "'" : "an open cell")
+                        + "; a water wall's mark stands in the water layer on a rock cell beside its body."));
+                    continue;
+                }
+
+                if (wall.Sides.Count != 1)
+                {
+                    var count = wall.Sides.Count == 0 ? "no cell" : wall.Sides.Count.ToString(CultureInfo.InvariantCulture) + " cells";
+                    errors.Add(Error(name + " shares an edge with " + count + " of the water '" + body.Mark
+                        + "'; a water wall shares an edge with exactly one cell of its body, the edge it stands on."));
+                    continue;
+                }
+
+                var water = wall.Water;
+                if (grid.IsRamp(water) || grid.IsWaterBridge(water))
+                {
+                    errors.Add(Error(name + " stands beside the water '" + body.Mark + "' at " + CellName(water) + ", which is "
+                        + (grid.IsRamp(water) ? "a ramp cell" : "below a bridge") + "; a water wall stands beside a flat cell of its body."));
+                    continue;
+                }
+
+                if (wall.Kind == UndergroundRoomWaterWallKind.Outlet)
+                {
+                    if (outlets.TryGetValue(wall.Body, out var first))
+                    {
+                        errors.Add(Error("the water '" + body.Mark + "' has two Outlets, '" + first.Mark + "' at " + CellName(first.Cell) + " and '"
+                            + wall.Mark + "' at " + CellName(wall.Cell) + "; a body has at most one Outlet."));
+                    }
+                    else
+                    {
+                        outlets.Add(wall.Body, wall);
+                    }
+
+                    if (body.IsRiver && body.To >= 0)
+                    {
+                        errors.Add(Error("the " + RiverKind + " '" + body.Mark + "' flows into '" + grid.WaterBodies[body.To].Mark + "' and has " + name
+                            + " too; a " + RiverKind + " that flows into a body has no Outlet. End it in the Outlet instead, with to '" + wall.Mark + "'."));
+                    }
+
+                    continue;
+                }
+
+                var fall = UndergroundRoomWater.Fall(grid, wall);
+                var landing = UndergroundRoomWater.CellAt(grid, fall.Landing);
+                if (grid.WaterBody(landing) != wall.Body)
+                {
+                    errors.Add(Error(name + " pours " + Meters(fall.Surface - fall.LandingLevel) + " down into '" + body.Mark + "' and lands "
+                        + Meters(Vector2.Distance(fall.Lip, fall.Landing)) + " out from its lip, over " + CellName(landing) + ", which is no cell of '"
+                        + body.Mark + "'; the water of a Spout lands on its body, so give that body cells there."));
+                }
+            }
         }
 
         // Water rule 2: water lies on a flat cell without a piece or on a ramp cell, and below a
@@ -598,14 +845,14 @@ namespace Mmorpg.Client.Editor
         // Water rule 6: a River touches the body it flows into, which lies no higher. It meets that
         // body at the same surface, or falls at least UndergroundRoomWater.MinimumFall into it over
         // edges that form one straight unbroken run, and its water lands on a cell of that body,
-        // where the layout's fall lands.
+        // where the layout's fall lands. A River that ends in its Outlet is held by rule 9.
         private void CheckRivers(UndergroundRoomGrid grid, List<string> errors)
         {
             var bodies = grid.WaterBodies;
             for (var index = 0; index < bodies.Count; index++)
             {
                 var river = bodies[index];
-                if (!river.IsRiver)
+                if (!river.IsRiver || river.Outlet >= 0)
                 {
                     continue;
                 }

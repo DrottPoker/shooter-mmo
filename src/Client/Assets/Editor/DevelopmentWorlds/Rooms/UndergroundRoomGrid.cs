@@ -303,7 +303,8 @@ namespace Mmorpg.Client.Editor
             UndergroundRoomEdgeMark[,] southMarks,
             IReadOnlyList<UndergroundRoomOpening> openings,
             int[,] water,
-            IReadOnlyList<UndergroundRoomWaterBody> waterBodies)
+            IReadOnlyList<UndergroundRoomWaterBody> waterBodies,
+            IReadOnlyList<UndergroundRoomWaterWall> waterWalls)
         {
             Kit = kit;
             this.kinds = kinds;
@@ -316,12 +317,16 @@ namespace Mmorpg.Client.Editor
             Openings = openings;
             this.water = water;
             WaterBodies = waterBodies;
+            WaterWalls = waterWalls;
         }
 
         public UndergroundRoomKit Kit { get; }
 
         // The bodies of water the map declares, in the order of waterBodies.
         public IReadOnlyList<UndergroundRoomWaterBody> WaterBodies { get; }
+
+        // The water walls the map declares, in the order of waterWalls.
+        public IReadOnlyList<UndergroundRoomWaterWall> WaterWalls { get; }
 
         public int Columns
         {
@@ -504,6 +509,20 @@ namespace Mmorpg.Client.Editor
         public bool IsWater(Vector2Int cell)
         {
             return WaterBody(cell) >= 0;
+        }
+
+        // The water wall that stands on the edge between the rock cell and the open cell, or null.
+        public UndergroundRoomWaterWall WaterWallOn(Vector2Int rock, Vector2Int open)
+        {
+            foreach (var wall in WaterWalls)
+            {
+                if (wall.Stands(rock, open))
+                {
+                    return wall;
+                }
+            }
+
+            return null;
         }
 
         // A ramp cell: a slope cell of a kit whose slopes are ramps.

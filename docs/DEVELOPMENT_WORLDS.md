@@ -633,7 +633,8 @@ The waterside cave is the first room with water: an underground room built of
 the [cave kit](ART_PIPELINE.md#underground-kits) from its room map,
 `content/worlds/development-world-2/rooms/waterside-cave.json`, a map of 22 by
 19 cells that covers the place, whose `water` layer and `waterBodies` give
-its five bodies of water, as
+its five bodies of water and whose `waterWalls` give the `Spout` that feeds the
+upper pond and the `Outlet` that drains the lake, as
 [Underground Room Maps](../content/README.md#water) describes. The builder
 builds it in the group `WatersideCave` below `Environment` on the place's
 south-west corner, and its mouth on the surface in the group
@@ -660,16 +661,26 @@ The water, every body a `WaterBody` with its id in the World, in the object
 
 | Body | Kind | Cells | Surface | Notes |
 | --- | --- | --- | --- | --- |
-| `waterside-cave-upper-pond` | Lake | X `414` to `418`, Z `1446` to `1452`, on the terrace | 3.15 | 0.65 m deep on its north cells, its floor at 2.5; two ramp cells, two wide, rise south out of it onto the terrace |
+| `waterside-cave-upper-pond` | Lake | X `414` to `418`, Z `1446` to `1452`, on the terrace | 3.15 | 0.65 m deep on its north cells, its floor at 2.5; two ramp cells, two wide, rise south out of it onto the terrace; fed by the `Spout` in its north wall |
 | `waterside-cave-brook` | River | X `406` to `414`, Z `1450` to `1452`, along the terrace's north wall | 3.15 | 0.15 m deep over a floor at 3, walked at full speed; it leaves the pond, which it meets at its level, flows west at 0.8 m/s, foams toward its lip, and falls 1.5 m into the spring pool |
 | `waterside-cave-spring-pool` | Lake | X `402` to `406`, Z `1448` to `1452` | 1.65 | 1.65 m deep; the brook's waterfall lands in it, at `(405.12, 1451)`, 0.88 m out from the lip at X `406`, where the water churns and spreads |
 | `waterside-cave-river` | River | From the spring pool south along X `402` to `404` to Z `1434`, below the bridge at Z `1442` to `1444`, east along Z `1434` to `1438` to X `416`, and south along X `412` to `416` into the lake, with the ford's two arms on X `408` to `410` | 1.65 | 1.65 m deep, but 0.65 m on the ford's sill and shallower on its ramps; it flows at 0.8 m/s from the spring pool, which it meets at its level, to the lake, on below the bridge, slower along its banks, and foams over the ford |
-| `waterside-cave-lake` | Lake | X `400` to `424`, Z `1418` to `1428`, around the island | 1.65 | 1.65 m deep, but on the beach and on the island's sill |
+| `waterside-cave-lake` | Lake | X `400` to `424`, Z `1418` to `1428`, around the island | 1.65 | 1.65 m deep, but on the beach and on the island's sill; drains through the `Outlet` in its south wall |
 
 The waterfall, `WatersideCaveWaterfall_Brook`, is the brook's column with its
 boil, mist, and splash, as the World Builder's waterfall builds them: its lip
 on the run of the brook's edge with the spring pool, 1.8 m wide and 0.15 m
-deep. The kit's `Curb`, rough stones 0.5 m high on the water's first 0.4 m over
+deep.
+
+The water comes in through the north wall and leaves through the south wall,
+by the map's two [water walls](../content/README.md#water-through-a-wall):
+
+| Water wall | Piece | Cell | Notes |
+| --- | --- | --- | --- |
+| `p` | `Spout`, of `upper-pond` | Column 16, row 0: the north wall at Z `1452`, X `416` to `418`, above the pond's north-east cell | Stands at the pond's bank level, level 7, 3.5 m; its lip's end lies 5.4 m up, at `(417, 1451.75)`, and the water, 0.06 m deep on it, falls 2.31 m to the pond's surface at 3.15 and lands at `(417, 1451.06)`, where the pond churns and spreads. Its falling water is the object `WatersideCaveSpout_16_0` in the group, which stays in view when the cutaway cuts the wall |
+| `o` | `Outlet`, of `lake` | Column 15, row 18: the south wall at Z `1418`, X `414` to `416`, below a deep cell of the lake | Stands at the lake's bank level, level 4, 2 m; its mouth reaches from 1.1 m to 2.85 m, around the lake's surface at 1.65, and its foot stays when the cutaway cuts the wall. Within 3 m of the mouth the lake flows toward it, at up to 0.6 m/s at the mouth, and foams along it |
+
+The kit's `Curb`, rough stones 0.5 m high on the water's first 0.4 m over
 a face of rock 2 m down, lines every dry floor beside water that reaches the
 block depth of 1.2 m, 46 of them: both banks of the river, the spring pool's
 shore and the terrace's edge over it, the lake's shores, and the island's. So a
@@ -703,8 +714,10 @@ and are dark but for the light around the character.
 
 The bake that added the cave gave Development World 2 a new collision
 revision, with its five bodies of water and their deep water edges in four
-new chunks, so a client and a SimulationWorker of that build are needed
-together, and every character's saved position resets to the spawn once.
+new chunks, and the bake that added its `Spout` and `Outlet` another. Each
+time a client and a
+SimulationWorker of that build are needed together, and every character's
+saved position resets to the spawn once.
 
 ### Resource Node Placements
 
@@ -1074,7 +1087,8 @@ map, without naming one: its group holds exactly the layout's pieces at their
 places and turns, each drawing the meshes of the kit's model or, for a wall
 that leans beside a ramp, the sheared copies of them, and besides them
 only the floor's meshes and colliders, the foundations, the chasms' bottoms,
-the dark of its stairs, its water and waterfalls, and its movement barriers;
+the dark of its stairs, its water, waterfalls, and the falling water of its
+Spouts, and its movement barriers;
 the layout's movement barriers stand in it, each an object without a collider
 at the barrier's place and turn whose `MovementBarrier` reaches from the top of
 its piece's colliders, a leaning wall's high end, up to the room's containment
@@ -1082,11 +1096,14 @@ height; every body of its water
 is an object at the body's surface with its `WaterBody`, the body's id and
 kind, the layout's surface in a readable mesh whose every triangle faces up,
 the water material without shadows, no collider, and neither static batching
-nor occlusion, and every waterfall an object with the waterfall material, its
-column from the river's surface at the lip down to the water below, and its
-spray; the water of every World with rooms validates, and the waterside cave
-holds its five bodies, the brook's waterfall, and its one `Bridge` over the
-river with the river's bed below it as floor; its `RoomCutaway` validates and holds every piece
+nor occlusion, and every waterfall and every `Spout` an object with the
+waterfall material, its column from the surface at the lip down to the water
+below, and its spray, with exactly one object per `Spout`; the water of every World with rooms validates, and the waterside cave
+holds its five bodies, the brook's waterfall, its one `Bridge` over the
+river with the river's bed below it as floor, its `Spout` at column 16, row 0
+over the upper pond and its `Outlet` at column 15, row 18 beside the lake, each
+one piece of the kit's variants of its kind at its water's bank level, and the
+Spout's fall of 2.31 m into the pond in its object; its `RoomCutaway` validates and holds every piece
 that the kit cuts with the layout's joins, an outer wall with a normal that
 points away from the room's floor; a ray down at the middle of every flat cell
 meets the floor's collider at the cell's height, and a floor mesh draws the
@@ -1111,8 +1128,8 @@ kind and click area, while every group below `Environment` whose name ends in
 most three of the room's lights, all realtime point lights of the kit without
 shadows or a cookie, reach any renderer of it; along every run of wall the
 texture coordinates of two neighbors' faces toward the room agree, modulo 1,
-where their feet meet at one height, apart from the dark stone of the base and
-the coping; the builder's stair, niche, and chasm measures are those of the
+where their feet meet at one height, through a `Spout` or an `Outlet` too,
+apart from the dark stone of the base and the coping; the builder's stair, niche, and chasm measures are those of the
 kit's colliders, `CurbDepth` is the depth of the kit's `Curb` collider and
 of its rock face's top row, the kit's `BridgeDeckThickness` is the depth of
 the `Bridge`'s deck collider below its top, and its `BridgeStructureDepth` how
@@ -1124,7 +1141,7 @@ draw nothing; every `Void` box of a stair down lies `StairDownVoidGap` behind
 the kit's well and steps and joins its neighbors at the corners; every lining
 stands at its own place below the cut root of its lined wall, straight below
 that wall, the post, or the lining above it, a post's linings below a lined
-wall that the post joins; every
+wall that the post joins, and a water wall's linings its wall variant; every
 chasm bottom ends inside the bodies of the walls around it, short of their
 back faces; and a click from the orbit camera's default pitch outside
 every outer wall reaches the floor behind it while the cutaway cuts the wall,
@@ -1151,7 +1168,15 @@ a leaning wall where a ramp's end rises above the bank level, and as many
 linings as reach a bed more than one lining below, a river's flow along an L-shaped course and
 through a change of width, its slowdown at a bank, flow and foam 0 on both
 sides of a junction, the waterfall's lip, width, and heights, the churn where
-it lands, and the foam before the lip and over a shallow sill.
+it lands, and the foam before the lip and over a shallow sill; and the water
+walls: that the cave kit has a `Spout` and an `Outlet` and the masonry kit
+neither, each rule on a water wall's declaration, its cell, and its body with
+the error that names it, the `Spout` and the `Outlet` on their edges at the
+bank level, each the variant of the wall that stands there without it, with
+that wall variant as their lining and a barrier above, the
+Spout's lip, heights, and landing, and that it lands in the cell in front of
+it at the highest and the lowest surface below one bank level, a lake's flow and foam toward its Outlet's mouth, a river's
+flow into its Outlet, the same water every time, and the keys of a water wall.
 `CutawayWallBuilderTests` checks the builders' wall helper,
 `UndrawnBoxesTests` that a click passes a one-sided wall everywhere but on
 its front face seen from the front, and a movement barrier from every side, on
@@ -1570,7 +1595,12 @@ origin is the place's south-west corner at the World's ground height:
   object `<Group>Waterfall_<River>` at the group's origin with the column of
   the falling water, `M_<Scene>_<Group>Waterfall_<River>`, drawn with
   `M_Water_Waterfall`, and its spray, the boil, the mist, and the splash, all
-  built by the World Builder's waterfall code from the layout's fall. The
+  built by the World Builder's waterfall code from the layout's fall. For
+  every `Spout` the same in an object `<Group>Spout_<c>_<r>`, named by the
+  Spout's column and row, with its column in
+  `M_<Scene>_<Group>Spout_<c>_<r>`, from the wall's line over the lip down to
+  the body; it lies in the group and not below the Spout's piece, so it stays
+  in view when the cutaway cuts the wall. The
   rebuild keeps the water bodies out of static batching and the water and the
   falling water out of occlusion, as [Water Authoring](#water-authoring)
   requires, and the bake reads the bodies as any water below the collision
@@ -1645,7 +1675,21 @@ bank beside deep water. To add water to a room:
    ramps reach, as the waterside cave's does; behind a lower one, the water
    needs a way out of its own, or the map fails with an error that names the
    bridge and its headroom.
-6. Rebuild and bake. The builder builds every body and every waterfall, the
+6. To bring water in through a wall or take it out through one, draw a water
+   wall: a new letter in `water` on the rock cell beside one flat cell of the
+   body, neither a ramp nor below a bridge, and an entry in `waterWalls` with
+   that `mark`, the `piece`, `Spout` or `Outlet`, and the `body`, as
+   [Water Through A Wall](../content/README.md#water-through-a-wall) describes.
+   The kit's piece then stands in that wall at the bank level, in the variant
+   of the wall it replaces, so the rock runs on through it. A `Spout`'s
+   water falls from its lip 1.9 m above the wall's foot onto the body, so give
+   the body the cell in front of it. A body has at most one `Outlet`: a lake
+   flows toward it, and a river ends in it when its `to` names the Outlet's
+   mark instead of a body. Only the cave kit has the two pieces. The waterside
+   cave's map draws one of each, as
+   [The Waterside Cave](#the-waterside-cave) shows.
+7. Rebuild and bake. The builder builds every body, every waterfall, and the
+   falling water of every `Spout`, the
    layout puts the kit's `Curb` on every bank beside deep water, so a walk on
    the bank stops there, as on a chasm's rim, and the bake reads the water. A
    floor that lies higher beside a bank, such as a bridge's raised end, is a

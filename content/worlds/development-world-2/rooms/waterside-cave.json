@@ -45,7 +45,7 @@
         "0000000000000000000000"
     ],
     "water": [
-        "......................",
+        "................p.....",
         ".........hhvvvvuu.....",
         ".........hh....uu.....",
         ".........r.....uu.....",
@@ -63,7 +63,7 @@
         "........lllll..lllll..",
         "........lllllllllll...",
         "...........llllllll...",
-        "......................"
+        "...............o......"
     ],
     "waterBodies": [
         { "mark": "u", "id": "upper-pond", "kind": "Lake", "surface": 3.15 },
@@ -71,6 +71,10 @@
         { "mark": "h", "id": "spring-pool", "kind": "Lake", "surface": 1.65 },
         { "mark": "r", "id": "river", "kind": "River", "surface": 1.65, "to": "l", "speed": 0.8 },
         { "mark": "l", "id": "lake", "kind": "Lake", "surface": 1.65 }
+    ],
+    "waterWalls": [
+        { "mark": "p", "piece": "Spout", "body": "u" },
+        { "mark": "o", "piece": "Outlet", "body": "l" }
     ],
     "pieces": [
         { "mark": "P", "piece": "Pillar", "turnDegrees": 0, "east": 0.0, "north": 0.0 },

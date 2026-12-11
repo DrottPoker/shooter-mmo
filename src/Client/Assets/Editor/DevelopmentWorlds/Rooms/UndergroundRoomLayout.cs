@@ -678,8 +678,12 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
+                // A water wall's edge holds the kit's Spout or Outlet of the wall variant in its
+                // place, at the bank level as any wall beside water; its linings are the variant.
+                var variant = Variant(kit.WallVariants, position, yaw);
+                var waterWall = grid.WaterWallOn(rock, open);
                 var wall = Add(new UndergroundRoomPiece(
-                    Variant(kit.WallVariants, position, yaw),
+                    waterWall != null ? kit.WaterWallPiece(waterWall.Kind, variant) : variant,
                     UndergroundRoomPieceKind.Wall,
                     position,
                     yaw,
@@ -691,7 +695,7 @@ namespace Mmorpg.Client.Editor
                     // The lining closes the wall's edge down into the chasm; below its foot the
                     // black reaches down to the lowest base, so the cut that hides both leaves
                     // no view in under the chasm.
-                    AddLinings(wall, open, 1);
+                    AddLinings(wall, open, 1, variant);
                     AddFoundationUpTo(start, end, outward, Height(level) - ChasmLiningDrop);
                     return;
                 }
@@ -701,7 +705,7 @@ namespace Mmorpg.Client.Editor
                     // The black below the lowest lining's foot; the bed's margin reaches in under
                     // the linings.
                     var linings = LiningCount(Height(startLevel) - Height(bed));
-                    AddLinings(wall, open, linings);
+                    AddLinings(wall, open, linings, variant);
                     AddFoundationUpTo(start, end, outward, Height(startLevel) - (linings * ChasmLiningDrop));
                 }
                 else
@@ -1350,14 +1354,15 @@ namespace Mmorpg.Client.Editor
                 return pieces.Count - 1;
             }
 
-            // The wall's linings, each a copy of it ChasmLiningDrop below the one above it.
-            private void AddLinings(int wall, Vector2Int open, int count)
+            // The wall's linings, each the named piece, the wall's variant, ChasmLiningDrop below the
+            // one above it, so a Spout or an Outlet is lined with plain wall.
+            private void AddLinings(int wall, Vector2Int open, int count, string name)
             {
                 var piece = pieces[wall];
                 for (var lining = 1; lining <= count; lining++)
                 {
                     Add(new UndergroundRoomPiece(
-                        piece.Name,
+                        name,
                         UndergroundRoomPieceKind.Lining,
                         piece.Position + (Vector3.down * (lining * ChasmLiningDrop)),
                         piece.YawDegrees,
