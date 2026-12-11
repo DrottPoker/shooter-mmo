@@ -54,6 +54,15 @@ namespace Mmorpg.GameProtocol
     }
 
     /// <summary>
+    /// The hand that makes a started, released, or cancelled attack, which selects the weapon and the attack clip that present it.
+    /// </summary>
+    public enum RealtimeCombatAttackHand : byte
+    {
+        MainHand = 1,
+        OffHand = 2
+    }
+
+    /// <summary>
     /// The kind of a combat event.
     /// </summary>
     public enum RealtimeCombatEventKind : byte
@@ -91,6 +100,7 @@ namespace Mmorpg.GameProtocol
             RealtimeCombatDamageType damageType,
             int healthAfter,
             RealtimeCombatAttackStyle attackStyle,
+            RealtimeCombatAttackHand attackHand,
             bool critical,
             bool blocked,
             bool dodged)
@@ -103,6 +113,7 @@ namespace Mmorpg.GameProtocol
             DamageType = damageType;
             HealthAfter = healthAfter;
             AttackStyle = attackStyle;
+            AttackHand = attackHand;
             Critical = critical;
             Blocked = blocked;
             Dodged = dodged;
@@ -147,6 +158,11 @@ namespace Mmorpg.GameProtocol
         /// For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise.
         /// </summary>
         public RealtimeCombatAttackStyle AttackStyle { get; }
+
+        /// <summary>
+        /// For a started, released, or cancelled Melee attack, the hand that makes it; MainHand otherwise.
+        /// </summary>
+        public RealtimeCombatAttackHand AttackHand { get; }
 
         /// <summary>
         /// The attack was a critical hit.
@@ -975,7 +991,7 @@ namespace Mmorpg.GameProtocol
         private static int SizeOfCombatEventBatch(RealtimeCombatEventBatch value)
         {
             var size = 4;
-            size += 1 + (value.Events.Length * 32);
+            size += 1 + (value.Events.Length * 33);
             return size;
         }
 
@@ -1331,6 +1347,7 @@ namespace Mmorpg.GameProtocol
             writer.WriteByte((byte)value.DamageType);
             writer.WriteInt32(value.HealthAfter);
             writer.WriteByte((byte)value.AttackStyle);
+            writer.WriteByte((byte)value.AttackHand);
             writer.WriteByte((byte)((value.Critical ? 1 : 0) | (value.Blocked ? 2 : 0) | (value.Dodged ? 4 : 0)));
         }
 
@@ -1383,6 +1400,13 @@ namespace Mmorpg.GameProtocol
 
             var attackStyle = (RealtimeCombatAttackStyle)attackStyleByte;
 
+            if (!reader.TryReadByte(out var attackHandByte, out error))
+            {
+                return false;
+            }
+
+            var attackHand = (RealtimeCombatAttackHand)attackHandByte;
+
             if (!reader.TryReadByte(out var outcome, out error))
             {
                 return false;
@@ -1394,7 +1418,7 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle, (outcome & 0x01) != 0, (outcome & 0x02) != 0, (outcome & 0x04) != 0);
+            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle, attackHand, (outcome & 0x01) != 0, (outcome & 0x02) != 0, (outcome & 0x04) != 0);
             return true;
         }
 
@@ -1406,7 +1430,8 @@ namespace Mmorpg.GameProtocol
                 || value.Damage < 0
                 || !IsDefined(value.DamageType)
                 || value.HealthAfter < 0
-                || !IsDefined(value.AttackStyle))
+                || !IsDefined(value.AttackStyle)
+                || !IsDefined(value.AttackHand))
             {
                 return false;
             }
@@ -1469,6 +1494,11 @@ namespace Mmorpg.GameProtocol
         private static bool IsDefined(RealtimeCombatAttackStyle value)
         {
             return (byte)value >= 1 && (byte)value <= 3;
+        }
+
+        private static bool IsDefined(RealtimeCombatAttackHand value)
+        {
+            return (byte)value >= 1 && (byte)value <= 2;
         }
 
         private static bool IsDefined(RealtimeCombatIntentKind value)

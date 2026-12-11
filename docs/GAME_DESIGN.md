@@ -29,8 +29,9 @@ Implemented:
 - Gathering from shared resource nodes: Mining Iron Veins with a pickaxe and
   Woodcutting Oak Trees with a Woodcutting Axe, without profession experience.
 - Target-based auto attack with four weapons: the Training Shortbow (Ranged,
-  spends arrows), the Iron Sword (Melee, one hand), the Iron Greataxe (Melee,
-  both hands), and the Oak Staff (Magic, spends mana). Attacks wind up per
+  spends arrows), the Iron Sword (Melee, one hand, and a second one in the off
+  hand makes a [dual wielder](#dual-wield)), the Iron Greataxe (Melee, both
+  hands), and the Oak Staff (Magic, spends mana). Attacks wind up per
   weapon family, equipment changes hold attacks briefly, health and mana
   regenerate out of combat, dead characters respawn, and player versus player
   follows the Shard's rule set. All damage is Normal.
@@ -449,7 +450,9 @@ content recommends a Gear Power instead of a level.
   gear, and it is meant to be: every character holds a weapon, so its base
   damage says little about how well a character is geared, and a weapon should
   count like about two pieces of armor, not like all the armor together. A
-  character's Gear Power is the sum of the gear it wears.
+  character's Gear Power is the sum of the gear it wears. A weapon in the off
+  hand of a [Dual Wield](#dual-wield) counts its own damage at the off-hand
+  share, as the off hand deals it, and its stats in full.
 - Ammunition counts in the character's Gear Power together with the weapon
   that fires it: its damage range as damage per second at that weapon's speed,
   valued like the weapon's own damage. Arrows that add 1-3 on a bow of speed
@@ -787,8 +790,8 @@ RuneScape does, opened above the character.
 
 ## Combat Model
 
-Implemented: [Auto Attack](#auto-attack),
-[Health, Death, And Respawn](#health-death-and-respawn),
+Implemented: [Auto Attack](#auto-attack), [Dual Wield](#dual-wield) without
+on-hit effects, [Health, Death, And Respawn](#health-death-and-respawn),
 [Equipment Changes](#equipment-changes), [Defense](#defense), and the first
 five steps of the [Damage Calculation Order](#damage-calculation-order), with
 Normal damage only. Everything else in this section is planned. The implemented behavior and its current
@@ -826,6 +829,45 @@ values are in [Combat](GAME_FEATURES.md#combat).
 - There is no unarmed attack. Without a weapon, without arrows of the bow's
   ammunition family, or without enough mana for a staff, the character keeps its
   target, shows why it cannot attack, and attacks again once the cause is gone.
+  A weapon in the off hand alone is no weapon either: the main hand must hold
+  one.
+
+### Dual Wield
+
+#### Decided
+
+- A one-handed Melee weapon in the main hand and another in the off hand make
+  a dual wielder. A shield in the off hand changes nothing, and only a Melee
+  weapon pairs with another: a bow or a staff takes both hands.
+- Each hand attacks on its own weapon's interval, and only one attack is in its
+  windup at a time. A hand that comes due in the other's windup starts right
+  after that release and counts its interval from its real start.
+- The hands alternate evenly: whenever the attacking begins, or begins again
+  after a step, a new target, a lockout, or anything else interrupted it, the
+  hand that starts first, the main hand when both are ready, sets the other
+  hand half that hand's interval behind it, never before its own timer. Two
+  weapons of one speed then strike in an even rhythm again instead of in pairs.
+- In a running rhythm, when both hands are ready, the main hand goes first,
+  unless the off hand became ready earlier: a hand that waited for the other's
+  windup goes before the other attacks again, so a quick main hand never
+  starves the off hand.
+- A step, a new target, or anything else that stops an attack cancels only the
+  attack in its windup, and only that hand's timer starts over. An equipment change holds
+  both hands for the lockout of [Equipment Changes](#equipment-changes).
+- The off hand deals a share of its whole strike, its roll plus the Power, set
+  as `offHandDamagePercent` in the stat rules of
+  [Item Catalog Authoring](../content/items/README.md#authoring-contract) and
+  50 % today,
+  rounded half away from zero, before a critical hit doubles it. A dodge, a
+  block, and Armor apply to every hit on its own, and a hit that is not dodged
+  deals at least 1.
+- Both attacks reach only as far as the shorter of the two weapons, so the
+  character walks into the range that both hands share.
+- A two-handed weapon hits harder per blow, and dual wield hits more often.
+  The two are balanced on their own, with no shared damage budget. Dual wield
+  is the choice for effects that trigger on a hit: such an effect, once on-hit
+  effects exist, triggers on every hit at full strength, also from the off
+  hand. On-hit effects are planned and not implemented.
 
 ### Health, Death, And Respawn
 
@@ -1083,8 +1125,9 @@ describes. The elemental modifier of step 6 arrives with resistances.
 
 1. The weapon provides base damage and the damage type.
 2. Ammunition adds its own damage roll for Ranged weapons.
-3. The attacker's Power stat of the weapon's combat style adds damage, and a
-   critical hit doubles the hit.
+3. The attacker's Power stat of the weapon's combat style adds damage, an
+   off-hand attack keeps its [share](#dual-wield) of the result, and a critical
+   hit doubles the hit.
 4. The target may dodge the attack, which then deals nothing. An attack that
    is not dodged may be blocked, which reduces it by 75 %.
 5. The target's Armor reduces physical damage and its Magic Defense reduces
@@ -1118,8 +1161,9 @@ weapons are planned. The weapons and their values are in
   modification.
 - A two-handed weapon, such as a bow, the greataxe, or a staff, keeps the off
   hand empty. A one-handed weapon can be paired with an off-hand item such as a
-  shield. The slot rules are in
-  [Equipment](INVENTORY_AND_DEATH_LOOT_DESIGN.md#equipment).
+  shield, or, for a one-handed Melee weapon that fits the off hand, with a
+  second weapon of that kind for [Dual Wield](#dual-wield). The slot rules are
+  in [Equipment](INVENTORY_AND_DEATH_LOOT_DESIGN.md#equipment).
 - Ranged includes bows, crossbows, and fantasy firearms.
 - Ammunition is consumed and comes in tiers, like RuneScape arrows.
 - Used ammunition is never recovered. Every shot consumes one unit, and no

@@ -342,7 +342,8 @@ namespace Mmorpg.Client.Editor
         // is a bone of the body's skeleton, with its model, for a tool its use clip and where the
         // other hand holds it, for a weapon its hold and attack clips, the moment its attack
         // releases, where the other hand holds it, and its launch point, and for a skinned model,
-        // such as a bow, its skeleton, its clips, and its draw length.
+        // such as a bow, its skeleton, its clips, and its draw length. A main-hand weapon with
+        // offHand has a second entry, <Name>OffHand, the same on the off hand's socket.
         public static BodyAppearanceCatalog.Attachment[] AttachmentsFor(ArtAssetManifest body)
         {
             return AttachmentsFor(body, out _);
@@ -352,11 +353,15 @@ namespace Mmorpg.Client.Editor
         public static BodyAppearanceCatalog.Attachment[] AttachmentsFor(ArtAssetManifest body, out PieceSpec[] pieces)
         {
             var found = new List<PieceSpec>();
+            var offHandBones = ArtAssetManifests.SocketBones(EquipmentGarments.OffHandSlot)
+                .Where(socket => socket.Skeleton == body.skeleton)
+                .Select(socket => socket.Bone)
+                .ToArray();
             var attachments = ArtAssetManifests.Attachments()
                 .OrderBy(attachment => attachment.Name, StringComparer.Ordinal)
                 .SelectMany(attachment => ArtAssetManifests.SocketBones(attachment.socket)
                     .Where(socket => socket.Skeleton == body.skeleton)
-                    .Select(socket =>
+                    .SelectMany(socket =>
                     {
                         var model = AssetDatabase.LoadAssetAtPath<GameObject>(attachment.UnityTargetPath);
                         if (model == null)
@@ -376,22 +381,40 @@ namespace Mmorpg.Client.Editor
                             Clips = clips,
                             EndRotations = EndRotationsOf(model, clips),
                         });
-                        return new BodyAppearanceCatalog.Attachment(
-                            attachment.Name,
-                            attachment.socket,
-                            socket.Bone,
-                            ContentAddressOf(path),
-                            attachment.useClip,
-                            // In the socket's axes in Blender, which the import turns as it turns the model.
-                            grip.Length == 3 ? ArtTopologyMaps.ToUnity(grip[0], grip[1], grip[2]) : (Vector3?)null,
-                            attachment.holdClip,
-                            attachment.attackClip,
-                            launch.Length == 3 ? ArtTopologyMaps.ToUnity(launch[0], launch[1], launch[2]) : (Vector3?)null,
-                            attachment.attackRelease,
-                            attachment.IsSkinned ? attachment.skeleton : null,
-                            clips.Select(clip => clip.name).ToArray(),
-                            attachment.drawLength);
+                        var entries = new List<BodyAppearanceCatalog.Attachment>
+                        {
+                            Entry(attachment.Name, attachment.socket, socket.Bone),
+                        };
+
+                        // A second weapon in the off hand: the same model and clips on its socket.
+                        if (attachment.offHand && attachment.socket == EquipmentGarments.MainHandSlot)
+                        {
+                            entries.AddRange(offHandBones.Select(bone => Entry(
+                                attachment.Name + BodyAppearanceCatalog.OffHandSuffix, EquipmentGarments.OffHandSlot, bone)));
+                        }
+
+                        return entries;
+
+                        BodyAppearanceCatalog.Attachment Entry(string name, string socketName, string bone)
+                        {
+                            return new BodyAppearanceCatalog.Attachment(
+                                name,
+                                socketName,
+                                bone,
+                                ContentAddressOf(path),
+                                attachment.useClip,
+                                // In the socket's axes in Blender, which the import turns as it turns the model.
+                                grip.Length == 3 ? ArtTopologyMaps.ToUnity(grip[0], grip[1], grip[2]) : (Vector3?)null,
+                                attachment.holdClip,
+                                attachment.attackClip,
+                                launch.Length == 3 ? ArtTopologyMaps.ToUnity(launch[0], launch[1], launch[2]) : (Vector3?)null,
+                                attachment.attackRelease,
+                                attachment.IsSkinned ? attachment.skeleton : null,
+                                clips.Select(clip => clip.name).ToArray(),
+                                attachment.drawLength);
+                        }
                     }))
+                .OrderBy(attachment => attachment.Name, StringComparer.Ordinal)
                 .ToArray();
             pieces = found.ToArray();
             return attachments;

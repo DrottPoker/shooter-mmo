@@ -1,7 +1,7 @@
 {
-  "formatVersion": 15,
+  "formatVersion": 16,
   "catalogId": "core",
-  "revision": "ff30b006d37d3cbf475c6e96454c82d0298490c0a580164efb7c7f316e62f636",
+  "revision": "16431acf8b3fec1b469b30122d87e96d98a96249eb3d4a9b61db938e01e17c6e",
   "character": {
     "baseCarryCapacity": 200,
     "inventorySlotCount": 20,
@@ -193,7 +193,8 @@
     "criticalDamageBonusPercent": 100,
     "blockReductionPercent": 75,
     "armorHitFactor": 4,
-    "weaponDamageGearPowerValueHundredths": 600
+    "weaponDamageGearPowerValueHundredths": 600,
+    "offHandDamagePercent": 50
   },
   "gearPowerCeiling": {
     "atLevelOne": 60,

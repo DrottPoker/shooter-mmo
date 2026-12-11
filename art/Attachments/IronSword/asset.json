@@ -7,6 +7,7 @@
     ],
     "triangleBudget": 1500,
     "socket": "main_hand",
+    "offHand": true,
     "attackClip": "SwordSlash",
     "attackRelease": 0.35,
     "content": {

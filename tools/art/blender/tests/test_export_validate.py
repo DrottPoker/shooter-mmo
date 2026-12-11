@@ -250,6 +250,29 @@ class NameRuleTests(unittest.TestCase):
                     self.assertTrue(set(manifest["approvals"]) <= set(stages))
 
 
+class OffHandAttachmentTests(unittest.TestCase):
+    """offHand marks a one-handed weapon on main_hand that may also be held in the off hand, such as a
+    sword wielded in each hand; Unity gives it a second entry, <Name>OffHand, on the off hand's socket."""
+
+    def test_only_a_one_handed_main_hand_weapon_is_held_in_the_off_hand_too(self):
+        held = {name: m for name, m in manifests().items() if "offHand" in m}
+        self.assertIn("IronSword", held)
+        for name, manifest in held.items():
+            with self.subTest(asset=name):
+                self.assertIs(manifest["offHand"], True)
+                self.assertEqual(manifest.get("socket"), "main_hand")
+                for field in ("useClip", "offHandGrip", "holdClip"):
+                    self.assertNotIn(field, manifest)
+
+    def test_the_manifest_tools_and_unity_read_it(self):
+        common = (REPOSITORY_ROOT / "tools" / "art" / "ArtPipelineCommon.ps1").read_text(encoding="utf-8")
+        self.assertIn("$json.PSObject.Properties['offHand']", common)
+        self.assertIn("OffHand = $offHand", common)
+        self.assertIn("$lines.Add('    \"offHand\": true,')", common)
+        unity = (REPOSITORY_ROOT / "src" / "Client" / "Assets" / "Editor" / "Art" / "ArtAssetManifests.cs").read_text(encoding="utf-8")
+        self.assertIn("public bool offHand;", unity)
+
+
 class TransformRuleTests(unittest.TestCase):
     @staticmethod
     def _object(scale=(1.0, 1.0, 1.0), location=(0.0, 0.0, 0.0), rotation=(0.0, 0.0, 0.0), mode="XYZ"):

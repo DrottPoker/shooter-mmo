@@ -10,7 +10,7 @@ namespace Mmorpg.SimulationWorker.Tests;
 public sealed class CombatDamageCalculatorTests
 {
     private const int TickRateHz = 30;
-    private static readonly CombatStatRules Rules = new(10, 100, 75, 4);
+    private static readonly CombatStatRules Rules = new(10, 100, 75, 4, 50);
     private static readonly AmmunitionDamage BronzeArrow = new(1, 3);
 
     // Armor is measured against the hit: a strike of 100 against these Armor values.
@@ -48,6 +48,67 @@ public sealed class CombatDamageCalculatorTests
         Assert.False(strike.Magic);
         random.AssertConsumed();
         Assert.Equal(new[] { (11, 19) }, random.Calls);
+    }
+
+    // An off-hand Iron Sword deals half of the whole strike, its Power included, rounded half away
+    // from zero: 20 Melee Power adds 5 per hit, so a roll of 11 is 16 and half 8, and a roll of 12
+    // is 17 and half 8.5, which is 9. A roll of 11 without Power is 5.5, which is 6.
+    [Theory]
+    [InlineData(11, 20, 8)]
+    [InlineData(12, 20, 9)]
+    [InlineData(19, 20, 12)]
+    [InlineData(11, 0, 6)]
+    [InlineData(13, 0, 7)]
+    public void AnOffHandAttackDealsItsShareOfTheWholeStrike(int roll, int meleePower, int expected)
+    {
+        var random = new ScriptedRoll(roll);
+
+        var strike = CombatDamageCalculator.Strike(OffHandIronSword(), null, Attacker(meleePower: meleePower), Rules, TickRateHz, random);
+
+        Assert.Equal((expected, false), (strike.Amount, strike.Critical));
+        random.AssertConsumed();
+    }
+
+    // The critical hit comes after the share: 17 halves to 9, which doubles to 18, where doubling
+    // first would give 17.
+    [Fact]
+    public void AnOffHandCriticalHitDoublesTheShare()
+    {
+        var random = new ScriptedRoll(12, 5);
+
+        var strike = CombatDamageCalculator.Strike(
+            OffHandIronSword(),
+            null,
+            Attacker(meleePower: 20, criticalChance: 5),
+            Rules,
+            TickRateHz,
+            random);
+
+        Assert.Equal((18, true), (strike.Amount, strike.Critical));
+        Assert.Equal(new[] { (11, 19), (1, 100) }, random.Calls);
+        random.AssertConsumed();
+    }
+
+    // Armor and a dodge meet an off-hand hit as any hit, and a hit that is not dodged deals at
+    // least 1 also when its share rounds to 0.
+    [Fact]
+    public void AnOffHandHitMeetsTheTargetAsAnyHit()
+    {
+        var zero = CombatDamageCalculator.Strike(
+            OffHandIronSword() with { MinimumDamage = 0, MaximumDamage = 1 },
+            null,
+            Attacker(),
+            Rules,
+            TickRateHz,
+            new ScriptedRoll(0));
+        Assert.Equal(0, zero.Amount);
+        Assert.Equal(new CombatHit(1, CombatHitOutcome.None), CombatDamageCalculator.Resolve(zero, Target(), Rules, new ScriptedRoll()));
+        Assert.Equal(
+            new CombatHit(0, CombatHitOutcome.Dodged),
+            CombatDamageCalculator.Resolve(zero, Target(dodgeChance: 10), Rules, new ScriptedRoll(10)));
+
+        // A share of 50 against Armor 50 keeps 200 / 250 of it, 40.
+        Assert.Equal(new CombatHit(40, CombatHitOutcome.None), CombatDamageCalculator.Resolve(Physical(50), Target(armor: 50), Rules, new ScriptedRoll()));
     }
 
     // Only the Power of the attack's own style counts.
@@ -372,7 +433,7 @@ public sealed class CombatDamageCalculatorTests
     [Fact]
     public void TheStatRulesTuneEveryStep()
     {
-        var rules = new CombatStatRules(20, 50, 50, 1);
+        var rules = new CombatStatRules(20, 50, 50, 1, 50);
 
         var strike = CombatDamageCalculator.Strike(
             Attack(CombatStyleIds.Melee, 10, 10, intervalTicks: 30),
@@ -428,6 +489,12 @@ public sealed class CombatDamageCalculatorTests
     private static CombatAttackProfile IronSword()
     {
         return Attack(CombatStyleIds.Melee, 11, 19, intervalTicks: 72);
+    }
+
+    // An Iron Sword in the off hand, at the rules' share of 50 percent.
+    private static CombatAttackProfile OffHandIronSword()
+    {
+        return IronSword() with { DamagePercent = Rules.OffHandDamagePercent };
     }
 
     // A bow of 10 to 18 every 2 seconds.

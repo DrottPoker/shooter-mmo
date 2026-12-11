@@ -14,8 +14,9 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // Items show the attachments the item presentation names, such as a sword, held on the sockets
-    // of their equipment slots with the hand closed around the grip, or a bow in the main hand in the
-    // left hand, as docs/EQUIPMENT_VISUALS_DESIGN.md describes under Attachments.
+    // of their equipment slots with the hand closed around the grip, a bow in the main hand in the
+    // left hand, or a second sword in the off hand as the sword's entry for it, as
+    // docs/EQUIPMENT_VISUALS_DESIGN.md describes under Attachments.
     public sealed class ItemAttachmentTests
     {
         private const string BodyPrefabPath = "Assets/Prefabs/Player/HumanMaleBody.prefab";
@@ -73,11 +74,12 @@ namespace Mmorpg.Client.Tests.EditMode
                         continue;
                     }
 
-                    // The item shows it in every slot it can be equipped in, and a main-hand item held
-                    // in the left hand, such as a bow, keeps the off hand free of any other item.
+                    // The item shows it in every slot it can be equipped in, a main-hand weapon in the
+                    // off hand as its entry for the off hand, and a main-hand item held in the left
+                    // hand, such as a bow, keeps the off hand free of any other item.
                     foreach (var slot in definition.EquipmentSlots)
                     {
-                        Assert.That(EquipmentGarments.HeldFrom(attachment, slot), Is.True, where + " in " + slot);
+                        Assert.That(EquipmentGarments.HeldIn(catalog, attachment, slot), Is.Not.Null, where + " in " + slot);
                     }
 
                     if (!definition.EquipmentSlots.Contains(attachment.Socket))
@@ -131,13 +133,34 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(armed.Garments, Is.EquivalentTo(new[] { "DarkBrownHair", "LeatherJerkin" }));
 
             // An attachment the look named without its item is put away, an item in a slot that is not
-            // its attachment's socket shows none, and an item without an attachment shows none.
+            // its attachment's socket shows none, unless the catalog holds it there too, and an item
+            // without an attachment shows none.
+            Assert.That(catalog.AttachmentNamed("OakStaff").Socket, Is.EqualTo("main_hand"));
+            Assert.That(catalog.AttachmentNamed("OakStaff" + BodyAppearanceCatalog.OffHandSuffix), Is.Null);
             var misplaced = EquipmentGarments.Dress(own, catalog, new[]
             {
-                new EquippedItem("off_hand", "weapon.iron_sword"),
+                new EquippedItem("off_hand", "weapon.oak_staff"),
                 new EquippedItem("body", "ammunition.bronze_arrow"),
             }, bundled.Presentation, false);
             Assert.That(misplaced.Attachments, Is.Empty);
+
+            // A sword in the off hand is held there as the sword's entry for the off hand, alone or
+            // beside a sword in the main hand.
+            var offHandSword = EquipmentGarments.Dress(own, catalog, new[]
+            {
+                new EquippedItem("off_hand", "weapon.iron_sword"),
+            }, bundled.Presentation, false);
+            Assert.That(offHandSword.Attachments, Is.EqualTo(new[] { "IronSwordOffHand" }));
+            var dualWield = EquipmentGarments.Dress(own, catalog, new[]
+            {
+                new EquippedItem("main_hand", "weapon.iron_sword"),
+                new EquippedItem("off_hand", "weapon.iron_sword"),
+            }, bundled.Presentation, false);
+            Assert.That(dualWield.Attachments, Is.EquivalentTo(new[] { "IronSword", "IronSwordOffHand" }));
+            var offHandEntry = catalog.AttachmentNamed("IronSwordOffHand");
+            Assert.That(offHandEntry.Socket, Is.EqualTo("off_hand"));
+            Assert.That(offHandEntry.Bone, Is.EqualTo(HumanLocomotion.OffHandSocketBone));
+            Assert.That(offHandEntry.Address, Is.EqualTo(catalog.AttachmentNamed("IronSword").Address));
 
             // A bow in the main hand is held in the left hand.
             var archer = EquipmentGarments.Dress(own, catalog, new[]
@@ -198,10 +221,11 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        [Test]
-        public void ABodyHoldsItsAttachmentsOnItsSocketsWithItsHandsClosed()
+        // A sword and a shield, or a sword in each hand.
+        [TestCase("HeaterShield", "IronSword")]
+        [TestCase("IronSword", "IronSwordOffHand")]
+        public void ABodyHoldsItsAttachmentsOnItsSocketsWithItsHandsClosed(string first, string second)
         {
-            var catalog = AssetDatabase.LoadAssetAtPath<BodyAppearanceCatalog>(BodyCatalogPaths[0]);
             var scene = EditorSceneManager.NewPreviewScene();
             try
             {
@@ -215,9 +239,11 @@ namespace Mmorpg.Client.Tests.EditMode
                     var appearance = body.GetComponent<PlayerBodyAppearance>();
                     appearance.CombineParts(meshes);
                     var unarmed = appearance.CombinedRenderer.sharedMesh;
-                    appearance.ApplyLook(BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("HeaterShield", true), materials);
+                    appearance.ApplyLook(BodyLook.Default.WithAttachment(first, true).WithAttachment(second, true), materials);
 
-                    Assert.That(appearance.Held.Select(attachment => attachment.Name), Is.EqualTo(new[] { "HeaterShield", "IronSword" }));
+                    Assert.That(appearance.Held.Select(attachment => attachment.Name), Is.EqualTo(new[] { first, second }));
+                    Assert.That(appearance.Held.Select(attachment => attachment.Bone),
+                        Is.EquivalentTo(new[] { HumanLocomotion.MainHandSocketBone, HumanLocomotion.OffHandSocketBone }));
                     var renderer = appearance.CombinedRenderer;
                     Assert.That(renderer.sharedMesh, Is.Not.SameAs(unarmed));
                     Assert.That(renderer.bones.Select(bone => bone.name), Does.Contain("Socket_MainHand").And.Contain("Socket_OffHand"));

@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Items;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Items.Presentation;
 using Mmorpg.WorldData.Text;
 using NUnit.Framework;
@@ -56,6 +57,12 @@ namespace Mmorpg.Client.Tests.EditMode
 
         public static ClientItemCatalog Load()
         {
+            return Create(Gameplay());
+        }
+
+        // The fixture's gameplay catalog, which a test may extend before Create.
+        public static ItemCatalogRuntimeDocument Gameplay()
+        {
             Assert.That(
                 ClientItemCatalog.TryParseGameplay(
                     File.ReadAllText(RuntimePath),
@@ -63,6 +70,11 @@ namespace Mmorpg.Client.Tests.EditMode
                     out var error),
                 Is.True,
                 error);
+            return gameplay;
+        }
+
+        public static ClientItemCatalog Create(ItemCatalogRuntimeDocument gameplay)
+        {
             var presentation = ItemPresentationCatalogCompiler.Compile(
                 gameplay.Definitions.Select(definition => new ItemPresentationEntry
                 {
@@ -71,7 +83,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     prefabPresentationKey = string.Empty
                 }));
             Assert.That(
-                ItemPresentationCatalogIndex.TryCreate(presentation, out var index, out error),
+                ItemPresentationCatalogIndex.TryCreate(presentation, out var index, out var error),
                 Is.True,
                 error);
             Assert.That(

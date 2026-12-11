@@ -6,8 +6,9 @@ namespace Mmorpg.GameProtocol
     public static partial class RealtimeProtocol
     {
         // Each event kind carries only its own fields. A cancelled attack ended before its release
-        // and names no tick. Only a hit has an outcome: a dodged hit deals nothing and is neither
-        // critical nor blocked, and any other hit deals at least 1.
+        // and names no tick. Only a Melee attack is made with the off hand, and a hit and a death
+        // name the main hand. Only a hit has an outcome: a dodged hit deals nothing and is
+        // neither critical nor blocked, and any other hit deals at least 1.
         private static bool SatisfiesRules(RealtimeCombatEvent value)
         {
             var hasOutcome = value.Critical || value.Blocked || value.Dodged;
@@ -22,10 +23,13 @@ namespace Mmorpg.GameProtocol
                         && value.Damage == 0
                         && value.DamageType == RealtimeCombatDamageType.Normal
                         && value.HealthAfter == 0
+                        && (value.AttackHand == RealtimeCombatAttackHand.MainHand
+                            || value.AttackStyle == RealtimeCombatAttackStyle.Melee)
                         && !hasOutcome;
                 case RealtimeCombatEventKind.Hit:
                     return value.Tick == 0
                         && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && value.AttackHand == RealtimeCombatAttackHand.MainHand
                         && (value.Dodged
                             ? value.Damage == 0 && !value.Critical && !value.Blocked
                             : value.Damage >= 1);
@@ -35,6 +39,7 @@ namespace Mmorpg.GameProtocol
                         && value.DamageType == RealtimeCombatDamageType.Normal
                         && value.HealthAfter == 0
                         && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && value.AttackHand == RealtimeCombatAttackHand.MainHand
                         && !hasOutcome;
                 default:
                     return false;

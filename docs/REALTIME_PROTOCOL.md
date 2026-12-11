@@ -1120,7 +1120,8 @@ item-state revision that holds the yield.
   therefore get an attack's release or hit without its start, or a start
   without its release, when the attacker crosses the detail radius. Every
   `CombatEvent` has a kind, source, target, `Tick`, damage, damage type, health
-  afterwards, attack style, and outcome; unused fields are 0. More than
+  afterwards, attack style, attack hand, and outcome; unused fields are 0,
+  except the attack hand, which is at least `MainHand`. More than
   `MaximumCombatEventsPerBatch` (32) events split into several batches.
   - `AttackStarted` (4) names the attacker, the target, the attack style, and in
     `Tick` the server tick at which the attack releases. Every client that sees
@@ -1142,6 +1143,13 @@ item-state revision that holds the yield.
     `Magic` (3): the combat style of a started, released, or cancelled attack,
     which selects how a client draws it, such as an arrow or a magic bolt, and
     `Melee` for every other kind.
+  - Since protocol 51, `AttackHand` follows `AttackStyle`: a
+    `CombatAttackHand` of `MainHand` (1) or `OffHand` (2), the hand of a
+    started, released, or cancelled attack, so a client plays the attack of a
+    [dual wielder](GAME_DESIGN.md#dual-wield) with the right hand. `OffHand` is
+    valid only with `Melee`, and a `Hit` or `Died` event always names
+    `MainHand`; the hand-written `SatisfiesRules` overload enforces both rules,
+    and a decoder rejects any other value.
 - `OwnerCombatState` (33) goes to the owner only: its health and maximum health,
   its `Mana` and `MaximumMana`, the mana never above its maximum, its life
   state, a `LifeSequence` that grows with every death and respawn, the respawn
@@ -1159,7 +1167,8 @@ item-state revision that holds the yield.
   for Health and Mana, a chance in whole percent points within its highest value;
   and `GearPowerTenths` (i32), the character's Gear Power in tenths, the sum of
   the Gear Power of its equipped items, each once whatever its quantity, plus
-  its ammunition with the weapon that fires it, which may be negative. The worker lists every stat of the stat catalog in its order
+  its ammunition with the weapon that fires it and a weapon in the off hand at
+  its off-hand share, which may be negative. The worker lists every stat of the stat catalog in its order
   and sends the sheet after every `JoinAccepted`, also of a reconnect, and
   whenever a new committed item state changed the stats or the Gear Power, also
   of a dead character, whose gear went to its corpse. It leaves at the end of the

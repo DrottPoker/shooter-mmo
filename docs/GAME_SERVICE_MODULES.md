@@ -1163,6 +1163,7 @@ topology names.
 | 49 | `202611171400_join_ticket_transport_key` | Placement |
 | 50 | `202611181200_simulation_session_generation` | Placement |
 | 51 | `202611281200_character_experience` | Characters |
+| 52 | `202612111200_iron_sword_off_hand` | Items |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.

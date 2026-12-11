@@ -12,7 +12,8 @@ namespace Mmorpg.Client.Gameplay
     // whenever it stands and lives. While a hand holds a weapon with a hold clip, such as a staff in
     // the main hand or a bow in the off hand, that hand's arm keeps that pose, and when the weapon's
     // attack starts the body plays the weapon's attack clip once, such as Cast, timed to strike when
-    // the attack releases, and turns to face the attack's target while it stands.
+    // the attack releases, mirrored for a weapon in the off hand, and turns to face the attack's
+    // target while it stands.
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Animator))]
     [DefaultExecutionOrder(PresentationExecutionOrder.Locomotion)]
@@ -35,6 +36,7 @@ namespace Mmorpg.Client.Gameplay
         private static readonly int IdleStateId = Animator.StringToHash(HumanLocomotion.IdleState);
         private static readonly int LocomotionStateId = Animator.StringToHash(HumanLocomotion.LocomotionState);
         private static readonly int EmptyStateId = Animator.StringToHash(HumanLocomotion.EmptyState);
+        private static readonly int MirrorActionId = Animator.StringToHash(HumanLocomotion.MirrorActionParameter);
 
         private readonly HoldLayer mainHold = new HoldLayer(HumanLocomotion.MainHandHoldLayer);
         private readonly HoldLayer offHold = new HoldLayer(HumanLocomotion.OffHandHoldLayer);
@@ -62,6 +64,8 @@ namespace Mmorpg.Client.Gameplay
         private bool actionEnding;
         private bool actionStoodStill;
         private float actionLength;
+        // Whether the controller has the parameter that mirrors the action, once the Animator could say.
+        private bool? hasMirrorAction;
         // The target the body faces while it attacks, until when it keeps facing it, its own turn
         // below its character, and how far it turned from there.
         private Transform facingTarget;
@@ -87,6 +91,10 @@ namespace Mmorpg.Client.Gameplay
         // The attack clip the body plays or waits to play, such as Cast, or empty.
         public string ActionClip { get; private set; } = string.Empty;
 
+        // Whether the attack clip plays mirrored, the left hand for the right, as a weapon in the off
+        // hand strikes.
+        public bool ActionMirrored { get; private set; }
+
         // How much of the body's pose comes from an attack clip that plays, from 0 to 1.
         public float ActionWeight { get; private set; }
 
@@ -109,9 +117,10 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Plays a weapon's attack clip once over the body, such as Cast, as if it had started clipTime
-        // seconds ago, so a negative time starts it that much later; false when the body lies dead or
-        // its controller has no state of that name on the action layer.
-        public bool PlayAttack(string clip, float clipTime = 0f)
+        // seconds ago, so a negative time starts it that much later, and mirrored, the left hand for
+        // the right, for a weapon in the off hand; false when the body lies dead or its controller has
+        // no state of that name on the action layer.
+        public bool PlayAttack(string clip, float clipTime = 0f, bool mirrored = false)
         {
             if (string.IsNullOrEmpty(clip) || IsDead || !HasController || actionLayer < 0
                 || !animator.HasState(actionLayer, Animator.StringToHash(HumanLocomotion.ActionLayer + "." + clip)))
@@ -126,6 +135,7 @@ namespace Mmorpg.Client.Gameplay
             }
 
             ActionClip = clip;
+            ActionMirrored = mirrored;
             actionStateId = Animator.StringToHash(clip);
             actionLength = length;
             actionStartedAt = Time.time - clipTime;
@@ -494,10 +504,37 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
+        // The mirror is set as the clip starts to show, since the one before may play until then.
         private void ShowAction(float elapsed)
         {
+            if (HasMirrorAction)
+            {
+                animator.SetBool(MirrorActionId, ActionMirrored);
+            }
+
             animator.Play(actionStateId, actionLayer, Mathf.Clamp01(elapsed / actionLength));
             actionShown = true;
+        }
+
+        private bool HasMirrorAction
+        {
+            get
+            {
+                if (hasMirrorAction == null && animator.isInitialized)
+                {
+                    hasMirrorAction = false;
+                    foreach (var parameter in animator.parameters)
+                    {
+                        if (parameter.nameHash == MirrorActionId && parameter.type == AnimatorControllerParameterType.Bool)
+                        {
+                            hasMirrorAction = true;
+                            break;
+                        }
+                    }
+                }
+
+                return hasMirrorAction == true;
+            }
         }
 
         // The clip fades out from now, unless it already ends sooner.
@@ -514,6 +551,7 @@ namespace Mmorpg.Client.Gameplay
         private void EndAction()
         {
             ActionClip = string.Empty;
+            ActionMirrored = false;
             actionStartedAt = -1f;
             actionShown = false;
             actionEnding = false;

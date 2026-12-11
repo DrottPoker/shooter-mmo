@@ -78,6 +78,10 @@ namespace Mmorpg.Client.Gameplay
         public const string OneHandStrikeClip = "OneHandStrike";
         public const float OneHandStrikeReleaseSeconds = 0.4f;
 
+        // A weapon in the off hand strikes with its clip mirrored, the left hand for the right: the
+        // states of the one-handed strikes, SwordSlash and OneHandStrike, mirror while this is true.
+        public const string MirrorActionParameter = "MirrorAction";
+
         // The weight of an attack clip this many seconds after its start that lasts this long and
         // shows from shownFrom seconds in, such as one that began late.
         public static float ActionWeight(float elapsed, float length, float shownFrom = 0f)

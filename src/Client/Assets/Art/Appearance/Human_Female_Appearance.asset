@@ -1507,6 +1507,21 @@ MonoBehaviour:
     skeleton: 
     clipNames: []
     drawLength: 0
+  - name: IronSwordOffHand
+    socket: off_hand
+    bone: Socket_OffHand
+    address: Bodies/Attachments/IronSword.asset
+    useClip: 
+    holdsWithBothHands: 0
+    offHandGrip: {x: 0, y: 0, z: 0}
+    holdClip: 
+    attackClip: SwordSlash
+    attackRelease: 0.35
+    hasLaunchPoint: 0
+    launchPoint: {x: 0, y: 0, z: 0}
+    skeleton: 
+    clipNames: []
+    drawLength: 0
   - name: MiningPickaxe
     socket: main_hand
     bone: Socket_MainHand

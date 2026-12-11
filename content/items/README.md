@@ -24,9 +24,9 @@ that this content feeds, such as Bags, policies, and vendor trades, are in
 `ItemCatalogFormat.Version` in the WorldData runtime, and the compiler rejects
 any other version, so a format change updates the compiler, the Item Catalog
 window, this content, and the [test fixture catalog](#test-fixture-catalog)
-together. The current format is 15, which added the stat rule
-`weaponDamageGearPowerValueHundredths`, the Gear Power value of a weapon's own
-damage; no reader accepts format 14 or older. The format contains these
+together. The current format is 16, which added the stat rule
+`offHandDamagePercent`, the share of its damage that a weapon in the off hand
+deals; no reader accepts format 15 or older. The format contains these
 separate concepts:
 
 - **Character settings** in `character` set the base carry capacity and the
@@ -47,6 +47,13 @@ separate concepts:
   equipped, so a two-handed weapon in the main hand keeps the off hand free and
   nothing can be equipped into a blocked slot. A blocked slot cannot also be a
   compatible slot.
+- **Off-hand weapons** are `weapon` definitions whose `equipmentSlots` list
+  `off_hand`, for [Dual Wield](../../docs/GAME_DESIGN.md#dual-wield). Such a
+  weapon must be of a `melee` weapon family, must list `main_hand` as well, and
+  must block no slot, so only a one-handed Melee weapon pairs with another. The
+  compiler refuses any other with the definition's path, such as
+  `definitions[3].equipmentSlots may contain 'off_hand' only for a melee weapon
+  family.`. The Iron Sword fits both hands.
 - **Player destroyability** in `playerDestroyable` is required on every
   definition and says whether the player may destroy the item. A protected
   quest item can never be player-destroyable.
@@ -121,13 +128,14 @@ separate concepts:
   chance (`critical_chance`, `block_chance`, and `dodge_chance`) counts whole
   percent points and has a highest value from 1 to 100. Every number is a whole
   number.
-- **The stat rules** in `statRules` are the five tunables of the stat formulas
-  and of Gear Power, as [Gear Stats](../../docs/GAME_DESIGN.md#gear-stats) and
-  [Gear Power](../../docs/GAME_DESIGN.md#gear-power) describe. They sit next to
+- **The stat rules** in `statRules` are the six tunables of the stat formulas
+  and of Gear Power, as [Gear Stats](../../docs/GAME_DESIGN.md#gear-stats),
+  [Gear Power](../../docs/GAME_DESIGN.md#gear-power), and
+  [Dual Wield](../../docs/GAME_DESIGN.md#dual-wield) describe. They sit next to
   the stat catalog, where every reader of the stats already looks:
-  SimulationWorker reads the first four from the compiled catalog for every hit,
-  and the compiler needs `weaponDamageGearPowerValueHundredths` for a weapon's
-  Gear Power. The section is required, every number is a whole number, and a
+  SimulationWorker reads the first four and `offHandDamagePercent` from the
+  compiled catalog for every hit, and the compiler needs
+  `weaponDamageGearPowerValueHundredths` for a weapon's Gear Power. The section is required, every number is a whole number, and a
   number the file leaves out is refused with its field path, such as
   `statRules.armorHitFactor`:
 
@@ -138,6 +146,7 @@ separate concepts:
   | `blockReductionPercent` | 75, the share of a blocked hit that the block takes off | 0 to 100 |
   | `armorHitFactor` | 4, how strongly the size of a hit counts against Armor and Magic Defense: a hit loses the share defense / (defense + 4 x the hit), so a defense equal to the hit removes 20 percent; a higher factor makes all defense in the game weaker | 1 to 100 |
   | `weaponDamageGearPowerValueHundredths` | 600, the Gear Power of one point of damage per second of a weapon's or ammunition's own damage, in hundredths like a stat's `gearPowerValueHundredths`, so 600 is 6, far less than the 20 that the same damage is worth as Power on gear | 0 to 100,000 |
+  | `offHandDamagePercent` | 50, the share of its whole strike, roll and Power, that a weapon in the off hand of a dual wielder deals, and the share of its own damage that counts in the character's Gear Power there | 1 to 100 |
 - **Definition stats** in a definition's `stats` list what the item gives while
   equipped, as `{ "statId": ..., "value": ... }` entries. The list is required
   and may be empty. Each `statId` names a stat of the stat catalog at most once,
@@ -164,9 +173,13 @@ separate concepts:
   character's Gear Power with the weapon that fires it, at that weapon's speed
   and with the same `weaponDamageGearPowerValueHundredths`, through
   `GearPower.OfAmmunition`, so Bronze Arrows, 1 to 3, add 5 to a Training
-  Shortbow of speed 2.40. A definition whose Gear Power would pass 100,000,000 in
-  either direction fails compilation. `GearPower.OfDefinition` in the WorldData
-  runtime is the one computation.
+  Shortbow of speed 2.40. A weapon in the off hand counts in the character's
+  Gear Power with its stats in full and its own damage at
+  `offHandDamagePercent`, rounded once, through `GearPower.OfOffHandWeapon`, so
+  a second Iron Sword there adds 18.8; the item's own Gear Power, which its
+  tooltip shows, stays 37.5. A definition whose Gear Power would pass
+  100,000,000 in either direction fails compilation. `GearPower.OfDefinition` in
+  the WorldData runtime is the one computation.
 - **The Gear Power ceiling** in `gearPowerCeiling` is the most Gear Power an
   item of a required level should have, as
   [Gear Power](../../docs/GAME_DESIGN.md#gear-power) describes: `atLevelOne` for

@@ -497,6 +497,7 @@ public sealed class PlayingRoleTests
                 RealtimeCombatDamageType.Normal,
                 0,
                 RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
                 false));

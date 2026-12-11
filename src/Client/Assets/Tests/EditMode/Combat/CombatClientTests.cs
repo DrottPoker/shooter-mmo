@@ -412,6 +412,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatDamageType.Normal,
                         0,
                         RealtimeCombatAttackStyle.Ranged,
+                        RealtimeCombatAttackHand.MainHand,
                         false,
                         false,
                         false),
@@ -424,6 +425,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatDamageType.Normal,
                         0,
                         RealtimeCombatAttackStyle.Melee,
+                        RealtimeCombatAttackHand.MainHand,
                         true,
                         true,
                         false),
@@ -436,6 +438,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatDamageType.Normal,
                         0,
                         RealtimeCombatAttackStyle.Melee,
+                        RealtimeCombatAttackHand.MainHand,
                         false,
                         false,
                         false)

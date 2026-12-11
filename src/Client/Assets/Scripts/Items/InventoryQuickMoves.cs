@@ -470,8 +470,12 @@ namespace Mmorpg.Client.Items
                     : InventoryQuickMove.Nothing(reason);
             }
 
-            // A free slot first, then one whose item swaps into the slot the new item leaves.
-            foreach (var slot in compatible.Where(slot => slot.Item == null).Concat(compatible.Where(slot => slot.Item != null)))
+            // A free slot first, then one whose item swaps into the slot the new item leaves. An
+            // empty slot that an equipped item blocks, such as the off hand beside a two-handed
+            // bow, is not free: it comes last, since equipping there unequips the blocker.
+            var blocked = compatible.Where(slot => slot.Item == null && IsBlockedByEquipment(state, slot)).ToArray();
+            var free = compatible.Where(slot => slot.Item == null).Except(blocked);
+            foreach (var slot in free.Concat(compatible.Where(slot => slot.Item != null)).Concat(blocked))
             {
                 if (TryPlanEquip(state, item, slot, out var move, out var equipReason))
                 {
@@ -537,6 +541,17 @@ namespace Mmorpg.Client.Items
 
             move = InventoryQuickMove.Equip(item, slot.SlotId, before);
             return true;
+        }
+
+        // Whether an item equipped in another slot blocks the slot.
+        private static bool IsBlockedByEquipment(InventoryClientState state, InventoryEquipmentSlot slot)
+        {
+            return state.FullSnapshot.Equipment.Any(other =>
+                other.Item != null
+                && !string.Equals(other.SlotId, slot.SlotId, StringComparison.Ordinal)
+                && state.Catalog.TryGetDefinition(other.Item.DefinitionId, out var otherDefinition)
+                && otherDefinition.BlockedEquipmentSlots != null
+                && otherDefinition.BlockedEquipmentSlots.Contains(slot.SlotId, StringComparer.Ordinal));
         }
 
         // The equipped items, other than the one in the slot, that block the slot or that the

@@ -37,6 +37,7 @@
     { "version": 47, "fingerprint": "192b9261ab5bc3ab7b6dbc6292811cceee30bcbc8f2e74291c8c647e9c97ce5b" },
     { "version": 48, "fingerprint": "12a63f588a073c4218b96e8628833788fd0c2b8584620f1d874ddae89de673fc" },
     { "version": 49, "fingerprint": "0f6e92965452fc96fe770da6906ed4c597b9a7e9e44bbb0f20b88dff2bb9d422" },
-    { "version": 50, "fingerprint": "2d1302ed77e5e85f9c2eb7322996d97b64eb797a9ea991592136ff24377c168f" }
+    { "version": 50, "fingerprint": "2d1302ed77e5e85f9c2eb7322996d97b64eb797a9ea991592136ff24377c168f" },
+    { "version": 51, "fingerprint": "b5a3f4ebeb70eabad54192216bb6cdd6c448b8f6635627ecce3e7d27f22f5d3d" }
   ]
 }

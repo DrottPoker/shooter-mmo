@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "e353dfff4e70798a7466dfa71d7ad13e9794d1b8d9cfb9dd7c804638d37bb11c",
+  "revision": "8e7daf61564297fc85800b2ce34e9de4eb78380e03654a3a71d28ea08bdeef38",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -963,6 +963,10 @@
     {
       "key": "ui/inventory/tooltip-weapon-mana",
       "text": "{mana} mana per attack"
+    },
+    {
+      "key": "ui/inventory/tooltip-weapon-off-hand",
+      "text": "Off hand: {percent}% damage"
     },
     {
       "key": "ui/inventory/tooltip-weapon-speed",

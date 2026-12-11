@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 50,
+    "version": 51,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -496,6 +496,12 @@
       "family": "Combat",
       "description": "The combat style of a started or released attack, which selects how it is presented, such as an arrow or a magic bolt.",
       "values": [ { "name": "Melee", "value": 1 }, { "name": "Ranged", "value": 2 }, { "name": "Magic", "value": 3 } ]
+    },
+    {
+      "name": "CombatAttackHand",
+      "family": "Combat",
+      "description": "The hand that makes a started, released, or cancelled attack, which selects the weapon and the attack clip that present it.",
+      "values": [ { "name": "MainHand", "value": 1 }, { "name": "OffHand", "value": 2 } ]
     },
     {
       "name": "CombatEventKind",
@@ -1249,6 +1255,11 @@
           "name": "AttackStyle",
           "type": "CombatAttackStyle",
           "description": "For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise."
+        },
+        {
+          "name": "AttackHand",
+          "type": "CombatAttackHand",
+          "description": "For a started, released, or cancelled Melee attack, the hand that makes it; MainHand otherwise."
         },
         {
           "name": "Outcome",

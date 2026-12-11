@@ -2446,6 +2446,22 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         $problems.Add("an attachment with an attackClip names its attackRelease, the seconds into the clip when it strikes or looses")
     }
 
+    # A one-handed weapon on main_hand that may also be held in the off hand, such as a sword that a
+    # body wields in each hand, says so; Unity gives it a second entry on the off hand's socket.
+    $offHand = $false
+    if ($null -ne $json.PSObject.Properties['offHand']) {
+        if ($json.offHand -isnot [bool] -or -not $json.offHand) {
+            $problems.Add("offHand must be true, or left out")
+        }
+        elseif ($null -eq $socket -or [string]$json.socket -cne "main_hand" -or $null -ne $useClip -or
+            $null -ne $json.PSObject.Properties['offHandGrip'] -or $null -ne $json.PSObject.Properties['holdClip']) {
+            $problems.Add("only an attachment held on main_hand in one hand, without a useClip, an offHandGrip, or a holdClip, has offHand")
+        }
+        else {
+            $offHand = $true
+        }
+    }
+
     # A skinned weapon that shoots, such as a bow, names how far behind its launch point the nock of
     # its string comes at the end of its clip Draw, which bends it from brace to full draw, so a client
     # bends it by how far the drawing hand pulls the string.
@@ -2700,6 +2716,7 @@ function Read-ArtAssetManifest([string]$AssetDirectory, [switch]$AllowMissingSou
         UndergroundRoom = $undergroundRoom
         UndergroundKit = $undergroundKit
         Socket = $socket
+        OffHand = $offHand
         UseClip = $useClip
         OffHandGrip = $offHandGrip
         HoldClip = $weaponClips["holdClip"]
@@ -2782,6 +2799,10 @@ function Write-ArtAssetManifest($Manifest) {
 
     if ($null -ne $Manifest.Socket) {
         $lines.Add("    `"socket`": `"$($Manifest.Socket.Name)`",")
+    }
+
+    if ($Manifest.OffHand) {
+        $lines.Add('    "offHand": true,')
     }
 
     if ($null -ne $Manifest.UseClip) {

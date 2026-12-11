@@ -4,12 +4,13 @@ using Mmorpg.Client.Core;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Items;
 using NUnit.Framework;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
     // Right-click moves against the fixture catalog, whose ammunition slot holds 50 arrows and
-    // whose bow blocks the off hand.
+    // whose bow blocks the off hand, with a greataxe and a staff that block it as the bow does.
     public sealed class InventoryQuickMovesTests
     {
         private ClientItemCatalog catalog;
@@ -17,7 +18,12 @@ namespace Mmorpg.Client.Tests.EditMode
         [SetUp]
         public void SetUp()
         {
-            catalog = FixtureItemCatalog.Load();
+            var gameplay = FixtureItemCatalog.Gameplay();
+            var bow = gameplay.Definitions.Single(definition => definition.Id == "fixture.bow");
+            gameplay.Definitions = gameplay.Definitions
+                .Concat(new[] { TwoHanded(bow, "test.greataxe"), TwoHanded(bow, "test.staff") })
+                .ToArray();
+            catalog = FixtureItemCatalog.Create(gameplay);
         }
 
         [Test]
@@ -39,6 +45,66 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(replace.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), replace.Reason.ToString());
             Assert.That(replace.EquipmentSlotId, Is.EqualTo("ring_1"));
             Assert.That(replace.Before, Is.Empty);
+        }
+
+        // A second sword takes the free off hand, which makes a dual wielder; beside a shield
+        // it replaces the sword in the main hand, the first slot it fits.
+        [Test]
+        public void ASecondSwordTakesTheFreeOffHandAndOtherwiseReplacesTheMainHand()
+        {
+            var sword = Item("fixture.sword", 1);
+            var equippedSword = Item("fixture.sword", 1);
+            var free = InventoryQuickMoves.ForItem(
+                CreateState(new[] { sword }, Slot("main_hand", equippedSword), Slot("off_hand", null)),
+                sword,
+                false);
+            var besideShield = InventoryQuickMoves.ForItem(
+                CreateState(new[] { sword }, Slot("main_hand", equippedSword), Slot("off_hand", Item("fixture.shield", 1))),
+                sword,
+                false);
+
+            Assert.That(free.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), free.Reason.ToString());
+            Assert.That(free.EquipmentSlotId, Is.EqualTo("off_hand"));
+            Assert.That(free.Before, Is.Empty);
+            Assert.That(besideShield.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), besideShield.Reason.ToString());
+            Assert.That(besideShield.EquipmentSlotId, Is.EqualTo("main_hand"));
+            Assert.That(besideShield.Before, Is.Empty);
+        }
+
+        // The off hand beside a two-handed weapon is empty but blocked, so it is not a free slot:
+        // the sword swaps with the two-hander in the main hand, which takes the sword's inventory
+        // slot, whether the inventory has room or not, and the off hand stays empty.
+        [TestCase("fixture.bow", false)]
+        [TestCase("fixture.bow", true)]
+        [TestCase("test.greataxe", false)]
+        [TestCase("test.greataxe", true)]
+        [TestCase("test.staff", false)]
+        [TestCase("test.staff", true)]
+        public void ASwordSwapsWithATwoHandedWeaponInsteadOfTakingTheBlockedOffHand(string twoHandedId, bool fullInventory)
+        {
+            var sword = Item("fixture.sword", 1);
+            var twoHanded = Item(twoHandedId, 1);
+            var carried = fullInventory
+                ? new[] { sword, Item("fixture.ore", 1), Item("fixture.ore", 1), Item("fixture.ore", 1) }
+                : new[] { sword };
+            var state = CreateState(carried, Slot("main_hand", twoHanded), Slot("off_hand", null));
+
+            var move = InventoryQuickMoves.ForItem(state, sword, false);
+
+            Assert.That(move.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), move.Reason.ToString());
+            Assert.That(move.EquipmentSlotId, Is.EqualTo("main_hand"));
+            Assert.That(move.Before, Is.Empty);
+            Assert.That(
+                InventoryOperationPredictor.TryApply(
+                    state,
+                    InventoryPredictedOperation.Equip(sword.ItemInstanceId, "main_hand"),
+                    out var predicted,
+                    out var reason),
+                Is.True,
+                reason.ToString());
+            Assert.That(predicted.Equipment.Single(slot => slot.SlotId == "main_hand").Item.ItemInstanceId, Is.EqualTo(sword.ItemInstanceId));
+            Assert.That(predicted.Equipment.Single(slot => slot.SlotId == "off_hand").Item, Is.Null);
+            Assert.That(predicted.PermanentInventory.Slots[0].Item.ItemInstanceId, Is.EqualTo(twoHanded.ItemInstanceId));
         }
 
         [Test]
@@ -415,6 +481,28 @@ namespace Mmorpg.Client.Tests.EditMode
         private static InventoryItem Item(string definitionId, int quantity)
         {
             return new InventoryItem(Guid.NewGuid(), definitionId, quantity, 1, Array.Empty<InventoryPolicy>());
+        }
+
+        // A copy of the bow under another id: a two-handed weapon that blocks the off hand.
+        private static ItemDefinition TwoHanded(ItemDefinition bow, string id)
+        {
+            return new ItemDefinition
+            {
+                Id = id,
+                Category = bow.Category,
+                Tags = bow.Tags,
+                ToolKinds = bow.ToolKinds,
+                UnitWeight = bow.UnitWeight,
+                Value = bow.Value,
+                MaximumStackSize = bow.MaximumStackSize,
+                EquipmentSlots = bow.EquipmentSlots,
+                BlockedEquipmentSlots = bow.BlockedEquipmentSlots,
+                PlayerDestroyable = bow.PlayerDestroyable,
+                DefaultPolicies = bow.DefaultPolicies,
+                RequiredCharacterLevel = bow.RequiredCharacterLevel,
+                Weapon = bow.Weapon,
+                Stats = bow.Stats
+            };
         }
 
         private static CorpseLootItem CorpseItem(string definitionId)

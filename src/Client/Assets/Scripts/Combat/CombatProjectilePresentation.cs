@@ -49,12 +49,28 @@ namespace Mmorpg.Client.Combat
                 ? unchecked((int)(releaseTick - batchServerTick)) / (float)tickRateHz
                 : 0f;
         }
+
+        // The attacker's body plays the clip of the hand that attacks, mirrored for the off hand,
+        // timed to strike when the attack releases, and faces its target; false when it cannot.
+        public static bool PlayAttack(
+            PlayerBodyAppearance body,
+            RealtimeCombatEvent combatEvent,
+            float secondsUntilRelease,
+            Transform target)
+        {
+            return body != null && combatEvent != null && body.PlayAttack(
+                combatEvent.AttackStyle == RealtimeCombatAttackStyle.Melee,
+                secondsUntilRelease,
+                target,
+                combatEvent.AttackHand == RealtimeCombatAttackHand.OffHand);
+        }
     }
 
     // Replaceable presentation of attacks. When an attack starts, the attacker's body plays its
     // weapon's attack clip, such as Cast for a staff, timed to strike or loose when the attack
-    // releases, and an archer's arrow lies on the string while the drawing hand holds it; a
-    // cancelled attack ends its clip. When an attack releases, a creature with clips of its own, such
+    // releases, that of the off hand's weapon mirrored for an attack of the off hand, and an
+    // archer's arrow lies on the string while the drawing hand holds it; a cancelled attack ends its
+    // clip. When an attack releases, a creature with clips of its own, such
     // as a wolf, bites, and a projectile flies from the attacker to the target and lands at the
     // event's impact tick: an arrow for a ranged attack, from the string or else the weapon, the same
     // arrow for every weapon that shoots arrows, and a glowing bolt from the weapon's launch point,
@@ -239,8 +255,9 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
-            body.PlayAttack(
-                combatEvent.AttackStyle == RealtimeCombatAttackStyle.Melee,
+            CombatProjectileRules.PlayAttack(
+                body,
+                combatEvent,
                 CombatProjectileRules.SecondsUntilRelease(combatEvent.Tick, batchServerTick, tickRateHz),
                 views.TryGetBodyRoot(combatEvent.TargetEntityId, out var target) ? target : null);
             if (combatEvent.AttackStyle == RealtimeCombatAttackStyle.Ranged && body.Bow != null)

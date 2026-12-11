@@ -140,6 +140,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     (HumanLocomotion.SpeedParameter, AnimatorControllerParameterType.Float),
                     (HumanLocomotion.RateParameter, AnimatorControllerParameterType.Float),
                     (HumanLocomotion.DeadParameter, AnimatorControllerParameterType.Bool),
+                    (HumanLocomotion.MirrorActionParameter, AnimatorControllerParameterType.Bool),
                 }));
             Assert.That(
                 controller.parameters.Single(parameter => parameter.name == HumanLocomotion.RateParameter).defaultFloat,

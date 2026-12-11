@@ -61,7 +61,8 @@ public sealed class GameServiceSchema
         "202611141420_character_item_state_backfill",
         "202611171400_join_ticket_transport_key",
         "202611181200_simulation_session_generation",
-        "202611281200_character_experience"
+        "202611281200_character_experience",
+        "202612111200_iron_sword_off_hand"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

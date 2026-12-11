@@ -86,6 +86,7 @@ namespace Mmorpg.WorldData.Items
         public int armorHitFactor = -1;
         public int blockReductionPercent = -1;
         public int criticalDamageBonusPercent = -1;
+        public int offHandDamagePercent = -1;
         public int powerPerDamagePerSecond = -1;
         public int weaponDamageGearPowerValueHundredths = -1;
     }
@@ -355,7 +356,8 @@ namespace Mmorpg.WorldData.Items
                         CriticalDamageBonusPercent = statRules.criticalDamageBonusPercent,
                         BlockReductionPercent = statRules.blockReductionPercent,
                         ArmorHitFactor = statRules.armorHitFactor,
-                        WeaponDamageGearPowerValueHundredths = statRules.weaponDamageGearPowerValueHundredths
+                        WeaponDamageGearPowerValueHundredths = statRules.weaponDamageGearPowerValueHundredths,
+                        OffHandDamagePercent = statRules.offHandDamagePercent
                     },
                 GearPowerCeiling = gearPowerCeiling == null
                     ? null

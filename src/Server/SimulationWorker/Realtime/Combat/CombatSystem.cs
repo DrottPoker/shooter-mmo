@@ -511,6 +511,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         CancelPendingAttack(attacker);
+        attacker.OffHandStaggerDue = true;
         attacker.TargetEntityId = targetEntityId;
         attacker.AttackStatus = targetEntityId == 0
             ? RealtimeCombatAttackStatus.Idle
@@ -540,6 +541,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         if (attacker.TargetEntityId == 0)
         {
             CancelPendingAttack(attacker);
+            attacker.OffHandStaggerDue = true;
             return;
         }
 
@@ -554,6 +556,11 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         var loadout = itemCatalog.Resolve(itemState);
         var status = DetermineStatus(attacker, combatSession, loadout, target, serverTick, attacker.Pending is not null, out var distance);
         SetAttackStatus(attacker, status);
+        if (status != RealtimeCombatAttackStatus.Attacking)
+        {
+            attacker.OffHandStaggerDue = true;
+        }
+
         if (attacker.Pending is { } pending)
         {
             // An attack in its windup releases when the windup ends. Whatever would keep a new
@@ -563,36 +570,108 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             {
                 CancelPendingAttack(attacker);
             }
+            else if (pending.OffHand && loadout.OffHandAttack is null)
+            {
+                // The off-hand weapon left without a lockout to end its attack.
+                CancelPendingAttack(attacker);
+            }
             else if (CombatTicks.IsReached(serverTick, pending.ReleaseTick))
             {
                 attacker.Pending = null;
-                ReleasePlayerAttack(attacker, combatSession, loadout, target, distance, serverTick);
+                ReleasePlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, pending.OffHand);
             }
 
             return;
         }
 
-        if (status != RealtimeCombatAttackStatus.Attacking
-            || !CombatTicks.IsReached(serverTick, attacker.NextAttackTick))
+        if (status != RealtimeCombatAttackStatus.Attacking)
         {
             return;
         }
 
-        // The attack starts now, and its interval with it, so a windup leaves the damage per
-        // second as it was. The attack clip plays from here; the blow, arrow, or bolt waits.
-        var attack = loadout.Attack!;
-        attacker.NextAttackTick = serverTick + attack.IntervalTicks;
-        attacker.MarkOwnerStateChanged();
+        // Each hand of a dual wielder attacks on its own weapon's interval, and one attack is
+        // made at a time. When both hands are ready the main hand goes first, unless the off
+        // hand has been ready for longer in a running rhythm, so a hand that waited for the
+        // other's windup is never passed over twice.
+        var offHand = loadout.OffHandAttack;
+        var mainDue = CombatTicks.IsReached(serverTick, attacker.NextAttackTick);
+        var offHandDue = offHand is not null && CombatTicks.IsReached(serverTick, attacker.OffHandNextAttackTick);
+        if (mainDue
+            && offHandDue
+            && !attacker.OffHandStaggerDue
+            && unchecked((int)(attacker.NextAttackTick - attacker.OffHandNextAttackTick)) > 0)
+        {
+            StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, true);
+        }
+        else if (mainDue)
+        {
+            // When the attacking begins, or begins again after anything interrupted it, the off
+            // hand falls in half its interval behind the main hand, never before its own timer,
+            // so two weapons of one speed alternate evenly.
+            if (offHand is not null && attacker.OffHandStaggerDue)
+            {
+                var staggered = serverTick + (offHand.IntervalTicks / 2);
+                if (!CombatTicks.IsReached(attacker.OffHandNextAttackTick, staggered))
+                {
+                    attacker.OffHandNextAttackTick = staggered;
+                }
+            }
+
+            attacker.OffHandStaggerDue = false;
+            StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, false);
+        }
+        else if (offHandDue)
+        {
+            // The same when the off hand is the one that begins again: the main hand falls in
+            // half its own interval behind it.
+            if (attacker.OffHandStaggerDue)
+            {
+                var staggered = serverTick + (loadout.Attack!.IntervalTicks / 2);
+                if (!CombatTicks.IsReached(attacker.NextAttackTick, staggered))
+                {
+                    attacker.NextAttackTick = staggered;
+                    attacker.MarkOwnerStateChanged();
+                }
+
+                attacker.OffHandStaggerDue = false;
+            }
+
+            StartPlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, true);
+        }
+    }
+
+    // The attack starts now, and its interval with it, so a windup leaves the damage per second
+    // as it was. The attack clip plays from here; the blow, arrow, or bolt waits.
+    private void StartPlayerAttack(
+        Combatant attacker,
+        PlayerCombatSession combatSession,
+        PlayerCombatLoadout loadout,
+        Combatant target,
+        float distance,
+        uint serverTick,
+        bool offHand)
+    {
+        var attack = offHand ? loadout.OffHandAttack! : loadout.Attack!;
+        if (offHand)
+        {
+            attacker.OffHandNextAttackTick = serverTick + attack.IntervalTicks;
+        }
+        else
+        {
+            attacker.NextAttackTick = serverTick + attack.IntervalTicks;
+            attacker.MarkOwnerStateChanged();
+        }
+
         EnterCombat(attacker, serverTick);
         var releaseTick = serverTick + attack.WindupTicks;
-        replicator.AttackStarted(attacker.EntityId, target.EntityId, releaseTick, attack.CombatStyle);
+        replicator.AttackStarted(attacker.EntityId, target.EntityId, releaseTick, attack.CombatStyle, offHand);
         if (attack.WindupTicks == 0)
         {
-            ReleasePlayerAttack(attacker, combatSession, loadout, target, distance, serverTick);
+            ReleasePlayerAttack(attacker, combatSession, loadout, target, distance, serverTick, offHand);
             return;
         }
 
-        attacker.Pending = new PendingAttack(target.EntityId, serverTick, releaseTick, attack.CombatStyle);
+        attacker.Pending = new PendingAttack(target.EntityId, serverTick, releaseTick, attack.CombatStyle, offHand);
     }
 
     // The arrow and the mana are spent when the attack releases, not when it starts.
@@ -602,15 +681,16 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         PlayerCombatLoadout loadout,
         Combatant target,
         float distance,
-        uint serverTick)
+        uint serverTick,
+        bool offHand)
     {
-        var attack = loadout.Attack!;
+        var attack = offHand ? loadout.OffHandAttack! : loadout.Attack!;
         AmmunitionDamage? ammunitionDamage = null;
         if (attack.ConsumesAmmunition)
         {
             if (!authority.TrySpendArrow(combatSession, loadout.Ammunition))
             {
-                replicator.AttackCancelled(attacker.EntityId, target.EntityId, attack.CombatStyle);
+                replicator.AttackCancelled(attacker.EntityId, target.EntityId, attack.CombatStyle, offHand);
                 SetAttackStatus(attacker, RealtimeCombatAttackStatus.AmmunitionMissing);
                 return;
             }
@@ -627,11 +707,11 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             attacker.MarkOwnerStateChanged();
         }
 
-        Release(attacker, target, attack, ammunitionDamage, distance, serverTick);
+        Release(attacker, target, attack, ammunitionDamage, distance, serverTick, offHand);
     }
 
-    // An attack that ends in its windup never happened: nothing is spent, and the next one may
-    // start as soon as the attacker stands ready again.
+    // An attack that ends in its windup never happened: nothing is spent, and its hand may
+    // start the next one as soon as the attacker stands ready again.
     private void CancelPendingAttack(Combatant attacker)
     {
         if (attacker.Pending is not { } pending)
@@ -640,9 +720,17 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         attacker.Pending = null;
-        attacker.NextAttackTick = pending.StartTick;
-        attacker.MarkOwnerStateChanged();
-        replicator.AttackCancelled(attacker.EntityId, pending.TargetEntityId, pending.CombatStyle);
+        if (pending.OffHand)
+        {
+            attacker.OffHandNextAttackTick = pending.StartTick;
+        }
+        else
+        {
+            attacker.NextAttackTick = pending.StartTick;
+            attacker.MarkOwnerStateChanged();
+        }
+
+        replicator.AttackCancelled(attacker.EntityId, pending.TargetEntityId, pending.CombatStyle, pending.OffHand);
     }
 
     // A Mob bites its brain's target once the brain stands ready, the target is within its
@@ -673,7 +761,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         attacker.NextAttackTick = serverTick + attack.IntervalTicks;
         EnterCombat(attacker, serverTick);
         mobs.OnEngaged(attacker.EntityId, serverTick);
-        Release(attacker, target, attack, null, distance, serverTick);
+        Release(attacker, target, attack, null, distance, serverTick, false);
     }
 
     private RealtimeCombatAttackStatus DetermineStatus(
@@ -720,6 +808,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         // release and a few times per second otherwise; a release never looses through cover the
         // target reached since the last check.
         var attackDue = CombatTicks.IsReached(serverTick, attacker.NextAttackTick)
+            || (loadout.OffHandAttack is not null && CombatTicks.IsReached(serverTick, attacker.OffHandNextAttackTick))
             || (attacker.Pending is { } pending && CombatTicks.IsReached(serverTick, pending.ReleaseTick));
         if (attackDue
             || attacker.LineOfSightTargetEntityId != target.EntityId
@@ -749,7 +838,8 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         CombatAttackProfile attack,
         AmmunitionDamage? ammunitionDamage,
         float distance,
-        uint serverTick)
+        uint serverTick,
+        bool offHand)
     {
         metrics?.RecordAttack(attacker.Kind);
 
@@ -765,13 +855,13 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         var flightTicks = CombatTicks.FlightTicks(distance, attack.ProjectileSpeed, config.MovementSimulation.TickRateHz);
         if (flightTicks == 0)
         {
-            replicator.AttackReleased(attacker.EntityId, target.EntityId, serverTick, attack.CombatStyle);
+            replicator.AttackReleased(attacker.EntityId, target.EntityId, serverTick, attack.CombatStyle, offHand);
             ApplyHit(attacker.EntityId, target, strike, serverTick);
             return;
         }
 
         var impactTick = serverTick + flightTicks;
-        replicator.AttackReleased(attacker.EntityId, target.EntityId, impactTick, attack.CombatStyle);
+        replicator.AttackReleased(attacker.EntityId, target.EntityId, impactTick, attack.CombatStyle, offHand);
         projectiles.Enqueue(
             new Projectile(attacker.EntityId, target.EntityId, strike),
             (impactTick, projectileSequence++));

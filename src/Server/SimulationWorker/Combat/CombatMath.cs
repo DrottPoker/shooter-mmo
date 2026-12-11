@@ -34,7 +34,8 @@ public sealed record CombatStatRules(
     int PowerPerDamagePerSecond,
     int CriticalDamageBonusPercent,
     int BlockReductionPercent,
-    int ArmorHitFactor);
+    int ArmorHitFactor,
+    int OffHandDamagePercent);
 
 // How an attack went, as the Hit event carries it.
 [Flags]
@@ -59,8 +60,9 @@ public readonly record struct CombatHit(int Damage, CombatHitOutcome Outcome);
 
 // Damage in the combat design's order, in whole numbers only. Strike takes the first three steps
 // when the attack releases: the base roll of the weapon or Mob attack plus the roll of the
-// ammunition it spends, the attacker's Power, and a critical hit. Resolve takes steps 4 and 5 at
-// the impact: a dodge, a block, and Armor or Magic Defense less the attacker's Penetration.
+// ammunition it spends, the attacker's Power, the share an off-hand attack keeps, and a critical
+// hit. Resolve takes steps 4 and 5 at the impact: a dodge, a block, and Armor or Magic Defense
+// less the attacker's Penetration.
 // Elemental modifiers add their step to Resolve without touching timing or replication.
 public static class CombatDamageCalculator
 {
@@ -111,6 +113,13 @@ public static class CombatDamageCalculator
             (long)attacker.PowerFor(attack.CombatStyle) * attack.IntervalTicks,
             (long)rules.PowerPerDamagePerSecond * tickRateHz);
         amount = Math.Clamp(amount, 0, MaximumStrike);
+
+        // An off-hand attack deals a share of the whole strike, its Power included.
+        if (attack.DamagePercent != 100)
+        {
+            amount = RoundedDivide(amount * attack.DamagePercent, 100);
+        }
+
         var critical = attacker.CriticalChance > 0
             && random.NextInclusive(1, 100) <= attacker.CriticalChance;
         if (critical)

@@ -823,8 +823,9 @@ lock. Hovering a slot shows a tooltip with the item name, category, quantity and
 stack limit, weight, equipment slots and blocked slots, a weapon's own damage
 in three lines, its range, its speed in seconds between two attacks with two
 decimals, and the damage per second that the two give with one decimal, such
-as `11-19 Damage`, `Speed 2.40`, and `6.3 damage per second`, and for a staff
-its cost, `5 mana per attack`, at the same place for ammunition what it adds to
+as `11-19 Damage`, `Speed 2.40`, and `6.3 damage per second`, for a weapon
+that fits the off hand, such as the Iron Sword, the share of its damage it deals
+there, `Off hand: 50% damage`, and for a staff its cost, `5 mana per attack`, at the same place for ammunition what it adds to
 every shot, such as `Adds 1-3 Damage` for the Bronze Arrow, or no line for
 ammunition that adds nothing, one line for every [gear stat](GAME_DESIGN.md#gear-stats) the item
 gives, such as `+4 Armor`, `+1 % Dodge Chance`, or `-3 Magic Power`, in the
@@ -893,7 +894,13 @@ A right-click moves an item to where it belongs, as a shortcut for a drag:
 - An equippable item in Permanent inventory or the equipped Bag equips: it
   takes the first free compatible slot, such as Ring 1 and
   then Ring 2, or else replaces the item in the first compatible slot, which
-  swaps into the slot the new item came from. Equipped items that block the slot
+  swaps into the slot the new item came from. A slot that an equipped item
+  blocks is not free, such as the off hand beside a two-handed bow, staff, or
+  greataxe: it is used only when no other compatible slot works. A second Iron
+  Sword thus goes into the free off hand beside the first, and beside a shield
+  it replaces the sword in the main hand; beside a bow it replaces the bow in
+  the main hand, the bow takes the sword's place, and the off hand stays empty.
+  Equipped items that block the slot
   move to the inventory first, so a two-handed bow takes the shield off. Arrows of
   the equipped kind top up the equipped stack.
 - An equipped item goes to the inventory.
@@ -1259,7 +1266,7 @@ Combat is target based and server authoritative:
 | Weapon | Hands | Range | Damage | Every | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Training Shortbow | Both | 10 m | 10 to 18 | 2.4 s | Needs arrows, which fly at 30 m/s; a Bronze Arrow adds 1 to 3, so a shot hits for 11 to 21 |
-| Iron Sword | Main hand | 2.5 m | 11 to 19 | 2.4 s | A cut with a step in |
+| Iron Sword | Main hand or off hand | 2.5 m | 11 to 19 | 2.4 s | A cut with a step in; a second one in the off hand makes a dual wielder |
 | Iron Greataxe | Both | 2.5 m | 16 to 27 | 3 s | Rests on the right shoulder; a two-handed swing |
 | Oak Staff | Both | 10 m | 10 to 18 | 2.4 s | 5 mana per bolt; the bolt flies at 20 m/s |
 
@@ -1270,6 +1277,21 @@ Combat is target based and server authoritative:
   strikes with a step into a blow. The Heater Shield goes in the off hand.
   Weapons and shields show in the hands of their wearer, and
   everyone who sees an attacker sees its attack.
+- A character with an Iron Sword in each hand is a
+  [dual wielder](GAME_DESIGN.md#dual-wield). Each hand attacks every 2.4 s on
+  its own, and the off hand strikes half an interval after the main hand, so a
+  blow lands every 1.2 s, the main hand first. Whenever the attacking starts
+  again, after a step, a new target, an equipment change, or a lost line of
+  sight, the main hand strikes first and the off hand falls in half an interval
+  behind, so the blows come every 1.2 s again instead of in pairs. An off-hand blow deals 50 percent
+  of its roll and Power, rounded, before a critical hit doubles it, so the pair
+  deals about one and a half times the damage of one sword. Both hands reach as
+  far as the shorter weapon. A step or a new target cancels only the blow in
+  its windup, and an equipment change holds both hands. A shield in the off
+  hand makes no attack, and a sword in the off hand alone is no weapon. The
+  Equipment window counts the off-hand sword's damage at half in the
+  character's Gear Power, 18.8 for an Iron Sword, so two swords give 56.3,
+  shown as 56; the sword's tooltip still shows its own `Gear Power 38`.
 - The Oak Staff deals Normal damage like every weapon. A character without
   gear has 100 mana, and every bolt costs 5 mana when it leaves the staff. Without enough mana the
   attack status shows `Not enough mana`, the target stays selected, and the

@@ -8,7 +8,8 @@ namespace Mmorpg.Client.Tests.PlayMode
 {
     // A body that holds a staff keeps its arm in the hold pose, plays Cast once over its body when
     // its attack starts, timed to its release, ends it when the attack is cancelled, and lets the arm
-    // swing again when it puts the staff away. See docs/UNITY_CLIENT_ARCHITECTURE.md, Player Bodies.
+    // swing again when it puts the staff away; a body with two swords slashes with the left hand,
+    // mirrored, when the off hand attacks. See docs/UNITY_CLIENT_ARCHITECTURE.md, Player Bodies.
     public sealed class PlayerBodyWeaponPlayModeTests
     {
         private const string BodyPrefabPath = "Assets/Prefabs/Player/HumanMaleBody.prefab";
@@ -156,6 +157,58 @@ namespace Mmorpg.Client.Tests.PlayMode
             finally
             {
                 Object.Destroy(target);
+            }
+        }
+
+        // A body with a sword in each hand strikes with the left hand when the off hand attacks: the
+        // mirrored slash raises the left hand as the slash raises the right, and the next attack of
+        // the main hand raises the right again.
+        [UnityTest]
+        public IEnumerator ABodyWithTwoSwordsStrikesWithTheLeftHandForTheOffHand()
+        {
+            var appearance = Spawn();
+            var look = BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("IronSwordOffHand", true);
+            yield return null;
+            yield return PlayModeBodyContent.Load(content, appearance.Catalog, look);
+            appearance.ApplyLook(look, materials);
+            var animator = appearance.GetComponent<Animator>();
+            var locomotion = appearance.GetComponent<CharacterLocomotionAnimator>();
+            var main = PlayerBodyMeshes.FindDescendant(body.transform, HumanLocomotion.MainHandSocketBone);
+            var off = PlayerBodyMeshes.FindDescendant(body.transform, HumanLocomotion.OffHandSocketBone);
+            yield return null;
+            Assert.That(appearance.OffHandWeapon, Is.Not.Null);
+
+            var offHand = new float[2];
+            yield return Strike(true, offHand);
+            var mainHand = new float[2];
+            yield return Strike(false, mainHand);
+
+            // The raised hand comes up to the shoulder; the other stays near the hip.
+            Assert.That(offHand[1], Is.GreaterThan(1.3f), "the off hand's slash raises the left hand");
+            Assert.That(offHand[0], Is.LessThan(1.2f), "the off hand's slash keeps the right hand down");
+            Assert.That(mainHand[0], Is.GreaterThan(1.3f), "the main hand's slash raises the right hand");
+            Assert.That(mainHand[1], Is.LessThan(1.2f), "the main hand's slash keeps the left hand down");
+            Assert.That(Mathf.Abs(offHand[1] - mainHand[0]), Is.LessThan(0.05f), "the left hand's slash is the mirror of the right's");
+
+            // How high each hand's socket comes above the body's feet while the attack plays, right
+            // then left.
+            IEnumerator Strike(bool mirrored, float[] highest)
+            {
+                Assert.That(appearance.PlayAttack(true, appearance.Weapon.AttackRelease, null, mirrored), Is.True);
+                Assert.That(locomotion.ActionMirrored, Is.EqualTo(mirrored));
+                var start = Time.time;
+                while (Time.time - start < 2f && (locomotion.ActionWeight > 0f || Time.time - start < 0.1f))
+                {
+                    yield return null;
+                    Assert.That(animator.GetBool(HumanLocomotion.MirrorActionParameter), Is.EqualTo(mirrored));
+                    if (locomotion.ActionWeight >= 1f)
+                    {
+                        highest[0] = Mathf.Max(highest[0], body.transform.InverseTransformPoint(main.position).y);
+                        highest[1] = Mathf.Max(highest[1], body.transform.InverseTransformPoint(off.position).y);
+                    }
+                }
+
+                Assert.That(locomotion.ActionWeight, Is.Zero);
             }
         }
 

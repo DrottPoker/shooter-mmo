@@ -16,6 +16,10 @@ namespace Mmorpg.Client.Gameplay
     // docs/ART_PIPELINE.md and docs/EQUIPMENT_VISUALS_DESIGN.md.
     public sealed class BodyAppearanceCatalog : ScriptableObject
     {
+        // The name of a main-hand attachment's entry for the off hand ends in this, such as
+        // IronSwordOffHand for a second Iron Sword: the same model and clips on the off hand's socket.
+        public const string OffHandSuffix = "OffHand";
+
         [SerializeField] private Slot[] slots = Array.Empty<Slot>();
         [SerializeField] private Paint[] paints = Array.Empty<Paint>();
         [SerializeField] private Part[] parts = Array.Empty<Part>();
@@ -72,6 +76,36 @@ namespace Mmorpg.Client.Gameplay
             }
 
             return null;
+        }
+
+        // The entry of a main-hand attachment for the off hand, such as IronSwordOffHand for
+        // IronSword, or null when the catalog has none.
+        public Attachment OffHandEntryOf(Attachment mainHand)
+        {
+            if (mainHand == null || !string.Equals(mainHand.Socket, EquipmentGarments.MainHandSlot, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var entry = AttachmentNamed(mainHand.Name + OffHandSuffix);
+            return entry != null && string.Equals(entry.Socket, EquipmentGarments.OffHandSlot, StringComparison.Ordinal)
+                && string.Equals(entry.Address, mainHand.Address, StringComparison.Ordinal)
+                ? entry
+                : null;
+        }
+
+        // The main-hand attachment whose entry for the off hand this is, such as IronSword for
+        // IronSwordOffHand, or null for any other attachment, such as a shield.
+        public Attachment MainHandEntryOf(Attachment offHand)
+        {
+            if (offHand == null || offHand.Name == null || offHand.Name.Length <= OffHandSuffix.Length
+                || !offHand.Name.EndsWith(OffHandSuffix, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var mainHand = AttachmentNamed(offHand.Name.Substring(0, offHand.Name.Length - OffHandSuffix.Length));
+            return OffHandEntryOf(mainHand) == offHand ? mainHand : null;
         }
 
         public Part PartNamed(string name)
@@ -600,7 +634,8 @@ namespace Mmorpg.Client.Gameplay
         // releases, where the other hand holds it if the attack takes it in both hands, and where
         // its projectile leaves it. A skinned model, such as a bow, has bones of its own skeleton
         // below Grip and clips that move them, and a bow names how far behind its launch point its
-        // string's nock comes at full draw.
+        // string's nock comes at full draw. A one-handed weapon that may also be held in the off hand,
+        // such as a sword, has a second entry there, named with OffHandSuffix.
         [Serializable]
         public sealed class Attachment
         {

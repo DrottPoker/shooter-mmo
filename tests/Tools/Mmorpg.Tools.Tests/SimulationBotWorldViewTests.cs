@@ -25,8 +25,8 @@ public sealed class SimulationBotWorldViewTests
         bot.Receive(RealtimeProtocol.EncodeOwnerCombatState(OwnCombat(4, health: 80, target: 100, status: RealtimeCombatAttackStatus.Attacking)));
         bot.Receive(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(3,
         [
-            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, OwnEntity, 100, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, false, false, false),
-            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 100, OwnEntity, 0, 0, RealtimeCombatDamageType.Normal, 80, RealtimeCombatAttackStyle.Melee, false, false, true)
+            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, OwnEntity, 100, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false),
+            new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 100, OwnEntity, 0, 0, RealtimeCombatDamageType.Normal, 80, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, true)
         ])));
         bot.Receive(RealtimeProtocol.EncodeAdminStateChanged(new RealtimeAdminStateChanged(100, false)));
 

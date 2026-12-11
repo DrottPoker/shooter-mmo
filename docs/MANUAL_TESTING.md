@@ -3187,6 +3187,53 @@ to run.
 5. Watch these attacks from the second client. Expected result: it shows the
    same clips, the drawn string, and the arrows.
 
+### Dual Wield
+
+These checks cover the rules, the numbers, and the windows. Needs a second Iron
+Sword: buy one from Mira with `Trade`.
+
+1. Equip the Iron Sword in `Main Hand`, hover the second sword in the inventory,
+   and right-click it. Expected result: the tooltip shows
+   `Off hand: 50% damage` right after `6.3 damage per second` and still
+   `Gear Power 38`; the right-click puts the sword into `Off Hand`. The
+   Equipment window's Gear Power rises from the one sword's 38 to 56, as the
+   off-hand sword counts its damage at half.
+2. Attack a Grey Wolf. Expected result: the character walks into the swords'
+   2.5 m reach, a damage number rises about every 1.2 seconds, and the numbers
+   alternate between the main hand's 11 to 19 and the off hand's 6 to 10. A
+   critical hit or a block shows as for any hit.
+3. Click the ground in the middle of the fight and attack again. Expected
+   result: the attack resumes with the main hand, and the blows come again
+   about 1.2 seconds apart, alternating between the hands, not in pairs.
+4. Move the off-hand sword to the inventory during the fight. Expected result:
+   the status reads `Equipment changed` for a second, and then only 11 to 19
+   rise, about every 2.4 seconds.
+5. Put the Heater Shield into `Off Hand` and right-click the second sword.
+   Expected result: the sword replaces the one in `Main Hand`, which goes to the
+   inventory, and the shield stays. In a fight every hit shows 11 to 19, about
+   every 2.4 seconds.
+6. Move the sword out of `Main Hand` while a sword is in `Off Hand`, and attack.
+   Expected result: the status reads `No weapon equipped` and no attack starts.
+7. Equip the Training Shortbow, with `Off Hand` empty, and right-click an Iron
+   Sword in the inventory. Expected result: the sword goes to `Main Hand`, the
+   bow goes to the inventory slot the sword left, and `Off Hand` stays empty.
+
+**Dual wield visuals.** Needs the [second client](#add-a-second-client) on
+another character, near the first.
+
+1. Equip an Iron Sword in `Main Hand` and the second in `Off Hand`. Expected
+   result: the character holds a sword in each hand, both hands closed on the
+   grips, also while it walks and jogs. Press C: the character on the Equipment
+   window's pedestal holds both swords too. The second client sees both swords
+   on the first character.
+2. Attack a Grey Wolf and watch the swings from the side. Expected result: the
+   cuts alternate right, left, right: the right hand's cut steps in with the
+   left foot, and the left hand's cut is its mirror, the left arm cocking and
+   cutting the same way and the step going in with the right foot, each landing
+   as its damage number rises. The second client shows the same alternation.
+3. Put the Heater Shield into `Off Hand`. Expected result: the shield replaces
+   the left sword, and every attack is a cut with the right hand.
+
 ### Magic And Mana
 
 1. Equip the Oak Staff in `Main Hand`. Expected result: the character holds the
