@@ -356,10 +356,11 @@ namespace Mmorpg.Client.Editor
             CheckDeepBanks(grid, errors);
         }
 
-        // Water rule 2: water lies on a flat cell without a piece or on a ramp cell; never on a
-        // piece's cell, rock, a stair piece's cell, a half cell, a chasm or bridge cell, an
-        // opening's cells or its entry cell, or a drop's cell. Returns whether every water cell
-        // lies where it may.
+        // Water rule 2: water lies on a flat cell without a piece or on a ramp cell, and below a
+        // bridge whose sides rule 12 lets cross it; never on a piece's cell, rock, a stair piece's
+        // cell, a half cell, a chasm cell, an opening's cells or its entry cell, or a drop's cell.
+        // Returns whether every water cell lies where it may; rule 12 reports a bridge cell over
+        // water whose sides do not hold.
         private bool CheckWaterCells(UndergroundRoomGrid grid, List<string> errors)
         {
             var valid = true;
@@ -368,7 +369,12 @@ namespace Mmorpg.Client.Editor
                 var ground = ForbiddenGround(grid, cell);
                 if (ground != null)
                 {
-                    errors.Add(Error(WaterName(grid, cell) + " lies on " + ground + "; water lies on a flat cell without a piece or on a ramp cell."));
+                    errors.Add(Error(WaterName(grid, cell) + " lies on " + ground + "; water lies on a flat cell without a piece or on a ramp cell, "
+                        + "or below a bridge."));
+                    valid = false;
+                }
+                else if (grid.IsWaterBridge(cell) && !HasWaterSides(grid, cell))
+                {
                     valid = false;
                 }
             }
@@ -398,6 +404,7 @@ namespace Mmorpg.Client.Editor
             switch (grid.Kind(cell))
             {
                 case UndergroundRoomCellKind.Floor:
+                case UndergroundRoomCellKind.Bridge:
                     return null;
                 case UndergroundRoomCellKind.Prop:
                     return "the cell of the piece '" + document.rows[cell.y][cell.x] + "'";
@@ -409,8 +416,6 @@ namespace Mmorpg.Client.Editor
                     return "a half cell";
                 case UndergroundRoomCellKind.Chasm:
                     return "a chasm cell";
-                case UndergroundRoomCellKind.Bridge:
-                    return "a bridge cell";
                 default:
                     return "a cell of the opening '" + grid.Opening(cell).Mark + "'";
             }
@@ -446,20 +451,20 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // Water rule 4: every flat water cell lies below its body's surface, and every ramp water
-        // cell has its low end below it.
+        // Water rule 4: every flat water cell lies below its body's surface, every ramp water cell
+        // has its low end below it, and below a bridge the bed lies below it.
         private void CheckWaterBelowSurface(UndergroundRoomGrid grid, List<string> errors)
         {
             foreach (var cell in WaterCellsOf(grid))
             {
                 var surface = grid.WaterBodies[grid.WaterBody(cell)].Surface;
-                var floor = UndergroundRoomLayout.Height(grid.Level(cell));
+                var floor = UndergroundRoomLayout.Height(grid.BedLevel(cell));
                 if (floor < surface - UndergroundRoomWater.SurfaceTolerance)
                 {
                     continue;
                 }
 
-                var what = grid.IsRamp(cell) ? "the low end of its ramp at " : "its floor at ";
+                var what = grid.IsRamp(cell) ? "the low end of its ramp at " : grid.IsWaterBridge(cell) ? "the bed below its bridge at " : "its floor at ";
                 errors.Add(Error(WaterName(grid, cell) + " has " + what + Meters(floor) + ", not below the body's surface at "
                     + Meters(surface) + "; lower the floor or raise the surface."));
             }
@@ -470,10 +475,14 @@ namespace Mmorpg.Client.Editor
         // UndergroundRoomWater.BankHeightAboveSurface above the surface, so a baked deep water edge
         // never stands above a floor beside the water. The edges of a junction, to a body of the
         // same surface, and of a waterfall, from a river into the lower body it flows into, have
-        // water on both sides. No water borders a chasm, a bridge, or a stair piece. Two bodies
-        // that touch at a corner lie at the same surface or at least UndergroundRoomWater.MinimumFall
-        // apart, as rule 6 asks of a fall, since the World Builder's validation requires two
-        // surfaces that touch within WaterValidation.MeetingHeight to agree.
+        // water on both sides. No water borders a chasm, a bridge over a chasm, or a stair piece.
+        // Below a bridge over water the floor beside the water is its bed, and the floors at the
+        // bridge's ends are banks; its deck lies at least UndergroundRoomWater.BridgeClearance
+        // above the surface, so the kit's bridge stays out of the water and above the baked deep
+        // water edges, which also keeps its ends high enough. Two bodies that touch at a corner
+        // lie at the same surface or at least UndergroundRoomWater.MinimumFall apart, as rule 6
+        // asks of a fall, since the World Builder's validation requires two surfaces that touch
+        // within WaterValidation.MeetingHeight to agree.
         private void CheckWaterStaysIn(UndergroundRoomGrid grid, List<string> errors)
         {
             var bodies = grid.WaterBodies;
@@ -481,6 +490,7 @@ namespace Mmorpg.Client.Editor
             {
                 var index = grid.WaterBody(cell);
                 var body = bodies[index];
+                var lowDeck = grid.IsWaterBridge(cell) && !CheckBridgeClearance(grid, cell, errors);
                 foreach (var direction in UndergroundRoomDirections.All)
                 {
                     var neighbor = cell + UndergroundRoomDirections.Step(direction);
@@ -494,7 +504,7 @@ namespace Mmorpg.Client.Editor
                     if (forbidden != null)
                     {
                         errors.Add(Error(WaterName(grid, cell) + " borders " + forbidden + " at " + CellName(neighbor)
-                            + "; water borders no chasm, bridge, or stair piece."));
+                            + "; water borders no chasm, bridge over a chasm, or stair piece."));
                         continue;
                     }
 
@@ -503,7 +513,13 @@ namespace Mmorpg.Client.Editor
                         continue;
                     }
 
-                    grid.EdgeLevels(neighbor, UndergroundRoomDirections.Opposite(direction), out var start, out var end);
+                    // The bridge's deck too low already says that its ends lie too low.
+                    if (lowDeck && UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(cell)))
+                    {
+                        continue;
+                    }
+
+                    grid.BedEdgeLevels(neighbor, UndergroundRoomDirections.Opposite(direction), out var start, out var end);
                     var floor = UndergroundRoomLayout.Height(Math.Min(start, end));
                     var lowest = body.Surface + UndergroundRoomWater.BankHeightAboveSurface;
                     if (floor >= lowest - UndergroundRoomWater.SurfaceTolerance)
@@ -538,7 +554,30 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // A chasm, a bridge, or a stair piece's cell, as water rule 5 names it, or null.
+        // Water rule 5 for a bridge cell over water: its deck lies at least
+        // UndergroundRoomWater.BridgeClearance above the surface. Returns whether it does.
+        private bool CheckBridgeClearance(UndergroundRoomGrid grid, Vector2Int bridge, List<string> errors)
+        {
+            var body = grid.WaterBodies[grid.WaterBody(bridge)];
+            var deck = UndergroundRoomLayout.Height(grid.Level(bridge));
+            var clearance = UndergroundRoomWater.BridgeClearance(grid.Kit);
+            if (deck >= body.Surface + clearance - UndergroundRoomWater.SurfaceTolerance)
+            {
+                return true;
+            }
+
+            var lowest = Mathf.CeilToInt((body.Surface + clearance - UndergroundRoomWater.SurfaceTolerance) / LevelHeight);
+            errors.Add(Error("the bridge cell at " + CellName(bridge) + " over the water '" + body.Mark + "' has its deck at " + Meters(deck)
+                + " and the surface at " + Meters(body.Surface) + "; a bridge over water keeps its deck at least " + Meters(clearance)
+                + " above the surface, so its structure, which the kit " + grid.Kit.Name + " hangs " + Meters(grid.Kit.BridgeStructureDepth)
+                + " below the deck, stays out of the water and the deck above the deep water edges " + Meters(UndergroundRoomWater.BankHeightAboveSurface)
+                + " above it. Raise the bridge and its ends to " + LevelName(lowest) + " or higher, or lower the surface to at most "
+                + Meters(deck - clearance) + "."));
+            return false;
+        }
+
+        // A chasm, a bridge over a chasm, or a stair piece's cell, as water rule 5 names it, or
+        // null.
         private static string ForbiddenNeighbor(UndergroundRoomGrid grid, Vector2Int cell)
         {
             switch (grid.Kind(cell))
@@ -546,7 +585,7 @@ namespace Mmorpg.Client.Editor
                 case UndergroundRoomCellKind.Chasm:
                     return "the chasm cell";
                 case UndergroundRoomCellKind.Bridge:
-                    return "the bridge cell";
+                    return grid.IsWater(cell) ? null : "the bridge cell";
                 case UndergroundRoomCellKind.StairDown:
                     return "the stair piece's cell";
                 case UndergroundRoomCellKind.Stair:
@@ -617,7 +656,10 @@ namespace Mmorpg.Client.Editor
         // character's step height, the shared simulation's CharacterCollisionSettings.Default.StepHeight
         // of 0.35 m, being less than a level, 0.5 m, so no character climbs a ledge of a level out
         // of the water. On a ramp whose water reaches WaterRules.BlockDepth only at its low end, a
-        // walker may stand above that depth, so the walk starts there from the shallower part.
+        // walker may stand above that depth, so the walk starts there from the shallower part. A
+        // bridge over water has two floors, its deck, which is dry, and its bed, on which a walker
+        // in the water passes below it only when the bridge leaves a walker's height above the bed;
+        // below a lower bridge the water is closed, which traps the water that has no other way out.
         private void CheckWaterExits(UndergroundRoomGrid grid, List<string> errors)
         {
             var entries = Entries(grid);
@@ -626,56 +668,77 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            var reached = Reach(grid, entries, entries.ConvertAll(opening => opening.Entry));
-            var leaves = new bool[grid.Columns, grid.Rows, 2];
-            var queue = new Queue<(Vector2Int Cell, bool Deep)>();
+            var reached = ReachStates(grid, entries, entries.ConvertAll(opening => opening.Entry));
+            var leaves = new bool[grid.Columns, grid.Rows, WalkStates];
+            var queue = new Queue<(Vector2Int Cell, bool Bed, bool Deep)>();
             for (var row = 0; row < grid.Rows; row++)
             {
                 for (var column = 0; column < grid.Columns; column++)
                 {
                     var cell = new Vector2Int(column, row);
-                    if (reached[column, row] && !grid.IsWater(cell))
+                    var dry = !grid.IsWater(cell) || grid.IsWaterBridge(cell);
+                    if (dry && (reached[column, row, WalkState(false, false)] || reached[column, row, WalkState(false, true)]))
                     {
-                        leaves[column, row, 0] = true;
-                        queue.Enqueue((cell, false));
+                        leaves[column, row, WalkState(false, false)] = true;
+                        queue.Enqueue((cell, false, false));
                     }
                 }
             }
 
-            // From the dry floor back to every state, a cell and whether the walker stands deep
-            // there, that a walker leaves the water from.
+            // From the dry floor back to every state that a walker leaves the water from: a cell,
+            // whether the walker is on the bed below a bridge over water, and whether it stands
+            // deep there.
             while (queue.Count > 0)
             {
-                var (cell, deep) = queue.Dequeue();
+                var (cell, bed, deep) = queue.Dequeue();
                 foreach (var direction in UndergroundRoomDirections.All)
                 {
                     var from = cell + UndergroundRoomDirections.Step(direction);
                     var toward = UndergroundRoomDirections.Opposite(direction);
-                    if (!IsWalkable(grid, entries, from) || !CanWalkDown(grid, entries, from, cell, toward))
+                    if (!IsWalkable(grid, entries, from))
                     {
                         continue;
                     }
 
-                    foreach (var fromDeep in new[] { false, true })
+                    foreach (var fromBed in grid.IsWaterBridge(from) ? BothFloors : DeckOnly)
                     {
-                        if (leaves[from.x, from.y, fromDeep ? 1 : 0] || !CanWade(grid, from, fromDeep, toward, out var arrivesDeep)
-                            || arrivesDeep != deep)
+                        if (fromBed && !UndergroundRoomWater.IsBedOpen(grid, from)
+                            || !TryEnter(grid, entries, from, fromBed, toward, out _, out var toBed) || toBed != bed
+                            || !CanWalkDown(grid, from, fromBed, cell, bed, toward))
                         {
                             continue;
                         }
 
-                        leaves[from.x, from.y, fromDeep ? 1 : 0] = true;
-                        queue.Enqueue((from, fromDeep));
+                        foreach (var fromDeep in new[] { false, true })
+                        {
+                            var state = WalkState(fromBed, fromDeep);
+                            if (leaves[from.x, from.y, state] || !CanWade(grid, from, fromBed, fromDeep, toward, bed, out var arrivesDeep)
+                                || arrivesDeep != deep)
+                            {
+                                continue;
+                            }
+
+                            leaves[from.x, from.y, state] = true;
+                            queue.Enqueue((from, fromBed, fromDeep));
+                        }
                     }
                 }
             }
 
-            // One error for each body, at its first stuck cell.
+            // One error for each body, at its first stuck cell; the water below a bridge that
+            // leaves too little headroom is closed, so nobody stands there.
+            bool Stuck(Vector2Int cell)
+            {
+                var bed = grid.IsWaterBridge(cell);
+                return grid.IsWater(cell) && (!bed || UndergroundRoomWater.IsBedOpen(grid, cell))
+                    && !leaves[cell.x, cell.y, WalkState(bed, IsDeepThroughout(grid, cell))];
+            }
+
             var stepHeight = CharacterCollisionSettings.Default.StepHeight;
             var reported = new HashSet<int>();
             foreach (var cell in WaterCellsOf(grid))
             {
-                if (leaves[cell.x, cell.y, IsDeepThroughout(grid, cell) ? 1 : 0] || !reported.Add(grid.WaterBody(cell)))
+                if (!Stuck(cell) || !reported.Add(grid.WaterBody(cell)))
                 {
                     continue;
                 }
@@ -684,34 +747,70 @@ namespace Mmorpg.Client.Editor
                     + "from shallower water into water " + Meters(WaterRules.BlockDepth) + " deep, reaches dry floor that the openings reach. "
                     + "A character steps up at most " + Meters(stepHeight) + ", less than a level, and a deep water edge stops a walker in "
                     + "shallower water, so give the water a way out at its own level or lower, such as a ramp, that a walker there reaches "
-                    + "without going deeper."));
+                    + "without going deeper." + LowBridges(grid, grid.WaterBody(cell), Stuck)));
             }
         }
 
-        // Whether a walker on the cell, deep when it stands where the water reaches
-        // WaterRules.BlockDepth, steps across the cell's edge in the direction past the baked deep
-        // water edges, and whether it stands deep on the other side. Those edges are one-sided:
-        // they stop a walker on dry floor or in shallower water where the water reaches that depth,
-        // and let a walker already that deep walk on and out. So a step into water that reaches the
-        // depth along the shared edge needs a deep walker and water that deep on its own side, and
-        // a deep walker steps anywhere a shallow one does. A walker on a ramp that reaches the depth
-        // at its low end only is deep when it came in at that end.
-        private static bool CanWade(UndergroundRoomGrid grid, Vector2Int from, bool deep, UndergroundRoomDirection direction, out bool arrivesDeep)
+        // What the trap of the body owes to bridges over it too low to pass below: one sentence
+        // for each such bridge beside a stuck cell of the body.
+        private static string LowBridges(UndergroundRoomGrid grid, int body, Func<Vector2Int, bool> stuck)
         {
-            var fromDeep = IsDeepAt(grid, from, direction);
-            arrivesDeep = IsDeepAt(grid, from + UndergroundRoomDirections.Step(direction), UndergroundRoomDirections.Opposite(direction));
+            var text = string.Empty;
+            foreach (var cell in WaterCellsOf(grid))
+            {
+                if (grid.WaterBody(cell) != body || !grid.IsWaterBridge(cell) || UndergroundRoomWater.IsBedOpen(grid, cell)
+                    || !Array.Exists(BridgeSides(grid, cell), side => stuck(side)))
+                {
+                    continue;
+                }
+
+                text += " The bridge at " + CellName(cell) + " leaves " + Meters(UndergroundRoomWater.BedHeadroom(grid, cell))
+                    + " of headroom and a walker needs " + Meters(CharacterCollisionSettings.Default.Height)
+                    + ", so a walker in the water does not pass below it.";
+            }
+
+            return text;
+        }
+
+        // A walker below a bridge over water is on its bed or on its deck; elsewhere there is one
+        // floor.
+        private static readonly bool[] BothFloors = { false, true };
+        private static readonly bool[] DeckOnly = { false };
+
+        // Whether a walker on the cell, on the bed below a bridge over water when fromBed is set,
+        // deep when it stands where the water reaches WaterRules.BlockDepth, steps across the
+        // cell's edge in the direction past the baked deep water edges, onto the bed of the
+        // neighbor when toBed is set, and whether it stands deep on the other side. Those edges are
+        // one-sided: they stop a walker on dry floor or in shallower water where the water reaches
+        // that depth, and let a walker already that deep walk on and out. So a step into water that
+        // reaches the depth along the shared edge needs a deep walker and water that deep on its
+        // own side, and a deep walker steps anywhere a shallow one does. A walker on a ramp that
+        // reaches the depth at its low end only is deep when it came in at that end.
+        private static bool CanWade(
+            UndergroundRoomGrid grid,
+            Vector2Int from,
+            bool fromBed,
+            bool deep,
+            UndergroundRoomDirection direction,
+            bool toBed,
+            out bool arrivesDeep)
+        {
+            var fromDeep = IsDeepAt(grid, from, fromBed, direction);
+            arrivesDeep = IsDeepAt(grid, from + UndergroundRoomDirections.Step(direction), toBed, UndergroundRoomDirections.Opposite(direction));
             return arrivesDeep ? deep && fromDeep : deep || !fromDeep;
         }
 
         // Whether the cell's water reaches WaterRules.BlockDepth at an end of its edge in the
-        // direction.
-        private static bool IsDeepAt(UndergroundRoomGrid grid, Vector2Int cell, UndergroundRoomDirection direction)
+        // direction, for a walker in it; on the deck of a bridge over water, when bed is not set,
+        // a walker stands above the water.
+        private static bool IsDeepAt(UndergroundRoomGrid grid, Vector2Int cell, bool bed, UndergroundRoomDirection direction)
         {
-            return grid.IsWater(cell) && UndergroundRoomWater.DeepestAt(grid, cell, direction) >= WaterRules.BlockDepth;
+            return grid.IsWater(cell) && (bed || !grid.IsWaterBridge(cell))
+                && UndergroundRoomWater.DeepestAt(grid, cell, direction) >= WaterRules.BlockDepth;
         }
 
         // Whether the cell's water reaches WaterRules.BlockDepth everywhere in it, also where its
-        // floor lies highest, so a walker there always stands deep.
+        // floor, or the bed below its bridge, lies highest, so a walker in it always stands deep.
         private static bool IsDeepThroughout(UndergroundRoomGrid grid, Vector2Int cell)
         {
             if (!grid.IsWater(cell))
@@ -722,38 +821,42 @@ namespace Mmorpg.Client.Editor
             var highest = int.MinValue;
             foreach (var direction in UndergroundRoomDirections.All)
             {
-                grid.EdgeLevels(cell, direction, out var start, out var end);
+                grid.BedEdgeLevels(cell, direction, out var start, out var end);
                 highest = Math.Max(highest, Math.Max(start, end));
             }
 
             return grid.WaterBodies[grid.WaterBody(cell)].Surface - UndergroundRoomLayout.Height(highest) >= WaterRules.BlockDepth;
         }
 
-        // Whether a walker on the cell steps to its neighbor in the direction without climbing: the
-        // neighbor is walkable, the step crosses both cells' edges as CanStep allows, no partition
-        // stands between them, and the neighbor's floor along their edge lies at both ends no
-        // higher than the cell's.
-        private static bool CanWalkDown(UndergroundRoomGrid grid, List<UndergroundRoomOpening> entries, Vector2Int from, Vector2Int to, UndergroundRoomDirection direction)
+        // Whether a step that TryEnter lets from the cell to its neighbor in the direction, each on
+        // the floor that the walker is on there, keeps level or goes down: no partition stands
+        // between them, and the neighbor's floor along their edge lies at both ends no higher than
+        // the cell's.
+        private static bool CanWalkDown(UndergroundRoomGrid grid, Vector2Int from, bool fromBed, Vector2Int to, bool toBed, UndergroundRoomDirection direction)
         {
-            if (!IsWalkable(grid, entries, to) || !CanCross(grid, from, direction)
-                || !CanCross(grid, to, UndergroundRoomDirections.Opposite(direction))
-                || grid.EdgeMark(from, direction) == UndergroundRoomEdgeMark.Partition)
+            if (grid.EdgeMark(from, direction) == UndergroundRoomEdgeMark.Partition)
             {
                 return false;
             }
 
-            grid.EdgeLevels(from, direction, out var fromStart, out var fromEnd);
-            grid.EdgeLevels(to, UndergroundRoomDirections.Opposite(direction), out var toStart, out var toEnd);
+            FloorEdgeLevels(grid, from, fromBed, direction, out var fromStart, out var fromEnd);
+            FloorEdgeLevels(grid, to, toBed, UndergroundRoomDirections.Opposite(direction), out var toStart, out var toEnd);
             return toStart <= fromStart && toEnd <= fromEnd;
         }
 
         // Water rule 8: a bank beside water that reaches WaterRules.BlockDepth at an end of their
         // edge is a dry flat cell, which the layout lines with the kit's curb, so a straight walk
-        // stops there; so the kit has a curb.
+        // stops there; so the kit has a curb. The floors at a bridge's ends are no such banks,
+        // since the walk goes on over the bridge, above the water.
         private void CheckDeepBanks(UndergroundRoomGrid grid, List<string> errors)
         {
             foreach (var cell in WaterCellsOf(grid))
             {
+                if (grid.IsWaterBridge(cell))
+                {
+                    continue;
+                }
+
                 foreach (var direction in UndergroundRoomDirections.All)
                 {
                     var bank = cell + UndergroundRoomDirections.Step(direction);

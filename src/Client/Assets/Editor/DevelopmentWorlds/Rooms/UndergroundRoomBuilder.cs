@@ -105,6 +105,12 @@ namespace Mmorpg.Client.Editor
             return PieceObjectName(piece, index) + "Dark";
         }
 
+        // The object of the movement barrier above the layout's piece at the index.
+        public static string BarrierObjectName(string groupName, UndergroundRoomPiece piece, int index)
+        {
+            return groupName + "Barrier_" + PieceObjectName(piece, index);
+        }
+
         public static string FloorChunkName(string groupName, int chunkX, int chunkZ)
         {
             return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
@@ -357,6 +363,7 @@ namespace Mmorpg.Client.Editor
             room.BuildFoundations();
             room.BuildChasmBottoms();
             room.BuildOpenings();
+            room.BuildBarriers();
             room.BuildWater(meshDirectory);
             room.CheckLights();
         }
@@ -798,13 +805,14 @@ namespace Mmorpg.Client.Editor
             // Box colliders under the flat cells and the half cells, one per run of cells of one
             // level along a row, from the cells' height down to below the room's lowest base; a
             // half cell's box is the whole cell, since the diagonal wall's collider closes its
-            // rock half. A ramp has a tilted box per run of its cells along a row, its top face the
+            // rock half. The bed below a bridge over water has its box at the bed's height, like a
+            // flat cell. A ramp has a tilted box per run of its cells along a row, its top face the
             // slope, over an upright box down to below the lowest base. Stair cells, the cells of a
-            // StairDown, and chasm and bridge cells have none: their pieces collide.
+            // StairDown, chasm cells, and the decks of bridges have none: their pieces collide.
             public void BuildFloorColliders()
             {
                 var bottom = FloorUnderside;
-                bool IsFloor(Vector2Int cell) => grid.IsFlat(cell) || grid.Kind(cell) == UndergroundRoomCellKind.Half;
+                bool IsFloor(Vector2Int cell) => grid.IsFlat(cell) || grid.Kind(cell) == UndergroundRoomCellKind.Half || grid.IsWaterBridge(cell);
                 bool IsRamp(Vector2Int cell) => grid.Kit.HasRamps && grid.Kind(cell) == UndergroundRoomCellKind.Stair;
                 for (var row = 0; row < grid.Rows; row++)
                 {
@@ -814,9 +822,9 @@ namespace Mmorpg.Client.Editor
                         var cell = new Vector2Int(column, row);
                         if (IsFloor(cell))
                         {
-                            var level = grid.Level(cell);
+                            var level = grid.BedLevel(cell);
                             var first = column;
-                            while (column < grid.Columns && IsFloor(new Vector2Int(column, row)) && grid.Level(new Vector2Int(column, row)) == level)
+                            while (column < grid.Columns && IsFloor(new Vector2Int(column, row)) && grid.BedLevel(new Vector2Int(column, row)) == level)
                             {
                                 column++;
                             }
@@ -960,8 +968,8 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            // A black collidable box under every run of chasm and bridge cells of one level along a
-            // row, ChasmDepth below their level, grown on every side to the middle of a wall's
+            // A black collidable box under every run of chasm cells and cells of bridges over a
+            // chasm of one level along a row, ChasmDepth below their level, grown on every side to the middle of a wall's
             // body, between the floor's margin and the wall's back: its sides end inside the
             // linings, so they never show through a lining's ragged lower edge.
             public void BuildChasmBottoms()
@@ -998,6 +1006,24 @@ namespace Mmorpg.Client.Editor
                             new Vector3(width + (2f * grow), ChasmBottomThickness, UndergroundRoomMap.CellSize + (2f * grow)),
                             true);
                     }
+                }
+            }
+
+            // A movement barrier above every piece on the room's edge whose collider ends below
+            // the containment height: an object without a collider at the barrier's center and
+            // turn, so only walking meets it.
+            public void BuildBarriers()
+            {
+                foreach (var barrier in layout.Barriers)
+                {
+                    var box = new GameObject(BarrierObjectName(groupName, layout.Pieces[barrier.Piece], barrier.Piece))
+                    {
+                        isStatic = true
+                    };
+                    box.transform.SetParent(group, false);
+                    box.transform.localPosition = barrier.Center;
+                    box.transform.localRotation = Quaternion.Euler(0f, barrier.YawDegrees, 0f);
+                    box.AddComponent<MovementBarrier>().Configure(Vector3.zero, barrier.Size);
                 }
             }
 

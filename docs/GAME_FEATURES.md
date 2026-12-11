@@ -537,7 +537,7 @@ a boarded mouth against the outside of the town's west wall, and a pit in the
 town's south-east part leads in only, down into the store's alcove. A timber
 frame at the foot of the waterside plateau's east side is the mouth of the
 waterside cave, a cave of the same rock with water in it: a river that runs
-from a spring pool to a lake, crossed only by a ford, a lake with a beach and
+from a spring pool to a lake, crossed by a ford or a timber bridge, a lake with a beach and
 an island reached over a sill, and a terrace with a pond whose brook falls
 into the spring pool. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
@@ -572,12 +572,18 @@ into the spring pool. See
 - In the waterside cave the water is waded and stops the character as on the
   surface: the ford's sill and the island's sill are waded at 60 % speed, the
   brook on the terrace is ankle deep and walked at full speed, and the river,
-  the lake, and the spring pool are too deep to enter. A curb of rough stones
-  lines every bank beside the deep water, as on a chasm's rim, so a click into
-  the deep water walks the character to the curb and no further, or around
-  through the ford. The rivers flow downstream, slower along their banks, and
-  foam over the ford and before the brook's lip; the brook falls into the
-  spring pool, which churns where it lands.
+  the lake, and the spring pool are too deep to wade into. A curb of rough
+  stones lines every bank beside the deep water, as on a chasm's rim, so a
+  click into the deep water walks the character to the curb and no further,
+  or around through the ford or over the bridge. A character that steps off a
+  higher floor beside a bank, such as an end of the bridge or the terrace's
+  edge, can land in the deep water and walks out of it along its bed. Short ramps lead up onto the bridge,
+  which crosses the river dry, high above the water, between rails that keep
+  everyone on its deck; the river runs on below it, high enough for a
+  character who fell into the river to walk below it. The rivers flow
+  downstream, slower along their banks, and foam over the ford and before the
+  brook's lip; the brook falls into the spring pool, which churns where it
+  lands.
 - A left click on a timber frame, on the ground inside it, or on a shaft's
   top, the mine's or the root cellar's hatch, takes the way through, as on a
   stair. The right-click menu offers

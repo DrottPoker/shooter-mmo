@@ -30,7 +30,7 @@ namespace Mmorpg.Client.Editor
         // A chasm cell, ~: open, without a floor.
         Chasm,
 
-        // A bridge cell, = or |, over a chasm.
+        // A bridge cell, = or |, over a chasm, or over water when the water layer marks it.
         Bridge,
 
         // The cell of a Frame or a Shaft in the rock, which holds the piece's niche.
@@ -510,6 +510,37 @@ namespace Mmorpg.Client.Editor
         public bool IsRamp(Vector2Int cell)
         {
             return Kit.HasRamps && Kind(cell) == UndergroundRoomCellKind.Stair;
+        }
+
+        // A bridge cell over water: a bridge cell that the water layer marks as a cell of a body.
+        public bool IsWaterBridge(Vector2Int cell)
+        {
+            return Kind(cell) == UndergroundRoomCellKind.Bridge && IsWater(cell);
+        }
+
+        // The level of the floor below the water: for a bridge cell over water its bed, which
+        // lies at the level of the cells beside it, and for any other cell its own level.
+        public int BedLevel(Vector2Int cell)
+        {
+            if (!IsWaterBridge(cell))
+            {
+                return Level(cell);
+            }
+
+            return Level(cell + UndergroundRoomDirections.Step(UndergroundRoomDirections.Across(BridgeDirection(cell))[0]));
+        }
+
+        // The levels of the floor below the water along the cell's edge in the direction, as
+        // EdgeLevels gives them, but the bed's for a bridge cell over water.
+        public void BedEdgeLevels(Vector2Int cell, UndergroundRoomDirection direction, out int start, out int end)
+        {
+            if (IsWaterBridge(cell))
+            {
+                start = end = BedLevel(cell);
+                return;
+            }
+
+            EdgeLevels(cell, direction, out start, out end);
         }
     }
 }

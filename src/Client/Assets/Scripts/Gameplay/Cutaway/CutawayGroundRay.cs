@@ -4,21 +4,22 @@ using UnityEngine;
 namespace Mmorpg.Client.Gameplay
 {
     // A ray into the baked collision that passes what is not drawn: the hidden parts of an open
-    // building, so a click reaches the floor below a hidden roof or behind a cut wall, and the
-    // one-sided walls of an underground room wherever it does not meet their front face. The
-    // baked collision still holds those parts: they stop movement for everyone alike.
+    // building, so a click reaches the floor below a hidden roof or behind a cut wall, the
+    // one-sided walls of an underground room wherever it does not meet their front face, and the
+    // movement barriers above a room's low walls. The baked collision still holds those parts:
+    // they stop movement for everyone alike.
     public static class CutawayGroundRay
     {
         // How often a ray goes on behind a part that is not drawn before it gives up.
         public const int MaximumPasses = 8;
 
-        // Where the ray meets the collision of the layers, nearest first, past every hidden part
-        // and every one-sided wall seen from behind. Without a cutaway that hides something and
-        // without walls it is one raycast.
+        // Where the ray meets the collision of the layers, nearest first, past every hidden part,
+        // every one-sided wall seen from behind, and every barrier. Without a cutaway that hides
+        // something and without undrawn boxes it is one raycast.
         public static bool TryCast(
             ICollisionWorld collisionWorld,
             WorldCutaway cutaway,
-            OneSidedWalls walls,
+            UndrawnBoxes undrawn,
             Ray ray,
             float maximumDistance,
             uint layerMask,
@@ -50,7 +51,7 @@ namespace Mmorpg.Client.Gameplay
                     && cutaway.TryPassHiddenPart(ray.origin, direction, distance, out resume);
                 if (!passes)
                 {
-                    passes = walls != null && walls.TryPass(ray.origin, direction, distance, out resume);
+                    passes = undrawn != null && undrawn.TryPass(ray.origin, direction, distance, out resume);
                 }
 
                 if (!passes)

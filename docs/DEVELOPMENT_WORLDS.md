@@ -386,7 +386,7 @@ is the first room with water, drawn in its map like its floor.
 | `keep-cellar-lower` | underground | X `0` to `24`, Z `1220` to `1236` | The lower cellar, a crypt with a raised part, 202 m north of the upper cellar |
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
 | `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, a store with a timber frame that leads out, and an alcove that a pit drops into |
-| `waterside-cave` | underground | X `384` to `428`, Z `1416` to `1454` | The [waterside cave](#the-waterside-cave), built of the cave kit and entered from the waterside: a river with a ford, a lake with an island and a beach, a spring pool, and a terrace with a pond and a brook that falls into the pool |
+| `waterside-cave` | underground | X `384` to `428`, Z `1416` to `1454` | The [waterside cave](#the-waterside-cave), built of the cave kit and entered from the waterside: a river with a ford and a bridge, a lake with an island and a beach, a spring pool, and a terrace with a pond and a brook that falls into the pool |
 
 Eight transitions join them, two of them one way only, each with an
 arrival-only end that has no volume:
@@ -646,8 +646,9 @@ waterside plateau's east ramp, facing east.
 | Part | Area | Floor | Notes |
 | --- | --- | --- | --- |
 | West floor | X `386` to `402`, Z `1418` to `1452`, its corners cut, and on east between the river and the lake to X `412`, Z `1428` to `1434` | 2 | The kit's `Frame` of `waterside-cave-mouth`'s end 1 in its west wall, the opening at Z `1432.3` to `1433.7` on the wall's line X `386`; two `Pillar`s at `(395, 1443)` and `(395, 1427)` |
-| Ford | X `408` to `410`, Z `1430` to `1442`, across the river | 2 to 1 to 2 | Two ramp cells fall 1 m from the floor south of the river to the sill, X `408` to `410`, Z `1434` to `1438`, and two rise again to the floor north of it; the water stands 0.65 m deep on the sill and shallower up the ramps. East and west of the sill the river's bed falls 1 m over two ramp cells each, the ford's shoulders, to its full depth. The only way across the river |
-| North and east floor | X `404` to `420`, Z `1438` to `1444`, north of the ford, and on along the cave's east side, X `416` to `426`, Z `1418` to `1444` | 2 | Reached only over the ford |
+| Ford | X `408` to `410`, Z `1430` to `1442`, across the river | 2 to 1 to 2 | Two ramp cells fall 1 m from the floor south of the river to the sill, X `408` to `410`, Z `1434` to `1438`, and two rise again to the floor north of it; the water stands 0.65 m deep on the sill and shallower up the ramps. East and west of the sill the river's bed falls 1 m over two ramp cells each, the ford's shoulders, to its full depth. One of the two ways across the river, waded |
+| Bridge | X `398` to `408`, Z `1442` to `1444`, across the river's north-south arm | 2 to 2.5 to 2 | A ramp cell rises 0.5 m east from the west floor to an end at 2.5, X `400` to `402`; the kit's `Bridge` crosses the river at X `402` to `404` with its deck's top at 2.5, 0.85 m above the water, so its beams, which reach 0.46 m below the deck's top, stay out of it; an end at 2.5, X `404` to `406`, and a ramp cell down 0.5 m east to the north and east floor. The other way across the river, dry. The river runs on below it over its bed at 0, and the deck's underside lies 2.3 m above that bed, more than a walker's 2 m, so a walker in the river passes below it |
+| North and east floor | X `404` to `420`, Z `1438` to `1444`, north of the ford, and on along the cave's east side, X `416` to `426`, Z `1418` to `1444` | 2 | Reached over the ford or the bridge |
 | Terrace ramp | X `420` to `424`, Z `1438` to `1444` | 2 to 3.5 | Three ramp cells, two wide, that rise north onto the terrace |
 | Terrace | X `406` to `426`, Z `1444` to `1452` | 3.5 | 1.5 m above the floors; its edge toward the floor below is a face that nobody climbs, and toward the spring pool a curb, 1.85 m above the pool |
 | Island | X `410` to `414`, Z `1422` to `1424`, in the lake | 2 | Dry, its shores lined with curbs; reached from the east floor over the island's sill |
@@ -662,7 +663,7 @@ The water, every body a `WaterBody` with its id in the World, in the object
 | `waterside-cave-upper-pond` | Lake | X `414` to `418`, Z `1446` to `1452`, on the terrace | 3.15 | 0.65 m deep on its north cells, its floor at 2.5; two ramp cells, two wide, rise south out of it onto the terrace |
 | `waterside-cave-brook` | River | X `406` to `414`, Z `1450` to `1452`, along the terrace's north wall | 3.15 | 0.15 m deep over a floor at 3, walked at full speed; it leaves the pond, which it meets at its level, flows west at 0.8 m/s, foams toward its lip, and falls 1.5 m into the spring pool |
 | `waterside-cave-spring-pool` | Lake | X `402` to `406`, Z `1448` to `1452` | 1.65 | 1.65 m deep; the brook's waterfall lands in it, at `(405.12, 1451)`, 0.88 m out from the lip at X `406`, where the water churns and spreads |
-| `waterside-cave-river` | River | From the spring pool south along X `402` to `404` to Z `1434`, east along Z `1434` to `1438` to X `416`, and south along X `412` to `416` into the lake, with the ford's two arms on X `408` to `410` | 1.65 | 1.65 m deep, but 0.65 m on the ford's sill and shallower on its ramps; it flows at 0.8 m/s from the spring pool, which it meets at its level, to the lake, slower along its banks, and foams over the ford |
+| `waterside-cave-river` | River | From the spring pool south along X `402` to `404` to Z `1434`, below the bridge at Z `1442` to `1444`, east along Z `1434` to `1438` to X `416`, and south along X `412` to `416` into the lake, with the ford's two arms on X `408` to `410` | 1.65 | 1.65 m deep, but 0.65 m on the ford's sill and shallower on its ramps; it flows at 0.8 m/s from the spring pool, which it meets at its level, to the lake, on below the bridge, slower along its banks, and foams over the ford |
 | `waterside-cave-lake` | Lake | X `400` to `424`, Z `1418` to `1428`, around the island | 1.65 | 1.65 m deep, but on the beach and on the island's sill |
 
 The waterfall, `WatersideCaveWaterfall_Brook`, is the brook's column with its
@@ -672,9 +673,26 @@ deep. The kit's `Curb`, rough stones 0.5 m high on the water's first 0.4 m over
 a face of rock 2 m down, lines every dry floor beside water that reaches the
 block depth of 1.2 m, 46 of them: both banks of the river, the spring pool's
 shore and the terrace's edge over it, the lake's shores, and the island's. So a
-walk toward deep water stops on the bank, and a dry floor beside water lies at
-least 0.3 m above its surface everywhere, as the
-[water rules](../content/README.md#validation) require.
+walk on a bank toward deep water stops there, and a dry floor beside water lies
+at least 0.3 m above its surface everywhere, as the
+[water rules](../content/README.md#validation) require. Two floors lie higher
+beside a bank and are ledges, from which a straight walk can land in the deep
+water, as water rule 8 says: the bridge's raised ends, X `400` to `402` and
+`404` to `406`, Z `1442` to `1444`, a level above the river's banks north and
+south of them, where a walk past the end of the bridge's rail crosses the top
+of the bank's curb into the river; and the terrace's edge above the river's
+east bank, X `406`, Z `1446` to `1448`, 1.5 m high, where a walk north-west
+off it clears the curb on the bank's north edge as it falls into the spring
+pool. From both, the way out leads along the beds of the pool and the river,
+below the bridge, and up the ford's west shoulder.
+
+The walls beside water stand at its bank level, as the
+[layout](../content/README.md#the-layout) places them: beside the spring pool,
+the river, and the lake at 2 m, as high as the cave's dry floor, and beside the
+upper pond and the brook at 3.5 m, the terrace's floor, each lined with the
+kit's wall down to the bed. So the top of the spring pool's north wall lies
+about 1 m above the terrace, and a walk from the terrace or the brook's lip
+toward the rock north of the pool falls into the pool and stops at that wall.
 
 Six of the kit's torches on iron stands light the cave's edges, each
 colliding: at `(386.4, 1437)` north of the entry, `(399, 1451.6)` in the north
@@ -975,16 +993,45 @@ simulation:
   ford's and the island's sills are 0.65 m deep and waded at 60 % speed, the
   brook 0.15 m deep and walked at full speed, the upper pond waded, and the
   spring pool, the river, and the lake 1.65 m deep; the island and the top of
-  the beach are dry. Routes from the arrival inside the mouth cross the ford's
-  sill to the east floor, the island, over its sill, and the terrace; straight
-  walks cross the ford, the island's sill, and down the beach, never deeper
-  than the block depth, and a walker on the river's bed below the spring pool
-  walks out over the ford's west shoulder. A straight walk from a dry floor
-  toward deep water, from both banks of the river, three shores of the lake,
-  the island, and the terrace over the spring pool, stops at the curb, the
-  walker's radius before the water's edge, without standing in water, and a
-  wader on a sill who turns toward the deep water beside it is stopped by the
-  baked deep water edge.
+  the beach are dry, and the river below the bridge, probed from below its
+  deck, is 1.65 m deep. Routes from the arrival inside the mouth cross the
+  ford's sill or the bridge to the east floor, the island, over its sill, and
+  the terrace, and the route to the east floor crosses the bridge; a route
+  from one end of the bridge to the other arrives dry; straight walks cross
+  the ford, the island's sill, and down the beach, never deeper than the block
+  depth, a straight walk over the bridge never touches water, and a walker on
+  the river's bed below the spring pool walks below the bridge and out over
+  the ford's west shoulder. A straight walk from a dry floor toward deep
+  water, from both banks of the river, three shores of the lake, the island,
+  and the terrace over the spring pool, stops at the curb, the walker's radius
+  before the water's edge, without standing in water; a walk off the bridge's
+  deck over either side stops at a rail; a straight walk from each raised end
+  of the bridge toward the river beside it, north-east, south-east,
+  north-west, and south-west, lands in the river, 1.65 m deep, and one
+  north-west off the terrace's edge lands in the spring pool, so the tests
+  notice when these ledges change, and from where each lands a route leads
+  along the bed, below the bridge from north of it, and up the ford's west
+  shoulder to the floor north of the ford, dry; a wader on a sill who turns
+  toward the deep water beside it is stopped by the baked deep water edge; and
+  a straight walk north-west from the brook's lip or from the terrace toward
+  the rock north of the spring pool, which once stepped onto the pool's north
+  wall and fell behind it out of the world, ends on the pool's bed against
+  that wall, from where the walker walks out the same way.
+- `DevelopmentWorldLayoutTests.RoomContainment.cs` walks every mapped room of
+  every development World: from the middle of every floor cell beside the
+  room's rock, on a plain floor, a ramp, a bridge's deck, or the bed of water,
+  a straight walk toward each of the eight directions, 10 m for 4 seconds,
+  never falls below the room's lowest floor, a chasm's bottom, or a
+  `StairDown`'s well, and never leaves the place's bounds in plan. It covers
+  about 3,300 walks in under two seconds; it does not start on props, half
+  cells, chasms, openings, or drops, nor from cells away from the rock, and it
+  checks straight walks only, not every route. Every room passes it since the
+  movement barriers close the rock above low walls; in the quarry mine two
+  walks south-west off the ledge's west end once stepped onto the top of the
+  hall's west wall, level with the ledge, and fell behind it, and
+  `QuarryMineWalkerWhoWalksOffTheLedgeTowardTheHallsWestWallStaysInTheMine`
+  keeps them as named cases that end inside the mine, never below the hall's
+  floor.
 - The outpost lies beyond the interest exit radius from the town.
 
 The Unity `AuthoredGameplayAssetTests` check that both scenes keep the World
@@ -1020,28 +1067,34 @@ directional light, that the scene names the look and the click area of every
 transition end, and that the checked-in bake
 holds exactly the scene's boxes, terrain cells, mesh triangles, and water
 surfaces, deep water edges where there is water, and one movement-only box per
-placed resource node, in the chunks of the surface and the chunks that the
-boxes of each underground place reach.
+placed resource node and per movement barrier, in the chunks of the surface and
+the chunks that the boxes of each underground place reach.
 `UndergroundRoomSceneTests` checks every room of every World that has a room
 map, without naming one: its group holds exactly the layout's pieces at their
 places and turns, each drawing the meshes of the kit's model or, for a wall
 that leans beside a ramp, the sheared copies of them, and besides them
 only the floor's meshes and colliders, the foundations, the chasms' bottoms,
-the dark of its stairs, and its water and waterfalls; every body of its water
+the dark of its stairs, its water and waterfalls, and its movement barriers;
+the layout's movement barriers stand in it, each an object without a collider
+at the barrier's place and turn whose `MovementBarrier` reaches from the top of
+its piece's colliders, a leaning wall's high end, up to the room's containment
+height; every body of its water
 is an object at the body's surface with its `WaterBody`, the body's id and
 kind, the layout's surface in a readable mesh whose every triangle faces up,
 the water material without shadows, no collider, and neither static batching
 nor occlusion, and every waterfall an object with the waterfall material, its
 column from the river's surface at the lip down to the water below, and its
 spray; the water of every World with rooms validates, and the waterside cave
-holds its five bodies and the brook's waterfall; its `RoomCutaway` validates and holds every piece
+holds its five bodies, the brook's waterfall, and its one `Bridge` over the
+river with the river's bed below it as floor; its `RoomCutaway` validates and holds every piece
 that the kit cuts with the layout's joins, an outer wall with a normal that
 points away from the room's floor; a ray down at the middle of every flat cell
 meets the floor's collider at the cell's height, and a floor mesh draws the
 cell's quad there in the kit floor's material; a ray down at every ramp cell
 meets the ramp's collider at the slope's height, at a half cell's open half
-the floor's collider, at a chasm cell nothing above its black bottom, and at a
-bridge cell the deck; the lowest point that a leaning wall draws at each end
+the floor's collider, at a chasm cell nothing above its black bottom, at a
+bridge cell the deck, and at a bridge over water, below the deck, the bed's
+collider at the bed's height, drawn as a floor; the lowest point that a leaning wall draws at each end
 lies on the floor in front of it, and its collider reaches from the lower
 floor to the wall's height above the higher; the volume of every stair's
 transition lies on its two far steps and holds their tops, that of every
@@ -1060,16 +1113,23 @@ shadows or a cookie, reach any renderer of it; along every run of wall the
 texture coordinates of two neighbors' faces toward the room agree, modulo 1,
 where their feet meet at one height, apart from the dark stone of the base and
 the coping; the builder's stair, niche, and chasm measures are those of the
-kit's colliders, and `CurbDepth` is the depth of the kit's `Curb` collider and
-of its rock face's top row; the panels at a stair up's top collide as one-sided walls and
+kit's colliders, `CurbDepth` is the depth of the kit's `Curb` collider and
+of its rock face's top row, the kit's `BridgeDeckThickness` is the depth of
+the `Bridge`'s deck collider below its top, and its `BridgeStructureDepth` how
+far the `Bridge`'s meshes reach below the deck's top; the kit's `WallHeight`
+is the top of the colliders of its walls, its `WallDiagonal`, its `Frame`, and
+its `Shaft`, and its `WallThickness` how deep a wall's and a lintel's collider
+reach behind the piece's line; the panels at a stair up's top collide as one-sided walls and
 draw nothing; every `Void` box of a stair down lies `StairDownVoidGap` behind
 the kit's well and steps and joins its neighbors at the corners; every lining
-stands at its own place below the cut root of its lined wall, a post's lining
-below a lined wall that the post joins; every
+stands at its own place below the cut root of its lined wall, straight below
+that wall, the post, or the lining above it, a post's linings below a lined
+wall that the post joins; every
 chasm bottom ends inside the bodies of the walls around it, short of their
 back faces; and a click from the orbit camera's default pitch outside
 every outer wall reaches the floor behind it while the cutaway cuts the wall,
-and ends on the wall's back face without the cutaway.
+and ends on the wall's back face without the cutaway, with the scene's one-sided
+walls and movement barriers among the boxes that a click passes.
 `UndergroundRoomEntranceTests` checks every entrance of the library, open and
 in its closed look, in all four facings: its boxes and which of them collide,
 its volume inside its click area, its arrival beyond its open side on the
@@ -1082,16 +1142,28 @@ World in a temporary folder, `UndergroundRoomMapTests` the map's format
 and its errors, and `UndergroundRoomWaterTests` the water: each water rule on a
 small map with the error that names the cell, among them a shelf of shallow
 water beside deep water that traps a walker, a ford too deep to join two
-openings, two bodies that touch at a corner, and a waterfall that would land
-beyond the body it falls into, a valid map with water, the curb
-on a bank beside deep water, a river's flow along an L-shaped course and
+openings, two bodies that touch at a corner, a waterfall that would land
+beyond the body it falls into, and a brook on a bridge's end that would fall
+through it into the river below, a valid map with water, the curb
+on a bank beside deep water, the walls beside a deep and a shallow body and
+beside their ramp cells at the bank level with their linings down to the bed,
+a leaning wall where a ramp's end rises above the bank level, and as many
+linings as reach a bed more than one lining below, a river's flow along an L-shaped course and
 through a change of width, its slowdown at a bank, flow and foam 0 on both
 sides of a junction, the waterfall's lip, width, and heights, the churn where
 it lands, and the foam before the lip and over a shallow sill.
 `CutawayWallBuilderTests` checks the builders' wall helper,
-`OneSidedWallsTests` that a click passes a one-sided wall everywhere but on
-its front face seen from the front, and `WorldBuilderTests` that the World's
-edge leaves out the underground area.
+`UndrawnBoxesTests` that a click passes a one-sided wall everywhere but on
+its front face seen from the front, and a movement barrier from every side, on
+the floor and above a wall, to the floor beyond it, two overlapping barriers at
+a corner too, that a click on a plain wall's top below a barrier lands on the
+top, that a ray grazing a barrier ends, and that the scene's walls and barriers
+are read from their boxes, a barrier without a collider;
+`MovementBarrierTests` that the bake reads an enabled barrier as one box on the
+character movement layer alone, turned and scaled with its object, which a
+movement ray meets and combat's queries never do, and refuses a barrier with a
+side of zero; and `WorldBuilderTests` that the World's edge leaves out the
+underground area.
 
 ## Building Authoring
 
@@ -1396,13 +1468,14 @@ origin is the place's south-west corner at the World's ground height:
 - A `RoomCutaway` on the group with the layout's footprint and every piece that
   the kit cuts: an outer wall with the point on its back face and its normal out
   of the room, turned into the room's space, and any other piece with the
-  pieces it joins. A lining below a chasm's floor moves below the cut root of
-  its lined wall, keeping its place, so it is cut with that wall and nothing
-  of it stays standing over the chasm when the wall is cut. A post's lining is
-  the end of the lining of the first lined wall that the post joins, so it
-  moves below that wall's cut root, not the post's: when a cut of another wall
-  at the corner hides the post, the standing wall keeps its lining's end and
-  no slot opens beside it. The
+  pieces it joins. A lining below a chasm's floor or below a wall beside water
+  moves below the cut root of its lined wall, keeping its place, so it is cut
+  with that wall and nothing of it stays standing over the chasm or the water
+  when the wall is cut. A post's linings are the end of the linings of the
+  first lined wall that the post joins, so they move below that wall's cut
+  root, not the post's: when a cut of another wall at the corner hides the
+  post, the standing wall keeps its linings' end and no slot opens beside it.
+  The
   kit's `UndergroundKitPiece` leaves the scene. So the wall nearest the camera and
   every piece in the camera's way are cut down to their base, as **The rooms**
   under [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway)
@@ -1411,31 +1484,35 @@ origin is the place's south-west corner at the World's ground height:
   masonry kit and 4 by 4 for the cave kit, that holds floor,
   `<Group>Floor_<x>_<z>`, with its mesh asset `M_<Scene>_<Group>Floor_<x>_<z>`
   in the World's terrain folder, `Assets/Art/Terrain/<Scene>`. It draws every
-  flat cell as a quad, every ramp cell as its slope, the open half of every
+  flat cell as a quad, the bed below every bridge over water as a quad at the
+  bed's level, every ramp cell as its slope, the open half of every
   half cell, and, for a kit with a floor margin, the strip that reaches in
   under every wall, all in the kit floor's material, and every ledge, the
   upright face between two floors of different heights or below a bridge's
   end, in the material of the kit wall's base, drawn on its side toward the
   lower floor or the bridge only and without a collider, its texture running on across cells and chunks at the scale
   of the kit's own pieces; it receives shadows and casts none. A mesh asset
-  that no chunk makes any more is deleted. Below the flat cells and the half
-  cells stand box colliders, one per run of cells of one level along a row,
+  that no chunk makes any more is deleted. Below the flat cells, the half
+  cells, and the beds below bridges over water stand box colliders, one per
+  run of cells of one level along a row, a bed counted at its own level,
   `<Group>FloorBox_<column>_<z>` with the run's first column and its row
   counted from the south, from the cells' top down to 0.5 m below the room's
   lowest floor; a half cell's box is the whole cell, since the diagonal wall's
   collider closes its rock half. A run of ramp cells has a tilted box,
   `<Group>Ramp_<column>_<z>`, its top face the slope, over an upright box,
   `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
-  a stair down, and chasm and bridge cells have none: their pieces collide.
+  a stair down, chasm cells, and the decks of all bridges have none: their
+  pieces collide.
 - Black foundations, `<Group>Foundation_<n>`, `Void` boxes without colliders
   below every wall, diagonal wall, frame, and shaft that stands above the
   room's lowest floor, in the wall's thickness from that floor up to the wall,
   so nothing shows below a raised part. Below a wall that leans beside a ramp
   the box leans with it, its top along the wall's foot. A wall on a chasm's
-  edge gets one more, from the lowest floor up to its lining's foot, 2.3 m
-  below the wall's foot, `ChasmLiningDrop`, when that foot lies above the
-  lowest floor, so the rock below a high chasm shows no gap.
-- Below every run of chasm and bridge cells along a row, a black collidable
+  edge or beside water gets one more instead, from the lowest floor up to its
+  lowest lining's foot, each lining 2.3 m below the piece above it,
+  `ChasmLiningDrop`, when that foot lies above the lowest floor, so the rock
+  below a high chasm or a high body of water shows no gap.
+- Below every run of chasm cells and bridge cells over a chasm along a row, a black collidable
   `Void` box, `<Group>ChasmBottom_<column>_<z>`, 0.2 m thick with its top 2 m
   below the chasm's level, where the curbs' rock ends, grown on every side by
   half the kit's floor margin and wall thickness together, 0.4 m for the cave
@@ -1445,7 +1522,9 @@ origin is the place's south-west corner at the World's ground height:
   rock there, facing the bridge, from its level down to the bottom: under the
   floor's edge toward the bridge, and where a curb ends at the bridge, from the
   floor's edge out to the curb's rock face, `CurbDepth`, 0.4 m, into the
-  chasm, as [The Layout](../content/README.md#the-layout) gives them.
+  chasm, as [The Layout](../content/README.md#the-layout) gives them. A
+  bridge over water has no such box: the ledges at its ends reach down to its
+  bed, the river's floor below it.
 - For a stair up, three undrawn panels that collide, 2.2 m high above the
   flight's top, each a box collider with a `OneSidedWall` and no renderer, from
   `DevelopmentWorldBuilder.UndrawnOneSidedBox`: one 0.2 m thick behind its
@@ -1459,6 +1538,19 @@ origin is the place's south-west corner at the World's ground height:
   bottom, so the black never flickers through the stone. Each
   stair's dark is the group `<Piece>_<index>Dark` at the stair's place. A frame
   or a shaft brings its black niche in the kit's piece.
+- A movement barrier above every wall, diagonal wall, frame, and shaft whose
+  collider ends below the room's containment height, the room's highest floor,
+  a ramp's high end included, plus the kit's `WallHeight`, 2.5 m:
+  `<Group>Barrier_<Piece>_<index>`, an object without a collider at the
+  barrier's center and turned with its piece, whose `MovementBarrier` box
+  reaches from the top of the piece's collider, a leaning wall's high end, up
+  to the containment height, along the piece, 2 m or a diagonal's 2.83 m, and
+  the kit's `WallThickness` deep behind the piece's line. The bake reads it as
+  a box for character movement alone, so no walker steps from a high floor onto
+  a low wall's top and falls behind it, while the camera, the pointer, and
+  combat's line of sight pass it and a click passes it from every side. A room
+  whose floor lies at one level has none, and a stair up none, since its flight
+  rises behind its edge.
 - The opening of each stair, frame, and shaft, named with `NameOpening`:
   `StairsUp` with the bounds of the stair's piece, `StairsDown` with the
   bounds of the stair's piece and its dark, and `PassageExit` for a frame or `LadderUp` for a shaft with the bounds of its
@@ -1539,15 +1631,33 @@ bank beside deep water. To add water to a room:
    The higher the fall, the further out from the lip its water lands, and it
    lands on a cell of the lower body. Two bodies that touch only at a corner
    lie at the same surface or at least 0.3 m apart.
-5. Rebuild and bake. The builder builds every body and every waterfall, the
-   layout puts the kit's `Curb` on every bank beside deep water, so a walk
-   stops there, as on a chasm's rim, and the bake reads the water.
+5. To cross water dry, put a bridge over it: a `=` or `|` cell in `rows`,
+   marked with the body's letter in `water`, between two flat cells of that
+   body at one level, its bed, and with a floor at the bridge's level at each
+   end. Keep the bridge's structure clear of the surface: its deck lies at
+   least 0.46 m above the water in the cave kit, how far its beams hang below
+   the deck, so neither the beams nor the deck stand in the water. The water
+   runs on below the bridge, but water below a low bridge is closed to a
+   walker in it: a walker in the water passes below only where the deck's
+   underside, 0.2 m below the deck, lies at least 2 m, a character's height,
+   above the bed. Over a bed at 0 a bridge with its deck at 2.5 lets a walker
+   through, so lift the bridge a level above a floor at 2 on raised ends that
+   ramps reach, as the waterside cave's does; behind a lower one, the water
+   needs a way out of its own, or the map fails with an error that names the
+   bridge and its headroom.
+6. Rebuild and bake. The builder builds every body and every waterfall, the
+   layout puts the kit's `Curb` on every bank beside deep water, so a walk on
+   the bank stops there, as on a chasm's rim, and the bake reads the water. A
+   floor that lies higher beside a bank, such as a bridge's raised end, is a
+   ledge from which a walk can land in the water, as
+   [water rule 8](../content/README.md#validation) says.
 
 A map that breaks a rule stops the rebuild with the
 [water rules'](../content/README.md#validation) errors, each naming the body
 and the cell. The surface's water carves its beds into a terrain; a room's
 floor is its bed, and the room's floor colliders lie below the water, never
-over it, so the water counts.
+over it, so the water counts. Below a bridge the bed has its floor and its
+collider as a flat cell, and the bridge's deck lies above the water.
 
 ### The Rules Of Every Room
 
@@ -1629,7 +1739,10 @@ The rules of every underground room:
   in it, a bank beside deep water has the same curb as a chasm's rim, and
   nobody gets stuck in the water: from every water cell a level walk or a drop
   that never steps from shallower water into deep water leads to dry floor, as
-  [Water In A Room](#water-in-a-room) describes.
+  [Water In A Room](#water-in-a-room) describes. A bridge over water keeps its
+  structure clear of the surface, and the water below a bridge whose deck
+  leaves less than a walker's height above the bed is closed to a walker in
+  it.
 - Every actor stands on a flat patch of floor at the height of its cell's
   level, and every spawn and patrol point of an aggressive Mob lies at least
   20 m from every arrival of its place, so nobody arrives into a fight.

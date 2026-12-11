@@ -1354,10 +1354,17 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // Rule 12: a bridge cell leads from a flat cell or a bridge cell of its direction at its
-        // level to another, with a chasm cell on each side.
+        // Rule 12: a bridge cell leads from a flat cell without water or a bridge cell of its
+        // direction at its level to another. A bridge over a chasm has a chasm cell on each side.
+        // A bridge over water is a cell of the water itself, with a flat cell of that water on
+        // each side, both at one level, its bed, and the cells of one bridge over water share
+        // their bed. No water lies at a bridge's end, where a waterfall into the water below the
+        // bridge would pass through the bridge's end, since water rule 5 leaves a waterfall's
+        // edges open; water at an end where no water may lie at all, such as a drop's cell, is
+        // water rule 2's to report.
         private void CheckBridges(UndergroundRoomGrid grid, List<string> errors)
         {
+            var overWater = new List<Vector2Int>();
             for (var row = 0; row < grid.Rows; row++)
             {
                 for (var column = 0; column < grid.Columns; column++)
@@ -1379,18 +1386,92 @@ namespace Mmorpg.Client.Editor
                             errors.Add(Error(name + " needs a flat cell or a bridge cell of its direction at its level at its "
                                 + UndergroundRoomDirections.Name(direction) + " end, at " + CellName(end) + "."));
                         }
-                    }
-
-                    foreach (var direction in UndergroundRoomDirections.Across(along))
-                    {
-                        var side = cell + UndergroundRoomDirections.Step(direction);
-                        if (grid.Kind(side) != UndergroundRoomCellKind.Chasm)
+                        else if (!bridge && grid.IsWater(end) && ForbiddenGround(grid, end) == null)
                         {
-                            errors.Add(Error(CellName(side) + " beside " + name + " must be a chasm cell (~)."));
+                            errors.Add(Error(name + " has " + WaterName(grid, end) + " at its " + UndergroundRoomDirections.Name(direction)
+                                + " end; a bridge ends on a flat cell without water or on a bridge cell of its direction, so move the water off that cell."));
                         }
                     }
+
+                    var sides = BridgeSides(grid, cell);
+                    // Water on a chasm cell is rule 2's to report.
+                    var chasmSide = Array.FindIndex(sides, side => grid.Kind(side) == UndergroundRoomCellKind.Chasm);
+                    var waterSide = Array.FindIndex(sides, side => grid.IsWater(side) && grid.Kind(side) != UndergroundRoomCellKind.Chasm);
+                    if (chasmSide >= 0 && waterSide >= 0)
+                    {
+                        errors.Add(Error(name + " has the chasm cell at " + CellName(sides[chasmSide]) + " on one side and "
+                            + WaterName(grid, sides[waterSide]) + " on the other; a bridge crosses either a chasm, with a chasm cell on each side, "
+                            + "or water, with a flat cell of that water on each side."));
+                        continue;
+                    }
+
+                    if (!grid.IsWater(cell))
+                    {
+                        foreach (var side in sides)
+                        {
+                            if (grid.Kind(side) == UndergroundRoomCellKind.Chasm)
+                            {
+                                continue;
+                            }
+
+                            var hint = grid.IsWater(side)
+                                ? "; a bridge over water is a cell of that water too, so mark " + name + " with '"
+                                    + grid.WaterBodies[grid.WaterBody(side)].Mark + "' in the water layer"
+                                : string.Empty;
+                            errors.Add(Error(CellName(side) + " beside " + name + " must be a chasm cell (~)" + hint + "."));
+                        }
+
+                        continue;
+                    }
+
+                    var wrong = Array.FindAll(sides, side => !grid.IsFlat(side) || grid.WaterBody(side) != grid.WaterBody(cell));
+                    if (wrong.Length > 0)
+                    {
+                        var cells = Array.ConvertAll(wrong, CellName);
+                        errors.Add(Error(WaterName(grid, cell) + " lies below a bridge, so "
+                            + (cells.Length == 1 ? "the cell beside it at " + cells[0] + " must be a flat cell" : "the cells beside it at " + cells[0] + " and " + cells[1] + " must be flat cells")
+                            + " of that water."));
+                        continue;
+                    }
+
+                    if (grid.Level(sides[0]) != grid.Level(sides[1]))
+                    {
+                        errors.Add(Error("the cells at " + CellName(sides[0]) + " and " + CellName(sides[1]) + " beside " + name + " lie at "
+                            + LevelName(grid.Level(sides[0])) + " and " + LevelName(grid.Level(sides[1])) + "; the bed below a bridge over water, "
+                            + "between them, lies at one level."));
+                        continue;
+                    }
+
+                    overWater.Add(cell);
                 }
             }
+
+            foreach (var cell in overWater)
+            {
+                var next = cell + UndergroundRoomDirections.Step(grid.BridgeDirection(cell));
+                if (overWater.Contains(next) && grid.BridgeDirection(next) == grid.BridgeDirection(cell) && grid.BedLevel(next) != grid.BedLevel(cell))
+                {
+                    errors.Add(Error("the bridge cells at " + CellName(cell) + " and " + CellName(next) + " have their beds at "
+                        + LevelName(grid.BedLevel(cell)) + " and " + LevelName(grid.BedLevel(next)) + "; the cells of one bridge over water share their bed."));
+                }
+            }
+        }
+
+        // The cells on the two sides of a bridge cell, across the way it is crossed.
+        private static Vector2Int[] BridgeSides(UndergroundRoomGrid grid, Vector2Int bridge)
+        {
+            return Array.ConvertAll(
+                UndergroundRoomDirections.Across(grid.BridgeDirection(bridge)),
+                direction => bridge + UndergroundRoomDirections.Step(direction));
+        }
+
+        // Whether both sides of a bridge cell over water are flat cells of its water at one level,
+        // as rule 12 asks.
+        private static bool HasWaterSides(UndergroundRoomGrid grid, Vector2Int bridge)
+        {
+            var sides = BridgeSides(grid, bridge);
+            return Array.TrueForAll(sides, side => grid.IsFlat(side) && grid.WaterBody(side) == grid.WaterBody(bridge))
+                && grid.Level(sides[0]) == grid.Level(sides[1]);
         }
 
         // Rule 13: a Frame or a Shaft opens to a flat entry cell, with rock around its cell.
@@ -1479,46 +1560,108 @@ namespace Mmorpg.Client.Editor
         }
 
         // Every cell that a walker reaches from the start cells, on dry floor, by the steps of
-        // CanStep that the deep water lets through, as CanWade says.
+        // ReachStates.
         private static bool[,] Reach(UndergroundRoomGrid grid, List<UndergroundRoomOpening> entries, IEnumerable<Vector2Int> starts)
         {
-            // A walker's state is its cell and whether it stands where the water is deep.
-            var states = new bool[grid.Columns, grid.Rows, 2];
-            var queue = new Queue<(Vector2Int Cell, bool Deep)>();
-            foreach (var start in starts)
-            {
-                states[start.x, start.y, 0] = true;
-                queue.Enqueue((start, false));
-            }
-
-            while (queue.Count > 0)
-            {
-                var (cell, deep) = queue.Dequeue();
-                foreach (var direction in UndergroundRoomDirections.All)
-                {
-                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
-                    if (!IsWalkable(grid, entries, neighbor) || !CanStep(grid, cell, neighbor, direction)
-                        || !CanWade(grid, cell, deep, direction, out var arrivesDeep)
-                        || states[neighbor.x, neighbor.y, arrivesDeep ? 1 : 0])
-                    {
-                        continue;
-                    }
-
-                    states[neighbor.x, neighbor.y, arrivesDeep ? 1 : 0] = true;
-                    queue.Enqueue((neighbor, arrivesDeep));
-                }
-            }
-
+            var states = ReachStates(grid, entries, starts);
             var reached = new bool[grid.Columns, grid.Rows];
             for (var row = 0; row < grid.Rows; row++)
             {
                 for (var column = 0; column < grid.Columns; column++)
                 {
-                    reached[column, row] = states[column, row, 0] || states[column, row, 1];
+                    for (var state = 0; state < WalkStates; state++)
+                    {
+                        reached[column, row] |= states[column, row, state];
+                    }
                 }
             }
 
             return reached;
+        }
+
+        // Every state of a walker that it reaches from the start cells, on dry floor, by the steps
+        // of TryEnter and CanStep that the deep water lets through, as CanWade says. A walker's
+        // state is its cell, whether it walks on the bed below a bridge over water rather than on
+        // the bridge's deck, and whether it stands where the water is deep, at WalkState.
+        private static bool[,,] ReachStates(UndergroundRoomGrid grid, List<UndergroundRoomOpening> entries, IEnumerable<Vector2Int> starts)
+        {
+            var states = new bool[grid.Columns, grid.Rows, WalkStates];
+            var queue = new Queue<(Vector2Int Cell, bool Bed, bool Deep)>();
+            foreach (var start in starts)
+            {
+                states[start.x, start.y, WalkState(false, false)] = true;
+                queue.Enqueue((start, false, false));
+            }
+
+            while (queue.Count > 0)
+            {
+                var (cell, bed, deep) = queue.Dequeue();
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    if (!TryEnter(grid, entries, cell, bed, direction, out var to, out var toBed)
+                        || !CanStep(grid, cell, bed, to, toBed, direction)
+                        || !CanWade(grid, cell, bed, deep, direction, toBed, out var arrivesDeep)
+                        || states[to.x, to.y, WalkState(toBed, arrivesDeep)])
+                    {
+                        continue;
+                    }
+
+                    states[to.x, to.y, WalkState(toBed, arrivesDeep)] = true;
+                    queue.Enqueue((to, toBed, arrivesDeep));
+                }
+            }
+
+            return states;
+        }
+
+        // A walker's states in a cell, and the index of one: on a bridge's bed or not, deep or not.
+        private const int WalkStates = 4;
+
+        private static int WalkState(bool bed, bool deep)
+        {
+            return (bed ? 2 : 0) + (deep ? 1 : 0);
+        }
+
+        // Whether a step from the cell, on the bed below a bridge over water when bed is set,
+        // crosses the cell's edge in the direction into its walkable neighbor, and onto which of
+        // the neighbor's floors: into a bridge cell over water along the bridge onto its deck, or
+        // onto its bed from the bed of the bridge cell before it, and across the bridge onto its
+        // bed, which a walker reaches only below a bridge that leaves a walker's height above it,
+        // as UndergroundRoomWater.IsBedOpen says.
+        private static bool TryEnter(
+            UndergroundRoomGrid grid,
+            List<UndergroundRoomOpening> entries,
+            Vector2Int cell,
+            bool bed,
+            UndergroundRoomDirection direction,
+            out Vector2Int to,
+            out bool toBed)
+        {
+            to = cell + UndergroundRoomDirections.Step(direction);
+            toBed = grid.IsWaterBridge(to) && (bed || !UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(to)));
+            return IsWalkable(grid, entries, to)
+                && (!toBed || UndergroundRoomWater.IsBedOpen(grid, to))
+                && CanCross(grid, cell, bed, direction)
+                && CanCross(grid, to, toBed, UndergroundRoomDirections.Opposite(direction));
+        }
+
+        // The level of the floor that a walker in the cell walks on: below a bridge over water,
+        // on its bed when bed is set.
+        private static int FloorLevel(UndergroundRoomGrid grid, Vector2Int cell, bool bed)
+        {
+            return bed ? grid.BedLevel(cell) : grid.Level(cell);
+        }
+
+        // The levels of that floor along the cell's edge in the direction, as EdgeLevels gives them.
+        private static void FloorEdgeLevels(UndergroundRoomGrid grid, Vector2Int cell, bool bed, UndergroundRoomDirection direction, out int start, out int end)
+        {
+            if (bed)
+            {
+                start = end = grid.BedLevel(cell);
+                return;
+            }
+
+            grid.EdgeLevels(cell, direction, out start, out end);
         }
 
         // A cell of floor without a piece, a slope cell, a half cell, a bridge cell, or an entry
@@ -1540,23 +1683,35 @@ namespace Mmorpg.Client.Editor
             return entries.Exists(opening => opening.Entry == cell);
         }
 
-        // A step between two walkable neighbors: through a slope cell between its two ends, or
-        // between two cells of the same level without a partition between them, onto and off a
-        // half cell across the edges of its open half, and onto and off a bridge cell along it.
-        private static bool CanStep(UndergroundRoomGrid grid, Vector2Int from, Vector2Int to, UndergroundRoomDirection direction)
+        // A step that TryEnter lets across the edge between two walkable neighbors: through a
+        // slope cell between its two ends, or between the floors of two cells at the same level
+        // without a partition between them, onto and off a half cell across the edges of its open
+        // half, onto and off a bridge's deck along it, and onto and off the bed below a bridge
+        // over water.
+        private static bool CanStep(UndergroundRoomGrid grid, Vector2Int from, bool fromBed, Vector2Int to, bool toBed, UndergroundRoomDirection direction)
         {
-            if (!CanCross(grid, from, direction) || !CanCross(grid, to, UndergroundRoomDirections.Opposite(direction)))
-            {
-                return false;
-            }
-
             if (grid.Kind(from) == UndergroundRoomCellKind.Stair || grid.Kind(to) == UndergroundRoomCellKind.Stair)
             {
                 return true;
             }
 
-            return grid.Level(from) == grid.Level(to)
+            return FloorLevel(grid, from, fromBed) == FloorLevel(grid, to, toBed)
                 && grid.EdgeMark(from, direction) != UndergroundRoomEdgeMark.Partition;
+        }
+
+        // Whether a step leaves or enters the cell across its edge in the direction, on the bed
+        // below a bridge over water when bed is set: the bed is crossed across the bridge, and
+        // along it only to and from the bed of the next bridge cell, since below a bridge's ends
+        // the rock closes it.
+        private static bool CanCross(UndergroundRoomGrid grid, Vector2Int cell, bool bed, UndergroundRoomDirection direction)
+        {
+            if (!bed)
+            {
+                return CanCross(grid, cell, direction);
+            }
+
+            return !UndergroundRoomDirections.SameAxis(direction, grid.BridgeDirection(cell))
+                || grid.IsWaterBridge(cell + UndergroundRoomDirections.Step(direction));
         }
 
         // Whether a step leaves or enters the cell across its edge in the direction.
@@ -1744,6 +1899,13 @@ namespace Mmorpg.Client.Editor
         private static string Meters(float value)
         {
             return value.ToString("0.###", CultureInfo.InvariantCulture) + " m";
+        }
+
+        // A level as the levels layer writes it, with its height: "level 5 at 2.5 m".
+        private static string LevelName(int level)
+        {
+            var character = level < 10 ? (char)('0' + level) : (char)('a' + level - 10);
+            return "level " + character + " at " + Meters(level * LevelHeight);
         }
 
         private string UnknownCharacter(string field, char character, Vector2Int cell)

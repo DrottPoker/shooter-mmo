@@ -45,7 +45,7 @@ namespace Mmorpg.Client.Gameplay
         private LocalPlayerNavigator navigator;
         private WorldInputFocus inputFocus;
         private WorldCutaway cutaway;
-        private OneSidedWalls oneSidedWalls;
+        private UndrawnBoxes undrawnBoxes;
         private MovementSimulationSettings networkSettings;
         private PlayerMovementState authoritativeState;
         private bool hasAuthoritativeState;
@@ -334,17 +334,19 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // What a click passes in the World scene: the hidden parts of its building cutaway, and
-        // its one-sided walls wherever they are not drawn. Either may be null for none.
-        public void SetCutaway(WorldCutaway worldCutaway, OneSidedWalls walls)
+        // its undrawn boxes: one-sided walls wherever they are not drawn, and every movement
+        // barrier. Either may be null for none.
+        public void SetCutaway(WorldCutaway worldCutaway, UndrawnBoxes undrawn)
         {
             cutaway = worldCutaway;
-            oneSidedWalls = walls;
+            undrawnBoxes = undrawn;
         }
 
         // Where a ray meets walkable ground. The raycast uses the same baked collision as the
         // planner and the worker, so world actors and their trigger bounds never stop it, and it
-        // passes the parts of a building that the cutaway hides and the one-sided walls of an
-        // underground room that are not drawn from where the ray comes.
+        // passes the parts of a building that the cutaway hides, the one-sided walls of an
+        // underground room that are not drawn from where the ray comes, and the movement
+        // barriers above a room's low walls.
         public bool TryFindGroundPoint(Ray ray, out Vector3 point)
         {
             point = default(Vector3);
@@ -353,7 +355,7 @@ namespace Mmorpg.Client.Gameplay
                 && CutawayGroundRay.TryCast(
                     movementSession.CollisionWorld,
                     cutaway,
-                    oneSidedWalls,
+                    undrawnBoxes,
                     ray,
                     MaximumClickDistance,
                     CollisionLayers.CharacterMovement,

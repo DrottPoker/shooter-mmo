@@ -182,19 +182,21 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertHasError(LoadText(valid.Replace("\"to\": \"l\"", "\"to\": \"l\", \"speed\": 0")), "the River 'r' has the speed 0 m/s; a River's speed is above 0.");
         }
 
-        // Water rule 2: water lies on a flat cell without a piece or on a ramp cell, and nowhere
-        // else; a piece in the water could trap a walker between it and a bank.
+        // Water rule 2: water lies on a flat cell without a piece or on a ramp cell, or below a
+        // bridge, and nowhere else; a piece in the water could trap a walker between it and a
+        // bank. Water below a bridge over a chasm is rule 12's, in ABridgeCrossesWaterBetweenFlatCellsOfIt.
         [Test]
         public void WaterLiesOnlyOnAFlatCellOrARampCell()
         {
             var document = WaterRoom();
             SetCell(document.rows, 9, 4, 'P');
             document.pieces = new[] { Piece("P", "Pillar") };
-            AssertError(Map(document), "the water 'l' at column 9, row 4 lies on the cell of the piece 'P'; water lies on a flat cell without a piece or on a ramp cell.");
+            AssertError(Map(document), "the water 'l' at column 9, row 4 lies on the cell of the piece 'P'; water lies on a flat cell without a piece or on a ramp cell, "
+                + "or below a bridge.");
 
             document = WaterRoom();
             SetCell(document.water, 7, 1, 'v');
-            AssertError(Map(document), "the water 'v' at column 7, row 1 lies on rock; water lies on a flat cell without a piece or on a ramp cell.");
+            AssertError(Map(document), "the water 'v' at column 7, row 1 lies on rock; water lies on a flat cell without a piece or on a ramp cell, or below a bridge.");
 
             document = WaterRoom();
             SetCell(document.water, 1, 3, 'r');
@@ -210,7 +212,6 @@ namespace Mmorpg.Client.Tests.EditMode
                      {
                          (new Vector2Int(1, 1), "a half cell"),
                          (new Vector2Int(3, 4), "a chasm cell"),
-                         (new Vector2Int(4, 4), "a bridge cell"),
                          (new Vector2Int(4, 8), "a cell of the opening 'L'"),
                          (new Vector2Int(4, 5), "the cell of the drop 'P'")
                      })
@@ -247,7 +248,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // Water rule 5: the floor beside water lies at least 0.3 m above its surface, the height
         // of the baked deep water edge, but where another body meets it at its surface or a river
-        // falls into a lower one; and no water borders a chasm, a bridge, or a stair piece.
+        // falls into a lower one; and no water borders a chasm, a bridge over a chasm, or a stair
+        // piece.
         [Test]
         public void TheWaterStaysIn()
         {
@@ -267,7 +269,7 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertHasError(Map(document), "the water 'l' at column 8, row 3 would run out over column 7, row 3, whose floor beside it lies at 2 m;");
 
             AssertHasError(Map(WithPool(CaveRoom(), 0.6f, new Vector2Int(3, 5))),
-                "the water 'p' at column 3, row 5 borders the chasm cell at column 3, row 4; water borders no chasm, bridge, or stair piece.");
+                "the water 'p' at column 3, row 5 borders the chasm cell at column 3, row 4; water borders no chasm, bridge over a chasm, or stair piece.");
             AssertHasError(Map(WithPool(CaveRoom(), 0.6f, new Vector2Int(4, 5))),
                 "the water 'p' at column 4, row 5 borders the bridge cell at column 4, row 4;");
         }
@@ -580,6 +582,331 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Turbulence(river, 10f, 10f), Is.EqualTo(0f));
         }
 
+        // Rule 12 with water: a bridge over water is a cell of the water, with a flat cell of that
+        // water on each side at one level, its bed, and the cells of one bridge share their bed;
+        // a bridge crosses a chasm or water, never both.
+        [Test]
+        public void ABridgeCrossesWaterBetweenFlatCellsOfIt()
+        {
+            AssertValid(Map(BridgeRoom()));
+
+            // Water below the bridge over the chasm of the Cave room of the test maps.
+            AssertError(Map(WithPool(CaveRoom(), 1f, new Vector2Int(4, 4))),
+                "the water 'p' at column 4, row 4 lies below a bridge, so the cells beside it at column 5, row 4 and column 3, row 4 must be flat cells of that water.");
+
+            var document = BridgeRoom();
+            SetCell(document.water, 5, 2, '.');
+            AssertError(Map(document), "the water 'l' at column 5, row 3 lies below a bridge, so the cell beside it at column 5, row 2 must be a flat cell of that water.");
+
+            document = BridgeRoom();
+            SetCell(document.levels, 5, 2, '1');
+            AssertError(Map(document), "the cells at column 5, row 4 and column 5, row 2 beside the bridge cell at column 5, row 3 lie at level 0 at 0 m "
+                + "and level 1 at 0.5 m; the bed below a bridge over water, between them, lies at one level.");
+
+            // A bridge over water that the water layer leaves dry.
+            document = BridgeRoom();
+            SetCell(document.water, 5, 3, '.');
+            AssertHasError(Map(document), "column 5, row 2 beside the bridge cell at column 5, row 3 must be a chasm cell (~); a bridge over water is a cell "
+                + "of that water too, so mark the bridge cell at column 5, row 3 with 'l' in the water layer.");
+
+            document = BridgeRoom();
+            SetCell(document.rows, 5, 2, '~');
+            SetCell(document.water, 5, 2, '.');
+            AssertHasError(Map(document), "the bridge cell at column 5, row 3 has the chasm cell at column 5, row 2 on one side and the water 'l' at column 5, row 4 "
+                + "on the other; a bridge crosses either a chasm, with a chasm cell on each side, or water, with a flat cell of that water on each side.");
+
+            // A second bridge cell east of the first over water half a meter higher.
+            document = BridgeRoom();
+            SetCell(document.rows, 6, 3, '=');
+            foreach (var row in new[] { 2, 3, 4 })
+            {
+                SetCell(document.water, 6, row, 'l');
+            }
+
+            SetCell(document.levels, 6, 2, '1');
+            SetCell(document.levels, 6, 4, '1');
+            AssertHasError(Map(document), "the bridge cells at column 5, row 3 and column 6, row 3 have their beds at level 0 at 0 m and level 1 at 0.5 m; "
+                + "the cells of one bridge over water share their bed.");
+        }
+
+        // Rule 12 at a bridge's ends: no water lies there. A brook at 2.65 m on the floor at the
+        // east end of the bridge at level 5, 2.5 m, over a river at 1.65 m would fall through the
+        // bridge's end into the river below it, over an edge that water rule 5 leaves open as a
+        // waterfall's, so rule 12 refuses it.
+        [Test]
+        public void NoWaterLiesAtABridgesEnd()
+        {
+            // The water north of the beach a river that flows south into the lake of the beach, and
+            // rock around the floor at the bridge's east end, where the brook goes, and east of
+            // that rock, so no open cells touch at a corner only.
+            var document = BridgeRoom();
+            for (var row = 1; row <= 4; row++)
+            {
+                SetCell(document.water, 5, row, 'r');
+            }
+
+            document.waterBodies = new[] { Body("l", "lake", "Lake", LowSurface), Body("r", "river", "River", LowSurface, "l") };
+            foreach (var cell in new[] { new Vector2Int(6, 2), new Vector2Int(6, 4), new Vector2Int(7, 2), new Vector2Int(7, 3), new Vector2Int(7, 4) })
+            {
+                SetCell(document.rows, cell.x, cell.y, '#');
+                SetCell(document.levels, cell.x, cell.y, '0');
+            }
+
+            AssertValid(Map(document));
+
+            SetCell(document.water, 6, 3, 'b');
+            document.waterBodies = document.waterBodies.Append(Body("b", "brook", "River", LowSurface + 1f, "r")).ToArray();
+            AssertError(Map(document), "the bridge cell at column 5, row 3 has the water 'b' at column 6, row 3 at its east end; a bridge ends on a flat cell "
+                + "without water or on a bridge cell of its direction, so move the water off that cell.");
+        }
+
+        // Water rule 5 for a bridge over water: its deck lies at least 0.46 m above the surface,
+        // the depth of the Cave kit's beams below the deck, and never less than the 0.3 m of the
+        // baked deep water edges.
+        [Test]
+        public void ABridgeOverWaterKeepsItsStructureOutOfTheWater()
+        {
+            Assert.That(UndergroundRoomKit.Cave.BridgeStructureDepth, Is.EqualTo(0.46f));
+            Assert.That(UndergroundRoomWater.BridgeClearance(UndergroundRoomKit.Cave), Is.EqualTo(0.46f));
+
+            // The masonry kit has no chasms and so no bridge.
+            Assert.That(UndergroundRoomKit.Masonry.AllowsChasms, Is.False);
+            Assert.That(UndergroundRoomKit.Masonry.BridgeDeckThickness, Is.Zero);
+            Assert.That(UndergroundRoomKit.Masonry.BridgeStructureDepth, Is.Zero);
+            Assert.That(UndergroundRoomWater.BridgeClearance(UndergroundRoomKit.Masonry), Is.EqualTo(UndergroundRoomWater.BankHeightAboveSurface));
+
+            // The low bridge's deck at 2 m lies 0.46 m above a surface at 1.54 m, but not above one
+            // at 1.65 m.
+            AssertValid(Map(LowBridgeRoom(1.54f, true)));
+            AssertError(Map(LowBridgeRoom(LowSurface, true)), "the bridge cell at column 5, row 3 over the water 'l' has its deck at 2 m and the surface at 1.65 m; "
+                + "a bridge over water keeps its deck at least 0.46 m above the surface, so its structure, which the kit Cave hangs 0.46 m below the deck, "
+                + "stays out of the water and the deck above the deep water edges 0.3 m above it. Raise the bridge and its ends to level 5 at 2.5 m or higher, "
+                + "or lower the surface to at most 1.54 m.");
+        }
+
+        // Water rule 7 below a bridge over water: a walker in the water passes below a bridge
+        // whose deck's underside lies a walker's height, 2 m, above the bed, as the water north
+        // of the bridge room's bridge does to its only way out. Below a lower bridge the water is
+        // closed, so the water beyond it traps a walker unless it has a way out of its own.
+        [Test]
+        public void WaterBelowALowBridgeIsClosedToAWalkerInIt()
+        {
+            Assert.That(CharacterCollisionSettings.Default.Height, Is.EqualTo(2f));
+            Assert.That(UndergroundRoomKit.Cave.BridgeDeckThickness, Is.EqualTo(0.2f));
+            var bridge = new Vector2Int(5, 3);
+            var high = Map(BridgeRoom()).CreateGrid();
+            Assert.That(UndergroundRoomWater.BedHeadroom(high, bridge), Is.EqualTo(2.3f).Within(Tolerance));
+            Assert.That(UndergroundRoomWater.IsBedOpen(high, bridge), Is.True);
+            var low = Map(LowBridgeRoom(1.5f, false));
+            Assert.That(UndergroundRoomWater.BedHeadroom(low.CreateGrid(), bridge), Is.EqualTo(1.8f).Within(Tolerance));
+            Assert.That(UndergroundRoomWater.IsBedOpen(low.CreateGrid(), bridge), Is.False);
+
+            AssertError(low, "the water 'l' at column 5, row 1 traps a walker:",
+                "without going deeper. The bridge at column 5, row 3 leaves 1.8 m of headroom and a walker needs 2 m, so a walker in the water does not pass below it.");
+            AssertValid(Map(LowBridgeRoom(1.5f, true)));
+        }
+
+        // Rule 9 over a bridge over water: its deck carries the way between the banks, also where
+        // the bridge is too low for a walker in the water below it; without it the water parts them.
+        [Test]
+        public void ABridgeOverWaterCarriesTheWayOverIt()
+        {
+            AssertValid(Map(WithEastFrame(BridgeRoom())));
+            AssertValid(Map(WithEastFrame(LowBridgeRoom(1.5f, true))));
+
+            var document = WithEastFrame(BridgeRoom());
+            SetCell(document.rows, 5, 3, '.');
+            SetCell(document.levels, 5, 3, '0');
+            AssertError(Map(document), "the entry cell of the opening 'G' at column 9, row 4 cannot be reached from the entry cell of the opening 'F' at column 1, row 4.");
+        }
+
+        // The layout of a bridge over water: its bed is a floor cell at the bed's level, no chasm.
+        // Faces close the bridge's ends from the floors at its ends down to the bed, and the gaps
+        // from the floor's edge out to the curbs' rock where the curbs beside the water end at the
+        // bridge; nothing stands at its sides, where the water runs on below it, and its ends have
+        // no curb.
+        [Test]
+        public void ABridgeOverWaterHasItsBedBelowItAndFacesDownToIt()
+        {
+            // The bridge at column 5, row 3, x 10 to 12 and z 10 to 12, its deck at 2.5 m over the
+            // bed at level 0.
+            var layout = Layout(BridgeRoom());
+            var bridge = layout.Pieces.Single(piece => piece.Kind == UndergroundRoomPieceKind.Bridge);
+            Assert.That(Vector3.Distance(bridge.Position, new Vector3(11f, 2.5f, 11f)), Is.LessThan(Tolerance), bridge.Position.ToString("F3"));
+            Assert.That(bridge.YawDegrees, Is.EqualTo(90));
+            Assert.That(layout.Floor.Single(cell => cell.Cell == new Vector2Int(5, 3)).Level, Is.Zero);
+            Assert.That(layout.Chasms, Is.Empty);
+
+            AssertFace(Face(layout, new Vector2(10f, 11f)), new Vector2(10f, 10f), new Vector2(10f, 12f), Vector2.right, 0f, 2.5f);
+            AssertFace(Face(layout, new Vector2(12f, 11f)), new Vector2(12f, 10f), new Vector2(12f, 12f), Vector2.left, 0f, 2.5f);
+            var depth = UndergroundRoomBuilder.CurbDepth;
+            foreach (var (start, outward, normal) in new[]
+                     {
+                         (new Vector2(10f, 12f), Vector2.right, Vector2.down),
+                         (new Vector2(12f, 12f), Vector2.left, Vector2.down),
+                         (new Vector2(10f, 10f), Vector2.right, Vector2.up),
+                         (new Vector2(12f, 10f), Vector2.left, Vector2.up)
+                     })
+            {
+                var end = start + (outward * depth);
+                AssertFace(Face(layout, (start + end) * 0.5f), start, end, normal, 0f, 2f);
+            }
+
+            Assert.That(layout.Ledges.Where(face => Middle(face).x > 10.5f && Middle(face).x < 11.5f), Is.Empty, "faces across the water");
+
+            // The curbs line the deep water's banks on both sides in rows 1, 2, 4, and 5, the low
+            // ramp of the beach, but not the bridge's ends in row 3.
+            var curbs = Curbs(layout);
+            Assert.That(curbs, Has.Length.EqualTo(8));
+            Assert.That(curbs.Where(curb => curb.Position.z > 10f && curb.Position.z < 12f), Is.Empty);
+        }
+
+        // The water runs on below a bridge: the bridge's cell is a cell of its body, as deep as
+        // the bed lies below the surface, and a river flows through it at full speed in its middle
+        // and half speed at the bridge's ends, which are its banks there.
+        [Test]
+        public void WaterRunsOnBelowABridge()
+        {
+            // The water north of the beach a river that flows south into the lake of the beach.
+            var document = BridgeRoom();
+            for (var row = 1; row <= 4; row++)
+            {
+                SetCell(document.water, 5, row, 'r');
+            }
+
+            document.waterBodies = new[] { Body("l", "lake", "Lake", LowSurface), Body("r", "river", "River", LowSurface, "l") };
+            AssertValid(Map(document));
+            var grid = Map(document).CreateGrid();
+            Assert.That(UndergroundRoomWater.DeepestAt(grid, new Vector2Int(5, 3), UndergroundRoomDirection.North), Is.EqualTo(LowSurface).Within(Tolerance));
+
+            var river = Surface(Layout(document), 'r');
+            Assert.That(river.Cells, Has.Member(new Vector2Int(5, 3)));
+            Assert.That(river.Mesh.VertexCount, Is.EqualTo(3 * 9));
+            var speed = UndergroundRoomWater.DefaultRiverSpeed;
+            AssertFlow(river, 11f, 11f, new Vector2(0f, -speed));
+            AssertFlow(river, 10f, 11f, new Vector2(0f, -speed * 0.5f));
+            AssertFlow(river, 12f, 11f, new Vector2(0f, -speed * 0.5f));
+        }
+
+        // A wall beside water stands at the water's bank level, the lowest level at least 0.3 m
+        // above its surface, where a wall beside the dry floor of a bank would stand, and copies
+        // of it line the rock below it down to the bed, each 2.3 m below the one above, as on a
+        // chasm's edge; a post where such walls meet has linings too. The bed's margin reaches in
+        // under them, and the black below them begins at the lowest lining's foot. A ramp cell of
+        // the water gets the same wall where both ends of its edge lie at or below the bank level,
+        // lined down to the lower end, and keeps its leaning wall where an end rises above it.
+        [Test]
+        public void AWallBesideWaterStandsAtTheBankLevelWithLiningsDownToTheBed()
+        {
+            var map = Map(BankRoom());
+            AssertValid(map);
+            var grid = map.CreateGrid();
+            Assert.That(UndergroundRoomWater.BankLevel(grid, new Vector2Int(1, 1)), Is.EqualTo(4));
+            Assert.That(UndergroundRoomWater.BankLevel(grid, new Vector2Int(6, 1)), Is.EqualTo(4));
+
+            // The deep lake's flat cell at the bed 0 m and its ramps from 0 m to 1 m and from 1 m
+            // to 2 m, the shallow pool's flat cell at the bed 1 m and its ramp from 1 m to 1.5 m:
+            // every wall at 2 m with one lining at -0.3 m, below the beds.
+            var layout = Layout(BankRoom());
+            var lined = new[]
+            {
+                (new Vector3(3f, 2f, 8f), 180), (new Vector3(2f, 2f, 7f), 90), (new Vector3(5f, 2f, 8f), 180), (new Vector3(7f, 2f, 8f), 180),
+                (new Vector3(13f, 2f, 8f), 180), (new Vector3(12f, 2f, 7f), 90), (new Vector3(15f, 2f, 8f), 180)
+            };
+            foreach (var (position, yaw) in lined)
+            {
+                AssertLinedWall(layout, position, yaw, 1);
+
+                // No black: the linings' feet lie below the room's lowest base, the lake's bed.
+                var middle = new Vector2(position.x, position.z);
+                Assert.That(layout.Foundations.Where(face => Vector2.Distance(Middle(face), middle) < Tolerance), Is.Empty, "black below " + position);
+            }
+
+            // The bed's margin under the wall of the lake's flat cell, and under the wall of its
+            // lower ramp, rising from 0 m to 1 m.
+            var flatMargin = layout.Margins.Single(face => Vector2.Distance(Middle(face), new Vector2(3f, 8f)) < Tolerance);
+            Assert.That(new[] { flatMargin.StartTop, flatMargin.EndTop }, Is.All.EqualTo(0f).Within(Tolerance));
+            var rampMargin = layout.Margins.Single(face => Vector2.Distance(Middle(face), new Vector2(5f, 8f)) < Tolerance);
+            Assert.That(rampMargin.StartTop, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(rampMargin.EndTop, Is.EqualTo(1f).Within(Tolerance));
+
+            // The pool's upper ramp rises along the rock from 1.5 m to 2.5 m, above the bank
+            // level, so its wall leans from one end to the other as beside a dry ramp, on the
+            // black from the lowest base up to its foot, and has no lining.
+            var leaning = PieceAt(layout, UndergroundRoomPieceKind.Wall, new Vector3(17f, 2f, 8f));
+            Assert.That(Mathf.Abs(layout.Pieces[leaning].Slope), Is.EqualTo(1f).Within(Tolerance));
+            var black = layout.Foundations.Single(face => Vector2.Distance(Middle(face), new Vector2(17f, 8f)) < Tolerance);
+            Assert.That(new[] { black.StartBottom, black.EndBottom }, Is.All.EqualTo(0f).Within(Tolerance));
+            Assert.That(Mathf.Min(black.StartTop, black.EndTop), Is.EqualTo(1.5f).Within(Tolerance));
+            Assert.That(Mathf.Max(black.StartTop, black.EndTop), Is.EqualTo(2.5f).Within(Tolerance));
+
+            // Neither has a wall beside a dry floor: the lake's bank at 2 m, the pool's at 2.5 m.
+            foreach (var position in new[] { new Vector3(17f, 2f, 8f), new Vector3(9f, 2f, 8f), new Vector3(10f, 2f, 7f), new Vector3(19f, 2.5f, 8f) })
+            {
+                var wall = PieceAt(layout, UndergroundRoomPieceKind.Wall, position);
+                Assert.That(layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Lining && piece.LinedPiece == wall), Is.Empty, "linings of " + position);
+            }
+
+            // The post at the lake's north-west corner, where its two walls meet, stands at 2 m
+            // with one lining below it; the lake's walls and the dry wall east of them meet in
+            // a run at the bank level, with no post.
+            var northWall = PieceAt(layout, UndergroundRoomPieceKind.Wall, lined[0].Item1);
+            var westWall = PieceAt(layout, UndergroundRoomPieceKind.Wall, lined[1].Item1);
+            var post = layout.Pieces.Single(piece => piece.Kind == UndergroundRoomPieceKind.Post
+                && piece.Joins.Contains(northWall) && piece.Joins.Contains(westWall));
+            Assert.That(post.Position.y, Is.EqualTo(2f).Within(Tolerance));
+            AssertPostLinings(layout, post, 1);
+            Assert.That(layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Post
+                && Mathf.Abs(piece.Position.x - 8f) < 0.5f && piece.Position.z > 7.5f), Is.Empty, "a post between the lake's ramp and the dry floor");
+        }
+
+        // A wall beside water whose bed lies further below its bank level than one lining reaches
+        // has as many linings as it takes, and the black below the lowest lining's foot where
+        // that foot lies above the room's lowest base: the water room's brook, its bed at level 3,
+        // 1.5 m, in its channel of rock, with its posts.
+        [Test]
+        public void AWallBesideWaterHasAsManyLiningsAsReachTheBed()
+        {
+            // At its surface of 3.15 m the bank level is 7, 3.5 m: one lining, its foot at 1.2 m,
+            // and the black from the lake's bed at 0 m up to it.
+            var channel = new[]
+            {
+                (new Vector3(17f, 3.5f, 16f), 180, new Vector2(16f, 16f), new Vector2(18f, 16f), Vector2.up),
+                (new Vector3(19f, 3.5f, 16f), 180, new Vector2(18f, 16f), new Vector2(20f, 16f), Vector2.up),
+                (new Vector3(16f, 3.5f, 15f), 90, new Vector2(16f, 14f), new Vector2(16f, 16f), Vector2.left),
+                (new Vector3(16f, 3.5f, 13f), 90, new Vector2(16f, 12f), new Vector2(16f, 14f), Vector2.left),
+                (new Vector3(20f, 3.5f, 15f), 270, new Vector2(20f, 14f), new Vector2(20f, 16f), Vector2.right),
+                (new Vector3(20f, 3.5f, 13f), 270, new Vector2(20f, 12f), new Vector2(20f, 14f), Vector2.right)
+            };
+            var layout = Layout(WaterRoom());
+            foreach (var (position, yaw, start, end, normal) in channel)
+            {
+                AssertLinedWall(layout, position, yaw, 1);
+                var middle = (start + end) * 0.5f;
+                AssertFace(layout.Foundations.Single(face => Vector2.Distance(Middle(face), middle) < Tolerance), start, end, normal, 0f, 3.5f - 2.3f);
+            }
+
+            // At a surface of 3.65 m it is level 8, 4 m: two linings, at 1.7 m and at -0.6 m,
+            // down past the bed at 1.5 m, and no black. The post at the channel's north-west
+            // corner has two linings as well.
+            var document = WaterRoom();
+            document.waterBodies[2].surface = 3.65f;
+            AssertValid(Map(document));
+            layout = Layout(document);
+            foreach (var (position, yaw, _, _, _) in channel)
+            {
+                AssertLinedWall(layout, position + (Vector3.up * 0.5f), yaw, 2);
+                Assert.That(layout.Foundations.Where(face => Vector2.Distance(Middle(face), new Vector2(position.x, position.z)) < Tolerance), Is.Empty);
+            }
+
+            var northWall = PieceAt(layout, UndergroundRoomPieceKind.Wall, new Vector3(17f, 4f, 16f));
+            var westWall = PieceAt(layout, UndergroundRoomPieceKind.Wall, new Vector3(16f, 4f, 15f));
+            var post = layout.Pieces.Single(piece => piece.Kind == UndergroundRoomPieceKind.Post
+                && piece.Joins.Contains(northWall) && piece.Joins.Contains(westWall));
+            Assert.That(post.Position.y, Is.EqualTo(4f).Within(Tolerance));
+            AssertPostLinings(layout, post, 2);
+        }
+
         // Twelve by nine cells of the Cave kit, the dry floor at level 4, 2 m: a Frame 'F' that
         // opens west at column 0, row 3; the lake 'l' at level 0 in columns 8 and 9 of rows 3 and
         // 4, x 16 to 20 and z 8 to 12, 1.65 m deep, with its beach of two ramp cells rising south
@@ -835,6 +1162,123 @@ namespace Mmorpg.Client.Tests.EditMode
             return document;
         }
 
+        // Eleven by nine cells of the Cave kit, the dry floor at level 4, 2 m: a Frame 'F' that
+        // opens west at column 0, row 4, and the lake 'l' at level 0, 1.65 m deep, in column 5 of
+        // rows 1 to 4, x 10 to 12, with its beach of two ramp cells rising south in rows 5 and 6
+        // to the floor of row 7. The bridge '=' at column 5, row 3, z 10 to 12, crosses it east at
+        // level 5, 2.5 m, between raised floors at columns 4 and 6 that ramps at columns 3 and 7
+        // reach from the floor. Its deck's underside lies 2.3 m above the bed, so a walker in the
+        // water north of it passes below it to the beach, that water's only way out.
+        private static UndergroundRoomDocument BridgeRoom()
+        {
+            var document = CaveDocument(
+                new[]
+                {
+                    "###########",
+                    "#.........#",
+                    "#.........#",
+                    "#..e.=.w..#",
+                    "F.........#",
+                    "#....s....#",
+                    "#....s....#",
+                    "#.........#",
+                    "###########"
+                },
+                new[]
+                {
+                    "00000000000",
+                    "04444044440",
+                    "04444044440",
+                    "04445554440",
+                    "04444044440",
+                    "04444044440",
+                    "04444244440",
+                    "04444444440",
+                    "00000000000"
+                },
+                Frame());
+            document.water = new[]
+            {
+                "...........",
+                ".....l.....",
+                ".....l.....",
+                ".....l.....",
+                ".....l.....",
+                ".....l.....",
+                ".....l.....",
+                "...........",
+                "..........."
+            };
+            document.waterBodies = new[] { Body("l", "lake", "Lake", LowSurface) };
+            return document;
+        }
+
+        // The bridge room with its bridge at the floor's level 4, 2 m, without the ramps, so its
+        // deck's underside lies 1.8 m above the bed, and the lake at the surface. With a way out
+        // north of the bridge the water there has its own, two ramp cells of it at columns 6 and
+        // 7 of row 1 that rise east to the floor.
+        private static UndergroundRoomDocument LowBridgeRoom(float surface, bool wayOutNorth)
+        {
+            var document = BridgeRoom();
+            document.rows[3] = "#....=....#";
+            document.levels[3] = "04444444440";
+            document.waterBodies[0].surface = surface;
+            if (wayOutNorth)
+            {
+                document.rows[1] = "#.....ee..#";
+                document.levels[1] = "04444002440";
+                SetCell(document.water, 6, 1, 'l');
+                SetCell(document.water, 7, 1, 'l');
+            }
+
+            return document;
+        }
+
+        // The room with a Frame 'G' that opens east at column 10, row 4, and rock at column 6,
+        // row 7, so the floor east of the water is reached only over the bridge.
+        private static UndergroundRoomDocument WithEastFrame(UndergroundRoomDocument document)
+        {
+            var east = Frame("G", "east");
+            east.transition = DownTransition;
+            document.openings = new[] { Frame(), east };
+            SetCell(document.rows, 10, 4, 'G');
+            SetCell(document.rows, 6, 7, '#');
+            SetCell(document.levels, 6, 7, '0');
+            return document;
+        }
+
+        // Eleven by five cells of the Cave kit, the dry floor at level 4, 2 m: a Frame 'F' that
+        // opens west at column 0, row 2, and in row 1 along the rock, z 6 to 8, two bodies at a
+        // surface of 1.65 m. The deep lake 'l' at level 0 at column 1, x 2 to 4, with its beach of
+        // two ramp cells rising east in columns 2 and 3 to the dry floor at column 4; the shallow
+        // pool 'p' at level 2, 0.65 m deep, at column 6, x 12 to 14, west of it rock at column 5,
+        // with two ramp cells rising east in columns 7 and 8, to level 3 and to the dry floor at
+        // level 5, 2.5 m, at column 9; the floor south of the upper ramp lies at level 5 too.
+        private static UndergroundRoomDocument BankRoom()
+        {
+            var document = CaveDocument(
+                new[]
+                {
+                    "###########",
+                    "#.ee.#.ee.#",
+                    "F.........#",
+                    "#.........#",
+                    "###########"
+                },
+                new[]
+                {
+                    "00000000000",
+                    "00024022350",
+                    "04444444540",
+                    "04444444440",
+                    "00000000000"
+                },
+                Frame());
+            document.water = new[] { "...........", ".lll..ppp..", "...........", "...........", "..........." };
+            document.waterBodies = new[] { Body("l", "lake", "Lake", LowSurface), Body("p", "pool", "Lake", LowSurface) };
+            return document;
+        }
+
         // The document with the lake 'p' at the surface in the cells.
         private static UndergroundRoomDocument WithPool(UndergroundRoomDocument document, float surface, params Vector2Int[] cells)
         {
@@ -864,6 +1308,57 @@ namespace Mmorpg.Client.Tests.EditMode
                 .Where(piece => piece.Kind == UndergroundRoomPieceKind.Curb)
                 .OrderByDescending(piece => piece.Position.z)
                 .ToArray();
+        }
+
+        // The index of the one piece of the kind at the position.
+        private static int PieceAt(UndergroundRoomLayout layout, UndergroundRoomPieceKind kind, Vector3 position)
+        {
+            var found = Enumerable.Range(0, layout.Pieces.Count)
+                .Where(index => layout.Pieces[index].Kind == kind && Vector3.Distance(layout.Pieces[index].Position, position) < Tolerance)
+                .ToArray();
+            Assert.That(found, Has.Length.EqualTo(1), kind + " at " + position.ToString("F3"));
+            return found[0];
+        }
+
+        // The wall at the position stands upright at its height with the turn, and has this many
+        // linings, copies of it, each 2.3 m below the one above, linked to it.
+        private static void AssertLinedWall(UndergroundRoomLayout layout, Vector3 position, int yawDegrees, int linings)
+        {
+            var index = PieceAt(layout, UndergroundRoomPieceKind.Wall, position);
+            var wall = layout.Pieces[index];
+            var name = "the wall at " + position.ToString("F3");
+            Assert.That(wall.YawDegrees, Is.EqualTo(yawDegrees), name);
+            Assert.That(wall.Slope, Is.Zero, name);
+            var found = layout.Pieces
+                .Where(piece => piece.Kind == UndergroundRoomPieceKind.Lining && piece.LinedPiece == index && piece.Name != "Post")
+                .ToArray();
+            Assert.That(found, Has.Length.EqualTo(linings), name);
+            for (var lining = 1; lining <= linings; lining++)
+            {
+                var below = position + (Vector3.down * (lining * UndergroundRoomLayout.ChasmLiningDrop));
+                var piece = found.SingleOrDefault(candidate => Vector3.Distance(candidate.Position, below) < Tolerance);
+                Assert.That(piece, Is.Not.Null, name + " has no lining at " + below.ToString("F3"));
+                Assert.That(piece.Name, Is.EqualTo(wall.Name), name);
+                Assert.That(piece.YawDegrees, Is.EqualTo(yawDegrees), name);
+            }
+        }
+
+        // The post has this many linings, each 2.3 m below the one above, linked to a lined wall
+        // that the post joins.
+        private static void AssertPostLinings(UndergroundRoomLayout layout, UndergroundRoomPiece post, int linings)
+        {
+            for (var lining = 1; lining <= linings + 1; lining++)
+            {
+                var below = post.Position + (Vector3.down * (lining * UndergroundRoomLayout.ChasmLiningDrop));
+                var found = layout.Pieces.Where(piece => piece.Kind == UndergroundRoomPieceKind.Lining && piece.Name == "Post"
+                    && Vector3.Distance(piece.Position, below) < Tolerance).ToArray();
+                Assert.That(found, Has.Length.EqualTo(lining <= linings ? 1 : 0), "post linings at " + below.ToString("F3"));
+                if (found.Length == 1)
+                {
+                    Assert.That(post.Joins, Has.Member(found[0].LinedPiece));
+                    Assert.That(layout.Pieces[found[0].LinedPiece].Kind, Is.EqualTo(UndergroundRoomPieceKind.Wall));
+                }
+            }
         }
 
         private static void AssertCurb(UndergroundRoomPiece curb, Vector3 position, int yawDegrees)
@@ -909,6 +1404,28 @@ namespace Mmorpg.Client.Tests.EditMode
         private static void AssertNear(Vector2 actual, Vector2 expected)
         {
             Assert.That(Vector2.Distance(actual, expected), Is.LessThan(Tolerance), actual.ToString("F4") + ", not " + expected.ToString("F4"));
+        }
+
+        // The one ledge whose middle lies at the point.
+        private static UndergroundRoomFace Face(UndergroundRoomLayout layout, Vector2 middle)
+        {
+            var found = layout.Ledges.Where(face => Vector2.Distance(Middle(face), middle) < Tolerance).ToArray();
+            Assert.That(found, Has.Length.EqualTo(1), "faces at " + middle.ToString("F3"));
+            return found[0];
+        }
+
+        private static Vector2 Middle(UndergroundRoomFace face)
+        {
+            return (face.Start + face.End) * 0.5f;
+        }
+
+        private static void AssertFace(UndergroundRoomFace face, Vector2 start, Vector2 end, Vector2 normal, float bottom, float top)
+        {
+            AssertNear(face.Start, start);
+            AssertNear(face.End, end);
+            AssertNear(face.Normal, normal);
+            Assert.That(new[] { face.StartBottom, face.EndBottom }, Is.All.EqualTo(bottom).Within(Tolerance), "bottom");
+            Assert.That(new[] { face.StartTop, face.EndTop }, Is.All.EqualTo(top).Within(Tolerance), "top");
         }
 
         // The churn and the spread of a landing at the point, with the room's numbers.

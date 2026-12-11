@@ -4,8 +4,9 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The oriented boxes of the building parts: whether a point lies in one, where a ray leaves
-    // one, whether a segment touches one, the box around several, and the box a collider takes.
+    // The oriented boxes of the building parts: whether a point lies in one, where a ray enters
+    // and leaves one, whether a segment touches one, the box around several, and the box a
+    // collider takes.
     public sealed class CutawayBoxTests
     {
         [Test]
@@ -37,6 +38,27 @@ namespace Mmorpg.Client.Tests.EditMode
             var diagonal = new Vector3(1f, 0f, 1f).normalized;
             Assert.That(box.TryGetExit(new Vector3(-5f, 0f, -5f), diagonal, out var slanted), Is.True);
             Assert.That(slanted, Is.EqualTo(6f * Mathf.Sqrt(2f)).Within(0.0001f), "through the side face at x 1");
+        }
+
+        [Test]
+        public void ARaysSpanLiesInTheBoxShrunkByTheInset()
+        {
+            var box = new CutawayBox(Vector3.zero, Quaternion.identity, new Vector3(1f, 2f, 3f));
+
+            Assert.That(box.TryGetSpan(new Vector3(-5f, 0f, 0f), Vector3.right, 0f, out var entry, out var exit), Is.True);
+            Assert.That(entry, Is.EqualTo(4f).Within(0.0001f));
+            Assert.That(exit, Is.EqualTo(6f).Within(0.0001f));
+            Assert.That(box.TryGetSpan(new Vector3(-5f, 0f, 0f), Vector3.right, 0.1f, out entry, out exit), Is.True, "shrunk");
+            Assert.That(entry, Is.EqualTo(4.1f).Within(0.0001f));
+            Assert.That(exit, Is.EqualTo(5.9f).Within(0.0001f));
+            Assert.That(box.TryGetSpan(Vector3.zero, Vector3.back, 0.1f, out entry, out exit), Is.True, "from inside");
+            Assert.That(entry, Is.EqualTo(-2.9f).Within(0.0001f), "behind the origin");
+            Assert.That(exit, Is.EqualTo(2.9f).Within(0.0001f));
+
+            Assert.That(box.TryGetSpan(new Vector3(-5f, 1.95f, 0f), Vector3.right, 0f, out _, out _), Is.True, "near a face");
+            Assert.That(box.TryGetSpan(new Vector3(-5f, 1.95f, 0f), Vector3.right, 0.1f, out _, out _), Is.False, "within the inset of a face");
+            Assert.That(box.TryGetSpan(new Vector3(-5f, 0f, 0f), Vector3.right, 1.5f, out _, out _), Is.False, "no box left");
+            Assert.That(box.TryGetSpan(new Vector3(5f, 0f, 0f), Vector3.right, 0.1f, out _, out _), Is.False, "behind the origin");
         }
 
         [Test]
