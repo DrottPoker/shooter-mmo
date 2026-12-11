@@ -1651,14 +1651,16 @@ Expected result:
 
 A timber frame at the foot of the waterside plateau's east side leads into the
 waterside cave, an underground room of the cave kit whose map gives it water:
-a river from a spring pool to a lake, a ford, a bridge, an island, a beach, and
-a terrace with a pond and a brook that falls into the spring pool;
+a river from a spring pool to a lake, a ford, a bridge, an island, a beach, a
+terrace with a pond and a brook that falls into the spring pool, water that
+pours into the pond out of the north wall, and a mouth in the south wall
+through which the lake drains;
 [The Waterside Cave](DEVELOPMENT_WORLDS.md#the-waterside-cave) gives the map
 and the positions. Needs the stack and a character in `Local Shard 1`, with a
-client and a SimulationWorker of the same build: the bake that added the cave
-gave Development World 2 a new collision revision, so a character's saved
-position from before resets to the spawn once. Open the Debug menu with F2 and
-keep its `Overview` tab in view.
+client and a SimulationWorker of the same build: the bakes that added the cave
+and then its water walls each gave Development World 2 a new collision
+revision, so a character's saved position from before resets to the spawn
+once. Open the Debug menu with F2 and keep its `Overview` tab in view.
 
 1. From the town's north gate walk west to the `WATERSIDE` sign at
    `(-60, 0, 60)`, then about 70 m north along the foot of the plateau's east
@@ -1679,12 +1681,17 @@ keep its `Overview` tab in view.
    of the dry floor, and then about 2 m further east.
 5. Click the island in the lake.
 6. Walk up the ramp in the east onto the terrace, wade through the pond at its
-   north side, and walk west along the brook to its lip. Look down at the
-   waterfall into the spring pool, then click the spring pool from the
-   terrace's edge.
+   north side, and walk west along the brook to its lip. On the way, stop in
+   the pond and look at its north wall, first from the south, then with the
+   camera turned to look at the character from the north, so the cutaway cuts
+   that wall down. Look down at the waterfall into the spring pool, then click
+   the spring pool from the terrace's edge.
 7. Turn the camera to look along the river where it leaves the spring pool and
    where it flows into the lake, and along the brook where it leaves the pond.
    Then turn on `Collision around you` near the ford.
+8. Turn `Collision around you` off, walk onto the island, and look south-east
+   across the lake at the cave's south wall, then turn the camera to look at
+   the character from the south, so the cutaway cuts that wall down.
 
 Expected result:
 
@@ -1718,7 +1725,12 @@ Expected result:
 - In step 5 the route goes over the ford to the east floor and from there over
   the island's sill, waded at 60 % speed, onto the dry island.
 - In step 6 the pond is waded at 60 % speed, and the brook is about 0.15 m
-  deep and walked at full speed. The brook flows west and foams before its
+  deep and walked at full speed. High in the pond's north wall, east of the
+  brook, a mouth of stone with black behind it pours a narrow sheet of water
+  off its stone lip, about 2.3 m down into the pond, which foams and churns
+  where it lands, about 1 m out from the wall. When the cutaway cuts the wall
+  down, the mouth goes with it, but the falling water stays in view. The
+  brook flows west and foams before its
   lip, falls 1.5 m as a curved body of water into the spring pool, and the
   pool foams and churns where it lands, with white water and mist. The click
   into the spring pool stops the character at the curb on the terrace's edge.
@@ -1728,6 +1740,12 @@ Expected result:
   runs on without an edge, a step in color, or a darker patch. The collision
   view draws the water surfaces in blue and the deep water edges as pink walls
   along the deep parts of the river, the lake, and the spring pool.
+- In step 8 a low mouth of rough stones, about 1.4 m wide, stands in the south
+  wall south-east of the island, black between its stones from below the
+  water up to its head, about 1.2 m above the water. Within about 3 m of it
+  the lake's surface draws toward the mouth, faster as it nears it, and foams
+  white along it; the rest of the lake lies still. When the cutaway cuts the
+  wall down, the mouth's foot still shows at the water.
 
 ### Underground Room Details
 

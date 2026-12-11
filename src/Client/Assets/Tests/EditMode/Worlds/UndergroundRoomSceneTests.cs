@@ -101,9 +101,10 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // Besides the pieces other than the linings and the dark of the stairs, the group
                 // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
-                // black below raised walls and linings, the black under a chasm, the water and its
-                // waterfalls, and the movement barriers above low walls.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Barrier_" }
+                // black below raised walls and linings, the black under a chasm, the water, its
+                // waterfalls, and the falling water of its Spouts, and the movement barriers above
+                // low walls.
+                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_", "Spout_", "Barrier_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -646,7 +647,20 @@ namespace Mmorpg.Client.Tests.EditMode
                     }
                     else
                     {
-                        Assert.That(lined.Name, Is.EqualTo(piece.Name), name);
+                        // A Spout or an Outlet is lined with the wall variant it stands for.
+                        var liningName = lined.Name;
+                        foreach (UndergroundRoomWaterWallKind kind in Enum.GetValues(typeof(UndergroundRoomWaterWallKind)))
+                        {
+                            foreach (var variant in room.Grid.Kit.WallVariants)
+                            {
+                                if (room.Grid.Kit.Has(kind) && room.Grid.Kit.WaterWallPiece(kind, variant) == lined.Name)
+                                {
+                                    liningName = variant;
+                                }
+                            }
+                        }
+
+                        Assert.That(piece.Name, Is.EqualTo(liningName), name);
                         Assert.That(liningAbove || Vector3.Distance(lined.Position, above) < Tolerance, Is.True,
                             name + " stands below neither its wall nor a lining of it");
                     }
@@ -944,9 +958,10 @@ namespace Mmorpg.Client.Tests.EditMode
         // Every body of a room's water is an object of the room's group at the body's surface
         // with its WaterBody: the layout's surface in a readable mesh beside the floor's meshes,
         // every triangle facing up, drawn with the water material without shadows, and no
-        // collider or static batching. Every waterfall is an object with the waterfall material,
-        // the column of its falling water from the lip down to the water below, and its spray.
-        // The water of every World with rooms, the rooms' and the surface's, validates.
+        // collider or static batching. Every waterfall and the fall of every Spout is an object
+        // with the waterfall material, the column of its falling water from the lip down to the
+        // water below, and its spray. The water of every World with rooms, the rooms' and the
+        // surface's, validates.
         [Test]
         public void EveryMappedRoomHoldsTheWaterOfItsLayout()
         {
@@ -1001,39 +1016,34 @@ namespace Mmorpg.Client.Tests.EditMode
                         bodies++;
                     }
 
+                    Assert.That(
+                        group.Cast<Transform>().Count(child => child.name.StartsWith(group.name + "Spout_", StringComparison.Ordinal)),
+                        Is.EqualTo(water.Spouts.Count),
+                        room.Name);
                     foreach (var waterfall in water.Waterfalls)
                     {
                         var river = room.Grid.WaterBodies[waterfall.River];
-                        var name = room.Name + " " + river.Id + "'s waterfall";
-                        var owner = group.Find(UndergroundRoomBuilder.WaterfallObjectName(group.name, river.Id));
-                        Assert.That(owner, Is.Not.Null, name);
-                        Assert.That(owner.localPosition, Is.EqualTo(Vector3.zero), name);
-                        var column = owner.GetComponent<MeshFilter>().sharedMesh;
-                        Assert.That(column.vertexCount, Is.GreaterThan(0), name);
-                        Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(column)), Is.EqualTo(meshDirectory), name);
-                        var renderer = owner.GetComponent<MeshRenderer>();
-                        Assert.That(renderer.sharedMaterial, Is.EqualTo(waterfallMaterial), name);
-                        Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
-                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+                        AssertFall(
+                            group,
+                            UndergroundRoomBuilder.WaterfallObjectName(group.name, river.Id),
+                            waterfall.FallFrom(group.position),
+                            waterfallMaterial,
+                            meshDirectory,
+                            room.Name + " " + river.Id + "'s waterfall");
+                    }
 
-                        // The column reaches from the river's surface at the lip down to the
-                        // surface below, and over the lip and the landing in plan.
-                        var fall = waterfall.FallFrom(group.position);
-                        var bounds = renderer.bounds;
-                        Assert.That(bounds.max.y, Is.GreaterThanOrEqualTo(fall.Surface - 0.05f), name);
-                        Assert.That(bounds.min.y, Is.LessThanOrEqualTo(fall.LandingLevel + 0.05f), name);
-                        foreach (var point in new[] { fall.Lip, fall.Landing })
-                        {
-                            Assert.That(point.x, Is.InRange(bounds.min.x - 0.05f, bounds.max.x + 0.05f), name);
-                            Assert.That(point.y, Is.InRange(bounds.min.z - 0.05f, bounds.max.z + 0.05f), name);
-                        }
-
-                        foreach (var spray in new[] { WaterfallBuilder.BoilName, WaterfallBuilder.MistName, WaterfallBuilder.SplashName })
-                        {
-                            var emitter = owner.Find(spray);
-                            Assert.That(emitter, Is.Not.Null, name + " " + spray);
-                            Assert.That(emitter.GetComponent<ParticleSystem>(), Is.Not.Null, name + " " + spray);
-                        }
+                    // A Spout's falling water stands in the group, not below the piece, so a cut
+                    // wall leaves it in view.
+                    foreach (var spout in water.Spouts)
+                    {
+                        var cell = room.Grid.WaterWalls[spout.Wall].Cell;
+                        AssertFall(
+                            group,
+                            UndergroundRoomBuilder.SpoutObjectName(group.name, cell),
+                            spout.FallFrom(group.position),
+                            waterfallMaterial,
+                            meshDirectory,
+                            room.Name + " Spout at " + UndergroundRoomMap.CellName(cell));
                     }
                 }
 
@@ -1047,7 +1057,9 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The waterside cave of Development World 2 holds its five bodies of water, the upper
         // pond and the brook on the terrace, and below it the spring pool, the river, and the
-        // lake, the brook's waterfall into the spring pool, and the bridge over the river.
+        // lake, the brook's waterfall into the spring pool, the bridge over the river, the Spout
+        // in the north wall that pours into the upper pond, and the Outlet in the south wall that
+        // the lake leaves through.
         [Test]
         public void TheWatersideCaveHoldsItsFiveBodiesAndItsWaterfall()
         {
@@ -1098,6 +1110,30 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(Vector3.Distance(room.Clone(bridges[0]).position, deck), Is.LessThan(Tolerance));
                 Assert.That(room.Layout.Floor.Single(floor => floor.Cell == cell).Level, Is.EqualTo(room.Grid.BedLevel(cell)));
                 Assert.That(room.Layout.Chasms, Is.Empty);
+
+                // The water walls: each the kit's piece at its water's bank level, facing its water.
+                Assert.That(
+                    room.Grid.WaterWalls.Select(wall => wall.Kind + ":" + wall.Cell + ":" + room.Grid.WaterBodies[wall.Body].Id),
+                    Is.EqualTo(new[]
+                    {
+                        UndergroundRoomWaterWallKind.Spout + ":" + new Vector2Int(16, 0) + ":upper-pond",
+                        UndergroundRoomWaterWallKind.Outlet + ":" + new Vector2Int(15, 18) + ":lake"
+                    }));
+                foreach (var wall in room.Grid.WaterWalls)
+                {
+                    var bank = UndergroundRoomLayout.Height(UndergroundRoomWater.BankLevel(room.Grid, wall.Water));
+                    var pieces = Enumerable.Range(0, room.Layout.Pieces.Count)
+                        .Where(index => room.Grid.Kit.WaterWallPieces(wall.Kind).Contains(room.Layout.Pieces[index].Name))
+                        .ToArray();
+                    Assert.That(pieces, Has.Length.EqualTo(1), wall.Kind.ToString());
+                    Assert.That(room.Layout.Pieces[pieces[0]].Position.y, Is.EqualTo(bank).Within(Tolerance), wall.Kind.ToString());
+                    Assert.That(room.Clone(pieces[0]).name, Does.StartWith(wall.Kind.ToString()), wall.Kind.ToString());
+                }
+
+                // The Spout's water falls 2.31 m from its lip into the upper pond.
+                var spout = room.Layout.Water.Spouts.Single();
+                Assert.That(spout.Fall.Surface - spout.Fall.LandingLevel, Is.EqualTo(2.31f).Within(0.001f));
+                Assert.That(room.Group.Find(UndergroundRoomBuilder.SpoutObjectName(room.Group.name, new Vector2Int(16, 0))), Is.Not.Null);
             });
 
             Assert.That(found, Is.True, "Development World 2 has no waterside cave.");
@@ -1622,6 +1658,41 @@ namespace Mmorpg.Client.Tests.EditMode
             }
 
             return bounds;
+        }
+
+        // The falling water of a fall in world space is the named object of the group at the room's
+        // origin, with the waterfall material and its column in a mesh beside the floor's meshes,
+        // no collider and not an occluder; the column reaches from the water's surface at the lip
+        // down to the surface below, and over the lip and the landing in plan; and it has its
+        // spray.
+        private static void AssertFall(Transform group, string objectName, WaterfallFall fall, Material waterfallMaterial, string meshDirectory, string name)
+        {
+            var owner = group.Find(objectName);
+            Assert.That(owner, Is.Not.Null, name);
+            Assert.That(owner.localPosition, Is.EqualTo(Vector3.zero), name);
+            var column = owner.GetComponent<MeshFilter>().sharedMesh;
+            Assert.That(column.vertexCount, Is.GreaterThan(0), name);
+            Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(column)), Is.EqualTo(meshDirectory), name);
+            var renderer = owner.GetComponent<MeshRenderer>();
+            Assert.That(renderer.sharedMaterial, Is.EqualTo(waterfallMaterial), name);
+            Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
+            Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+
+            var bounds = renderer.bounds;
+            Assert.That(bounds.max.y, Is.GreaterThanOrEqualTo(fall.Surface - 0.05f), name);
+            Assert.That(bounds.min.y, Is.LessThanOrEqualTo(fall.LandingLevel + 0.05f), name);
+            foreach (var point in new[] { fall.Lip, fall.Landing })
+            {
+                Assert.That(point.x, Is.InRange(bounds.min.x - 0.05f, bounds.max.x + 0.05f), name);
+                Assert.That(point.y, Is.InRange(bounds.min.z - 0.05f, bounds.max.z + 0.05f), name);
+            }
+
+            foreach (var spray in new[] { WaterfallBuilder.BoilName, WaterfallBuilder.MistName, WaterfallBuilder.SplashName })
+            {
+                var emitter = owner.Find(spray);
+                Assert.That(emitter, Is.Not.Null, name + " " + spray);
+                Assert.That(emitter.GetComponent<ParticleSystem>(), Is.Not.Null, name + " " + spray);
+            }
         }
 
         // The box colliders below a kit's piece whose names hold the part, in the piece's own

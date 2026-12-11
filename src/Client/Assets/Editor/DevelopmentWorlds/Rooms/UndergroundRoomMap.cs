@@ -46,7 +46,8 @@ namespace Mmorpg.Client.Editor
         public static readonly string[] LayoutPieces =
         {
             "Wall", "WallB", "WallC", "WallDiagonal", "Partition", "PartitionB", "Post", "Arch", "GateLeaf",
-            "Stair05", "Stair10", "Curb", "Bridge", StairUpPiece, StairDownPiece, FramePiece, ShaftPiece, "Floor"
+            "Stair05", "Stair10", "Curb", "Bridge", StairUpPiece, StairDownPiece, FramePiece, ShaftPiece, "Floor",
+            "Spout", "SpoutB", "SpoutC", "Outlet", "OutletB", "OutletC"
         };
 
         private const string PartitionCharacters = ".|_LGg";
@@ -64,7 +65,7 @@ namespace Mmorpg.Client.Editor
         // misspelled.
         private static readonly string[] RootKeys =
         {
-            "formatVersion", "kit", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies"
+            "formatVersion", "kit", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies", "waterWalls"
         };
         private static readonly string[] OriginKeys = { "x", "z" };
         private static readonly string[] PieceKeys = { "mark", "piece", "turnDegrees", "east", "north" };
@@ -499,8 +500,9 @@ namespace Mmorpg.Client.Editor
             }
 
             var waterBodies = CreateWaterBodies();
+            var water = WaterCells(waterBodies);
             return new UndergroundRoomGrid(
-                kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings, WaterCells(waterBodies), waterBodies);
+                kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings, water, waterBodies, CreateWaterWalls(water));
         }
 
         public static string CellName(Vector2Int cell)
@@ -563,7 +565,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            ready &= CheckWaterDeclarations(errors);
+            ready &= CheckWaterDeclarations(kit, errors);
             if (!ready)
             {
                 return false;

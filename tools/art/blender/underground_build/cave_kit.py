@@ -53,11 +53,20 @@ SET_WIDTH, SET_POST, SET_CLEAR = 4.0, 0.22, 2.2     # a timber set over a passag
 SET_X = 1.85                # where a timber set's posts stand
 CURB_HEIGHT, CURB_DEPTH, CHASM_DEPTH = 0.5, 0.4, 2.0
 RAIL_HEIGHT = 1.0
+# A spout's mouth: its width, its height, the height of its lower edge, and how far its lip of
+# stone reaches into the room, where the water leaves it.
+SPOUT_WIDTH, SPOUT_HEIGHT, SPOUT_SILL, SPOUT_REACH = 0.6, 0.35, 1.9, 0.25
+# An outlet's mouth: its width, and how far it reaches below and above the wall's foot. The wall
+# stands at the water's bank level, so the surface lies 0.3 m to 0.8 m below its foot.
+OUTLET_WIDTH, OUTLET_BELOW, OUTLET_ABOVE = 1.4, 0.9, 0.85
+MOUTH_DARK = 0.02           # the black of a mouth stands this far in front of the wall's line
 TORCH_WATTS, TORCH_REACH, TORCH_FLAME = 300.0, 7.0, 1.9
 # The color of every light, linear as Blender takes it: the warm orange (1.00, 0.62, 0.30) in sRGB.
 FLAME = (1.0, 0.342, 0.073)
 # The three variants of a wall piece show the rock this far further along its tile, so a run of
-# Wall, WallB, and WallC shows one stretch of rock of three cells, which is two rock tiles.
+# Wall, WallB, and WallC shows one stretch of rock of three cells, which is two rock tiles. A piece
+# that stands in a wall's place, a Spout or an Outlet, has the same three variants, named with the
+# variant's suffix, so the rock runs on through it wherever it stands.
 WALL_OFFSETS = {"Wall": 0.0, "WallB": CELL, "WallC": 2.0 * CELL}
 LIMIT = math.sin(math.radians(MAXIMUM_LEAN))
 
@@ -216,7 +225,8 @@ def check(name, creases):
 
 
 def rock_wall(name, length, seed, offset):
-    """A length of the outer wall of rock, from x = -length/2 to length/2, as a closed body."""
+    """A length of the outer wall of rock, from x = -length/2 to length/2, as a closed body. Gives
+    its base and the part the cut hides, for what a piece adds to its wall."""
     root = kit.piece(name)
     rng = random.Random(seed)
     x0, x1 = -length * 0.5, length * 0.5
@@ -231,6 +241,7 @@ def rock_wall(name, length, seed, offset):
     end(base, upper, creases[-1], (1, 0, 0))
     collision_block(name, upper.obj, (x0, SEAM_BACK, 0.0), (x1, 0.0, HEIGHT))
     kit.outside(root, SEAM_BACK)
+    return base, upper
 
 
 def block(part, lo, hi, mat):
@@ -310,6 +321,63 @@ def frame(name, seed, ladder=False):
     kit.outside(root, SEAM_BACK)
 
 
+def dark(name, parent, half, low, high):
+    """The black of a mouth in a wall's face, just in front of the wall's line, so the stones around
+    it stand out of the dark."""
+    face(Part(name, parent), [(-half, MOUTH_DARK, low), (half, MOUTH_DARK, low), (half, MOUTH_DARK, high),
+                              (-half, MOUTH_DARK, high)], VOID, (0, 1, 0))
+
+
+def spout(name, offset):
+    """A rock wall that water pours out of: a wall like the others, and high in its face a mouth of
+    stone, two jambs, a head, and a lip with a low cheek at each side that carries the water out
+    over the room, with black behind them. The water leaves the lip's end at
+    (0, SPOUT_REACH, SPOUT_SILL). All of the mouth goes when the wall is cut down. Its variants are
+    one shape and differ only in where the rock's tile lies."""
+    upper = rock_wall(name, CELL, 2701, offset)[1].obj
+    rng = random.Random(2702)
+    half, top = SPOUT_WIDTH * 0.5, SPOUT_SILL + SPOUT_HEIGHT
+    behind = FRONT[0] - 0.04            # the stones reach in behind the rock's front
+    mouth = Part(name + "_Mouth", upper)
+    for sign in (-1.0, 1.0):
+        block(mouth, (sign * half, behind, SPOUT_SILL - 0.13), (sign * (half + 0.2 + rng.uniform(0.0, 0.04)),
+                                                               0.12 + rng.uniform(0.0, 0.03), top + 0.02), STONE)
+    block(mouth, (-half - 0.27 - rng.uniform(0.0, 0.03), behind, top), (half + 0.27 + rng.uniform(0.0, 0.03), 0.16, top + 0.2), STONE)
+    lip = Part(name + "_Lip", upper)
+    block(lip, (-half - 0.06, behind, SPOUT_SILL - 0.13), (half + 0.06, SPOUT_REACH, SPOUT_SILL), STONE)
+    for sign in (-1.0, 1.0):
+        block(lip, (sign * half, 0.12, SPOUT_SILL), (sign * (half + 0.07), SPOUT_REACH, SPOUT_SILL + 0.09), STONE)
+    dark(name + "_Dark", upper, half, SPOUT_SILL, top)
+
+
+def outlet(name, offset):
+    """A rock wall that water leaves a room through: a wall like the others, and at its foot a low
+    mouth of rough rock, three stones up each side, a stone in each upper corner, and a head across
+    them, with black between them from below the water up to the head. The wall stands at the
+    water's bank level, so the mouth reaches OUTLET_BELOW under its foot, into the water. Its foot,
+    the two lower stones of each side and the black between them, stays when the wall is cut down,
+    so the mouth still shows at the water. Its collider is the wall's alone: a box over the stones
+    would stand through the water's surface, and the bake takes a box there for dry land and walls
+    the deep water off in front of it. Its variants are one shape and differ only in where the
+    rock's tile lies."""
+    base, upper = (part.obj for part in rock_wall(name, CELL, 2801, offset))
+    rng = random.Random(2802)
+    half, behind = OUTLET_WIDTH * 0.5, FRONT[0] - 0.04
+    foot, stones = Part(name + "_Foot", base), Part(name + "_Stones", upper)
+    for sign in (-1.0, 1.0):
+        low = -OUTLET_BELOW
+        for part, high in ((foot, -0.28 + rng.uniform(-0.05, 0.05)), (foot, BASE), (stones, OUTLET_ABOVE - 0.1)):
+            block(part, (sign * (half - 0.06 - rng.uniform(0.0, 0.06)), behind, low),
+                  (sign * (half + 0.2 + rng.uniform(0.0, 0.08)), 0.13 + rng.uniform(0.0, 0.09), high - 0.012), ROCK)
+            low = high
+        block(stones, (sign * (half - 0.36 - rng.uniform(0.0, 0.06)), behind, OUTLET_ABOVE - 0.38 - rng.uniform(0.0, 0.05)),
+              (sign * (half - 0.04), 0.17 + rng.uniform(0.0, 0.04), OUTLET_ABOVE - 0.1), ROCK)
+    block(stones, (-half - 0.24 - rng.uniform(0.0, 0.05), behind, OUTLET_ABOVE - 0.1),
+          (half + 0.24 + rng.uniform(0.0, 0.05), 0.24, OUTLET_ABOVE + 0.22), ROCK)
+    dark(name + "_FootDark", base, half, -OUTLET_BELOW, BASE)
+    dark(name + "_Dark", upper, half, BASE, OUTLET_ABOVE)
+
+
 def ring(rng, z, middle, corner, loose, rise=0.0):
     """Eight points around the origin at height z: a side's middle at middle, a corner on the corner of
     a square of half width corner, each moved by up to loose, and each lifted by up to rise."""
@@ -379,8 +447,9 @@ def pillar():
 
 
 def curb():
-    """The edge of a floor toward a chasm: rough curb stones higher than a step on the floor's last
-    0.4 m, and below them the rock's face down into the chasm, toward -Y. Nothing of it is cut."""
+    """The edge of a floor toward a chasm or deep water: rough curb stones higher than a step on the
+    first 0.4 m beyond the floor's edge, toward -Y, over the chasm or the water, and below them the
+    rock's face down into it. Nothing of it is cut."""
     root = kit.piece("Curb")
     rng = random.Random(2401)
     stones = Part("Curb_Stones", root)
@@ -489,6 +558,10 @@ curb()
 bridge()
 frame("Frame", 2601)
 frame("Shaft", 2602, ladder=True)
+for wall_name, offset in WALL_OFFSETS.items():
+    outlet("Outlet" + wall_name[len("Wall"):], offset)
+for wall_name, offset in WALL_OFFSETS.items():
+    spout("Spout" + wall_name[len("Wall"):], offset)
 timber_set()
 torch()
 floor()

@@ -128,6 +128,19 @@ namespace Mmorpg.Client.Editor
             return groupName + "Waterfall_" + PascalCase(riverId);
         }
 
+        // The object of the falling water of a Spout of the room's water, by the Spout's cell: two
+        // marks may differ only in case, which the names of mesh files on Windows do not tell apart.
+        public static string SpoutObjectName(string groupName, Vector2Int cell)
+        {
+            return groupName + "Spout_" + SpoutCellName(cell);
+        }
+
+        // A Spout's cell in its names, its column and its row: 15_0.
+        private static string SpoutCellName(Vector2Int cell)
+        {
+            return cell.x.ToString(CultureInfo.InvariantCulture) + "_" + cell.y.ToString(CultureInfo.InvariantCulture);
+        }
+
         // The group of a room below Environment: its place id in Pascal case, so keep-cellar-upper
         // gives KeepCellarUpper.
         public static string GroupName(string placeId)
@@ -1149,13 +1162,15 @@ namespace Mmorpg.Client.Editor
 
             // The surface of every body of the room's water in its object, at the surface's height
             // and with its WaterBody, which the bake reads, and the falling water and spray of
-            // every waterfall in its object at the room's origin. The meshes are written only where
+            // every waterfall and every Spout in its object at the room's origin, in the group and
+            // not below a piece, so a cut wall leaves it in view. The meshes are written only where
             // they change, and those of water the map no longer has are removed.
             public void BuildWater(string meshDirectory)
             {
                 var water = layout.Water;
                 var surfacePrefix = "M_" + builder.Scene.name + "_" + groupName + "Water_";
                 var waterfallPrefix = "M_" + builder.Scene.name + "_" + groupName + "Waterfall_";
+                var spoutPrefix = "M_" + builder.Scene.name + "_" + groupName + "Spout_";
                 var made = new HashSet<string>(StringComparer.Ordinal);
                 if (water.Surfaces.Count > 0)
                 {
@@ -1179,7 +1194,7 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
-                if (water.Waterfalls.Count > 0)
+                if (water.Waterfalls.Count > 0 || water.Spouts.Count > 0)
                 {
                     var waterfallMaterial = WaterAssets.LoadMaterial(WaterAssets.WaterfallMaterialPath);
                     var sprayMaterial = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SprayMaterialPath);
@@ -1188,30 +1203,39 @@ namespace Mmorpg.Client.Editor
                         var river = grid.WaterBodies[waterfall.River];
                         var path = meshDirectory + "/" + waterfallPrefix + PascalCase(river.Id) + ".asset";
                         made.Add(path);
-                        var mesh = MeshAsset(path);
-                        var owner = WaterObject(WaterfallObjectName(groupName, river.Id), Vector3.zero, mesh, waterfallMaterial);
-                        var fall = waterfall.FallFrom(group.position);
-                        var column = new Mesh();
-                        WaterfallBuilder.BuildColumn(
-                            fall,
+                        BuildFall(
+                            WaterfallObjectName(groupName, river.Id),
+                            path,
+                            waterfall.FallFrom(group.position),
                             UndergroundRoomWater.ColumnApproach,
                             UndergroundRoomWater.ColumnPastLip,
                             UndergroundRoomWater.ColumnSpreadWidth,
                             UndergroundRoomWater.ColumnFootHalfThickness,
-                            owner.transform,
-                            column);
-                        if (!WaterBuilder.SameMesh(column, mesh))
-                        {
-                            EditorUtility.CopySerialized(column, mesh);
-                            EditorUtility.SetDirty(mesh);
-                        }
+                            waterfallMaterial,
+                            sprayMaterial);
+                    }
 
-                        Object.DestroyImmediate(column);
-                        WaterfallBuilder.BuildSpray(fall, owner.transform, sprayMaterial);
+                    // A Spout's water runs from the wall's line over the lip, the kit's reach,
+                    // before it falls.
+                    foreach (var spout in water.Spouts)
+                    {
+                        var cell = grid.WaterWalls[spout.Wall].Cell;
+                        var path = meshDirectory + "/" + spoutPrefix + SpoutCellName(cell) + ".asset";
+                        made.Add(path);
+                        BuildFall(
+                            SpoutObjectName(groupName, cell),
+                            path,
+                            spout.FallFrom(group.position),
+                            grid.Kit.Spout.Reach,
+                            UndergroundRoomWater.SpoutPastLip,
+                            UndergroundRoomWater.SpoutSpreadWidth,
+                            UndergroundRoomWater.SpoutFootHalfThickness,
+                            waterfallMaterial,
+                            sprayMaterial);
                     }
                 }
 
-                foreach (var prefix in new[] { surfacePrefix, waterfallPrefix })
+                foreach (var prefix in new[] { surfacePrefix, waterfallPrefix, spoutPrefix })
                 {
                     foreach (var stale in Directory.GetFiles(meshDirectory, prefix + "*.asset"))
                     {
@@ -1222,6 +1246,33 @@ namespace Mmorpg.Client.Editor
                         }
                     }
                 }
+            }
+
+            // The falling water of a fall in world space in its object at the room's origin: its
+            // column in the mesh asset at the path, written only where it changes, and its spray.
+            private void BuildFall(
+                string name,
+                string path,
+                WaterfallFall fall,
+                float approach,
+                float pastLip,
+                float spreadWidth,
+                float footHalfThickness,
+                Material waterfallMaterial,
+                Material sprayMaterial)
+            {
+                var mesh = MeshAsset(path);
+                var owner = WaterObject(name, Vector3.zero, mesh, waterfallMaterial);
+                var column = new Mesh();
+                WaterfallBuilder.BuildColumn(fall, approach, pastLip, spreadWidth, footHalfThickness, owner.transform, column);
+                if (!WaterBuilder.SameMesh(column, mesh))
+                {
+                    EditorUtility.CopySerialized(column, mesh);
+                    EditorUtility.SetDirty(mesh);
+                }
+
+                Object.DestroyImmediate(column);
+                WaterfallBuilder.BuildSpray(fall, owner.transform, sprayMaterial);
             }
 
             // The mesh asset at the path, made empty when there is none.

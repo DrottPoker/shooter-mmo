@@ -13,32 +13,38 @@
         "Bridge",
         "Frame",
         "Shaft",
+        "Outlet",
+        "OutletB",
+        "OutletC",
+        "Spout",
+        "SpoutB",
+        "SpoutC",
         "TimberSet",
         "Torch",
         "Floor"
     ],
-    "triangleBudget": 2800,
+    "triangleBudget": 4600,
     "content": {
         "version": 1,
-        "sourceSha256": "dc601f24926221659ca62b2f6958bd0556e39a2b98c6c869bf22c6975394398a",
+        "sourceSha256": "8c020644def8955e8ad69f88e3b79a5b10626771b848c82dd902003e2acd58a8",
         "stages": {
-            "model": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d"
+            "model": "b56b54d88a6c90bc4ccfe10a2f16b232727b8f1ebf8a7835192976fef89a236d"
         },
         "parts": {
             "materials": "ff2f8b25256d32dd53c39db2f2b1ee9e4e96c9f618a16134273eb5d449957cdf",
-            "shape": "1c79949d2ef7d9b62d668ca1b60847172a0ac4a93a679b5ee64b65494721cbdf",
-            "uv": "4c2e84d3883eda704988099164378f7ef1ff81e47721e5cc25e87edb2789a0de"
+            "shape": "908f366c0d8bcdd6d26e4732d3de696bfb3db373579463c731cc62a2141dc6b8",
+            "uv": "63c70c4d91221cef6a9bda64604ca81c9ee17d19e4168008ffa1fcdd0b982710"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-12-08",
-            "contentSha256": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d"
+            "date": "2026-12-11",
+            "contentSha256": "b56b54d88a6c90bc4ccfe10a2f16b232727b8f1ebf8a7835192976fef89a236d"
         }
     },
     "export": {
-        "contentSha256": "7e65fbb390f8713d2b98618603a8d6f0ff1465ee1a960147807aee361f9cd11d",
-        "targetSha256": "e14922b9749602a842b8df9d99efc337bc07e8364008fed5c12ac21bb785149f",
+        "contentSha256": "b56b54d88a6c90bc4ccfe10a2f16b232727b8f1ebf8a7835192976fef89a236d",
+        "targetSha256": "694cd943c6b2c0021beafd3861bb50d8f633905fd71e72107ada49886c608730",
         "materials": [
             {
                 "name": "M_Cave_Floor",

@@ -8,10 +8,10 @@ namespace Mmorpg.Client.Editor
 {
     // A body of water that a room's map declares: its mark in the water layer, its id in the room
     // and in the World, its kind, the height of its surface in room space, the index of the body
-    // a river flows into, and a river's speed in m/s.
+    // a river flows into or of the Outlet it ends in, and a river's speed in m/s.
     internal sealed class UndergroundRoomWaterBody
     {
-        public UndergroundRoomWaterBody(char mark, string id, string bodyId, WaterBodyKind kind, float surface, int to, float speed)
+        public UndergroundRoomWaterBody(char mark, string id, string bodyId, WaterBodyKind kind, float surface, int to, float speed, int outlet = -1)
         {
             Mark = mark;
             Id = id;
@@ -20,6 +20,7 @@ namespace Mmorpg.Client.Editor
             Surface = surface;
             To = to;
             Speed = speed;
+            Outlet = outlet;
         }
 
         public char Mark { get; }
@@ -34,14 +35,98 @@ namespace Mmorpg.Client.Editor
 
         public float Surface { get; }
 
-        // The index in the grid's WaterBodies of the body a river flows into; -1 for a lake.
+        // The index in the grid's WaterBodies of the body a river flows into; -1 for a lake and for
+        // a river that ends in an Outlet.
         public int To { get; }
 
         public float Speed { get; }
 
+        // The index in the grid's WaterWalls of the Outlet a river ends in, which its to names; -1
+        // for every other body.
+        public int Outlet { get; }
+
         public bool IsRiver
         {
             get { return Kind == WaterBodyKind.River; }
+        }
+    }
+
+    // The two kinds of a water wall, each named as its piece of the kit.
+    internal enum UndergroundRoomWaterWallKind
+    {
+        // Water pours into the room from a mouth high in the wall.
+        Spout,
+
+        // Water leaves the room through a mouth at the wall's foot.
+        Outlet
+    }
+
+    internal static class UndergroundRoomWaterWallKinds
+    {
+        // The kit's piece of the water wall, as the file names it.
+        public static string Piece(UndergroundRoomWaterWallKind kind)
+        {
+            return kind.ToString();
+        }
+
+        public static bool TryParse(string piece, out UndergroundRoomWaterWallKind kind)
+        {
+            foreach (UndergroundRoomWaterWallKind candidate in Enum.GetValues(typeof(UndergroundRoomWaterWallKind)))
+            {
+                if (string.Equals(piece, Piece(candidate), StringComparison.Ordinal))
+                {
+                    kind = candidate;
+                    return true;
+                }
+            }
+
+            kind = UndergroundRoomWaterWallKind.Spout;
+            return false;
+        }
+    }
+
+    // A rock wall that water comes into the room through or leaves it through, a water wall of a
+    // map whose file passes the first checks of Validate(): its mark, its piece, the index of its
+    // body in the grid's WaterBodies, its rock cell, and the ways from that cell to the cells of its
+    // body that share an edge with it, exactly one in a valid map, where the layout sets its piece.
+    internal sealed class UndergroundRoomWaterWall
+    {
+        public UndergroundRoomWaterWall(char mark, UndergroundRoomWaterWallKind kind, int body, Vector2Int cell, IReadOnlyList<UndergroundRoomDirection> sides)
+        {
+            Mark = mark;
+            Kind = kind;
+            Body = body;
+            Cell = cell;
+            Sides = sides;
+        }
+
+        public char Mark { get; }
+
+        public UndergroundRoomWaterWallKind Kind { get; }
+
+        public int Body { get; }
+
+        // The rock cell of its mark.
+        public Vector2Int Cell { get; }
+
+        public IReadOnlyList<UndergroundRoomDirection> Sides { get; }
+
+        // In a valid map, the way from the rock cell to the one cell of its body beside it.
+        public UndergroundRoomDirection Toward
+        {
+            get { return Sides[0]; }
+        }
+
+        // In a valid map, the cell of its body in front of it.
+        public Vector2Int Water
+        {
+            get { return Cell + UndergroundRoomDirections.Step(Toward); }
+        }
+
+        // Whether it stands on the edge between the rock cell and the open cell.
+        public bool Stands(Vector2Int rock, Vector2Int open)
+        {
+            return rock == Cell && Sides.Count == 1 && open == Water;
         }
     }
 
@@ -89,15 +174,46 @@ namespace Mmorpg.Client.Editor
         // The fall in world space for a room whose origin lies at the point.
         public WaterfallFall FallFrom(Vector3 origin)
         {
+            return InWorld(Fall, origin);
+        }
+
+        // A fall of room space in world space for a room whose origin lies at the point.
+        public static WaterfallFall InWorld(WaterfallFall fall, Vector3 origin)
+        {
             var offset = new Vector2(origin.x, origin.z);
             return new WaterfallFall(
-                Fall.Lip + offset,
-                Fall.Downstream,
-                Fall.HalfWidth,
-                Fall.Surface + origin.y,
-                Fall.Depth,
-                Fall.LandingLevel + origin.y,
-                Fall.Speed);
+                fall.Lip + offset,
+                fall.Downstream,
+                fall.HalfWidth,
+                fall.Surface + origin.y,
+                fall.Depth,
+                fall.LandingLevel + origin.y,
+                fall.Speed);
+        }
+    }
+
+    // Where the water of a Spout falls from the end of its lip into its body: its fall in room
+    // space, x and z in plan and the heights in the room's heights.
+    internal sealed class UndergroundRoomSpoutFall
+    {
+        public UndergroundRoomSpoutFall(int wall, int landing, WaterfallFall fall)
+        {
+            Wall = wall;
+            Landing = landing;
+            Fall = fall;
+        }
+
+        // The index of the Spout in the grid's WaterWalls, and of its body in WaterBodies.
+        public int Wall { get; }
+
+        public int Landing { get; }
+
+        public WaterfallFall Fall { get; }
+
+        // The fall in world space for a room whose origin lies at the point.
+        public WaterfallFall FallFrom(Vector3 origin)
+        {
+            return UndergroundRoomWaterfall.InWorld(Fall, origin);
         }
     }
 
@@ -133,8 +249,9 @@ namespace Mmorpg.Client.Editor
         }
     }
 
-    // The water of a valid room map: the surface of every body and every waterfall, everything
-    // derived from the cells, as Underground Room Maps in content/README.md describes, and the
+    // The water of a valid room map: the surface of every body, every waterfall, and the fall of
+    // every Spout, everything derived from the cells and the water walls, as Underground Room
+    // Maps in content/README.md describes, and the
     // rules of the map's water that the map and the layout share. The numbers of the look are
     // named here, in one place.
     internal sealed class UndergroundRoomWater
@@ -183,12 +300,36 @@ namespace Mmorpg.Client.Editor
         public const float ChurnFade = 2f;
         public const float SpreadSpeed = 0.5f;
 
+        // A Spout's water: it leaves the end of the lip at SpoutSpeed (m/s), SpoutDepth deep on
+        // the lip (m), its sheet SpoutEdgeInset inside the mouth's jambs at each side (m). Its
+        // column runs from the wall's line over the lip, the kit's reach, starts to fall at the
+        // lip's end, and spreads by SpoutSpreadWidth to a foot SpoutFootHalfThickness thick (m),
+        // less than a river's fall, as a thin stream does.
+        public const float SpoutSpeed = 1f;
+        public const float SpoutDepth = 0.06f;
+        public const float SpoutEdgeInset = 0.05f;
+        public const float SpoutPastLip = 0f;
+        public const float SpoutSpreadWidth = 0.1f;
+        public const float SpoutFootHalfThickness = 0.12f;
+
+        // A Lake's water within OutletFlowDistance (m) of the mouth of its Outlet flows toward
+        // the mouth, at OutletSpeed (m/s) at it, and foams up to OutletFoam along it, the foam
+        // gone OutletFoamLength (m) out.
+        public const float OutletFlowDistance = 3f;
+        public const float OutletSpeed = 0.6f;
+        public const float OutletFoam = 0.6f;
+        public const float OutletFoamLength = 1f;
+
         private const float Epsilon = 0.0001f;
 
-        private UndergroundRoomWater(IReadOnlyList<UndergroundRoomWaterSurface> surfaces, IReadOnlyList<UndergroundRoomWaterfall> waterfalls)
+        private UndergroundRoomWater(
+            IReadOnlyList<UndergroundRoomWaterSurface> surfaces,
+            IReadOnlyList<UndergroundRoomWaterfall> waterfalls,
+            IReadOnlyList<UndergroundRoomSpoutFall> spouts)
         {
             Surfaces = surfaces;
             Waterfalls = waterfalls;
+            Spouts = spouts;
         }
 
         // One per body of the map, in the order of waterBodies.
@@ -196,6 +337,9 @@ namespace Mmorpg.Client.Editor
 
         // One per river that falls into a lower body.
         public IReadOnlyList<UndergroundRoomWaterfall> Waterfalls { get; }
+
+        // One per Spout, in the order of waterWalls.
+        public IReadOnlyList<UndergroundRoomSpoutFall> Spouts { get; }
 
         public static UndergroundRoomWater Create(UndergroundRoomGrid grid)
         {
@@ -218,13 +362,37 @@ namespace Mmorpg.Client.Editor
                 waterfalls.Add(new UndergroundRoomWaterfall(index, body.To, Fall(grid, body, bodies[body.To], runs[index])));
             }
 
+            var spouts = new List<UndergroundRoomSpoutFall>();
+            for (var index = 0; index < grid.WaterWalls.Count; index++)
+            {
+                var wall = grid.WaterWalls[index];
+                if (wall.Kind == UndergroundRoomWaterWallKind.Spout)
+                {
+                    spouts.Add(new UndergroundRoomSpoutFall(index, wall.Body, Fall(grid, wall)));
+                }
+            }
+
             var surfaces = new List<UndergroundRoomWaterSurface>();
             for (var index = 0; index < bodies.Count; index++)
             {
-                surfaces.Add(BuildSurface(grid, index, runs, waterfalls));
+                surfaces.Add(BuildSurface(grid, index, runs, waterfalls, spouts));
             }
 
-            return new UndergroundRoomWater(surfaces, waterfalls);
+            return new UndergroundRoomWater(surfaces, waterfalls, spouts);
+        }
+
+        // The Outlet of the body, or null: the one water wall of the kind Outlet whose body it is.
+        public static UndergroundRoomWaterWall OutletOf(UndergroundRoomGrid grid, int body)
+        {
+            foreach (var wall in grid.WaterWalls)
+            {
+                if (wall.Kind == UndergroundRoomWaterWallKind.Outlet && wall.Body == body)
+                {
+                    return wall;
+                }
+            }
+
+            return null;
         }
 
         // Whether the edge between cells of the two bodies is a junction: the same surface.
@@ -314,10 +482,27 @@ namespace Mmorpg.Client.Editor
         }
 
         // The edges between the river's cells and the cells of the body it flows into, each as a
-        // river cell and the way across the edge.
+        // river cell and the way across the edge; for a river that ends in an Outlet, the edge
+        // between the Outlet and the cell in front of it.
         public static List<(Vector2Int Cell, UndergroundRoomDirection Toward)> MouthEdges(UndergroundRoomGrid grid, int river)
         {
             var edges = new List<(Vector2Int, UndergroundRoomDirection)>();
+            var outlet = grid.WaterBodies[river].Outlet;
+            if (outlet >= 0)
+            {
+                var wall = grid.WaterWalls[outlet];
+                foreach (var side in wall.Sides)
+                {
+                    var cell = wall.Cell + UndergroundRoomDirections.Step(side);
+                    if (grid.WaterBody(cell) == river)
+                    {
+                        edges.Add((cell, UndergroundRoomDirections.Opposite(side)));
+                    }
+                }
+
+                return edges;
+            }
+
             var to = grid.WaterBodies[river].To;
             for (var row = 0; row < grid.Rows; row++)
             {
@@ -440,11 +625,33 @@ namespace Mmorpg.Client.Editor
                 WaterfallSpeed);
         }
 
+        // A Spout's fall from the end of its lip: the kit's reach out from the middle of its edge
+        // and the kit's sill above its wall's foot, which stands at the bank level of the cell in
+        // front of it, with the water SpoutDepth deep on the lip, as wide as the mouth but
+        // SpoutEdgeInset at each side, leaving at SpoutSpeed, down to its body's surface.
+        public static WaterfallFall Fall(UndergroundRoomGrid grid, UndergroundRoomWaterWall spout)
+        {
+            var measures = grid.Kit.Spout;
+            var outward = UndergroundRoomDirections.Plan(spout.Toward);
+            EdgeEnds(grid, spout.Cell, spout.Toward, out var start, out var end);
+            var lip = ((start + end) * 0.5f) + (outward * measures.Reach);
+            var sill = UndergroundRoomLayout.Height(BankLevel(grid, spout.Water)) + measures.Sill;
+            return new WaterfallFall(
+                lip,
+                outward,
+                (measures.Width * 0.5f) - SpoutEdgeInset,
+                sill + SpoutDepth,
+                SpoutDepth,
+                grid.WaterBodies[spout.Body].Surface,
+                SpoutSpeed);
+        }
+
         private static UndergroundRoomWaterSurface BuildSurface(
             UndergroundRoomGrid grid,
             int index,
             UndergroundRoomFallRun[] runs,
-            List<UndergroundRoomWaterfall> waterfalls)
+            List<UndergroundRoomWaterfall> waterfalls,
+            List<UndergroundRoomSpoutFall> spouts)
         {
             var body = grid.WaterBodies[index];
             var cells = new List<Vector2Int>();
@@ -462,16 +669,18 @@ namespace Mmorpg.Client.Editor
 
             var flows = body.IsRiver ? CellFlows(grid, index, cells) : new Dictionary<Vector2Int, Vector2>();
             var junctions = JunctionEdges(grid, index, cells);
-            var landings = waterfalls.FindAll(waterfall => waterfall.Landing == index);
+            var landings = waterfalls.FindAll(waterfall => waterfall.Landing == index).ConvertAll(waterfall => waterfall.Fall.Landing);
+            landings.AddRange(spouts.FindAll(spout => spout.Landing == index).ConvertAll(spout => spout.Fall.Landing));
             var fall = waterfalls.Find(waterfall => waterfall.River == index);
             var run = runs[index];
+            var outlet = body.IsRiver ? null : OutletOf(grid, index);
             var mesh = new WaterSurfaceMesh();
             var vertices = new Dictionary<Vector2Int, int>();
             int Vertex(Vector2Int point)
             {
                 if (!vertices.TryGetValue(point, out var vertex))
                 {
-                    vertex = AddVertex(grid, mesh, index, point, flows, junctions, landings, fall, run);
+                    vertex = AddVertex(grid, mesh, index, point, flows, junctions, landings, fall, run, outlet);
                     vertices.Add(point, vertex);
                 }
 
@@ -506,8 +715,8 @@ namespace Mmorpg.Client.Editor
         // A vertex at a corner of the quads, in quads from the room's origin: the flow of the
         // body's cells around it, slower at a bank, but on the lip, where the water runs on over
         // the waterfall's edge; the foam of shallow flowing water, of the waterfall's lip, and of
-        // the churn where waterfalls land; all of it easing to nothing toward a junction, but
-        // along the lip.
+        // the churn where waterfalls and spouts land; a lake's flow toward the mouth of its Outlet
+        // and its foam along it; all of it easing to nothing toward a junction, but along the lip.
         private static int AddVertex(
             UndergroundRoomGrid grid,
             WaterSurfaceMesh mesh,
@@ -515,9 +724,10 @@ namespace Mmorpg.Client.Editor
             Vector2Int corner,
             Dictionary<Vector2Int, Vector2> flows,
             List<(Vector2 Start, Vector2 End)> junctions,
-            List<UndergroundRoomWaterfall> landings,
+            List<Vector2> landings,
             UndergroundRoomWaterfall fall,
-            UndergroundRoomFallRun run)
+            UndergroundRoomFallRun run,
+            UndergroundRoomWaterWall outlet)
         {
             var body = grid.WaterBodies[index];
             var point = new Vector2(corner.x, corner.y) * QuadSize;
@@ -552,10 +762,17 @@ namespace Mmorpg.Client.Editor
             var churn = 0f;
             foreach (var landing in landings)
             {
-                WaterfallChurn.Add(point, landing.Fall.Landing, ChurnRadius, ChurnFade, SpreadSpeed, ref flow, ref churn);
+                WaterfallChurn.Add(point, landing, ChurnRadius, ChurnFade, SpreadSpeed, ref flow, ref churn);
             }
 
             turbulence = Mathf.Max(turbulence, churn);
+            if (outlet != null)
+            {
+                OutletPull(grid, outlet, point, out var pull, out var foam);
+                flow += pull;
+                turbulence = Mathf.Max(turbulence, foam);
+            }
+
             var onLip = false;
             if (fall != null)
             {
@@ -609,24 +826,52 @@ namespace Mmorpg.Client.Editor
             return false;
         }
 
+        // A lake's flow and foam at the point of its surface from its Outlet. The mouth spans the
+        // kit's Outlet width of the middle of the wall's line; within OutletFlowDistance of it the
+        // water flows toward the mouth's nearest point, straight into the wall on the mouth
+        // itself, faster as it nears the mouth, to OutletSpeed at it, and foams up to OutletFoam
+        // along it. Water on the rock's side of the wall's line lies around the wall from the
+        // mouth and does neither.
+        public static void OutletPull(UndergroundRoomGrid grid, UndergroundRoomWaterWall outlet, Vector2 point, out Vector2 flow, out float foam)
+        {
+            var into = UndergroundRoomDirections.Opposite(outlet.Toward);
+            EdgeEnds(grid, outlet.Water, into, out var start, out var end);
+            var middle = (start + end) * 0.5f;
+            if (Vector2.Dot(point - middle, UndergroundRoomDirections.Plan(outlet.Toward)) < -Epsilon)
+            {
+                flow = Vector2.zero;
+                foam = 0f;
+                return;
+            }
+
+            var half = (end - start).normalized * (grid.Kit.Outlet.Width * 0.5f);
+            var nearest = NearestOnSegment(point, middle - half, middle + half);
+            var toward = nearest - point;
+            var distance = toward.magnitude;
+            var direction = distance <= Epsilon ? UndergroundRoomDirections.Plan(into) : toward / distance;
+            flow = direction * (OutletSpeed * (1f - WorldBuilderGeometry.Smooth01(distance / OutletFlowDistance)));
+            foam = OutletFoam * (1f - WorldBuilderGeometry.Smooth01(distance / OutletFoamLength));
+        }
+
         // Every cell's flow of a river: from its mouth cells, which share an edge with the body it
-        // flows into, a breadth-first distance in cells; a cell flows toward its neighbors in the
-        // river that lie nearer the mouth, a mouth cell across its mouth edges, at the river's
-        // speed.
+        // flows into, or for a river that ends in an Outlet the cell in front of it, a
+        // breadth-first distance in cells; a cell flows toward its neighbors in the river that lie
+        // nearer the mouth, a mouth cell across its mouth edges, at the river's speed.
         private static Dictionary<Vector2Int, Vector2> CellFlows(UndergroundRoomGrid grid, int index, List<Vector2Int> cells)
         {
             var body = grid.WaterBodies[index];
             var distances = new Dictionary<Vector2Int, int>();
             var queue = new Queue<Vector2Int>();
             var flows = new Dictionary<Vector2Int, Vector2>();
+            var mouths = MouthEdges(grid, index);
             foreach (var cell in cells)
             {
                 var mouth = Vector2.zero;
-                foreach (var direction in UndergroundRoomDirections.All)
+                foreach (var (mouthCell, toward) in mouths)
                 {
-                    if (grid.WaterBody(cell + UndergroundRoomDirections.Step(direction)) == body.To)
+                    if (mouthCell == cell)
                     {
-                        mouth += UndergroundRoomDirections.Plan(direction);
+                        mouth += UndergroundRoomDirections.Plan(toward);
                     }
                 }
 
@@ -722,14 +967,19 @@ namespace Mmorpg.Client.Editor
 
         private static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
         {
+            return Vector2.Distance(point, NearestOnSegment(point, start, end));
+        }
+
+        private static Vector2 NearestOnSegment(Vector2 point, Vector2 start, Vector2 end)
+        {
             var along = end - start;
             if (along.sqrMagnitude <= Epsilon * Epsilon)
             {
-                return Vector2.Distance(point, start);
+                return start;
             }
 
             var amount = Mathf.Clamp01(Vector2.Dot(point - start, along) / along.sqrMagnitude);
-            return Vector2.Distance(point, start + (along * amount));
+            return start + (along * amount);
         }
     }
 }

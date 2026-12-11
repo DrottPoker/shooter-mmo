@@ -12,8 +12,9 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The water of a room map: the water rules of the map, each on a small map with the error
     // that names the cell, and the surfaces, flows, foam, waterfalls, and curbs that the layout
-    // derives from the cells, checked by hand.
-    public sealed class UndergroundRoomWaterTests
+    // derives from the cells, checked by hand. The water walls are in
+    // UndergroundRoomWaterTests.Walls.cs.
+    public sealed partial class UndergroundRoomWaterTests
     {
         private const float Tolerance = 0.0001f;
 
@@ -76,7 +77,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var document = WaterRoom();
             SetCell(document.water, 5, 4, 'x');
-            AssertError(Map(document), "the water mark 'x' at column 5, row 4 is declared in none of waterBodies.");
+            AssertError(Map(document), "the water mark 'x' at column 5, row 4 is declared in none of waterBodies and waterWalls.");
 
             document = WaterRoom();
             SetCell(document.water, 5, 4, '#');

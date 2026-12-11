@@ -539,7 +539,8 @@ frame at the foot of the waterside plateau's east side is the mouth of the
 waterside cave, a cave of the same rock with water in it: a river that runs
 from a spring pool to a lake, crossed by a ford or a timber bridge, a lake with a beach and
 an island reached over a sill, and a terrace with a pond whose brook falls
-into the spring pool. See
+into the spring pool. The water pours into the pond out of the cave's north
+wall and leaves the lake through its south wall. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character walks down the keep's cellar stair from its head; a stone curb
@@ -583,7 +584,11 @@ into the spring pool. See
   character who fell into the river to walk below it. The rivers flow
   downstream, slower along their banks, and foam over the ford and before the
   brook's lip; the brook falls into the spring pool, which churns where it
-  lands.
+  lands. Water pours out of a stone mouth high in the north wall into the
+  pond, which churns where it lands, and the lake's surface draws toward a
+  low mouth of rough stones in the south wall, where it leaves the cave, and
+  foams along it. The falling water stays in view when the camera cuts the
+  wall away.
 - A left click on a timber frame, on the ground inside it, or on a shaft's
   top, the mine's or the root cellar's hatch, takes the way through, as on a
   stair. The right-click menu offers
