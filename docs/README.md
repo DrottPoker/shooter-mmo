@@ -20,6 +20,8 @@ planned.
 - [Game Design](GAME_DESIGN.md): vision, setting, progression, movement, buildings and
   underground, combat, magic, PvP, professions, the MVP scope and its slices, and the open
   questions.
+- [Ability System Design](ABILITY_SYSTEM_DESIGN.md): abilities and their pace, effects,
+  amounts, cooldowns, and casting, the target, the ability bar, and the action bar.
 - [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md): items, equipment,
   storage, carry weight, currency, vendor trade, death loot, corpses, and Recovery Storage.
 - [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md): the world actor model, NPC

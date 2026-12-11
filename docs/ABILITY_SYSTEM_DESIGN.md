@@ -1,0 +1,334 @@
+# Ability System Design
+
+This document is the source of truth for abilities: the pace they give combat,
+the effects they are built from, what an ability definition holds, how an
+ability's amount is calculated, cooldowns and casting, the target, the ability
+bar and the action bar, and how the services share the authority. The auto
+attack, dual wield, the gear stats, and the damage calculation order are in
+[Combat Model](GAME_DESIGN.md#combat-model), which this document builds on.
+Consumable items and their cooldowns follow the item rules of
+[Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md), and how a
+Mob is defined is in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md).
+
+## Status
+
+Implemented: nothing in this document. The one target of the
+[auto attack](GAME_DESIGN.md#auto-attack) exists, as
+[Combat](GAME_FEATURES.md#combat) describes.
+
+Planned: everything below, in the order of [First Slices](#first-slices).
+
+## Goals
+
+- Combat is slower than in World of Warcraft. An ability is a decision, not a
+  beat in a rotation.
+- The auto attack stays the backbone of a fight, so weapon speed, dual wield,
+  and gear keep their meaning.
+- A new ability, potion, on-hit effect, or Mob ability is content, not code.
+- The server decides everything. The client sends what the player wants and
+  shows the result.
+- An ability's tooltip shows the real numbers for the character that reads it.
+
+## Decisions
+
+1. Combat has two layers. [Effects](#effects) are the small things the server
+   can do to a target, and several kinds of [triggers](#triggers) point at
+   them. An ability is one kind of trigger.
+2. Not everything is an ability. The auto attack keeps its own system and
+   shares the damage rules. Quest rewards, trade, the Bank, and crafting stay
+   the transactions of GameService that they are.
+3. A character has one target, hostile or friendly. There is no second,
+   friendly target and no focus target.
+4. The ability bar has ten slots for abilities. A separate action bar has ten
+   slots for everything else that is used, such as food, drink, potions, and
+   mounts.
+5. There are no player-made macros. A slot runs exactly one ability or one
+   item.
+6. An ability's amount is a flat base, a share of the weapon's damage, and a
+   share of one stat, each part optional per ability.
+7. Mobs use the same ability system with definitions of their own.
+8. For now every ability is open to every character, and both bars can be
+   changed freely. How abilities are earned is decided later.
+
+## Pace
+
+- The auto attack deals about half of a character's damage or more. Several
+  seconds with nothing to press is normal and intended.
+- Most abilities have a cooldown of 8 to 30 seconds. No ability exists only to
+  fill the time between others, so no damage ability is free of a cooldown.
+- A cast takes 1.5 to 3 seconds, long enough that standing still for it is a
+  choice.
+- Fights last long enough for a decision to matter, as the
+  [time to kill](GAME_DESIGN.md#pvp-combat) and
+  [Mob Power](GAME_DESIGN.md#mob-power) set.
+
+These are the frame for content. The value of each ability is set in content
+and tuned in play.
+
+## Effects
+
+An effect is one thing SimulationWorker does to one recipient. Each kind is
+written once in code and takes its numbers from content.
+
+| Effect | What it does |
+| --- | --- |
+| Damage | Deals an [amount](#amounts) of one damage type as an attack of one combat style |
+| Heal | Restores an [amount](#amounts) of health |
+| Apply status | Puts a status effect on the recipient for a time: a buff, a debuff, damage or healing over time, a slow, or a root |
+| Remove status | Removes status effects of a kind, such as a cleanse |
+| Move | Moves the caster, such as a dash or a blink |
+| Interrupt | Ends the recipient's cast |
+| Threat | Changes threat, such as a taunt, once [threat](GAME_DESIGN.md#threat) exists |
+
+- Every effect names its recipient: the target of the trigger, or the one who
+  triggered it. An ability holds a list of effects, so one ability may damage
+  its target and heal its caster. The first abilities hold one effect each.
+- Damage and Heal are the first effects built. Status effects are a slice of
+  their own, because they need time, stacking rules, and a place in the
+  interface.
+
+## Triggers
+
+A trigger decides when effects happen and what they cost.
+
+| Trigger | Started by | Rules of its own |
+| --- | --- | --- |
+| Ability | A slot of the ability bar, or a Mob's brain | Everything in [Ability Definitions](#ability-definitions) |
+| On-hit effect | A hit of an auto attack | Triggers per hit, at full strength also from the off hand, as [Dual Wield](GAME_DESIGN.md#dual-wield) describes |
+| Consumable | A slot of the action bar, or the item in the inventory | Spends the item; has the consumable cooldowns and never the global cooldown |
+| Mob ability | The Mob's brain | The same definitions as a player's ability, in a catalog entry of its own |
+
+The auto attack is not a trigger of this system. It keeps its swing timers and
+windups, and it shares the damage rules with the Damage effect.
+
+## Ability Definitions
+
+Abilities are authored as content and compiled into an ability catalog, as
+[Game Content](../content/README.md) describes for the other catalogs. A
+definition holds:
+
+| Field | Meaning |
+| --- | --- |
+| Id, name, description, icon | Identity and the texts of the tooltip |
+| Combat style | Melee, Ranged, Magic, or none, which decides the attack rules of its damage |
+| Weapon requirement | None, a combat style, or weapon families, checked against the main hand |
+| Target rule | A hostile target, a friendly target with the caster as the fallback, the caster only, or no target |
+| Range | The reach to the target; a Melee ability may use the weapon's range |
+| Mana cost | Spent when the ability releases |
+| Cast time | Zero for an instant ability |
+| Cooldown | The ability's own cooldown |
+| Global cooldown | Whether the ability starts and obeys the global cooldown |
+| Usable while moving | Whether it may be used, and keeps casting, while the character moves |
+| Effects | The list of [effects](#effects), each with its recipient and its amount |
+
+- An attack ability generally requires a weapon of its combat style. Healing,
+  defensive, movement, and utility abilities usually require none.
+- Ground-targeted abilities, aimed with the cursor, add a target rule of their
+  own in a later slice.
+- A Mob's abilities are definitions in the same catalog format that no player
+  can put on a bar. A Mob's combat profile names the abilities it may use, and
+  its brain decides when.
+
+## Amounts
+
+The amount of a Damage or Heal effect is the sum of three optional parts:
+
+```text
+amount = base + weapon share x weapon roll + stat share x stat
+```
+
+| Part | Rule |
+| --- | --- |
+| Base | A fixed whole number. It does not grow with the character for now; growth by level or rank is added with ability progression |
+| Weapon share | A percentage of one roll of the main-hand weapon's damage range, also for a dual wielder. A Ranged ability with a weapon share spends ammunition as an attack does and adds the ammunition's roll |
+| Stat share | A percentage of one stat: Melee Power, Ranged Power, Magic Power, or Healing Power |
+
+Examples of the shape, not of final values:
+
+| Ability | Amount |
+| --- | --- |
+| A heavy Melee strike | 100 % of weapon damage + 40 % of Melee Power |
+| A fire bolt | 30 + 80 % of Magic Power |
+| A staff spell that follows the staff | 50 % of weapon damage + 60 % of Magic Power |
+| A heal | 25 + 100 % of Healing Power |
+
+- A Magic ability may have a weapon share or leave it out. Without one, a staff
+  improves the spell through the Magic Power it carries.
+- The amount replaces steps 1 to 3 of the
+  [Damage Calculation Order](GAME_DESIGN.md#damage-calculation-order) up to the
+  critical hit: the Power stat is not added a second time. From the critical
+  hit on, a Damage effect follows the same order as an auto attack of its
+  combat style: critical hit, dodge, block, Armor or Magic Defense with
+  Penetration, and the elemental modifier.
+- A Power stat is worth more in a stat share than in an auto attack, where ten
+  points add one damage per second. An ability with a high stat share is
+  therefore what rewards a character that gathers Power.
+- Healing uses Healing Power and never Magic Power, as
+  [Healing](GAME_DESIGN.md#healing) decides. A heal is never dodged, blocked, or
+  reduced by a defense.
+- All amounts are whole numbers, calculated with the deterministic math of the
+  rest of combat.
+- The tooltip shows the amount for the reading character, with its parts, such
+  as `62 damage (30 + 80 % Magic Power)`.
+
+## Using An Ability
+
+### Requirements
+
+SimulationWorker accepts an ability only when all of this holds, and answers
+with the reason otherwise, which the client shows:
+
+- The ability is on the character's ability bar.
+- The character is alive and not held by the
+  [equipment change lockout](GAME_DESIGN.md#equipment-changes).
+- The weapon requirement is met and the mana is there.
+- The ability's cooldown and, when it obeys it, the global cooldown are over.
+- The target fits the target rule and is in line of sight.
+- The character stands still, or the ability is usable while moving.
+
+### Range
+
+- An ability on a target out of range walks into range first and is used on
+  arrival, as the auto attack does. A new move order from the player cancels
+  it.
+- An ability that is usable while moving does not walk. Out of range, it is
+  refused.
+
+### Casting
+
+- An instant ability releases at once.
+- An ability with a cast time starts its cast, shows a cast bar, and releases
+  when the cast ends. The mana is spent and the cooldown starts at the release.
+- Starting to move cancels a cast, unless the ability is usable while moving.
+  So do a target that dies or becomes invalid, a lost line of sight at the
+  release, and an Interrupt effect. A cancelled cast costs no mana and starts no
+  cooldown of its own.
+- Taking damage neither delays nor cancels a cast.
+
+### Cooldowns
+
+- Every ability has its own cooldown.
+- The global cooldown is 1.5 seconds. It starts when an ability that obeys it
+  is used, at the start of a cast, and a cancelled cast does not give it back.
+- Defensive and movement abilities are generally free of the global cooldown,
+  set per ability.
+- Consumables never start or obey the global cooldown. They have the shared
+  potion cooldown and the other consumable cooldowns of
+  [Magic And Mana](GAME_DESIGN.md#magic-and-mana).
+- Mana and ammunition are the only resources. No ability builds or spends a
+  resource of its own.
+
+### Abilities And The Auto Attack
+
+- An instant ability goes beside the auto attack. It does not reset a swing
+  timer and does not cancel an attack that winds up.
+- While a cast runs, no auto attack starts, and an attack that winds up when
+  the cast starts is cancelled at no cost. After the cast, the auto attack
+  begins again as after any interruption, with the rhythm rule of
+  [Dual Wield](GAME_DESIGN.md#dual-wield).
+- An ability used on a hostile target starts the auto attack on it, when the
+  character was not attacking it already.
+
+## The Target
+
+A character has one target at a time.
+
+- A left click on a Mob, or on a character that can be attacked, makes it the
+  target and attacks it, as [Auto Attack](GAME_DESIGN.md#auto-attack)
+  describes.
+- A left click on a character that cannot be attacked makes it the target
+  without any action, so a heal can follow. Party frames do the same once they
+  exist.
+- `Tab` makes the nearest hostile in front of the camera, in line of sight, the
+  target, and each further press goes on to the next nearest. `Tab` keeps what
+  the character does: a character that attacks goes on attacking the new
+  target, and a character that does not attack only selects it.
+- `Escape` with nothing else to close releases the target and ends the attack.
+- The target stays until the player changes it, or until it dies or becomes
+  invalid.
+
+How the target rule of an ability reads the target:
+
+| Target rule | Hostile target | Friendly target | No target |
+| --- | --- | --- | --- |
+| Hostile | Used on it | Refused with a notice | Refused with a notice |
+| Friendly, caster as fallback | Used on the caster | Used on it | Used on the caster |
+| Caster only | Used on the caster | Used on the caster | Used on the caster |
+
+An attack ability never picks a hostile for the player. A healer that wants to
+heal another character clicks it first and clicks the hostile again to go on
+fighting.
+
+The target frame shows the target's name, health, cast, and status effects.
+
+## The Ability Bar And The Action Bar
+
+| | Ability bar | Action bar |
+| --- | --- | --- |
+| Slots | 10 | 10 |
+| Holds | Abilities | Usable items and other actions that are not abilities: food, drink, potions, mounts |
+| Global cooldown | Per ability | Never |
+
+- Neither bar grows. A new ability takes the place of another on the ability
+  bar instead of adding a bar.
+- A slot shows its icon, its key, the cooldown as it runs, and why it cannot be
+  used now: no mana, out of range, wrong weapon, or no fitting target.
+- An action bar slot names an item definition, not one stack. It shows how many
+  the character carries and uses one from the inventory.
+- Both bars are stored for the character, so they follow it to every Shard and
+  client.
+- For now both bars can be changed at any time. Whether a change is locked in
+  combat is decided with ability progression.
+
+## Authority
+
+| Part | Owns |
+| --- | --- |
+| Content and the catalog compiler | Ability definitions, their validation, and the shared rules that the server and the client both read |
+| SimulationWorker | Every requirement, the cast, the cooldowns, the amounts, the effects, status effects, and Mob abilities |
+| GameService | The stored bars of a character, and the item transaction that spends a consumable |
+| Unity client | The bars, the target frame, the cast bar, the notices, and the animations |
+
+- The client sends one intent per use: the ability and the entity it is used
+  on. The intent always names its target, so how a client picks the target can
+  change without a change to the server.
+- The client never predicts an ability. It shows what the server reports:
+  started, released, cancelled, refused with a reason, and the cooldowns of the
+  owning character.
+- Cooldowns live in the simulation. Whether a long cooldown survives a logout
+  is decided when an ability needs it.
+
+## First Slices
+
+1. The foundation on the server: the ability catalog, the intent, the
+   requirements, the cooldowns, the cast, and the Damage and Heal effects with
+   their amounts.
+2. One instant Melee ability on a hostile target, which proves the path from
+   the key to the damage.
+3. The ability bar and the target frame in the client, with `Tab`.
+4. One Magic ability with a cast time and a mana cost, which proves casting,
+   cancelling, and the pause of the auto attack.
+5. One heal, which proves Healing Power, the friendly target, and the caster as
+   the fallback.
+6. The action bar with the first consumables.
+7. Status effects, and on-hit effects on top of them.
+8. Mob abilities.
+9. Ground-targeted abilities with their aiming.
+
+## Deferred Work
+
+- Ability progression: how abilities are earned, and whether the base amount
+  grows by level or by rank.
+- Threat effects and the taunt, with the threat system.
+- Channeled abilities.
+- A weapon special attack with its own energy, as
+  [Attacks And Abilities](GAME_DESIGN.md#attacks-and-abilities) mentions.
+
+## Open Questions
+
+- Which abilities exist beyond the first three?
+- Can a heal be a critical hit?
+- Which keys do the action bar's slots use?
+- Does a Mob's cast show the same cast bar and obey the same interrupt rules as
+  a player's?
+- Which status effects exist first, and how do two of the same kind stack?

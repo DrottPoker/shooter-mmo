@@ -65,7 +65,8 @@ that leads there, tunnels whose ground above fades, gameplay rule areas with
 their own body times, the hostile flag
 and criminal reputation, achievements and the cloaks they reward, player
 trading, and social systems. Quests have their own document,
-[Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status. The status
+[Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status, and so do
+abilities, in [Ability System Design](ABILITY_SYSTEM_DESIGN.md). The status
 of the whole project is in [Project Overview](PROJECT_OVERVIEW.md).
 
 Each section says what of it is implemented. Its rules are grouped as
@@ -83,9 +84,10 @@ questions. Numbers are starting values for tuning, not final balance.
 | Progression | No classes; gear, perks, and talents form the build; one character level that only unlocks; every profession levels to 100 |
 | Movement and camera | Click to move without visible tiles; a freely rotating camera with zoom |
 | Buildings and underground | Real geometry in the seamless World; a building opens above the character's storey; underground places have no ceiling, are built of pieces whose walls are cut down toward the camera as a building's are, and lie in an underground area apart from the surface, reached through transitions |
-| Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; few active abilities |
+| Combat | Target based, a blend of Old School RuneScape and RuneScape 3 without tiles or a tick feel; stand still to attack; the auto attack carries a fight and abilities are decisions on long cooldowns |
 | Combat styles | Melee, Ranged, and Magic, open to everyone; gear stats, not armor types, decide what a character is strong and weak against |
 | Combat resources | Mana and ammunition only; every ability has its own cooldown |
+| Abilities | One target; an ability bar of ten slots and an action bar of ten slots for items; no player-made macros; as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes |
 | Damage types | Normal by default; Fire, Cold, Nature, and Shadow are situational and come from the weapon |
 | Roles | Tank, damage, and healer come from the build and the threat system |
 | PvP | The same numbers as PvE; about 10-20 seconds to kill in an even duel; loot is the reward, never experience |
@@ -942,19 +944,18 @@ train and use every style. Players choose the style that fits the situation.
 
 ### Attacks And Abilities
 
+Abilities, their pace, their amounts, their cooldowns, the target, and the two
+bars are in [Ability System Design](ABILITY_SYSTEM_DESIGN.md). This section
+holds what they mean for the combat model.
+
 #### Decided
 
-- The number of active abilities is deliberately small. Combat must not become
-  a RuneScape 3 style rotation across many ability bars. Decisions come from
-  timing, positioning, and reacting to the encounter, not from managing a large
-  number of buttons.
-- The exact abilities and how many a character can use are decided later.
+- The auto attack carries a fight, and an ability is a decision on a long
+  cooldown. Combat must not become a RuneScape 3 style rotation across many
+  ability bars. Decisions come from timing, positioning, and reacting to the
+  encounter, not from managing a large number of buttons.
 - Abilities come from one shared pool that every character can access. Players
   choose freely which abilities go on their ability bar.
-- Some abilities require a matching equipped weapon, for example a staff or a
-  melee weapon. An ability definition names its weapon requirement, if any, and
-  whether it is usable while moving; the server rejects every other ability
-  while the character moves.
 - Each ability has its own cooldown. There is no shared combat resource such as
   RuneScape 3 adrenaline, because a build-and-spend resource drives the
   rotation feel this design avoids. Mana and ammunition are the only combat
@@ -964,16 +965,6 @@ train and use every style. Players choose the style that fits the situation.
 
 #### Proposed
 
-- Active abilities share one small ability bar.
-- Attack abilities generally require a weapon of their combat style: Melee
-  abilities need a melee weapon, Ranged abilities a ranged weapon, and Magic
-  abilities a staff or another magic weapon. Healing, defensive, movement, and
-  utility abilities usually have no weapon requirement. The requirement is set
-  per ability in content data.
-- Attack ability damage scales from the equipped weapon, so better weapons
-  improve abilities as well as auto attacks.
-- A global cooldown of about 1-1.5 seconds gives combat a deliberate rhythm
-  without tiles or ticks and tolerates network latency.
 - Ground-targeted abilities are aimed with the cursor, for example area damage,
   a thrown bomb, or a directional shot. The cursor is free because movement is
   click based.
@@ -1029,7 +1020,7 @@ becomes invalid turns to the attacker that dealt it the most damage, as
   current target's threat. The margin prevents targets from flickering between
   characters with similar threat.
 - Taunt immediately gives the tank the highest threat on the taunted Mob. It is
-  one of the few active abilities and does not get a separate ability bar.
+  an ability like any other and takes a slot of the ability bar.
 - A threat table only contains characters that are in combat with that Mob, so
   it stays small and fits the central Mob scheduling.
 
@@ -1787,14 +1778,14 @@ RuneScape 3 shows what happens when interfaces accumulate over many years:
 legacy and new layouts mixed, too many windows, too many abilities, and small
 icons. This project sets rules from the start:
 
-- Cap the number of active abilities. New abilities replace old ones on the bar
-  instead of adding more bars.
+- Cap the number of active abilities. The ability bar has ten slots, and a new
+  ability replaces an old one on it instead of adding a bar.
 - Show danger in the world, not in the interface: ground markers and clear
   animations instead of meters and popups.
 - Use a minimal HUD by default and show more only when it is needed.
 - Keep a fixed layout where each element always lives in the same place.
-- Put consumables on dedicated hotkeys instead of clicking them in the
-  inventory.
+- Put consumables on the action bar, with keys of their own, instead of
+  clicking them in the inventory.
 
 The inventory windows are the first permanent UI: dark panels with gold frames
 and serif headings, at fixed places on the screen, on a UI kit whose theme holds
@@ -1863,14 +1854,13 @@ These do not block the first playable MVP:
 
 - Should character deletion be available in the MVP?
 - Should Shard switching have a cooldown after logout?
-- Which abilities exist, how many fit on the ability bar, and which of them are
-  usable while moving?
 - Which races, if any, are added later, and do they affect access to cultural
   technology?
 - What are the names and thresholds of the criminal reputation levels?
 - Does gathering get a success chance per cycle once profession levels exist?
-- How do abilities use the Power stats, Healing Power, Armor, and Magic
-  Defense?
+- The ability questions, such as which abilities exist and how they are
+  earned, are in the
+  [open questions of the ability design](ABILITY_SYSTEM_DESIGN.md#open-questions).
 - The item balance questions, such as Bank unlocks and Recovery Storage expiry,
   are in the
   [open questions of the inventory design](INVENTORY_AND_DEATH_LOOT_DESIGN.md#open-questions).
