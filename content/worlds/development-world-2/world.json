@@ -61,6 +61,16 @@
         "minimumZ": 1440.0,
         "maximumZ": 1454.0
       }
+    },
+    {
+      "id": "waterside-cave",
+      "kind": "underground",
+      "bounds": {
+        "minimumX": 384.0,
+        "maximumX": 428.0,
+        "minimumZ": 1416.0,
+        "maximumZ": 1454.0
+      }
     }
   ],
   "transitions": [
@@ -318,6 +328,45 @@
             "x": 11.0,
             "y": 0.0,
             "z": 1443.0,
+            "yawDegrees": 90.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "waterside-cave-mouth",
+      "ends": [
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": -63.5,
+            "maximumX": -62.1,
+            "minimumY": 0.0,
+            "maximumY": 2.2,
+            "minimumZ": 129.05,
+            "maximumZ": 130.95
+          },
+          "arrival": {
+            "x": -60.6,
+            "y": 0.0,
+            "z": 130.0,
+            "yawDegrees": 90.0
+          }
+        },
+        {
+          "placeId": "waterside-cave",
+          "volume": {
+            "minimumX": 384.8,
+            "maximumX": 386.0,
+            "minimumY": 1.8,
+            "maximumY": 4.2,
+            "minimumZ": 1432.3,
+            "maximumZ": 1433.7
+          },
+          "arrival": {
+            "x": 387.5,
+            "y": 2.0,
+            "z": 1433.0,
             "yawDegrees": 90.0
           }
         }

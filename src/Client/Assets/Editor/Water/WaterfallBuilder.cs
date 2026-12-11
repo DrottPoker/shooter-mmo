@@ -15,24 +15,37 @@ namespace Mmorpg.Client.Editor
         public static void BuildColumn(WaterfallModel waterfall, Mesh mesh)
         {
             var shape = waterfall.Shape;
+            BuildColumn(waterfall.Fall, shape.Approach, shape.PastLip, shape.SpreadWidth, shape.FootHalfThickness, shape.transform, mesh);
+        }
+
+        // The column of a fall in world space, with the column's numbers as WaterfallColumn.Build
+        // takes them, into the mesh in the space of the transform.
+        public static void BuildColumn(
+            WaterfallFall fall,
+            float approach,
+            float pastLip,
+            float spreadWidth,
+            float footHalfThickness,
+            Transform transform,
+            Mesh mesh)
+        {
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
             var tangents = new List<Vector4>();
             var column = new List<Vector4>();
             var triangles = new List<int>();
             WaterfallColumn.Build(
-                waterfall.Fall,
-                shape.Approach,
-                shape.PastLip,
-                shape.SpreadWidth,
-                shape.FootHalfThickness,
+                fall,
+                approach,
+                pastLip,
+                spreadWidth,
+                footHalfThickness,
                 vertices,
                 normals,
                 tangents,
                 column,
                 triangles);
 
-            var transform = shape.transform;
             for (var index = 0; index < vertices.Count; index++)
             {
                 vertices[index] = transform.InverseTransformPoint(vertices[index]);
@@ -54,8 +67,12 @@ namespace Mmorpg.Client.Editor
         // from its fall.
         public static void BuildSpray(WaterfallModel waterfall, Material material)
         {
-            var parent = waterfall.Shape.transform;
-            var fall = waterfall.Fall;
+            BuildSpray(waterfall.Fall, waterfall.Shape.transform, material);
+        }
+
+        // The same below the parent for a fall in world space.
+        public static void BuildSpray(WaterfallFall fall, Transform parent, Material material)
+        {
             var foot = new Vector3(fall.Landing.x, fall.LandingLevel, fall.Landing.y);
             var downstream = new Vector3(fall.Downstream.x, 0f, fall.Downstream.y);
             var boil = Particles(parent, BoilName, foot, downstream, material, 90, 30f, 0.75f);

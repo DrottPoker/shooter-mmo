@@ -1,7 +1,7 @@
 {
     "FormatVersion": 3,
     "WorldId": "development-world-2",
-    "Revision": "609351a1daee049604b6b000ace90c8740e98ad71728b4f9211d120e3dfe6373",
+    "Revision": "8fd0c6bb0557130fdb8715925103af3d871ee8360a1ddcecec51b11d4f67c148",
     "ChunkSize": 32.0,
     "Chunks": [
         {
@@ -408,7 +408,7 @@
             "X": -3,
             "Z": 4,
             "ResourceName": "chunk_n3_p4",
-            "Sha256": "cada7ce90f6df36a9c9a39419f7e68ab28437e67631d1b09698968df1a81bd4a",
+            "Sha256": "43a5694884fc04a1f389b6a6f8790c268d1b040bd6a44dcbdfb4cb8d54cbde3e",
             "MinimumX": -96.0,
             "MinimumZ": 128.0,
             "MaximumX": -64.0,
@@ -528,7 +528,7 @@
             "X": -2,
             "Z": 4,
             "ResourceName": "chunk_n2_p4",
-            "Sha256": "810a270790348d7da554a1473077e069bd758172f819368583074b306612cb08",
+            "Sha256": "8fd517401e6b606a9106b3640e395c0dd3cadbea88f76b6624151f790fdad23c",
             "MinimumX": -64.0,
             "MinimumZ": 128.0,
             "MaximumX": -32.0,
@@ -1575,6 +1575,26 @@
             "MaximumZ": 1152.0
         },
         {
+            "X": 12,
+            "Z": 44,
+            "ResourceName": "chunk_p12_p44",
+            "Sha256": "c2cfea7dbd94258d997ba11e539be018147ea2520d6f1083064a8c681836dcbe",
+            "MinimumX": 384.0,
+            "MinimumZ": 1408.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1440.0
+        },
+        {
+            "X": 12,
+            "Z": 45,
+            "ResourceName": "chunk_p12_p45",
+            "Sha256": "fcadf4d0af673c5c0cb29e05d50537bc9a946392ef9963b61bd7c8b84d71133c",
+            "MinimumX": 384.0,
+            "MinimumZ": 1440.0,
+            "MaximumX": 416.0,
+            "MaximumZ": 1472.0
+        },
+        {
             "X": 13,
             "Z": 33,
             "ResourceName": "chunk_p13_p33",
@@ -1603,6 +1623,26 @@
             "MinimumZ": 1120.0,
             "MaximumX": 448.0,
             "MaximumZ": 1152.0
+        },
+        {
+            "X": 13,
+            "Z": 44,
+            "ResourceName": "chunk_p13_p44",
+            "Sha256": "a3647f0390b8ce1b6a4dd54ae2aa8e0e02a9416082c3ee402697523506d1111f",
+            "MinimumX": 416.0,
+            "MinimumZ": 1408.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1440.0
+        },
+        {
+            "X": 13,
+            "Z": 45,
+            "ResourceName": "chunk_p13_p45",
+            "Sha256": "9549b2ec62aead6b4e6ae49ce33eefbf32b2f1fccd693a70f329c1f36c56901b",
+            "MinimumX": 416.0,
+            "MinimumZ": 1440.0,
+            "MaximumX": 448.0,
+            "MaximumZ": 1472.0
         }
     ]
 }

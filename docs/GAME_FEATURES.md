@@ -349,7 +349,8 @@ revision, session, and availability for every request.
   reachable point, and routes go around deep water, over a bridge, or through a
   ford. A route walks around wading water when that is faster than wading
   through it. A character that falls into deep water walks out of it. Water
-  stops neither sight nor arrows, and Mobs follow the same rules.
+  stops neither sight nor arrows, and Mobs follow the same rules, on the
+  surface and in an underground room alike.
 - Water is stylized and clear: light where it is shallow, with the ground and
   light patterns showing through, and deep blue further out, with foam along the
   shores, around everything that stands in it, in lines that roll onto the
@@ -533,7 +534,12 @@ just north of the open house leads down a shaft into a small root cellar of
 the same rock: a landing, a ramp down, and a store with a pillar and an alcove,
 lit by two torches. A timber frame in the store's east wall leads out only, to
 a boarded mouth against the outside of the town's west wall, and a pit in the
-town's south-east part leads in only, down into the store's alcove. See
+town's south-east part leads in only, down into the store's alcove. A timber
+frame at the foot of the waterside plateau's east side is the mouth of the
+waterside cave, a cave of the same rock with water in it: a river that runs
+from a spring pool to a lake, crossed only by a ford, a lake with a beach and
+an island reached over a sill, and a terrace with a pond whose brook falls
+into the spring pool. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character walks down the keep's cellar stair from its head; a stone curb
@@ -563,6 +569,15 @@ town's south-east part leads in only, down into the store's alcove. See
   beside the bridge and the bridge's rails keep everyone from falling in, so the
   chasm is crossed only on the bridge. The posts of the timber sets and the torch stands are obstacles
   that the character walks around.
+- In the waterside cave the water is waded and stops the character as on the
+  surface: the ford's sill and the island's sill are waded at 60 % speed, the
+  brook on the terrace is ankle deep and walked at full speed, and the river,
+  the lake, and the spring pool are too deep to enter. A curb of rough stones
+  lines every bank beside the deep water, as on a chasm's rim, so a click into
+  the deep water walks the character to the curb and no further, or around
+  through the ford. The rivers flow downstream, slower along their banks, and
+  foam over the ford and before the brook's lip; the brook falls into the
+  spring pool, which churns where it lands.
 - A left click on a timber frame, on the ground inside it, or on a shaft's
   top, the mine's or the root cellar's hatch, takes the way through, as on a
   stair. The right-click menu offers
@@ -591,7 +606,7 @@ town's south-east part leads in only, down into the store's alcove. See
   second. The camera keeps its angle to the way the character walked. The HUD
   stays readable over the black, and a click meanwhile does nothing in the
   World.
-- The cellars and the mine are dark: everything beyond about 35 m fades into
+- The cellars, the mine, and the caves are dark: everything beyond about 35 m fades into
   black fog, which is fully black at 70 m, the light falls faintly from
   straight above, and a faint warm light goes with the player's own character.
   Torches on iron stands and candles on the table and the altar light the rooms

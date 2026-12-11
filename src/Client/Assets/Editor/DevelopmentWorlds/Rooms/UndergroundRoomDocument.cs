@@ -26,6 +26,10 @@ namespace Mmorpg.Client.Editor
 
         // Optional: the arrival points of transitions that only lead into the room.
         public UndergroundRoomDropDocument[] drops = Array.Empty<UndergroundRoomDropDocument>();
+
+        // Optional: one character per cell, '.' for no water or the mark of a body of waterBodies.
+        public string[] water = Array.Empty<string>();
+        public UndergroundRoomWaterBodyDocument[] waterBodies = Array.Empty<UndergroundRoomWaterBodyDocument>();
     }
 
     // A point in world meters on the ground's plane.
@@ -81,6 +85,29 @@ namespace Mmorpg.Client.Editor
         public string facing = string.Empty;
         public string transition = string.Empty;
         public UndergroundRoomSurfaceDocument surface;
+    }
+
+    // A body of water on the cells of the water layer with its mark.
+    [Serializable]
+    internal sealed class UndergroundRoomWaterBodyDocument
+    {
+        public string mark = string.Empty;
+
+        // The body's id in the room; the World's body id is <place-id>-<id>.
+        public string id = string.Empty;
+
+        // Lake or River.
+        public string kind = string.Empty;
+
+        // The water's height in meters in the room's heights, where level N lies N x 0.5 m up.
+        public float surface;
+
+        // Only on a River: the mark of the body it flows into.
+        public string to = string.Empty;
+
+        // Optional on a River: m/s in the middle; UndergroundRoomWater.DefaultRiverSpeed when left
+        // out.
+        public float speed;
     }
 
     // An entrance of the library on the surface: its name, and but for Custom its anchor in world

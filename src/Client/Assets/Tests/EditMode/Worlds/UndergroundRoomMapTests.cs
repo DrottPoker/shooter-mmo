@@ -803,22 +803,6 @@ namespace Mmorpg.Client.Tests.EditMode
             return document;
         }
 
-        // A map read from the text, as a file of the content is.
-        private static UndergroundRoomMap LoadText(string text)
-        {
-            var path = Path.Combine(Path.GetTempPath(), "room-map-" + Guid.NewGuid().ToString("N"), PlaceId + ".json");
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            try
-            {
-                File.WriteAllText(path, text);
-                return UndergroundRoomMap.Load(path);
-            }
-            finally
-            {
-                Directory.Delete(Path.GetDirectoryName(path), true);
-            }
-        }
-
         // A World whose place 'test-room' is 12 m by 12 m, with both transitions of the test maps.
         private static WorldManifestDocument Manifest()
         {

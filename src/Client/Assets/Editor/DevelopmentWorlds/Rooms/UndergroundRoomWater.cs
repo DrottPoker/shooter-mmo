@@ -1,0 +1,700 @@
+using System;
+using System.Collections.Generic;
+using Mmorpg.Client.Worlds;
+using Mmorpg.GameSimulation;
+using UnityEngine;
+
+namespace Mmorpg.Client.Editor
+{
+    // A body of water that a room's map declares: its mark in the water layer, its id in the room
+    // and in the World, its kind, the height of its surface in room space, the index of the body
+    // a river flows into, and a river's speed in m/s.
+    internal sealed class UndergroundRoomWaterBody
+    {
+        public UndergroundRoomWaterBody(char mark, string id, string bodyId, WaterBodyKind kind, float surface, int to, float speed)
+        {
+            Mark = mark;
+            Id = id;
+            BodyId = bodyId;
+            Kind = kind;
+            Surface = surface;
+            To = to;
+            Speed = speed;
+        }
+
+        public char Mark { get; }
+
+        // The id in the map.
+        public string Id { get; }
+
+        // The id in the World: <place-id>-<id>.
+        public string BodyId { get; }
+
+        public WaterBodyKind Kind { get; }
+
+        public float Surface { get; }
+
+        // The index in the grid's WaterBodies of the body a river flows into; -1 for a lake.
+        public int To { get; }
+
+        public float Speed { get; }
+
+        public bool IsRiver
+        {
+            get { return Kind == WaterBodyKind.River; }
+        }
+    }
+
+    // The surface of one body of water: its cells, and the mesh that covers exactly them, in the
+    // space of an object at the body's surface above the room's origin, with 1 m quads, the flow
+    // in world X and Z, and the turbulence that foams in the vertex color's red.
+    internal sealed class UndergroundRoomWaterSurface
+    {
+        public UndergroundRoomWaterSurface(int index, UndergroundRoomWaterBody body, IReadOnlyList<Vector2Int> cells, WaterSurfaceMesh mesh)
+        {
+            Index = index;
+            Body = body;
+            Cells = cells;
+            Mesh = mesh;
+        }
+
+        // The index of the body in the grid's WaterBodies.
+        public int Index { get; }
+
+        public UndergroundRoomWaterBody Body { get; }
+
+        public IReadOnlyList<Vector2Int> Cells { get; }
+
+        public WaterSurfaceMesh Mesh { get; }
+    }
+
+    // Where a river falls over the edge of its cells into the lower body it flows into: its fall
+    // in room space, x and z in plan and the heights in the room's heights.
+    internal sealed class UndergroundRoomWaterfall
+    {
+        public UndergroundRoomWaterfall(int river, int landing, WaterfallFall fall)
+        {
+            River = river;
+            Landing = landing;
+            Fall = fall;
+        }
+
+        // The indices in the grid's WaterBodies of the river and of the body it falls into.
+        public int River { get; }
+
+        public int Landing { get; }
+
+        public WaterfallFall Fall { get; }
+
+        // The fall in world space for a room whose origin lies at the point.
+        public WaterfallFall FallFrom(Vector3 origin)
+        {
+            var offset = new Vector2(origin.x, origin.z);
+            return new WaterfallFall(
+                Fall.Lip + offset,
+                Fall.Downstream,
+                Fall.HalfWidth,
+                Fall.Surface + origin.y,
+                Fall.Depth,
+                Fall.LandingLevel + origin.y,
+                Fall.Speed);
+        }
+    }
+
+    // The edges over which a river falls into the body it flows into: one straight unbroken run
+    // in a valid map, its ends in plan, the way the water falls, and the river's cells along it.
+    internal sealed class UndergroundRoomFallRun
+    {
+        public UndergroundRoomFallRun(UndergroundRoomDirection toward, Vector2 start, Vector2 end, IReadOnlyList<Vector2Int> riverCells)
+        {
+            Toward = toward;
+            Start = start;
+            End = end;
+            RiverCells = riverCells;
+        }
+
+        // The way from the river's cells to the lower body's.
+        public UndergroundRoomDirection Toward { get; }
+
+        public Vector2 Start { get; }
+
+        public Vector2 End { get; }
+
+        public IReadOnlyList<Vector2Int> RiverCells { get; }
+
+        public Vector2 Middle
+        {
+            get { return (Start + End) * 0.5f; }
+        }
+
+        public float Length
+        {
+            get { return Vector2.Distance(Start, End); }
+        }
+    }
+
+    // The water of a valid room map: the surface of every body and every waterfall, everything
+    // derived from the cells, as Underground Room Maps in content/README.md describes, and the
+    // rules of the map's water that the map and the layout share. The numbers of the look are
+    // named here, in one place.
+    internal sealed class UndergroundRoomWater
+    {
+        // A river's speed in the middle of its cells when its map leaves it out (m/s).
+        public const float DefaultRiverSpeed = 0.8f;
+
+        // Two surfaces this close in height are the same, a junction where they meet.
+        public const float SurfaceTolerance = 0.001f;
+
+        // A river falls into a lower body by at least this much (m): more than
+        // WaterValidation.MeetingHeight, below which two surfaces that touch must agree.
+        public const float MinimumFall = 0.3f;
+
+        // A dry floor beside water lies at least this far above its surface (m), so a baked deep
+        // water edge, which reaches this high above the surface, never stands above a floor beside
+        // the water. It mirrors DeepWaterEdges.HeightAboveSurface of the shared simulation, which
+        // is internal; an EditMode test holds the two equal.
+        public const float BankHeightAboveSurface = 0.3f;
+
+        // The quads of a surface (m).
+        public const float QuadSize = 1f;
+
+        // Within this distance of a junction's edge a surface's flow and turbulence ease to 0 (m).
+        public const float JunctionEaseDistance = 2f;
+
+        // Shallow flowing water foams: a river's turbulence is at least ShallowFoam times
+        // clamp01((ShallowFoamDepth - depth) / ShallowFoamFade), full at 0.5 m deep or less and
+        // none from 0.9 m.
+        public const float ShallowFoam = 0.5f;
+        public const float ShallowFoamDepth = 0.9f;
+        public const float ShallowFoamFade = 0.4f;
+
+        // A waterfall: its speed (m/s), how far inside the run's ends its sheet stays (m), the foam
+        // that rises to LipFoam along the last LipFoamLength before the lip (the defaults of
+        // WaterfallShape), and the numbers of its column and of the churn where it lands.
+        public const float WaterfallSpeed = 1.6f;
+        public const float WaterfallEdgeInset = 0.1f;
+        public const float LipFoam = 0.8f;
+        public const float LipFoamLength = 1.5f;
+        public const float ColumnApproach = 0.6f;
+        public const float ColumnPastLip = 0.05f;
+        public const float ColumnSpreadWidth = 0.15f;
+        public const float ColumnFootHalfThickness = 0.3f;
+        public const float ChurnRadius = 1f;
+        public const float ChurnFade = 2f;
+        public const float SpreadSpeed = 0.5f;
+
+        private const float Epsilon = 0.0001f;
+
+        private UndergroundRoomWater(IReadOnlyList<UndergroundRoomWaterSurface> surfaces, IReadOnlyList<UndergroundRoomWaterfall> waterfalls)
+        {
+            Surfaces = surfaces;
+            Waterfalls = waterfalls;
+        }
+
+        // One per body of the map, in the order of waterBodies.
+        public IReadOnlyList<UndergroundRoomWaterSurface> Surfaces { get; }
+
+        // One per river that falls into a lower body.
+        public IReadOnlyList<UndergroundRoomWaterfall> Waterfalls { get; }
+
+        public static UndergroundRoomWater Create(UndergroundRoomGrid grid)
+        {
+            var bodies = grid.WaterBodies;
+            var runs = new UndergroundRoomFallRun[bodies.Count];
+            var waterfalls = new List<UndergroundRoomWaterfall>();
+            for (var index = 0; index < bodies.Count; index++)
+            {
+                var body = bodies[index];
+                if (!body.IsRiver || !Falls(bodies, index, body.To))
+                {
+                    continue;
+                }
+
+                if (!TryFindFallRun(grid, index, out runs[index], out var problem))
+                {
+                    throw new InvalidOperationException(problem);
+                }
+
+                waterfalls.Add(new UndergroundRoomWaterfall(index, body.To, Fall(grid, body, bodies[body.To], runs[index])));
+            }
+
+            var surfaces = new List<UndergroundRoomWaterSurface>();
+            for (var index = 0; index < bodies.Count; index++)
+            {
+                surfaces.Add(BuildSurface(grid, index, runs, waterfalls));
+            }
+
+            return new UndergroundRoomWater(surfaces, waterfalls);
+        }
+
+        // Whether the edge between cells of the two bodies is a junction: the same surface.
+        public static bool IsJunction(UndergroundRoomWaterBody first, UndergroundRoomWaterBody second)
+        {
+            return Mathf.Abs(first.Surface - second.Surface) <= SurfaceTolerance;
+        }
+
+        // Whether the edge between cells of the two bodies is a waterfall edge, either way.
+        public static bool IsWaterfallEdge(IReadOnlyList<UndergroundRoomWaterBody> bodies, int first, int second)
+        {
+            return Falls(bodies, first, second) || Falls(bodies, second, first);
+        }
+
+        // Whether the river falls into the landing: the body it flows into, at least MinimumFall
+        // lower.
+        public static bool Falls(IReadOnlyList<UndergroundRoomWaterBody> bodies, int river, int landing)
+        {
+            return bodies[river].IsRiver && bodies[river].To == landing && landing >= 0
+                && bodies[river].Surface - bodies[landing].Surface >= MinimumFall - SurfaceTolerance;
+        }
+
+        // The water's deepest depth along the water cell's edge in the direction, at its ends.
+        public static float DeepestAt(UndergroundRoomGrid grid, Vector2Int water, UndergroundRoomDirection direction)
+        {
+            grid.EdgeLevels(water, direction, out var start, out var end);
+            return grid.WaterBodies[grid.WaterBody(water)].Surface - UndergroundRoomLayout.Height(Math.Min(start, end));
+        }
+
+        // Whether the dry flat cell has a curb on its edge toward the water cell across it: the
+        // water reaches WaterRules.BlockDepth at an end of that edge.
+        public static bool NeedsCurb(UndergroundRoomGrid grid, Vector2Int floor, UndergroundRoomDirection towardWater)
+        {
+            var water = floor + UndergroundRoomDirections.Step(towardWater);
+            return grid.IsFlat(floor) && !grid.IsWater(floor) && grid.IsWater(water)
+                && DeepestAt(grid, water, UndergroundRoomDirections.Opposite(towardWater)) >= WaterRules.BlockDepth;
+        }
+
+        // The floor's height in a flat cell or a ramp cell at a point of room space in plan.
+        public static float FloorAt(UndergroundRoomGrid grid, Vector2Int cell, Vector2 point)
+        {
+            var low = UndergroundRoomLayout.Height(grid.Level(cell));
+            if (!grid.IsRamp(cell))
+            {
+                return low;
+            }
+
+            var up = UndergroundRoomDirections.Plan(grid.StairDirection(cell));
+            var center = UndergroundRoomLayout.CellCenter(cell, grid.Rows);
+            var along = Mathf.Clamp01((Vector2.Dot(point - center, up) / UndergroundRoomMap.CellSize) + 0.5f);
+            return Mathf.Lerp(low, UndergroundRoomLayout.Height(grid.Level(cell) + grid.Rise(cell)), along);
+        }
+
+        // The edges between the river's cells and the cells of the body it flows into, each as a
+        // river cell and the way across the edge.
+        public static List<(Vector2Int Cell, UndergroundRoomDirection Toward)> MouthEdges(UndergroundRoomGrid grid, int river)
+        {
+            var edges = new List<(Vector2Int, UndergroundRoomDirection)>();
+            var to = grid.WaterBodies[river].To;
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    var cell = new Vector2Int(column, row);
+                    if (grid.WaterBody(cell) != river)
+                    {
+                        continue;
+                    }
+
+                    foreach (var direction in UndergroundRoomDirections.All)
+                    {
+                        if (grid.WaterBody(cell + UndergroundRoomDirections.Step(direction)) == to)
+                        {
+                            edges.Add((cell, direction));
+                        }
+                    }
+                }
+            }
+
+            return edges;
+        }
+
+        // The run of edges over which the river falls into the body it flows into, or the
+        // problem: no edge, or edges that are not one straight unbroken run with the river on
+        // one side.
+        public static bool TryFindFallRun(UndergroundRoomGrid grid, int river, out UndergroundRoomFallRun run, out string problem)
+        {
+            run = null;
+            var edges = MouthEdges(grid, river);
+            if (edges.Count == 0)
+            {
+                problem = "it touches no cell of that body";
+                return false;
+            }
+
+            var toward = edges[0].Toward;
+            var acrossLine = UndergroundRoomDirections.SameAxis(toward, UndergroundRoomDirection.East);
+            var along = new List<int>();
+            foreach (var (cell, direction) in edges)
+            {
+                var sameLine = acrossLine ? cell.x == edges[0].Cell.x : cell.y == edges[0].Cell.y;
+                if (direction != toward || !sameLine)
+                {
+                    problem = "its edges with that body at " + UndergroundRoomMap.CellName(edges[0].Cell) + " and "
+                        + UndergroundRoomMap.CellName(cell) + " do not lie on one straight line";
+                    return false;
+                }
+
+                along.Add(acrossLine ? cell.y : cell.x);
+            }
+
+            along.Sort();
+            for (var index = 1; index < along.Count; index++)
+            {
+                if (along[index] != along[index - 1] + 1)
+                {
+                    problem = "its edges with that body break off between " + UndergroundRoomMap.CellName(Cell(acrossLine, edges[0].Cell, along[index - 1]))
+                        + " and " + UndergroundRoomMap.CellName(Cell(acrossLine, edges[0].Cell, along[index]));
+                    return false;
+                }
+            }
+
+            var first = Cell(acrossLine, edges[0].Cell, along[0]);
+            var last = Cell(acrossLine, edges[0].Cell, along[along.Count - 1]);
+            EdgeEnds(grid, first, toward, out var firstStart, out var firstEnd);
+            EdgeEnds(grid, last, toward, out var lastStart, out var lastEnd);
+            var cells = new List<Vector2Int>();
+            foreach (var position in along)
+            {
+                cells.Add(Cell(acrossLine, edges[0].Cell, position));
+            }
+
+            var ends = new[] { firstStart, firstEnd, lastStart, lastEnd };
+            var minimum = Vector2.Min(Vector2.Min(ends[0], ends[1]), Vector2.Min(ends[2], ends[3]));
+            var maximum = Vector2.Max(Vector2.Max(ends[0], ends[1]), Vector2.Max(ends[2], ends[3]));
+            run = new UndergroundRoomFallRun(toward, minimum, maximum, cells);
+            problem = null;
+            return true;
+        }
+
+        // The ends of the edge between the cell and its neighbor in the direction, in plan.
+        public static void EdgeEnds(UndergroundRoomGrid grid, Vector2Int cell, UndergroundRoomDirection direction, out Vector2 start, out Vector2 end)
+        {
+            var plan = UndergroundRoomDirections.Plan(direction);
+            var middle = UndergroundRoomLayout.CellCenter(cell, grid.Rows) + (plan * (UndergroundRoomMap.CellSize * 0.5f));
+            var along = new Vector2(Mathf.Abs(plan.y), Mathf.Abs(plan.x)) * (UndergroundRoomMap.CellSize * 0.5f);
+            start = middle - along;
+            end = middle + along;
+        }
+
+        private static Vector2Int Cell(bool acrossLine, Vector2Int onLine, int along)
+        {
+            return acrossLine ? new Vector2Int(onLine.x, along) : new Vector2Int(along, onLine.y);
+        }
+
+        // The river's fall from the middle of its run: as wide as the run but for an inset at
+        // both ends, as deep as the river is there, down to the landing's surface.
+        public static WaterfallFall Fall(UndergroundRoomGrid grid, UndergroundRoomWaterBody river, UndergroundRoomWaterBody landing, UndergroundRoomFallRun run)
+        {
+            var lip = run.Middle;
+            var floor = float.MinValue;
+            foreach (var cell in run.RiverCells)
+            {
+                EdgeEnds(grid, cell, run.Toward, out var start, out var end);
+                if (DistanceToSegment(lip, start, end) <= Epsilon)
+                {
+                    floor = Mathf.Max(floor, FloorAt(grid, cell, lip));
+                }
+            }
+
+            return new WaterfallFall(
+                lip,
+                UndergroundRoomDirections.Plan(run.Toward),
+                (run.Length * 0.5f) - WaterfallEdgeInset,
+                river.Surface,
+                river.Surface - floor,
+                landing.Surface,
+                WaterfallSpeed);
+        }
+
+        private static UndergroundRoomWaterSurface BuildSurface(
+            UndergroundRoomGrid grid,
+            int index,
+            UndergroundRoomFallRun[] runs,
+            List<UndergroundRoomWaterfall> waterfalls)
+        {
+            var body = grid.WaterBodies[index];
+            var cells = new List<Vector2Int>();
+            for (var row = 0; row < grid.Rows; row++)
+            {
+                for (var column = 0; column < grid.Columns; column++)
+                {
+                    var cell = new Vector2Int(column, row);
+                    if (grid.WaterBody(cell) == index)
+                    {
+                        cells.Add(cell);
+                    }
+                }
+            }
+
+            var flows = body.IsRiver ? CellFlows(grid, index, cells) : new Dictionary<Vector2Int, Vector2>();
+            var junctions = JunctionEdges(grid, index, cells);
+            var landings = waterfalls.FindAll(waterfall => waterfall.Landing == index);
+            var fall = waterfalls.Find(waterfall => waterfall.River == index);
+            var run = runs[index];
+            var mesh = new WaterSurfaceMesh();
+            var vertices = new Dictionary<Vector2Int, int>();
+            int Vertex(Vector2Int point)
+            {
+                if (!vertices.TryGetValue(point, out var vertex))
+                {
+                    vertex = AddVertex(grid, mesh, index, point, flows, junctions, landings, fall, run);
+                    vertices.Add(point, vertex);
+                }
+
+                return vertex;
+            }
+
+            var quads = Mathf.RoundToInt(UndergroundRoomMap.CellSize / QuadSize);
+            foreach (var cell in cells)
+            {
+                var corner = UndergroundRoomLayout.CellCorner(cell, grid.Rows);
+                var cornerX = Mathf.RoundToInt(corner.x / QuadSize);
+                var cornerZ = Mathf.RoundToInt(corner.y / QuadSize);
+                for (var quadZ = 0; quadZ < quads; quadZ++)
+                {
+                    for (var quadX = 0; quadX < quads; quadX++)
+                    {
+                        var x = cornerX + quadX;
+                        var z = cornerZ + quadZ;
+                        var a = Vertex(new Vector2Int(x, z));
+                        var b = Vertex(new Vector2Int(x + 1, z));
+                        var c = Vertex(new Vector2Int(x + 1, z + 1));
+                        var d = Vertex(new Vector2Int(x, z + 1));
+                        mesh.Triangle(a, d, c);
+                        mesh.Triangle(a, c, b);
+                    }
+                }
+            }
+
+            return new UndergroundRoomWaterSurface(index, body, cells, mesh);
+        }
+
+        // A vertex at a corner of the quads, in quads from the room's origin: the flow of the
+        // body's cells around it, slower at a bank, but on the lip, where the water runs on over
+        // the waterfall's edge; the foam of shallow flowing water, of the waterfall's lip, and of
+        // the churn where waterfalls land; all of it easing to nothing toward a junction, but
+        // along the lip.
+        private static int AddVertex(
+            UndergroundRoomGrid grid,
+            WaterSurfaceMesh mesh,
+            int index,
+            Vector2Int corner,
+            Dictionary<Vector2Int, Vector2> flows,
+            List<(Vector2 Start, Vector2 End)> junctions,
+            List<UndergroundRoomWaterfall> landings,
+            UndergroundRoomWaterfall fall,
+            UndergroundRoomFallRun run)
+        {
+            var body = grid.WaterBodies[index];
+            var point = new Vector2(corner.x, corner.y) * QuadSize;
+            var flow = Vector2.zero;
+            var highestFloor = float.MinValue;
+            for (var offsetZ = -1; offsetZ <= 0; offsetZ++)
+            {
+                for (var offsetX = -1; offsetX <= 0; offsetX++)
+                {
+                    var quadCenter = point + (new Vector2(offsetX + 0.5f, offsetZ + 0.5f) * QuadSize);
+                    var cell = CellAt(grid, quadCenter);
+                    if (grid.WaterBody(cell) == index)
+                    {
+                        highestFloor = Mathf.Max(highestFloor, FloorAt(grid, cell, point));
+                        flow += flows.TryGetValue(cell, out var cellFlow) ? cellFlow : Vector2.zero;
+                    }
+                    else if (run != null && TryFindAcrossLip(run, cell, out var river))
+                    {
+                        flow += flows[river];
+                    }
+                }
+            }
+
+            flow /= 4f;
+            var turbulence = 0f;
+            if (body.IsRiver)
+            {
+                var depth = body.Surface - highestFloor;
+                turbulence = ShallowFoam * Mathf.Clamp01((ShallowFoamDepth - depth) / ShallowFoamFade);
+            }
+
+            var churn = 0f;
+            foreach (var landing in landings)
+            {
+                WaterfallChurn.Add(point, landing.Fall.Landing, ChurnRadius, ChurnFade, SpreadSpeed, ref flow, ref churn);
+            }
+
+            turbulence = Mathf.Max(turbulence, churn);
+            var onLip = false;
+            if (fall != null)
+            {
+                var downstream = fall.Fall.Downstream;
+                var upstream = Vector2.Dot(fall.Fall.Lip - point, downstream);
+                var across = Mathf.Abs(Vector2.Dot(point - fall.Fall.Lip, new Vector2(downstream.y, -downstream.x)));
+                if (upstream >= -Epsilon && upstream <= LipFoamLength + Epsilon && across <= (run.Length * 0.5f) + Epsilon)
+                {
+                    onLip = true;
+                    turbulence = Mathf.Max(turbulence, LipFoam * (1f - WorldBuilderGeometry.Smooth01(upstream / LipFoamLength)));
+                }
+            }
+
+            if (junctions.Count > 0)
+            {
+                var distance = float.MaxValue;
+                foreach (var (start, end) in junctions)
+                {
+                    distance = Mathf.Min(distance, DistanceToSegment(point, start, end));
+                }
+
+                if (distance <= Epsilon)
+                {
+                    flow = Vector2.zero;
+                    turbulence = 0f;
+                }
+                else if (!onLip)
+                {
+                    var ease = Mathf.Clamp01(distance / JunctionEaseDistance);
+                    flow *= ease;
+                    turbulence *= ease;
+                }
+            }
+
+            return mesh.Add(new Vector3(point.x, 0f, point.y), flow, turbulence, 0f, 0f);
+        }
+
+        // Whether the cell lies across the run's lip from one of the river's cells along it.
+        private static bool TryFindAcrossLip(UndergroundRoomFallRun run, Vector2Int cell, out Vector2Int river)
+        {
+            foreach (var candidate in run.RiverCells)
+            {
+                if (candidate + UndergroundRoomDirections.Step(run.Toward) == cell)
+                {
+                    river = candidate;
+                    return true;
+                }
+            }
+
+            river = default;
+            return false;
+        }
+
+        // Every cell's flow of a river: from its mouth cells, which share an edge with the body it
+        // flows into, a breadth-first distance in cells; a cell flows toward its neighbors in the
+        // river that lie nearer the mouth, a mouth cell across its mouth edges, at the river's
+        // speed.
+        private static Dictionary<Vector2Int, Vector2> CellFlows(UndergroundRoomGrid grid, int index, List<Vector2Int> cells)
+        {
+            var body = grid.WaterBodies[index];
+            var distances = new Dictionary<Vector2Int, int>();
+            var queue = new Queue<Vector2Int>();
+            var flows = new Dictionary<Vector2Int, Vector2>();
+            foreach (var cell in cells)
+            {
+                var mouth = Vector2.zero;
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    if (grid.WaterBody(cell + UndergroundRoomDirections.Step(direction)) == body.To)
+                    {
+                        mouth += UndergroundRoomDirections.Plan(direction);
+                    }
+                }
+
+                if (mouth != Vector2.zero)
+                {
+                    distances.Add(cell, 0);
+                    queue.Enqueue(cell);
+                    flows.Add(cell, mouth.normalized * body.Speed);
+                }
+            }
+
+            while (queue.Count > 0)
+            {
+                var cell = queue.Dequeue();
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                    if (grid.WaterBody(neighbor) == index && !distances.ContainsKey(neighbor))
+                    {
+                        distances.Add(neighbor, distances[cell] + 1);
+                        queue.Enqueue(neighbor);
+                    }
+                }
+            }
+
+            foreach (var cell in cells)
+            {
+                if (flows.ContainsKey(cell) || !distances.TryGetValue(cell, out var distance))
+                {
+                    continue;
+                }
+
+                var toward = Vector2.zero;
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    var neighbor = cell + UndergroundRoomDirections.Step(direction);
+                    if (distances.TryGetValue(neighbor, out var nearer) && nearer < distance)
+                    {
+                        toward += UndergroundRoomDirections.Plan(direction);
+                    }
+                }
+
+                flows.Add(cell, toward == Vector2.zero ? Vector2.zero : toward.normalized * body.Speed);
+            }
+
+            return flows;
+        }
+
+        // Where the body meets another body of the same surface: the edges they share, and as a
+        // point each corner where they touch across a diagonal, since the surfaces meet there too.
+        private static List<(Vector2 Start, Vector2 End)> JunctionEdges(UndergroundRoomGrid grid, int index, List<Vector2Int> cells)
+        {
+            var edges = new List<(Vector2, Vector2)>();
+            var body = grid.WaterBodies[index];
+            bool Meets(Vector2Int cell)
+            {
+                var other = grid.WaterBody(cell);
+                return other >= 0 && other != index && IsJunction(body, grid.WaterBodies[other]);
+            }
+
+            foreach (var cell in cells)
+            {
+                foreach (var direction in UndergroundRoomDirections.All)
+                {
+                    if (Meets(cell + UndergroundRoomDirections.Step(direction)))
+                    {
+                        EdgeEnds(grid, cell, direction, out var start, out var end);
+                        edges.Add((start, end));
+                    }
+                }
+
+                var center = UndergroundRoomLayout.CellCenter(cell, grid.Rows);
+                foreach (var step in new[] { new Vector2Int(1, 1), new Vector2Int(1, -1), new Vector2Int(-1, 1), new Vector2Int(-1, -1) })
+                {
+                    if (Meets(cell + step))
+                    {
+                        var corner = center + (new Vector2(step.x, -step.y) * (UndergroundRoomMap.CellSize * 0.5f));
+                        edges.Add((corner, corner));
+                    }
+                }
+            }
+
+            return edges;
+        }
+
+        // The cell under a point of room space in plan.
+        public static Vector2Int CellAt(UndergroundRoomGrid grid, Vector2 point)
+        {
+            return new Vector2Int(
+                Mathf.FloorToInt(point.x / UndergroundRoomMap.CellSize),
+                grid.Rows - 1 - Mathf.FloorToInt(point.y / UndergroundRoomMap.CellSize));
+        }
+
+        private static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+        {
+            var along = end - start;
+            if (along.sqrMagnitude <= Epsilon * Epsilon)
+            {
+                return Vector2.Distance(point, start);
+            }
+
+            var amount = Mathf.Clamp01(Vector2.Dot(point - start, along) / along.sqrMagnitude);
+            return Vector2.Distance(point, start + (along * amount));
+        }
+    }
+}

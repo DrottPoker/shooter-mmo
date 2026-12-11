@@ -538,13 +538,14 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(waterside.GetComponent<WorldBuilderTerrain>(), Is.Not.Null);
                 Assert.That(waterside.GetComponent<WorldBuilderTerrain>().BedLayer.name, Is.EqualTo("TL_DevelopmentWorld2_Sand"));
 
-                // One lake, one river, one sea, and the stream above the waterfall, each a
-                // surface mesh without a collider that draws with the shared water material,
-                // static but kept out of static batching, so the client can read its surface, and
-                // no occluder, since it is seen through.
+                // One lake, one river, one sea, and the stream above the waterfall on the surface,
+                // besides the water of the underground rooms, which UndergroundRoomSceneTests
+                // checks against their maps; each a surface mesh without a collider that draws
+                // with the shared water material, static but kept out of static batching, so the
+                // client can read its surface, and no occluder, since it is seen through.
                 var bodies = environment.GetComponentsInChildren<WaterBody>(true);
                 Assert.That(
-                    bodies.Select(body => body.BodyId + ":" + body.Kind),
+                    bodies.Where(body => body.GetComponentInParent<RoomCutaway>(true) == null).Select(body => body.BodyId + ":" + body.Kind),
                     Is.EquivalentTo(new[]
                     {
                         DevelopmentWorld2Builder.LakeBodyId + ":" + WaterBodyKind.Lake,

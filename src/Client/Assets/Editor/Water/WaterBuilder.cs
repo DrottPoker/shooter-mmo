@@ -181,7 +181,7 @@ namespace Mmorpg.Client.Editor
 
         // Whether the built mesh matches the existing one. It takes the existing mesh's name, so
         // copying it over the existing mesh keeps that name.
-        private static bool SameMesh(Mesh built, Mesh existing)
+        public static bool SameMesh(Mesh built, Mesh existing)
         {
             built.name = existing.name;
             return EditorJsonUtility.ToJson(built) == EditorJsonUtility.ToJson(existing);

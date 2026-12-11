@@ -90,9 +90,9 @@ largest, is split by area:
 | `Editor/Wardrobe` | The Wardrobe window and its preview |
 | `Editor/Build` | The player build: `ClientPlayerBuild`, the build method of `tools/Build-Client.ps1`, `ClientBuildKindSettings`, the player settings of each build kind, and `ClientBuildFile`, which bakes the environment and the build stamp into every player build |
 | `Editor/DevelopmentTools` | The Inventory Item Grants window and its process runner, the GameService Address Override window, and the Ignore Bundled Content and Pseudo Locale switches |
-| `Editor/DevelopmentWorlds` | The development World builders; see [Development Worlds](DEVELOPMENT_WORLDS.md) |
+| `Editor/DevelopmentWorlds` | The development World builders and, in `Rooms`, the underground room maps, their layout, the water that a map gives a room, `UndergroundRoomWater`, and `UndergroundRoomBuilder`, which builds the rooms, their water with the World Builder's waterfall code, and their entrances; see [Development Worlds](DEVELOPMENT_WORLDS.md) |
 | `Editor/WorldBuilder` | The [World Builder](DEVELOPMENT_WORLDS.md#world-builder): `WorldBuilder`, which rebuilds and validates a scene, its window, its live rebuild, the rebuild from the saved scene after its changes are thrown away, the shapes it adds, the mesh assets it writes, the shared handles of an outline, and `TerrainCarver`, which carves the water's beds into a terrain and keeps what it changed in a hidden part of the terrain asset |
-| `Editor/Water` | `WaterAssets`, which writes the water's textures and materials, and the water of the World Builder: the builders of the lake, river, sea, and waterfall meshes, the beds the water carves, the editors of their shapes, and the water validation |
+| `Editor/Water` | `WaterAssets`, which writes the water's textures and materials, and the water of the World Builder: the builders of the lake, river, sea, and waterfall meshes, the beds the water carves, the editors of their shapes, and the water validation. The underground room builder uses the waterfall's column, spray, and churn from here for a room's waterfall |
 | `Editor/Ui` | `UiSpriteImportRules` and `UiThemeBuilder`, the import and build side of [UI Art](ART_PIPELINE.md#ui-art) |
 | `Editor/Rendering` | `OccludedSilhouetteRendererSetup`, which puts the [occluded character silhouette](#occluded-character-silhouette)'s renderer feature on the URP renderers |
 
@@ -2055,7 +2055,7 @@ Over dry land every step costs its length, so a route there is the shortest.
 layer mask on an authored scene object, and `WorldCollisionBaker` bakes the
 enabled, non-trigger BoxColliders, non-convex MeshColliders, and
 TerrainColliders below that root, and the surface meshes of its `WaterBody`
-components, into neutral authoring JSON plus versioned binary chunks in
+components, the World Builder's and the underground rooms' alike, into neutral authoring JSON plus versioned binary chunks in
 WorldData. Mesh vertices and water surfaces are baked in world space and terrain
 heights as a heightfield, all as exact base64 floats. The shared compiler derives
 the deep water edges from the water surfaces and the ground below them and

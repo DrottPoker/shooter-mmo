@@ -110,6 +110,18 @@ namespace Mmorpg.Client.Editor
             return groupName + "Floor_" + chunkX.ToString(CultureInfo.InvariantCulture) + "_" + chunkZ.ToString(CultureInfo.InvariantCulture);
         }
 
+        // The object of a body of the room's water, by the body's id in the map.
+        public static string WaterObjectName(string groupName, string bodyId)
+        {
+            return groupName + "Water_" + PascalCase(bodyId);
+        }
+
+        // The object of the waterfall of a river of the room's water, by the river's id in the map.
+        public static string WaterfallObjectName(string groupName, string riverId)
+        {
+            return groupName + "Waterfall_" + PascalCase(riverId);
+        }
+
         // The group of a room below Environment: its place id in Pascal case, so keep-cellar-upper
         // gives KeepCellarUpper.
         public static string GroupName(string placeId)
@@ -186,6 +198,18 @@ namespace Mmorpg.Client.Editor
         public static bool IsUnlit(Renderer renderer)
         {
             return renderer.sharedMaterials.All(material => material != null && material.shader.name == DevelopmentWorldPalette.UnlitShaderName);
+        }
+
+        // Whether no light of the room reaches the renderer, so it does not count for the light
+        // rule: it is unlit, or it is water, falling water, or spray. The water and waterfall
+        // shaders read only the main light, never an additional light such as a torch, and the
+        // spray's particle shader is unlit.
+        public static bool TakesNoRoomLight(Renderer renderer)
+        {
+            return IsUnlit(renderer) || renderer.sharedMaterials.All(material => material != null
+                && (material.shader.name == WaterAssets.ShaderName
+                    || material.shader.name == WaterAssets.WaterfallShaderName
+                    || material.shader.name == WaterAssets.ParticleShaderName));
         }
 
         // Builds every room of the builder's World that has a map, in the ordinal order of their
@@ -333,6 +357,7 @@ namespace Mmorpg.Client.Editor
             room.BuildFoundations();
             room.BuildChasmBottoms();
             room.BuildOpenings();
+            room.BuildWater(meshDirectory);
             room.CheckLights();
         }
 
@@ -1096,17 +1121,125 @@ namespace Mmorpg.Client.Editor
                 DevelopmentWorldBuilder.UndrawnOneSidedBox(parent, name, center, size, face);
             }
 
+            // The surface of every body of the room's water in its object, at the surface's height
+            // and with its WaterBody, which the bake reads, and the falling water and spray of
+            // every waterfall in its object at the room's origin. The meshes are written only where
+            // they change, and those of water the map no longer has are removed.
+            public void BuildWater(string meshDirectory)
+            {
+                var water = layout.Water;
+                var surfacePrefix = "M_" + builder.Scene.name + "_" + groupName + "Water_";
+                var waterfallPrefix = "M_" + builder.Scene.name + "_" + groupName + "Waterfall_";
+                var made = new HashSet<string>(StringComparer.Ordinal);
+                if (water.Surfaces.Count > 0)
+                {
+                    var surfaceMaterial = WaterAssets.LoadMaterial(WaterAssets.SurfaceMaterialPath);
+                    foreach (var surface in water.Surfaces)
+                    {
+                        var body = surface.Body;
+                        var path = meshDirectory + "/" + surfacePrefix + PascalCase(body.Id) + ".asset";
+                        made.Add(path);
+                        var mesh = MeshAsset(path);
+                        if (surface.Mesh.WriteTo(mesh))
+                        {
+                            EditorUtility.SetDirty(mesh);
+                        }
+
+                        var owner = WaterObject(WaterObjectName(groupName, body.Id), new Vector3(0f, body.Surface, 0f), mesh, surfaceMaterial);
+                        var serialized = new SerializedObject(owner.AddComponent<WaterBody>());
+                        serialized.FindProperty("bodyId").stringValue = body.BodyId;
+                        serialized.FindProperty("kind").enumValueIndex = (int)body.Kind;
+                        serialized.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
+
+                if (water.Waterfalls.Count > 0)
+                {
+                    var waterfallMaterial = WaterAssets.LoadMaterial(WaterAssets.WaterfallMaterialPath);
+                    var sprayMaterial = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SprayMaterialPath);
+                    foreach (var waterfall in water.Waterfalls)
+                    {
+                        var river = grid.WaterBodies[waterfall.River];
+                        var path = meshDirectory + "/" + waterfallPrefix + PascalCase(river.Id) + ".asset";
+                        made.Add(path);
+                        var mesh = MeshAsset(path);
+                        var owner = WaterObject(WaterfallObjectName(groupName, river.Id), Vector3.zero, mesh, waterfallMaterial);
+                        var fall = waterfall.FallFrom(group.position);
+                        var column = new Mesh();
+                        WaterfallBuilder.BuildColumn(
+                            fall,
+                            UndergroundRoomWater.ColumnApproach,
+                            UndergroundRoomWater.ColumnPastLip,
+                            UndergroundRoomWater.ColumnSpreadWidth,
+                            UndergroundRoomWater.ColumnFootHalfThickness,
+                            owner.transform,
+                            column);
+                        if (!WaterBuilder.SameMesh(column, mesh))
+                        {
+                            EditorUtility.CopySerialized(column, mesh);
+                            EditorUtility.SetDirty(mesh);
+                        }
+
+                        Object.DestroyImmediate(column);
+                        WaterfallBuilder.BuildSpray(fall, owner.transform, sprayMaterial);
+                    }
+                }
+
+                foreach (var prefix in new[] { surfacePrefix, waterfallPrefix })
+                {
+                    foreach (var stale in Directory.GetFiles(meshDirectory, prefix + "*.asset"))
+                    {
+                        var path = stale.Replace('\\', '/');
+                        if (!made.Contains(path))
+                        {
+                            AssetDatabase.DeleteAsset(path);
+                        }
+                    }
+                }
+            }
+
+            // The mesh asset at the path, made empty when there is none.
+            private static Mesh MeshAsset(string path)
+            {
+                var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                if (mesh == null)
+                {
+                    mesh = new Mesh
+                    {
+                        name = Path.GetFileNameWithoutExtension(path)
+                    };
+                    AssetDatabase.CreateAsset(mesh, path);
+                }
+
+                return mesh;
+            }
+
+            // An object of water in the group, drawn with the material without shadows, with no
+            // collider.
+            private GameObject WaterObject(string name, Vector3 position, Mesh mesh, Material material)
+            {
+                var owner = new GameObject(name);
+                owner.transform.SetParent(group, false);
+                owner.transform.localPosition = position;
+                owner.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = owner.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                return owner;
+            }
+
             // At most MaximumLightsPerPiece lights of the room reach any lit renderer of it, a light
             // reaching a renderer when the sphere of its range touches the renderer's bounds. A
-            // renderer whose materials are all unlit, such as the black below the floor, takes no
-            // light and does not count.
+            // renderer that takes no light of the room, such as the black below the floor or the
+            // water, does not count.
             public void CheckLights()
             {
                 var lights = group.GetComponentsInChildren<Light>(true);
                 var errors = new List<string>();
                 foreach (var renderer in group.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (IsUnlit(renderer))
+                    if (TakesNoRoomLight(renderer))
                     {
                         continue;
                     }

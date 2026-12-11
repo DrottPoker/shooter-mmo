@@ -15,7 +15,7 @@ namespace Mmorpg.Shared.Tests;
 // distances that the stress arena and the interest road rely on hold against the
 // SimulationWorker configuration. The station coordinates match
 // the Unity builders in src/Client/Assets/Editor/DevelopmentWorlds.
-public sealed class DevelopmentWorldLayoutTests
+public sealed partial class DevelopmentWorldLayoutTests
 {
     private const string StressArena = "development-world-1";
     private const string TestWorld = "development-world-2";

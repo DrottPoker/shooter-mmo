@@ -101,8 +101,9 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 // Besides the pieces other than the linings and the dark of the stairs, the group
                 // holds only the floor's meshes, the floor's colliders, the ramps' colliders, the
-                // black below raised walls and linings, and the black under a chasm.
-                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_" }
+                // black below raised walls and linings, the black under a chasm, and the water
+                // and its waterfalls.
+                var built = new[] { "Floor_", "FloorBox_", "Foundation_", "Ramp_", "RampBox_", "ChasmBottom_", "Water_", "Waterfall_" }
                     .Select(part => group.name + part)
                     .ToArray();
                 var found = 0;
@@ -876,8 +877,8 @@ namespace Mmorpg.Client.Tests.EditMode
         // Every light of a room is its kit's, a realtime point light without shadows or a cookie,
         // and at most MaximumLightsPerPiece of them reach any lit renderer of the room, so the
         // player's own light is the fourth of URP's four lights per object. A light reaches a
-        // renderer when the sphere of its range meets the renderer's bounds; the unlit black takes
-        // no light.
+        // renderer when the sphere of its range meets the renderer's bounds; the unlit black, the
+        // water, the falling water, and the spray take no light of the room.
         [Test]
         public void EveryMappedRoomKeepsTheLightRule()
         {
@@ -896,13 +897,160 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(light.lightmapBakeType, Is.EqualTo(LightmapBakeType.Realtime), name);
                 }
 
-                foreach (var renderer in room.Group.GetComponentsInChildren<Renderer>(true).Where(renderer => !UndergroundRoomBuilder.IsUnlit(renderer)))
+                foreach (var renderer in room.Group.GetComponentsInChildren<Renderer>(true).Where(renderer => !UndergroundRoomBuilder.TakesNoRoomLight(renderer)))
                 {
                     var bounds = renderer.bounds;
                     var reaching = lights.Count(light => bounds.SqrDistance(light.transform.position) <= light.range * light.range);
                     Assert.That(reaching, Is.LessThanOrEqualTo(DevelopmentWorld2Builder.MaximumLightsPerPiece), room.Name + " " + renderer.name);
                 }
             });
+        }
+
+        // Every body of a room's water is an object of the room's group at the body's surface
+        // with its WaterBody: the layout's surface in a readable mesh beside the floor's meshes,
+        // every triangle facing up, drawn with the water material without shadows, and no
+        // collider or static batching. Every waterfall is an object with the waterfall material,
+        // the column of its falling water from the lip down to the water below, and its spray.
+        // The water of every World with rooms, the rooms' and the surface's, validates.
+        [Test]
+        public void EveryMappedRoomHoldsTheWaterOfItsLayout()
+        {
+            var surfaceMaterial = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SurfaceMaterialPath);
+            var waterfallMaterial = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.WaterfallMaterialPath);
+            var bodies = 0;
+            ForEveryWorld((worldId, scene, rooms) =>
+            {
+                foreach (var room in rooms)
+                {
+                    var group = room.Group;
+                    var water = room.Layout.Water;
+                    var floorChunk = group.Cast<Transform>().First(child => child.name.StartsWith(group.name + "Floor_", StringComparison.Ordinal));
+                    var meshDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(floorChunk.GetComponent<MeshFilter>().sharedMesh));
+                    Assert.That(
+                        group.Cast<Transform>().Count(child => child.name.StartsWith(group.name + "Water_", StringComparison.Ordinal)),
+                        Is.EqualTo(water.Surfaces.Count),
+                        room.Name);
+                    Assert.That(
+                        group.Cast<Transform>().Count(child => child.name.StartsWith(group.name + "Waterfall_", StringComparison.Ordinal)),
+                        Is.EqualTo(water.Waterfalls.Count),
+                        room.Name);
+                    foreach (var surface in water.Surfaces)
+                    {
+                        var body = surface.Body;
+                        var name = room.Name + " " + body.Id;
+                        var owner = group.Find(UndergroundRoomBuilder.WaterObjectName(group.name, body.Id));
+                        Assert.That(owner, Is.Not.Null, name);
+                        Assert.That(Vector3.Distance(owner.localPosition, new Vector3(0f, body.Surface, 0f)), Is.LessThan(Tolerance), name);
+                        Assert.That(owner.localRotation, Is.EqualTo(Quaternion.identity), name);
+                        Assert.That(owner.localScale, Is.EqualTo(Vector3.one), name);
+                        var waterBody = owner.GetComponent<WaterBody>();
+                        Assert.That(waterBody, Is.Not.Null, name);
+                        Assert.That(waterBody.BodyId, Is.EqualTo(body.BodyId), name);
+                        Assert.That(waterBody.Kind, Is.EqualTo(body.Kind), name);
+                        Assert.That(waterBody.TryValidate(out var error), Is.True, error);
+
+                        var mesh = owner.GetComponent<MeshFilter>().sharedMesh;
+                        Assert.That(mesh.isReadable, Is.True, name);
+                        Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(mesh)), Is.EqualTo(meshDirectory), name);
+                        Assert.That(mesh.vertexCount, Is.EqualTo(surface.Mesh.VertexCount).And.GreaterThan(0), name);
+                        Assert.That(mesh.vertices, Is.EqualTo(surface.Mesh.Vertices.ToArray()), name);
+                        Assert.That(mesh.triangles, Is.EqualTo(surface.Mesh.Triangles.ToArray()), name);
+                        AssertFacesUp(owner, mesh, name);
+
+                        var renderer = owner.GetComponent<MeshRenderer>();
+                        Assert.That(renderer.sharedMaterial, Is.EqualTo(surfaceMaterial), name);
+                        Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.Off), name);
+                        Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
+                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.BatchingStatic), Is.False, name);
+                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+                        bodies++;
+                    }
+
+                    foreach (var waterfall in water.Waterfalls)
+                    {
+                        var river = room.Grid.WaterBodies[waterfall.River];
+                        var name = room.Name + " " + river.Id + "'s waterfall";
+                        var owner = group.Find(UndergroundRoomBuilder.WaterfallObjectName(group.name, river.Id));
+                        Assert.That(owner, Is.Not.Null, name);
+                        Assert.That(owner.localPosition, Is.EqualTo(Vector3.zero), name);
+                        var column = owner.GetComponent<MeshFilter>().sharedMesh;
+                        Assert.That(column.vertexCount, Is.GreaterThan(0), name);
+                        Assert.That(Path.GetDirectoryName(AssetDatabase.GetAssetPath(column)), Is.EqualTo(meshDirectory), name);
+                        var renderer = owner.GetComponent<MeshRenderer>();
+                        Assert.That(renderer.sharedMaterial, Is.EqualTo(waterfallMaterial), name);
+                        Assert.That(owner.GetComponents<Collider>(), Is.Empty, name);
+                        Assert.That(GameObjectUtility.AreStaticEditorFlagsSet(owner.gameObject, StaticEditorFlags.OccluderStatic), Is.False, name);
+
+                        // The column reaches from the river's surface at the lip down to the
+                        // surface below, and over the lip and the landing in plan.
+                        var fall = waterfall.FallFrom(group.position);
+                        var bounds = renderer.bounds;
+                        Assert.That(bounds.max.y, Is.GreaterThanOrEqualTo(fall.Surface - 0.05f), name);
+                        Assert.That(bounds.min.y, Is.LessThanOrEqualTo(fall.LandingLevel + 0.05f), name);
+                        foreach (var point in new[] { fall.Lip, fall.Landing })
+                        {
+                            Assert.That(point.x, Is.InRange(bounds.min.x - 0.05f, bounds.max.x + 0.05f), name);
+                            Assert.That(point.y, Is.InRange(bounds.min.z - 0.05f, bounds.max.z + 0.05f), name);
+                        }
+
+                        foreach (var spray in new[] { WaterfallBuilder.BoilName, WaterfallBuilder.MistName, WaterfallBuilder.SplashName })
+                        {
+                            var emitter = owner.Find(spray);
+                            Assert.That(emitter, Is.Not.Null, name + " " + spray);
+                            Assert.That(emitter.GetComponent<ParticleSystem>(), Is.Not.Null, name + " " + spray);
+                        }
+                    }
+                }
+
+                var all = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<WaterBody>(true)).ToArray();
+                var issues = WaterValidation.Validate(all).Where(issue => issue.Severity == WorldBuilderIssueSeverity.Error);
+                Assert.That(issues.Select(issue => issue.ToString()), Is.Empty, worldId);
+            });
+
+            Assert.That(bodies, Is.GreaterThan(0), "No room has water.");
+        }
+
+        // The waterside cave of Development World 2 holds its five bodies of water, the upper
+        // pond and the brook on the terrace, and below it the spring pool, the river, and the
+        // lake, and the brook's waterfall into the spring pool.
+        [Test]
+        public void TheWatersideCaveHoldsItsFiveBodiesAndItsWaterfall()
+        {
+            var found = false;
+            ForEveryRoom(room =>
+            {
+                if (room.Name != "waterside-cave")
+                {
+                    return;
+                }
+
+                found = true;
+                var bodies = room.Group.GetComponentsInChildren<WaterBody>(true);
+                Assert.That(
+                    bodies.Select(body => body.BodyId + ":" + body.Kind),
+                    Is.EquivalentTo(new[]
+                    {
+                        "waterside-cave-upper-pond:" + WaterBodyKind.Lake,
+                        "waterside-cave-brook:" + WaterBodyKind.River,
+                        "waterside-cave-spring-pool:" + WaterBodyKind.Lake,
+                        "waterside-cave-river:" + WaterBodyKind.River,
+                        "waterside-cave-lake:" + WaterBodyKind.Lake
+                    }));
+                foreach (var body in bodies)
+                {
+                    Assert.That(body.Surface.isReadable, Is.True, body.BodyId);
+                    Assert.That(body.Surface.vertexCount, Is.GreaterThan(0), body.BodyId);
+                    AssertFacesUp(body.transform, body.Surface, body.BodyId);
+                }
+
+                var waterfalls = room.Group.Cast<Transform>()
+                    .Where(child => child.name.StartsWith(room.Group.name + "Waterfall_", StringComparison.Ordinal))
+                    .ToArray();
+                Assert.That(waterfalls.Select(waterfall => waterfall.name), Is.EqualTo(new[] { room.Group.name + "Waterfall_Brook" }));
+                Assert.That(waterfalls[0].GetComponent<MeshFilter>().sharedMesh.vertexCount, Is.GreaterThan(0));
+            });
+
+            Assert.That(found, Is.True, "Development World 2 has no waterside cave.");
         }
 
         // Along every run of wall the stone runs on from piece to piece: where the faces toward
@@ -1319,6 +1467,19 @@ namespace Mmorpg.Client.Tests.EditMode
             var boxes = Boxes(piece, part);
             Assert.That(boxes, Has.Length.EqualTo(1), piece.name + " " + part);
             return boxes[0].Bounds;
+        }
+
+        // Every triangle of the mesh faces up in world space, as Unity's clockwise front faces do.
+        private static void AssertFacesUp(Transform owner, Mesh mesh, string name)
+        {
+            var vertices = mesh.vertices.Select(owner.TransformPoint).ToArray();
+            var triangles = mesh.triangles;
+            for (var index = 0; index < triangles.Length; index += 3)
+            {
+                var a = vertices[triangles[index]];
+                var normal = Vector3.Cross(vertices[triangles[index + 1]] - a, vertices[triangles[index + 2]] - a);
+                Assert.That(normal.y, Is.GreaterThan(0f), name + " triangle " + (index / 3));
+            }
         }
 
         // Every room map of the content, with its World.
