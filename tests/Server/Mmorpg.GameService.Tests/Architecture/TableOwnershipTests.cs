@@ -87,7 +87,8 @@ public sealed partial class TableOwnershipTests
         "GameService.Items/Persistence/CloakEquipmentRemovalMigration.cs",
         "GameService.Items/Persistence/PermanentInventoryExpansionMigration.cs",
         "GameService.Items/Persistence/PermanentInventoryReductionMigration.cs",
-        "GameService.Items/Persistence/CharacterItemStateBackfillMigration.cs"
+        "GameService.Items/Persistence/CharacterItemStateBackfillMigration.cs",
+        "GameService.Items/Persistence/IronSwordOffHandMigration.cs"
     };
 
     [Fact]

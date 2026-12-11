@@ -15,7 +15,8 @@ using UnityEngine;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // The pure rules behind the combat presentation: weapon range, the live arrow count,
-    // the server clock and respawn countdown, projectile timing, and status labels.
+    // the server clock and respawn countdown, projectile timing, the hand a started attack strikes
+    // with, and status labels.
     public sealed class CombatPresentationTests
     {
         private ClientItemCatalog catalog;
@@ -59,6 +60,58 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.False);
             Assert.That(CombatLoadoutRules.TryGetWeaponRange(catalog, null, out _), Is.False);
             Assert.That(CombatLoadoutRules.TryGetWeaponRange((ItemDefinition)null, out _), Is.False);
+        }
+
+        // A Melee weapon in each hand reaches only as far as the shorter one, as the worker
+        // resolves it; a shield or a bow beside a sword changes nothing.
+        [Test]
+        public void ADualWieldersRangeIsTheShorterWeapons()
+        {
+            var gameplay = FixtureItemCatalog.Gameplay();
+            var sword = gameplay.Definitions.Single(definition => definition.Id == "fixture.sword");
+            gameplay.Definitions = gameplay.Definitions
+                .Concat(new[]
+                {
+                    new ItemDefinition
+                    {
+                        Id = "fixture.dagger",
+                        Category = sword.Category,
+                        EquipmentSlots = sword.EquipmentSlots,
+                        Weapon = new ItemWeaponEntry
+                        {
+                            WeaponFamily = sword.Weapon.WeaponFamily,
+                            DamageType = sword.Weapon.DamageType,
+                            MinimumDamage = 1,
+                            MaximumDamage = 2,
+                            AttackIntervalSeconds = sword.Weapon.AttackIntervalSeconds,
+                            Range = 1f,
+                            ManaCost = 0
+                        }
+                    }
+                })
+                .ToArray();
+            var withDagger = FixtureItemCatalog.Create(gameplay);
+
+            float Range(string mainHand, string offHand)
+            {
+                Assert.That(
+                    CombatLoadoutRules.TryGetWeaponRange(
+                        withDagger,
+                        Snapshot(withDagger, Item(mainHand, 1), offHand == null ? null : Item(offHand, 1)),
+                        out var range),
+                    Is.True);
+                return range;
+            }
+
+            Assert.That(Range("fixture.sword", "fixture.sword"), Is.EqualTo(1.5f));
+            Assert.That(Range("fixture.sword", "fixture.dagger"), Is.EqualTo(1f));
+            Assert.That(Range("fixture.dagger", "fixture.sword"), Is.EqualTo(1f));
+            Assert.That(Range("fixture.sword", "fixture.shield"), Is.EqualTo(1.5f));
+            Assert.That(Range("fixture.sword", "fixture.bow"), Is.EqualTo(1.5f));
+            Assert.That(Range("fixture.bow", "fixture.dagger"), Is.EqualTo(10f));
+            Assert.That(
+                CombatLoadoutRules.TryGetWeaponRange(withDagger, Snapshot(withDagger, null, Item("fixture.sword", 1)), out _),
+                Is.False);
         }
 
         [Test]
@@ -262,6 +315,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 RealtimeCombatDamageType.Fire,
                 40,
                 RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
                 critical,
                 blocked,
                 dodged);
@@ -280,7 +334,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatProjectileRules.IsProjectile(Released(5), uint.MaxValue - 2), Is.True);
             Assert.That(
                 CombatProjectileRules.IsProjectile(
-                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, false, false, false),
+                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false),
                     100),
                 Is.False);
             Assert.That(CombatProjectileRules.IsProjectile(null, 100), Is.False);
@@ -308,6 +362,56 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatProjectileRules.SecondsUntilRelease(100, 100, 30), Is.Zero);
             Assert.That(CombatProjectileRules.SecondsUntilRelease(9, uint.MaxValue - 20, 30), Is.EqualTo(1f).Within(0.0001f));
             Assert.That(CombatProjectileRules.SecondsUntilRelease(124, 100, 0), Is.Zero);
+        }
+
+        // A started attack of the off hand reaches the body as one: it strikes with the off hand's
+        // sword, mirrored, and one of the main hand with the main hand's, unmirrored.
+        [Test]
+        public void AnOffHandAttackStartsTheOffHandsStrikeOnTheBody()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                using (var content = TestBodyContent.Loaded())
+                using (var meshes = new PlayerBodyMeshes(false, content))
+                using (var materials = new PlayerBodyMaterials(content))
+                {
+                    var body = WeaponClipTests.AttackingBody(scene, meshes, out var locomotion, out _);
+                    body.ApplyLook(BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("IronSwordOffHand", true), materials);
+                    var release = body.Weapon.AttackRelease;
+
+                    Assert.That(CombatProjectileRules.PlayAttack(body, Started(RealtimeCombatAttackHand.OffHand), release, null), Is.True);
+                    Assert.That(locomotion.ActionClip, Is.EqualTo("SwordSlash"));
+                    Assert.That(locomotion.ActionMirrored, Is.True);
+
+                    Assert.That(CombatProjectileRules.PlayAttack(body, Started(RealtimeCombatAttackHand.MainHand), release, null), Is.True);
+                    Assert.That(locomotion.ActionMirrored, Is.False);
+
+                    Assert.That(CombatProjectileRules.PlayAttack(null, Started(RealtimeCombatAttackHand.OffHand), release, null), Is.False);
+                    Assert.That(CombatProjectileRules.PlayAttack(body, null, release, null), Is.False);
+                }
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        private static RealtimeCombatEvent Started(RealtimeCombatAttackHand hand)
+        {
+            return new RealtimeCombatEvent(
+                RealtimeCombatEventKind.AttackStarted,
+                5,
+                7,
+                110,
+                0,
+                RealtimeCombatDamageType.Normal,
+                0,
+                RealtimeCombatAttackStyle.Melee,
+                hand,
+                false,
+                false,
+                false);
         }
 
         // CombatDeathPresentation tells every Mob's creature its life state every frame: it walks
@@ -407,6 +511,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 RealtimeCombatDamageType.Normal,
                 0,
                 RealtimeCombatAttackStyle.Ranged,
+                RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
                 false);
@@ -433,7 +538,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 quantity);
         }
 
-        private CharacterInventorySnapshot Snapshot(InventoryItem mainHand)
+        private CharacterInventorySnapshot Snapshot(InventoryItem mainHand, InventoryItem offHand = null)
+        {
+            return Snapshot(catalog, mainHand, offHand);
+        }
+
+        private static CharacterInventorySnapshot Snapshot(ClientItemCatalog catalog, InventoryItem mainHand, InventoryItem offHand)
         {
             return new CharacterInventorySnapshot(
                 Guid.NewGuid(),
@@ -443,6 +553,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 new[]
                 {
                     new InventoryEquipmentSlot(ItemEquipmentSlotIds.MainHand, 2, mainHand),
+                    new InventoryEquipmentSlot(ItemEquipmentSlotIds.OffHand, 3, offHand),
                     new InventoryEquipmentSlot(ItemEquipmentSlotIds.Ammunition, 4, null)
                 },
                 null,

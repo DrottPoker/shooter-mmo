@@ -15,9 +15,10 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // A weapon with clips, such as the Oak Staff, is held in its pose on its hand's arm, plays its
     // attack clip over the body timed to strike when its attack releases, and launches its
-    // projectile from its launch point; a bow draws its string with the drawing hand, and the other
-    // hand takes a greataxe as its swing brings it to the haft, as docs/EQUIPMENT_VISUALS_DESIGN.md
-    // describes under Weapon Poses And Attack Clips.
+    // projectile from its launch point; a bow draws its string with the drawing hand, the other
+    // hand takes a greataxe as its swing brings it to the haft, and a second sword in the off hand
+    // strikes with the slash mirrored, as docs/EQUIPMENT_VISUALS_DESIGN.md describes under Weapon
+    // Poses And Attack Clips.
     public sealed class WeaponClipTests
     {
         private const string ControllerPath = "Assets/Art/Animation/HumanLocomotion.controller";
@@ -83,11 +84,26 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(sword.AttackClip, Is.EqualTo("SwordSlash"));
                 Assert.That(sword.HoldsWithBothHands, Is.False);
 
+                // A second sword is held in the off hand: the same model and slash on its socket.
+                var offHandSword = catalog.OffHandEntryOf(sword);
+                Assert.That(offHandSword, Is.Not.Null, catalog.name);
+                Assert.That(offHandSword.Name, Is.EqualTo("IronSwordOffHand"));
+                Assert.That(offHandSword.Socket, Is.EqualTo("off_hand"));
+                Assert.That(offHandSword.Bone, Is.EqualTo(HumanLocomotion.OffHandSocketBone));
+                Assert.That(offHandSword.Address, Is.EqualTo(sword.Address));
+                Assert.That(offHandSword.AttackClip, Is.EqualTo(sword.AttackClip));
+                Assert.That(offHandSword.AttackRelease, Is.EqualTo(sword.AttackRelease));
+                Assert.That(offHandSword.HoldClip, Is.Empty);
+                Assert.That(catalog.MainHandEntryOf(offHandSword), Is.SameAs(sword));
+                Assert.That(catalog.MainHandEntryOf(sword), Is.Null);
+                Assert.That(catalog.MainHandEntryOf(catalog.AttachmentNamed("HeaterShield")), Is.Null);
+
                 var greataxe = catalog.AttachmentNamed("IronGreataxe");
                 Assert.That(greataxe.Bone, Is.EqualTo(HumanLocomotion.MainHandSocketBone), catalog.name);
                 Assert.That(greataxe.HoldClip, Is.EqualTo("HoldGreataxe"));
                 Assert.That(greataxe.AttackClip, Is.EqualTo("GreataxeSwing"));
                 Assert.That(greataxe.HoldsWithBothHands, Is.True);
+                Assert.That(catalog.OffHandEntryOf(greataxe), Is.Null, "a greataxe takes both hands");
                 Assert.That(SurfaceDistance(TestBodyContent.ModelOf(greataxe), greataxe.OffHandGrip), Is.LessThan(0.03f), "the other hand's grip lies off the haft");
 
                 var bow = catalog.AttachmentNamed("TrainingShortbow");
@@ -179,7 +195,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 .Where(attachment => attachment.HoldClip.Length > 0 || attachment.AttackClip.Length > 0)
                 .ToArray();
             Assert.That(weapons.Select(weapon => weapon.Name).Distinct(),
-                Is.EquivalentTo(new[] { "IronGreataxe", "IronSword", "OakStaff", "TrainingShortbow" }));
+                Is.EquivalentTo(new[] { "IronGreataxe", "IronSword", "IronSwordOffHand", "OakStaff", "TrainingShortbow" }));
             foreach (var weapon in weapons)
             {
                 // The hold pose loops on its hand's arm; the attack plays once and the body fades it out.
@@ -193,6 +209,154 @@ namespace Mmorpg.Client.Tests.EditMode
 
             // A one-handed melee weapon without a clip of its own strikes with OneHandStrike.
             AssertClipState(action, HumanLocomotion.OneHandStrikeClip, false);
+        }
+
+        // A weapon in the off hand strikes with its clip mirrored: exactly the one-handed strikes
+        // mirror, while the bool MirrorAction is true.
+        [Test]
+        public void TheOneHandedStrikesMirrorWhileTheControllerSaysSo()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            var mirror = controller.parameters.SingleOrDefault(parameter => parameter.name == HumanLocomotion.MirrorActionParameter);
+            Assert.That(mirror, Is.Not.Null, "the controller lacks " + HumanLocomotion.MirrorActionParameter);
+            Assert.That(mirror.type, Is.EqualTo(AnimatorControllerParameterType.Bool));
+            Assert.That(mirror.defaultBool, Is.False);
+
+            var mirrored = new List<string>();
+            foreach (var layer in controller.layers)
+            {
+                foreach (var state in layer.stateMachine.states.Select(child => child.state))
+                {
+                    Assert.That(state.mirror, Is.False, layer.name + "." + state.name);
+                    if (state.mirrorParameterActive)
+                    {
+                        Assert.That(state.mirrorParameter, Is.EqualTo(HumanLocomotion.MirrorActionParameter), state.name);
+                        mirrored.Add(layer.name + "." + state.name);
+                    }
+                }
+            }
+
+            Assert.That(mirrored, Is.EquivalentTo(new[]
+            {
+                HumanLocomotion.ActionLayer + ".SwordSlash", HumanLocomotion.ActionLayer + "." + HumanLocomotion.OneHandStrikeClip,
+            }));
+        }
+
+        // On both bodies the mirrored slash brings the left hand where the slash brings the right,
+        // mirrored across the body, frame by frame.
+        [Test]
+        public void TheLeftHandsSlashIsTheMirrorOfTheRights()
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                foreach (var path in BodyPrefabPaths)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    var body = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+                    var animator = body.GetComponent<Animator>();
+                    animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    animator.Rebind();
+                    var action = animator.GetLayerIndex(HumanLocomotion.ActionLayer);
+                    var main = PlayerBodyMeshes.FindDescendant(body.transform, HumanLocomotion.MainHandSocketBone);
+                    var off = PlayerBodyMeshes.FindDescendant(body.transform, HumanLocomotion.OffHandSocketBone);
+                    var farthest = 0f;
+                    foreach (var time in new[] { 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f })
+                    {
+                        var right = SlashPose(animator, action, time, false, body.transform, main);
+                        var left = SlashPose(animator, action, time, true, body.transform, off);
+                        var missed = (left - new Vector3(-right.x, right.y, right.z)).magnitude;
+                        farthest = Mathf.Max(farthest, missed);
+                        Assert.That(missed, Is.LessThan(0.02f), path + " at " + time + ": the left hand at " + left + ", the right at " + right);
+                    }
+
+                    TestContext.WriteLine(path + ": the left hand's slash lies at most " + (farthest * 100f).ToString("F1")
+                        + " cm off the mirror of the right's");
+                }
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        // An off-hand attack plays the off hand's weapon's clip mirrored and a main-hand attack after
+        // it plays unmirrored; a shield in the off hand makes no attack.
+        [Test]
+        public void AnOffHandAttackStrikesWithTheLeftHandMirrored()
+        {
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                using (var content = TestBodyContent.Loaded())
+                using (var meshes = new PlayerBodyMeshes(false, content))
+                using (var materials = new PlayerBodyMaterials(content))
+                {
+                    var appearance = AttackingBody(scene, meshes, out var locomotion, out var animator);
+                    appearance.ApplyLook(BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("IronSwordOffHand", true), materials);
+                    Assert.That(appearance.Weapon.Name, Is.EqualTo("IronSword"));
+                    Assert.That(appearance.OffHandWeapon.Name, Is.EqualTo("IronSwordOffHand"));
+                    var release = appearance.OffHandWeapon.AttackRelease;
+
+                    Assert.That(appearance.PlayAttack(true, release, null, true), Is.True);
+                    Assert.That(locomotion.ActionClip, Is.EqualTo("SwordSlash"));
+                    Assert.That(locomotion.ActionMirrored, Is.True);
+                    Assert.That(animator.GetBool(HumanLocomotion.MirrorActionParameter), Is.True);
+
+                    Assert.That(appearance.PlayAttack(true, release), Is.True);
+                    Assert.That(locomotion.ActionClip, Is.EqualTo("SwordSlash"));
+                    Assert.That(locomotion.ActionMirrored, Is.False);
+                    Assert.That(animator.GetBool(HumanLocomotion.MirrorActionParameter), Is.False);
+
+                    // A sword and a shield: the main hand strikes, the shield makes no attack.
+                    appearance.ApplyLook(BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("HeaterShield", true), materials);
+                    Assert.That(appearance.OffHandWeapon, Is.Null);
+                    Assert.That(appearance.PlayAttack(true, release, null, true), Is.False);
+                    Assert.That(appearance.PlayAttack(true, release), Is.True);
+                    Assert.That(locomotion.ActionMirrored, Is.False);
+
+                    // A bow is the main hand's weapon, held in the left hand: no attack of the off hand.
+                    appearance.ApplyLook(BodyLook.Default.WithAttachment("TrainingShortbow", true), materials);
+                    Assert.That(appearance.OffHandWeapon, Is.Null);
+                    Assert.That(appearance.PlayAttack(false, 0.8f, null, true), Is.False);
+                }
+            }
+            finally
+            {
+                EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        // A combined male body whose locomotion woke as in play, so it plays attacks in the Editor.
+        internal static PlayerBodyAppearance AttackingBody(
+            UnityEngine.SceneManagement.Scene scene,
+            PlayerBodyMeshes meshes,
+            out CharacterLocomotionAnimator locomotion,
+            out Animator animator)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BodyPrefabPaths[0]);
+            var body = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            var appearance = body.GetComponent<PlayerBodyAppearance>();
+            appearance.CombineParts(meshes);
+            animator = body.GetComponent<Animator>();
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.Update(0f);
+            locomotion = body.GetComponent<CharacterLocomotionAnimator>();
+            typeof(CharacterLocomotionAnimator)
+                .GetMethod("Awake", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(locomotion, null);
+            return appearance;
+        }
+
+        // Where a socket lies in the body's space at a time of SwordSlash, mirrored or not, over Idle.
+        private static Vector3 SlashPose(Animator animator, int action, float time, bool mirrored, Transform body, Transform socket)
+        {
+            animator.SetBool(HumanLocomotion.MirrorActionParameter, mirrored);
+            animator.Play(HumanLocomotion.IdleState, 0, 0f);
+            animator.Play("SwordSlash", action, time);
+            animator.SetLayerWeight(action, 1f);
+            animator.Update(0f);
+            return body.InverseTransformPoint(socket.position);
         }
 
         [Test]

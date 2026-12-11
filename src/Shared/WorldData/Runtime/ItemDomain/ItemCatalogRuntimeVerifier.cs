@@ -127,7 +127,8 @@ namespace Mmorpg.WorldData.Items
                         CriticalDamageBonusPercent = runtime.StatRules.CriticalDamageBonusPercent,
                         BlockReductionPercent = runtime.StatRules.BlockReductionPercent,
                         ArmorHitFactor = runtime.StatRules.ArmorHitFactor,
-                        WeaponDamageGearPowerValueHundredths = runtime.StatRules.WeaponDamageGearPowerValueHundredths
+                        WeaponDamageGearPowerValueHundredths = runtime.StatRules.WeaponDamageGearPowerValueHundredths,
+                        OffHandDamagePercent = runtime.StatRules.OffHandDamagePercent
                     },
                 GearPowerCeiling = runtime.GearPowerCeiling == null
                     ? null

@@ -44,22 +44,22 @@ internal sealed class CombatReplicator(
 
     public int PendingEventCount => events.Count;
 
-    // An attack started; every client plays its attacker's attack clip so it strikes or looses
-    // at the release tick.
-    public void AttackStarted(ulong attackerEntityId, ulong targetEntityId, uint releaseTick, string combatStyle)
+    // An attack started; every client plays its attacker's attack clip, with the hand that
+    // makes it, so it strikes or looses at the release tick.
+    public void AttackStarted(ulong attackerEntityId, ulong targetEntityId, uint releaseTick, string combatStyle, bool offHand)
     {
-        AddAttackEvent(RealtimeCombatEventKind.AttackStarted, attackerEntityId, targetEntityId, releaseTick, combatStyle);
+        AddAttackEvent(RealtimeCombatEventKind.AttackStarted, attackerEntityId, targetEntityId, releaseTick, combatStyle, offHand);
     }
 
-    public void AttackReleased(ulong attackerEntityId, ulong targetEntityId, uint impactTick, string combatStyle)
+    public void AttackReleased(ulong attackerEntityId, ulong targetEntityId, uint impactTick, string combatStyle, bool offHand)
     {
-        AddAttackEvent(RealtimeCombatEventKind.AttackReleased, attackerEntityId, targetEntityId, impactTick, combatStyle);
+        AddAttackEvent(RealtimeCombatEventKind.AttackReleased, attackerEntityId, targetEntityId, impactTick, combatStyle, offHand);
     }
 
     // An attack ended in its windup and never released.
-    public void AttackCancelled(ulong attackerEntityId, ulong targetEntityId, string combatStyle)
+    public void AttackCancelled(ulong attackerEntityId, ulong targetEntityId, string combatStyle, bool offHand)
     {
-        AddAttackEvent(RealtimeCombatEventKind.AttackCancelled, attackerEntityId, targetEntityId, 0, combatStyle);
+        AddAttackEvent(RealtimeCombatEventKind.AttackCancelled, attackerEntityId, targetEntityId, 0, combatStyle, offHand);
     }
 
     private void AddAttackEvent(
@@ -67,7 +67,8 @@ internal sealed class CombatReplicator(
         ulong attackerEntityId,
         ulong targetEntityId,
         uint tick,
-        string combatStyle)
+        string combatStyle,
+        bool offHand)
     {
         events.Add(new RealtimeCombatEvent(
             kind,
@@ -78,6 +79,7 @@ internal sealed class CombatReplicator(
             RealtimeCombatDamageType.Normal,
             0,
             ToAttackStyle(combatStyle),
+            offHand ? RealtimeCombatAttackHand.OffHand : RealtimeCombatAttackHand.MainHand,
             false,
             false,
             false));
@@ -95,6 +97,7 @@ internal sealed class CombatReplicator(
             ToDamageType(damageType),
             healthAfter,
             RealtimeCombatAttackStyle.Melee,
+            RealtimeCombatAttackHand.MainHand,
             (outcome & CombatHitOutcome.Critical) != 0,
             (outcome & CombatHitOutcome.Blocked) != 0,
             (outcome & CombatHitOutcome.Dodged) != 0));
@@ -111,6 +114,7 @@ internal sealed class CombatReplicator(
             RealtimeCombatDamageType.Normal,
             0,
             RealtimeCombatAttackStyle.Melee,
+            RealtimeCombatAttackHand.MainHand,
             false,
             false,
             false));

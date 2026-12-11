@@ -47,7 +47,13 @@ namespace Mmorpg.Client.Ui
 
         private static readonly string[] LeftSlots = { "head", "shoulders", "body", "legs", "feet" };
         private static readonly string[] RightSlots = { "neck", "hands", "ring_1", "ring_2", "bag" };
-        private static readonly string[] BottomSlots = { "main_hand", "off_hand", "ammunition", "tool" };
+        private static readonly string[] BottomSlots =
+        {
+            ItemEquipmentSlotIds.MainHand,
+            ItemEquipmentSlotIds.OffHand,
+            ItemEquipmentSlotIds.Ammunition,
+            ItemEquipmentSlotIds.Tool
+        };
 
         public static PaperDollArrangement Arrange(IEnumerable<string> slotIds)
         {
@@ -542,6 +548,12 @@ namespace Mmorpg.Client.Ui
                 AppendLine(text, WeaponDamageLine(texts, weapon));
                 AppendLine(text, WeaponSpeedLine(texts, weapon));
                 AppendLine(text, WeaponDamagePerSecondLine(texts, weapon));
+                var offHand = WeaponOffHandLine(catalog, definition);
+                if (offHand.Length > 0)
+                {
+                    AppendLine(text, offHand);
+                }
+
                 if (weapon.ManaCost > 0)
                 {
                     AppendLine(text, texts.Format("ui/inventory/tooltip-weapon-mana", Number("mana", weapon.ManaCost)));
@@ -636,6 +648,24 @@ namespace Mmorpg.Client.Ui
             return texts.Format(
                 "ui/inventory/tooltip-weapon-dps",
                 MessageArgument.Text("dps", WeaponDamage.FormatDamagePerSecond(tenths)));
+        }
+
+        // The share of its damage that a weapon deals from the off hand of a dual wielder, such
+        // as "Off hand: 50% damage", or nothing for a weapon that does not fit the off hand.
+        public static string WeaponOffHandLine(ClientItemCatalog catalog, ItemDefinition definition)
+        {
+            var statRules = catalog?.Gameplay?.StatRules;
+            if (statRules == null
+                || definition?.Weapon == null
+                || definition.EquipmentSlots == null
+                || Array.IndexOf(definition.EquipmentSlots, ItemEquipmentSlotIds.OffHand) < 0)
+            {
+                return string.Empty;
+            }
+
+            return catalog.Texts.Format(
+                "ui/inventory/tooltip-weapon-off-hand",
+                Number("percent", statRules.OffHandDamagePercent));
         }
 
         // What ammunition adds to every shot, such as "Adds 1-3 Damage", or nothing for ammunition

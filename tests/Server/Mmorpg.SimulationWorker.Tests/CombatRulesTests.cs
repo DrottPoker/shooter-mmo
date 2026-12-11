@@ -353,6 +353,130 @@ public sealed class CombatLoadoutTests
         Assert.Equal(CombatLoadoutStatus.AmmunitionIncompatible, loadout.Status);
     }
 
+    // Two Iron Swords give a dual wielder two attacks, each on its own interval; the off hand
+    // deals half.
+    [Fact]
+    public void TwoIronSwordsGiveTwoAttacks()
+    {
+        var loadout = Catalog.Resolve(State(
+            Equipped("main_hand", "weapon.iron_sword", 1),
+            Equipped("off_hand", "weapon.iron_sword", 1)));
+
+        Assert.Equal(CombatLoadoutStatus.Ready, loadout.Status);
+        var main = loadout.Attack!;
+        var offHand = loadout.OffHandAttack!;
+        Assert.Equal(
+            (CombatStyleIds.Melee, 72u, 2.5f, 10u, 100),
+            (main.CombatStyle, main.IntervalTicks, main.Range, main.WindupTicks, main.DamagePercent));
+        Assert.Equal(
+            ("weapon.iron_sword", CombatStyleIds.Melee, 11, 19, 72u, 2.5f, 10u, 50),
+            (offHand.SourceId, offHand.CombatStyle, offHand.MinimumDamage, offHand.MaximumDamage, offHand.IntervalTicks,
+                offHand.Range, offHand.WindupTicks, offHand.DamagePercent));
+    }
+
+    // Both attacks of a dual wielder reach only as far as the shorter weapon, whichever hand
+    // holds it.
+    [Fact]
+    public void BothAttacksShareTheShorterRange()
+    {
+        var catalog = new CombatItemCatalog(WithDagger(), 30);
+
+        var daggerInTheOffHand = catalog.Resolve(State(
+            Equipped("main_hand", "weapon.iron_sword", 1),
+            Equipped("off_hand", "weapon.test_dagger", 1)));
+        var daggerInTheMainHand = catalog.Resolve(State(
+            Equipped("main_hand", "weapon.test_dagger", 1),
+            Equipped("off_hand", "weapon.iron_sword", 1)));
+
+        Assert.Equal((1.5f, 1.5f), (daggerInTheOffHand.Attack!.Range, daggerInTheOffHand.OffHandAttack!.Range));
+        Assert.Equal((72u, 54u), (daggerInTheOffHand.Attack.IntervalTicks, daggerInTheOffHand.OffHandAttack.IntervalTicks));
+        Assert.Equal((1.5f, 1.5f), (daggerInTheMainHand.Attack!.Range, daggerInTheMainHand.OffHandAttack!.Range));
+        Assert.Equal((54u, 72u), (daggerInTheMainHand.Attack.IntervalTicks, daggerInTheMainHand.OffHandAttack.IntervalTicks));
+        Assert.Equal(2.5f, catalog.Resolve(State(Equipped("main_hand", "weapon.iron_sword", 1))).Attack!.Range);
+    }
+
+    // A shield in the off hand attacks nothing and leaves the sword as it is.
+    [Fact]
+    public void AShieldInTheOffHandMakesNoAttack()
+    {
+        var loadout = Catalog.Resolve(State(
+            Equipped("main_hand", "weapon.iron_sword", 1),
+            Equipped("off_hand", "armor.heater_shield", 1)));
+
+        Assert.Equal(CombatLoadoutStatus.Ready, loadout.Status);
+        Assert.Null(loadout.OffHandAttack);
+        Assert.Equal((2.5f, 100), (loadout.Attack!.Range, loadout.Attack.DamagePercent));
+    }
+
+    // A sword in the off hand alone attacks nothing: the empty main hand is a missing weapon.
+    [Fact]
+    public void AnOffHandSwordWithAnEmptyMainHandIsAMissingWeapon()
+    {
+        var loadout = Catalog.Resolve(State(Equipped("off_hand", "weapon.iron_sword", 1)));
+
+        Assert.Equal(CombatLoadoutStatus.WeaponMissing, loadout.Status);
+        Assert.Null(loadout.Attack);
+        Assert.Null(loadout.OffHandAttack);
+    }
+
+    // Only a Melee weapon in the main hand pairs with an off-hand weapon. Content blocks the off
+    // hand for the bow and the staff, and the loadout ignores an off-hand sword beside them too.
+    [Fact]
+    public void ARangedOrMagicMainHandMakesNoOffHandAttack()
+    {
+        var bow = Catalog.Resolve(State(
+            Equipped("main_hand", "weapon.training_shortbow", 1),
+            Equipped("ammunition", "ammunition.bronze_arrow", 120),
+            Equipped("off_hand", "weapon.iron_sword", 1)));
+        var staff = Catalog.Resolve(State(
+            Equipped("main_hand", "weapon.oak_staff", 1),
+            Equipped("off_hand", "weapon.iron_sword", 1)));
+
+        Assert.Equal((CombatLoadoutStatus.Ready, 10f), (bow.Status, bow.Attack!.Range));
+        Assert.Null(bow.OffHandAttack);
+        Assert.Equal((CombatLoadoutStatus.Ready, 10f), (staff.Status, staff.Attack!.Range));
+        Assert.Null(staff.OffHandAttack);
+    }
+
+    // A Ranged weapon in the off hand of a sword attacks nothing either.
+    [Fact]
+    public void ARangedWeaponInTheOffHandMakesNoAttack()
+    {
+        var loadout = Catalog.Resolve(State(
+            Equipped("main_hand", "weapon.iron_sword", 1),
+            Equipped("off_hand", "weapon.training_shortbow", 1)));
+
+        Assert.Equal((CombatLoadoutStatus.Ready, 2.5f), (loadout.Status, loadout.Attack!.Range));
+        Assert.Null(loadout.OffHandAttack);
+    }
+
+    // The checked-in content with a one-handed dagger of the sword family: 1.5 m, every 1.8 s.
+    private static ItemCatalogRuntimeDocument WithDagger()
+    {
+        var catalog = ItemCatalogTestData.Compile();
+        catalog.Definitions =
+        [
+            .. catalog.Definitions,
+            new ItemDefinition
+            {
+                Id = "weapon.test_dagger",
+                Category = ItemCategoryIds.Weapon,
+                EquipmentSlots = ["main_hand", "off_hand"],
+                Weapon = new ItemWeaponEntry
+                {
+                    WeaponFamily = "sword",
+                    DamageType = DamageTypeIds.Normal,
+                    MinimumDamage = 4,
+                    MaximumDamage = 8,
+                    AttackIntervalSeconds = 1.8f,
+                    Range = 1.5f,
+                    ManaCost = 0
+                }
+            }
+        ];
+        return catalog;
+    }
+
     private static CharacterItemState State(params SimulationEquippedItem[] equipment)
     {
         return CharacterItemState.Create(new PlayerCarryState(1, 0, 200), equipment);
@@ -484,7 +608,7 @@ public sealed class CombatStatsTests
         Assert.Throws<ArgumentException>(() => new CombatItemCatalog(new ItemCatalogRuntimeDocument(), 30));
     }
 
-    // The four numbers of a hit come from the item catalog's stat rules, as they are.
+    // The five numbers of a hit come from the item catalog's stat rules, as they are.
     [Fact]
     public void TheStatRulesComeFromTheItemCatalog()
     {
@@ -494,12 +618,13 @@ public sealed class CombatStatsTests
             PowerPerDamagePerSecond = 20,
             CriticalDamageBonusPercent = 50,
             BlockReductionPercent = 40,
-            ArmorHitFactor = 2
+            ArmorHitFactor = 2,
+            OffHandDamagePercent = 40
         };
 
-        Assert.Equal(new CombatStatRules(20, 50, 40, 2), new CombatItemCatalog(document, 30).StatRules);
+        Assert.Equal(new CombatStatRules(20, 50, 40, 2, 40), new CombatItemCatalog(document, 30).StatRules);
         Assert.Equal(
-            new CombatStatRules(10, 100, 75, 4),
+            new CombatStatRules(10, 100, 75, 4, 50),
             new CombatItemCatalog(ItemCatalogTestData.Compile(), 30).StatRules);
     }
 
@@ -596,6 +721,26 @@ public sealed class CombatStatsTests
         Assert.Equal(375, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword", 1), arrows)));
     }
 
+    // The checked-in content: an Iron Sword has 37.5 in the main hand, and in the off hand its
+    // damage counts at half, 18.75, which rounds once to 18.8. A dual wielder has 56.3.
+    [Fact]
+    public void ADualWieldersOffHandSwordCountsItsDamageAtTheOffHandShare()
+    {
+        var catalog = new CombatItemCatalog(ItemCatalogTestData.Compile(), 30);
+
+        Assert.Equal(375, catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword"))));
+        Assert.Equal(
+            375 + 188,
+            catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword"), Equipped("off_hand", "weapon.iron_sword"))));
+
+        // A shield in the off hand is no weapon and counts in full.
+        var shield = catalog.ResolveGearPowerTenths(State(Equipped("off_hand", "armor.heater_shield")));
+        Assert.True(shield > 0);
+        Assert.Equal(
+            375 + shield,
+            catalog.ResolveGearPowerTenths(State(Equipped("main_hand", "weapon.iron_sword"), Equipped("off_hand", "armor.heater_shield"))));
+    }
+
     // The test definitions with the Gear Power the compiler would store.
     private static CombatItemCatalog PoweredCatalog()
     {
@@ -677,7 +822,7 @@ public sealed class CombatStatsTests
 // the share the damage calculator takes off.
 public sealed class DefenseShareTests
 {
-    private static readonly CombatStatRules Rules = new(10, 100, 75, 4);
+    private static readonly CombatStatRules Rules = new(10, 100, 75, 4, 50);
 
     // The table of the game design: a strike of 100 against Armor 50, 100, 200, 400, and 800.
     [Theory]

@@ -293,19 +293,29 @@ namespace Mmorpg.Client.Tests.EditMode
             var damage = Ui("ui/inventory/tooltip-weapon-damage", ("minimum", "6"), ("maximum", "12"));
             var speed = Ui("ui/inventory/tooltip-weapon-speed", ("speed", "1.80"));
             var perSecond = Ui("ui/inventory/tooltip-weapon-dps", ("dps", "5.0"));
+            var offHand = Ui("ui/inventory/tooltip-weapon-off-hand", ("percent", "50"));
             var power = Ui("ui/inventory/tooltip-gear-power", ("power", "30"));
             Assert.That(damage, Is.EqualTo("6-12 Damage"));
             Assert.That(speed, Is.EqualTo("Speed 1.80"));
             Assert.That(perSecond, Is.EqualTo("5.0 damage per second"));
+            Assert.That(offHand, Is.EqualTo("Off hand: 50% damage"));
             Assert.That(power, Is.EqualTo("Gear Power 30"));
+
+            // The sword fits the off hand too, so it tells the share of its damage it deals there.
             Assert.That(
                 sword,
                 Does.Contain(
-                    equips + "\n" + damage + "\n" + speed + "\n" + perSecond + "\n" + power + "\nEquipped in Main Hand"));
+                    equips + "\n" + damage + "\n" + speed + "\n" + perSecond + "\n" + offHand + "\n" + power
+                    + "\nEquipped in Main Hand"));
             Assert.That(sword, Does.Not.Contain("mana"));
 
-            // A player sees a whole number: the bow's 35.0 shows as 35.
+            // A player sees a whole number: the bow's 35.0 shows as 35. The bow fits the main hand
+            // alone and has no off-hand line, nor has the shield, which is no weapon.
             var bow = InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.bow", 1), null);
+            Assert.That(bow, Does.Not.Contain(offHand));
+            Assert.That(
+                InventorySlotPresentation.BuildItemTooltip(catalog, CreateItem("fixture.shield", 1), null),
+                Does.Not.Contain(offHand));
             Assert.That(bow, Does.Contain("\n" + Ui("ui/inventory/tooltip-gear-power", ("power", "35"))));
             Assert.That(bow, Does.Not.Contain("35.0"));
 

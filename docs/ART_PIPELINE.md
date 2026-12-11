@@ -420,6 +420,7 @@ modeled garment template's `stiff` once its stiff parts are modeled.
 | `target` | `src/Client/Assets/Art/Models/<Category>/<Name>.fbx`, where `<Name>` is the folder name. |
 | `rootObjects` | The exact names of the top-level objects in the `Export` collection. They become the direct children of the Unity model, so they carry the contract with the game code, such as `Available` and `Depleted` for a resource node. The one root object of an animation library is its armature, named after its skeleton, and that of an attachment is `Grip`. |
 | `socket` | Attachments only: the socket the model is held on, as a bone of a skeleton definition names it in its `socket`, such as `main_hand` for `Socket_MainHand`. A static asset has a socket exactly when its one root object is `Grip`; a skinned attachment, such as a bow, has a socket and its armature `Grip`. |
+| `offHand` | Attachments on `main_hand` held in one hand only, without a `useClip`, an `offHandGrip`, or a `holdClip`, optional: `true` when a body may also hold the weapon in the off hand, such as the Iron Sword that a [dual wielder](GAME_DESIGN.md#dual-wield) holds in each hand. The appearance catalog then has a second entry `<Name>OffHand` on the off hand's socket; see [Weapons With Clips](#weapons-with-clips). Leave it out otherwise; `false` is refused. |
 | `holdClip`, `attackClip` | Weapons held on `main_hand` or `off_hand` that are no tools: the pose clip the arm holds the weapon in and the clip the body plays once whenever its attack starts, clips of an animation library of the socket's skeleton, such as `HoldStaff` and `Cast`; see [Weapons With Clips](#weapons-with-clips). |
 | `attackRelease` | Weapons with an `attackClip`, which must name it: the seconds into the clip when its blow lands or its projectile leaves, above 0 and at most 10, such as `0.35`. |
 | `launchPoint` | Weapons with an `attackClip` only, optional: where the projectile of its attack leaves the model, as `[x, y, z]` in meters in the socket's axes in Blender, at most 2 m from `Grip` in each axis, such as `[0.0, 0.7, 0.0]`. |
@@ -5189,6 +5190,19 @@ states, the launch point, that both bodies hold the staff upright and thrust it
 forward, that both draw the bow, and that the other hand takes the greataxe's
 haft.
 
+A one-handed weapon on `main_hand` that a body may also hold in the off hand,
+such as the Iron Sword of a dual wielder, names `"offHand": true`. The appearance
+catalog then lists it twice: as itself and as `<Name>OffHand`, such as
+`IronSwordOffHand`, with `off_hand`, `Socket_OffHand`, and the same content and
+clips, so a sword in each hand shows both. The off hand strikes with the
+weapon's attack clip mirrored, which the Animator does for the Humanoid rig, so
+no clip of its own is needed; the controller mirrors only the states that
+`MirrorAction` names, `SwordSlash` and `OneHandStrike` on `Action`, and an attack
+clip of another weapon that may be held in the off hand needs the same mirror
+there. `WeaponClipTests` checks the entry, the parameter, the mirrored states,
+and that both bodies' mirrored slash brings the left hand where the slash brings
+the right, mirrored, within 2 cm.
+
 ### Skinned Attachments
 
 An attachment whose parts move, such as the limbs and the string of a bow, is a
@@ -5294,6 +5308,19 @@ of both clips. In Unity, add a state of the hold clip's name to the layer of its
 hand, `MainHandHold` or `OffHandHold`, and a state of the attack clip's name to
 the layer `Action` of `Assets/Art/Animation/HumanLocomotion.controller`;
 `WeaponClipTests` checks them.
+
+A one-handed weapon that a body may also hold in the off hand, such as a second
+sword, names `"offHand": true` in its `asset.json` next to its `socket`
+`main_hand`; the manifest refuses it with a `useClip`, an `offHandGrip`, or a
+`holdClip`. Run `MMORPG > Tools > Art Pipeline > Update Appearance Catalogs`.
+Expected result: the Console lists both appearance catalogs with `Attachment
+<Name>OffHand`, and an item whose slots include `off_hand` shows the weapon in
+the left hand there. A weapon with an attack clip of its own also needs that
+state mirrored: select it on the layer `Action` of
+`Assets/Art/Animation/HumanLocomotion.controller` and, in the Inspector, check
+the parameter box next to `Mirror` and choose `MirrorAction`.
+`WeaponClipTests` then lists the state among the mirrored ones; add it to that
+test's list.
 
 A tool, such as the Mining Pickaxe, is an attachment that a body holds only while
 it uses it; [Tools](#tools) describes it. Add its clip to the animation library
@@ -6014,7 +6041,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Animations/Human_Actions` | `animations` | `Humanoid` | Every clip of the human bodies, keyed on the rig of `Human_Male` and shown on both bodies. From the gait model, looping: `Idle`, `Walk` at 1.4 m/s, and `Jog` at 5.0 m/s. `Death`, made by hand, not looping: a hit snaps the head back, the right knee buckles first, the body tips over to its right side and backward, lands on its back with the legs swinging up, the head hits a moment later, the legs fall with the left knee outward, and the body lies still on its back with the arms out and the head turned aside. `Grip`, one frame, looping, keys only the fingers and thumbs: both hands closed around a handle of 29 mm on their sockets. The tools' strokes `Mine` and `Chop`, looping, both hands closed on a tool's haft, the right hand 33 cm above the left; see [Tools In Use](EQUIPMENT_VISUALS_DESIGN.md#tools-in-use). The weapons' hold poses, one frame each and looping, and attack clips, not looping: `HoldStaff` and `Cast`; `HoldGreataxe` and `GreataxeSwing`; `HoldBow` and `BowShot`; `SwordSlash`; and `OneHandStrike`; see [Weapon Poses And Attack Clips](EQUIPMENT_VISUALS_DESIGN.md#weapon-poses-and-attack-clips). |
 | `art/Attachments/HeaterShield` | `static` | `Grip` | A small heater shield held on `off_hand`: a board 56 cm wide and 70 cm from the straight top to the point, 12 mm thick and bowed 4 cm toward the arm at its sides, its face painted blue, its back plain wood, an iron edging bent over the edge, a leather-wrapped handle in the fist on two straps, a loose leather strap around the forearm 20 cm toward the elbow, and iron rivets through both faces where the straps hold. It lies 76 mm behind the handle along the forearm, turned 12 degrees toward the little finger, as the wrist of `Idle` turns the hand, so it hangs outward at the side with its point down. Flat material colors. |
 | `art/Attachments/IronGreataxe` | `static` | `Grip` | A two-handed iron greataxe held on `main_hand`, 1.33 m with its top spike: a crescent blade with a polished edge of 41 cm, an arc window slot, and a brass Tiwaz rune, a curved back spike, an eye with collars and riveted langets, a red cloth band with tails, an iron knob, and leather wraps where the right hand holds it, 38 cm from the butt, and the left, 28 cm further down, its `offHandGrip`, which its swing brings that hand to. Hand-painted on one texture. `holdClip` `HoldGreataxe`, `attackClip` `GreataxeSwing`, released at 0.6 s. |
-| `art/Attachments/IronSword` | `static` | `Grip` | A plain iron arming sword held on `main_hand`, 94 cm: a disc pommel with a peened tang end, a leather grip of 10 cm swelling slightly in the middle, a straight cross guard of 19 cm, and a blade of 74 cm, 5 cm wide at the guard, with a fuller over 70 % of it, tapering to the point. Flat material colors. `attackClip` `SwordSlash`, released at 0.35 s, without a hold clip. |
+| `art/Attachments/IronSword` | `static` | `Grip` | A plain iron arming sword held on `main_hand`, 94 cm: a disc pommel with a peened tang end, a leather grip of 10 cm swelling slightly in the middle, a straight cross guard of 19 cm, and a blade of 74 cm, 5 cm wide at the guard, with a fuller over 70 % of it, tapering to the point. Flat material colors. `attackClip` `SwordSlash`, released at 0.35 s, without a hold clip. `offHand`: a dual wielder holds a second one in the left hand, `IronSwordOffHand` on `Socket_OffHand`, which slashes with `SwordSlash` mirrored. |
 | `art/Attachments/MiningPickaxe` | `static` | `Grip` | The tool of the Starter Pickaxe, held on `main_hand` with both hands while mining, 86 cm: an ash haft with a leather wrap in seven bands where the left hand holds it and a brass butt cap, and a curved iron head, 43 cm across, with a long point on the striking side and a flared chisel, both curving toward the hands, on a chamfered eye boss with a blue faceted ore crystal in a brass bezel on each cheek, over a brass collar inlaid in blue with the rune Fehu on its front and back. Flat material colors. `useClip` `Mine`, `offHandGrip` 33 cm down the haft. |
 | `art/Attachments/OakStaff` | `static` | `Grip` | The Oak Staff, the first magic weapon, held on `main_hand`, about 1.7 m: a knotted oak staff with a silver-shod foot, a leather grip between two silver bands, a twig with two oak leaves, and four roots that hold a glowing blue crystal, whose material glows. Flat material colors. `holdClip` `HoldStaff`, `attackClip` `Cast`, released at 0.15 s, its `launchPoint` the crystal. |
 | `art/Attachments/TrainingShortbow` | `skinned` | `Grip` | The bow of the Training Shortbow, held on `off_hand` in the left hand: an ash recurve with a dark laminated back, a dark oak riser with a brass oak leaf, a cross-laced leather grip, a sight window with a shelf on the left, horn tips with a carved spiral, and a linen string with a red serving, 1.23 m from tip to tip, hand-painted on one UV layout. On the `Bow` skeleton with its clip `Draw` from brace to full draw. `holdClip` `HoldBow`, `attackClip` `BowShot`, released at 0.8 s, its `launchPoint` at the arrow pass 7 cm above the grip, and `drawLength` 0.62 m. |

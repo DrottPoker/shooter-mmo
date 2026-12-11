@@ -173,9 +173,10 @@ namespace Mmorpg.Client.Tests.EditMode
                     rules.CriticalDamageBonusPercent,
                     rules.BlockReductionPercent,
                     rules.ArmorHitFactor,
-                    rules.WeaponDamageGearPowerValueHundredths
+                    rules.WeaponDamageGearPowerValueHundredths,
+                    rules.OffHandDamagePercent
                 },
-                Is.EqualTo(new[] { 10, 100, 75, 4, 600 }));
+                Is.EqualTo(new[] { 10, 100, 75, 4, 600, 50 }));
         }
 
         private const string UnknownDefinitionId = "test.retired_item";

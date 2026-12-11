@@ -1,7 +1,7 @@
 {
-  "formatVersion": 15,
+  "formatVersion": 16,
   "catalogId": "core",
-  "revision": "e10435c8f39bac6285fd973103b847b71de681c9441d9e509020546a53c7210e",
+  "revision": "f2bed1322e12d24cf4b96ff4e20c91d4f1382f9067d934b46624106345ba8935",
   "character": {
     "baseCarryCapacity": 2000,
     "inventorySlotCount": 20,
@@ -243,7 +243,8 @@
     "criticalDamageBonusPercent": 100,
     "blockReductionPercent": 75,
     "armorHitFactor": 4,
-    "weaponDamageGearPowerValueHundredths": 600
+    "weaponDamageGearPowerValueHundredths": 600,
+    "offHandDamagePercent": 50
   },
   "gearPowerCeiling": {
     "atLevelOne": 60,
@@ -1035,7 +1036,8 @@
       "value": 120,
       "maximumStackSize": 1,
       "equipmentSlots": [
-        "main_hand"
+        "main_hand",
+        "off_hand"
       ],
       "blockedEquipmentSlots": [],
       "playerDestroyable": true,
@@ -1052,7 +1054,7 @@
       },
       "stats": [],
       "gearPowerTenths": 375,
-      "structuralFingerprint": "5ef67777a6bf9e234523ec5548fcc519ab9c225e15ae2fdf6e708dbc74d0c12e"
+      "structuralFingerprint": "1912b15f64d69968657c164a779d83fd243796972c4504a54891b44bcd8b7859"
     },
     {
       "id": "weapon.oak_staff",

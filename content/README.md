@@ -1179,9 +1179,10 @@ health and mana are not in this file: their base values are the `health` and
 `mana` entries of the stat catalog, as
 [Item Catalog Authoring](items/README.md#authoring-contract) describes, and the
 equipped gear adds to them. A file that still names `player.maximumHealth` or
-`player.maximumMana` is refused for the unknown property. The four numbers that
-decide how the gear stats count in a hit are not in this file either: they are
-the `statRules` of the item catalog, as
+`player.maximumMana` is refused for the unknown property. The numbers that
+decide how the gear stats count in a hit, and the share of its damage that a
+weapon in the off hand deals, are not in this file either: they are the
+`statRules` of the item catalog, as
 [Item Catalog Authoring](items/README.md#authoring-contract) describes, because
 the item compiler needs them for Gear Power. A file that still has a `stats`
 section is refused for the unknown property.
@@ -1607,6 +1608,9 @@ places, and each has its rule:
   fingerprint recipe or to a structural field therefore ships with a migration
   that restamps the stored values from the old fingerprints to the new ones, as
   `SecureContainerRemovalMigration` and `CloakEquipmentRemovalMigration` do.
+  `IronSwordOffHandMigration` also writes the equipment slot row that the new
+  fingerprint covers, so the mirrored rows match the stamp before the seeder
+  writes them again.
 - The client's content cache holds files by revision, so a client fetches the
   new revision.
 - An older client that meets a newer served format gets

@@ -121,6 +121,9 @@ public sealed class ItemCatalogTests
             ("sword", DamageTypeIds.Normal, 11, 19),
             (ironSword.WeaponFamily, ironSword.DamageType, ironSword.MinimumDamage, ironSword.MaximumDamage));
         Assert.Equal((2.4f, 2.5f), (ironSword.AttackIntervalSeconds, ironSword.Range));
+        // A dual wielder pairs two Iron Swords: the sword fits either hand and blocks none.
+        Assert.Equal(new[] { "main_hand", "off_hand" }, Definition(catalog, "weapon.iron_sword").EquipmentSlots);
+        Assert.Empty(Definition(catalog, "weapon.iron_sword").BlockedEquipmentSlots);
         // A magic family fires a bolt without ammunition, and only its weapons cost mana.
         var staffFamily = catalog.WeaponFamilies.Single(family => family.Id == "staff");
         Assert.Equal(
@@ -477,6 +480,58 @@ public sealed class ItemCatalogTests
             error => error.Contains(expectedError, StringComparison.Ordinal));
     }
 
+    // A weapon that fits the off hand is a one-handed Melee weapon that a dual wielder pairs
+    // with another: it fits the main hand too and blocks no slot. A Ranged or Magic weapon never
+    // fits the off hand.
+    [Theory]
+    [InlineData("ranged", "weapon.training_shortbow", ".equipmentSlots may contain 'off_hand' only for a melee weapon family.")]
+    [InlineData("magic", "weapon.oak_staff", ".equipmentSlots may contain 'off_hand' only for a melee weapon family.")]
+    [InlineData("off-hand-only", "weapon.iron_sword", ".equipmentSlots must contain 'main_hand' for a weapon that fits 'off_hand'.")]
+    [InlineData("two-handed", "weapon.iron_greataxe", ".blockedEquipmentSlots must be empty for a weapon that fits 'off_hand'.")]
+    public void AnOffHandWeaponMustBeAOneHandedMeleeWeapon(string mutation, string definitionId, string expectedError)
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        var weapon = AuthoringDefinition(authoring, definitionId);
+        switch (mutation)
+        {
+            case "ranged":
+            case "magic":
+                weapon.EquipmentSlots = [ItemEquipmentSlotIds.MainHand, ItemEquipmentSlotIds.OffHand];
+                weapon.BlockedEquipmentSlots = [];
+                break;
+            case "off-hand-only":
+                weapon.EquipmentSlots = [ItemEquipmentSlotIds.OffHand];
+                break;
+            case "two-handed":
+                weapon.EquipmentSlots = [ItemEquipmentSlotIds.MainHand, ItemEquipmentSlotIds.OffHand];
+                weapon.BlockedEquipmentSlots = [ItemEquipmentSlotIds.Ammunition];
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mutation));
+        }
+
+        var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
+
+        Assert.Equal(
+            ["definitions[" + Array.IndexOf(authoring.Definitions, weapon) + "]" + expectedError],
+            exception.Errors);
+    }
+
+    // A one-handed Melee weapon of either hand, as the Iron Sword is, compiles.
+    [Fact]
+    public void AOneHandedMeleeWeaponMayFitBothHands()
+    {
+        var authoring = ItemCatalogTestData.LoadAuthoring();
+        var axe = AuthoringDefinition(authoring, "weapon.iron_greataxe");
+        axe.EquipmentSlots = [ItemEquipmentSlotIds.MainHand, ItemEquipmentSlotIds.OffHand];
+        axe.BlockedEquipmentSlots = [];
+
+        var catalog = ItemCatalogCompiler.Compile(authoring);
+
+        Assert.Equal(new[] { "main_hand", "off_hand" }, Definition(catalog, "weapon.iron_greataxe").EquipmentSlots);
+        Assert.Equal(new[] { "main_hand", "off_hand" }, Definition(catalog, "weapon.iron_sword").EquipmentSlots);
+    }
+
     // An ammunition range that breaks 0 <= minimum <= maximum <= 100000 is refused at the field
     // that breaks it: a missing or out-of-bounds minimum, otherwise the maximum. -1 is how a
     // number the file leaves out reads.
@@ -571,16 +626,16 @@ public sealed class ItemCatalogTests
         Assert.Contains(expected, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(fromUnityShape)).Errors);
     }
 
-    // Format 15 gave a weapon's own damage a Gear Power value of its own in the stat rules, and
-    // no reader accepts format 14 any more: neither the authoring files nor a compiled catalog.
+    // Format 16 added the off-hand damage percent to the stat rules, and no reader accepts
+    // format 15 any more: neither the authoring files nor a compiled catalog.
     [Fact]
-    public void FormatFourteenIsRefused()
+    public void FormatFifteenIsRefused()
     {
-        Assert.Equal(15, ItemCatalogFormat.Version);
+        Assert.Equal(16, ItemCatalogFormat.Version);
         var authoring = ItemCatalogTestData.LoadAuthoring();
-        authoring.FormatVersion = 14;
+        authoring.FormatVersion = 15;
         var runtime = ItemCatalogTestData.Compile();
-        runtime.FormatVersion = 14;
+        runtime.FormatVersion = 15;
 
         Assert.Contains(
             "formatVersion is unsupported.",
@@ -846,26 +901,26 @@ public sealed class ItemCatalogTests
         var rules = ItemCatalogTestData.Compile().StatRules;
 
         Assert.Equal(
-            (10, 100, 75, 4, 600),
+            (10, 100, 75, 4, 600, 50),
             (rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor,
-                rules.WeaponDamageGearPowerValueHundredths));
+                rules.WeaponDamageGearPowerValueHundredths, rules.OffHandDamagePercent));
     }
 
     // Every stat rule is accepted at both of its bounds.
     [Theory]
-    [InlineData(1, 0, 0, 1, 0)]
-    [InlineData(1000, 1000, 100, 100, 100_000)]
-    public void TheStatRulesMayReachTheirBounds(int power, int critical, int block, int armor, int weapon)
+    [InlineData(1, 0, 0, 1, 0, 1)]
+    [InlineData(1000, 1000, 100, 100, 100_000, 100)]
+    public void TheStatRulesMayReachTheirBounds(int power, int critical, int block, int armor, int weapon, int offHand)
     {
         var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
-        authoring.StatRules = StatRules(power, critical, block, armor, weapon);
+        authoring.StatRules = StatRules(power, critical, block, armor, weapon, offHand);
 
         var rules = ItemCatalogCompiler.Compile(authoring).StatRules;
 
         Assert.Equal(
-            (power, critical, block, armor, weapon),
+            (power, critical, block, armor, weapon, offHand),
             (rules.PowerPerDamagePerSecond, rules.CriticalDamageBonusPercent, rules.BlockReductionPercent, rules.ArmorHitFactor,
-                rules.WeaponDamageGearPowerValueHundredths));
+                rules.WeaponDamageGearPowerValueHundredths, rules.OffHandDamagePercent));
     }
 
     // Each stat rule just outside its bounds is refused with its field path. The weapon damage
@@ -881,10 +936,19 @@ public sealed class ItemCatalogTests
     [InlineData(10, 100, 75, 101, 600, "statRules.armorHitFactor is required and must be between 1 and 100.")]
     [InlineData(10, 100, 75, 4, -1, "statRules.weaponDamageGearPowerValueHundredths is required and must be between 0 and 100000.")]
     [InlineData(10, 100, 75, 4, 100_001, "statRules.weaponDamageGearPowerValueHundredths is required and must be between 0 and 100000.")]
-    public void AStatRuleOutsideItsBoundsIsRefused(int power, int critical, int block, int armor, int weapon, string expectedError)
+    [InlineData(10, 100, 75, 4, 600, "statRules.offHandDamagePercent is required and must be between 1 and 100.", 0)]
+    [InlineData(10, 100, 75, 4, 600, "statRules.offHandDamagePercent is required and must be between 1 and 100.", 101)]
+    public void AStatRuleOutsideItsBoundsIsRefused(
+        int power,
+        int critical,
+        int block,
+        int armor,
+        int weapon,
+        string expectedError,
+        int offHand = 50)
     {
         var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
-        authoring.StatRules = StatRules(power, critical, block, armor, weapon);
+        authoring.StatRules = StatRules(power, critical, block, armor, weapon, offHand);
 
         var exception = Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(authoring));
 
@@ -899,6 +963,7 @@ public sealed class ItemCatalogTests
     [InlineData("blockReductionPercent", "statRules.blockReductionPercent is required and must be between 0 and 100.")]
     [InlineData("armorHitFactor", "statRules.armorHitFactor is required and must be between 1 and 100.")]
     [InlineData("weaponDamageGearPowerValueHundredths", "statRules.weaponDamageGearPowerValueHundredths is required and must be between 0 and 100000.")]
+    [InlineData("offHandDamagePercent", "statRules.offHandDamagePercent is required and must be between 1 and 100.")]
     public void AMissingStatRuleIsRefused(string field, string expectedError)
     {
         var json = ItemCatalogTestData.CatalogJson;
@@ -913,14 +978,16 @@ public sealed class ItemCatalogTests
         // the file leaves out as well.
         var unityRules = new ItemCatalogJsonStatRules();
         Assert.Equal(
-            (-1, -1, -1, -1, -1),
+            (-1, -1, -1, -1, -1, -1),
             (unityRules.armorHitFactor, unityRules.blockReductionPercent, unityRules.criticalDamageBonusPercent,
-                unityRules.powerPerDamagePerSecond, unityRules.weaponDamageGearPowerValueHundredths));
+                unityRules.powerPerDamagePerSecond, unityRules.weaponDamageGearPowerValueHundredths,
+                unityRules.offHandDamagePercent));
         unityRules.armorHitFactor = field == "armorHitFactor" ? -1 : 4;
         unityRules.blockReductionPercent = field == "blockReductionPercent" ? -1 : 75;
         unityRules.criticalDamageBonusPercent = field == "criticalDamageBonusPercent" ? -1 : 100;
         unityRules.powerPerDamagePerSecond = field == "powerPerDamagePerSecond" ? -1 : 10;
         unityRules.weaponDamageGearPowerValueHundredths = field == "weaponDamageGearPowerValueHundredths" ? -1 : 600;
+        unityRules.offHandDamagePercent = field == "offHandDamagePercent" ? -1 : 50;
         var fromUnityShape = ItemCatalogTestData.LoadAuthoring();
         fromUnityShape.StatRules = new ItemCatalogJsonDocument { statRules = unityRules }.ToAuthoringDocument().StatRules;
 
@@ -961,6 +1028,7 @@ public sealed class ItemCatalogTests
     [InlineData("block")]
     [InlineData("armor")]
     [InlineData("weapon")]
+    [InlineData("off-hand")]
     public void AStatRuleChangesTheRevisionButNoStructuralFingerprint(string change)
     {
         var authoring = ItemCatalogTestData.LoadFixtureAuthoring();
@@ -983,6 +1051,9 @@ public sealed class ItemCatalogTests
             case "weapon":
                 rules.WeaponDamageGearPowerValueHundredths++;
                 break;
+            case "off-hand":
+                rules.OffHandDamagePercent++;
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(change));
         }
@@ -1003,15 +1074,15 @@ public sealed class ItemCatalogTests
         var verified = ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(catalog);
         var authoring = ItemCatalogRuntimeVerifier.ToAuthoring(catalog);
         Assert.Equal(
-            (10, 100, 75, 4, 600),
+            (10, 100, 75, 4, 600, 50),
             (verified.StatRules.PowerPerDamagePerSecond, verified.StatRules.CriticalDamageBonusPercent,
                 verified.StatRules.BlockReductionPercent, verified.StatRules.ArmorHitFactor,
-                verified.StatRules.WeaponDamageGearPowerValueHundredths));
+                verified.StatRules.WeaponDamageGearPowerValueHundredths, verified.StatRules.OffHandDamagePercent));
         Assert.Equal(
-            (10, 100, 75, 4, 600),
+            (10, 100, 75, 4, 600, 50),
             (authoring.StatRules.PowerPerDamagePerSecond, authoring.StatRules.CriticalDamageBonusPercent,
                 authoring.StatRules.BlockReductionPercent, authoring.StatRules.ArmorHitFactor,
-                authoring.StatRules.WeaponDamageGearPowerValueHundredths));
+                authoring.StatRules.WeaponDamageGearPowerValueHundredths, authoring.StatRules.OffHandDamagePercent));
 
         var edited = ItemCatalogTestData.CompileFixture();
         edited.StatRules.ArmorHitFactor = 5;
@@ -1020,6 +1091,10 @@ public sealed class ItemCatalogTests
         var editedWeaponValue = ItemCatalogTestData.CompileFixture();
         editedWeaponValue.StatRules.WeaponDamageGearPowerValueHundredths = 601;
         Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(editedWeaponValue));
+
+        var editedOffHand = ItemCatalogTestData.CompileFixture();
+        editedOffHand.StatRules.OffHandDamagePercent = 51;
+        Assert.Throws<InvalidDataException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(editedOffHand));
     }
 
     // The Gear Power of today's items, as Gear Stats and Gear Power in GAME_DESIGN.md list them.
@@ -1082,6 +1157,42 @@ public sealed class ItemCatalogTests
     {
         Assert.Equal(375 + 90, GearPowerOf([(GearStatIds.Health, 5), (GearStatIds.Armor, 2)], Weapon("blade", 11, 19, 2.4f)));
         Assert.Equal(375 - 20, GearPowerOf([(GearStatIds.MeleePower, -1)], Weapon("blade", 11, 19, 2.4f)));
+    }
+
+    // In the off hand a weapon counts its stats in full and its own damage at the off-hand
+    // percent: 37.5 at 50 percent is 18.75, so 18.8, and with 5 Health and 2 Armor 27.8. At 100
+    // percent it is the item's own Gear Power, and an item without a weapon counts its stats.
+    [Fact]
+    public void AWeaponInTheOffHandCountsItsDamageAtTheOffHandPercent()
+    {
+        var stats = StatCatalog();
+        long OffHand((string StatId, int Value)[] values, ItemDefinition definition, GearStatRulesEntry rules)
+        {
+            definition.Stats = values.Select(stat => new ItemStatValueEntry { StatId = stat.StatId, Value = stat.Value }).ToArray();
+            return GearPower.OfOffHandWeapon(definition, stats, rules);
+        }
+
+        Assert.Equal(188, OffHand([], Weapon("blade", 11, 19, 2.4f), StatRules(10, 100, 75, 4)));
+        Assert.Equal(278, OffHand([(GearStatIds.Health, 5), (GearStatIds.Armor, 2)], Weapon("blade", 11, 19, 2.4f), StatRules(10, 100, 75, 4)));
+        Assert.Equal(94, OffHand([], Weapon("blade", 11, 19, 2.4f), StatRules(10, 100, 75, 4, 600, 25)));
+        Assert.Equal(
+            GearPowerOf([(GearStatIds.Health, 5)], Weapon("blade", 11, 19, 2.4f)),
+            OffHand([(GearStatIds.Health, 5)], Weapon("blade", 11, 19, 2.4f), StatRules(10, 100, 75, 4, 600, 100)));
+        Assert.Equal(90, OffHand([(GearStatIds.Health, 5), (GearStatIds.Armor, 2)], new ItemDefinition(), StatRules(10, 100, 75, 4)));
+    }
+
+    // The off-hand weapon rounds once as well: 0.05 from the stats and 18.75 from the halved
+    // damage are 18.8, where rounding each part would give 18.9.
+    [Fact]
+    public void AWeaponInTheOffHandRoundsOnce()
+    {
+        var stats = StatCatalog();
+        stats.Single(stat => stat.Id == GearStatIds.Mana).GearPowerValueHundredths = 5;
+        var sword = Weapon("blade", 11, 19, 2.4f);
+        sword.Stats = [new ItemStatValueEntry { StatId = GearStatIds.Mana, Value = 1 }];
+
+        Assert.Equal(188, GearPower.OfOffHandWeapon(sword, stats, StatRules(10, 100, 75, 4)));
+        Assert.Equal(376, GearPower.OfDefinition(sword, stats, StatRules(10, 100, 75, 4)));
     }
 
     // A weapon's own damage has one value whatever its combat style, the weapon damage value of
@@ -1713,7 +1824,7 @@ public sealed class ItemCatalogTests
         return catalog.Definitions.Single(definition => definition.Id == id);
     }
 
-    private static GearStatRulesEntry StatRules(int power, int critical, int block, int armor, int weapon = 600)
+    private static GearStatRulesEntry StatRules(int power, int critical, int block, int armor, int weapon = 600, int offHand = 50)
     {
         return new GearStatRulesEntry
         {
@@ -1721,7 +1832,8 @@ public sealed class ItemCatalogTests
             CriticalDamageBonusPercent = critical,
             BlockReductionPercent = block,
             ArmorHitFactor = armor,
-            WeaponDamageGearPowerValueHundredths = weapon
+            WeaponDamageGearPowerValueHundredths = weapon,
+            OffHandDamagePercent = offHand
         };
     }
 

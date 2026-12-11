@@ -4,7 +4,7 @@ namespace Mmorpg.WorldData.Items
 {
     public static class ItemCatalogFormat
     {
-        public const int Version = 15;
+        public const int Version = 16;
 
         // Hashed into every structural fingerprint instead of the format version, so a new
         // format that adds non-structural fields leaves persisted definitions compatible. It
@@ -44,6 +44,8 @@ namespace Mmorpg.WorldData.Items
         public const int MaximumBlockReductionPercent = 100;
         public const int MinimumArmorHitFactor = 1;
         public const int MaximumArmorHitFactor = 100;
+        public const int MinimumOffHandDamagePercent = 1;
+        public const int MaximumOffHandDamagePercent = 100;
 
         // A definition's Gear Power, in tenths, stays within this in either direction.
         public const long MaximumGearPowerTenths = 1_000_000_000L;
@@ -134,6 +136,9 @@ namespace Mmorpg.WorldData.Items
         // The weapon in this slot attacks.
         public const string MainHand = "main_hand";
 
+        // A shield, or a second one-handed Melee weapon, which attacks at a share of its damage.
+        public const string OffHand = "off_hand";
+
         // A Ranged weapon fires the stack in this slot.
         public const string Ammunition = "ammunition";
     }
@@ -186,7 +191,8 @@ namespace Mmorpg.WorldData.Items
     // The tunables of the stat formulas: how much Power gives one damage per second, how much a
     // critical hit adds, how much a block takes off, how strongly the size of a hit counts
     // against Armor and Magic Defense, and the Gear Power of one point of damage per second of a
-    // weapon's or ammunition's own damage, in hundredths.
+    // weapon's or ammunition's own damage, in hundredths, and the share of its damage, in percent,
+    // that a weapon in the off hand deals.
     [Serializable]
     public sealed class GearStatRulesEntry
     {
@@ -195,6 +201,7 @@ namespace Mmorpg.WorldData.Items
         public int BlockReductionPercent = -1;
         public int ArmorHitFactor = -1;
         public int WeaponDamageGearPowerValueHundredths = -1;
+        public int OffHandDamagePercent = -1;
     }
 
     // The most Gear Power an item of a required level should have before the content tools warn:

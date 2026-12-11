@@ -19,9 +19,10 @@ namespace Mmorpg.Client.Gameplay
     // pickaxe, makes the body play the tool's clip, and a tool held with both hands closes the other
     // hand too and pins it on the tool. A weapon with a hold clip, such as a staff, keeps its arm in
     // that pose, plays its attack clip when its attack starts, timed to strike when the attack
-    // releases, and names where its projectile leaves it. The other hand takes a weapon whose attack
-    // takes both hands, such as a greataxe, wherever the attack clip brings it to the haft, and the
-    // drawing hand of a body that holds a bow draws its string. The models, garment materials,
+    // releases, and names where its projectile leaves it. A body with a weapon in each hand, such as
+    // two swords, strikes with the off hand's by its clip mirrored. The other hand takes a weapon
+    // whose attack takes both hands, such as a greataxe, wherever the attack clip brings it to the
+    // haft, and the drawing hand of a body that holds a bow draws its string. The models, garment materials,
     // clips, and images come from the PlayerBodyContent of the shared meshes or materials: the body
     // counts as a user of the content of the look it shows and wears only what of it is ready, so
     // whoever shows a look waits for its content first. The lids of a combined body blink, and stay
@@ -66,6 +67,7 @@ namespace Mmorpg.Client.Gameplay
         private Color tintColor = Color.white;
         private BodyAppearanceCatalog.Attachment tool;
         private BodyAppearanceCatalog.Attachment weapon;
+        private BodyAppearanceCatalog.Attachment offHandWeapon;
         private Transform weaponSocket;
         private ToolBones handBones;
         private CharacterLocomotionAnimator locomotion;
@@ -148,6 +150,13 @@ namespace Mmorpg.Client.Gameplay
             get { return weapon; }
         }
 
+        // The second weapon of a body that wields one in each hand, which the off hand strikes with,
+        // such as IronSwordOffHand beside an Iron Sword; null without one, as with a shield.
+        public BodyAppearanceCatalog.Attachment OffHandWeapon
+        {
+            get { return offHandWeapon; }
+        }
+
         // The rig of the bow the body holds, or null.
         public BowRig Bow
         {
@@ -156,25 +165,28 @@ namespace Mmorpg.Client.Gameplay
 
         // The body plays its weapon's attack clip once, such as Cast, timed so that the clip strikes
         // or looses when the attack releases, in secondsUntilRelease, and faces the target while it
-        // stands; a melee weapon in one main hand without a clip of its own plays OneHandStrike.
-        // False when the body holds no such weapon or cannot play the clip.
-        public bool PlayAttack(bool melee, float secondsUntilRelease, Transform target = null)
+        // stands; a melee weapon in one hand without a clip of its own plays OneHandStrike. An attack
+        // of the off hand plays the clip of the off hand's weapon mirrored, striking with the left
+        // hand. False when the body holds no such weapon or cannot play the clip.
+        public bool PlayAttack(bool melee, float secondsUntilRelease, Transform target = null, bool offHand = false)
         {
             var body = Locomotion;
-            if (weapon == null || body == null)
+            var striking = offHand ? offHandWeapon : weapon;
+            var hand = offHand ? HumanLocomotion.OffHandSocketBone : HumanLocomotion.MainHandSocketBone;
+            if (striking == null || body == null)
             {
                 return false;
             }
 
             string clip;
             float release;
-            if (weapon.AttackClip.Length > 0)
+            if (striking.AttackClip.Length > 0)
             {
-                clip = weapon.AttackClip;
-                release = weapon.AttackRelease;
+                clip = striking.AttackClip;
+                release = striking.AttackRelease;
             }
-            else if (melee && !weapon.HoldsWithBothHands
-                && string.Equals(weapon.Bone, HumanLocomotion.MainHandSocketBone, StringComparison.Ordinal))
+            else if (melee && !striking.HoldsWithBothHands
+                && string.Equals(striking.Bone, hand, StringComparison.Ordinal))
             {
                 clip = HumanLocomotion.OneHandStrikeClip;
                 release = HumanLocomotion.OneHandStrikeReleaseSeconds;
@@ -184,7 +196,7 @@ namespace Mmorpg.Client.Gameplay
                 return false;
             }
 
-            if (!body.PlayAttack(clip, HumanLocomotion.AttackClipTime(release, secondsUntilRelease)))
+            if (!body.PlayAttack(clip, HumanLocomotion.AttackClipTime(release, secondsUntilRelease), offHand))
             {
                 return false;
             }
@@ -194,7 +206,7 @@ namespace Mmorpg.Client.Gameplay
                 body.Face(target);
             }
 
-            if (bow != null)
+            if (bow != null && !offHand)
             {
                 bow.StartShot();
             }
@@ -397,6 +409,12 @@ namespace Mmorpg.Client.Gameplay
                 bow = null;
                 stringHeld = false;
             }
+
+            // A second weapon in the off hand: one with an attack clip, or a main-hand weapon held
+            // there as the catalog's entry of it for the off hand. A shield is neither.
+            offHandWeapon = held.FirstOrDefault(attachment => attachment != weapon && !attachment.IsTool
+                && string.Equals(attachment.Bone, HumanLocomotion.OffHandSocketBone, StringComparison.Ordinal)
+                && (attachment.AttackClip.Length > 0 || (catalog != null && catalog.MainHandEntryOf(attachment) != null)));
 
             var key = string.Join("+", worn.Select(garment => garment.Name))
                 + "#" + string.Join("+", held.Select(attachment => attachment.Name));

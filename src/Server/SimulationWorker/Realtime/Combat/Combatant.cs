@@ -63,6 +63,9 @@ internal sealed class Combatant
     // The first tick at which the next attack may start.
     public uint NextAttackTick { get; set; }
 
+    // The same for the off-hand weapon of a player who wields two.
+    public uint OffHandNextAttackTick { get; set; }
+
     // The player's attack that started and has not released yet, while its windup lasts.
     public PendingAttack? Pending { get; set; }
 
@@ -310,8 +313,14 @@ internal sealed class Combatant
     }
 }
 
-// An attack in its windup: whom it is for, when it started, when it releases, and its style.
-internal readonly record struct PendingAttack(ulong TargetEntityId, uint StartTick, uint ReleaseTick, string CombatStyle);
+// An attack in its windup: whom it is for, when it started, when it releases, its style, and
+// whether the off hand makes it.
+internal readonly record struct PendingAttack(
+    ulong TargetEntityId,
+    uint StartTick,
+    uint ReleaseTick,
+    string CombatStyle,
+    bool OffHand);
 
 // Every combatant by network entity id. Loop-confined.
 internal sealed class CombatantRegistry

@@ -31,6 +31,7 @@ internal static class ItemsSchemaMigrations
         new(ItemForeignKeyIndexMigration.Id, ItemForeignKeyIndexMigration.Sql),
         new(ItemRetentionIndexMigration.Id, ItemRetentionIndexMigration.Sql),
         new(ItemDataStepMigration.Id, ItemDataStepMigration.Sql),
-        new(CharacterItemStateBackfillMigration.Id, CharacterItemStateBackfillMigration.Sql)
+        new(CharacterItemStateBackfillMigration.Id, CharacterItemStateBackfillMigration.Sql),
+        new(IronSwordOffHandMigration.Id, IronSwordOffHandMigration.Sql)
     ];
 }

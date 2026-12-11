@@ -1908,7 +1908,10 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   damage range as damage per second at that weapon's interval, valued like a
   weapon's own damage with the stat rules' `weaponDamageGearPowerValueHundredths`,
   so Bronze Arrows add 5 to a Training Shortbow. With
-  any other weapon, or none, the ammunition adds nothing. The worker
+  any other weapon, or none, the ammunition adds nothing. A weapon in
+  `off_hand` adds `GearPower.OfOffHandWeapon` instead of its compiled Gear
+  Power: its stats in full and its own damage at the stat rules'
+  `offHandDamagePercent`, rounded once, so a second Iron Sword adds 18.8. The worker
   resolves it with the stat set, from the same committed item state. The owner
   gets both as its stat sheet, `OwnerCharacterStats`, after every join, also a
   reconnect, and whenever a new committed item state changed the set or the Gear
@@ -1932,8 +1935,26 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   for a magic weapon the character has the weapon's mana cost. Otherwise the
   owner sees the attack status that holds the attack; `NotEnoughMana` keeps the
   target and the attack resumes once the mana is back. Line of sight costs a
-  raycast, so it is checked when an attack is due to start or to release and
-  five times per second otherwise.
+  raycast, so it is checked when an attack of either hand is due to start or to
+  release and five times per second otherwise.
+- A Melee weapon in `main_hand` and a weapon of a Melee family in `off_hand`
+  make a [dual wielder](GAME_DESIGN.md#dual-wield): the loadout carries a second
+  attack, `PlayerCombatLoadout.OffHandAttack`, whose `DamagePercent` is the stat
+  rules' `offHandDamagePercent`, and both attacks take the shorter range of the
+  two weapons. A shield, a non-Melee weapon in either hand, or an empty main
+  hand gives no off-hand attack; the empty main hand is `WeaponMissing`. Each
+  hand keeps its own timer, `NextAttackTick` and `OffHandNextAttackTick`, and
+  only one attack is in its windup at a time. On a tick without an attack in its
+  windup the main hand starts when its timer is reached, and the off hand
+  otherwise when its own is, so when both are due the main hand goes first and
+  the off hand starts on the tick after the main hand's release, its interval
+  counted from that start. When the main hand starts while the off hand has
+  been due for at least half its interval, such as at the start of a fight, the
+  off hand's timer moves to the main hand's start plus half its interval, so two
+  weapons of one speed alternate evenly. An attack in its windup that is
+  cancelled sets only its own hand's timer back to its start; the equipment
+  lockout holds both hands. An off-hand attack in its windup whose weapon left
+  the off hand is cancelled.
 - An attack starts on the cooldown with an `AttackStarted` event that names the
   tick at which it releases, and releases its blow, arrow, or bolt when the
   windup of its weapon family ends, the family's `windupSeconds`, timed so the
@@ -1955,7 +1976,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   the attacker's Power of the attack's combat style times the attack interval
   in ticks divided by the item catalog's stat rules' `powerPerDamagePerSecond`
   times the tick rate, kept between 0 and
-  `CombatDamageCalculator.MaximumStrike` (10,000,000). A Melee or Magic attack
+  `CombatDamageCalculator.MaximumStrike` (10,000,000). An off-hand attack then
+  keeps its `DamagePercent` of that sum, rounded once. A Melee or Magic attack
   and a Mob's bite spend no ammunition and make no arrow roll. An attacker with
   a Critical Chance then rolls 1 to 100, and a roll at or below the chance makes
   a critical hit, which adds `criticalDamageBonusPercent` of the strike. The
@@ -1988,7 +2010,10 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   impact tick, at least one tick after the release, when the target is still
   alive. An arrow is spent when it looses, and a magic attack spends the
   weapon's mana cost when its bolt leaves, whether or not it hits. Every `AttackStarted` and `AttackReleased` event names the
-  attack's combat style, so clients draw an arrow or a bolt.
+  attack's combat style, so clients draw an arrow or a bolt, and every
+  `AttackStarted`, `AttackReleased`, and `AttackCancelled` event names the hand,
+  `OffHand` only for a Melee attack of the off hand. A `Hit` and a `Died` event
+  always name `MainHand`.
 - A different item in any equipment slot holds attacks for the equipment
   lockout, and an item or corpse operation that may change equipment holds them
   while it runs. A changed arrow count keeps the same item and does not count.

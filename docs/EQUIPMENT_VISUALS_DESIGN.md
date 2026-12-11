@@ -1155,7 +1155,12 @@ limbs and string, is skinned to a skeleton of its own below `Grip`.
   its socket, `main_hand` on `Socket_MainHand` and `off_hand` on
   `Socket_OffHand`, so a body holds one attachment per socket. A weapon in the
   main hand that the left hand holds, such as a bow, shows on `Socket_OffHand`;
-  its item blocks the off hand, so no other item claims that socket.
+  its item blocks the off hand, so no other item claims that socket. A
+  one-handed weapon that may also be wielded in the off hand, such as the Iron
+  Sword, has a second entry in the appearance catalog, `IronSwordOffHand`, the
+  same model and clips on `Socket_OffHand`, so a body with a sword in each hand
+  shows both, also two of the same sword. A main-hand weapon without such an
+  entry shows nothing in the off hand.
 - **A shield lies along the forearm**: the Heater Shield hangs from a handle in
   the fist and a strap around the forearm, so it hangs outward at the side with
   its point down in the gaits, and will face forward once a clip raises the arm
@@ -1217,6 +1222,17 @@ A weapon may name how its arm holds it and what its body does when it attacks:
 - **One-handed weapons** without a clip of their own, a melee weapon in one main
   hand, strike with `OneHandStrike`: a cock, a step into the blow, and the way
   back, 1.07 s, striking 0.4 s in.
+- **The off hand strikes mirrored**: a body that wields a melee weapon in each
+  hand attacks with each hand in turn, and the combat event names the hand; see
+  [Dual Wield](GAME_DESIGN.md#dual-wield). An attack of the off hand plays
+  the off-hand weapon's clip, such as `SwordSlash`, or `OneHandStrike` for one
+  without a clip, mirrored, so the left hand strikes as the right does and the
+  step goes with the other foot. The rig is Humanoid, so the Animator mirrors
+  the clip: the bool parameter `MirrorAction` mirrors the states `SwordSlash`
+  and `OneHandStrike` on `Action`, and the body sets it as each attack clip
+  starts to show, false for the main hand. No clip of its own is needed. A
+  shield in the off hand makes no attack, and an attack of the off hand for a
+  body that shows no weapon there plays nothing.
 - **The Iron Greataxe** names `HoldGreataxe`, the haft resting on the right
   shoulder with the edge up, and `GreataxeSwing`, a cock, a two-handed swing
   turning the torso, and a follow-through, 1.33 s, striking 0.6 s in. It names

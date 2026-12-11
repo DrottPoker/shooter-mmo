@@ -6,7 +6,8 @@
   "defaultPolicies": [ ],
   "displayName": "Iron Sword",
   "equipmentSlots": [
-    "main_hand"
+    "main_hand",
+    "off_hand"
   ],
   "id": "weapon.iron_sword",
   "maximumStackSize": 1,

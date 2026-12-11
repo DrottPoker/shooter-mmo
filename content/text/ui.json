@@ -963,6 +963,10 @@
       "text": "{mana} mana per attack"
     },
     {
+      "key": "ui/inventory/tooltip-weapon-off-hand",
+      "text": "Off hand: {percent}% damage"
+    },
+    {
       "key": "ui/inventory/tooltip-weapon-speed",
       "text": "Speed {speed}"
     },

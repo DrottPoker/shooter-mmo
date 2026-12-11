@@ -41,6 +41,30 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(replace.Before, Is.Empty);
         }
 
+        // A second sword takes the free off hand, which makes a dual wielder; beside a shield
+        // it replaces the sword in the main hand, the first slot it fits.
+        [Test]
+        public void ASecondSwordTakesTheFreeOffHandAndOtherwiseReplacesTheMainHand()
+        {
+            var sword = Item("fixture.sword", 1);
+            var equippedSword = Item("fixture.sword", 1);
+            var free = InventoryQuickMoves.ForItem(
+                CreateState(new[] { sword }, Slot("main_hand", equippedSword), Slot("off_hand", null)),
+                sword,
+                false);
+            var besideShield = InventoryQuickMoves.ForItem(
+                CreateState(new[] { sword }, Slot("main_hand", equippedSword), Slot("off_hand", Item("fixture.shield", 1))),
+                sword,
+                false);
+
+            Assert.That(free.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), free.Reason.ToString());
+            Assert.That(free.EquipmentSlotId, Is.EqualTo("off_hand"));
+            Assert.That(free.Before, Is.Empty);
+            Assert.That(besideShield.Kind, Is.EqualTo(InventoryQuickMoveKind.Equip), besideShield.Reason.ToString());
+            Assert.That(besideShield.EquipmentSlotId, Is.EqualTo("main_hand"));
+            Assert.That(besideShield.Before, Is.Empty);
+        }
+
         [Test]
         public void ATwoHandedBowMovesTheEquippedShieldToTheInventoryFirst()
         {

@@ -143,7 +143,8 @@ namespace Mmorpg.WorldData.Items
                     CriticalDamageBonusPercent = authoring.StatRules.CriticalDamageBonusPercent,
                     BlockReductionPercent = authoring.StatRules.BlockReductionPercent,
                     ArmorHitFactor = authoring.StatRules.ArmorHitFactor,
-                    WeaponDamageGearPowerValueHundredths = authoring.StatRules.WeaponDamageGearPowerValueHundredths
+                    WeaponDamageGearPowerValueHundredths = authoring.StatRules.WeaponDamageGearPowerValueHundredths,
+                    OffHandDamagePercent = authoring.StatRules.OffHandDamagePercent
                 },
                 GearPowerCeiling = new GearPowerCeilingEntry
                 {
@@ -245,7 +246,8 @@ namespace Mmorpg.WorldData.Items
                 equipmentSlots,
                 new CombatReferences(
                     weaponFamilyIds,
-                    MagicWeaponFamilyIds(authoring.WeaponFamilies),
+                    WeaponFamilyIdsOfStyle(authoring.WeaponFamilies, CombatStyleIds.Melee),
+                    WeaponFamilyIdsOfStyle(authoring.WeaponFamilies, CombatStyleIds.Magic),
                     WindupSecondsByFamily(authoring.WeaponFamilies),
                     ammunitionFamilyIds),
                 errors);
@@ -481,7 +483,7 @@ namespace Mmorpg.WorldData.Items
             return ids;
         }
 
-        // The five tunables of the stat formulas. A missing number reads as -1, outside every bound.
+        // The six tunables of the stat formulas. A missing number reads as -1, outside every bound.
         private static void ValidateStatRules(GearStatRulesEntry rules, ICollection<string> errors)
         {
             if (rules == null)
@@ -519,6 +521,12 @@ namespace Mmorpg.WorldData.Items
                 0,
                 ItemCatalogFormat.MaximumGearPowerValueHundredths,
                 "statRules.weaponDamageGearPowerValueHundredths",
+                errors);
+            ValidateRequiredNumber(
+                rules.OffHandDamagePercent,
+                ItemCatalogFormat.MinimumOffHandDamagePercent,
+                ItemCatalogFormat.MaximumOffHandDamagePercent,
+                "statRules.offHandDamagePercent",
                 errors);
         }
 
@@ -994,6 +1002,27 @@ namespace Mmorpg.WorldData.Items
             else if (!magic && weapon.ManaCost != 0)
             {
                 errors.Add(path + ".weapon.manaCost must be 0 unless the weapon family is magic.");
+            }
+
+            // A weapon for the off hand is a one-handed Melee weapon that a dual wielder pairs with
+            // another: it fits the main hand as well and blocks no slot.
+            if (Contains(definition.EquipmentSlots, ItemEquipmentSlotIds.OffHand))
+            {
+                var family = weapon.WeaponFamily ?? string.Empty;
+                if (combat.WeaponFamilyIds.Contains(family) && !combat.MeleeWeaponFamilyIds.Contains(family))
+                {
+                    errors.Add(path + ".equipmentSlots may contain 'off_hand' only for a melee weapon family.");
+                }
+
+                if (!Contains(definition.EquipmentSlots, ItemEquipmentSlotIds.MainHand))
+                {
+                    errors.Add(path + ".equipmentSlots must contain 'main_hand' for a weapon that fits 'off_hand'.");
+                }
+
+                if (definition.BlockedEquipmentSlots != null && definition.BlockedEquipmentSlots.Length > 0)
+                {
+                    errors.Add(path + ".blockedEquipmentSlots must be empty for a weapon that fits 'off_hand'.");
+                }
             }
         }
 
@@ -1898,6 +1927,7 @@ namespace Mmorpg.WorldData.Items
                 writer.Write(catalog.StatRules.BlockReductionPercent);
                 writer.Write(catalog.StatRules.ArmorHitFactor);
                 writer.Write(catalog.StatRules.WeaponDamageGearPowerValueHundredths);
+                writer.Write(catalog.StatRules.OffHandDamagePercent);
                 writer.Write(catalog.GearPowerCeiling.AtLevelOne);
                 writer.Write(catalog.GearPowerCeiling.PerLevel);
 
@@ -2014,14 +2044,15 @@ namespace Mmorpg.WorldData.Items
             return builder.ToString();
         }
 
-        // The weapon families whose attacks are Magic and cost mana.
-        private static HashSet<string> MagicWeaponFamilyIds(ItemWeaponFamilyEntry[] families)
+        // The weapon families of one combat style: Magic ones cost mana, and only Melee ones may
+        // fit the off hand.
+        private static HashSet<string> WeaponFamilyIdsOfStyle(ItemWeaponFamilyEntry[] families, string combatStyle)
         {
             return new HashSet<string>(
                 (families ?? Array.Empty<ItemWeaponFamilyEntry>())
                     .Where(family => family != null
                         && family.Id != null
-                        && string.Equals(family.CombatStyle, CombatStyleIds.Magic, StringComparison.Ordinal))
+                        && string.Equals(family.CombatStyle, combatStyle, StringComparison.Ordinal))
                     .Select(family => family.Id),
                 StringComparer.Ordinal);
         }
@@ -2049,17 +2080,21 @@ namespace Mmorpg.WorldData.Items
         {
             public CombatReferences(
                 ISet<string> weaponFamilyIds,
+                ISet<string> meleeWeaponFamilyIds,
                 ISet<string> magicWeaponFamilyIds,
                 IReadOnlyDictionary<string, float> windupSecondsByFamily,
                 ISet<string> ammunitionFamilyIds)
             {
                 WeaponFamilyIds = weaponFamilyIds;
+                MeleeWeaponFamilyIds = meleeWeaponFamilyIds;
                 MagicWeaponFamilyIds = magicWeaponFamilyIds;
                 WindupSecondsByFamily = windupSecondsByFamily;
                 AmmunitionFamilyIds = ammunitionFamilyIds;
             }
 
             public ISet<string> WeaponFamilyIds { get; }
+
+            public ISet<string> MeleeWeaponFamilyIds { get; }
 
             public ISet<string> MagicWeaponFamilyIds { get; }
 

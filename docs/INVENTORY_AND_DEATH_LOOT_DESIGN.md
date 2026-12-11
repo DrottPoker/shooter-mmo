@@ -224,6 +224,14 @@ carry-weight system; as content data it can be tuned after playtests. A
 definition may list blocked equipment slots that stay empty while it is
 equipped, so a two-handed bow in `main_hand` keeps `off_hand` free.
 
+`off_hand` takes a shield or a one-handed Melee weapon whose definition lists
+both `main_hand` and `off_hand`, such as the Iron Sword. A second such weapon
+in `off_hand` makes a [dual wielder](GAME_DESIGN.md#dual-wield); the slot
+rules stay the same for it, and the item compiler refuses an off-hand weapon
+that is not Melee, that does not also fit `main_hand`, or that blocks a slot,
+as [Item Catalog Authoring](../content/items/README.md#authoring-contract)
+describes.
+
 An equipped item does not occupy a permanent inventory slot and has no carried
 weight. Equipment remains normal item ownership plus a mutually exclusive slot
 assignment. It is not a parallel non-item system.

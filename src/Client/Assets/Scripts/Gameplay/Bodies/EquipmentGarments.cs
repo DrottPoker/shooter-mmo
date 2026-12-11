@@ -53,10 +53,11 @@ namespace Mmorpg.Client.Gameplay
         // hood, and otherwise the item earlier in the equipment. A garment the body's catalog lacks
         // is not worn. An item's attachment is held only on the socket of the equipment slot the item
         // is in, such as a sword in main_hand on Socket_MainHand, or, for a weapon in the main hand
-        // that the left hand holds, such as a bow, on the off hand's socket, and only when the
-        // catalog has it. A tool, such as a pickaxe, is held only while the character uses it:
-        // toolInUse names its item, and its attachment takes the place of the one on its socket, and
-        // of both hands' for a tool held with both hands.
+        // that the left hand holds, such as a bow, on the off hand's socket, or, for a main-hand
+        // weapon in off_hand, such as a second sword, as the catalog's entry of it for the off hand,
+        // and only when the catalog has it. A tool, such as a pickaxe, is held only while the
+        // character uses it: toolInUse names its item, and its attachment takes the place of the one
+        // on its socket, and of both hands' for a tool held with both hands.
         public static BodyLook Dress(
             BodyLook own,
             BodyAppearanceCatalog catalog,
@@ -106,10 +107,9 @@ namespace Mmorpg.Client.Gameplay
                     continue;
                 }
 
-                var attachment = catalog.AttachmentNamed(entry.attachment);
+                var attachment = HeldIn(catalog, catalog.AttachmentNamed(entry.attachment), item.SlotId);
                 if (attachment != null
                     && !attachment.IsTool
-                    && HeldFrom(attachment, item.SlotId)
                     && !TakenBy(tool, attachment))
                 {
                     dressed = dressed.WithAttachment(attachment.Name, true);
@@ -171,6 +171,29 @@ namespace Mmorpg.Client.Gameplay
             return string.Equals(attachment.Socket, slotId, StringComparison.Ordinal)
                 || (string.Equals(slotId, MainHandSlot, StringComparison.Ordinal)
                     && string.Equals(attachment.Socket, OffHandSlot, StringComparison.Ordinal));
+        }
+
+        // The attachment an item in an equipment slot holds: its own where HeldFrom holds it, or for a
+        // main-hand attachment in off_hand the catalog's entry of it for the off hand, such as
+        // IronSwordOffHand; null when it holds none there.
+        public static BodyAppearanceCatalog.Attachment HeldIn(
+            BodyAppearanceCatalog catalog,
+            BodyAppearanceCatalog.Attachment attachment,
+            string slotId)
+        {
+            if (attachment == null)
+            {
+                return null;
+            }
+
+            if (HeldFrom(attachment, slotId))
+            {
+                return attachment;
+            }
+
+            return catalog != null && string.Equals(slotId, OffHandSlot, StringComparison.Ordinal)
+                ? catalog.OffHandEntryOf(attachment)
+                : null;
         }
 
         // Whether a tool in use leaves no room for an attachment: it holds the attachment's socket,

@@ -15,7 +15,8 @@ public enum CombatLoadoutStatus
 // One attack a combatant can release: its damage roll, interval, range, and, for a
 // projectile, its speed. A Ranged attack also names the ammunition family it fires, and a
 // Magic attack the mana it costs. An attack releases WindupTicks after it starts, when the
-// body's attack clip strikes or looses; 0 releases at once.
+// body's attack clip strikes or looses; 0 releases at once. DamagePercent is the share of the
+// strike the attack deals, below 100 for a weapon in the off hand.
 public sealed record CombatAttackProfile(
     string SourceId,
     string CombatStyle,
@@ -27,7 +28,8 @@ public sealed record CombatAttackProfile(
     float ProjectileSpeed,
     string? AmmunitionFamily,
     int ManaCost,
-    uint WindupTicks = 0)
+    uint WindupTicks = 0,
+    int DamagePercent = 100)
 {
     public bool ConsumesAmmunition => AmmunitionFamily is not null;
 
@@ -45,10 +47,13 @@ public sealed record EquippedAmmunition(
     int Quantity,
     long Revision);
 
+// OffHandAttack is the attack of a second Melee weapon in the off hand, which a dual wielder
+// makes on that weapon's own interval. Both attacks then share the shorter range of the two.
 public sealed record PlayerCombatLoadout(
     CombatLoadoutStatus Status,
     CombatAttackProfile? Attack,
-    EquippedAmmunition? Ammunition);
+    EquippedAmmunition? Ammunition,
+    CombatAttackProfile? OffHandAttack = null);
 
 // Reads a character's attack and stats from its committed equipment and the item catalog the
 // worker loaded. Unknown definitions count as missing; the catalog lockstep with
@@ -97,7 +102,8 @@ public sealed class CombatItemCatalog
             statRules.PowerPerDamagePerSecond,
             statRules.CriticalDamageBonusPercent,
             statRules.BlockReductionPercent,
-            statRules.ArmorHitFactor);
+            statRules.ArmorHitFactor,
+            statRules.OffHandDamagePercent);
 
         this.tickRateHz = tickRateHz;
         BaseStats = Build(stats.Select(stat => (long)stat.BaseValue).ToArray());
@@ -137,7 +143,8 @@ public sealed class CombatItemCatalog
 
     // The character's Gear Power in tenths: the sum of the compiled Gear Power of every equipped
     // item, once per item whatever its quantity, plus the equipped ammunition with the weapon
-    // that fires it, kept within an int. An unknown definition adds nothing, as it adds no stat.
+    // that fires it, kept within an int. A weapon in the off hand counts its own damage at the
+    // off-hand share. An unknown definition adds nothing, as it adds no stat.
     public int ResolveGearPowerTenths(CharacterItemState itemState)
     {
         ArgumentNullException.ThrowIfNull(itemState);
@@ -146,7 +153,10 @@ public sealed class CombatItemCatalog
         {
             if (definitions.TryGetValue(item.DefinitionId, out var definition))
             {
-                sum += definition.GearPowerTenths;
+                sum += definition.Weapon is not null
+                    && string.Equals(item.EquipmentSlotId, ItemEquipmentSlotIds.OffHand, StringComparison.Ordinal)
+                    ? GearPower.OfOffHandWeapon(definition, stats, gearStatRules)
+                    : definition.GearPowerTenths;
             }
         }
 
@@ -181,23 +191,16 @@ public sealed class CombatItemCatalog
             return new PlayerCombatLoadout(CombatLoadoutStatus.WeaponMissing, null, ammunition);
         }
 
-        var ranged = string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal);
-        var magic = string.Equals(family.CombatStyle, CombatStyleIds.Magic, StringComparison.Ordinal);
-        var attack = new CombatAttackProfile(
-            weapon.Id,
-            family.CombatStyle,
-            weapon.Weapon.DamageType,
-            weapon.Weapon.MinimumDamage,
-            weapon.Weapon.MaximumDamage,
-            Math.Max(1u, CombatTicks.FromSeconds(weapon.Weapon.AttackIntervalSeconds, tickRateHz)),
-            weapon.Weapon.Range,
-            Math.Max(0f, family.ProjectileSpeed),
-            ranged && !string.IsNullOrEmpty(family.AmmunitionFamily) ? family.AmmunitionFamily : null,
-            magic ? Math.Max(0, weapon.Weapon.ManaCost) : 0,
-            family.WindupSeconds > 0f ? CombatTicks.FromSeconds(family.WindupSeconds, tickRateHz) : 0u);
+        var attack = Profile(weapon, family, 100);
         if (!attack.ConsumesAmmunition)
         {
-            return new PlayerCombatLoadout(CombatLoadoutStatus.Ready, attack, ammunition);
+            return ResolveOffHand(itemState, attack) is { } offHand
+                ? new PlayerCombatLoadout(
+                    CombatLoadoutStatus.Ready,
+                    attack with { Range = Math.Min(attack.Range, offHand.Range) },
+                    ammunition,
+                    offHand with { Range = Math.Min(attack.Range, offHand.Range) })
+                : new PlayerCombatLoadout(CombatLoadoutStatus.Ready, attack, ammunition);
         }
 
         if (ammunition is null || ammunition.Quantity <= 0)
@@ -208,6 +211,40 @@ public sealed class CombatItemCatalog
         return string.Equals(ammunition.AmmunitionFamily, attack.AmmunitionFamily, StringComparison.Ordinal)
             ? new PlayerCombatLoadout(CombatLoadoutStatus.Ready, attack, ammunition)
             : new PlayerCombatLoadout(CombatLoadoutStatus.AmmunitionIncompatible, attack, ammunition);
+    }
+
+    // The off hand attacks only next to a Melee weapon in the main hand, and only with a Melee
+    // weapon of its own; a shield or anything else there attacks nothing.
+    private CombatAttackProfile? ResolveOffHand(CharacterItemState itemState, CombatAttackProfile mainHand)
+    {
+        var item = itemState.FindEquipped(ItemEquipmentSlotIds.OffHand);
+        return string.Equals(mainHand.CombatStyle, CombatStyleIds.Melee, StringComparison.Ordinal)
+            && item is not null
+            && definitions.TryGetValue(item.DefinitionId, out var weapon)
+            && weapon.Weapon is not null
+            && weaponFamilies.TryGetValue(weapon.Weapon.WeaponFamily, out var family)
+            && string.Equals(family.CombatStyle, CombatStyleIds.Melee, StringComparison.Ordinal)
+            ? Profile(weapon, family, StatRules.OffHandDamagePercent)
+            : null;
+    }
+
+    private CombatAttackProfile Profile(ItemDefinition weapon, ItemWeaponFamilyEntry family, int damagePercent)
+    {
+        var ranged = string.Equals(family.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal);
+        var magic = string.Equals(family.CombatStyle, CombatStyleIds.Magic, StringComparison.Ordinal);
+        return new CombatAttackProfile(
+            weapon.Id,
+            family.CombatStyle,
+            weapon.Weapon!.DamageType,
+            weapon.Weapon.MinimumDamage,
+            weapon.Weapon.MaximumDamage,
+            Math.Max(1u, CombatTicks.FromSeconds(weapon.Weapon.AttackIntervalSeconds, tickRateHz)),
+            weapon.Weapon.Range,
+            Math.Max(0f, family.ProjectileSpeed),
+            ranged && !string.IsNullOrEmpty(family.AmmunitionFamily) ? family.AmmunitionFamily : null,
+            magic ? Math.Max(0, weapon.Weapon.ManaCost) : 0,
+            family.WindupSeconds > 0f ? CombatTicks.FromSeconds(family.WindupSeconds, tickRateHz) : 0u,
+            damagePercent);
     }
 
     private EquippedAmmunition? ResolveAmmunition(CharacterItemState itemState)

@@ -244,8 +244,10 @@ namespace Mmorpg.Client.Editor
         // attack releases, where the other hand holds it if the attack takes it in both hands, and
         // where on it the projectile of its attack leaves, in meters in the socket's axes. A skinned
         // weapon that shoots, such as a bow, names how far behind its launch point its string's nock
-        // comes at the end of its clip Draw, in meters.
+        // comes at the end of its clip Draw, in meters. A one-handed weapon on main_hand that may also
+        // be held in the off hand, such as a sword, has offHand.
         public string socket = string.Empty;
+        public bool offHand;
         public string useClip = string.Empty;
         public float[] offHandGrip = Array.Empty<float>();
         public string holdClip = string.Empty;

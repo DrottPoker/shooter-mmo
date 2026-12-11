@@ -90,6 +90,19 @@ namespace Mmorpg.SharedTests
                         AttackModel(RealtimeCombatEventKind.AttackCancelled, 0)
                     })));
             r.Vector(
+                "Combat/CombatEventBatch/off-hand start",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[]
+                    {
+                        AttackModel(
+                            RealtimeCombatEventKind.AttackStarted,
+                            0x01020310,
+                            RealtimeCombatAttackStyle.Melee,
+                            RealtimeCombatAttackHand.OffHand)
+                    })));
+            r.Vector(
                 "Combat/CombatEventBatch/full",
                 events,
                 () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
@@ -285,6 +298,29 @@ namespace Mmorpg.SharedTests
             r.Rejects("Combat/CombatEventBatch/death with damage", CombatEventBatchWire(DiedWire(damage: 3)));
             r.Rejects("Combat/CombatEventBatch/death with a tick", CombatEventBatchWire(DiedWire(tick: 1)));
 
+            // The hand: main 1, off 2. Only a Melee attack is made with the off hand, and a hit
+            // and a death always name the main hand.
+            r.Accepts(
+                "Combat/CombatEventBatch/off-hand melee start",
+                CombatEventBatchWire(AttackStartedWire(attackStyle: 1, attackHand: 2)));
+            r.Accepts(
+                "Combat/CombatEventBatch/off-hand melee release",
+                CombatEventBatchWire(AttackReleasedWire(attackStyle: 1, attackHand: 2)));
+            r.Accepts(
+                "Combat/CombatEventBatch/off-hand melee cancel",
+                CombatEventBatchWire(AttackCancelledWire(attackStyle: 1, attackHand: 2)));
+            r.Rejects(
+                "Combat/CombatEventBatch/off-hand ranged start",
+                CombatEventBatchWire(AttackStartedWire(attackStyle: 2, attackHand: 2)));
+            r.Rejects(
+                "Combat/CombatEventBatch/off-hand magic release",
+                CombatEventBatchWire(AttackReleasedWire(attackStyle: 3, attackHand: 2)));
+            r.Rejects("Combat/CombatEventBatch/off-hand hit", CombatEventBatchWire(HitWire(attackHand: 2)));
+            r.Rejects("Combat/CombatEventBatch/off-hand death", CombatEventBatchWire(DiedWire(attackHand: 2)));
+            r.Rejects("Combat/CombatEventBatch/attack hand 0", CombatEventBatchWire(AttackStartedWire(attackHand: 0)));
+            r.Rejects("Combat/CombatEventBatch/attack hand 3", CombatEventBatchWire(AttackStartedWire(attackHand: 3)));
+            r.Rejects("Combat/CombatEventBatch/hit with attack hand 0", CombatEventBatchWire(HitWire(attackHand: 0)));
+
             // A hit's outcome: critical 1, blocked 2, dodged 4. A dodged hit deals nothing and has
             // no other bit, any other hit deals at least 1, and no other kind has an outcome.
             r.Accepts("Combat/CombatEventBatch/critical hit", CombatEventBatchWire(HitWire(outcome: 1)));
@@ -328,7 +364,40 @@ namespace Mmorpg.SharedTests
                             RealtimeCombatDamageType.Normal,
                             0,
                             RealtimeCombatAttackStyle.Melee,
+                            RealtimeCombatAttackHand.MainHand,
                             true,
+                            false,
+                            false)
+                    })));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/off-hand ranged start",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[]
+                    {
+                        AttackModel(
+                            RealtimeCombatEventKind.AttackStarted,
+                            0x01020310,
+                            RealtimeCombatAttackStyle.Ranged,
+                            RealtimeCombatAttackHand.OffHand)
+                    })));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/off-hand hit",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[]
+                    {
+                        new RealtimeCombatEvent(
+                            RealtimeCombatEventKind.Hit,
+                            CombatAttackerEntityId,
+                            CombatTargetEntityId,
+                            0,
+                            5,
+                            RealtimeCombatDamageType.Normal,
+                            10,
+                            RealtimeCombatAttackStyle.Melee,
+                            RealtimeCombatAttackHand.OffHand,
+                            false,
                             false,
                             false)
                     })));
@@ -355,6 +424,7 @@ namespace Mmorpg.SharedTests
                             RealtimeCombatDamageType.Normal,
                             0,
                             RealtimeCombatAttackStyle.Magic,
+                            RealtimeCombatAttackHand.MainHand,
                             false,
                             false,
                             false)
@@ -458,12 +528,17 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatDamageType.Normal,
                 0,
                 RealtimeCombatAttackStyle.Magic,
+                RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
                 false);
         }
 
-        private static RealtimeCombatEvent AttackModel(RealtimeCombatEventKind kind, uint tick)
+        private static RealtimeCombatEvent AttackModel(
+            RealtimeCombatEventKind kind,
+            uint tick,
+            RealtimeCombatAttackStyle attackStyle = RealtimeCombatAttackStyle.Ranged,
+            RealtimeCombatAttackHand attackHand = RealtimeCombatAttackHand.MainHand)
         {
             return new RealtimeCombatEvent(
                 kind,
@@ -473,7 +548,8 @@ namespace Mmorpg.SharedTests
                 0,
                 RealtimeCombatDamageType.Normal,
                 0,
-                RealtimeCombatAttackStyle.Ranged,
+                attackStyle,
+                attackHand,
                 false,
                 false,
                 false);
@@ -495,6 +571,7 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatDamageType.Fire,
                 healthAfter,
                 RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
                 critical,
                 blocked,
                 dodged);
@@ -511,6 +588,7 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatDamageType.Normal,
                 0,
                 RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
                 false);
@@ -616,7 +694,8 @@ namespace Mmorpg.SharedTests
             byte damageType = 1,
             int healthAfter = 0,
             byte attackStyle = 1,
-            byte outcome = 0)
+            byte outcome = 0,
+            byte attackHand = 1)
         {
             return Wire.Fragment()
                 .U8(kind)
@@ -627,22 +706,52 @@ namespace Mmorpg.SharedTests
                 .U8(damageType)
                 .I32(healthAfter)
                 .U8(attackStyle)
+                .U8(attackHand)
                 .U8(outcome);
         }
 
-        private static Wire AttackReleasedWire(ulong source = CombatAttackerEntityId, int damage = 0, byte attackStyle = 3, byte outcome = 0)
+        private static Wire AttackReleasedWire(
+            ulong source = CombatAttackerEntityId,
+            int damage = 0,
+            byte attackStyle = 3,
+            byte outcome = 0,
+            byte attackHand = 1)
         {
-            return CombatEventWire(1, source: source, tick: 0x01020310, damage: damage, attackStyle: attackStyle, outcome: outcome);
+            return CombatEventWire(
+                1,
+                source: source,
+                tick: 0x01020310,
+                damage: damage,
+                attackStyle: attackStyle,
+                outcome: outcome,
+                attackHand: attackHand);
         }
 
-        private static Wire AttackStartedWire(ulong source = CombatAttackerEntityId, int damage = 0, byte outcome = 0)
+        private static Wire AttackStartedWire(
+            ulong source = CombatAttackerEntityId,
+            int damage = 0,
+            byte outcome = 0,
+            byte attackStyle = 2,
+            byte attackHand = 1)
         {
-            return CombatEventWire(4, source: source, tick: 0x01020310, damage: damage, attackStyle: 2, outcome: outcome);
+            return CombatEventWire(
+                4,
+                source: source,
+                tick: 0x01020310,
+                damage: damage,
+                attackStyle: attackStyle,
+                outcome: outcome,
+                attackHand: attackHand);
         }
 
-        private static Wire AttackCancelledWire(ulong source = CombatAttackerEntityId, uint tick = 0, byte outcome = 0)
+        private static Wire AttackCancelledWire(
+            ulong source = CombatAttackerEntityId,
+            uint tick = 0,
+            byte outcome = 0,
+            byte attackStyle = 2,
+            byte attackHand = 1)
         {
-            return CombatEventWire(5, source: source, tick: tick, attackStyle: 2, outcome: outcome);
+            return CombatEventWire(5, source: source, tick: tick, attackStyle: attackStyle, outcome: outcome, attackHand: attackHand);
         }
 
         private static Wire HitWire(
@@ -653,9 +762,10 @@ namespace Mmorpg.SharedTests
             byte damageType = 2,
             int healthAfter = 33,
             byte attackStyle = 1,
-            byte outcome = 0)
+            byte outcome = 0,
+            byte attackHand = 1)
         {
-            return CombatEventWire(2, source, target, tick, damage, damageType, healthAfter, attackStyle, outcome);
+            return CombatEventWire(2, source, target, tick, damage, damageType, healthAfter, attackStyle, outcome, attackHand);
         }
 
         private static Wire DiedWire(
@@ -663,9 +773,17 @@ namespace Mmorpg.SharedTests
             int damage = 0,
             uint tick = 0,
             byte attackStyle = 1,
-            byte outcome = 0)
+            byte outcome = 0,
+            byte attackHand = 1)
         {
-            return CombatEventWire(3, source: source, tick: tick, damage: damage, attackStyle: attackStyle, outcome: outcome);
+            return CombatEventWire(
+                3,
+                source: source,
+                tick: tick,
+                damage: damage,
+                attackStyle: attackStyle,
+                outcome: outcome,
+                attackHand: attackHand);
         }
 
         private static Wire OwnerCombatStateWire(

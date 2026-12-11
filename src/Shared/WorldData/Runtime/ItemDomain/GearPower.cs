@@ -17,6 +17,32 @@ namespace Mmorpg.WorldData.Items
             IReadOnlyList<GearStatEntry> statCatalog,
             GearStatRulesEntry statRules)
         {
+            return Of(definition, statCatalog, statRules, 100);
+        }
+
+        // A weapon's Gear Power in tenths in the off hand: its stats in full and its own damage at
+        // the off-hand damage percent of the stat rules, as a dual wielder's off hand deals it,
+        // rounded once. The worker's sum for the character uses it for a weapon in the off hand;
+        // the item's own Gear Power stays OfDefinition.
+        public static long OfOffHandWeapon(
+            ItemDefinition definition,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules)
+        {
+            if (statRules == null)
+            {
+                throw new ArgumentNullException(nameof(statRules));
+            }
+
+            return Of(definition, statCatalog, statRules, statRules.OffHandDamagePercent);
+        }
+
+        private static long Of(
+            ItemDefinition definition,
+            IReadOnlyList<GearStatEntry> statCatalog,
+            GearStatRulesEntry statRules,
+            int weaponDamagePercent)
+        {
             if (definition == null)
             {
                 throw new ArgumentNullException(nameof(definition));
@@ -56,9 +82,16 @@ namespace Mmorpg.WorldData.Items
 
             var weaponNumerator = WeaponDamageNumerator(weapon.MinimumDamage, weapon.MaximumDamage, statRules);
 
-            // Both parts in tenths over the common denominator 20 x interval ms.
-            var denominator = 20L * intervalMilliseconds;
-            return RoundedDivide((statsHundredths * 2L * intervalMilliseconds) + weaponNumerator, denominator);
+            // Both parts in tenths over the common denominator 20 x interval ms, and the weapon's
+            // part at its percent, over 100 more.
+            if (weaponDamagePercent == 100)
+            {
+                return RoundedDivide((statsHundredths * 2L * intervalMilliseconds) + weaponNumerator, 20L * intervalMilliseconds);
+            }
+
+            return RoundedDivide(
+                (statsHundredths * 200L * intervalMilliseconds) + (weaponNumerator * weaponDamagePercent),
+                2000L * intervalMilliseconds);
         }
 
         // Ammunition's Gear Power in tenths with the weapon that fires it: its damage range as

@@ -4252,7 +4252,12 @@ client turns them by code:
 
 - **Attachments.** `EquipmentGarments.Dress` puts an item's
   [attachment](ART_PIPELINE.md#attachments), such as the Iron Sword, into the look
-  when the item is in the slot of the attachment's socket. `PlayerBodyAppearance`
+  when the item is in the slot of the attachment's socket, and through
+  `EquipmentGarments.HeldIn` a main-hand weapon in `off_hand` as the catalog's
+  entry of it for the off hand, `<Name>OffHand` (`BodyAppearanceCatalog.OffHandSuffix`),
+  such as `IronSwordOffHand` for a second sword; without such an entry it shows
+  none there. `BodyAppearanceCatalog.OffHandEntryOf` and `MainHandEntryOf` find
+  one entry from the other. `PlayerBodyAppearance`
   takes the catalog's attachments that the look names, one per socket,
   `PlayerBodyMeshes` combines them rigidly on their socket bones into the body's
   one mesh, and the body turns on the animator layer `MainHandGrip` or
@@ -4286,7 +4291,11 @@ client turns them by code:
   `PlayerBodyAppearance` tells `CharacterLocomotionAnimator` the hold clip of each
   hand, which plays in the state of its name on the layer `MainHandHold` or
   `OffHandHold`, masked to that arm, at full weight while the body lives and uses
-  no tool; bodies without such a weapon never touch the layers.
+  no tool; bodies without such a weapon never touch the layers. Its
+  `OffHandWeapon` is a second weapon on `Socket_OffHand` beside it, one with an
+  attack clip or the off-hand entry of a main-hand weapon, such as
+  `IronSwordOffHand`; a shield is none, and neither is a bow, which is the weapon
+  itself.
 - **Attack clips.** `PlayerBodyAppearance.PlayAttack` plays the weapon's attack
   clip, or `OneHandStrike` for a melee weapon in one main hand without a clip of
   its own, once on the layer `Action`, masked to the root, the spine, head, legs,
@@ -4308,6 +4317,17 @@ client turns them by code:
   its `offHandGrip` wherever the clip brings that hand within
   `OffHandToolGrip.NearMeters` (6 cm), fading out by `FarMeters` (18 cm), and
   closes that hand by the same weight.
+- **The off hand's attack.** `PlayAttack` with `offHand` plays the clip of
+  `OffHandWeapon`, or `OneHandStrike` for a melee one without a clip, with its
+  release, mirrored, and returns false without such a weapon, so an attack of the
+  off hand for a stale look plays nothing.
+  `CharacterLocomotionAnimator.PlayAttack` takes `mirrored` and sets the bool
+  `HumanLocomotion.MirrorActionParameter`, `MirrorAction`, as the clip starts to
+  show, since a clip may wait to start while the one before still plays; an
+  attack of the main hand sets it false. The controller mirrors only the states
+  `SwordSlash` and `OneHandStrike` on `Action` by it, which the Humanoid rig
+  turns into the same blow with the left hand; `ActionMirrored` says whether the
+  clip plays mirrored.
 - **Skinned attachments and the bow.** A skinned attachment, such as the bow,
   keeps its own bones, which the body copies below the socket from the model,
   binds the combined mesh to, and destroys when it lets go of it. For the bow,
@@ -5619,7 +5639,9 @@ the body of every player who dies in view, as described in
 event. For `AttackStarted` the attacker's body plays its weapon's attack clip,
 timed by `CombatProjectileRules.SecondsUntilRelease`, the seconds from the event's
 batch tick to its release tick, so the clip comes to its release as the batch of
-the release arrives. An archer's `Ranged` attack gets a shot: while the drawing
+the release arrives; `CombatProjectileRules.PlayAttack` hands the body the
+event's `AttackHand`, so an attack of a dual wielder's `OffHand` plays the off
+hand's weapon's clip mirrored. An archer's `Ranged` attack gets a shot: while the drawing
 hand holds the string, an arrow lies on it, and once the bow looses it waits there
 for its release, briefly. `AttackCancelled` ends the clip and takes the arrow
 away. For `AttackReleased` the body looses, a creature with clips of its own
