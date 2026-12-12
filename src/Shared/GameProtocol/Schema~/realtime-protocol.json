@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 51,
+    "version": 52,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -63,7 +63,7 @@
       "name": "MaximumDefinitionIdLength",
       "value": 128,
       "visibility": "public",
-      "description": "Characters in an item definition id."
+      "description": "Characters in a definition id, such as that of an item or an ability."
     },
     {
       "name": "MaximumInputBatchSize",
@@ -274,6 +274,12 @@
       "value": 32,
       "visibility": "public",
       "description": "Combat events in one event batch; more events split into several batches."
+    },
+    {
+      "name": "MaximumAbilityCooldowns",
+      "value": 64,
+      "visibility": "public",
+      "description": "Running ability cooldowns in one owner ability state."
     },
     {
       "name": "MinimumAdminSpeedPercent",
@@ -512,7 +518,10 @@
         { "name": "Hit", "value": 2 },
         { "name": "Died", "value": 3 },
         { "name": "AttackStarted", "value": 4 },
-        { "name": "AttackCancelled", "value": 5 }
+        { "name": "AttackCancelled", "value": 5 },
+        { "name": "AbilityStarted", "value": 6 },
+        { "name": "AbilityReleased", "value": 7 },
+        { "name": "AbilityCancelled", "value": 8 }
       ]
     },
     {
@@ -1240,13 +1249,13 @@
         {
           "name": "SourceEntityId",
           "type": "u64",
-          "description": "The attacker or killer, or 0 when none is known."
+          "description": "The attacker, caster, or killer, or 0 when none is known."
         },
         { "name": "TargetEntityId", "type": "u64", "minimum": 1, "description": "The combatant the event is about." },
         {
           "name": "Tick",
           "type": "u32",
-          "description": "For a started attack, the server tick at which it releases; for a released attack, the server tick at which it hits."
+          "description": "For a started attack or ability, the server tick at which it releases; for a released attack, the server tick at which it hits, and for a released ability, the server tick at which its effects land."
         },
         { "name": "Damage", "type": "i32", "minimum": 0, "description": "For a hit, the damage dealt." },
         { "name": "DamageType", "type": "CombatDamageType", "description": "For a hit, the damage type; Normal otherwise." },
@@ -1254,7 +1263,7 @@
         {
           "name": "AttackStyle",
           "type": "CombatAttackStyle",
-          "description": "For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise."
+          "description": "For a started, released, or cancelled attack or ability, its combat style; Melee for an ability of style none and for every other kind."
         },
         {
           "name": "AttackHand",
@@ -1270,7 +1279,29 @@
             { "name": "Blocked", "description": "The target blocked the attack." },
             { "name": "Dodged", "description": "The target dodged the attack, which dealt nothing." }
           ]
+        },
+        {
+          "name": "AbilityId",
+          "type": "string",
+          "maxLength": "MaximumDefinitionIdLength",
+          "optional": true,
+          "nullAsEmpty": true,
+          "description": "For a started, released, or cancelled ability, the ability; empty otherwise."
         }
+      ]
+    },
+    {
+      "name": "AbilityCooldown",
+      "family": "Combat",
+      "description": "One running cooldown of an ability of the owner: the ability and the server tick at which it ends.",
+      "fields": [
+        {
+          "name": "AbilityId",
+          "type": "string",
+          "maxLength": "MaximumDefinitionIdLength",
+          "description": "The ability, by its id in the ability catalog."
+        },
+        { "name": "EndTick", "type": "u32", "description": "The server tick at which the cooldown is over." }
       ]
     },
     {
@@ -2977,6 +3008,8 @@
       "delivery": "reliableOrdered",
       "description": "Combat events of one server tick that involve a combatant the recipient sees.",
       "parameter": "batch",
+      "runtimeSizeCheck": true,
+      "emptySizeConstant": "CombatEventBatchEmptyPacketSize",
       "fields": [
         { "name": "ServerTick", "type": "u32", "description": "The server tick of the events." },
         {
@@ -3566,6 +3599,80 @@
           "description": "The index of the end, in the transition's ends, at whose arrival point the character stands."
         },
         { "name": "ServerTick", "type": "u32", "description": "The server tick in which the worker moved the character." }
+      ]
+    },
+    {
+      "name": "AbilityIntent",
+      "id": 51,
+      "family": "Combat",
+      "direction": "clientToServer",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "Uses an ability of the character on an entity, or on none.",
+      "parameter": "intent",
+      "fields": [
+        { "name": "OperationId", "type": "guid", "nonEmpty": true, "description": "Correlates the result." },
+        {
+          "name": "AbilityId",
+          "type": "string",
+          "maxLength": "MaximumDefinitionIdLength",
+          "description": "The ability, by its id in the ability catalog."
+        },
+        {
+          "name": "TargetEntityId",
+          "type": "u64",
+          "description": "The network entity the ability is used on, or 0 for none."
+        }
+      ]
+    },
+    {
+      "name": "AbilityIntentResult",
+      "id": 52,
+      "family": "Combat",
+      "direction": "serverToClient",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "The outcome of an ability intent.",
+      "parameter": "result",
+      "runtimeSizeCheck": true,
+      "fields": [
+        { "name": "OperationId", "type": "guid", "nonEmpty": true, "description": "The intent this answers." },
+        {
+          "name": "AbilityId",
+          "type": "string",
+          "maxLength": "MaximumDefinitionIdLength",
+          "description": "The ability the intent named."
+        },
+        { "name": "Succeeded", "type": "bool", "description": "Whether the worker used the ability." },
+        { "name": "Error", "type": "Error", "when": "!Succeeded", "description": "Why the intent failed." }
+      ]
+    },
+    {
+      "name": "OwnerAbilityState",
+      "id": 53,
+      "family": "Combat",
+      "direction": "serverToClient",
+      "channel": "WorldChannel",
+      "delivery": "reliableOrdered",
+      "description": "The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.",
+      "parameter": "state",
+      "rules": true,
+      "runtimeSizeCheck": true,
+      "fields": [
+        { "name": "ServerTick", "type": "u32", "description": "The server tick at which the state holds." },
+        {
+          "name": "GlobalCooldownEndTick",
+          "type": "u32",
+          "description": "The server tick at which the global cooldown is over; a tick that ServerTick reached means it is over."
+        },
+        {
+          "name": "Cooldowns",
+          "type": "array",
+          "items": "AbilityCooldown",
+          "minCount": 0,
+          "maxCount": "MaximumAbilityCooldowns",
+          "description": "Every ability cooldown that is not over at ServerTick, in the ordinal order of the ability ids, each ability at most once."
+        }
       ]
     }
   ]

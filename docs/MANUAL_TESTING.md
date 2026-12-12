@@ -3270,6 +3270,57 @@ another character, near the first.
 6. Watch the cast from the second client. Expected result: it shows the staff
    held upright, the cast, and the bolt the same way.
 
+### Abilities
+
+Until the ability bar exists, abilities are used from the Debug menu. Equip an
+Iron Sword in `Main Hand`, or one in each hand, with no gear that adds Melee
+Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
+`Abilities` tab.
+
+1. With no target, press `ability.heavy_strike`. Expected result:
+   `Combat target` reads `none` and `Last result` reads
+   `ability.heavy_strike: ability_target_required`.
+2. Left-click a Grey Wolf from farther than 2.5 m and press
+   `ability.heavy_strike` while the character walks to it. Expected result:
+   `ability.heavy_strike: ability_moving`.
+3. Once the character stands at the wolf and attacks, press
+   `ability.heavy_strike`. Expected result: `Last result` reads
+   `ability.heavy_strike: used`, the character cuts at once with the main hand,
+   and a damage number of 17 to 29 rises at once, or 34 to 58 with an
+   exclamation mark for a critical hit, beside the sword's own 11 to 19. The
+   sword's blows keep their rhythm. `Cooldowns` shows `global` counting down
+   from 1.5 and `ability.heavy_strike` from 12.0 seconds.
+4. Press `ability.heavy_strike` again within 12 seconds. Expected result:
+   `ability_on_cooldown`, also during the first 1.5 seconds, because the worker
+   checks the ability's own cooldown before the global one; after 12 seconds it
+   is `used` again. `ability_global_cooldown` needs a second usable ability, so
+   the worker's tests cover it.
+5. Press `ability.fire_bolt` and `ability.mend`. Expected result:
+   `ability.fire_bolt: ability_not_available` and
+   `ability.mend: ability_not_available`; nothing else happens.
+6. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
+   Arrows, attack a Grey Wolf, which the character shoots from a distance, and
+   press `ability.heavy_strike`. Expected result: `ability_weapon_required`.
+7. Right-click an Iron Sword in the inventory and press `ability.heavy_strike`
+   at once, while `Equipment changed` shows. Expected result:
+   `ability_equipment_lockout`; the character already walks toward the wolf,
+   since the sword's reach is shorter, and the lockout is checked first. Press
+   it again after `Equipment changed` disappears, while the character still
+   walks: `ability_moving`. Once it stands at the wolf and cuts: `used`.
+8. Attack a Grey Wolf with the sword until its health bar is low, and finish it
+   with `ability.heavy_strike`. Expected result: the wolf dies at the strike's
+   damage number, as from a blow of the sword: it plays its death, its corpse
+   opens with loot as [Mob Corpses](#mob-corpses) describes, and the
+   experience bar gains what a Grey Wolf gives, as for any kill.
+9. Use Heavy Strike on a Grey Wolf from the second client's character as well.
+   Expected result: the first client sees the other character cut at once and
+   the damage number rise.
+
+The client walks back into the weapon's reach, and closer past cover, as soon as
+the target is out of reach or sight, and the worker checks a moving character
+before the range, so `ability_out_of_range` and `ability_line_of_sight_blocked`
+cannot be brought about on purpose here; the worker's tests cover them.
+
 ### Wolves
 
 1. Walk to within about 8 m of a wolf and stand still. Expected result: the

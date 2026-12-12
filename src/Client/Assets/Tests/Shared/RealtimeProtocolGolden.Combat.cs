@@ -6,7 +6,8 @@ using Mmorpg.GameProtocol;
 namespace Mmorpg.SharedTests
 {
     // Combat intents, combatant state, combat events, and the owner combat state; the owner's stat
-    // sheet is in RealtimeProtocolGolden.CharacterStats.cs.
+    // sheet is in RealtimeProtocolGolden.CharacterStats.cs, and abilities are in
+    // RealtimeProtocolGolden.Abilities.cs.
     public static partial class RealtimeProtocolGolden
     {
         private const ulong CombatAttackerEntityId = 0x3132333435363738;
@@ -20,6 +21,7 @@ namespace Mmorpg.SharedTests
             RegisterCombatEventCases(r);
             RegisterOwnerCombatStateCases(r);
             RegisterCharacterStats(r);
+            RegisterAbilities(r);
         }
 
         private static void RegisterCombatVectors(Registry r)
@@ -270,7 +272,7 @@ namespace Mmorpg.SharedTests
                 "Combat/CombatEventBatch/33 events",
                 CombatEventBatchWire(Enumerable.Range(0, 33).Select(_ => HitWire()).ToArray()));
             r.Rejects("Combat/CombatEventBatch/kind 0", CombatEventBatchWire(CombatEventWire(0)));
-            r.Rejects("Combat/CombatEventBatch/kind 6", CombatEventBatchWire(CombatEventWire(6)));
+            r.Rejects("Combat/CombatEventBatch/kind 9", CombatEventBatchWire(CombatEventWire(9, abilityId: "ability.heavy_strike")));
             r.Accepts("Combat/CombatEventBatch/attack started", CombatEventBatchWire(AttackStartedWire()));
             r.Accepts("Combat/CombatEventBatch/attack cancelled", CombatEventBatchWire(AttackCancelledWire()));
             r.Rejects("Combat/CombatEventBatch/cancel with a tick", CombatEventBatchWire(AttackCancelledWire(tick: 1)));
@@ -367,7 +369,8 @@ namespace Mmorpg.SharedTests
                             RealtimeCombatAttackHand.MainHand,
                             true,
                             false,
-                            false)
+                            false,
+                            string.Empty)
                     })));
             r.RejectsEncode(
                 "Combat/CombatEventBatch/off-hand ranged start",
@@ -399,7 +402,8 @@ namespace Mmorpg.SharedTests
                             RealtimeCombatAttackHand.OffHand,
                             false,
                             false,
-                            false)
+                            false,
+                            string.Empty)
                     })));
             r.RejectsEncode(
                 "Combat/CombatEventBatch/no events",
@@ -427,7 +431,8 @@ namespace Mmorpg.SharedTests
                             RealtimeCombatAttackHand.MainHand,
                             false,
                             false,
-                            false)
+                            false,
+                            string.Empty)
                     })));
         }
 
@@ -531,7 +536,8 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
-                false);
+                false,
+                string.Empty);
         }
 
         private static RealtimeCombatEvent AttackModel(
@@ -552,7 +558,8 @@ namespace Mmorpg.SharedTests
                 attackHand,
                 false,
                 false,
-                false);
+                false,
+                string.Empty);
         }
 
         private static RealtimeCombatEvent HitModel(
@@ -574,7 +581,8 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatAttackHand.MainHand,
                 critical,
                 blocked,
-                dodged);
+                dodged,
+                string.Empty);
         }
 
         private static RealtimeCombatEvent DiedModel()
@@ -591,7 +599,8 @@ namespace Mmorpg.SharedTests
                 RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
-                false);
+                false,
+                string.Empty);
         }
 
         private static RealtimeOwnerCombatState OwnerCombatStateModel(
@@ -695,9 +704,10 @@ namespace Mmorpg.SharedTests
             int healthAfter = 0,
             byte attackStyle = 1,
             byte outcome = 0,
-            byte attackHand = 1)
+            byte attackHand = 1,
+            WireText abilityId = null)
         {
-            return Wire.Fragment()
+            var wire = Wire.Fragment()
                 .U8(kind)
                 .U64(source)
                 .U64(target)
@@ -708,6 +718,7 @@ namespace Mmorpg.SharedTests
                 .U8(attackStyle)
                 .U8(attackHand)
                 .U8(outcome);
+            return abilityId == null ? wire.Bool(false) : wire.Bool(true).Text(abilityId);
         }
 
         private static Wire AttackReleasedWire(

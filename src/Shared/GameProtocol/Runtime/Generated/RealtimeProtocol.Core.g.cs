@@ -258,7 +258,22 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The recipient's character went through a transition of the World: the worker moved it from the volume of one end to the arrival point of the other. The owner snapshots from ServerTick on carry the new position.
         /// </summary>
-        OwnerPlaceTransition = 50
+        OwnerPlaceTransition = 50,
+
+        /// <summary>
+        /// Uses an ability of the character on an entity, or on none.
+        /// </summary>
+        AbilityIntent = 51,
+
+        /// <summary>
+        /// The outcome of an ability intent.
+        /// </summary>
+        AbilityIntentResult = 52,
+
+        /// <summary>
+        /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+        /// </summary>
+        OwnerAbilityState = 53
     }
 
     /// <summary>
@@ -336,7 +351,7 @@ namespace Mmorpg.GameProtocol
         public const int MaximumSlotTags = 16;
 
         /// <summary>
-        /// Characters in an item definition id.
+        /// Characters in a definition id, such as that of an item or an ability.
         /// </summary>
         public const int MaximumDefinitionIdLength = 128;
 
@@ -401,6 +416,11 @@ namespace Mmorpg.GameProtocol
         public const int MaximumCombatEventsPerBatch = 32;
 
         /// <summary>
+        /// Running ability cooldowns in one owner ability state.
+        /// </summary>
+        public const int MaximumAbilityCooldowns = 64;
+
+        /// <summary>
         /// The slowest walk speed a development admin chooses, in percent of the World's walk speed.
         /// </summary>
         public const int MinimumAdminSpeedPercent = 100;
@@ -442,7 +462,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 51;
+        public const ushort Version = 52;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -528,6 +548,7 @@ namespace Mmorpg.GameProtocol
         private const int MaximumCorpsePresentationKeyLength = RealtimeProtocolLimits.MaximumCorpsePresentationKeyLength;
         private const int MaximumCorpseSectionSlotCapacity = RealtimeProtocolLimits.MaximumCorpseSectionSlotCapacity;
         private const int MaximumCombatEventsPerBatch = RealtimeProtocolLimits.MaximumCombatEventsPerBatch;
+        private const int MaximumAbilityCooldowns = RealtimeProtocolLimits.MaximumAbilityCooldowns;
         private const int MinimumAdminSpeedPercent = RealtimeProtocolLimits.MinimumAdminSpeedPercent;
         private const int MaximumAdminSpeedPercent = RealtimeProtocolLimits.MaximumAdminSpeedPercent;
         private const int MaximumAdminCharacterLevel = RealtimeProtocolLimits.MaximumAdminCharacterLevel;
@@ -608,7 +629,10 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerProgressionChanged, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.EntityLeveledUp, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerCharacterStats, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerPlaceTransition, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerPlaceTransition, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.AbilityIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.AbilityIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityState, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

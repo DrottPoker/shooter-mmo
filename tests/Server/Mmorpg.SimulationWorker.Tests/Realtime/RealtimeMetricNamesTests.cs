@@ -172,6 +172,7 @@ public sealed class RealtimeMetricNamesTests
 
         Assert.Equal(
             [
+                "simulation_worker.combat.abilities",
                 "simulation_worker.combat.active_combatants",
                 "simulation_worker.combat.ammunition_batches",
                 "simulation_worker.combat.attacks",

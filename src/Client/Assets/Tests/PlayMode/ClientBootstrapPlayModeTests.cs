@@ -188,7 +188,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             adminMenu.SetOpen(true);
             yield return null;
             Assert.That(debugMenu.IsOpen, Is.True);
-            Assert.That(debugMenu.Window.TabCount, Is.EqualTo(4));
+            Assert.That(debugMenu.Window.TabCount, Is.EqualTo(5));
             Assert.That(debugMenu.Window.SelectedTab, Is.Zero);
             Assert.That(debugMenu.Overlay.ShowCollision, Is.False);
             Assert.That(debugMenu.Overlay.ShowPath, Is.False);

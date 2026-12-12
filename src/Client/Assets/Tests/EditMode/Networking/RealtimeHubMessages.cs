@@ -399,7 +399,8 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatAttackHand.MainHand,
                         false,
                         false,
-                        false)
+                        false,
+                        string.Empty)
                 });
         }
 
@@ -422,6 +423,23 @@ namespace Mmorpg.Client.Tests.EditMode
                 1320,
                 G(5),
                 997);
+        }
+
+        public static RealtimeAbilityIntentResult AbilityIntentResult()
+        {
+            return new RealtimeAbilityIntentResult(
+                G(1),
+                "ability.heavy_strike",
+                false,
+                new RealtimeError(RealtimeAbilityErrorCodes.OnCooldown, "The ability is cooling down."));
+        }
+
+        public static RealtimeOwnerAbilityState OwnerAbilityState()
+        {
+            return new RealtimeOwnerAbilityState(
+                1300,
+                1345,
+                new[] { new RealtimeAbilityCooldown("ability.heavy_strike", 1660) });
         }
 
         public static RealtimeAppearanceIntentResult AppearanceIntentResult()
@@ -583,6 +601,11 @@ namespace Mmorpg.Client.Tests.EditMode
         public static RealtimeCombatIntent CombatIntent()
         {
             return RealtimeCombatIntent.CreateAttackTarget(G(1), ActorEntityId);
+        }
+
+        public static RealtimeAbilityIntent AbilityIntent()
+        {
+            return new RealtimeAbilityIntent(G(1), "ability.heavy_strike", ActorEntityId);
         }
 
         public static RealtimeMovementInputBatch MovementInputs()

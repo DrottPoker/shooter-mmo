@@ -163,7 +163,16 @@ namespace Mmorpg.SharedTests
                     RealtimeProtocol.EncodeOwnerCharacterStats),
                 [RealtimeMessageType.OwnerPlaceTransition] = Typed<RealtimeOwnerPlaceTransition>(
                     RealtimeProtocol.TryDecodeOwnerPlaceTransition,
-                    RealtimeProtocol.EncodeOwnerPlaceTransition)
+                    RealtimeProtocol.EncodeOwnerPlaceTransition),
+                [RealtimeMessageType.AbilityIntent] = Typed<RealtimeAbilityIntent>(
+                    RealtimeProtocol.TryDecodeAbilityIntent,
+                    RealtimeProtocol.EncodeAbilityIntent),
+                [RealtimeMessageType.AbilityIntentResult] = Typed<RealtimeAbilityIntentResult>(
+                    RealtimeProtocol.TryDecodeAbilityIntentResult,
+                    RealtimeProtocol.EncodeAbilityIntentResult),
+                [RealtimeMessageType.OwnerAbilityState] = Typed<RealtimeOwnerAbilityState>(
+                    RealtimeProtocol.TryDecodeOwnerAbilityState,
+                    RealtimeProtocol.EncodeOwnerAbilityState)
             };
         }
 
