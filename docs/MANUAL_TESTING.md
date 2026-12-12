@@ -3290,10 +3290,11 @@ Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
    exclamation mark for a critical hit, beside the sword's own 11 to 19. The
    sword's blows keep their rhythm. `Cooldowns` shows `global` counting down
    from 1.5 and `ability.heavy_strike` from 12.0 seconds.
-4. Press `ability.heavy_strike` again within 1.5 seconds, and again after that
-   but within 12 seconds. Expected result: first
-   `ability_global_cooldown`, then `ability_on_cooldown`; after 12 seconds it
-   is `used` again.
+4. Press `ability.heavy_strike` again within 12 seconds. Expected result:
+   `ability_on_cooldown`, also during the first 1.5 seconds, because the worker
+   checks the ability's own cooldown before the global one; after 12 seconds it
+   is `used` again. `ability_global_cooldown` needs a second usable ability, so
+   the worker's tests cover it.
 5. Press `ability.fire_bolt` and `ability.mend`. Expected result:
    `ability.fire_bolt: ability_not_available` and
    `ability.mend: ability_not_available`; nothing else happens.
