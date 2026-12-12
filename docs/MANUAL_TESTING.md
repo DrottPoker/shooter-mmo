@@ -3298,15 +3298,27 @@ Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
    `ability.fire_bolt: ability_not_available` and
    `ability.mend: ability_not_available`; nothing else happens.
 6. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
-   Arrows, attack a Grey Wolf, which
-   the character attacks from about 9 m, and press `ability.heavy_strike`.
-   Expected result: `ability_weapon_required`. Right-click an Iron Sword in the
-   inventory and press `ability.heavy_strike` while `Equipment changed` shows:
-   `ability_equipment_lockout`. Press it again the moment `Equipment changed`
-   disappears, before the character walks closer: `ability_out_of_range`.
-7. Use Heavy Strike on a Grey Wolf from the second client's character as well.
+   Arrows, attack a Grey Wolf, which the character shoots from a distance, and
+   press `ability.heavy_strike`. Expected result: `ability_weapon_required`.
+7. Right-click an Iron Sword in the inventory and press `ability.heavy_strike`
+   at once, while `Equipment changed` shows. Expected result:
+   `ability_equipment_lockout`; the character already walks toward the wolf,
+   since the sword's reach is shorter, and the lockout is checked first. Press
+   it again after `Equipment changed` disappears, while the character still
+   walks: `ability_moving`. Once it stands at the wolf and cuts: `used`.
+8. Attack a Grey Wolf with the sword until its health bar is low, and finish it
+   with `ability.heavy_strike`. Expected result: the wolf dies at the strike's
+   damage number, as from a blow of the sword: it plays its death, its corpse
+   opens with loot as [Mob Corpses](#mob-corpses) describes, and the
+   experience bar gains what a Grey Wolf gives, as for any kill.
+9. Use Heavy Strike on a Grey Wolf from the second client's character as well.
    Expected result: the first client sees the other character cut at once and
    the damage number rise.
+
+The client walks back into the weapon's reach, and closer past cover, as soon as
+the target is out of reach or sight, and the worker checks a moving character
+before the range, so `ability_out_of_range` and `ability_line_of_sight_blocked`
+cannot be brought about on purpose here; the worker's tests cover them.
 
 ### Wolves
 

@@ -291,7 +291,7 @@ internal sealed class CombatReplicator(
                     ? RealtimeCombatAttackStatus.Idle
                     : player.AttackStatus,
             player.NextAttackTick,
-            player.LockoutEndTick,
+            player.LockoutEndTick ?? 0,
             ammunitionQuantity > 0 ? ammunitionItemId : Guid.Empty,
             Math.Max(0, ammunitionQuantity))));
     }

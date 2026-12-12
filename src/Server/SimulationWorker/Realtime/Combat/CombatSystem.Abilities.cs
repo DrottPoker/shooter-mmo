@@ -6,8 +6,11 @@ using Mmorpg.WorldData.Combat;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Abilities beside the attacks. A character uses an ability of the ability catalog on a target,
-// and the worker checks it in a fixed order and answers every intent: the ability exists and
+// Abilities beside the attacks. A character uses an ability of the ability catalog on a target.
+// The intent waits for the combat phase of the next tick, where the abilities of every peer take
+// effect in the order they arrived, after the impacts that landed and before the attacks, so a
+// kill by an ability dies in the same phase as a kill by an attack. There the worker checks it in
+// a fixed order and answers it: the ability exists and
 // this slice supports it, no equipment lockout holds, the main hand carries the weapon it asks
 // for with arrows for a Ranged ability with a weapon share, its own and the global cooldown
 // ended, the target can be attacked, the caster stands still unless the ability allows moving,
@@ -21,6 +24,7 @@ internal sealed partial class CombatSystem
         "Ability intents require the reliable ordered control channel.");
 
     private readonly Dictionary<string, AbilityDefinition> abilities;
+    private readonly List<QueuedAbilityIntent> abilityIntents = [];
     private readonly uint globalCooldownTicks;
 
     public static void AddAbilityRoute(RealtimeMessageRoutes routes, RealtimeMessageHandler handler)
@@ -28,12 +32,14 @@ internal sealed partial class CombatSystem
         routes.AddAuthenticated(RealtimeMessageType.AbilityIntent, AbilityDeliveryRejection, handler);
     }
 
+    // What must happen when the intent arrives: the peer plays a combatant, the intent reads, and
+    // the shared budget of the combat intents has room. The budget bounds the queue.
     public void HandleAbilityIntent(in RealtimeInboundMessage message)
     {
         var peer = message.Peer;
         var context = message.Context;
         if (!peers.TryGetBoundPlayer(context, out var player)
-            || !combatants.TryGet(player.NetworkEntityId, out var caster))
+            || !combatants.TryGet(player.NetworkEntityId, out _))
         {
             metrics?.RecordAbility("combat_unavailable");
             sender.RejectProtocol(peer, context, "combat_unavailable", "Combat is not active for this peer.");
@@ -47,13 +53,37 @@ internal sealed partial class CombatSystem
             return;
         }
 
-        // Abilities share the budget of the combat intents.
-        var refusal = !context.CombatIntentQuota.TryConsume(1d)
-            ? ("combat_intent_rate_limited", "Combat intents exceeded the per-peer rate limit.")
-            : !caster.IsAlive
-                ? (RealtimeCombatErrorCodes.CharacterDead, "The character is dead.")
-                : TryUseAbility(context, player, caster, intent);
-        SendAbilityResult(peer, intent, refusal);
+        if (!context.CombatIntentQuota.TryConsume(1d))
+        {
+            SendAbilityResult(peer, intent, ("combat_intent_rate_limited", "Combat intents exceeded the per-peer rate limit."));
+            return;
+        }
+
+        abilityIntents.Add(new QueuedAbilityIntent(context, player.NetworkEntityId, intent));
+    }
+
+    // The abilities that arrived since the last combat phase take effect in their order, each
+    // checked after the one before it took effect, and each answered now. An intent whose peer
+    // left, or whose character is no longer the peer's combatant, is dropped without an answer.
+    private void ProcessAbilityIntents()
+    {
+        foreach (var queued in abilityIntents)
+        {
+            if (!peers.TryGetCurrentPeer(queued.Context, out var peer)
+                || !peers.TryGetBoundPlayer(queued.Context, out var player)
+                || player.NetworkEntityId != queued.EntityId
+                || !combatants.TryGet(queued.EntityId, out var caster))
+            {
+                continue;
+            }
+
+            var refusal = caster.IsAlive
+                ? TryUseAbility(queued.Context, player, caster, queued.Intent)
+                : (RealtimeCombatErrorCodes.CharacterDead, "The character is dead.");
+            SendAbilityResult(peer, queued.Intent, refusal);
+        }
+
+        abilityIntents.Clear();
     }
 
     // Uses the ability, or says why not; nothing changes before the last check passed.
@@ -80,8 +110,7 @@ internal sealed partial class CombatSystem
             return ("combat_unavailable", "Combat is not active for this character.");
         }
 
-        if (combatSession.EquipmentChangePending
-            || !CombatTicks.IsReached(serverTick, caster.LockoutEndTick))
+        if (combatSession.EquipmentChangePending || EquipmentLockoutHolds(caster, serverTick))
         {
             return (RealtimeAbilityErrorCodes.EquipmentLockout, "The equipment changed a moment ago.");
         }
@@ -314,4 +343,9 @@ internal sealed partial class CombatSystem
             refusal is null,
             refusal is { } value ? new RealtimeError(value.Code, value.Message) : null)));
     }
+
+    private readonly record struct QueuedAbilityIntent(
+        RealtimePeerContext Context,
+        ulong EntityId,
+        RealtimeAbilityIntent Intent);
 }

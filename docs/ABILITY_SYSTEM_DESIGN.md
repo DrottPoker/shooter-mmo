@@ -20,17 +20,17 @@ code. The one target of the [auto attack](GAME_DESIGN.md#auto-attack) exists,
 as [Combat](GAME_FEATURES.md#combat) describes.
 
 Implemented as well: using an instant ability whose effects all deal damage to a
-hostile target. SimulationWorker checks the
-[requirements](#requirements) except the ability bar, refuses an ability out of
-range or while moving, spends the mana and the arrow, starts the ability's own
-cooldown and the global cooldown, and deals the damage at once through the hit
-path of the auto attack. It sends the owner its running cooldowns on the join
-and after every change. Heavy Strike works end to end; Fire Bolt, which has a
-cast time, and Mend, which heals, are refused as not available yet. The client
-has no ability bar: the Debug menu (F2) uses an ability on the current target
-and shows the answer and the cooldowns, and a released ability plays the
-caster's attack clip as a placeholder. The messages are in
-[Realtime Protocol](REALTIME_PROTOCOL.md).
+hostile target. SimulationWorker takes an intent in the combat phase of the next
+tick, checks the [requirements](#requirements) except the ability bar there,
+refuses an ability out of range or while moving, spends the mana and the arrow,
+starts the ability's own cooldown and the global cooldown, deals the damage at
+once through the hit path of the auto attack, and answers. It sends the owner
+its running cooldowns on the join and after every change. Heavy Strike works end
+to end; Fire Bolt, which has a cast time, and Mend, which heals, are refused as
+not available yet. The client has no ability bar: the Debug menu (F2) uses an
+ability on the current target and shows the answer and the cooldowns, and a
+released ability plays the caster's attack clip as a placeholder. The messages
+are in [Realtime Protocol](REALTIME_PROTOCOL.md).
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
 the catalog for GameService and the client, casting, the Heal effect, the
@@ -320,6 +320,11 @@ The target frame shows the target's name, health, cast, and status effects.
 - The client sends one intent per use: the ability and the entity it is used
   on. The intent always names its target, so how a client picks the target can
   change without a change to the server.
+- SimulationWorker takes an intent when it arrives only as far as the peer,
+  the message, and the rate limit go. The ability takes effect in the combat
+  phase of the next tick, in the order the intents arrived, after the
+  projectiles that land and before the attacks, so its damage and a death it
+  causes follow the same path as an attack's, and the answer goes out there.
 - The client never predicts an ability. It shows what the server reports:
   started, released, cancelled, refused with a reason, and the cooldowns of the
   owning character.

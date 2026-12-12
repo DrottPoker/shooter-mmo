@@ -26,9 +26,16 @@ internal enum CombatantStatsChange
 // The combat state of one player entity or Mob actor. Loop-confined; only the combat
 // system and the Mob brains change it, and every change that clients see advances a
 // revision.
+//
+// A tick field is compared with the server tick across the wrap, so a tick more than 2^31 ticks
+// away reads as the wrong side. No field holds 0 as a sentinel for that reason: the timers start
+// at the tick the combatant was created, which every comparison reads as reached, and a lockout
+// that does not hold is null. The timers that are not set again on every use, the regeneration
+// and the line of sight check, live as long as their entity, far shorter than the 2^31 ticks,
+// over two years at 30 Hz, they would need to age past the wrap.
 internal sealed class Combatant
 {
-    private Combatant(ulong entityId, CombatantKind kind, CombatStats stats)
+    private Combatant(ulong entityId, CombatantKind kind, CombatStats stats, uint createdTick)
     {
         ArgumentNullException.ThrowIfNull(stats);
         EntityId = entityId;
@@ -36,6 +43,11 @@ internal sealed class Combatant
         Stats = stats;
         Health = stats.MaximumHealth;
         Mana = stats.MaximumMana;
+        NextAttackTick = createdTick;
+        OffHandNextAttackTick = createdTick;
+        InCombatUntilTick = createdTick;
+        NextRegenerationTick = createdTick;
+        NextLineOfSightCheckTick = createdTick;
     }
 
     public ulong EntityId { get; }
@@ -133,8 +145,9 @@ internal sealed class Combatant
 
     public RealtimeCombatAttackStatus AttackStatus { get; set; } = RealtimeCombatAttackStatus.Idle;
 
-    // Attacks wait until this tick after the item in an equipment slot changed.
-    public uint LockoutEndTick { get; set; }
+    // Attacks and abilities wait until this tick after the item in an equipment slot changed;
+    // null when no lockout holds. The combat phase clears it once reached, so it never ages.
+    public uint? LockoutEndTick { get; set; }
 
     // The occupant of every equipment slot at the last observed item state, to detect a change.
     public string EquipmentSignature { get; set; } = string.Empty;
@@ -147,6 +160,7 @@ internal sealed class Combatant
 
     public uint LifeSequence { get; set; }
 
+    // The tick a dead player may respawn from; only read while it is dead, and set by its death.
     public uint RespawnTick { get; set; }
 
     // The tick of the next health and mana regeneration step while either is missing out of
@@ -163,21 +177,21 @@ internal sealed class Combatant
     // A development admin made the player's hits leave its health as it is.
     public bool AdminInvulnerable { get; set; }
 
-    public static Combatant ForPlayer(PlayerSimulationEntity player, CombatStats stats)
+    public static Combatant ForPlayer(PlayerSimulationEntity player, CombatStats stats, uint createdTick)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return new Combatant(player.NetworkEntityId, CombatantKind.Player, stats)
+        return new Combatant(player.NetworkEntityId, CombatantKind.Player, stats, createdTick)
         {
             Player = player,
             AbilityCooldowns = new AbilityCooldowns()
         };
     }
 
-    public static Combatant ForMob(WorldActorRuntimeState actor, CombatStats stats, CombatAttackProfile attack)
+    public static Combatant ForMob(WorldActorRuntimeState actor, CombatStats stats, CombatAttackProfile attack, uint createdTick)
     {
         ArgumentNullException.ThrowIfNull(actor);
         ArgumentNullException.ThrowIfNull(attack);
-        return new Combatant(actor.NetworkEntityId, CombatantKind.Mob, stats)
+        return new Combatant(actor.NetworkEntityId, CombatantKind.Mob, stats, createdTick)
         {
             Actor = actor,
             MobAttack = attack
@@ -336,7 +350,8 @@ internal sealed class Combatant
 }
 
 // An attack in its windup: whom it is for, when it started, when it releases, its style, and
-// whether the off hand makes it.
+// whether the off hand makes it. Both ticks come from the tick it started and live only through
+// the windup, so they never age.
 internal readonly record struct PendingAttack(
     ulong TargetEntityId,
     uint StartTick,

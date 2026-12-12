@@ -2028,6 +2028,11 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
 - A different item in any equipment slot holds attacks for the equipment
   lockout, and an item or corpse operation that may change equipment holds them
   while it runs. A changed arrow count keeps the same item and does not count.
+  A lockout that ended is cleared in the next combat phase, and the swing,
+  combat, regeneration, and line of sight timers of a new combatant, player or
+  Mob, start at the tick it was created, so no timer uses 0 for "none" and none
+  reads as ahead of a server tick past 2^31, where the modular comparison would
+  take 0 for a tick to come.
 - A shot counts against the committed arrow stack at once, so the owner sees the
   live count in `OwnerCombatState`. The spent arrows commit as one batch through
   `ammunition-consumptions` once the arrow batch interval has passed since the
@@ -2045,14 +2050,20 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   operations carry no expected character revision.
 - An `AbilityIntent` uses an ability of the
   [ability catalog](../content/README.md#abilities) on the entity it names, as
-  [Ability System Design](ABILITY_SYSTEM_DESIGN.md#using-an-ability) describes,
-  and the worker answers every readable intent of a combatant with
-  `AbilityIntentResult`; a peer without a combatant is rejected with
-  `combat_unavailable` and an unreadable intent with `combat_intent_invalid`. A
-  dead character gets `combat_character_dead`. Then the checks run in this
-  order, and the first that fails answers: an id the catalog lacks is
+  [Ability System Design](ABILITY_SYSTEM_DESIGN.md#using-an-ability) describes.
+  When it arrives, a peer without a combatant is rejected with
+  `combat_unavailable`, an unreadable intent with `combat_intent_invalid`, and
+  an intent past the shared rate limit gets `combat_intent_rate_limited`. Every
+  other intent waits for the combat phase of the next tick, where the intents of
+  all peers take effect in the order they arrived, after the projectiles that
+  land and before the attacks, each checked after the one before it took
+  effect, and each gets its `AbilityIntentResult` there. An intent whose peer
+  left, or whose character is no longer the peer's, is dropped without an
+  answer. A dead character gets `combat_character_dead`. Then the checks run in
+  this order, and the first that fails answers: an id the catalog lacks is
   `ability_unknown`; an ability with a cast time, a target rule other than
-  hostile, or an effect other than Damage on the target is `ability_not_available` for now; the equipment lockout or a
+  hostile, or an effect other than Damage on the target is
+  `ability_not_available` for now; the equipment lockout or a
   pending equipment change is `ability_equipment_lockout`; a main hand weapon of
   another combat style or family than the ability requires is
   `ability_weapon_required`; a Ranged ability with a share of the weapon's damage
@@ -2068,21 +2079,25 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   `ability_not_enough_mana`. A refused ability spends nothing.
 - A used ability spends its mana and, for a Ranged ability, one arrow for each
   Damage effect with a weapon share, as a shot does, starts its own cooldown
-  and, when it obeys it, the global cooldown from the tick of the use, makes its target the character's
-  target when it was another, which starts the attack on it, and puts both sides
-  in combat. A target that stays the same leaves the swing timers and an attack
-  in its windup as they were. It sends `AbilityReleased` and deals every Damage
-  effect at once, each through the hit path of an attack: the main hand's
-  weapon roll for an amount with a weapon share, then the arrow's roll for a
-  Ranged ability, the amount by `AbilityAmounts.Roll` with the attacker's stat,
-  then the critical roll; an ability's amount takes no Power and no off-hand
-  share, and the strike resolves at the target as any strike. The cooldowns
-  live on the character's combatant, so a death, a respawn, a place change, an
-  equipment change, and a reconnect of the same session keep them. The owner
-  gets `OwnerAbilityState` after every join, also a reconnect, and after every
-  use that started a cooldown, at the end of the combat phase with the owner
-  state of the same tick; a cooldown that ends sends nothing. A development bot,
-  a lingering body without a peer, and every viewer get none.
+  and, when it obeys it, the global cooldown from the tick of the use, makes its
+  target the character's target when it was another, which starts the attack on
+  it, and puts both sides in combat. A target that stays the same leaves the
+  swing timers and an attack in its windup as they were. It sends
+  `AbilityReleased` and deals every Damage effect at once, each through the hit
+  path of an attack: the main hand's weapon roll for an amount with a weapon
+  share, then the arrow's roll for a Ranged ability, the amount by
+  `AbilityAmounts.Roll` with the attacker's stat, then the critical roll; an
+  ability's amount takes no Power and no off-hand share, and the strike resolves
+  at the target as any strike. A strike that kills ends the ability: a later
+  effect still makes its rolls in order but deals nothing, and the death follows
+  in the same phase as a kill by an attack, so the `Hit` and the `Died` go out
+  in one batch. The cooldowns live on the character's combatant, so a death, a
+  respawn, a place change, an equipment change, and a reconnect of the same
+  session keep them. The owner gets `OwnerAbilityState` after every join, also a
+  reconnect, and after every use that started a cooldown, at the end of the
+  combat phase of the use with the owner state of the same tick; a cooldown that
+  ends sends nothing. A development bot, a lingering body without a peer, and
+  every viewer get none.
 - A hit that brings health to 0 kills at once, so a later arrow of the same tick
   neither hits nor takes the kill, and a character killed by an arrow does not
   shoot in that tick any more. The killed character stops moving, its world

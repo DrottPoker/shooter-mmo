@@ -1175,12 +1175,12 @@ item-state revision that holds the yield.
   its `Mana` and `MaximumMana`, the mana never above its maximum, its life
   state, a `LifeSequence` that grows with every death and respawn, the respawn
   tick while dead, the target, the attack status, the next attack tick, the end
-  of the equipment lockout, and the equipped arrow stack with the live arrow
-  count, which already subtracts shots that are not committed yet. Conditions
-  that change every tick are attack statuses (`Idle`, `Attacking`, `Moving`,
-  `OutOfRange`, `LineOfSightBlocked`, `EquipmentLockout`, `WeaponMissing`,
-  `AmmunitionMissing`, `AmmunitionIncompatible`, `Dead`, and `NotEnoughMana`),
-  not errors. Only the owner learns its mana.
+  of the equipment lockout or 0 without one, and the equipped arrow stack with
+  the live arrow count, which already subtracts shots that are not committed
+  yet. Conditions that change every tick are attack statuses (`Idle`,
+  `Attacking`, `Moving`, `OutOfRange`, `LineOfSightBlocked`, `EquipmentLockout`,
+  `WeaponMissing`, `AmmunitionMissing`, `AmmunitionIncompatible`, `Dead`, and
+  `NotEnoughMana`), not errors. Only the owner learns its mana.
 - `OwnerCharacterStats` (49) sends the owner its stat sheet: `Stats`, 1 to
   `MaximumCharacterStats` (32) `CharacterStat` structs, each a `StatId` of the
   stat catalog of up to `MaximumIdentifierLength` (128) characters, at most once
@@ -1205,10 +1205,11 @@ item-state revision that holds the yield.
 - `AbilityIntent` (51) uses an ability: a non-empty `OperationId`, the
   `AbilityId` of the ability catalog, and the `TargetEntityId` it is used on, 0
   for none. It shares the per-peer budget of `CombatIntent`.
-  `AbilityIntentResult` (52) answers every one with its `OperationId`, the
-  `AbilityId`, `Succeeded`, and on failure an `Error` with one of the stable
-  codes in `RealtimeAbilityErrorCodes`, or a target or character code of
-  `RealtimeCombatErrorCodes`, as
+  `AbilityIntentResult` (52) answers every one whose peer is still there when
+  the combat phase of the next tick takes it, or at once a rate-limited one,
+  with its `OperationId`, the `AbilityId`, `Succeeded`, and on failure an
+  `Error` with one of the stable codes in `RealtimeAbilityErrorCodes`, or a
+  target or character code of `RealtimeCombatErrorCodes`, as
   [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat) lists them.
   The result carries no state: the cooldowns come with `OwnerAbilityState`.
 - `OwnerAbilityState` (53) sends the owner its cooldowns: the `ServerTick` it

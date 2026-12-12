@@ -6,6 +6,7 @@ using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.Testing.Content;
 using Mmorpg.WorldData.Abilities;
+using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Combat;
 using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.LingeringBodyReconnectOrderTests;
@@ -13,11 +14,12 @@ using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
-// Abilities tick by tick: the worker checks an ability intent in its fixed order and answers it,
-// and a used Heavy Strike deals its damage at once, starts its cooldowns, and leaves an attack in
-// its windup on the same target as it was. The abilities are the real catalog's, compiled, with
-// test abilities of other shapes beside them. At 30 ticks per second the global cooldown is 45
-// ticks and Heavy Strike's own 360; a sword deals 10 to 20 every second with a reach of 2 m.
+// Abilities tick by tick: an ability intent waits for the combat phase of the next tick, where
+// the worker checks it in its fixed order and answers it, and a used Heavy Strike deals its damage
+// at once, starts its cooldowns, and leaves an attack in its windup on the same target as it was.
+// The abilities are the real catalog's, compiled, with test abilities of other shapes beside
+// them. At 30 ticks per second the global cooldown is 45 ticks and Heavy Strike's own 360; a
+// sword deals 10 to 20 every second with a reach of 2 m.
 public sealed class AbilityTickTests
 {
     private const string HeavyStrike = "ability.heavy_strike";
@@ -27,6 +29,7 @@ public sealed class AbilityTickTests
     private const string Jab = "ability.test_jab";
     private const string Drain = "ability.test_drain";
     private const string Cleave = "ability.test_cleave";
+    private const string Flurry = "ability.test_flurry";
     private const string Sword = "test.sword";
     private const string Mail = "test.mail";
     private const string BodySlot = "body";
@@ -45,19 +48,15 @@ public sealed class AbilityTickTests
         var random = new SequenceRoll(weaponRoll, criticalRoll);
         using var fixture = Fixture(random);
         var (caster, target) = Pair(fixture, Wielded(Sword), Wielded(Mail, BodySlot));
-        var used = fixture.ServerTick;
 
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
+
+        // The attack on the new target starts after the ability and rolls at its release.
         Assert.Equal([(weaponRoll, 10, 20), (criticalRoll, 1, 100)], random.Rolls);
-        fixture.RunTick();
-
         var result = Assert.Single(caster.AbilityResults());
         Assert.True(result.Succeeded);
         Assert.Equal(HeavyStrike, result.AbilityId);
-        var events = caster.Received<RealtimeCombatEventBatch>(RealtimeMessageType.CombatEventBatch, RealtimeProtocol.TryDecodeCombatEventBatch)
-            .SelectMany(batch => batch.Events)
-            .Where(value => value.SourceEntityId == caster.EntityId)
-            .ToArray();
+        var events = Events(caster);
         var released = events[0];
         Assert.Equal(
             (RealtimeCombatEventKind.AbilityReleased, target.EntityId, used, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, HeavyStrike),
@@ -69,7 +68,24 @@ public sealed class AbilityTickTests
         Assert.Equal(100 - damage, fixture.CombatantOf(target).Health);
     }
 
-    // Every check refuses with its own code, and a refused ability spends nothing.
+    // The intent takes effect in the combat phase of the next tick, not when it arrives.
+    [Fact]
+    public void AnAbilityTakesEffectInTheNextCombatPhase()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        Assert.Empty(caster.AbilityResults());
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+        Assert.Null(fixture.CombatantOf(caster).AbilityCooldowns!.GlobalEndTick);
+
+        fixture.RunTick();
+        AssertUsed(caster);
+        Assert.Equal(85, fixture.CombatantOf(target).Health);
+    }
+
+    // Every check refuses with its own code, and a refused ability changes nothing.
     [Fact]
     public void AnUnknownAbilityIsRefused()
     {
@@ -91,6 +107,7 @@ public sealed class AbilityTickTests
         AssertRefused(fixture, caster, abilityId, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
     }
 
+    // The lockout holds to the tick before its end, and is cleared once it ended.
     [Fact]
     public void AnEquipmentChangeHoldsAbilitiesForTheLockout()
     {
@@ -99,12 +116,14 @@ public sealed class AbilityTickTests
         var (caster, target) = Pair(fixture, sword);
         Commit(fixture, caster, 2, sword, Wielded(Mail, BodySlot));
         fixture.RunTick();
-        var lockoutEnd = fixture.CombatantOf(caster).LockoutEndTick;
+        var lockoutEnd = fixture.CombatantOf(caster).LockoutEndTick!.Value;
 
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.EquipmentLockout);
-        RunTicks(fixture, (int)(lockoutEnd - fixture.ServerTick));
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        RunTicks(fixture, (int)(lockoutEnd - 2 - fixture.ServerTick));
+        AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.EquipmentLockout);
+        Assert.Equal(lockoutEnd, Use(fixture, caster, HeavyStrike, target.EntityId));
         AssertUsed(caster);
+        Assert.Null(fixture.CombatantOf(caster).LockoutEndTick);
     }
 
     // Heavy Strike asks for a Melee weapon in the main hand, and Cleave for an axe.
@@ -126,7 +145,8 @@ public sealed class AbilityTickTests
     }
 
     // A Ranged ability with a share of the weapon's damage needs an arrow, spends one, and rolls
-    // the bow's 10 to 18 and the arrow's 0 to 0.
+    // the bow's 10 to 18 and the arrow's 0 to 0. The bow's own shots begin after it in the same
+    // phase, as the ability made the target the attack target, and spend their own arrows.
     [Fact]
     public void ARangedAbilityNeedsAndSpendsAnArrow()
     {
@@ -141,11 +161,15 @@ public sealed class AbilityTickTests
             new SimulationEquippedItem(ItemEquipmentSlotIds.Ammunition, Guid.NewGuid(), Test.Arrow, 5, 1));
         Use(stocked, archer, AimedShot, archerTarget.EntityId);
 
-        // The ability's arrow is the only one so far: the bow's own shots begin in the next tick.
         AssertUsed(archer);
+        var events = Events(archer);
+        Assert.Equal(
+            (RealtimeCombatEventKind.AbilityReleased, RealtimeCombatEventKind.Hit, 10),
+            (events[0].Kind, events[1].Kind, events[1].Damage));
+        var shots = events.Count(value => value.Kind == RealtimeCombatEventKind.AttackReleased);
         Assert.True(stocked.PlayerCombat.TryGet(archer.Context.Session!.SimulationSessionId, out var session));
-        Assert.Equal(1, session.PendingShots);
-        Assert.Equal(90, stocked.CombatantOf(archerTarget).Health);
+        Assert.Equal(1 + shots, session.PendingShots);
+        Assert.Equal(5 - 1 - shots, stocked.Combat.GetLiveAmmunition(stocked.CombatantOf(archer)).Quantity);
     }
 
     // The own cooldown ends at its exact tick; the global one ended long before.
@@ -154,16 +178,13 @@ public sealed class AbilityTickTests
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Sword));
-        var used = fixture.ServerTick;
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
         AssertUsed(caster);
         StopAttacking(fixture, caster);
 
-        RunTicks(fixture, (int)HeavyStrikeCooldown - 1);
+        RunTicks(fixture, (int)HeavyStrikeCooldown - 2);
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.OnCooldown);
-        fixture.RunTick();
-        Assert.Equal(used + HeavyStrikeCooldown, fixture.ServerTick);
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        Assert.Equal(used + HeavyStrikeCooldown, Use(fixture, caster, HeavyStrike, target.EntityId));
         AssertUsed(caster);
     }
 
@@ -173,14 +194,15 @@ public sealed class AbilityTickTests
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Sword));
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
         AssertUsed(caster);
+        StopAttacking(fixture, caster);
 
-        RunTicks(fixture, (int)GlobalCooldown - 1);
+        RunTicks(fixture, (int)GlobalCooldown - 2);
         AssertRefused(fixture, caster, Jab, target.EntityId, RealtimeAbilityErrorCodes.GlobalCooldown);
-        fixture.RunTick();
-        Use(fixture, caster, Jab, target.EntityId);
+        Assert.Equal(used + GlobalCooldown, Use(fixture, caster, Jab, target.EntityId));
         AssertUsed(caster);
+        StopAttacking(fixture, caster);
         fixture.RunTick();
 
         // Drain ignores the global cooldown, which Jab started again, and fails only on its mana.
@@ -195,11 +217,7 @@ public sealed class AbilityTickTests
         using var fixture = Fixture(startTick: uint.MaxValue - 40);
         var (caster, target) = Pair(fixture, Wielded(Sword));
 
-        // Tick 0 stands for "no lockout" and lies ahead of a tick this close to the wrap, so the
-        // test puts the lockout's end where a long-past equipment change would have left it.
-        fixture.CombatantOf(caster).LockoutEndTick = fixture.ServerTick;
-        var used = fixture.ServerTick;
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
         AssertUsed(caster);
         StopAttacking(fixture, caster);
         fixture.RunTick();
@@ -211,19 +229,48 @@ public sealed class AbilityTickTests
             state.Cooldowns.Select(cooldown => (cooldown.AbilityId, cooldown.EndTick)));
         Assert.True(state.GlobalCooldownEndTick < used);
 
-        RunTicks(fixture, (int)GlobalCooldown - 2);
+        RunTicks(fixture, (int)GlobalCooldown - 3);
         AssertRefused(fixture, caster, Jab, target.EntityId, RealtimeAbilityErrorCodes.GlobalCooldown);
-        fixture.RunTick();
-        Assert.Equal(unchecked(used + GlobalCooldown), fixture.ServerTick);
-        Use(fixture, caster, Jab, target.EntityId);
+        Assert.Equal(unchecked(used + GlobalCooldown), Use(fixture, caster, Jab, target.EntityId));
         AssertUsed(caster);
         StopAttacking(fixture, caster);
         fixture.RunTick();
 
-        RunTicks(fixture, (int)(HeavyStrikeCooldown - GlobalCooldown - 2));
+        RunTicks(fixture, (int)(HeavyStrikeCooldown - GlobalCooldown - 3));
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.OnCooldown);
+        Assert.Equal(unchecked(used + HeavyStrikeCooldown), Use(fixture, caster, HeavyStrike, target.EntityId));
+        AssertUsed(caster);
+    }
+
+    // A player who joins past tick 2^31, or just before the wrap, has no timer that reads as ahead:
+    // it is out of combat, regenerates, has no lockout, which its owner state says as 0, attacks
+    // at once, and uses an ability.
+    [Theory]
+    [InlineData(2_147_483_648u + 7u)]
+    [InlineData(uint.MaxValue - 3u)]
+    public void AFreshPlayerFightsAtAnyServerTick(uint startTick)
+    {
+        using var fixture = Fixture(startTick: startTick, rules: TestRules(healthRegenerationPerSecond: 1));
+        var caster = fixture.Join(1, "Caster", Wielded(Sword));
+        var target = fixture.Join(2, "Training Target");
+        fixture.ShowEveryoneToEveryone();
         fixture.RunTick();
-        Assert.Equal(unchecked(used + HeavyStrikeCooldown), fixture.ServerTick);
+
+        var combatant = fixture.CombatantOf(caster);
+        Assert.False(combatant.InCombat);
+        Assert.Null(combatant.LockoutEndTick);
+        var joined = caster.OwnerStates()[^1];
+        Assert.Equal((false, 0u), (joined.InCombat, joined.LockoutEndTick));
+
+        combatant.Health = 50;
+        fixture.RunTick();
+        Assert.Equal(51, combatant.Health);
+
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        fixture.RunTick();
+        var started = Assert.Single(Events(caster), value => value.Kind == RealtimeCombatEventKind.AttackStarted);
+        Assert.Equal(unchecked(fixture.ServerTick + Windup), started.Tick);
+
         Use(fixture, caster, HeavyStrike, target.EntityId);
         AssertUsed(caster);
     }
@@ -251,7 +298,7 @@ public sealed class AbilityTickTests
             MovementInputAcceptance.Accepted,
             caster.Entity.Movement.AcceptInputs(new RealtimeMovementInputBatch(
                 [new RealtimeMovementInput(1, 1, 1)],
-                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + 1f, 0f, position.PositionZ)]))));
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + 2f, 0f, position.PositionZ)]))));
         fixture.RunTick();
         Assert.False(caster.Entity.Movement.IsStandingStill);
 
@@ -316,7 +363,6 @@ public sealed class AbilityTickTests
         RunUntil(fixture, () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.AttackStarted), "the attack's start");
         var start = fixture.ServerTick;
         var nextAttack = fixture.CombatantOf(caster).NextAttackTick;
-        fixture.RunTick();
 
         Use(fixture, caster, HeavyStrike, target.EntityId);
         RunUntil(fixture, () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.AttackReleased), "the attack's release");
@@ -327,23 +373,142 @@ public sealed class AbilityTickTests
         Assert.Equal(nextAttack, fixture.CombatantOf(caster).NextAttackTick);
     }
 
-    // Heavy Strike on a new target takes it as the attack target, and the attacks on it begin.
+    // Heavy Strike on a new target takes it as the attack target, and the attack on it starts in
+    // the same phase, after the ability.
     [Fact]
     public void AnAbilityOnANewTargetStartsTheAttacks()
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Sword));
 
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
+
         Assert.Equal(target.EntityId, fixture.CombatantOf(caster).TargetEntityId);
+        Assert.Equal(
+            $"AbilityReleased@{used} Hit AttackStarted@{used + Windup}",
+            Trace(Events(caster)));
+        Assert.Equal(target.EntityId, Events(caster)[^1].TargetEntityId);
+    }
+
+    // A kill by an ability dies in the same combat phase as a kill by an attack: the hit and the
+    // death go out in one batch, and the Mob's death begins with the caster's kill credit.
+    [Fact]
+    public void AnAbilityThatKillsAMobKillsItInTheSamePhase()
+    {
+        using var fixture = Fixture(
+            worldActors: RealtimeMobAiTests.WolvesAt([6f], damage: 1, aggression: WorldActorAggressionIds.Defensive),
+            quests: true);
+        RunTicks(fixture, fixture.TickRateHz);
+        var caster = fixture.Join(1, "Caster", Wielded(Sword));
+        var wolf = fixture.WorldActors!.ListActors().First(actor => actor.Definition.Id == "mob.feral_wolf");
+        fixture.Teleport(caster, wolf.PositionX, wolf.PositionZ + 1f, 180f);
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        Assert.True(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out var mob));
+        mob.Health = 10;
+
+        var used = Use(fixture, caster, HeavyStrike, wolf.NetworkEntityId);
+
+        AssertUsed(caster);
+        Assert.Equal(
+            [RealtimeCombatEventKind.AbilityReleased, RealtimeCombatEventKind.Hit, RealtimeCombatEventKind.Died],
+            EventsOfTick(caster, used).Where(value => value.TargetEntityId == wolf.NetworkEntityId).Select(value => value.Kind));
+        Assert.False(mob.IsAlive);
+        Assert.Equal(caster.EntityId, mob.TagEntityId);
+
+        // Its death began: the wolf has no corpse to wait for, so it despawned after the flush.
+        Assert.Equal(0, fixture.MobDeaths.PendingDeaths);
+        Assert.False(fixture.Combat.TryGetCombatant(wolf.NetworkEntityId, out _));
+        Assert.True(fixture.PlayerCombat.TryGet(caster.Context.Session!.SimulationSessionId, out var session));
+        Assert.True(session.HasKillCredits);
+    }
+
+    // A player killed by an ability dies in the same phase, and its death begins at once.
+    [Fact]
+    public void AnAbilityThatKillsAPlayerKillsItInTheSamePhase()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+        fixture.CombatantOf(target).Health = 10;
+
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
+
+        AssertUsed(caster);
+        Assert.Equal(
+            [RealtimeCombatEventKind.AbilityReleased, RealtimeCombatEventKind.Hit, RealtimeCombatEventKind.Died],
+            EventsOfTick(caster, used).Select(value => value.Kind));
+        Assert.False(fixture.CombatantOf(target).IsAlive);
+        Assert.True(fixture.PlayerCombat.TryGet(target.Context.Session!.SimulationSessionId, out var session));
+        Assert.NotNull(session.Death);
+    }
+
+    // Flurry strikes twice. Its first strike kills, so the second still makes its weapon and
+    // critical rolls in their order and deals nothing.
+    [Fact]
+    public void AnAbilityWhoseFirstEffectKillsMakesItsRollsAndDealsNoMore()
+    {
+        var random = new SequenceRoll(15, 90, 18, 90);
+        using var fixture = Fixture(random);
+        var (caster, target) = Pair(fixture, Wielded(Sword), Wielded(Mail, BodySlot));
+        fixture.CombatantOf(target).Health = 10;
+
+        var used = Use(fixture, caster, Flurry, target.EntityId);
+
+        AssertUsed(caster);
+        Assert.Equal([(15, 10, 20), (90, 1, 100), (18, 10, 20), (90, 1, 100)], random.Rolls);
+        Assert.Equal(
+            [RealtimeCombatEventKind.AbilityReleased, RealtimeCombatEventKind.Hit, RealtimeCombatEventKind.Died],
+            EventsOfTick(caster, used).Select(value => value.Kind));
+        Assert.Equal(0, fixture.CombatantOf(target).Health);
+    }
+
+    // Two casters strike one target in one phase. The first kills it, and the second, checked
+    // after the first took effect, is refused because the target is dead, and changes nothing.
+    [Fact]
+    public void TheSecondAbilityOnATargetThatTheFirstKilledIsRefused()
+    {
+        using var fixture = Fixture();
+        RunTicks(fixture, fixture.TickRateHz);
+        var first = fixture.Join(1, "First", Wielded(Sword));
+        var target = fixture.Join(2, "Training Target");
+        var second = fixture.Join(3, "Second", Wielded(Sword));
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        fixture.CombatantOf(target).Health = 10;
+
+        fixture.SendAbilityIntent(first, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        fixture.SendAbilityIntent(second, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
         fixture.RunTick();
 
-        var started = Assert.Single(Events(caster), value => value.Kind == RealtimeCombatEventKind.AttackStarted);
-        Assert.Equal(target.EntityId, started.TargetEntityId);
+        AssertUsed(first);
+        var refused = Assert.Single(second.AbilityResults());
+        Assert.Equal((false, RealtimeCombatErrorCodes.TargetDead), (refused.Succeeded, refused.Error?.Code));
+        Assert.Empty(Events(second));
+        Assert.Null(fixture.CombatantOf(second).AbilityCooldowns!.GlobalEndTick);
+        Assert.Equal(0ul, fixture.CombatantOf(second).TargetEntityId);
+    }
+
+    // An intent whose peer left before the combat phase is dropped without an answer.
+    [Fact]
+    public void AnIntentOfAPeerThatLeftIsDropped()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        fixture.Leave(caster);
+        fixture.RunTick();
+
+        Assert.Empty(caster.AbilityResults());
+        Assert.DoesNotContain(target.Received<RealtimeCombatEventBatch>(RealtimeMessageType.CombatEventBatch, RealtimeProtocol.TryDecodeCombatEventBatch)
+            .SelectMany(batch => batch.Events), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+        Assert.Null(fixture.CombatantOf(caster).AbilityCooldowns!.GlobalEndTick);
     }
 
     // The owner gets its ability state after the join, with no cooldown and a global cooldown
-    // that is over, again after each use and each reconnect; a cooldown that ends sends nothing.
+    // that is over, again in the phase of each use and after each reconnect; a cooldown that ends
+    // sends nothing.
     [Fact]
     public void TheOwnerGetsItsAbilityStateOnJoinAndAfterEachChange()
     {
@@ -353,18 +518,17 @@ public sealed class AbilityTickTests
         Assert.Equal((joined.ServerTick, 0), (joined.GlobalCooldownEndTick, joined.Cooldowns.Length));
         Assert.DoesNotContain(target.AbilityStates(), state => state.Cooldowns.Length > 0);
 
-        var used = fixture.ServerTick;
-        Use(fixture, caster, HeavyStrike, target.EntityId);
+        var used = Use(fixture, caster, HeavyStrike, target.EntityId);
         AssertUsed(caster);
-        StopAttacking(fixture, caster);
-        fixture.RunTick();
         var afterUse = caster.AbilityStates()[^1];
         Assert.Equal(2, caster.AbilityStates().Count);
-        Assert.Equal((used + 1, used + GlobalCooldown), (afterUse.ServerTick, afterUse.GlobalCooldownEndTick));
+        Assert.Equal((used, used + GlobalCooldown), (afterUse.ServerTick, afterUse.GlobalCooldownEndTick));
         Assert.Equal(
             [(HeavyStrike, used + HeavyStrikeCooldown)],
             afterUse.Cooldowns.Select(cooldown => (cooldown.AbilityId, cooldown.EndTick)));
         Assert.Single(target.AbilityStates());
+        StopAttacking(fixture, caster);
+        fixture.RunTick();
 
         // A reconnect joins the same combatant again, and its running cooldowns come again.
         fixture.Core.Registries.Hooks.RaisePlayerJoined(caster.Context, caster.Entity);
@@ -385,7 +549,12 @@ public sealed class AbilityTickTests
         Assert.Equal(3, caster.AbilityStates().Count);
     }
 
-    private static CombatTickFixture Fixture(ICombatRandom? random = null, uint startTick = 0)
+    private static CombatTickFixture Fixture(
+        ICombatRandom? random = null,
+        uint startTick = 0,
+        CombatRules? rules = null,
+        WorldActorRuntime? worldActors = null,
+        bool quests = false)
     {
         var catalog = TestCatalog();
         catalog.WeaponFamilies =
@@ -431,8 +600,10 @@ public sealed class AbilityTickTests
             }
         ];
         var fixture = new CombatTickFixture(
-            TestRules(),
+            rules ?? TestRules(),
             catalog,
+            worldActors: worldActors,
+            quests: quests,
             random: random ?? new LowestRoll(),
             abilities: Abilities(),
             startTick: startTick);
@@ -450,7 +621,8 @@ public sealed class AbilityTickTests
             Ability(AimedShot, CombatStyleIds.Ranged, Requirement(style: CombatStyleIds.Ranged), WeaponRange(), 0, 6f, true, false, Damage(0, 100)),
             Ability(Jab, CombatStyleIds.Melee, Requirement(), FixedRange(3f), 0, 0f, true, true, Damage(5, 0)),
             Ability(Drain, CombatStyleIds.Magic, Requirement(), FixedRange(10f), 200, 0f, false, false, Damage(5, 0)),
-            Ability(Cleave, CombatStyleIds.Melee, Requirement(families: ["axe"]), WeaponRange(), 0, 0f, true, false, Damage(0, 100))
+            Ability(Cleave, CombatStyleIds.Melee, Requirement(families: ["axe"]), WeaponRange(), 0, 0f, true, false, Damage(0, 100)),
+            Ability(Flurry, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100), Damage(0, 100))
         ];
         return catalog;
     }
@@ -464,7 +636,7 @@ public sealed class AbilityTickTests
         float cooldownSeconds,
         bool globalCooldown,
         bool usableWhileMoving,
-        AbilityEffectDefinition effect)
+        params AbilityEffectDefinition[] effects)
     {
         return new AbilityDefinition
         {
@@ -478,7 +650,7 @@ public sealed class AbilityTickTests
             CooldownSeconds = cooldownSeconds,
             GlobalCooldown = globalCooldown,
             UsableWhileMoving = usableWhileMoving,
-            Effects = [effect]
+            Effects = effects
         };
     }
 
@@ -520,9 +692,13 @@ public sealed class AbilityTickTests
         return (caster, target);
     }
 
-    private static void Use(CombatTickFixture fixture, CombatTickPlayer caster, string abilityId, ulong targetEntityId)
+    // The caster sends the intent and the next tick runs, whose combat phase answers it; returns
+    // the tick of that phase.
+    private static uint Use(CombatTickFixture fixture, CombatTickPlayer caster, string abilityId, ulong targetEntityId)
     {
         fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), abilityId, targetEntityId));
+        fixture.RunTick();
+        return fixture.ServerTick;
     }
 
     private static void AssertUsed(CombatTickPlayer caster)
@@ -531,28 +707,48 @@ public sealed class AbilityTickTests
         Assert.True(result.Succeeded, result.Error?.Code);
     }
 
-    // The caster drops its target, so its attacks stop and the target outlives a long test.
+    // The caster drops its target, so its attacks stop and the target outlives a long test. The
+    // cancellation of an attack in its windup goes out with the next tick.
     private static void StopAttacking(CombatTickFixture fixture, CombatTickPlayer caster)
     {
         fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
     }
 
-    // The ability is refused with the code, and neither the cooldowns nor the mana changed.
+    // The ability is refused with the code in the next combat phase, and it changed nothing: not
+    // the mana, the cooldowns, the arrows, the target, the attack status, the swing timers, or the
+    // attack in its windup, and it sent no ability state and no combat event.
     private static void AssertRefused(CombatTickFixture fixture, CombatTickPlayer caster, string abilityId, ulong targetEntityId, string code)
     {
         var combatant = fixture.CombatantOf(caster);
-        var mana = combatant.Mana;
-        var global = combatant.AbilityCooldowns!.GlobalEndTick;
-        var cooldowns = combatant.AbilityCooldowns.EndTicks.ToArray();
+        var before = Snapshot(fixture, caster);
+        var cooldowns = combatant.AbilityCooldowns!.EndTicks.ToArray();
+        var abilityStates = caster.AbilityStates().Count;
+        var events = AllEvents(caster).Count;
 
         Use(fixture, caster, abilityId, targetEntityId);
 
         var result = caster.AbilityResults()[^1];
         Assert.Equal((abilityId, false, code), (result.AbilityId, result.Succeeded, result.Error?.Code));
-        Assert.Equal(mana, combatant.Mana);
-        Assert.Equal(global, combatant.AbilityCooldowns.GlobalEndTick);
+        Assert.Equal(before, Snapshot(fixture, caster));
         Assert.Equal(cooldowns, combatant.AbilityCooldowns.EndTicks.ToArray());
-        Assert.False(combatant.AbilityStateChanged);
+        Assert.Equal(abilityStates, caster.AbilityStates().Count);
+        Assert.Equal(events, AllEvents(caster).Count);
+    }
+
+    private static RefusalSnapshot Snapshot(CombatTickFixture fixture, CombatTickPlayer caster)
+    {
+        var combatant = fixture.CombatantOf(caster);
+        Assert.True(fixture.PlayerCombat.TryGet(caster.Context.Session!.SimulationSessionId, out var session));
+        return new RefusalSnapshot(
+            combatant.Mana,
+            combatant.AbilityCooldowns!.GlobalEndTick,
+            session.PendingShots,
+            fixture.Combat.GetLiveAmmunition(combatant).Quantity,
+            combatant.TargetEntityId,
+            combatant.AttackStatus,
+            combatant.NextAttackTick,
+            combatant.OffHandNextAttackTick,
+            combatant.Pending);
     }
 
     private static SimulationEquippedItem Wielded(string definitionId, string slot = ItemEquipmentSlotIds.MainHand)
@@ -560,13 +756,27 @@ public sealed class AbilityTickTests
         return new SimulationEquippedItem(slot, Guid.NewGuid(), definitionId, 1, 1);
     }
 
+    // Every combat event the player's peer received, in order.
+    private static IReadOnlyList<RealtimeCombatEvent> AllEvents(CombatTickPlayer player)
+    {
+        return player.Received<RealtimeCombatEventBatch>(RealtimeMessageType.CombatEventBatch, RealtimeProtocol.TryDecodeCombatEventBatch)
+            .SelectMany(batch => batch.Events)
+            .ToArray();
+    }
+
     // The caster's own events, as its peer received them, in order.
     private static IReadOnlyList<RealtimeCombatEvent> Events(CombatTickPlayer caster)
     {
+        return AllEvents(caster).Where(value => value.SourceEntityId == caster.EntityId).ToArray();
+    }
+
+    // The caster's own events of the batches of one tick, in order.
+    private static IEnumerable<RealtimeCombatEvent> EventsOfTick(CombatTickPlayer caster, uint serverTick)
+    {
         return caster.Received<RealtimeCombatEventBatch>(RealtimeMessageType.CombatEventBatch, RealtimeProtocol.TryDecodeCombatEventBatch)
+            .Where(batch => batch.ServerTick == serverTick)
             .SelectMany(batch => batch.Events)
-            .Where(value => value.SourceEntityId == caster.EntityId)
-            .ToArray();
+            .Where(value => value.SourceEntityId == caster.EntityId);
     }
 
     // The events as "AttackStarted@124 Hit": each kind, with the tick of a start or release.
@@ -591,6 +801,17 @@ public sealed class AbilityTickTests
                 CharacterItemState.Create(new PlayerCarryState(revision, 0, 200), equipment),
                 out _));
     }
+
+    private readonly record struct RefusalSnapshot(
+        int Mana,
+        uint? GlobalCooldownEndTick,
+        int PendingShots,
+        int LiveArrows,
+        ulong TargetEntityId,
+        RealtimeCombatAttackStatus AttackStatus,
+        uint NextAttackTick,
+        uint OffHandNextAttackTick,
+        PendingAttack? Pending);
 
     // The test's item ids that RealtimeCombatTests keeps to itself.
     private static class Test

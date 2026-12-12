@@ -185,6 +185,7 @@ internal sealed class CombatTickFixture : IDisposable
 
         Combat = combat.Combat;
         Mobs = combat.Mobs;
+        MobDeaths = combat.MobDeaths;
         Core.Presence.Appearances = appearance.Replicator;
         Core.Presence.IsActorMoving = Mobs.IsMoving;
         if (WorldActors is not null)
@@ -271,6 +272,8 @@ internal sealed class CombatTickFixture : IDisposable
     public CombatSystem Combat { get; }
 
     public MobSystem Mobs { get; }
+
+    public MobDeathProcessor MobDeaths { get; }
 
     // The world actors, or null without them.
     public WorldActorStore? WorldActors { get; }
