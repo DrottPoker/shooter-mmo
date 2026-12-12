@@ -3270,6 +3270,44 @@ another character, near the first.
 6. Watch the cast from the second client. Expected result: it shows the staff
    held upright, the cast, and the bolt the same way.
 
+### Abilities
+
+Until the ability bar exists, abilities are used from the Debug menu. Equip an
+Iron Sword in `Main Hand`, or one in each hand, with no gear that adds Melee
+Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
+`Abilities` tab.
+
+1. With no target, press `ability.heavy_strike`. Expected result:
+   `Combat target` reads `none` and `Last result` reads
+   `ability.heavy_strike: ability_target_required`.
+2. Left-click a Grey Wolf from farther than 2.5 m and press
+   `ability.heavy_strike` while the character walks to it. Expected result:
+   `ability.heavy_strike: ability_moving`.
+3. Once the character stands at the wolf and attacks, press
+   `ability.heavy_strike`. Expected result: `Last result` reads
+   `ability.heavy_strike: used`, the character cuts at once with the main hand,
+   and a damage number of 17 to 29 rises at once, or 34 to 58 with an
+   exclamation mark for a critical hit, beside the sword's own 11 to 19. The
+   sword's blows keep their rhythm. `Cooldowns` shows `global` counting down
+   from 1.5 and `ability.heavy_strike` from 12.0 seconds.
+4. Press `ability.heavy_strike` again within 1.5 seconds, and again after that
+   but within 12 seconds. Expected result: first
+   `ability_global_cooldown`, then `ability_on_cooldown`; after 12 seconds it
+   is `used` again.
+5. Press `ability.fire_bolt` and `ability.mend`. Expected result:
+   `ability.fire_bolt: ability_not_available` and
+   `ability.mend: ability_not_available`; nothing else happens.
+6. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
+   Arrows, attack a Grey Wolf, which
+   the character attacks from about 9 m, and press `ability.heavy_strike`.
+   Expected result: `ability_weapon_required`. Right-click an Iron Sword in the
+   inventory and press `ability.heavy_strike` while `Equipment changed` shows:
+   `ability_equipment_lockout`. Press it again the moment `Equipment changed`
+   disappears, before the character walks closer: `ability_out_of_range`.
+7. Use Heavy Strike on a Grey Wolf from the second client's character as well.
+   Expected result: the first client sees the other character cut at once and
+   the damage number rise.
+
 ### Wolves
 
 1. Walk to within about 8 m of a wolf and stand still. Expected result: the

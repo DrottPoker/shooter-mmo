@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Globalization;
+using System.Text;
+using Mmorpg.Client.Combat;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Networking;
@@ -18,16 +20,26 @@ namespace Mmorpg.Client.Ui
     // The Debug menu (F2): what this client observes about itself, in tabs. Overview shows where
     // the player and the pointer are, a quick check of the frame and the connection, and what the
     // world draws for debugging, such as the collision; Performance, Network, and Movement show the
-    // details. It is closed when a World scene loads, and refreshes its values four times a
-    // second, the pace the frame telemetry changes at. Every frame, network, and correction number
-    // comes from the client measurements, which also record to a file on request. It also runs
-    // the World scene's session check and Leave Shard, through the World exit.
+    // details, and Abilities uses an ability on the combat target and shows the worker's answer
+    // and the cooldowns, until the ability bar exists. It is closed when a World scene loads, and
+    // refreshes its values four times a second, the pace the frame telemetry changes at. Every
+    // frame, network, and correction number comes from the client measurements, which also record
+    // to a file on request. It also runs the World scene's session check and Leave Shard, through
+    // the World exit.
     public sealed class TemporaryDebugMenu : MonoBehaviour
     {
         public const string WindowName = "DebugMenu";
 
         private const float RefreshSeconds = 0.25f;
         private const float TargetFrameBudgetMilliseconds = 1000f / 60f;
+
+        // The abilities that the Abilities tab offers, by their catalog ids.
+        private static readonly string[] DebugAbilities =
+        {
+            "ability.heavy_strike",
+            "ability.fire_bolt",
+            "ability.mend"
+        };
 
         private readonly ClientOperationState operationState = new ClientOperationState();
         private readonly CollisionQueryBuffer waterBuffer = new CollisionQueryBuffer();
@@ -37,6 +49,8 @@ namespace Mmorpg.Client.Ui
         private ClientMeasurements measurements;
         private IRealtimeMovementChannel realtimeMovement;
         private IRealtimePlayerChannel realtimePlayers;
+        private IRealtimeDiagnostics realtimeDiagnostics;
+        private AbilityClientController abilities;
         private PlayerBodyTintSetting bodyTint;
         private WorldDebugViewSettings viewSettings;
         private Material lineMaterial;
@@ -112,6 +126,10 @@ namespace Mmorpg.Client.Ui
         private TextMeshProUGUI movementPath;
         private TextMeshProUGUI movementPlan;
 
+        private TextMeshProUGUI abilityTarget;
+        private TextMeshProUGUI abilityResult;
+        private TextMeshProUGUI abilityCooldowns;
+
         public bool IsOpen
         {
             get { return window != null && window.IsVisible; }
@@ -137,6 +155,8 @@ namespace Mmorpg.Client.Ui
             ClientMeasurements clientMeasurements,
             IRealtimeMovementChannel movement,
             IRealtimePlayerChannel players,
+            IRealtimeDiagnostics diagnostics,
+            AbilityClientController abilityController,
             LocalPlayerSource localPlayerSource,
             WorldPlacesAuthoring worldPlaces,
             PlayerBodyTintSetting tintSetting,
@@ -152,6 +172,8 @@ namespace Mmorpg.Client.Ui
             measurements = clientMeasurements;
             realtimeMovement = movement;
             realtimePlayers = players;
+            realtimeDiagnostics = diagnostics;
+            abilities = abilityController;
             localPlayers = localPlayerSource;
             places = worldPlaces;
             bodyTint = tintSetting;
@@ -264,6 +286,7 @@ namespace Mmorpg.Client.Ui
             BuildPerformanceTab(window.AddTab("Performance"));
             BuildNetworkTab(window.AddTab("Network"));
             BuildMovementTab(window.AddTab("Movement"));
+            BuildAbilitiesTab(window.AddTab("Abilities"));
             window.AddFooterButton("Leave Shard", BeginLeave, TemporaryButtonTone.Danger);
             window.SetStatus(status, statusColor);
 
@@ -325,6 +348,44 @@ namespace Mmorpg.Client.Ui
                         bodyTint.Enabled = value;
                     }
                 });
+        }
+
+        private void BuildAbilitiesTab(RectTransform page)
+        {
+            TemporaryMenuWindow.AddSection(page, "Use on your target");
+            abilityTarget = TemporaryMenuWindow.AddValue(page, "Combat target");
+            foreach (var abilityId in DebugAbilities)
+            {
+                var row = TemporaryMenuWindow.AddButtonRow(page);
+                var id = abilityId;
+                TemporaryUiKit.CreateButton(row, id, () => UseAbility(id), true, TemporaryButtonTone.Normal);
+            }
+
+            TemporaryMenuWindow.AddSection(page, "Worker answer");
+            abilityResult = TemporaryMenuWindow.AddValue(page, "Last result");
+            abilityCooldowns = TemporaryMenuWindow.AddValue(page, "Cooldowns");
+            TemporaryMenuWindow.AddNote(
+                page,
+                "The worker checks every rule and answers with an error code; the client checks "
+                + "nothing, so every refusal shows here.");
+        }
+
+        private void UseAbility(string abilityId)
+        {
+            if (abilities == null)
+            {
+                SetStatus("Abilities need a realtime session.", TemporaryUiKit.WarningColor);
+                return;
+            }
+
+            if (!abilities.TryUseAbility(abilityId, out _, out var error))
+            {
+                SetStatus(error, TemporaryUiKit.WarningColor);
+                return;
+            }
+
+            SetStatus("Sent " + abilityId + ".", TemporaryUiKit.TextSecondary);
+            nextRefreshTime = 0f;
         }
 
         private void BuildPerformanceTab(RectTransform page)
@@ -536,7 +597,61 @@ namespace Mmorpg.Client.Ui
             RefreshNetwork();
             RefreshMeasurements();
             RefreshMovement();
+            RefreshAbilities();
             window.SetStatus(operationState.IsBusy ? "Working..." : status, statusColor);
+        }
+
+        private void RefreshAbilities()
+        {
+            if (abilities == null)
+            {
+                Set(abilityTarget, "-", WorldDebugHealth.Unavailable);
+                Set(abilityResult, "-", WorldDebugHealth.Unavailable);
+                Set(abilityCooldowns, "-", WorldDebugHealth.Unavailable);
+                return;
+            }
+
+            var target = abilities.TargetEntityId;
+            Set(
+                abilityTarget,
+                target != 0 ? "entity " + target.ToString(CultureInfo.InvariantCulture) : "none",
+                target != 0 ? WorldDebugHealth.Neutral : WorldDebugHealth.Unavailable);
+
+            var result = abilities.LastResult;
+            if (result == null)
+            {
+                Set(abilityResult, "none yet", WorldDebugHealth.Unavailable);
+            }
+            else if (result.Succeeded)
+            {
+                Set(abilityResult, result.AbilityId + ": used", WorldDebugHealth.Healthy);
+            }
+            else
+            {
+                Set(abilityResult, result.AbilityId + ": " + result.Error.Code, WorldDebugHealth.Warning);
+            }
+
+            var clock = CombatServerClock.FromDiagnostics(
+                realtimeDiagnostics,
+                realtimeMovement != null ? realtimeMovement.MovementSession : null);
+            var remaining = AbilityClientController.RemainingCooldowns(abilities.State, clock, "global");
+            if (remaining.Count == 0)
+            {
+                Set(abilityCooldowns, "none", WorldDebugHealth.Unavailable);
+                return;
+            }
+
+            var text = new StringBuilder();
+            foreach (var cooldown in remaining)
+            {
+                text.Append(text.Length > 0 ? "\n" : string.Empty)
+                    .Append(cooldown.Key)
+                    .Append(' ')
+                    .Append(cooldown.Value.ToString("0.0", CultureInfo.InvariantCulture))
+                    .Append(" s");
+            }
+
+            Set(abilityCooldowns, text.ToString());
         }
 
         private void RefreshPosition()

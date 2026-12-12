@@ -16,6 +16,7 @@ public sealed class CombatMetrics : IDisposable
 
     private readonly Meter meter = new(MeterName);
     private readonly Counter<long> attacks;
+    private readonly Counter<long> abilities;
     private readonly Counter<long> hits;
     private readonly Counter<long> deaths;
     private readonly Counter<long> ammunitionBatches;
@@ -34,6 +35,7 @@ public sealed class CombatMetrics : IDisposable
     public CombatMetrics()
     {
         attacks = meter.CreateCounter<long>("simulation_worker.combat.attacks");
+        abilities = meter.CreateCounter<long>("simulation_worker.combat.abilities");
         hits = meter.CreateCounter<long>("simulation_worker.combat.hits");
         deaths = meter.CreateCounter<long>("simulation_worker.combat.deaths");
         ammunitionBatches = meter.CreateCounter<long>("simulation_worker.combat.ammunition_batches");
@@ -62,6 +64,13 @@ public sealed class CombatMetrics : IDisposable
     internal void RecordAttack(CombatantKind kind)
     {
         attacks.Add(1, Kind(kind));
+    }
+
+    // Outcome is used, or the error code that refused the ability intent, a stable code from a
+    // fixed set.
+    public void RecordAbility(string outcome)
+    {
+        abilities.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
     }
 
     internal void RecordHit(CombatantKind targetKind)

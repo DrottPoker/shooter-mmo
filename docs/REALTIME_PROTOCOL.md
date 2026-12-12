@@ -483,6 +483,9 @@ of every message type, generated from the schema:
 | 48 | `EntityLeveledUp` | Progression | Server to client | World | Reliable ordered |
 | 49 | `OwnerCharacterStats` | Combat | Server to client | Owner | Reliable ordered |
 | 50 | `OwnerPlaceTransition` | Movement | Server to client | Owner | Reliable ordered |
+| 51 | `AbilityIntent` | Combat | Client to server | Owner | Reliable ordered |
+| 52 | `AbilityIntentResult` | Combat | Server to client | Owner | Reliable ordered |
+| 53 | `OwnerAbilityState` | Combat | Server to client | World | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 and the owner channel 3, as [Channels](#channels) describes, and the client
@@ -505,8 +508,8 @@ a lost packet of one stream never holds back the others:
 | Channel | Id | Carries |
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
-| World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
-| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
+| World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
+| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat and abilities, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -518,7 +521,7 @@ between them go on different channels. The dependencies are:
 | `CombatantState` | The `EntitySpawn` or `WorldActorSpawn` of its combatant: the client fails a state without presence |
 | `EntityAppearanceChanged` | The `EntitySpawn` of its player: the client drops a look of a player it does not see, so a newer look must not arrive before an older spawn |
 | `WorldActorState`, `WorldActorDespawn` | The spawn and the earlier states of the actor, by revision |
-| `CombatEventBatch`, `OwnerCombatState` | The combatants and the combat they show, in simulation order |
+| `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState` | The combatants and the combat they show, in simulation order, so the cooldowns of a use arrive with its `AbilityReleased` |
 | `CorpsePresenceSnapshotChunk` | The chunks of its own snapshot |
 | `ItemOperationResult`, `CorpseInteractionResult`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CarryStateChanged` | Each other: they carry the carry state, whose revision the client takes only ascending and fails when it goes back, and a result whose committed change has not arrived makes the client read its inventory again over HTTP |
 | `WorldInteractionResult`, `GatheringState` | The `OwnerItemStateChanged` of the item-state revision they name, for the same reason, and the `WorldInteractionOpened` of their interaction |
@@ -1122,7 +1125,11 @@ item-state revision that holds the yield.
   `CombatEvent` has a kind, source, target, `Tick`, damage, damage type, health
   afterwards, attack style, attack hand, and outcome; unused fields are 0,
   except the attack hand, which is at least `MainHand`. More than
-  `MaximumCombatEventsPerBatch` (32) events split into several batches.
+  `MaximumCombatEventsPerBatch` (32) events, or more than fit in one packet,
+  split into several batches; since the ability id can make a batch exceed the
+  packet limit, the message sets `runtimeSizeCheck`, and
+  `RealtimeProtocol.CombatEventBatchEntrySize` and
+  `CombatEventBatchEmptyPacketSize` let the worker split by size.
   - `AttackStarted` (4) names the attacker, the target, the attack style, and in
     `Tick` the server tick at which the attack releases. Every client that sees
     the attacker plays its attack clip from it, timed so the clip strikes or
@@ -1143,6 +1150,20 @@ item-state revision that holds the yield.
     `Magic` (3): the combat style of a started, released, or cancelled attack,
     which selects how a client draws it, such as an arrow or a magic bolt, and
     `Melee` for every other kind.
+  - Since protocol 52, `AbilityStarted` (6), `AbilityReleased` (7), and
+    `AbilityCancelled` (8) tell of an ability, and `AbilityId`, the last field,
+    names it: the ability's catalog id of up to `MaximumDefinitionIdLength`
+    characters for exactly these three kinds and empty for every other, written
+    as a present flag and the text, so an event without it costs one byte. An
+    ability event names the caster as its source, at least 1, and as its target
+    the entity the ability is used on, the caster itself for an ability on
+    itself; `Tick` is the release tick for `AbilityStarted`, the tick of the
+    release for `AbilityReleased`, and 0 for `AbilityCancelled`. Its
+    `AttackStyle` is the ability's combat style, `Melee` for an ability without
+    one, its hand `MainHand`, and its damage, damage type, health afterwards, and
+    outcome are 0, `Normal`, 0, and none; the damage comes as a normal `Hit`
+    after it. Only `AbilityReleased` is sent yet, for an instant ability. The
+    hand-written `SatisfiesRules` overload enforces these rules.
   - Since protocol 51, `AttackHand` follows `AttackStyle`: a
     `CombatAttackHand` of `MainHand` (1) or `OffHand` (2), the hand of a
     started, released, or cancelled attack, so a client plays the attack of a
@@ -1181,6 +1202,29 @@ item-state revision that holds the yield.
   as it comes and computes no stat or Gear Power itself, as
   [Equipment Window Stats](UNITY_CLIENT_ARCHITECTURE.md#equipment-window-stats)
   describes.
+- `AbilityIntent` (51) uses an ability: a non-empty `OperationId`, the
+  `AbilityId` of the ability catalog, and the `TargetEntityId` it is used on, 0
+  for none. It shares the per-peer budget of `CombatIntent`.
+  `AbilityIntentResult` (52) answers every one with its `OperationId`, the
+  `AbilityId`, `Succeeded`, and on failure an `Error` with one of the stable
+  codes in `RealtimeAbilityErrorCodes`, or a target or character code of
+  `RealtimeCombatErrorCodes`, as
+  [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat) lists them.
+  The result carries no state: the cooldowns come with `OwnerAbilityState`.
+- `OwnerAbilityState` (53) sends the owner its cooldowns: the `ServerTick` it
+  describes, the `GlobalCooldownEndTick`, and `Cooldowns`, 0 to
+  `MaximumAbilityCooldowns` (64) `AbilityCooldown` structs of an `AbilityId` and
+  its `EndTick`, each id at most once and in ordinal order. Only running
+  cooldowns are listed. A cooldown is over once the server tick reaches its end
+  tick, compared across the wrap like every tick, so there is no 0 sentinel: a
+  global cooldown that is not running ends at the state's own server tick. The
+  worker sends it after every `JoinAccepted`, also of a reconnect, and after
+  every use that started a cooldown, at the end of the combat phase with the
+  `OwnerCombatState` of the same tick; a cooldown that ends sends nothing. The
+  message can exceed the packet limit with every text at its limit, so it sets
+  `runtimeSizeCheck`, and the worker leaves out the cooldowns last in the order
+  that would not fit. The hand-written `SatisfiesRules` overload enforces the
+  order.
 
 ## Quest Messages
 

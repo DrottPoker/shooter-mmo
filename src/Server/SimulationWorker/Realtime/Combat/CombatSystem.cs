@@ -10,6 +10,7 @@ using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldActors;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 
 namespace Mmorpg.SimulationWorker.Realtime;
@@ -22,9 +23,10 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // bolts fly and hit at their impact tick; damage that reaches 0 kills, a dead character
 // respawns after the respawn delay at the World spawn, and a character out of combat
 // regenerates health and mana. A Mob attacks the target its brain chose once the brain stands ready in range,
-// takes damage, dies, leaves loot, and respawns.
+// takes damage, dies, leaves loot, and respawns. A character also uses abilities beside its
+// attacks, as CombatSystem.Abilities.cs describes.
 // Every change reaches clients at the end of the tick. Loop-confined.
-internal sealed class CombatSystem : IOwnerAmmunitionSource
+internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 {
     // An attack in its windup keeps its target while the target stays within a quarter more than
     // the weapon's range, so a target that walks on a little, such as a patrolling wolf, does not
@@ -92,6 +94,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         MobDeathProcessor mobDeaths,
         MobSystem mobs,
         CombatItemCatalog itemCatalog,
+        AbilityCatalogRuntimeDocument abilityCatalog,
         CombatLineOfSight lineOfSight,
         ICombatRandom random,
         SimulationShardRules shardRules,
@@ -128,6 +131,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         this.metrics = metrics;
         this.combatProfiles = combatProfiles.ToDictionary(profile => profile.Id, StringComparer.Ordinal);
         var tickRate = config.MovementSimulation.TickRateHz;
+        ArgumentNullException.ThrowIfNull(abilityCatalog);
+        abilities = (abilityCatalog.Abilities ?? []).ToDictionary(ability => ability.Id, StringComparer.Ordinal);
+        globalCooldownTicks = AbilityTicks.GlobalCooldown(abilityCatalog, tickRate);
         combatTimeoutTicks = CombatTicks.FromSeconds(rules.CombatTimeoutSeconds, tickRate);
         respawnDelayTicks = CombatTicks.FromSeconds(rules.RespawnDelaySeconds, tickRate);
         lockoutTicks = CombatTicks.FromSeconds(rules.EquipmentLockoutSeconds, tickRate);
@@ -191,10 +197,11 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
             MarkDead(combatant, 0);
         }
 
-        // The owner state and the stat sheet follow at the end of the next combat phase, after
-        // the baseline.
+        // The owner state, the stat sheet, and the ability cooldowns follow at the end of the next
+        // combat phase, after the baseline.
         combatant.MarkOwnerStateChanged();
         combatant.MarkCharacterStatsChanged();
+        combatant.MarkAbilityStateChanged();
         RetagMobsOf(entity);
     }
 
@@ -426,6 +433,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         {
             if (combatant.Kind == CombatantKind.Player)
             {
+                PruneAbilityCooldowns(combatant, serverTick);
                 UpdatePlayer(combatant, serverTick);
             }
             else

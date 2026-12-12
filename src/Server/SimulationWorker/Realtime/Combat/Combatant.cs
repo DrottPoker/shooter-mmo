@@ -124,6 +124,13 @@ internal sealed class Combatant
     // The owner's stat sheet, its stats and Gear Power, is due at the next flush.
     public bool CharacterStatsChanged { get; private set; }
 
+    // A player's ability cooldowns; a Mob has none.
+    public AbilityCooldowns? AbilityCooldowns { get; private init; }
+
+    // The owner's ability state, its global cooldown and running ability cooldowns, is due at the
+    // next flush.
+    public bool AbilityStateChanged { get; private set; }
+
     public RealtimeCombatAttackStatus AttackStatus { get; set; } = RealtimeCombatAttackStatus.Idle;
 
     // Attacks wait until this tick after the item in an equipment slot changed.
@@ -161,7 +168,8 @@ internal sealed class Combatant
         ArgumentNullException.ThrowIfNull(player);
         return new Combatant(player.NetworkEntityId, CombatantKind.Player, stats)
         {
-            Player = player
+            Player = player,
+            AbilityCooldowns = new AbilityCooldowns()
         };
     }
 
@@ -225,6 +233,15 @@ internal sealed class Combatant
         }
     }
 
+    // Only a player has an owner who sees its ability cooldowns.
+    public void MarkAbilityStateChanged()
+    {
+        if (Kind == CombatantKind.Player)
+        {
+            AbilityStateChanged = true;
+        }
+    }
+
     public void MarkStateChanged()
     {
         StateRevision++;
@@ -248,6 +265,7 @@ internal sealed class Combatant
         StateChanged = false;
         OwnerStateChanged = false;
         CharacterStatsChanged = false;
+        AbilityStateChanged = false;
     }
 
     // The first player to damage an untagged Mob tags it.

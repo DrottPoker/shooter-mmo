@@ -244,6 +244,7 @@ The instruments of `Mmorpg.SimulationWorker.Combat`:
 | Instrument | Type | Meaning |
 | --- | --- | --- |
 | `simulation_worker.combat.attacks` | counter | Released attacks, labeled `kind`: `player` or `mob`. |
+| `simulation_worker.combat.abilities` | counter | Answered ability intents, labeled `outcome`: `used`, or the refusal's error code, such as `ability_on_cooldown`, or `combat_unavailable` and `combat_intent_invalid` for an intent the worker rejected before it read the ability. |
 | `simulation_worker.combat.hits` | counter | Hits that dealt damage, labeled `kind` of the target. |
 | `simulation_worker.combat.deaths` | counter | Combatants that died, labeled `kind`. |
 | `simulation_worker.combat.ammunition_batches` | counter | Finished arrow batches, labeled `outcome`: `committed`, `retried` when the outcome was uncertain and the batch repeats with the same operation id, `rejected`, or `session_ended` when the rejection ended the item session. |

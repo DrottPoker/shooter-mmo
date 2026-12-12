@@ -16,13 +16,26 @@ Implemented: the [ability definitions](#ability-definitions) as content, compile
 and validated into the ability catalog, as
 [Abilities](../content/README.md#abilities) describes, with three abilities:
 Heavy Strike, Fire Bolt, and Mend. The [amount](#amounts) calculation is shared
-code. SimulationWorker loads and checks the catalog at startup, and nothing uses
-it yet. The one target of the [auto attack](GAME_DESIGN.md#auto-attack) exists,
+code. The one target of the [auto attack](GAME_DESIGN.md#auto-attack) exists,
 as [Combat](GAME_FEATURES.md#combat) describes.
 
+Implemented as well: using an instant ability whose effects all deal damage to a
+hostile target. SimulationWorker checks the
+[requirements](#requirements) except the ability bar, refuses an ability out of
+range or while moving, spends the mana and the arrow, starts the ability's own
+cooldown and the global cooldown, and deals the damage at once through the hit
+path of the auto attack. It sends the owner its running cooldowns on the join
+and after every change. Heavy Strike works end to end; Fire Bolt, which has a
+cast time, and Mend, which heals, are refused as not available yet. The client
+has no ability bar: the Debug menu (F2) uses an ability on the current target
+and shows the answer and the cooldowns, and a released ability plays the
+caster's attack clip as a placeholder. The messages are in
+[Realtime Protocol](REALTIME_PROTOCOL.md).
+
 Planned: everything else below, in the order of [First Slices](#first-slices):
-the catalog for GameService and the client, using an ability, the target, the
-bars, and the icon of a definition.
+the catalog for GameService and the client, casting, the Heal effect, the
+target rules for friendly targets, the bars with their check of the ability
+bar, walking into range, and the icon of a definition.
 
 ## Goals
 
@@ -201,9 +214,11 @@ with the reason otherwise, which the client shows:
 
 ### Range
 
-- An ability on a target out of range walks into range first and is used on
-  arrival, as the auto attack does. A new move order from the player cancels
-  it.
+- SimulationWorker refuses an ability on a target out of range, and one that
+  is not usable while moving while the character moves. It never walks for an
+  ability.
+- The client walks into range first, as it does for the auto attack, and sends
+  the intent on arrival. A new move order from the player cancels it.
 - An ability that is usable while moving does not walk. Out of range, it is
   refused.
 

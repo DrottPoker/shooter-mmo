@@ -16,7 +16,8 @@ public enum CombatLoadoutStatus
 // projectile, its speed. A Ranged attack also names the ammunition family it fires, and a
 // Magic attack the mana it costs. An attack releases WindupTicks after it starts, when the
 // body's attack clip strikes or looses; 0 releases at once. DamagePercent is the share of the
-// strike the attack deals, below 100 for a weapon in the off hand.
+// strike the attack deals, below 100 for a weapon in the off hand. WeaponFamily names the
+// weapon's family, which an ability's weapon requirement may ask for; a Mob's attack has none.
 public sealed record CombatAttackProfile(
     string SourceId,
     string CombatStyle,
@@ -29,7 +30,8 @@ public sealed record CombatAttackProfile(
     string? AmmunitionFamily,
     int ManaCost,
     uint WindupTicks = 0,
-    int DamagePercent = 100)
+    int DamagePercent = 100,
+    string? WeaponFamily = null)
 {
     public bool ConsumesAmmunition => AmmunitionFamily is not null;
 
@@ -244,7 +246,8 @@ public sealed class CombatItemCatalog
             ranged && !string.IsNullOrEmpty(family.AmmunitionFamily) ? family.AmmunitionFamily : null,
             magic ? Math.Max(0, weapon.Weapon.ManaCost) : 0,
             family.WindupSeconds > 0f ? CombatTicks.FromSeconds(family.WindupSeconds, tickRateHz) : 0u,
-            damagePercent);
+            damagePercent,
+            family.Id);
     }
 
     private EquippedAmmunition? ResolveAmmunition(CharacterItemState itemState)

@@ -653,7 +653,7 @@ wall and leaves the lake through its south wall. See
 - F2 opens and closes the Debug menu in the top-right corner, and its `X` button
   closes it too, and so does `Escape` when it is the newest window. It is closed
   when a World scene loads. Its values refresh four times a second.
-- The menu has four tabs:
+- The menu has five tabs:
   - **Overview**: the player's position, the `Place` it stands in, the id of
     its place in the World's `world.json`, such as `surface` or
     `quarry-mine`, or `No place` when the position lies in none, facing,
@@ -679,6 +679,14 @@ wall and leaves the lake through its south wall. See
     predicted inputs, reconciliations and hard snaps, the latest correction, the
     current route and waypoint, and the latest route plan with its search size
     and time.
+  - **Abilities**: until the ability bar exists, the current combat target and
+    one button per development ability, `ability.heavy_strike`,
+    `ability.fire_bolt`, and `ability.mend`, which uses it on that target, as
+    [Combat](#combat) describes. `Last result` shows the worker's answer, such
+    as `ability.heavy_strike: used` or
+    `ability.fire_bolt: ability_not_available`, and `Cooldowns` the running
+    cooldowns in seconds, the global cooldown as `global`. The client checks
+    nothing itself, so every refusal shows its code there.
 - `Show in the world` on the Overview tab has three settings. The first two are
   off whenever the client starts, and the third is off by default:
   - `Collision around you` draws the baked collision in a square 48 m wide
@@ -1381,6 +1389,19 @@ Combat is target based and server authoritative:
     reduce damage. With the Leather Jerkin, Nasal Helm, Leather Boots, and
     Leather Gloves, 11 Armor, a Feral Wolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
+- Abilities, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes,
+  are used from the Debug menu's Abilities tab for now, on the current target.
+  Heavy Strike needs a Melee weapon in the main hand and a hostile target within
+  the weapon's range and in sight, and the character must stand still. It
+  deals 150 percent of one roll of the main hand's weapon plus 40 percent of
+  Melee Power at once, 17 to 29 with an Iron Sword and no Melee Power, and twice
+  that on a critical hit, before the target dodges, blocks, or reduces it as
+  any hit. It costs no mana, cannot be used again for 12
+  seconds, starts the 1.5 second global cooldown, and starts the attack on its
+  target when the character was not attacking it. It does not touch an attack
+  that winds up or the weapon's cooldown. The caster plays its weapon's attack
+  at once. Fire Bolt and Mend are refused as not available yet. The character
+  does not walk into range for an ability yet.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m

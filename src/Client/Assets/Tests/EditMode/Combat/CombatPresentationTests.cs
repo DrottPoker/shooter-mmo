@@ -318,7 +318,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 RealtimeCombatAttackHand.MainHand,
                 critical,
                 blocked,
-                dodged);
+                dodged,
+                string.Empty);
         }
 
         private static string Blocked(TextCatalog texts, string damage)
@@ -334,7 +335,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatProjectileRules.IsProjectile(Released(5), uint.MaxValue - 2), Is.True);
             Assert.That(
                 CombatProjectileRules.IsProjectile(
-                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false),
+                    new RealtimeCombatEvent(RealtimeCombatEventKind.Hit, 5, 7, 0, 12, RealtimeCombatDamageType.Normal, 38, RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false, string.Empty),
                     100),
                 Is.False);
             Assert.That(CombatProjectileRules.IsProjectile(null, 100), Is.False);
@@ -397,6 +398,58 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A released ability strikes with the main hand's sword, unmirrored also after a strike of
+        // the off hand, whatever ability it names; the start or the cancel of an ability plays
+        // nothing yet.
+        [Test]
+        public void AReleasedAbilityStrikesWithTheMainHandOnTheBody()
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+            try
+            {
+                using (var content = TestBodyContent.Loaded())
+                using (var meshes = new PlayerBodyMeshes(false, content))
+                using (var materials = new PlayerBodyMaterials(content))
+                {
+                    var body = WeaponClipTests.AttackingBody(scene, meshes, out var locomotion, out _);
+                    body.ApplyLook(BodyLook.Default.WithAttachment("IronSword", true).WithAttachment("IronSwordOffHand", true), materials);
+                    Assert.That(CombatProjectileRules.PlayAttack(body, Started(RealtimeCombatAttackHand.OffHand), body.Weapon.AttackRelease, null), Is.True);
+                    Assert.That(locomotion.ActionMirrored, Is.True);
+
+                    Assert.That(CombatProjectileRules.PlayAbility(body, Ability(RealtimeCombatEventKind.AbilityReleased, "ability.not_in_any_catalog"), null), Is.True);
+                    Assert.That(locomotion.ActionClip, Is.EqualTo("SwordSlash"));
+                    Assert.That(locomotion.ActionMirrored, Is.False);
+
+                    Assert.That(CombatProjectileRules.PlayAbility(body, Ability(RealtimeCombatEventKind.AbilityStarted, "ability.heavy_strike"), null), Is.False);
+                    Assert.That(CombatProjectileRules.PlayAbility(body, Ability(RealtimeCombatEventKind.AbilityCancelled, "ability.heavy_strike"), null), Is.False);
+                    Assert.That(CombatProjectileRules.PlayAbility(null, Ability(RealtimeCombatEventKind.AbilityReleased, "ability.heavy_strike"), null), Is.False);
+                    Assert.That(CombatProjectileRules.PlayAbility(body, null, null), Is.False);
+                }
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene);
+            }
+        }
+
+        private static RealtimeCombatEvent Ability(RealtimeCombatEventKind kind, string abilityId)
+        {
+            return new RealtimeCombatEvent(
+                kind,
+                5,
+                7,
+                kind == RealtimeCombatEventKind.AbilityCancelled ? 0u : 110u,
+                0,
+                RealtimeCombatDamageType.Normal,
+                0,
+                RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
+                false,
+                false,
+                false,
+                abilityId);
+        }
+
         private static RealtimeCombatEvent Started(RealtimeCombatAttackHand hand)
         {
             return new RealtimeCombatEvent(
@@ -411,7 +464,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 hand,
                 false,
                 false,
-                false);
+                false,
+                string.Empty);
         }
 
         // CombatDeathPresentation tells every Mob's creature its life state every frame: it walks
@@ -514,7 +568,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
-                false);
+                false,
+                string.Empty);
         }
 
         private static RealtimeOwnerCombatState Owner(Guid ammunition, int quantity)

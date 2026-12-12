@@ -21,7 +21,8 @@ internal interface IOwnerAmmunitionSource
 // state later, as EntityPresenceReplicator describes. Changes made during a tick are sent once
 // at its end, after the targets of the tick, so a combatant's target and whoever targets it see
 // it in detail at once. A combatant's state names its health regeneration, which viewers
-// follow without a new state. Loop-confined.
+// follow without a new state. The owner's ability cooldowns go to the owner only, after its owner
+// state. Loop-confined.
 internal sealed class CombatReplicator(
     RealtimePeerRegistry peers,
     RealtimePeerSender sender,
@@ -62,6 +63,27 @@ internal sealed class CombatReplicator(
         AddAttackEvent(RealtimeCombatEventKind.AttackCancelled, attackerEntityId, targetEntityId, 0, combatStyle, offHand);
     }
 
+    // An ability released: its effects land at the tick, and the damage it deals follows in Hit
+    // events. A caster that uses an ability without a target is its own target.
+    public void AbilityReleased(ulong casterEntityId, ulong targetEntityId, uint tick, string combatStyle, string abilityId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(abilityId);
+        events.Add(new RealtimeCombatEvent(
+            RealtimeCombatEventKind.AbilityReleased,
+            casterEntityId,
+            targetEntityId,
+            tick,
+            0,
+            RealtimeCombatDamageType.Normal,
+            0,
+            ToAttackStyle(combatStyle),
+            RealtimeCombatAttackHand.MainHand,
+            false,
+            false,
+            false,
+            abilityId));
+    }
+
     private void AddAttackEvent(
         RealtimeCombatEventKind kind,
         ulong attackerEntityId,
@@ -82,7 +104,8 @@ internal sealed class CombatReplicator(
             offHand ? RealtimeCombatAttackHand.OffHand : RealtimeCombatAttackHand.MainHand,
             false,
             false,
-            false));
+            false,
+            string.Empty));
     }
 
     // A hit and how it went: a dodged one deals 0 and leaves the health as it was.
@@ -100,7 +123,8 @@ internal sealed class CombatReplicator(
             RealtimeCombatAttackHand.MainHand,
             (outcome & CombatHitOutcome.Critical) != 0,
             (outcome & CombatHitOutcome.Blocked) != 0,
-            (outcome & CombatHitOutcome.Dodged) != 0));
+            (outcome & CombatHitOutcome.Dodged) != 0,
+            string.Empty));
     }
 
     public void Died(ulong killerEntityId, ulong targetEntityId)
@@ -117,7 +141,8 @@ internal sealed class CombatReplicator(
             RealtimeCombatAttackHand.MainHand,
             false,
             false,
-            false));
+            false,
+            string.Empty));
     }
 
     // Sends everything that changed in this tick.
@@ -140,6 +165,11 @@ internal sealed class CombatReplicator(
             if (combatant.CharacterStatsChanged)
             {
                 SendCharacterStats(combatant);
+            }
+
+            if (combatant.AbilityStateChanged)
+            {
+                SendAbilityState(combatant, serverTick);
             }
 
             combatant.ClearChanges();
@@ -287,6 +317,34 @@ internal sealed class CombatReplicator(
             new RealtimeOwnerCharacterStats(stats, player.GearPowerTenths)));
     }
 
+    // The owner's ability cooldowns at the server tick: the end of the global cooldown, or the
+    // server tick itself when none runs, and every ability cooldown that runs, in ordinal order.
+    // A player without a peer gets none; its next join sends it. The list stops at the count
+    // limit and at the packet size, which only many long ability ids could reach.
+    private void SendAbilityState(Combatant player, uint serverTick)
+    {
+        var cooldowns = player.AbilityCooldowns;
+        if (cooldowns is null || !TryGetOwner(player, out var peer))
+        {
+            return;
+        }
+
+        cooldowns.Prune(serverTick);
+        var running = cooldowns.EndTicks
+            .Take(RealtimeProtocolLimits.MaximumAbilityCooldowns)
+            .Select(cooldown => new RealtimeAbilityCooldown(cooldown.Key, cooldown.Value))
+            .ToArray();
+        var global = cooldowns.GlobalEndTick ?? serverTick;
+        var state = new RealtimeOwnerAbilityState(serverTick, global, running);
+        while (!RealtimeProtocol.CanEncodeOwnerAbilityState(state) && running.Length > 0)
+        {
+            running = running[..^1];
+            state = new RealtimeOwnerAbilityState(serverTick, global, running);
+        }
+
+        sender.SendControl(peer, RealtimeProtocol.EncodeOwnerAbilityState(state));
+    }
+
     // The peer that controls a player now, or false for a Mob or a player without one.
     private bool TryGetOwner(Combatant player, [NotNullWhen(true)] out IRealtimePeerConnection? peer)
     {
@@ -322,16 +380,7 @@ internal sealed class CombatReplicator(
             var recipient = eventsByRecipient[connectionId];
             if (peers.TryGetAuthenticatedPeer(connectionId, out _, out var peer))
             {
-                var recipientEvents = recipient.Events;
-                for (var offset = 0; offset < recipientEvents.Count; offset += RealtimeProtocolLimits.MaximumCombatEventsPerBatch)
-                {
-                    var count = Math.Min(
-                        RealtimeProtocolLimits.MaximumCombatEventsPerBatch,
-                        recipientEvents.Count - offset);
-                    sender.SendControl(peer, RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
-                        serverTick,
-                        recipientEvents.GetRange(offset, count).ToArray())));
-                }
+                SendEvents(peer, recipient.Events, serverTick);
             }
 
             recipient.Events.Clear();
@@ -343,6 +392,40 @@ internal sealed class CombatReplicator(
         {
             eventsByRecipient.Clear();
         }
+    }
+
+    // A recipient's events of the tick in their order, in batches of at most the batch limit
+    // that each fit one packet.
+    private void SendEvents(IRealtimePeerConnection peer, List<RealtimeCombatEvent> recipientEvents, uint serverTick)
+    {
+        var start = 0;
+        var size = RealtimeProtocol.CombatEventBatchEmptyPacketSize;
+        for (var index = 0; index < recipientEvents.Count; index++)
+        {
+            var entrySize = RealtimeProtocol.CombatEventBatchEntrySize(recipientEvents[index]);
+            if (index > start
+                && (index - start == RealtimeProtocolLimits.MaximumCombatEventsPerBatch
+                    || size + entrySize > RealtimeProtocol.MaximumPacketSize))
+            {
+                SendBatch(peer, recipientEvents, start, index - start, serverTick);
+                start = index;
+                size = RealtimeProtocol.CombatEventBatchEmptyPacketSize;
+            }
+
+            size += entrySize;
+        }
+
+        if (start < recipientEvents.Count)
+        {
+            SendBatch(peer, recipientEvents, start, recipientEvents.Count - start, serverTick);
+        }
+    }
+
+    private void SendBatch(IRealtimePeerConnection peer, List<RealtimeCombatEvent> recipientEvents, int start, int count, uint serverTick)
+    {
+        sender.SendControl(peer, RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+            serverTick,
+            recipientEvents.GetRange(start, count).ToArray())));
     }
 
     private void AddViewers(ulong entityId, int eventIndex, bool everyViewer)

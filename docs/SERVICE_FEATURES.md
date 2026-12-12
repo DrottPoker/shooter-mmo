@@ -1730,8 +1730,8 @@ SimulationWorker loads its World content before binding UDP:
 - The compiled ability catalog from `SimulationWorker:AbilityCatalogPath`,
   verified strictly with every rule of the ability compiler and its revision,
   with every weapon family that a requirement names checked against the item
-  catalog. It logs the revision. Nothing uses the abilities yet, as
-  [Ability System Design](ABILITY_SYSTEM_DESIGN.md#status) describes.
+  catalog. It logs the revision. Combat uses its abilities, as
+  [Target-Based Combat](#target-based-combat) describes.
 - The combat rules and the character appearance content, as
   [Target-Based Combat](#target-based-combat) and
   [Character Looks](#character-looks) describe.
@@ -1931,8 +1931,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   combatant, alive, and not the attacker itself, and that is a character only
   when the rule set allows it. `ClearTarget` clears the target. The target stays
   selected until it dies or leaves, or the rule set no longer allows it. Combat
-  intents share a per-peer budget of 8 per second with a burst of 12; more
-  return `combat_intent_rate_limited`.
+  intents and ability intents share a per-peer budget of 8 per second with a
+  burst of 12; more return `combat_intent_rate_limited`.
 - On every tick, a character with a target attacks on its weapon's cooldown when
   it stands still, the target's bounds are within the weapon range, the line of
   sight from eye height reaches the target's center, a weapon is equipped in
@@ -2043,6 +2043,46 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   player. An item intent or an NPC or vendor action whose expected revision only
   arrow batches advanced is sent with the newest revision instead. Corpse
   operations carry no expected character revision.
+- An `AbilityIntent` uses an ability of the
+  [ability catalog](../content/README.md#abilities) on the entity it names, as
+  [Ability System Design](ABILITY_SYSTEM_DESIGN.md#using-an-ability) describes,
+  and the worker answers every readable intent of a combatant with
+  `AbilityIntentResult`; a peer without a combatant is rejected with
+  `combat_unavailable` and an unreadable intent with `combat_intent_invalid`. A
+  dead character gets `combat_character_dead`. Then the checks run in this
+  order, and the first that fails answers: an id the catalog lacks is
+  `ability_unknown`; an ability with a cast time, a target rule other than
+  hostile, or an effect other than Damage on the target is `ability_not_available` for now; the equipment lockout or a
+  pending equipment change is `ability_equipment_lockout`; a main hand weapon of
+  another combat style or family than the ability requires is
+  `ability_weapon_required`; a Ranged ability with a share of the weapon's damage
+  without an arrow of the bow's family is `ability_ammunition_missing`; a running
+  cooldown of the ability is `ability_on_cooldown`, and then the global cooldown,
+  for an ability that obeys it, `ability_global_cooldown`; no target is
+  `ability_target_required`, and a target that the attack would refuse gets the
+  attack's code, such as `combat_target_dead`; a moving character is
+  `ability_moving` unless the ability is usable while moving; a target whose
+  bounds lie beyond the weapon's range or the ability's fixed range is
+  `ability_out_of_range`; a fresh line of sight check that fails is
+  `ability_line_of_sight_blocked`; and too little mana is
+  `ability_not_enough_mana`. A refused ability spends nothing.
+- A used ability spends its mana and, for a Ranged ability, one arrow for each
+  Damage effect with a weapon share, as a shot does, starts its own cooldown
+  and, when it obeys it, the global cooldown from the tick of the use, makes its target the character's
+  target when it was another, which starts the attack on it, and puts both sides
+  in combat. A target that stays the same leaves the swing timers and an attack
+  in its windup as they were. It sends `AbilityReleased` and deals every Damage
+  effect at once, each through the hit path of an attack: the main hand's
+  weapon roll for an amount with a weapon share, then the arrow's roll for a
+  Ranged ability, the amount by `AbilityAmounts.Roll` with the attacker's stat,
+  then the critical roll; an ability's amount takes no Power and no off-hand
+  share, and the strike resolves at the target as any strike. The cooldowns
+  live on the character's combatant, so a death, a respawn, a place change, an
+  equipment change, and a reconnect of the same session keep them. The owner
+  gets `OwnerAbilityState` after every join, also a reconnect, and after every
+  use that started a cooldown, at the end of the combat phase with the owner
+  state of the same tick; a cooldown that ends sends nothing. A development bot,
+  a lingering body without a peer, and every viewer get none.
 - A hit that brings health to 0 kills at once, so a later arrow of the same tick
   neither hits nor takes the kill, and a character killed by an arrow does not
   shoot in that tick any more. The killed character stops moving, its world
@@ -3056,6 +3096,7 @@ variable, and codes composed at run time are not seen by it.
 | World interaction notices | For a committed operation, in `WorldInteractionResult.NoticeCode`: `interaction_opened` with the capability's name as the argument `capability`, `gathering_started` with the same argument, `insurance_applied`, `insurance_removed`, `vendor_purchased`, `vendor_sold`, `quest_accepted`, `quest_abandoned`, `quest_items_regranted`, `quest_objective_completed`, `quest_items_delivered`, `quest_completed`, `quest_kill_counted` |
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
+| Abilities | `ability_unknown`, `ability_not_available`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
 | Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level or experience tool |
 | Looks | `appearance_unavailable`, `appearance_change_in_flight`, `appearance_change_failed`, `invalid_appearance_intent` |
 | Unity client | `item_catalog_update_required` |
