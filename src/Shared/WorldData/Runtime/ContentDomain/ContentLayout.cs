@@ -128,6 +128,11 @@ namespace Mmorpg.WorldData.Content
             return Path.Combine(contentRoot, Quests.QuestCatalogFormat.QuestsDirectoryName);
         }
 
+        public static string AbilitiesDirectory(string contentRoot)
+        {
+            return Path.Combine(contentRoot, Abilities.AbilityCatalogFormat.AbilitiesDirectoryName);
+        }
+
         // The character appearance content: the kinds of a look and what every body model offers.
         public static string CharacterAppearancePath(string contentRoot)
         {
@@ -203,6 +208,11 @@ namespace Mmorpg.WorldData.Content
         public static string GeneratedQuestCatalogPath(string generatedRoot)
         {
             return Path.Combine(generatedRoot, "Quests", Quests.QuestCatalogFormat.CatalogFileName);
+        }
+
+        public static string GeneratedAbilityCatalogPath(string generatedRoot)
+        {
+            return Path.Combine(generatedRoot, "Abilities", Abilities.AbilityCatalogFormat.CatalogFileName);
         }
 
         public static string GeneratedWorldActorSpawnsPath(string generatedRoot, string worldId)

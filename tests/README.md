@@ -15,9 +15,9 @@ and the check before every push in
 | Project | Path | Covers |
 | --- | --- | --- |
 | `Mmorpg.Testing` | `Testing/Mmorpg.Testing` | Library: repository paths, the PostgreSQL and Redis fact attributes, a fake Redis that answers GameService's readiness probe, per-test databases copied from templates, golden files, trait names, and the metric names that the files in `observability` reference |
-| `Mmorpg.Testing.Content` | `Testing/Mmorpg.Testing.Content` | Library: item catalog, world actor, quest catalog, and collision world loaders that use the content tools |
+| `Mmorpg.Testing.Content` | `Testing/Mmorpg.Testing.Content` | Library: item catalog, world actor, quest catalog, ability catalog, and collision world loaders that use the content tools |
 | `Mmorpg.GameService.Testing` | `Testing/Mmorpg.GameService.Testing` | Library, the GameService test kit: the PostgreSQL test context, the test composition and its offline variant, the API test hosts, services that issue policy and quest item commands as the system actor, the item scenario world, `EconomyAudit`, which runs the economy audit with every module's checks and which scenario tests end with, the traced item transaction service with its SQL trace recorder, and the GameService source map and assembly list |
-| `Mmorpg.Shared.Tests` | `Shared/Mmorpg.Shared.Tests` | GameProtocol, GameSimulation, WorldData, and the item catalog, world actor, and quest catalog compilers; links the Unity EditMode movement scenario, realtime protocol golden cases, and content hash coverage helper |
+| `Mmorpg.Shared.Tests` | `Shared/Mmorpg.Shared.Tests` | GameProtocol, GameSimulation, WorldData, and the item catalog, world actor, quest catalog, and ability catalog compilers; links the Unity EditMode movement scenario, realtime protocol golden cases, and content hash coverage helper |
 | `Mmorpg.Server.Common.Tests` | `Server/Mmorpg.Server.Common.Tests` | `Mmorpg.Server.Common` |
 | `Mmorpg.Server.Telemetry.Tests` | `Server/Mmorpg.Server.Telemetry.Tests` | `Mmorpg.Server.Telemetry`: export options, metric views, resource, sampling, and provider registration |
 | `Mmorpg.GameService.Platform.Tests` | `Server/Mmorpg.GameService.Platform.Tests` | GameService Platform |

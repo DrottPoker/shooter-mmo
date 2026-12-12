@@ -3,13 +3,15 @@ using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Corpses;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.WorldActors;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
 // What combat needs beyond the realtime services. The item catalog always carries its stat
-// catalog, which gives every character its stats.
+// catalog, which gives every character its stats. The ability catalog is loaded for the ability
+// system, which nothing uses yet; without it no ability exists.
 internal sealed record CombatDependencies(
     CombatRules Rules,
     ItemCatalogRuntimeDocument ItemCatalog,
@@ -17,7 +19,8 @@ internal sealed record CombatDependencies(
     GameServiceClient? GameServiceClient,
     MobCorpseLifecycleService? MobCorpses,
     CombatMetrics? Metrics,
-    ICombatRandom? Random = null)
+    ICombatRandom? Random = null,
+    AbilityCatalogRuntimeDocument? Abilities = null)
 {
     // Combat with the default rules, the given item catalog, no Mobs, and no GameService.
     public static CombatDependencies CreateDefault(ItemCatalogRuntimeDocument itemCatalog)
@@ -35,7 +38,8 @@ internal sealed record CombatDependencies(
             provider.GetRequiredService<GameServiceClient>(),
             provider.GetRequiredService<MobCorpseLifecycleService>(),
             provider.GetRequiredService<CombatMetrics>(),
-            provider.GetService<ICombatRandom>()));
+            provider.GetService<ICombatRandom>(),
+            provider.GetRequiredService<AbilityCatalogRuntimeDocument>()));
     }
 }
 

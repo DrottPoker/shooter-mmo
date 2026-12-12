@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Quests;
@@ -138,6 +139,25 @@ namespace Mmorpg.WorldData.Text
             }
 
             return TextTable.Create(TextTableIds.Quests, TextTableFormat.SourceLocale, entries);
+        }
+
+        // The names and descriptions of the authored abilities. The compiled ability catalog
+        // carries none.
+        public static TextTableDocument FromAbilityCatalog(AbilityCatalogAuthoringDocument catalog)
+        {
+            if (catalog == null)
+            {
+                throw new ArgumentNullException(nameof(catalog));
+            }
+
+            var entries = new List<TextTableEntry>();
+            foreach (var ability in catalog.Abilities ?? Array.Empty<AbilityAuthoringEntry>())
+            {
+                Add(entries, TextKeys.AbilityName(ability.Id), ability.DisplayName);
+                Add(entries, TextKeys.AbilityDescription(ability.Id), ability.Description);
+            }
+
+            return TextTable.Create(TextTableIds.Abilities, TextTableFormat.SourceLocale, entries);
         }
 
         private static void Add(List<TextTableEntry> entries, string key, string text)

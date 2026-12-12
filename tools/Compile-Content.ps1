@@ -1,7 +1,7 @@
 # Compiles all game content in the order the compilers need, so one command brings every
 # compiled file up to date after a content change, a format change, or a merge conflict in a
-# compiled file. The order is items, actors, collision, quests, and the hand-written text
-# tables, then the test fixtures: the item fixture catalog and the quest fixture catalog.
+# compiled file. The order is items, actors, collision, quests, abilities, and the hand-written
+# text tables, then the test fixtures: the item fixture catalog and the quest fixture catalog.
 #
 # -Verify writes nothing and fails when a compiled file is stale, which is what CI checks.
 # Without it the script ends by listing the compiled files that changed.
@@ -52,6 +52,7 @@ $compilers = @(
     "WorldActorCompiler",
     "WorldCollisionCompiler",
     "QuestCatalogCompiler",
+    "AbilityCatalogCompiler",
     "TextTableCompiler"
 )
 $fixtureTests = "tests/Tools/Mmorpg.Tools.Tests"
@@ -71,6 +72,7 @@ try {
     Invoke-Compiler "World actors" "WorldActorCompiler"
     Invoke-Compiler "World collision" "WorldCollisionCompiler"
     Invoke-Compiler "Quest catalog" "QuestCatalogCompiler"
+    Invoke-Compiler "Ability catalog" "AbilityCatalogCompiler"
     Invoke-Compiler "Text tables" "TextTableCompiler"
     Invoke-Compiler "Item fixture catalog" "ItemCatalogCompiler" @(
         "--content-root", "tests/Fixtures/ItemCatalog/content",

@@ -55,7 +55,8 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 #   art-views        tools/ci/Test-ArtViews.ps1
 #   observability    tools/Verify-Observability.ps1
 #   deploy           tools/Verify-Deployment.ps1
-#   verify-content   the item catalog, world collision, world actor, quest catalog, and text table verifiers
+#   verify-content   the item catalog, world collision, world actor, quest catalog, ability catalog, and
+#                    text table verifiers
 #   verify-protocol  the realtime protocol verifier
 # A content compiler's verifier also runs whenever its tool project is selected, and every
 # changed PowerShell script gets a syntax check.
@@ -144,6 +145,7 @@ $verifiers = @(
     @{ Name = "world actors"; Tool = "Mmorpg.Tools.WorldActorCompiler"; Token = "verify-content" },
     @{ Name = "world collision"; Tool = "Mmorpg.Tools.WorldCollisionCompiler"; Token = "verify-content" },
     @{ Name = "quest catalog"; Tool = "Mmorpg.Tools.QuestCatalogCompiler"; Token = "verify-content" },
+    @{ Name = "ability catalog"; Tool = "Mmorpg.Tools.AbilityCatalogCompiler"; Token = "verify-content" },
     @{ Name = "text tables"; Tool = "Mmorpg.Tools.TextTableCompiler"; Token = "verify-content" },
     @{ Name = "realtime protocol"; Tool = "Mmorpg.Tools.ProtocolGenerator"; Token = "verify-protocol" }
 )

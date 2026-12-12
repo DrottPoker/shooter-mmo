@@ -31,6 +31,9 @@ content/
   quests/
     catalog.json                    the active quest limit and the retired quest ids
     definitions/<quest-id>.json     one quest definition per file
+  abilities/
+    catalog.json                    the catalog id and the global cooldown
+    definitions/<ability-id>.json   one ability definition per file
   worlds/<world-id>/
     world.json                      World manifest read by both services: id, display name,
                                     client scene, ground height, bounds, places, transitions,
@@ -1169,6 +1172,57 @@ drop, a reward choice, a start item, a delivery to another NPC, several steps,
 and a follow-up that requires two quests, and that Development World 2 places
 everything it needs.
 
+## Abilities
+
+`abilities/catalog.json` holds `formatVersion`, `catalogId`, and
+`globalCooldownSeconds`, the one global cooldown that every ability shares,
+above 0 and at most 10 seconds. Every file in `abilities/definitions` is one
+ability of [Ability Definitions](../docs/ABILITY_SYSTEM_DESIGN.md#ability-definitions).
+Every field is required, except that `weaponRequirement` and `range` may be
+`null` or left out where the table allows it:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `ability.` followed by a lower_snake name, the file's name |
+| `displayName`, `description` | The name and the line of the tooltip, each one trimmed line of at most 64 and 500 characters |
+| `combatStyle` | `melee`, `ranged`, `magic`, or `none`; an ability that deals damage has a combat style |
+| `weaponRequirement` | `null`, or exactly one of `combatStyle`, a weapon's combat style, and `weaponFamilies`, 1 to 16 weapon families of the item catalog |
+| `targetRule` | `hostile`, `friendly_or_self`, `self`, or `none` |
+| `range` | `{ "kind": "weapon" }`, the main-hand weapon's range, which needs a weapon requirement, or `{ "kind": "fixed", "distance": <metres> }`, above 0 and at most 64; `null` for `self` and `none` |
+| `manaCost` | 0 to 100,000 |
+| `castTimeSeconds`, `cooldownSeconds` | 0 to 30 and 0 to 3600; 0 is an instant ability and no cooldown |
+| `globalCooldown`, `usableWhileMoving` | Whether the ability starts and obeys the global cooldown, and whether it may be used while moving |
+| `effects` | 1 to 4 effects |
+
+An effect has a `kind`, `damage` or `heal`, a `recipient`, `target` or `self`,
+a `damageType` for damage, which a heal leaves out, and an `amount` with the
+whole numbers `base`, 0 to 100,000, `weaponPercent` and `statPercent`, 0 to
+1000, and `stat`, a stat id or `null`. The compiler also rejects:
+
+- An amount whose three parts are all 0, a `statPercent` without a `stat`, and
+  a `stat` with a `statPercent` of 0.
+- Damage with a `stat` other than `melee_power`, `ranged_power`, or
+  `magic_power`; a heal with a `stat` other than `healing_power` or with a
+  `weaponPercent`.
+- A `weaponPercent` without a weapon requirement, and a damage `weaponPercent`
+  whose required weapons have another combat style than the ability.
+- Damage on the target without `hostile`, a heal on the target without
+  `friendly_or_self`, and an effect on the target of a `self` or `none`
+  ability.
+
+The checked-in abilities are the first three of the ability system:
+
+| Ability | Use | Amount |
+| --- | --- | --- |
+| `ability.heavy_strike`, "Heavy Strike" | Melee, a Melee weapon, a hostile target at the weapon's range, instant, 12 s cooldown | 150 % of the weapon roll + 40 % of Melee Power, normal damage |
+| `ability.fire_bolt`, "Fire Bolt" | Magic, a Magic weapon, a hostile target within 10 m, the Oak Staff's range, 12 mana, a 2 s cast, 8 s cooldown | 30 + 80 % of Magic Power, fire damage |
+| `ability.mend`, "Mend" | No weapon, a friend or the caster within 10 m, 15 mana, a 2 s cast, 10 s cooldown | 25 + 100 % of Healing Power, a heal |
+
+All three obey the global cooldown and cannot be used while moving.
+`AbilityContentTests` pins them. The compiled catalog holds no `null`: an
+absent weapon requirement, damage type, or stat is written empty, and an
+ability without a target has the range kind `none`.
+
 ## Combat Rules
 
 `combat/combat-rules.json` holds the combat values that belong to no item or
@@ -1323,9 +1377,11 @@ at `src/Shared/WorldData/Generated/`:
 | `Worlds/<world-id>/world-actor-spawns.json` | the World's `actor-spawns.json`, checked against `Actors/core.actor-catalog.json` | `tools/WorldActorCompiler` |
 | `WorldCollision/<world-id>/` | the World's `collision.json` and the boxes of its placed resource nodes from the actor catalog and `world-actor-spawns.json` | `tools/WorldCollisionCompiler` |
 | `Quests/core.quest-catalog.json` | `quests/`, checked against `Items/core.item-catalog.json`, the actor catalog, and every World's `world-actor-spawns.json` | `tools/QuestCatalogCompiler` |
+| `Abilities/core.ability-catalog.json` | `abilities/`, with weapon requirements checked against the weapon families of `Items/core.item-catalog.json` | `tools/AbilityCatalogCompiler` |
 | `Text/en/items.text-table.json` | the names in `items/` | `tools/ItemCatalogCompiler` |
 | `Text/en/actors.text-table.json` | the names, examine texts, and capability texts in `actors/` | `tools/WorldActorCompiler` |
 | `Text/en/quests.text-table.json` | the texts in `quests/` | `tools/QuestCatalogCompiler` |
+| `Text/en/abilities.text-table.json` | the names and descriptions in `abilities/` | `tools/AbilityCatalogCompiler` |
 | `Text/en/messages.text-table.json` | `text/messages.json` | `tools/TextTableCompiler` |
 | `Text/en/ui.text-table.json` | `text/ui.json` | `tools/TextTableCompiler` |
 
@@ -1338,7 +1394,7 @@ Addressables folder entry.
 The builds copy what each process reads into its output `WorldData` folder:
 GameService gets the item catalog, `appearance.json`, and every `world.json`,
 and SimulationWorker additionally gets `combat-rules.json`, the actor catalog in
-`WorldData/Actors/`, and every World's `world-actor-spawns.json` and collision
+`WorldData/Actors/`, the ability catalog in `WorldData/Abilities/`, and every World's `world-actor-spawns.json` and collision
 chunks next to its `world.json`. The actor catalog lies outside
 `WorldData/Worlds/`, where every directory is a World. GameService also copies
 `development/item-packages.json` and `progression/progression-rules.json`,
@@ -1378,6 +1434,7 @@ describes, as a path whose segments are separated by `/`:
 | A faction's name | `faction/<faction-id>/name` |
 | A quest's title, offer, progress, and completion text | `quest/<quest-id>/title`, `.../offer`, `.../progress`, `.../completion` |
 | An objective's text and the line of a talk-to objective | `quest/<quest-id>/step/<step-id>/objective/<objective-id>/text` and `.../line` |
+| An ability's name and description | `ability/<ability-id>/name` and `ability/<ability-id>/description` |
 
 A text that content leaves empty has no entry. A text is at most 2000
 characters, has no whitespace around it, and holds no control character but a
@@ -1409,6 +1466,10 @@ talk-to objective are required in `quests/` and go only into the quest text
 table, so a new wording changes neither the compiled catalog nor its revision,
 and GameService and the worker hold no quest text. A compiled quest catalog
 that holds a text is refused.
+
+The compiled ability catalog carries no text either. An ability's name and
+description are required in `abilities/` and go only into the ability text
+table. No client reads the ability table yet.
 
 So no compiled content holds a text, and no server stores or sends one in its
 own data: every text of the content is in a text table, which only the client
@@ -1516,7 +1577,7 @@ compiler, because actor content refers to item content: the actor compiler reads
 vendor capabilities, and resource profiles against it. Run the collision and
 quest compilers after the actor compiler, because they read the compiled actor
 catalog and World spawns; the quest compiler also reads the compiled item
-catalog. From the
+catalog, and so does the ability compiler. From the
 repository root:
 
 ```powershell
@@ -1524,6 +1585,7 @@ dotnet run --project tools/ItemCatalogCompiler
 dotnet run --project tools/WorldActorCompiler
 dotnet run --project tools/WorldCollisionCompiler
 dotnet run --project tools/QuestCatalogCompiler
+dotnet run --project tools/AbilityCatalogCompiler
 dotnet run --project tools/TextTableCompiler
 ```
 
@@ -1548,8 +1610,9 @@ actor compiler prints the actor catalog revision with its
 number of definitions and every World's spawn revision with its number of
 runtime instances, the
 collision compiler prints every World with its revision and chunk count, and the
-quest compiler prints the quest catalog revision with its number of quests. The
-item, actor, and quest compilers each also print their text table with its
+quest compiler prints the quest catalog revision with its number of quests, and
+the ability compiler the ability catalog revision with its number of abilities.
+The item, actor, quest, and ability compilers each also print their text table with its
 revision and its number of texts, and the text table compiler prints the
 messages table.
 
@@ -1586,6 +1649,8 @@ id, give the later change the next free number before compiling. GitHub shows co
   describes. A Unity client fetches the new files from GameService at its next
   start and needs no new build; one that runs across the change asks the
   player to restart it.
+- A change of the ability catalog: compile it, commit the generated files, and
+  restart SimulationWorker, which loads it at start. No client reads it yet.
 - A new item also needs a client build for its icon, model, garment, or
   attachment, because the item presentation catalog and the art ship in the
   build; until then the item shows the placeholder icon.
@@ -1622,6 +1687,7 @@ describes the last two.
 Each compiled document has one `Stamp` function that writes all its hashes
 from its content, first the structural fingerprints of its elements and then
 the revision: `ItemCatalogCompiler.Stamp`, `QuestCatalogCompiler.Stamp`,
+`AbilityCatalogCompiler.Stamp`,
 `WorldActorCompiler.StampCatalog` and `WorldActorCompiler.StampSpawns` for the
 two actor documents, `TextTable.Stamp`, and
 `ItemPresentationCatalogCompiler.Stamp`. Every serialized field of a compiled

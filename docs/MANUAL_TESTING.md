@@ -2044,6 +2044,19 @@ Expected result: the worker logs `Activated <n> world actors from revision
 <revision>`, the actors come back from the compiled World data with new runtime
 identities, and no old actor or interaction survives.
 
+### The Ability Catalog At Worker Start
+
+1. Start SimulationWorker as [Start The Stack](#start-the-stack) describes.
+2. Change `"manaCost": 12` to `"manaCost": 13` in
+   `src/Shared/WorldData/Generated/Abilities/core.ability-catalog.json`, start
+   the worker again, then undo the change with
+   `git restore src/Shared/WorldData/Generated/Abilities`.
+
+Expected result: in step 1 the worker logs `Loaded ability catalog core
+revision <revision> with 3 abilities.` In step 2 it stops at startup with `The
+compiled ability catalog is invalid: runtime ability catalog revision does not
+match its content.` Nothing in the game uses an ability yet.
+
 ## Quests
 
 ### The Quest Dialog

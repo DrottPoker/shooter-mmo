@@ -66,6 +66,13 @@
           "xunit.v3.extensibility.core": "[4.0.2, )"
         }
       },
+      "mmorpg.tools.abilitycatalogcompiler": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.Tools.ContentPipeline": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )"
+        }
+      },
       "mmorpg.tools.contentpipeline": {
         "type": "Project",
         "dependencies": {

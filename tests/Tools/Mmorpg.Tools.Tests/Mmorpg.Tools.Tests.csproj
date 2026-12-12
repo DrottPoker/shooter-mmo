@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\..\tools\AbilityCatalogCompiler\Mmorpg.Tools.AbilityCatalogCompiler.csproj" />
     <ProjectReference Include="..\..\..\tools\ActiveSimulationBots\Mmorpg.Tools.ActiveSimulationBots.csproj" />
     <ProjectReference Include="..\..\..\tools\StackStressGenerator\Mmorpg.Tools.StackStressGenerator.csproj" />
     <ProjectReference Include="..\..\..\tools\ContentPipeline\Mmorpg.Tools.ContentPipeline.csproj" />

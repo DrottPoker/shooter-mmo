@@ -26,11 +26,12 @@ namespace Mmorpg.WorldData.Text
         public const string Items = "items";
         public const string Actors = "actors";
         public const string Quests = "quests";
+        public const string Abilities = "abilities";
         public const string Messages = "messages";
         public const string Ui = "ui";
 
         public static readonly IReadOnlyList<string> All = Array.AsReadOnly(
-            new[] { Actors, Items, Messages, Quests, Ui });
+            new[] { Abilities, Actors, Items, Messages, Quests, Ui });
     }
 
     [Serializable]

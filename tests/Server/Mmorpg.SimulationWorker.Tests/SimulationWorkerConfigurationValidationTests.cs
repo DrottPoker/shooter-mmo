@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Mmorpg.Server.Common.Abilities;
 using Mmorpg.Server.Common.Items;
 using Mmorpg.Server.Common.Quests;
 using Mmorpg.Server.Common.Worlds;
@@ -154,6 +155,30 @@ public sealed class SimulationWorkerConfigurationValidationTests
         Assert.Equal(
             Path.GetFullPath(RepositoryPaths.QuestCatalogFixtureRuntimePath),
             configured.QuestCatalogPath);
+    }
+
+    [Fact]
+    public void SimulationWorkerReadsTheAbilityCatalogCopiedToItsOutputUnlessConfigured()
+    {
+        var defaults = SimulationWorkerConfig.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(WorkerSettings())
+            .Build());
+        var configuredPath = Path.Combine(Path.GetTempPath(), "configured-ability-catalog.json");
+        var settings = WorkerSettings();
+        settings["SimulationWorker:AbilityCatalogPath"] = configuredPath;
+        var configured = SimulationWorkerConfig.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(settings)
+            .Build());
+
+        Assert.Equal(
+            Path.GetFullPath(Path.Combine(
+                AppContext.BaseDirectory,
+                SimulationWorkerConfig.DefaultAbilityCatalogPath)),
+            defaults.AbilityCatalogPath);
+        Assert.Equal(
+            AbilityCatalogTestData.Compile().Revision,
+            AbilityCatalogFileLoader.Load(defaults.AbilityCatalogPath).Revision);
+        Assert.Equal(Path.GetFullPath(configuredPath), configured.AbilityCatalogPath);
     }
 
     [Fact]

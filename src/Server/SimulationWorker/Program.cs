@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
+using Mmorpg.Server.Common.Abilities;
 using Mmorpg.Server.Common.Characters;
 using Mmorpg.Server.Common.Configuration;
 using Mmorpg.Server.Common.Health;
@@ -26,6 +27,7 @@ using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.Telemetry;
 using Mmorpg.SimulationWorker.WorldActors;
 using Mmorpg.SimulationWorker.WorldCollision;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Quests;
 
@@ -89,6 +91,8 @@ var itemCatalog = ItemCatalogFileLoader.Load(config.ItemCatalogPath);
 WorldActorItemReferences.Validate(worldActorRuntime.Catalog, itemCatalog);
 var questCatalog = QuestCatalogFileLoader.Load(config.QuestCatalogPath);
 QuestItemReferences.Validate(questCatalog.Quests, itemCatalog);
+var abilityCatalog = AbilityCatalogFileLoader.Load(config.AbilityCatalogPath);
+AbilityItemReferences.Validate(abilityCatalog, itemCatalog);
 var combatRules = CombatRulesLoader.Load(config.CombatRulesPath);
 var appearanceCatalog = CharacterAppearanceFileLoader.Load(config.CharacterAppearancePath);
 var developmentItemInteractionOptions =
@@ -126,6 +130,7 @@ builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(worldActorRuntime);
 builder.Services.AddSingleton(itemCatalog);
 builder.Services.AddSingleton(questCatalog);
+builder.Services.AddSingleton(abilityCatalog);
 builder.Services.AddSingleton(combatRules);
 builder.Services.AddSingleton(appearanceCatalog);
 builder.Services.AddSingleton<CharacterLookStore>();
@@ -276,6 +281,12 @@ logger.LogInformation(
     worldActorRuntime.Catalog.Actors.Length,
     worldActorRuntime.Spawns.Revision,
     worldActorRuntime.Spawns.SpawnInstances.Length);
+
+logger.LogInformation(
+    "Loaded ability catalog {AbilityCatalogId} revision {AbilityCatalogRevision} with {AbilityCount} abilities.",
+    abilityCatalog.CatalogId,
+    abilityCatalog.Revision,
+    abilityCatalog.Abilities.Length);
 
 if (telemetryOptions.IsEnabled)
 {

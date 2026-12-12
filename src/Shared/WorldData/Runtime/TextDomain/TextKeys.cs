@@ -119,6 +119,17 @@ namespace Mmorpg.WorldData.Text
             return Join("quest", questId, "step", stepId, "objective", objectiveId, "line");
         }
 
+        public static string AbilityName(string abilityId)
+        {
+            return Join("ability", abilityId, "name");
+        }
+
+        // The line of an ability's tooltip under its name.
+        public static string AbilityDescription(string abilityId)
+        {
+            return Join("ability", abilityId, "description");
+        }
+
         // The text for a code that a server sends: an error, a closure, or a notice.
         public static string Message(string code)
         {

@@ -1,0 +1,29 @@
+{
+    "id": "ability.mend",
+    "displayName": "Mend",
+    "description": "Closes the wounds of a friend, or your own.",
+    "combatStyle": "none",
+    "weaponRequirement": null,
+    "targetRule": "friendly_or_self",
+    "range": {
+        "kind": "fixed",
+        "distance": 10
+    },
+    "manaCost": 15,
+    "castTimeSeconds": 2,
+    "cooldownSeconds": 10,
+    "globalCooldown": true,
+    "usableWhileMoving": false,
+    "effects": [
+        {
+            "kind": "heal",
+            "recipient": "target",
+            "amount": {
+                "base": 25,
+                "weaponPercent": 0,
+                "stat": "healing_power",
+                "statPercent": 100
+            }
+        }
+    ]
+}

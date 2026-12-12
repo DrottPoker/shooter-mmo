@@ -545,12 +545,20 @@
         "dependencies": {
           "Mmorpg.GameSimulation": "[1.0.0, )",
           "Mmorpg.Testing": "[1.0.0, )",
+          "Mmorpg.Tools.AbilityCatalogCompiler": "[1.0.0, )",
           "Mmorpg.Tools.ItemCatalogCompiler": "[1.0.0, )",
           "Mmorpg.Tools.QuestCatalogCompiler": "[1.0.0, )",
           "Mmorpg.Tools.WorldActorCompiler": "[1.0.0, )",
           "Mmorpg.WorldData": "[1.0.0, )",
           "xunit.v3.assert": "[4.0.2, )",
           "xunit.v3.extensibility.core": "[4.0.2, )"
+        }
+      },
+      "mmorpg.tools.abilitycatalogcompiler": {
+        "type": "Project",
+        "dependencies": {
+          "Mmorpg.Tools.ContentPipeline": "[1.0.0, )",
+          "Mmorpg.WorldData": "[1.0.0, )"
         }
       },
       "mmorpg.tools.contentpipeline": {

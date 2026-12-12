@@ -9,6 +9,7 @@ using Mmorpg.Client.Networking;
 using Mmorpg.Client.Ui;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.Client.Worlds;
+using Mmorpg.WorldData.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;
@@ -36,8 +37,8 @@ namespace Mmorpg.Client.Tests.PlayMode
             var bootstrap = Object.FindAnyObjectByType<ClientBootstrap>();
             Assert.That(bootstrap, Is.Not.Null);
 
-            // Both catalogs and the five text tables, from wherever the check found them.
-            Assert.That(bootstrap.ContentReport.Files.Count, Is.EqualTo(7));
+            // Both catalogs and every text table, from wherever the check found them.
+            Assert.That(bootstrap.ContentReport.Files.Count, Is.EqualTo(2 + TextTableIds.All.Count));
             Assert.That(Object.FindAnyObjectByType<ContentCheckPanel>(), Is.Null);
             Assert.That(Object.FindAnyObjectByType<RealtimeSimulationClient>(), Is.Not.Null);
             Assert.That(Object.FindAnyObjectByType<InventoryClientController>(), Is.Not.Null);

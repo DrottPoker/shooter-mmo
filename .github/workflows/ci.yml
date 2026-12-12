@@ -180,6 +180,14 @@ jobs:
           --
           --verify
 
+      - name: Verify ability catalog
+        run: >-
+          dotnet run --project tools/AbilityCatalogCompiler
+          --configuration Release
+          --no-build
+          --
+          --verify
+
       - name: Verify text tables
         run: >-
           dotnet run --project tools/TextTableCompiler
