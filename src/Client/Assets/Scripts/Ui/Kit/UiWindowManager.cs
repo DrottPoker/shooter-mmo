@@ -16,6 +16,7 @@ namespace Mmorpg.Client.Ui
         ToggleInventory,
         ToggleEquipment,
         ToggleQuestLog,
+        ToggleAbilities,
         ToggleDebugMenu,
         ToggleAdminMenu
     }
@@ -423,6 +424,11 @@ namespace Mmorpg.Client.Ui
             if (input.ToggleQuestLogPressedThisFrame)
             {
                 Press(UiCommand.ToggleQuestLog, typing);
+            }
+
+            if (input.ToggleAbilitiesPressedThisFrame)
+            {
+                Press(UiCommand.ToggleAbilities, typing);
             }
 
             if (input.ToggleDebugMenuPressedThisFrame)

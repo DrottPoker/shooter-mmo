@@ -29,6 +29,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         private QuestWindows quests;
         private TemporaryDebugMenu debugMenu;
         private TemporaryAdminMenu adminMenu;
+        private AbilitiesWindow abilities;
 
         [UnitySetUp]
         public IEnumerator LoadWorld()
@@ -46,10 +47,12 @@ namespace Mmorpg.Client.Tests.PlayMode
             quests = Object.FindAnyObjectByType<QuestWindows>();
             debugMenu = Object.FindAnyObjectByType<TemporaryDebugMenu>();
             adminMenu = Object.FindAnyObjectByType<TemporaryAdminMenu>();
+            abilities = Object.FindAnyObjectByType<AbilitiesWindow>();
             Assert.That(manager, Is.Not.Null);
             Assert.That(inventory, Is.Not.Null);
             Assert.That(quests, Is.Not.Null);
             Assert.That(debugMenu, Is.Not.Null);
+            Assert.That(abilities, Is.Not.Null);
             Assert.That(manager.OpenEntries, Is.Empty);
         }
 
@@ -80,6 +83,11 @@ namespace Mmorpg.Client.Tests.PlayMode
             if (adminMenu != null)
             {
                 adminMenu.SetOpen(false);
+            }
+
+            if (abilities != null)
+            {
+                abilities.SetOpen(false);
             }
 
             yield return null;
@@ -195,6 +203,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                          UiCommand.ToggleInventory,
                          UiCommand.ToggleEquipment,
                          UiCommand.ToggleQuestLog,
+                         UiCommand.ToggleAbilities,
                          UiCommand.ToggleDebugMenu,
                          UiCommand.ToggleAdminMenu
                      })
@@ -206,6 +215,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(inventory.IsInventoryOpen, Is.True);
             Assert.That(inventory.IsEquipmentOpen, Is.False);
             Assert.That(quests.IsLogOpen, Is.False);
+            Assert.That(abilities.IsOpen, Is.False);
             Assert.That(debugMenu.IsOpen, Is.False);
             Assert.That(adminMenu == null || !adminMenu.IsOpen, Is.True);
 
@@ -241,6 +251,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             manager.Press(UiCommand.ToggleInventory);
             manager.Press(UiCommand.ToggleEquipment);
             manager.Press(UiCommand.ToggleQuestLog);
+            manager.Press(UiCommand.ToggleAbilities);
             manager.Press(UiCommand.ToggleDebugMenu);
             manager.Press(UiCommand.ToggleAdminMenu);
             inventory.OpenStorage(InventoryContextKind.Bank, InventoryStorageSource.Development);

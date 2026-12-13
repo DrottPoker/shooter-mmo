@@ -133,6 +133,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "ToggleAbilities",
+                    "type": "Button",
+                    "id": "0923263a-428a-496e-87e1-e460d6899fc3",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "TargetNext",
                     "type": "Button",
                     "id": "321e2c1e-ed0f-4468-834c-a9b60c1d20df",
@@ -428,6 +437,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "ToggleQuestLog",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "49cde2b4-0b77-4bce-bb4e-cf834844cb47",
+                    "path": "<Keyboard>/k",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleAbilities",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

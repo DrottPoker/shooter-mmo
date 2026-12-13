@@ -59,15 +59,23 @@ stands in for [ability progression](#deferred-work), which decides later which
 abilities a character has. SimulationWorker refuses an ability that is not on
 the bar, right after the check that the ability exists, and stores a change
 that names only abilities of its catalog; the bar can change at any time, also
-in combat, and a change leaves the cooldowns as they are. Until the bar has an
-editor of its own, the Debug menu's Abilities tab places an ability in a slot
-or empties one. How the servers implement it is in
+in combat, and a change leaves the cooldowns as they are. How the servers
+implement it is in
 [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
+
+Implemented as well: the Abilities window, which `K` opens. It lists every
+ability of the catalog, which every character knows until
+[ability progression](#deferred-work) decides which it has, and the player
+drags an ability from it onto a slot of the bar. While the window is open, the
+slots of the bar can be dragged too, to trade places or to empty a slot; with
+it closed they do not drag, so a fight never rearranges the bar by accident.
+One drop is one stored change of the whole bar, and the slots change only when
+the worker sends the stored bar. The Debug menu's Abilities tab keeps its bar
+section as a check. What the player sees is in [Combat](GAME_FEATURES.md#combat).
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
 casting with its cast bar, the Heal effect, the target rules for friendly
-targets, the action bar and its storage, a window that lists the abilities to
-pick from, changing the bar by drag and drop, the target frame's cast and status
+targets, the action bar and its storage, the target frame's cast and status
 effects, and the icon of a definition.
 
 ## Goals
@@ -351,7 +359,8 @@ The target frame shows the target's name, health, cast, and status effects.
 - Both bars are stored for the character, so they follow it to every Shard and
   client.
 - For now both bars can be changed at any time. Whether a change is locked in
-  combat is decided with ability progression.
+  combat is decided with ability progression. The client lets the ability
+  bar's slots be dragged only while the Abilities window is open.
 
 ## Authority
 

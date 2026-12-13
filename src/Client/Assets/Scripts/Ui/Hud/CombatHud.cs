@@ -17,9 +17,10 @@ namespace Mmorpg.Client.Ui
     // the health bars over damaged players, the floating damage numbers, and the death overlay.
     // It reads the combat, ability, inventory, and stat states and never decides range, damage,
     // or death: a press of a slot always sends the ability, and the worker answers it. The slots
-    // show the bar that the worker sent last, and are empty until the first. Only the
-    // ability slots take the pointer. It places the world pieces after the camera moved, so they
-    // stay on the heads they belong to.
+    // show the bar that the worker sent last, and are empty until the first. Every slot takes an
+    // ability dragged from the Abilities window, and while that window is open the slots can be
+    // dragged too, as AbilityBarDragDrop describes. Only the ability slots take the pointer. It
+    // places the world pieces after the camera moved, so they stay on the heads they belong to.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.ScreenAnchoredInterface)]
     public sealed class CombatHud : MonoBehaviour
@@ -68,6 +69,9 @@ namespace Mmorpg.Client.Ui
         private WorldHealthBars healthBars;
         private FloatingDamageNumbers damageNumbers;
         private InventoryWindows inventoryWindows;
+        private AbilityDragCoordinator abilityDrag;
+        private AbilityBarDragDrop barDragDrop;
+        private Func<bool> pointerCapture;
         private AbilitySlotView hoveredSlot;
         private AbilityTooltip.Inputs shownTooltipInputs;
         private int shownLevel = int.MinValue;
@@ -140,6 +144,54 @@ namespace Mmorpg.Client.Ui
             return slotStates[slotIndex];
         }
 
+        // The drag of an ability between the Abilities window and the bar, which the window's
+        // rows start too, or null before the HUD is built.
+        internal AbilityDragCoordinator AbilityDrag
+        {
+            get { return abilityDrag; }
+        }
+
+        internal AbilityBarDragDrop BarDragDrop
+        {
+            get { return barDragDrop; }
+        }
+
+        // Whether the bar's slots can be dragged, which the Abilities window allows while it is
+        // open, so a fight never rearranges the bar by accident.
+        internal bool CanRearrangeBar
+        {
+            get { return barDragDrop != null && barDragDrop.CanRearrange; }
+            set
+            {
+                if (barDragDrop != null)
+                {
+                    barDragDrop.CanRearrange = value;
+                }
+            }
+        }
+
+        // The initials of an ability's placeholder icon, from its name.
+        internal string InitialsOf(string abilityId)
+        {
+            return AbilityBarPresentation.Initials(abilityCatalog != null ? abilityCatalog.GetDisplayName(abilityId) : abilityId);
+        }
+
+        // The tooltip of an ability as a slot of the bar shows it, with the numbers for the
+        // character's weapon and stats now.
+        internal string AbilityTooltipText(AbilityDefinition ability)
+        {
+            return AbilityTooltip.Text(abilityCatalog, ability, TooltipInputs(), theme);
+        }
+
+        // Shows a text on the message line above the bar, such as why a drop changed nothing.
+        internal void ShowMessage(string message)
+        {
+            if (messageLine != null)
+            {
+                messageLine.Show(message, Time.unscaledTime);
+            }
+        }
+
         // Called by the composition root before the component is activated.
         public void Initialize(
             UiTheme uiTheme,
@@ -195,6 +247,7 @@ namespace Mmorpg.Client.Ui
             {
                 abilityController.AbilityCompleted += OnAbilityCompleted;
                 abilityController.BarChanged += OnBarChanged;
+                abilityController.BarChangeCompleted += OnBarChangeCompleted;
             }
 
             subscribed = true;
@@ -204,6 +257,18 @@ namespace Mmorpg.Client.Ui
 
         private void OnDestroy()
         {
+            barDragDrop?.Dispose();
+            if (abilityDrag != null)
+            {
+                abilityDrag.DragStarted -= OnAbilityDragStarted;
+            }
+
+            if (inputFocus != null && pointerCapture != null)
+            {
+                inputFocus.RemoveCapture(pointerCapture);
+                pointerCapture = null;
+            }
+
             if (!subscribed)
             {
                 return;
@@ -220,6 +285,7 @@ namespace Mmorpg.Client.Ui
             {
                 abilityController.AbilityCompleted -= OnAbilityCompleted;
                 abilityController.BarChanged -= OnBarChanged;
+                abilityController.BarChangeCompleted -= OnBarChangeCompleted;
             }
 
             subscribed = false;
@@ -324,11 +390,6 @@ namespace Mmorpg.Client.Ui
             }
 
             return true;
-        }
-
-        private void ShowMessage(string message)
-        {
-            messageLine.Show(message, Time.unscaledTime);
         }
 
         private void UpdatePlayerFrame(RealtimeOwnerCombatState owner, CombatServerClock clock)
@@ -542,10 +603,11 @@ namespace Mmorpg.Client.Ui
             PressSlot(slotIndex);
         }
 
+        // A dragged ability shows no tooltip; the drop highlights are the feedback.
         private void OnSlotHoverStarted(AbilitySlotView slot)
         {
             var tooltip = Tooltip;
-            if (tooltip == null || slotAbilities[slot.SlotIndex] == null)
+            if (tooltip == null || slotAbilities[slot.SlotIndex] == null || (abilityDrag != null && abilityDrag.IsDragging))
             {
                 return;
             }
@@ -567,6 +629,17 @@ namespace Mmorpg.Client.Ui
             {
                 hoveredSlot = null;
             }
+        }
+
+        private void OnAbilityDragStarted(AbilityDragPayload payload)
+        {
+            var tooltip = Tooltip;
+            if (hoveredSlot != null && tooltip != null)
+            {
+                tooltip.Hide(hoveredSlot);
+            }
+
+            hoveredSlot = null;
         }
 
         private void OnCombatStateChanged()
@@ -620,6 +693,18 @@ namespace Mmorpg.Client.Ui
                 now);
         }
 
+        // A bar change that the worker refused says why on the line; the bar stays as the worker
+        // stored it.
+        private void OnBarChangeCompleted(RealtimeAbilityBarIntentResult result)
+        {
+            if (result == null || result.Succeeded || messageLine == null)
+            {
+                return;
+            }
+
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Time.unscaledTime);
+        }
+
         private void HideAll()
         {
             playerFrame.SetVisible(false);
@@ -669,6 +754,24 @@ namespace Mmorpg.Client.Ui
                 slot.HoverEnded += OnSlotHoverEnded;
             }
 
+            // A dragged ability draws over every window, on the canvas of the inventory's tooltip.
+            abilityDrag = gameObject.AddComponent<AbilityDragCoordinator>();
+            abilityDrag.Configure(theme, DragRoot);
+            abilityDrag.DragStarted += OnAbilityDragStarted;
+            barDragDrop = new AbilityBarDragDrop(
+                barView,
+                abilityDrag,
+                abilityController,
+                texts,
+                index => slotAbilities[index],
+                InitialsOf,
+                ShowMessage);
+            if (inputFocus != null)
+            {
+                pointerCapture = () => abilityDrag != null && abilityDrag.CapturesPointer;
+                inputFocus.AddCapture(pointerCapture);
+            }
+
             FillSlots(true);
             HideAll();
         }
@@ -695,7 +798,7 @@ namespace Mmorpg.Client.Ui
 
                 slotAbilities[index] = ability;
                 barView[index].SetAbility(
-                    ability != null ? AbilityBarPresentation.Initials(abilityCatalog.GetDisplayName(ability.Id)) : null,
+                    ability != null ? InitialsOf(ability.Id) : null,
                     ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
                 if (useFlow.QueuedSlotIndex == index)
                 {
@@ -707,6 +810,12 @@ namespace Mmorpg.Client.Ui
                     RefreshHoveredTooltip();
                 }
             }
+        }
+
+        private RectTransform DragRoot()
+        {
+            var overlay = inventoryWindows != null ? inventoryWindows.OverlayRoot : null;
+            return overlay != null ? overlay : (RectTransform)hudCanvas.transform;
         }
 
         private void RefreshHoveredTooltip()

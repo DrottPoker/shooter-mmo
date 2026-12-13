@@ -161,10 +161,26 @@ namespace Mmorpg.Client.Combat
         // sends nothing; IsBarChangePending tells that refusal apart.
         public bool TrySetBarSlot(int slotIndex, string abilityId, out Guid operationId, out string error)
         {
-            operationId = Guid.Empty;
             if (slotIndex < 0 || slotIndex >= AbilityBar.SlotCount)
             {
+                operationId = Guid.Empty;
                 error = "The ability bar has no such slot.";
+                return false;
+            }
+
+            return TrySetBar(Bar.With(slotIndex, abilityId), out operationId, out error);
+        }
+
+        // Asks the worker to store a whole bar, such as the bar after a drag that swapped two
+        // slots, so one change of the player is one intent. The same rules as TrySetBarSlot hold:
+        // the bar changes when the worker sends the stored one, and while a change waits for its
+        // answer, another is refused and sends nothing.
+        public bool TrySetBar(AbilityBar bar, out Guid operationId, out string error)
+        {
+            operationId = Guid.Empty;
+            if (bar == null)
+            {
+                error = "An ability bar is required.";
                 return false;
             }
 
@@ -180,7 +196,7 @@ namespace Mmorpg.Client.Combat
                 return false;
             }
 
-            var intent = new RealtimeAbilityBarIntent(Guid.NewGuid(), Bar.With(slotIndex, abilityId).ToWireSlots());
+            var intent = new RealtimeAbilityBarIntent(Guid.NewGuid(), bar.ToWireSlots());
             if (!combatChannel.TrySendAbilityBarIntent(intent))
             {
                 error = "The ability bar change could not be sent.";

@@ -877,7 +877,7 @@ namespace Mmorpg.Client.App
                     uiTheme));
             AddSceneComponentIfMissing<WorldQuestMarkers>(
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
-            AddSceneComponentIfMissing<CombatHud>(
+            var combatHud = AddSceneComponentIfMissing<CombatHud>(
                 hud => hud.Initialize(
                     uiTheme,
                     combatController,
@@ -892,6 +892,14 @@ namespace Mmorpg.Client.App
                     realtime.Diagnostics,
                     combatantViews,
                     inputFocus,
+                    inventoryWindows,
+                    texts));
+            AddSceneComponentIfMissing<AbilitiesWindow>(
+                window => window.Initialize(
+                    uiTheme,
+                    windowManager,
+                    abilityCatalog,
+                    combatHud,
                     inventoryWindows,
                     texts));
             AddSceneComponentIfMissing<ExperienceBar>(

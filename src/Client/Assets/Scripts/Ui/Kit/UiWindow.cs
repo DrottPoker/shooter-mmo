@@ -122,6 +122,16 @@ namespace Mmorpg.Client.Ui
             maximumBodyHeight = Mathf.Max(theme.SlotSize, height);
         }
 
+        // The tallest the whole window grows before its body scrolls, such as the room a screen
+        // leaves it: the body gets what the header, the line, and a shown footer leave.
+        public void SetMaximumHeight(float height)
+        {
+            var layout = GetComponent<VerticalLayoutGroup>();
+            var footer = Footer.gameObject.activeSelf ? theme.ButtonHeight + theme.SectionSpacing : 0f;
+            var chrome = layout.padding.vertical + theme.HeaderHeight + SeparatorHeight(theme) + theme.SectionSpacing + footer;
+            SetMaximumBodyHeight(height - chrome);
+        }
+
         // Sizes the body to its content, at most the maximum, after the content changed. Text
         // measures only while active, so the window must be open.
         public void FitBody()

@@ -130,21 +130,10 @@ namespace Mmorpg.Client.Ui
 
         public void Show(object requester, string value, Vector2 screenPosition)
         {
-            if (requester == null
-                || string.IsNullOrWhiteSpace(value)
-                || (dragCoordinator != null && dragCoordinator.IsDragging))
+            if (Present(requester, value))
             {
-                return;
+                Move(requester, screenPosition);
             }
-
-            // TextMesh Pro measures a text only while it is active, so the tooltip shows first.
-            owner = requester;
-            gameObject.SetActive(true);
-            label.text = value;
-            labelLayout.preferredWidth = Mathf.Min(MaximumWidth, label.preferredWidth + 2f);
-            transform.SetAsLastSibling();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
-            Move(requester, screenPosition);
         }
 
         // Shows the text above a rect of any overlay canvas, such as an ability slot: centred on
@@ -152,20 +141,47 @@ namespace Mmorpg.Client.Ui
         // and inside the bounds. It stays there and does not follow the pointer.
         public void ShowAbove(object requester, string value, RectTransform anchor, RectTransform clear, float gap)
         {
-            if (requester == null
-                || string.IsNullOrWhiteSpace(value)
-                || (dragCoordinator != null && dragCoordinator.IsDragging))
+            if (Present(requester, value))
+            {
+                PlaceAbove(requester, anchor, clear, gap);
+            }
+        }
+
+        // Shows the text beside a rect of any overlay canvas, such as a row of the Abilities
+        // window: the gap right of it with its top at the rect's top, or left of it where the
+        // right has no room, and inside the bounds, so it never covers the rect itself while
+        // the bounds have room. It stays there and does not follow the pointer.
+        public void ShowBeside(object requester, string value, RectTransform beside, float gap)
+        {
+            if (Present(requester, value))
+            {
+                PlaceBeside(requester, beside, gap);
+            }
+        }
+
+        // Places the shown tooltip as ShowBeside does, such as after the canvas size changed.
+        public void PlaceBeside(object requester, RectTransform beside, float gap)
+        {
+            if (requester == null || requester != owner || bounds == null || beside == null)
             {
                 return;
             }
 
-            owner = requester;
-            gameObject.SetActive(true);
-            label.text = value;
-            labelLayout.preferredWidth = Mathf.Min(MaximumWidth, label.preferredWidth + 2f);
-            transform.SetAsLastSibling();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
-            PlaceAbove(requester, anchor, clear, gap);
+            beside.GetWorldCorners(corners);
+            var lower = bounds.InverseTransformPoint(corners[0]);
+            var upper = bounds.InverseTransformPoint(corners[2]);
+            var size = rect.rect.size;
+            var area = bounds.rect;
+            var x = upper.x + gap;
+            if (x + size.x > area.xMax)
+            {
+                x = lower.x - gap - size.x;
+            }
+
+            var position = new Vector2(x, upper.y);
+            position.x = Mathf.Clamp(position.x, area.xMin, Mathf.Max(area.xMin, area.xMax - size.x));
+            position.y = Mathf.Clamp(position.y, Mathf.Min(area.yMax, area.yMin + size.y), area.yMax);
+            rect.anchoredPosition = position;
         }
 
         // Places the shown tooltip as ShowAbove does, such as after the canvas size changed.
@@ -259,6 +275,27 @@ namespace Mmorpg.Client.Ui
             {
                 Hide(null);
             }
+        }
+
+        // Shows the text for the requester before it is placed; nothing shows for an empty text
+        // or during an item drag. TextMesh Pro measures a text only while it is active, so the
+        // tooltip shows first.
+        private bool Present(object requester, string value)
+        {
+            if (requester == null
+                || string.IsNullOrWhiteSpace(value)
+                || (dragCoordinator != null && dragCoordinator.IsDragging))
+            {
+                return false;
+            }
+
+            owner = requester;
+            gameObject.SetActive(true);
+            label.text = value;
+            labelLayout.preferredWidth = Mathf.Min(MaximumWidth, label.preferredWidth + 2f);
+            transform.SetAsLastSibling();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+            return true;
         }
     }
 

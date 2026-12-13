@@ -133,7 +133,7 @@ namespace Mmorpg.Client.Ui
 
         private RectTransform visualRoot;
         private UiTheme theme;
-        private RectTransform dragGhost;
+        private UiDragGhost dragGhost;
         private int carryEndedFrame = -1;
 
         // A drag started, held or carried, with its payload.
@@ -210,12 +210,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            var canvas = visualRoot != null ? visualRoot.GetComponentInParent<Canvas>() : null;
-            MoveTo(
-                eventData.position,
-                canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
-                    ? canvas.worldCamera
-                    : eventData.pressEventCamera);
+            MoveTo(eventData.position, UiDragGhost.EventCamera(visualRoot, eventData));
         }
 
         // Ends a drag that no slot took. Released over nothing of the interface, the payload
@@ -247,19 +242,8 @@ namespace Mmorpg.Client.Ui
             IsDragging = false;
             IsCarrying = false;
             ActivePayload = null;
-            if (dragGhost != null)
-            {
-                var ghostObject = dragGhost.gameObject;
-                dragGhost = null;
-                if (Application.isPlaying)
-                {
-                    Destroy(ghostObject);
-                }
-                else
-                {
-                    DestroyImmediate(ghostObject);
-                }
-            }
+            dragGhost?.Destroy();
+            dragGhost = null;
 
             if (wasDragging)
             {
@@ -307,18 +291,9 @@ namespace Mmorpg.Client.Ui
 
         private void MoveTo(Vector2 screenPosition, Camera eventCamera)
         {
-            if (!IsDragging || dragGhost == null || visualRoot == null)
+            if (IsDragging && dragGhost != null)
             {
-                return;
-            }
-
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    visualRoot,
-                    screenPosition,
-                    eventCamera,
-                    out var localPoint))
-            {
-                dragGhost.anchoredPosition = localPoint + GhostPointerOffset;
+                dragGhost.MoveTo(screenPosition, eventCamera);
             }
         }
 
@@ -373,26 +348,13 @@ namespace Mmorpg.Client.Ui
 
         private Image CreateGhost(Vector2 size)
         {
-            if (visualRoot == null)
+            dragGhost = UiDragGhost.Create(visualRoot, GhostName, size, GhostPointerOffset);
+            if (dragGhost == null)
             {
                 return null;
             }
 
-            var ghostObject = new GameObject(
-                GhostName,
-                typeof(RectTransform),
-                typeof(CanvasGroup),
-                typeof(Image));
-            dragGhost = ghostObject.GetComponent<RectTransform>();
-            dragGhost.SetParent(visualRoot, false);
-            dragGhost.anchorMin = new Vector2(0.5f, 0.5f);
-            dragGhost.anchorMax = new Vector2(0.5f, 0.5f);
-            dragGhost.pivot = new Vector2(0f, 1f);
-            dragGhost.sizeDelta = size;
-            ghostObject.GetComponent<CanvasGroup>().blocksRaycasts = false;
-            ghostObject.GetComponent<CanvasGroup>().alpha = 0.9f;
-            ghostObject.transform.SetAsLastSibling();
-            var image = ghostObject.GetComponent<Image>();
+            var image = dragGhost.Rect.gameObject.AddComponent<Image>();
             image.raycastTarget = false;
             return image;
         }
@@ -404,7 +366,7 @@ namespace Mmorpg.Client.Ui
             Color color)
         {
             var text = UiFactory.Text(
-                dragGhost,
+                dragGhost.Rect,
                 objectName,
                 theme != null ? theme.BodyFont : TMP_Settings.defaultFontAsset,
                 theme != null ? theme.QuantitySize : 15f,

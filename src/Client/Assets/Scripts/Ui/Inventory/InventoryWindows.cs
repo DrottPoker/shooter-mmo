@@ -150,6 +150,14 @@ namespace Mmorpg.Client.Ui
             get { return tooltip; }
         }
 
+        // The root of the canvas in the Tooltips layer, over every window, which draws the
+        // tooltip and what a drag carries, such as a dragged ability's tile; null before the
+        // windows are built.
+        internal RectTransform OverlayRoot
+        {
+            get { return root; }
+        }
+
         // The client's texts, which also name the items, slots, and the currency.
         internal TextCatalog Texts
         {

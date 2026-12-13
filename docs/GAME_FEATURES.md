@@ -21,11 +21,12 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 | Middle mouse button, dragged | Turns and tilts the camera |
 | Arrow keys | Left and right turn the camera, up and down tilt it |
 | Scroll wheel | Zooms the camera |
-| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
+| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer, a dragged ability, or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
 | `Tab` | Makes the next hostile in front of the camera the [target](#combat) |
 | `B` or `I` | Opens or closes the Inventory window |
 | `C` | Opens or closes the Equipment window |
 | `L` | Opens or closes the [quest log](#quests) |
+| `K` | Opens or closes the [Abilities window](#combat) |
 | `Shift`, held while dragging a stack | Drags half of the stack |
 | `Shift`, held while right-clicking a stack | Sends half of the stack where a right-click sends it |
 | `Ctrl`, held while clicking a stack | Asks how many items to take and carries them on the pointer |
@@ -35,7 +36,7 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 Clicks and scrolling over a panel never reach the world. A click on a window,
 menu, or panel brings it to the front, so it draws over the others of its kind
 and the next `Escape` closes it first. While you type in a text field, such as
-the inventory search, `B`, `I`, `C`, `L`, `Tab`, `F2`, and `F3` are text and
+the inventory search, `B`, `I`, `C`, `L`, `K`, `Tab`, `F2`, and `F3` are text and
 do nothing, and `Escape` only leaves the field. The cursor always stays visible and
 free. There is no keyboard movement, sprint, jump, or aim. Gamepad
 bindings and player-configurable rebinding are not implemented.
@@ -690,8 +691,7 @@ wall and leaves the lake through its south wall. See
     `ability.fire_bolt: ability_not_available`, and `Cooldowns` the running
     cooldowns in seconds, the global cooldown as `global`. The client checks
     nothing itself, so every refusal shows its code there. Its `Ability bar`
-    section edits the character's ability bar until the bar has an editor of
-    its own: `Bar` lists the filled slots as the worker sent them, `Slot` steps
+    section stays as a check beside the Abilities window: `Bar` lists the filled slots as the worker sent them, `Slot` steps
     through the ten slots, one button per development ability places it in the
     chosen slot, `Clear slot` empties it, and `Last change` shows `stored` or the
     refusal's code with its text, such as
@@ -1455,7 +1455,8 @@ Combat is target based and server authoritative:
   such as a new one, and every development bot have the default bar: every
   ability in id order, Fire Bolt on 1, Heavy Strike on 2, and Mend on 3. The bar
   can be changed at any time, also in combat and while dead, and a change leaves
-  the cooldowns as they are; for now the Debug menu changes it. The slots are
+  the cooldowns as they are; the Abilities window, described below, changes
+  it. The slots are
   empty until the worker sent the bar after the join. A slot shows a colored tile with the
   ability's initials, red for Melee, green for Ranged, blue for Magic, and grey
   otherwise, and its key in bold white with a dark outline. A cooldown darkens
@@ -1490,6 +1491,29 @@ Combat is target based and server authoritative:
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
   the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
   weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
+- `K` opens the Abilities window at the bottom center, just above the message
+  line over the bar, so the bar and its messages stay in view. It lists every
+  ability in id order; for now every character knows them all. A row shows the
+  ability's tile as a slot shows it, its name, and its mana cost, cast time or
+  `Instant`, and cooldown, such as `12 Mana, 2 s cast, 8 s cooldown` for Fire
+  Bolt. Hovering a row with the mouse shows the ability's tooltip beside the
+  row. The list scrolls when the screen is too short for it. `Escape`, `K`, or
+  the close button closes the window, and a click on it brings it to the front.
+- The bar changes by drag and drop with the left button. A tile dragged from
+  the window onto a slot goes there and replaces what the slot held. While the
+  window is open, the bar's slots can be dragged too: a slot dropped on another
+  trades places with it, and a slot dropped anywhere that is not a slot
+  empties. With the window closed, the slots do not drag, so a fight never
+  rearranges the bar by accident. A press and release without moving the
+  pointer still uses the slot, and a drag never does. While an ability is
+  dragged, its tile follows the pointer, every slot that takes it glows, and
+  the slot under the pointer shows a brighter highlight; the slot it left
+  fades. `Escape` or a right click puts the ability back and changes nothing.
+  A drop changes the slots only when the worker has stored the new bar. While
+  the last change waits for the worker, a drop changes nothing and the line
+  above the bar says `Your ability bar is still being saved.`; a change the
+  worker refuses shows its reason there, such as
+  `That ability cannot go on your bar.`
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m
