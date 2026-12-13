@@ -68,6 +68,12 @@ namespace Mmorpg.Client.Ui
         [Tooltip("How visible a slot stays that the search does not match.")]
         public float SearchDimAlpha = 0.25f;
 
+        [Header("World Marker Colors")]
+        [Tooltip("The ring under a selected target that the character may attack.")]
+        public Color TargetHostileColor = new Color(0.86f, 0.16f, 0.12f, 0.85f);
+        [Tooltip("The ring under a selected target that the character cannot attack.")]
+        public Color TargetFriendlyColor = new Color(0.30f, 0.85f, 0.38f, 0.85f);
+
         [Header("Rarity Frame Colors")]
         [Tooltip("The frame of every item until items have a rarity.")]
         public Color RarityCommon = Color.white;

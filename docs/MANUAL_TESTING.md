@@ -3041,6 +3041,46 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    worker again and log in. Expected result: the inventory shows the arrow count
    that the frame showed before the stop.
 
+### The Target
+
+Equip the Training Shortbow with Bronze Arrows and walk to the meadow south of
+the town, where three defensive Grey Wolves stand, so they never attack first.
+
+1. Stand about 15 m from the wolves with the camera turned toward them and press
+   Tab. Expected result: a red ring lies flat on the ground under the nearest
+   Grey Wolf, a little wider than its body, and the target frame shows
+   `Grey Wolf` with `50 / 50`. The character neither walks nor shoots, and the
+   status reads `No target`.
+2. Press Tab three more times. Expected result: the ring moves to the next
+   nearest wolf, then to the third, and then back to the nearest. The ring
+   draws through no wall or wolf and throws no shadow.
+3. Turn the camera with the arrow keys until no wolf is on screen and press Tab.
+   Expected result: nothing changes; the ring stays under its wolf.
+4. Turn back, press B, click into the inventory search field, and press Tab.
+   Expected result: the target stays; press Escape twice to leave the field and
+   close the window.
+5. Left-click the wolf with the ring. Expected result: the status reads
+   `Attacking`, the character walks into range and shoots, and the ring stays.
+   Press Tab. Expected result: the ring moves to the next nearest wolf, the
+   character turns to it, walks into range if it must, and shoots at it.
+6. Press Escape with no window open. Expected result: the ring disappears, the
+   target frame closes, the shooting stops, and the status reads `No target`.
+7. Attack a Grey Wolf until it dies. Expected result: the ring disappears with
+   the target frame when it dies.
+8. Lure a Feral Wolf more than 30 m from where its fight started, so it turns
+   home, and hover it. Expected result: `Select Feral Wolf` appears next to the
+   pointer. Left-click it. Expected result: the attack ends, the target frame
+   shows the wolf with `Returning home`, the red ring follows it home, and
+   nothing is shot.
+9. Press Tab while the character stands with a wolf as target, then click the
+   ground. Expected result: the character walks there, and the ring and the
+   target frame go.
+
+A green ring marks a target that cannot be attacked, which needs a Shard whose
+rule set does not allow player versus player; every local Shard allows it, so
+`CombatTargetingTests` and `CombatPresentationTests` cover `Select <name>` on
+another character and the ring's colors.
+
 ### Gear Stats In A Fight
 
 Needs a character with the Equipment Test Pack and the Leather Boots and Leather
@@ -3315,6 +3355,12 @@ Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
 9. Use Heavy Strike on a Grey Wolf from the second client's character as well.
    Expected result: the first client sees the other character cut at once and
    the damage number rise.
+10. Once Heavy Strike's cooldown ended, walk next to a Grey Wolf and press Tab
+    until the ring lies under it, without attacking it. Expected result:
+    `Combat target` reads the wolf's entity. Press `ability.heavy_strike`.
+    Expected result: `used`, the strike's damage number rises, and the
+    character goes on attacking the wolf with the sword, with the status
+    `Attacking` and the ring still under the wolf.
 
 The client walks back into the weapon's reach, and closer past cover, as soon as
 the target is out of reach or sight, and the worker checks a moving character

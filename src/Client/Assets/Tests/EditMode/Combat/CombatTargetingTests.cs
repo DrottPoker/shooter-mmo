@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Mmorpg.Client.Combat;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.WorldActors;
@@ -10,8 +11,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // Combat menu order and Attack rules, the PvP rule, dead-state blocking, pointer candidates,
-    // target selection, and the approach to weapon range.
+    // Combat menu order, the Attack and Select rules, the PvP rule, dead-state blocking, pointer
+    // candidates, target selection, and the approach to weapon range.
     public sealed class CombatTargetingTests
     {
         private const ulong MobId = 11;
@@ -165,6 +166,163 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     UnityEngine.Object.DestroyImmediate(mobObject);
                 }
+            }
+        }
+
+        // A combatant that cannot be attacked offers Select instead of Attack; a dead one, a
+        // character without combat state, and what is no character offer neither.
+        [Test]
+        public void SelectTargetsALivingCombatantThatCannotBeAttacked()
+        {
+            var actors = FixtureTexts.ActorState();
+            Assert.That(actors.TryApplySpawn(Spawn(MobId, RealtimeWorldActorKind.Mob), out var error), Is.True, error);
+            Assert.That(actors.TryApplySpawn(Spawn(NpcId, RealtimeWorldActorKind.Npc), out error), Is.True, error);
+            Assert.That(actors.TryGet(MobId, out var mobEntry), Is.True);
+            Assert.That(actors.TryGet(NpcId, out var npcEntry), Is.True);
+            var combat = new CombatClientState();
+            Assert.That(combat.TryApplyOwner(Owner(1, RealtimeCombatLifeState.Alive), out error), Is.True, error);
+            Assert.That(combat.TryApplyCombatant(Combatant(MobId), out error), Is.True, error);
+            Assert.That(combat.TryApplyCombatant(Combatant(PlayerId), out error), Is.True, error);
+            var mobObject = new GameObject("Mob");
+            var npcObject = new GameObject("Npc");
+            var playerObject = new GameObject("Player");
+            try
+            {
+                var mob = mobObject.AddComponent<MobView>();
+                mob.Initialize(mobEntry);
+                var npc = npcObject.AddComponent<NpcView>();
+                npc.Initialize(npcEntry);
+                var player = playerObject.AddComponent<RemotePlayerView>();
+                player.Initialize(PlayerId, "character", "Ada", RealtimePlayerArchetypeIds.Player, 30, 15, null, CollisionSettings());
+                var mobCandidate = new WorldPointerCandidate(mob, 4f);
+                var npcCandidate = new WorldPointerCandidate(npc, 4f);
+                var playerCandidate = new WorldPointerCandidate(player, 4f);
+
+                // Without player versus player another player is selected, never attacked.
+                Assert.That(CombatClickRules.SelectableTarget(playerCandidate, actors, combat, false), Is.EqualTo(PlayerId));
+                Assert.That(CombatClickRules.AttackableTarget(playerCandidate, actors, combat, false), Is.Zero);
+                Assert.That(CombatClickRules.SelectableTarget(playerCandidate, actors, combat, true), Is.Zero);
+                Assert.That(CombatClickRules.AttackableTarget(playerCandidate, actors, combat, true), Is.EqualTo(PlayerId));
+
+                // A living Mob is attacked, one walking home only selected.
+                Assert.That(CombatClickRules.SelectableTarget(mobCandidate, actors, combat, false), Is.Zero);
+                combat.RemoveCombatant(MobId);
+                Assert.That(combat.TryApplyCombatant(Combatant(MobId, RealtimeCombatLifeState.Evading), out error), Is.True, error);
+                Assert.That(CombatClickRules.SelectableTarget(mobCandidate, actors, combat, false), Is.EqualTo(MobId));
+                Assert.That(CombatClickRules.AttackableTarget(mobCandidate, actors, combat, false), Is.Zero);
+
+                // An NPC has no combat state, a dead player is nothing to select, and neither is
+                // anything while the character is dead.
+                Assert.That(CombatClickRules.SelectableTarget(npcCandidate, actors, combat, false), Is.Zero);
+                Assert.That(CombatClickRules.SelectableTarget(playerCandidate, actors, null, false), Is.Zero);
+                combat.RemoveCombatant(PlayerId);
+                Assert.That(CombatClickRules.SelectableTarget(playerCandidate, actors, combat, false), Is.Zero);
+                Assert.That(combat.TryApplyCombatant(Combatant(PlayerId, RealtimeCombatLifeState.Dead), out error), Is.True, error);
+                Assert.That(CombatClickRules.SelectableTarget(playerCandidate, actors, combat, false), Is.Zero);
+                Assert.That(combat.TryApplyOwner(Owner(2, RealtimeCombatLifeState.Dead), out error), Is.True, error);
+                Assert.That(CombatClickRules.SelectableTarget(mobCandidate, actors, combat, false), Is.Zero);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mobObject);
+                UnityEngine.Object.DestroyImmediate(npcObject);
+                UnityEngine.Object.DestroyImmediate(playerObject);
+            }
+        }
+
+        [Test]
+        public void MobsAreAlwaysHostileAndPlayersOnlyWithPlayerVersusPlayer()
+        {
+            Assert.That(CombatClickRules.IsHostile(CombatClickTargetKind.Mob, false), Is.True);
+            Assert.That(CombatClickRules.IsHostile(CombatClickTargetKind.Player, false), Is.False);
+            Assert.That(CombatClickRules.IsHostile(CombatClickTargetKind.Player, true), Is.True);
+            Assert.That(CombatClickRules.IsHostile(CombatClickTargetKind.Other, true), Is.False);
+            Assert.That(CombatClickRules.IsHostile(CombatClickTargetKind.None, true), Is.False);
+        }
+
+        // The world menu of combat: Attack on the Mob, Select on the other player, nothing on the
+        // NPC. Attack selects and attacks; Select selects and ends the attack on the Mob; clearing
+        // the target releases the selection.
+        [Test]
+        public void TheMenuSelectsOrAttacksAndKeepsTheSelectionAndTheAttackApart()
+        {
+            var harness = new RealtimeHubHarness();
+            var root = new GameObject("Combat");
+            var mobObject = new GameObject("Mob");
+            var npcObject = new GameObject("Npc");
+            var playerObject = new GameObject("Player");
+            try
+            {
+                var combat = root.AddComponent<CombatClientController>();
+                combat.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement, harness.Hub.Players, harness.Hub.WorldActors);
+                var actors = root.AddComponent<WorldActorClientController>();
+                actors.Initialize(harness.Hub.WorldActors, harness.Hub.Session, FixtureTexts.DevelopmentActors());
+                harness.JoinSession();
+
+                Assert.That(actors.State.TryApplySpawn(Spawn(MobId, RealtimeWorldActorKind.Mob), out var error), Is.True, error);
+                Assert.That(actors.State.TryApplySpawn(Spawn(NpcId, RealtimeWorldActorKind.Npc), out error), Is.True, error);
+                Assert.That(actors.State.TryGet(MobId, out var mobEntry), Is.True);
+                Assert.That(actors.State.TryGet(NpcId, out var npcEntry), Is.True);
+                Assert.That(combat.State.TryApplyOwner(Owner(1, RealtimeCombatLifeState.Alive), out error), Is.True, error);
+                Assert.That(combat.State.TryApplyCombatant(Combatant(MobId), out error), Is.True, error);
+                Assert.That(combat.State.TryApplyCombatant(Combatant(PlayerId), out error), Is.True, error);
+
+                var targeting = root.AddComponent<CombatTargetingController>();
+                targeting.Initialize(combat, harness.Hub.Session, harness.Hub.Movement, actors, null, null, null, null, FixtureTexts.Ui());
+                var mob = mobObject.AddComponent<MobView>();
+                mob.Initialize(mobEntry);
+                var npc = npcObject.AddComponent<NpcView>();
+                npc.Initialize(npcEntry);
+                var player = playerObject.AddComponent<RemotePlayerView>();
+                player.Initialize(PlayerId, "character", "Ada", RealtimePlayerArchetypeIds.Player, 30, 15, null, CollisionSettings());
+
+                var builder = new WorldMenuBuilder();
+                builder.Begin(
+                    new Ray(Vector3.zero, Vector3.forward),
+                    new[]
+                    {
+                        new WorldPointerCandidate(mob, 3f),
+                        new WorldPointerCandidate(npc, 4f),
+                        new WorldPointerCandidate(player, 5f)
+                    });
+                targeting.AddWorldMenuOptions(builder);
+                builder.Finish();
+                Assert.That(
+                    builder.Options.Select(option => option.Label),
+                    Is.EqualTo(new[] { "Attack Feral Wolf", "Select Ada" }));
+                Assert.That(builder.Options.Select(option => option.EntityId), Is.EqualTo(new[] { MobId, PlayerId }));
+                var attack = builder.Options[0];
+                var select = builder.Options[1];
+                Assert.That(targeting.TargetEntityId, Is.Zero);
+
+                Assert.That(targeting.ExecuteWorldMenuOption(attack), Is.True);
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.IsAttacking, Is.True);
+                Assert.That(targeting.IsHostile(MobId), Is.True);
+
+                Assert.That(targeting.ExecuteWorldMenuOption(select), Is.True);
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(PlayerId));
+                Assert.That(targeting.AttackTargetEntityId, Is.Zero);
+                Assert.That(targeting.IsAttacking, Is.False);
+                Assert.That(targeting.IsHostile(PlayerId), Is.False);
+                Assert.That(combat.State.PendingIntentCount, Is.EqualTo(2), "The attack and the clear that ended it.");
+
+                targeting.ClearTarget();
+                Assert.That(targeting.TargetEntityId, Is.Zero);
+
+                // A stored Select does nothing once its target died.
+                Assert.That(combat.State.TryApplyCombatant(Combatant(PlayerId, RealtimeCombatLifeState.Dead, 2), out error), Is.True, error);
+                Assert.That(targeting.ExecuteWorldMenuOption(select), Is.False);
+                Assert.That(targeting.TargetEntityId, Is.Zero);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(mobObject);
+                UnityEngine.Object.DestroyImmediate(npcObject);
+                UnityEngine.Object.DestroyImmediate(playerObject);
+                harness.Dispose();
             }
         }
 
@@ -591,10 +749,11 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private static RealtimeCombatantState Combatant(
             ulong entityId,
-            RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive)
+            RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive,
+            long revision = 1)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            return new RealtimeCombatantState(entityId, 1, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0);
+            return new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0);
         }
 
         private static RealtimeOwnerCombatState Owner(

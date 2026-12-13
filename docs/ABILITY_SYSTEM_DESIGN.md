@@ -28,14 +28,20 @@ once through the hit path of the auto attack, and answers. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
 to end; Fire Bolt, which has a cast time, and Mend, which heals, are refused as
 not available yet. The client has no ability bar: the Debug menu (F2) uses an
-ability on the current target and shows the answer and the cooldowns, and a
-released ability plays the caster's attack clip as a placeholder. The messages
-are in [Realtime Protocol](REALTIME_PROTOCOL.md).
+ability on the target and shows the answer and the cooldowns, and a released
+ability plays the caster's attack clip as a placeholder. The messages are in
+[Realtime Protocol](REALTIME_PROTOCOL.md).
+
+Implemented as well: [the target](#the-target) in the client. A click selects
+or attacks, `Tab` picks hostiles, a ring on the ground marks the target, and
+the target frame and the abilities use it, as
+[Combat](GAME_FEATURES.md#combat) describes.
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
 the catalog for GameService and the client, casting, the Heal effect, the
 target rules for friendly targets, the bars with their check of the ability
-bar, walking into range, and the icon of a definition.
+bar, the target frame's cast and status effects, walking into range, and the
+icon of a definition.
 
 ## Goals
 
@@ -259,21 +265,33 @@ with the reason otherwise, which the client shows:
 
 ## The Target
 
-A character has one target at a time.
+A character has one target at a time. The client keeps it; the worker keeps
+only the target of the auto attack, and every ability intent names its target.
 
 - A left click on a Mob, or on a character that can be attacked, makes it the
   target and attacks it, as [Auto Attack](GAME_DESIGN.md#auto-attack)
   describes.
 - A left click on a character that cannot be attacked makes it the target
-  without any action, so a heal can follow. Party frames do the same once they
-  exist.
-- `Tab` makes the nearest hostile in front of the camera, in line of sight, the
-  target, and each further press goes on to the next nearest. `Tab` keeps what
-  the character does: a character that attacks goes on attacking the new
-  target, and a character that does not attack only selects it.
-- `Escape` with nothing else to close releases the target and ends the attack.
-- The target stays until the player changes it, or until it dies or becomes
-  invalid.
+  without any action, so a heal can follow, and ends an attack on another
+  target, because the one target is no longer the hostile. Party frames do the
+  same once they exist.
+- `Tab` makes the nearest hostile the target: a character that may be attacked
+  by the rule of the click, within 40 m, in front of the camera, and in line of
+  sight from the character's eyes. Each further press goes on to the next
+  nearest that this round of presses has not picked, and after the last one
+  the round starts again from the nearest. A target that changes in any other
+  way starts a new round. `Tab` keeps what the character does: a character
+  that attacks goes on attacking the new target, and a character that does not
+  attack only selects it.
+- `Escape` with nothing else to close releases the target and ends the attack,
+  and so does any other action in the world except examining.
+- An auto attack that starts on another target, such as one an ability started,
+  makes that the target. An auto attack that ends because the target died,
+  became invalid, or the attack was refused releases the target.
+- The target stays until the player changes it, or until it dies, becomes
+  invalid, or leaves the view, the character dies, or the connection ends.
+- A ring on the ground marks the target, red for a hostile and green for a
+  character that cannot be attacked.
 
 How the target rule of an ability reads the target:
 

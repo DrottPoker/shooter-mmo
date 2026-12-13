@@ -13,7 +13,7 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // Replaceable runtime uGUI combat presentation: the owner's health, live arrow count,
-    // and attack status, a frame for the attack target, health bars over damaged
+    // and attack status, a frame for the selected target, health bars over damaged
     // players in view, floating damage numbers that show a critical hit, a block, or a dodge,
     // and a death overlay with the respawn countdown. Mobs show their health on their
     // nameplates instead, see WorldNameplates.
@@ -184,8 +184,10 @@ namespace Mmorpg.Client.Ui
                 + (owner.InCombat ? "    In combat" : string.Empty);
         }
 
-        // A regenerating target's health rises every frame by the clock without a new state, so
-        // the frame compares what it shows each frame.
+        // The frame shows the selected target, whether the character attacks it or not, with the
+        // target's own state; the owner frame shows the attack. A regenerating target's health
+        // rises every frame by the clock without a new state, so the frame compares what it shows
+        // each frame.
         private void UpdateTargetFrame(CombatServerClock clock)
         {
             var targetId = targetingController != null ? targetingController.TargetEntityId : 0;

@@ -30,8 +30,9 @@ namespace Mmorpg.Client.Combat
         public ulong EntityId { get; }
     }
 
-    // Decides what combat offers in the world menu. The worker validates every attack again;
-    // these rules only choose the intent and keep a dead character from acting.
+    // Decides what combat offers in the world menu: Attack on what can be attacked, and Select on
+    // a combatant that cannot. The worker validates every attack again; these rules only choose
+    // the intent and keep a dead character from acting.
     public static class CombatClickRules
     {
         public static bool IsDead(RealtimeOwnerCombatState owner)
@@ -97,10 +98,51 @@ namespace Mmorpg.Client.Combat
                 : 0;
         }
 
+        // The entity that Select on this candidate targets, or 0 when the candidate offers no
+        // Select now: a combatant that is not dead and cannot be attacked, such as another player
+        // while the Shard does not allow player versus player. Characters without combat state,
+        // such as NPCs, and objects offer no Select.
+        public static ulong SelectableTarget(
+            WorldPointerCandidate candidate,
+            WorldActorClientState actors,
+            CombatClientState combat,
+            bool playerVersusPlayer)
+        {
+            if (combat == null || IsDead(combat.Owner))
+            {
+                return 0;
+            }
+
+            var target = Describe(candidate, actors);
+            if (target.EntityId == 0
+                || !combat.TryGetCombatant(target.EntityId, out var targetState)
+                || targetState.LifeState == RealtimeCombatLifeState.Dead
+                || CanAttack(target, combat.Owner, playerVersusPlayer, targetState))
+            {
+                return 0;
+            }
+
+            return target.EntityId;
+        }
+
+        // Whether a target is hostile to the character: a Mob always, another player only when
+        // the Shard allows player versus player.
+        public static bool IsHostile(CombatClickTargetKind kind, bool playerVersusPlayer)
+        {
+            switch (kind)
+            {
+                case CombatClickTargetKind.Mob:
+                    return true;
+                case CombatClickTargetKind.Player:
+                    return playerVersusPlayer;
+                default:
+                    return false;
+            }
+        }
+
         // Whether the menu offers Attack: on a living Mob, and on a living player when the
         // Shard allows player versus player, never while the character is dead. A Mob that
-        // cannot be attacked now, such as one walking home, offers no Attack, so a left click
-        // on it walks there instead.
+        // cannot be attacked now, such as one walking home, offers no Attack but Select.
         public static bool CanAttack(
             CombatClickTarget target,
             RealtimeOwnerCombatState owner,

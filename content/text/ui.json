@@ -1871,6 +1871,10 @@
       "text": "Saving is paused. Items, trade, and quests come back by themselves."
     },
     {
+      "key": "ui/world/select",
+      "text": "Select"
+    },
+    {
       "key": "ui/world/session-unavailable",
       "text": "The active simulation session is unavailable."
     },
