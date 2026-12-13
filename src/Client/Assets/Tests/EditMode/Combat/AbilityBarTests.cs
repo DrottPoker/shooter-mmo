@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The model behind the ability bar: the client's ability catalog, the development bar, what
+    // The model behind the ability bar: the client's ability catalog, the bar the worker sent, what
     // a slot shows and in which order, the distance to a target, the cooldowns left, and the use
     // that waits for the character to walk into range.
     public sealed class AbilityBarTests
@@ -74,7 +74,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A catalog that is missing, of another format, or not exactly what the compiler wrote
-        // is refused with a reason, and the bar stays empty.
+        // is refused with a reason.
         [Test]
         public void TheCatalogRefusesAMissingForeignOrChangedFile()
         {
@@ -97,45 +97,33 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(error, Is.Not.Empty);
             Assert.That(ClientAbilityCatalog.TryLoad(json, null, out _, out error), Is.False);
             Assert.That(error, Is.Not.Empty);
-
-            var empty = AbilityBar.CreateDevelopmentDefault(null);
-            Assert.That(Enumerable.Range(0, AbilityBar.SlotCount).Select(index => empty[index]), Has.All.Null);
         }
 
-        // The development bar holds every ability in ordinal id order from slot 1 and as many as
-        // the ten slots take; the keys read 1 to 9 and then 0.
+        // The bar is what the worker sent, where an empty string is an empty slot; a change is a
+        // copy with one slot replaced, which goes back on the wire with empty strings. The keys
+        // read 1 to 9 and then 0.
         [Test]
-        public void TheDevelopmentBarFillsTheSlotsInIdOrder()
+        public void TheBarReadsAndWritesTheWorkersSlots()
         {
-            var bar = AbilityBar.CreateDevelopmentDefault(catalog);
+            var bar = AbilityBar.FromSlots(new[] { FireBolt, string.Empty, Mend, "", "", "", "", "", "", "", "ability.eleventh" });
             Assert.That(bar.Count, Is.EqualTo(10));
             Assert.That(
                 Enumerable.Range(0, AbilityBar.SlotCount).Select(index => bar[index]),
-                Is.EqualTo(new[] { FireBolt, HeavyStrike, Mend, null, null, null, null, null, null, null }));
+                Is.EqualTo(new[] { FireBolt, null, Mend, null, null, null, null, null, null, null }));
             Assert.That(
                 Enumerable.Range(0, AbilityBar.SlotCount).Select(AbilityBar.KeyLabel),
                 Is.EqualTo(new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" }));
 
-            var runtime = catalog.Runtime;
-            var many = new AbilityCatalogRuntimeDocument
-            {
-                FormatVersion = runtime.FormatVersion,
-                CatalogId = runtime.CatalogId,
-                GlobalCooldownSeconds = runtime.GlobalCooldownSeconds,
-                Abilities = Enumerable.Range(0, 12)
-                    .Select(index => CopyOf(runtime.Abilities[1], "ability.strike_" + index.ToString("00")))
-                    .Reverse()
-                    .ToArray()
-            };
-            AbilityCatalogCompiler.Stamp(many);
-            var full = AbilityBar.CreateDevelopmentDefault(ClientAbilityCatalog.Create(many, null));
+            var changed = bar.With(4, HeavyStrike).With(0, null);
             Assert.That(
-                Enumerable.Range(0, AbilityBar.SlotCount).Select(index => full[index]),
-                Is.EqualTo(Enumerable.Range(0, 10).Select(index => "ability.strike_" + index.ToString("00"))));
+                changed.ToWireSlots(),
+                Is.EqualTo(new[] { "", "", Mend, "", HeavyStrike, "", "", "", "", "" }));
+            Assert.That(bar[0], Is.EqualTo(FireBolt), "A change leaves the bar it started from.");
+            Assert.That(bar[4], Is.Null);
 
-            bar.Set(4, HeavyStrike);
-            bar.Set(0, string.Empty);
-            Assert.That((bar[0], bar[4]), Is.EqualTo(((string)null, HeavyStrike)));
+            var empty = AbilityBar.FromSlots(null);
+            Assert.That(Enumerable.Range(0, AbilityBar.SlotCount).Select(index => empty[index]), Has.All.Null);
+            Assert.That(AbilityBar.FromSlots(new[] { Mend })[0], Is.EqualTo(Mend));
         }
 
         [Test]
@@ -357,24 +345,6 @@ namespace Mmorpg.Client.Tests.EditMode
             float distance = 1f)
         {
             return new AbilitySlotContext(isDead, mana, hasWeapon, weapon, gcd, 1.5f, target, hostile, distance);
-        }
-
-        private static AbilityDefinition CopyOf(AbilityDefinition source, string abilityId)
-        {
-            return new AbilityDefinition
-            {
-                Id = abilityId,
-                CombatStyle = source.CombatStyle,
-                WeaponRequirement = source.WeaponRequirement,
-                TargetRule = source.TargetRule,
-                Range = source.Range,
-                ManaCost = source.ManaCost,
-                CastTimeSeconds = source.CastTimeSeconds,
-                CooldownSeconds = source.CooldownSeconds,
-                GlobalCooldown = source.GlobalCooldown,
-                UsableWhileMoving = source.UsableWhileMoving,
-                Effects = source.Effects
-            };
         }
     }
 }

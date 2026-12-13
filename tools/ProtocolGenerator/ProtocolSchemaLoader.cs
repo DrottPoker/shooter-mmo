@@ -751,7 +751,19 @@ public static partial class ProtocolSchemaLoader
         if (node.Has("items") && node.TryReadObject("items", out var itemNode))
         {
             var itemType = scope.Resolve(itemNode, "type", itemNode.RequiredString("type"));
-            element = new ElementDefinition(itemType, ReadRules(itemNode, itemType, scope));
+            var rules = ReadRules(itemNode, itemType, scope);
+            switch (itemNode.OptionalString("blank"))
+            {
+                case null:
+                    break;
+                case "allow" when itemType is StringWireType text:
+                    itemType = text with { AllowBlank = true };
+                    break;
+                default:
+                    throw itemNode.Error("blank", "must be allow on string elements.");
+            }
+
+            element = new ElementDefinition(itemType, rules);
             itemNode.EnsureFullyRead();
         }
         else

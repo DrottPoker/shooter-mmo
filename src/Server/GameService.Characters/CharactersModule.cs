@@ -9,7 +9,7 @@ using Mmorpg.Server.Common.Progression;
 namespace Mmorpg.GameService.Characters;
 
 // Characters: characters, ownership, character currency with the audit of its ledger, character
-// level and experience, character looks, and every character's saved place and vitals.
+// level and experience, character looks, character ability bars, and every character's saved place and vitals.
 public sealed class CharactersModule(CharactersModuleOptions options) : IGameServiceModule
 {
     public string Name => "Characters";
@@ -33,6 +33,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<CharacterAppearances>();
         services.AddSingleton<ICharacterAppearances>(provider => provider.GetRequiredService<CharacterAppearances>());
         services.AddSingleton<IDatabaseSeeder, CharacterAppearanceVerifier>();
+        services.AddSingleton<ICharacterAbilityBars, CharacterAbilityBars>();
         services.AddSingleton<ICharacterLocks, CharacterLocks>();
         services.AddSingleton<ICharacterWallet, CharacterWallet>();
         services.AddSingleton<CharacterProgressionMetrics>();

@@ -11,6 +11,22 @@
       "text": "You need matching arrows."
     },
     {
+      "key": "message/ability_bar_busy",
+      "text": "Your ability bar is still being saved."
+    },
+    {
+      "key": "message/ability_bar_invalid",
+      "text": "That ability cannot go on your bar."
+    },
+    {
+      "key": "message/ability_bar_rate_limited",
+      "text": "You are changing your ability bar too fast."
+    },
+    {
+      "key": "message/ability_bar_unavailable",
+      "text": "Your ability bar cannot be changed right now."
+    },
+    {
       "key": "message/ability_equipment_lockout",
       "text": "Your equipment just changed. Try again in a moment."
     },
@@ -33,6 +49,10 @@
     {
       "key": "message/ability_not_enough_mana",
       "text": "Not enough mana."
+    },
+    {
+      "key": "message/ability_not_on_bar",
+      "text": "That ability is not on your bar."
     },
     {
       "key": "message/ability_on_cooldown",

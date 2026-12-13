@@ -95,6 +95,59 @@ public sealed class AbilityTickTests
         AssertRefused(fixture, caster, "ability.nothing", target.EntityId, RealtimeAbilityErrorCodes.Unknown);
     }
 
+    // An ability off the caster's bar is refused right after the check that it exists: before
+    // the check that this slice supports it, and before every check of the character.
+    [Fact]
+    public void AnAbilityOffTheBarIsRefusedRightAfterTheCheckThatItExists()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Mail, BodySlot));
+        fixture.SetAbilityBar(caster, Jab, null, null, null, null, null, null, null, null, Jab);
+
+        AssertRefused(fixture, caster, "ability.nothing", target.EntityId, RealtimeAbilityErrorCodes.Unknown);
+        AssertRefused(fixture, caster, FireBolt, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
+        AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
+        AssertRefused(fixture, caster, HeavyStrike, 0, RealtimeAbilityErrorCodes.NotOnBar);
+
+        // On the bar, the next check speaks: Heavy Strike needs a weapon.
+        fixture.SetAbilityBar(caster, null, null, null, null, null, null, null, null, null, HeavyStrike);
+        AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.WeaponRequired);
+    }
+
+    // The combat phase reads the bar as it stands then: a change between the intent and its phase
+    // decides.
+    [Fact]
+    public void TheBarOfTheCombatPhaseDecides()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        fixture.SetAbilityBar(caster, Mend, null, null, null, null, null, null, null, null, null);
+        fixture.RunTick();
+        var refused = caster.AbilityResults()[^1];
+        Assert.Equal((false, RealtimeAbilityErrorCodes.NotOnBar), (refused.Succeeded, refused.Error?.Code));
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        fixture.SetAbilityBar(caster, null, null, null, null, HeavyStrike, null, null, null, null, null);
+        fixture.RunTick();
+        AssertUsed(caster);
+        Assert.Equal(85, fixture.CombatantOf(target).Health);
+    }
+
+    // A character that the store holds no bar for uses nothing.
+    [Fact]
+    public void ACharacterWithoutABarUsesNothing()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+        var session = caster.Context.Session!;
+        fixture.AbilityBars.Remove(session.CharacterId, session.SimulationSessionId);
+
+        AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
+    }
+
     // Fire Bolt has a cast time and Mend heals, which this slice does not use yet.
     [Theory]
     [InlineData(FireBolt)]

@@ -16,8 +16,8 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // What the combat HUD shows: the message line's texts for every refusal and its fade, the
-    // ability tooltip's numbers, how a slot draws each state, the HUD before a join, and the
-    // layout of the frames, the bar, the message line, the experience bar, and the interaction
+    // ability tooltip's numbers, how a slot draws each state, the HUD before a join, the slots
+    // that follow the worker's ability bar, and the layout of the frames, the bar, the message line, the experience bar, and the interaction
     // panel at the screen sizes the client supports.
     public sealed class CombatHudTests
     {
@@ -42,18 +42,19 @@ namespace Mmorpg.Client.Tests.EditMode
             catalog = AbilityBarTests.Load(texts);
         }
 
-        // Every refusal of an ability or an attack that a player can meet has its own sentence,
-        // and none shows its code.
+        // Every refusal of an ability, an ability bar change, or an attack that a player can meet
+        // has its own sentence, and none shows its code.
         [Test]
         public void EveryAbilityAndCombatRefusalHasItsOwnText()
         {
             var generic = texts.Get("ui/combat/failed");
             Assert.That(generic, Is.EqualTo("That did not work."));
             var codes = Codes(typeof(RealtimeAbilityErrorCodes))
+                .Concat(Codes(typeof(RealtimeAbilityBarErrorCodes)))
                 .Concat(Codes(typeof(RealtimeCombatErrorCodes)))
                 .Where(code => code != RealtimeCombatErrorCodes.IntentInvalid)
                 .ToArray();
-            Assert.That(codes, Has.Length.EqualTo(18));
+            Assert.That(codes, Has.Length.EqualTo(23));
             foreach (var code in codes)
             {
                 var text = HudMessageLine.TextFor(texts, code, "diagnostic", null);
@@ -484,8 +485,8 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // Before a join the HUD shows nothing; its bar already holds the development abilities,
-        // and only the ten slots take the pointer.
+        // Before a join the HUD shows nothing; its slots stay empty until the worker sends the
+        // character's bar, and only the ten slots take the pointer.
         [Test]
         public void TheHudHidesBeforeAJoinAndOnlyItsSlotsTakeThePointer()
         {
@@ -506,7 +507,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(hud.MessageText, Is.Empty);
                 Assert.That(
                     Enumerable.Range(0, AbilityBar.SlotCount).Select(index => hud.Bar[index].Initials),
-                    Is.EqualTo(new[] { "FB", "HS", "ME", "", "", "", "", "", "", "" }));
+                    Has.All.Empty);
                 Assert.That(hud.SlotState(0).Status, Is.EqualTo(AbilitySlotStatus.Empty), "Nothing is evaluated before a join.");
                 var raycastTargets = host.GetComponentsInChildren<UnityEngine.UI.Graphic>(true).Where(graphic => graphic.raycastTarget).ToArray();
                 Assert.That(raycastTargets, Has.Length.EqualTo(AbilityBar.SlotCount));
@@ -524,6 +525,54 @@ namespace Mmorpg.Client.Tests.EditMode
                 DestroySprite(sprite);
                 Object.DestroyImmediate(theme);
             }
+        }
+
+        // The slots show the bar that the worker sent last: they fill when it comes, follow every
+        // new bar, leave an ability that the client's catalog lacks empty, and empty again when
+        // the session ends.
+        [Test]
+        public void TheSlotsFollowTheBarThatTheWorkerSent()
+        {
+            var theme = ScriptableObject.CreateInstance<UiTheme>();
+            var host = new GameObject("CombatHud");
+            var harness = new RealtimeHubHarness();
+            Sprite sprite = null;
+            try
+            {
+                var abilities = host.AddComponent<AbilityClientController>();
+                abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
+                harness.JoinSession();
+                harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                    new[] { HeavyStrike, "", FireBolt, "", "", "", "", "", "", "" })));
+
+                // A HUD built after the bar came shows it at once.
+                var hud = host.AddComponent<CombatHud>();
+                hud.Initialize(theme, null, null, abilities, catalog, null, null, null, null, null, null, null, null, null, texts);
+                hud.Begin();
+                sprite = hud.Bar.SweepSprite;
+                Assert.That(Initials(hud), Is.EqualTo(new[] { "HS", "", "FB", "", "", "", "", "", "", "" }));
+
+                harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                    new[] { "", "", "", "", "", "", "", "", "ability.unknown", Mend })));
+                Assert.That(Initials(hud), Is.EqualTo(new[] { "", "", "", "", "", "", "", "", "", "ME" }));
+                Assert.That(hud.Abilities[8], Is.EqualTo("ability.unknown"), "The bar keeps what the worker sent.");
+
+                Assert.That(harness.BeginLeave(), Is.True);
+                harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+                Assert.That(Initials(hud), Has.All.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                harness.Dispose();
+                DestroySprite(sprite);
+                Object.DestroyImmediate(theme);
+            }
+        }
+
+        private static string[] Initials(CombatHud hud)
+        {
+            return Enumerable.Range(0, AbilityBar.SlotCount).Select(index => hud.Bar[index].Initials).ToArray();
         }
 
         // The bar keeps the theme's slot size where it fits and shrinks every slot and gap by

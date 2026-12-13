@@ -75,6 +75,7 @@ public sealed class GameServiceCallMetrics : IDisposable
                 or "GameService.MutateSimulationQuests"
                 or "GameService.ReadSimulationQuestLog" => "quest",
             "GameService.ChangeAppearance" => "appearance",
+            "GameService.ChangeAbilityBar" => "ability_bar",
             _ => OtherRouteGroup
         };
     }

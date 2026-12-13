@@ -10,7 +10,9 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The ability controller sends an ability intent on the selected target of the scene's target
     // source, keeps the worker's newest answer and ability state, and forgets both when the session
-    // ends. The cooldowns it shows count down by the client's server clock.
+    // ends. The cooldowns it shows count down by the client's server clock. It keeps the ability
+    // bar the worker sent last, asks the worker to change it one change at a time, and empties it
+    // with a new session.
     public sealed class AbilityClientTests
     {
         private RealtimeHubHarness harness;
@@ -140,6 +142,111 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(abilities.LastResult, Is.Null);
         }
 
+        // The bar is empty until the worker sends one; it is then what the worker sent, and a
+        // change asks for the whole bar with one slot replaced, which only the worker's next bar
+        // shows. While a change waits for its answer, the next is refused and sends nothing; after
+        // the answer, the next starts from the bar the worker sent.
+        [Test]
+        public void TheBarIsWhatTheWorkerSentAndAChangeAsksForTheWholeBar()
+        {
+            var changes = 0;
+            abilities.BarChanged += () => changes++;
+            harness.JoinSession();
+            Assert.That(abilities.HasBar, Is.False);
+            Assert.That(Slots(abilities.Bar), Has.All.Null);
+            Assert.That(abilities.TrySetBarSlot(0, "ability.mend", out _, out var error), Is.False, "No bar has come yet.");
+            Assert.That(error, Does.Contain("active simulation connection"));
+
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { "ability.fire_bolt", "ability.heavy_strike", "", "", "", "", "", "", "", "" })));
+            Assert.That(abilities.HasBar, Is.True);
+            Assert.That(changes, Is.EqualTo(1));
+            Assert.That(
+                Slots(abilities.Bar),
+                Is.EqualTo(new[] { "ability.fire_bolt", "ability.heavy_strike", null, null, null, null, null, null, null, null }));
+
+            Assert.That(abilities.TrySetBarSlot(9, "ability.mend", out var operationId, out error), Is.True, error);
+            Assert.That(abilities.IsBarChangePending, Is.True);
+            Assert.That(abilities.TrySetBarSlot(0, null, out var refused, out error), Is.False, "The first change waits for its answer.");
+            Assert.That(refused, Is.EqualTo(System.Guid.Empty));
+            Assert.That(error, Does.Contain("waits for the worker"));
+            var intents = SentBarIntents();
+            Assert.That(intents, Has.Count.EqualTo(1), "A refused change sends nothing.");
+            Assert.That(intents[0].OperationId, Is.EqualTo(operationId));
+            Assert.That(
+                intents[0].Slots,
+                Is.EqualTo(new[] { "ability.fire_bolt", "ability.heavy_strike", "", "", "", "", "", "", "", "ability.mend" }));
+            Assert.That(abilities.Bar[9], Is.Null, "The bar waits for the worker.");
+
+            // An answer to another operation leaves the change waiting.
+            harness.Deliver(RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(G(7), true, null)));
+            Assert.That(abilities.IsBarChangePending, Is.True);
+
+            // The worker sends the stored bar before its answer, which ends the wait.
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(intents[0].Slots)));
+            harness.Deliver(RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(operationId, true, null)));
+            Assert.That(abilities.IsBarChangePending, Is.False);
+            Assert.That(abilities.Bar[9], Is.EqualTo("ability.mend"));
+
+            Assert.That(abilities.TrySetBarSlot(0, null, out _, out error), Is.True, error);
+            Assert.That(
+                SentBarIntents()[1].Slots,
+                Is.EqualTo(new[] { "", "ability.heavy_strike", "", "", "", "", "", "", "", "ability.mend" }),
+                "The next change starts from the bar the worker sent.");
+            Assert.That(abilities.TrySetBarSlot(10, "ability.mend", out _, out _), Is.False);
+            Assert.That(abilities.TrySetBarSlot(-1, "ability.mend", out _, out _), Is.False);
+            Assert.That(SentBarIntents(), Has.Count.EqualTo(2));
+        }
+
+        // A refused change also ends the wait, and a new session forgets a change that never got
+        // its answer.
+        [Test]
+        public void ARefusalOrANewSessionEndsTheWaitForABarChange()
+        {
+            harness.JoinSession();
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { "ability.mend", "", "", "", "", "", "", "", "", "" })));
+            Assert.That(abilities.TrySetBarSlot(1, "ability.fire_bolt", out var operationId, out var error), Is.True, error);
+            harness.Deliver(RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(
+                operationId,
+                false,
+                new RealtimeError(RealtimeAbilityBarErrorCodes.Unavailable, "The ability bar cannot be changed."))));
+            Assert.That(abilities.IsBarChangePending, Is.False);
+
+            Assert.That(abilities.TrySetBarSlot(1, "ability.fire_bolt", out _, out error), Is.True, error);
+            Assert.That(abilities.IsBarChangePending, Is.True);
+            Assert.That(harness.BeginLeave(), Is.True);
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+            Assert.That(abilities.IsBarChangePending, Is.False);
+        }
+
+        // The worker's answer is kept until the session ends, which also empties the bar.
+        [Test]
+        public void TheBarAndItsAnswerAreForgottenWhenTheSessionEnds()
+        {
+            var answers = new List<RealtimeAbilityBarIntentResult>();
+            var changes = 0;
+            abilities.BarChangeCompleted += answers.Add;
+            abilities.BarChanged += () => changes++;
+            harness.JoinSession();
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { "ability.mend", "", "", "", "", "", "", "", "", "" })));
+            harness.Deliver(RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(
+                G(3),
+                false,
+                new RealtimeError(RealtimeAbilityBarErrorCodes.Busy, "The ability bar is still being saved."))));
+            Assert.That(answers.Single().Error.Code, Is.EqualTo(RealtimeAbilityBarErrorCodes.Busy));
+            Assert.That(abilities.LastBarResult, Is.SameAs(answers[0]));
+
+            Assert.That(harness.BeginLeave(), Is.True);
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+
+            Assert.That(abilities.HasBar, Is.False);
+            Assert.That(Slots(abilities.Bar), Has.All.Null);
+            Assert.That(abilities.LastBarResult, Is.Null);
+            Assert.That(changes, Is.EqualTo(2), "The bar came and went.");
+        }
+
         // Half a second after tick 1300 at 30 ticks per second: the global cooldown ends at 1345 and
         // Heavy Strike's at 1660, while a cooldown that ended at 1310 is over.
         [Test]
@@ -172,6 +279,27 @@ namespace Mmorpg.Client.Tests.EditMode
                     && type == RealtimeMessageType.AbilityIntent)
                 {
                     Assert.That(RealtimeProtocol.TryDecodeAbilityIntent(sent.Packet, out var intent, out var error), Is.True, error);
+                    intents.Add(intent);
+                }
+            }
+
+            return intents;
+        }
+
+        private static string[] Slots(AbilityBar bar)
+        {
+            return Enumerable.Range(0, AbilityBar.SlotCount).Select(index => bar[index]).ToArray();
+        }
+
+        private IReadOnlyList<RealtimeAbilityBarIntent> SentBarIntents()
+        {
+            var intents = new List<RealtimeAbilityBarIntent>();
+            foreach (var sent in harness.Transport.Sent)
+            {
+                if (RealtimeProtocol.TryReadMessageType(sent.Packet, out var type)
+                    && type == RealtimeMessageType.AbilityBarIntent)
+                {
+                    Assert.That(RealtimeProtocol.TryDecodeAbilityBarIntent(sent.Packet, out var intent, out var error), Is.True, error);
                     intents.Add(intent);
                 }
             }

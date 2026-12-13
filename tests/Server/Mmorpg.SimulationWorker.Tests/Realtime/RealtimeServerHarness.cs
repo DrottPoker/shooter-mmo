@@ -19,6 +19,7 @@ using Mmorpg.SimulationWorker.WorldActors;
 using Mmorpg.SimulationWorker.WorldCollision;
 using Mmorpg.Testing;
 using Mmorpg.Testing.Content;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Characters;
 using Mmorpg.WorldData.Items;
@@ -57,6 +58,10 @@ internal sealed class RealtimeServerHarnessOptions
     public bool EnableAdminTools { get; init; }
 
     public ICombatRandom? CombatRandom { get; init; }
+
+    // The ability catalog of combat and of the ability bars; without it no ability exists and
+    // every default bar is empty.
+    public AbilityCatalogRuntimeDocument? Abilities { get; init; }
 
     // Replaces the compiled actor runtime of the development World.
     public WorldActorRuntime? WorldActorDocument { get; init; }
@@ -138,6 +143,10 @@ internal sealed record RealtimeTestCharacter(string Ticket, string Name)
     // The place and vitals that GameService saved for the character, or none.
     public SimulationSavedCharacterState? SavedState { get; init; }
 
+    // The ability bar that GameService stored for the character, or none, so the worker gives it
+    // the default bar.
+    public SimulationAbilityBar? AbilityBar { get; init; }
+
     // The level and experience that the join ticket reads, or none, so a join sends no progression.
     public SimulationProgression? Progression { get; init; }
 }
@@ -161,6 +170,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
     private RealtimeServerHarness(RealtimeServerHarnessOptions options)
     {
         Options = options;
+        AbilityBars = new CharacterAbilityBarStore(options.Abilities);
         Port = FindAvailableUdpPort();
         Config = CreateConfig(Port, options);
         GameService = new ScriptedGameServiceHandler();
@@ -245,7 +255,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
         ReleaseService = new SimulationSessionReleaseService(
             GameServiceClient,
             SessionStore,
-            CharacterSessionStores.Create(CharacterItemStateStore, Looks, questLogStore),
+            CharacterSessionStores.Create(CharacterItemStateStore, Looks, AbilityBars, questLogStore),
             options.DetachedReleaseRetryDelays,
             Availability);
         Service = new RealtimeSimulationService(
@@ -262,7 +272,8 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                     QuestLogs,
                     options.EnableQuests ? options.QuestCatalog ?? QuestCatalog : null,
                     JoinLogger,
-                    ReleaseService),
+                    ReleaseService,
+                    abilityBars: AbilityBars),
                 ReleaseService,
                 SessionStore,
                 CharacterItemStateStore,
@@ -301,7 +312,9 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                 GameServiceClient,
                 mobCorpses,
                 CombatMetrics,
-                options.CombatRandom),
+                options.CombatRandom,
+                options.Abilities,
+                AbilityBars),
             new AppearanceDependencies(
                 Looks,
                 AppearanceDependencies.SettingsFrom(AppearanceCatalog),
@@ -331,6 +344,9 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
         () => CharacterAppearanceFileLoader.Load(RepositoryPaths.CharacterAppearancePath));
 
     public CharacterLookStore Looks { get; } = new();
+
+    // The ability bars that the joins fill, of the options' ability catalog.
+    public CharacterAbilityBarStore AbilityBars { get; }
 
     public WorldActorRuntime? WorldActorDocument { get; }
 
@@ -704,6 +720,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
         OnAmmunitionConsumption = (_, request, _) => Task.FromResult(DefaultAmmunitionConsumption(request));
         OnPlayerDeath = (_, request, _) => Task.FromResult(DefaultPlayerDeath(request));
         OnAppearanceChange = (sessionId, request, _) => Task.FromResult(DefaultAppearanceChange(sessionId, request));
+        OnAbilityBarChange = (_, request, _) => Task.FromResult(Json(new SimulationAbilityBar(request.Slots)));
         OnQuestLog = (_, request, _) => Task.FromResult(QuestLog(request.CharacterId, 0));
         OnQuestOperation = (_, _, _) => Task.FromResult(
             Problem(HttpStatusCode.NotFound, "quest_not_found", "The quest catalog holds no such quest."));
@@ -922,6 +939,13 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
         return Json(changed);
     }
 
+    // Stores the bar as GameService would, unless a test answers otherwise.
+    public Func<Guid, SimulationAbilityBarChangeRequest, CancellationToken, Task<HttpResponseMessage>>
+        OnAbilityBarChange
+    { get; set; }
+
+    public List<SimulationAbilityBarChangeRequest> AbilityBarChanges { get; } = [];
+
     public Func<Guid, SimulationAmmunitionConsumptionRequest, CancellationToken, Task<HttpResponseMessage>>
         OnAmmunitionConsumption
     { get; set; }
@@ -1115,6 +1139,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             IsSyntheticBot = character.IsSyntheticBot,
             Equipment = character.Equipment,
             Appearance = character.IsSyntheticBot ? null : character.Appearance,
+            AbilityBar = character.IsSyntheticBot ? null : character.AbilityBar,
             SavedState = character.SavedState,
             Progression = character.Progression,
             TransportKey = RealtimeTestTickets.TransportKeyOf(character.Ticket)
@@ -1379,6 +1404,18 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                 }
 
                 return await OnAppearanceChange(simulationSessionId, change!, cancellationToken);
+            }
+
+            if (segments.Length == 4 && segments[3] == "ability-bar")
+            {
+                var change = await request.Content!
+                    .ReadFromJsonAsync<SimulationAbilityBarChangeRequest>(cancellationToken);
+                lock (sync)
+                {
+                    AbilityBarChanges.Add(change!);
+                }
+
+                return await OnAbilityBarChange(simulationSessionId, change!, cancellationToken);
             }
 
             if (segments.Length == 4 && segments[3] == "quest-log")

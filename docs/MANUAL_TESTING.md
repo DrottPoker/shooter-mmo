@@ -3345,7 +3345,10 @@ another character, near the first.
 Abilities are used from the ability bar at the bottom center, as
 [Combat](GAME_FEATURES.md#combat) describes. Equip an Iron Sword in
 `Main Hand`, or one in each hand, with no gear that adds Melee Power: the
-Equipment window shows `Melee Power 0`.
+Equipment window shows `Melee Power 0`. The steps expect the default bar,
+Fire Bolt, Heavy Strike, and Mend in slots 1 to 3 and the rest empty, which a
+new character has and [The Stored Ability Bar](#the-stored-ability-bar) puts
+back at its end.
 
 1. Look at the bar without a target. Expected result: ten square slots on one
    dark plate just above the experience bar, with the keys `1` to `9` and `0`
@@ -3419,6 +3422,59 @@ reach or sight, and an out-of-range press walks in before it sends, so
 `ability_equipment_lockout` are hard to bring about on purpose here; the
 worker's tests cover them, and the EditMode test
 `CombatHudTests.EveryAbilityAndCombatRefusalHasItsOwnText` covers their texts.
+
+### The Stored Ability Bar
+
+The ability bar is stored with the character, as
+[Combat](GAME_FEATURES.md#combat) describes, and the Debug menu (F2) changes it
+on its `Abilities` tab, in the `Ability bar` section. Join with a character
+whose bar was never changed, such as a new one, with an Iron Sword in
+`Main Hand`.
+
+1. Open the Debug menu's `Abilities` tab. Expected result: `Bar` reads
+   `1: ability.fire_bolt`, `2: ability.heavy_strike`, and `3: ability.mend`,
+   the slots of the HUD's bar, and `Last change` reads `none yet`.
+2. Step `Slot` to `10 (key 0)` with `<`, press
+   `Place ability.heavy_strike`, step `Slot` to `2 (key 2)`, and press
+   `Clear slot`. Expected result: `Last change` reads `stored` after each, `Bar`
+   reads `1: ability.fire_bolt`, `3: ability.mend`, and
+   `10: ability.heavy_strike`, and the HUD shows `HS` on slot 10 and an empty
+   frame on slot 2.
+3. Select a Grey Wolf next to the character with Tab and press `0`. Expected
+   result: Heavy Strike lands as from slot 2 before.
+4. Press `ability.heavy_strike` under `Use on your target` once its cooldown
+   ended, then step `Slot` to `10 (key 0)` and press `Clear slot`, and press
+   `ability.heavy_strike` under `Use on your target` again. Expected result:
+   the first lands; after the change `Last result` reads
+   `ability.heavy_strike: ability_not_on_bar` and the line above the HUD's bar
+   says `That ability is not on your bar.`
+5. Place Heavy Strike in slot 10 again, then press `Place ability.mend` twice
+   quickly. Expected result: the status line reads
+   `Placing ability.mend in slot 10.`, `Last change` reads `stored`, `Bar`
+   ends with `10: ability.mend`, and the HUD shows `ME` on slot 10. The local
+   worker answers a change within a few milliseconds, so the second press
+   comes after the answer; a press while a change still waits would send
+   nothing and read `Your ability bar is still being saved.` in the status
+   line, which the EditMode tests cover. Change the bar while the character
+   fights and while it is dead. Expected result: every change is `stored` and
+   no cooldown on the bar restarts or ends.
+6. Leave the Shard and join again. Expected result: the bar is the one stored
+   last. With the second worker of the `StressArena` launch profile running,
+   join its Shard with the same character. Expected result: the same bar.
+7. Start development bots, as [Bots That Play](#bots-that-play) describes.
+   Expected result: they join and play without errors; a bot has the default
+   bar and cannot change it, which the worker's tests check.
+8. Put back the bar that the other sections expect: place `ability.fire_bolt`
+   in slot 1, `ability.heavy_strike` in slot 2, and `ability.mend` in slot 3,
+   and clear slots 4 to 10. Expected result: `Bar` reads
+   `1: ability.fire_bolt`, `2: ability.heavy_strike`, and `3: ability.mend`,
+   and the HUD shows `FB`, `HS`, and `ME` on slots 1 to 3 and empty frames on
+   slots 4 to 10.
+
+The default bar is the abilities of the catalog in id order, which the worker
+gives a character without a stored bar. The worker's tests cover the refusals
+that are hard to bring about here, such as `ability_bar_invalid` for an id the
+catalog lacks and `ability_bar_rate_limited`.
 
 ### The Combat HUD On Every Screen Size
 

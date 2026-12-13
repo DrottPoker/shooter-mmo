@@ -7,11 +7,13 @@ using UnityEngine;
 namespace Mmorpg.Client.Combat
 {
     // Persistent adapter between the realtime client and the controlled character's abilities. It
-    // sends an ability intent on the character's selected target, keeps the newest ability state,
-    // and tells what the worker answered. The worker checks every rule; the ability bar reads the
-    // catalog to show what the client can already tell, and the abilities that the worker
-    // answered as not available in this session. The selected target lives in the World scene,
-    // whose composition hands its source over.
+    // sends an ability intent on the character's selected target, keeps the newest ability state
+    // and the character's ability bar, asks the worker to change the bar, and tells what the
+    // worker answered. The worker checks every rule and owns the bar: the client shows the bar the
+    // worker sent last and never changes it itself. The ability bar reads the catalog to show what
+    // the client can already tell, and the abilities that the worker answered as not available in
+    // this session. The selected target lives in the World scene, whose composition hands its
+    // source over.
     [DisallowMultipleComponent]
     public sealed class AbilityClientController : MonoBehaviour
     {
@@ -20,10 +22,34 @@ namespace Mmorpg.Client.Combat
         private IRealtimeSession realtimeSession;
         private IRealtimeMovementChannel realtimeMovement;
         private ICombatTargetSource targetSource;
+        private Guid pendingBarOperationId;
         private bool initialized;
 
         // The worker's answer to an ability intent of this client.
         public event Action<RealtimeAbilityIntentResult> AbilityCompleted;
+
+        // The bar changed: the worker sent one, or a new session emptied it.
+        public event Action BarChanged;
+
+        // The worker's answer to an ability bar intent of this client.
+        public event Action<RealtimeAbilityBarIntentResult> BarChangeCompleted;
+
+        // The character's ability bar as the worker sent it last, empty until the first of the
+        // session.
+        public AbilityBar Bar { get; private set; } = new AbilityBar();
+
+        // Whether the worker sent the bar of this session yet.
+        public bool HasBar { get; private set; }
+
+        // The newest answer to an ability bar intent, or null before the first of the session.
+        public RealtimeAbilityBarIntentResult LastBarResult { get; private set; }
+
+        // Whether a bar change of this client waits for the worker's answer. Another change is
+        // refused until it comes, because it would start from a bar that the first may replace.
+        public bool IsBarChangePending
+        {
+            get { return pendingBarOperationId != Guid.Empty; }
+        }
 
         // The newest cooldowns of the controlled character, or null before the first.
         public RealtimeOwnerAbilityState State { get; private set; }
@@ -63,6 +89,8 @@ namespace Mmorpg.Client.Combat
             realtimeSession.SessionEnded += OnSessionEnded;
             combatChannel.AbilityIntentCompleted += OnAbilityCompleted;
             combatChannel.OwnerAbilityStateReceived += OnAbilityState;
+            combatChannel.OwnerAbilityBarReceived += OnAbilityBar;
+            combatChannel.AbilityBarIntentCompleted += OnBarChangeCompleted;
             initialized = true;
             Clear();
         }
@@ -122,6 +150,44 @@ namespace Mmorpg.Client.Combat
                 return false;
             }
 
+            operationId = intent.OperationId;
+            error = string.Empty;
+            return true;
+        }
+
+        // Asks the worker to put the ability in the slot at a zero-based index, or to empty it for
+        // null, on the bar the worker sent last. The bar changes when the worker sends the stored
+        // one, before its answer. While a change waits for its answer, another is refused and
+        // sends nothing; IsBarChangePending tells that refusal apart.
+        public bool TrySetBarSlot(int slotIndex, string abilityId, out Guid operationId, out string error)
+        {
+            operationId = Guid.Empty;
+            if (slotIndex < 0 || slotIndex >= AbilityBar.SlotCount)
+            {
+                error = "The ability bar has no such slot.";
+                return false;
+            }
+
+            if (!initialized || !realtimeSession.IsJoined || !HasBar)
+            {
+                error = "The ability bar requires an active simulation connection.";
+                return false;
+            }
+
+            if (IsBarChangePending)
+            {
+                error = "The last ability bar change still waits for the worker's answer.";
+                return false;
+            }
+
+            var intent = new RealtimeAbilityBarIntent(Guid.NewGuid(), Bar.With(slotIndex, abilityId).ToWireSlots());
+            if (!combatChannel.TrySendAbilityBarIntent(intent))
+            {
+                error = "The ability bar change could not be sent.";
+                return false;
+            }
+
+            pendingBarOperationId = intent.OperationId;
             operationId = intent.OperationId;
             error = string.Empty;
             return true;
@@ -214,6 +280,24 @@ namespace Mmorpg.Client.Combat
             State = state;
         }
 
+        private void OnAbilityBar(RealtimeOwnerAbilityBar bar)
+        {
+            Bar = AbilityBar.FromSlots(bar.Slots);
+            HasBar = true;
+            BarChanged?.Invoke();
+        }
+
+        private void OnBarChangeCompleted(RealtimeAbilityBarIntentResult result)
+        {
+            if (result != null && result.OperationId == pendingBarOperationId)
+            {
+                pendingBarOperationId = Guid.Empty;
+            }
+
+            LastBarResult = result;
+            BarChangeCompleted?.Invoke(result);
+        }
+
         private void OnSessionEnded(RealtimeClientError error)
         {
             Clear();
@@ -224,6 +308,15 @@ namespace Mmorpg.Client.Combat
             State = null;
             LastResult = null;
             notAvailable.Clear();
+            LastBarResult = null;
+            pendingBarOperationId = Guid.Empty;
+            var hadBar = HasBar;
+            Bar = new AbilityBar();
+            HasBar = false;
+            if (hadBar)
+            {
+                BarChanged?.Invoke();
+            }
         }
 
         private void Unsubscribe()
@@ -237,6 +330,8 @@ namespace Mmorpg.Client.Combat
             realtimeSession.SessionEnded -= OnSessionEnded;
             combatChannel.AbilityIntentCompleted -= OnAbilityCompleted;
             combatChannel.OwnerAbilityStateReceived -= OnAbilityState;
+            combatChannel.OwnerAbilityBarReceived -= OnAbilityBar;
+            combatChannel.AbilityBarIntentCompleted -= OnBarChangeCompleted;
             initialized = false;
         }
     }

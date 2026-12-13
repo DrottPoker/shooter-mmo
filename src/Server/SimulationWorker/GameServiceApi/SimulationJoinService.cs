@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Mmorpg.GameProtocol;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
@@ -23,7 +24,8 @@ public sealed class SimulationJoinService(
     QuestCatalogRuntimeDocument? questCatalog = null,
     ILogger<SimulationJoinService>? logger = null,
     SimulationSessionReleaseService? releaseService = null,
-    PresenceMetrics? presenceMetrics = null)
+    PresenceMetrics? presenceMetrics = null,
+    CharacterAbilityBarStore? abilityBars = null)
 {
     // One span covers the ticket consumption and any release a rejected join needs. The session
     // store counts the join as in flight until it registered its session or failed, because a
@@ -255,6 +257,13 @@ public sealed class SimulationJoinService(
         {
             lookStore?.Register(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, look);
         }
+
+        // A character that never stored a bar, and a development bot, gets the default bar.
+        abilityBars?.Register(
+            session.CharacterId,
+            session.SimulationSessionId,
+            session.SimulationSessionToken,
+            consumedTicket.AbilityBar?.Slots);
 
         if (keepsQuestLog)
         {

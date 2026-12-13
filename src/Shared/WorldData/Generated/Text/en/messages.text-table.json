@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "30894e1f07869a1ef8c75b53854c8f9aa0144cd8c3901a072ccaa556e157908c",
+  "revision": "f2aed29a5a16a2e26ca8c0eb58ea00f4db2c15d7d250753ecbc61282b01d7378",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -11,6 +11,22 @@
     {
       "key": "message/ability_ammunition_missing",
       "text": "You need matching arrows."
+    },
+    {
+      "key": "message/ability_bar_busy",
+      "text": "Your ability bar is still being saved."
+    },
+    {
+      "key": "message/ability_bar_invalid",
+      "text": "That ability cannot go on your bar."
+    },
+    {
+      "key": "message/ability_bar_rate_limited",
+      "text": "You are changing your ability bar too fast."
+    },
+    {
+      "key": "message/ability_bar_unavailable",
+      "text": "Your ability bar cannot be changed right now."
     },
     {
       "key": "message/ability_equipment_lockout",
@@ -35,6 +51,10 @@
     {
       "key": "message/ability_not_enough_mana",
       "text": "Not enough mana."
+    },
+    {
+      "key": "message/ability_not_on_bar",
+      "text": "That ability is not on your bar."
     },
     {
       "key": "message/ability_on_cooldown",

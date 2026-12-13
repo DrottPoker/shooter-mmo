@@ -7,9 +7,11 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Identity;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Corpses;
 using Mmorpg.SimulationWorker.Telemetry;
 using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Quests;
 
 namespace Mmorpg.SimulationWorker.GameServiceApi;
@@ -315,6 +317,20 @@ public sealed class GameServiceClient(
             $"/api/simulation-sessions/{simulationSessionId}/appearance",
             request,
             IsValidAppearance,
+            cancellationToken);
+    }
+
+    // Stores a session's whole ability bar.
+    public Task<GameServiceResult<SimulationAbilityBar>> ChangeAbilityBarAsync(
+        Guid simulationSessionId,
+        SimulationAbilityBarChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        return PostAsync<SimulationAbilityBarChangeRequest, SimulationAbilityBar>(
+            "GameService.ChangeAbilityBar",
+            $"/api/simulation-sessions/{simulationSessionId}/ability-bar",
+            request,
+            IsValidAbilityBar,
             cancellationToken);
     }
 
@@ -737,6 +753,8 @@ public sealed class GameServiceClient(
             && IsValidEquipment(response.Equipment)
             // A person's character always has a look; a development bot is dressed by the worker.
             && (response.IsSyntheticBot ? response.Appearance is null : IsValidAppearance(response.Appearance))
+            // Nor a stored ability bar.
+            && (response.AbilityBar is null || (!response.IsSyntheticBot && IsValidAbilityBar(response.AbilityBar)))
             // A development bot has no stored place or vitals.
             && (response.SavedState is null || (!response.IsSyntheticBot && IsValidSavedState(response.SavedState)))
             // Nor a level.
@@ -746,6 +764,13 @@ public sealed class GameServiceClient(
                         response.Progression.Level,
                         response.Progression.Experience,
                         response.Progression.ExperienceToNextLevel)));
+    }
+
+    // A whole bar of definition ids and empty slots, as GameService stores it.
+    private static bool IsValidAbilityBar(SimulationAbilityBar? bar)
+    {
+        return bar?.Slots is { Count: CharacterAbilityBarStore.SlotCount } slots
+            && slots.All(slot => slot is null || ContentLayout.IsValidDefinitionId(slot));
     }
 
     // A level and experience that the realtime protocol carries to the owner.

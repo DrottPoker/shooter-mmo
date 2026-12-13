@@ -10,10 +10,10 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // The intent waits for the combat phase of the next tick, where the abilities of every peer take
 // effect in the order they arrived, after the impacts that landed and before the attacks, so a
 // kill by an ability dies in the same phase as a kill by an attack. There the worker checks it in
-// a fixed order and answers it: the ability exists and
-// this slice supports it, no equipment lockout holds, the main hand carries the weapon it asks
-// for with arrows for a Ranged ability with a weapon share, its own and the global cooldown
-// ended, the target can be attacked, the caster stands still unless the ability allows moving,
+// a fixed order and answers it: the ability exists, it stands on the caster's ability bar as the
+// bar is in that phase, this slice supports it, no equipment lockout holds, the main hand carries
+// the weapon it asks for with arrows for a Ranged ability with a weapon share, its own and the
+// global cooldown ended, the target can be attacked, the caster stands still unless the ability allows moving,
 // the target is in range and in sight, and the mana is there. A used ability spends its mana,
 // starts its cooldowns, takes its target as the attack target, and deals its damage at once
 // through the hit of the attacks; an attack in its windup on the same target goes on.
@@ -24,6 +24,7 @@ internal sealed partial class CombatSystem
         "Ability intents require the reliable ordered control channel.");
 
     private readonly Dictionary<string, AbilityDefinition> abilities;
+    private readonly CharacterAbilityBarStore abilityBars;
     private readonly List<QueuedAbilityIntent> abilityIntents = [];
     private readonly uint globalCooldownTicks;
 
@@ -97,6 +98,11 @@ internal sealed partial class CombatSystem
         if (!abilities.TryGetValue(intent.AbilityId, out var ability))
         {
             return (RealtimeAbilityErrorCodes.Unknown, "The ability does not exist.");
+        }
+
+        if (!abilityBars.IsOnBar(player.Session.CharacterId, player.Session.SimulationSessionId, ability.Id))
+        {
+            return (RealtimeAbilityErrorCodes.NotOnBar, "The ability is not on the character's ability bar.");
         }
 
         if (!IsSupportedAbility(ability))

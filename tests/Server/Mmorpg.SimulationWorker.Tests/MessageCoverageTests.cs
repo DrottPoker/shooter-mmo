@@ -52,7 +52,7 @@ public sealed partial class MessageCoverageTests
         (
             "A malformed request, packet, or intent: a defect of the client or a tampered one, which shows the unlisted text with its code",
             [
-                "invalid_admin_intent", "invalid_appearance_intent", "invalid_character_id",
+                "invalid_ability_bar_intent", "invalid_admin_intent", "invalid_appearance_intent", "invalid_character_id",
                 "invalid_corpse_operation", "invalid_item_operation", "invalid_join_request",
                 "invalid_movement_input", "invalid_quest_intent", "invalid_request",
                 "invalid_shard_id", "invalid_simulation_target", "invalid_world_interaction",
@@ -68,7 +68,7 @@ public sealed partial class MessageCoverageTests
         (
             "Between the worker and GameService only: a worker is refused, or it refuses its own work, and no player is told",
             [
-                "invalid_character_checkpoint", "invalid_character_state", "invalid_service_credentials",
+                "invalid_ability_bar", "invalid_character_checkpoint", "invalid_character_state", "invalid_service_credentials",
                 "invalid_simulation_session", "invalid_simulation_session_heartbeat",
                 "invalid_simulation_session_id", "invalid_simulation_session_request",
                 "invalid_simulation_session_token", "invalid_simulation_worker_identity",
@@ -102,6 +102,7 @@ public sealed partial class MessageCoverageTests
     [InlineData(typeof(GatheringStopCodes))]
     [InlineData(typeof(RealtimeCombatErrorCodes))]
     [InlineData(typeof(RealtimeAbilityErrorCodes))]
+    [InlineData(typeof(RealtimeAbilityBarErrorCodes))]
     [InlineData(typeof(RealtimeCorpseViewClosureCodes))]
     public void EveryCodeOfPlayHasATextInTheMessagesTable(Type codes)
     {

@@ -244,6 +244,20 @@ namespace Mmorpg.Client.Tests.EditMode
                         "OwnerAbilityStateReceived")
                     .WhileLeaving(Reaction.Ignored);
                 yield return Feature(
+                        RealtimeMessageType.OwnerAbilityBar,
+                        OwnerAbilityBar,
+                        RealtimeProtocol.EncodeOwnerAbilityBar,
+                        "owner_ability_bar",
+                        "OwnerAbilityBarReceived")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.AbilityBarIntentResult,
+                        AbilityBarIntentResult,
+                        RealtimeProtocol.EncodeAbilityBarIntentResult,
+                        "ability_bar_intent_result",
+                        "AbilityBarIntentCompleted")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
                         RealtimeMessageType.OwnerItemQuantityChanged,
                         () => OwnerItemQuantityChanged(0, Carry(1)),
                         RealtimeProtocol.EncodeOwnerItemQuantityChanged,
@@ -376,6 +390,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Client(RealtimeProtocol.EncodeAdminIntent(AdminIntent()));
                 yield return Client(RealtimeProtocol.EncodeQuestIntent(QuestIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityIntent(AbilityIntent()));
+                yield return Client(RealtimeProtocol.EncodeAbilityBarIntent(AbilityBarIntent()));
             }
         }
 

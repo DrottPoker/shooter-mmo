@@ -126,6 +126,7 @@ internal sealed class CombatTickFixture : IDisposable
             availability,
             NullLogger.Instance);
 
+        AbilityBars = new CharacterAbilityBarStore(abilities);
         var dependencies = new CombatDependencies(
             rules,
             itemCatalog,
@@ -134,7 +135,8 @@ internal sealed class CombatTickFixture : IDisposable
             null,
             null,
             random ?? new RealtimeCombatTests.LowestRoll(),
-            abilities);
+            abilities,
+            AbilityBars);
         var appearance = new AppearanceFeature(Core, AppearanceDependencies.CreateDefault());
         var questDependencies = QuestDependencies.CreateDefault();
         if (quests)
@@ -237,6 +239,10 @@ internal sealed class CombatTickFixture : IDisposable
 
     public PlayerCombatAuthority PlayerCombat { get; }
 
+    // The ability bars that combat checks. Every player that joins gets the default bar of the
+    // ability catalog, which a test may replace.
+    public CharacterAbilityBarStore AbilityBars { get; }
+
     // The kept progression of the characters, as the features apply it.
     public ProgressionReplicator Progression { get; }
 
@@ -293,6 +299,7 @@ internal sealed class CombatTickFixture : IDisposable
             session.SimulationSessionId,
             CharacterStateTestData.ItemState(session.CarryState, equipment),
             out _);
+        AbilityBars.Register(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, null);
         var initialState = PlayerMovementSimulation.CreateInitialState(
             Config.MovementSimulation,
             CollisionWorld,
@@ -365,6 +372,25 @@ internal sealed class CombatTickFixture : IDisposable
             RealtimeProtocol.EncodeAbilityIntent(intent),
             route.Channel,
             route.Delivery));
+    }
+
+    public void SendAbilityBarIntent(CombatTickPlayer player, RealtimeAbilityBarIntent intent)
+    {
+        var route = Core.Registries.Routes.Authenticated.Single(value => value.Type == RealtimeMessageType.AbilityBarIntent);
+        route.Handler(new RealtimeInboundMessage(
+            player.Peer,
+            player.Context,
+            RealtimeMessageType.AbilityBarIntent,
+            RealtimeProtocol.EncodeAbilityBarIntent(intent),
+            route.Channel,
+            route.Delivery));
+    }
+
+    // Replaces the player's bar as a stored change does.
+    public void SetAbilityBar(CombatTickPlayer player, params string?[] slots)
+    {
+        var session = player.Context.Session!;
+        Assert.True(AbilityBars.TryApply(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, slots));
     }
 
     // One due tick per call, so the loop never resynchronizes.
@@ -520,5 +546,15 @@ internal sealed record CombatTickPlayer(
     public IReadOnlyList<RealtimeOwnerAbilityState> AbilityStates()
     {
         return Received<RealtimeOwnerAbilityState>(RealtimeMessageType.OwnerAbilityState, RealtimeProtocol.TryDecodeOwnerAbilityState);
+    }
+
+    public IReadOnlyList<RealtimeOwnerAbilityBar> AbilityBars()
+    {
+        return Received<RealtimeOwnerAbilityBar>(RealtimeMessageType.OwnerAbilityBar, RealtimeProtocol.TryDecodeOwnerAbilityBar);
+    }
+
+    public IReadOnlyList<RealtimeAbilityBarIntentResult> AbilityBarResults()
+    {
+        return Received<RealtimeAbilityBarIntentResult>(RealtimeMessageType.AbilityBarIntentResult, RealtimeProtocol.TryDecodeAbilityBarIntentResult);
     }
 }

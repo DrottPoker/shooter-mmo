@@ -391,6 +391,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 Record("AbilityIntentCompleted", "AbilityIntentCompleted", result);
             Hub.Combat.OwnerAbilityStateReceived += state =>
                 Record("OwnerAbilityStateReceived", "OwnerAbilityStateReceived", state);
+            Hub.Combat.OwnerAbilityBarReceived += bar =>
+                Record("OwnerAbilityBarReceived", "OwnerAbilityBarReceived", bar);
+            Hub.Combat.AbilityBarIntentCompleted += result =>
+                Record("AbilityBarIntentCompleted", "AbilityBarIntentCompleted", result);
             Hub.Items.OwnerItemQuantityChanged += change =>
                 Record("OwnerItemQuantityChanged", "OwnerItemQuantityChanged", change);
             Hub.Items.OwnerItemStateChanged += change => Record("OwnerItemStateChanged", "OwnerItemStateChanged", change);

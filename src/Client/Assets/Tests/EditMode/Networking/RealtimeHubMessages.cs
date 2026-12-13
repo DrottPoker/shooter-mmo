@@ -442,6 +442,19 @@ namespace Mmorpg.Client.Tests.EditMode
                 new[] { new RealtimeAbilityCooldown("ability.heavy_strike", 1660) });
         }
 
+        public static RealtimeOwnerAbilityBar OwnerAbilityBar()
+        {
+            return new RealtimeOwnerAbilityBar(new[] { "ability.heavy_strike", "", "", "", "", "", "", "", "", "ability.mend" });
+        }
+
+        public static RealtimeAbilityBarIntentResult AbilityBarIntentResult()
+        {
+            return new RealtimeAbilityBarIntentResult(
+                G(1),
+                false,
+                new RealtimeError(RealtimeAbilityBarErrorCodes.Invalid, "The ability does not exist."));
+        }
+
         public static RealtimeAppearanceIntentResult AppearanceIntentResult()
         {
             return new RealtimeAppearanceIntentResult(G(1), RealtimeAppearanceIntentKind.LowerHeadwear, true, null);
@@ -611,6 +624,11 @@ namespace Mmorpg.Client.Tests.EditMode
         public static RealtimeAbilityIntent AbilityIntent()
         {
             return new RealtimeAbilityIntent(G(1), "ability.heavy_strike", ActorEntityId);
+        }
+
+        public static RealtimeAbilityBarIntent AbilityBarIntent()
+        {
+            return new RealtimeAbilityBarIntent(G(1), new[] { "ability.heavy_strike", "", "", "", "", "", "", "", "", "" });
         }
 
         public static RealtimeMovementInputBatch MovementInputs()

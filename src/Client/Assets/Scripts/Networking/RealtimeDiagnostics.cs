@@ -61,6 +61,7 @@ namespace Mmorpg.Client.Networking
         public const string Quest = "quest";
         public const string Admin = "admin";
         public const string Appearance = "appearance";
+        public const string AbilityBar = "ability_bar";
     }
 
     // The counters, the owner snapshot sequence and its loss estimate, the newest server tick,

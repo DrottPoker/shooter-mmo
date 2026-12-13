@@ -30,6 +30,10 @@ internal sealed class RealtimePeerContext(
     // Combat intents share one budget: 8 per second with a burst of 12.
     public TokenBucket CombatIntentQuota { get; } = new(8d, 12d, timeProvider);
 
+    // Ability bar changes have their own budget, apart from combat: 2 per second with a burst of
+    // 4, more than a player who drags abilities around asks for.
+    public TokenBucket AbilityBarIntentQuota { get; } = new(2d, 4d, timeProvider);
+
     public bool JoinStarted { get; set; }
 
     // The session the peer plays, from its join until its connection ends; null before the join

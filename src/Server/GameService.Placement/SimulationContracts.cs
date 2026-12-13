@@ -143,6 +143,10 @@ internal sealed record ConsumedSimulationJoinTicketResponse(
     // How the character looks; null for a development bot, which the worker dresses itself.
     public SimulationAppearance? Appearance { get; init; }
 
+    // The character's stored ability bar, or null when it never stored one, as for a new character
+    // or a development bot; the worker then gives it the default bar.
+    public SimulationAbilityBar? AbilityBar { get; init; }
+
     // The character's saved place and vitals, or null when it has none, as for a development bot.
     public SimulationSavedCharacterState? SavedState { get; init; }
 
@@ -264,6 +268,19 @@ internal sealed record SimulationAppearanceChangeRequest(
     bool? HeadwearLowered,
     string? BodyModel,
     SimulationAppearanceChoice[]? Choices);
+
+// A character's ability bar: its slots in order, each an ability id or null for an empty slot.
+internal sealed record SimulationAbilityBar(string?[] Slots)
+{
+    public static SimulationAbilityBar From(CharacterAbilityBarState state) => new(state.Slots.ToArray());
+}
+
+// The whole new ability bar of a session's character, whose abilities the worker checked against
+// its ability catalog.
+internal sealed record SimulationAbilityBarChangeRequest(
+    string? WorkerRuntimeId,
+    string? SessionToken,
+    string?[]? Slots);
 
 internal sealed record SimulationSessionCredentialRequest(
     string? WorkerRuntimeId,
