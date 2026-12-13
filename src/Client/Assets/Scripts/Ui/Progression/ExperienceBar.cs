@@ -35,6 +35,11 @@ namespace Mmorpg.Client.Ui
         private const float GainHeight = 28f;
         private const float GainColumnGap = 12f;
 
+        // The height above CombatHud.ReservedBottom that a gained experience label reaches at the
+        // top of its rise, right of the interaction column; a window beside that column stands
+        // above it.
+        public const float GainReach = GainLift + ExperienceBarPresentation.GainRise + GainHeight;
+
         private readonly ExperienceBarFill fill = new ExperienceBarFill();
         private readonly List<Gain> gains = new List<Gain>();
         private readonly Stack<TextMeshProUGUI> idleGains = new Stack<TextMeshProUGUI>();

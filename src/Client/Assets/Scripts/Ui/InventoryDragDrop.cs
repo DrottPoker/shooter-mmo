@@ -135,6 +135,8 @@ namespace Mmorpg.Client.Ui
         private UiTheme theme;
         private UiDragGhost dragGhost;
         private int carryEndedFrame = -1;
+        private Func<bool> otherDragRuns;
+        private Func<bool> otherDragHoldsPointer;
 
         // A drag started, held or carried, with its payload.
         public event Action<InventoryDragPayload> DragStarted;
@@ -159,10 +161,30 @@ namespace Mmorpg.Client.Ui
             get { return IsCarrying || Time.frameCount <= carryEndedFrame; }
         }
 
+        // Another drag of the interface, such as an ability dragged to the ability bar: while
+        // it runs, no tooltip shows, and while it holds the pointer, a slot's click does nothing,
+        // so the right click that cancels it never also equips, moves, or sells an item.
+        public bool IsOtherDragRunning
+        {
+            get { return otherDragRuns != null && otherDragRuns(); }
+        }
+
+        public bool OtherDragHoldsPointer
+        {
+            get { return otherDragHoldsPointer != null && otherDragHoldsPointer(); }
+        }
+
         public void Configure(RectTransform root, UiTheme dragTheme)
         {
             visualRoot = root;
             theme = dragTheme;
+        }
+
+        // Names the other drag that IsOtherDragRunning and OtherDragHoldsPointer read.
+        public void WatchOtherDrag(Func<bool> runs, Func<bool> holdsPointer)
+        {
+            otherDragRuns = runs;
+            otherDragHoldsPointer = holdsPointer;
         }
 
         // The ghost is the item's icon with its quantity, or its label without an icon.
@@ -544,7 +566,7 @@ namespace Mmorpg.Client.Ui
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData == null)
+            if (eventData == null || (coordinator != null && coordinator.OtherDragHoldsPointer))
             {
                 return;
             }

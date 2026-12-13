@@ -16,9 +16,10 @@ namespace Mmorpg.Client.Ui
     // cast time or Instant, and the cooldown. A row's tile drags its ability onto a slot of the
     // bar, and while the window is open the bar's own slots can be dragged, as
     // AbilityBarDragDrop describes. A hover with a mouse shows the ability's tooltip beside the
-    // row. The window stands at the bottom centre just above the bar's message line, so a drag
-    // to the bar is short and the bar and its refusals stay in view, and grows up to the room
-    // that the screen leaves below the frames, scrolling beyond it. It stands on the window
+    // row, on the side of the window with room and above the bar. The window stands right of the
+    // centre column, where the character, its fights, the bar, and the interaction panel stay in
+    // view, above the rise of a gained experience label, so a drag to the bar stays short; it
+    // grows up to the top at which the windows start and scrolls beyond it. It stands on the window
     // manager's stack in the Windows layer like the inventory windows: Escape and its close
     // button close it, a click on it brings it to the top, and K is text while the player types.
     [DisallowMultipleComponent]
@@ -27,21 +28,26 @@ namespace Mmorpg.Client.Ui
         public const string WindowName = "AbilitiesWindow";
         public const string CanvasName = "AbilitiesCanvas";
 
-        // In canvas units. The texts of a row read at 12 screen pixels or more at 1024x768. The
-        // window is as wide as the interaction panel below it, so it never reaches the game
-        // messages beside that panel.
-        public const float Width = TemporaryWorldInteractionPanel.PanelWidth;
+        // In canvas units. The texts of a row read at 12 screen pixels or more at 1024x768, and
+        // the window fits right of the centre column at 1024x768, whose canvas is about 1663 wide.
+        public const float Width = 460f;
         public const float NameSize = 22f;
         public const float DetailSize = 20f;
         public const float RowPadding = 4f;
         public const float RowSpacing = 12f;
 
-        // Between the window's bottom and the top of the message line above the bar, and the
-        // window's bottom above the bottom of the screen.
-        public const float BottomGap = 12f;
-        public const float Bottom = CombatHud.ReservedBottom + BottomGap;
+        // The window's left edge right of the screen's centre: clear of the centre column, which
+        // the interaction panel and the message line above the bar keep, by the column gap that
+        // the game messages keep on the other side.
+        public const float Left = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + TemporaryGameMessagePanel.ColumnGap;
 
-        // Between a row and its tooltip beside it.
+        // The window's bottom above the bottom of the screen: the gap above the highest point a
+        // gained experience label reaches beside the column.
+        public const float BottomGap = 12f;
+        public const float Bottom = CombatHud.ReservedBottom + ExperienceBar.GainReach + BottomGap;
+
+        // Between the window's edge and a row's tooltip beside it, and between the tooltip and
+        // the message line above the bar.
         public const float TooltipGap = 8f;
 
         private readonly List<AbilityWindowRow> rows = new List<AbilityWindowRow>();
@@ -54,6 +60,7 @@ namespace Mmorpg.Client.Ui
         private RectTransform root;
         private UiWindow window;
         private AbilityWindowRow hoveredRow;
+        private InventoryTooltipView shownTooltip;
         private AbilityDragCoordinator subscribedDrag;
         private Vector2 fittedSize = new Vector2(-1f, -1f);
         private bool built;
@@ -147,6 +154,12 @@ namespace Mmorpg.Client.Ui
                 Fit();
             }
 
+            // The tooltip stays beside the window when the canvas size changes.
+            if (hoveredRow != null && shownTooltip != null)
+            {
+                shownTooltip.PlaceBeside(hoveredRow, window.Rect, hoveredRow.Rect, TooltipClear, TooltipGap);
+            }
+
             SubscribeDrag();
         }
 
@@ -229,7 +242,8 @@ namespace Mmorpg.Client.Ui
             root = UiFactory.Create("AbilitiesRoot", canvas.transform);
             UiFactory.Fill(root);
             window = UiWindow.Create(theme, root, WindowName, null, texts.Get("ui/abilities/window-title"), Width);
-            window.Place(new Vector2(0.5f, 0f), new Vector2(0f, Bottom));
+            window.Place(new Vector2(0.5f, 0f), new Vector2(Left, Bottom));
+            window.Rect.pivot = Vector2.zero;
             window.CloseRequested += () => SetOpen(false);
             window.SetOpen(false);
             if (windowManager != null)
@@ -278,34 +292,47 @@ namespace Mmorpg.Client.Ui
             paragraph.textWrappingMode = TextWrappingModes.Normal;
         }
 
-        // A dragged ability shows no tooltip; the drop highlights are the feedback.
         private void OnRowHoverStarted(AbilityWindowRow row)
         {
-            var tooltip = Tooltip;
+            ShowTooltip(row, Tooltip);
+        }
+
+        // The tooltip of a row stands beside the window, the gap from its edge on the side with
+        // room, level with the row and above the bar's message line, so it never covers the
+        // window, the bar, or the line. A dragged ability shows no tooltip; the drop highlights
+        // are the feedback.
+        internal void ShowTooltip(AbilityWindowRow row, InventoryTooltipView tooltip)
+        {
             var drag = Drag;
-            if (tooltip == null || (drag != null && drag.IsDragging))
+            if (tooltip == null || row == null || (drag != null && drag.IsDragging))
             {
                 return;
             }
 
             hoveredRow = row;
+            shownTooltip = tooltip;
             var text = hud != null
                 ? hud.AbilityTooltipText(row.Ability)
                 : AbilityTooltip.Text(catalog, row.Ability, default(AbilityTooltip.Inputs), theme);
-            tooltip.ShowBeside(row, text, row.Rect, TooltipGap);
+            tooltip.ShowBeside(row, text, window.Rect, row.Rect, TooltipClear, TooltipGap);
+        }
+
+        private RectTransform TooltipClear
+        {
+            get { return hud != null && hud.MessageLine != null ? hud.MessageLine.Rect : null; }
         }
 
         private void OnRowHoverEnded(AbilityWindowRow row)
         {
-            var tooltip = Tooltip;
-            if (tooltip != null)
+            if (shownTooltip != null)
             {
-                tooltip.Hide(row);
+                shownTooltip.Hide(row);
             }
 
             if (hoveredRow == row)
             {
                 hoveredRow = null;
+                shownTooltip = null;
             }
         }
 

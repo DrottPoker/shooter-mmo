@@ -864,7 +864,7 @@ that fires it, such as `Gear Power 5 with Training Shortbow`, and no such line
 with any other weapon
 or none, active policies with their source,
 such as `Insurance NPC`, `Quest grant`, or `Catalog rule`, the destruction
-restriction, and the slot location; tooltips never show during a drag. The stats of equipped gear count in combat, as
+restriction, and the slot location; no tooltip shows while an item or an ability is dragged. The stats of equipped gear count in combat, as
 [Combat](#combat) describes; Healing Power has no effect yet.
 
 The search field dims every item whose name or category does not contain what
@@ -1491,13 +1491,17 @@ Combat is target based and server authoritative:
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
   the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
   weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
-- `K` opens the Abilities window at the bottom center, just above the message
-  line over the bar, so the bar and its messages stay in view. It lists every
+- `K` opens the Abilities window at the bottom of the screen, right of the
+  center column, so the character, its fights, the bar, its messages, and the
+  interaction panel stay in view and a drag to the bar is short. Its bottom
+  stands above the rise of a gained `+N XP` label, and it grows upward to where
+  the other windows start. It lists every
   ability in id order; for now every character knows them all. A row shows the
   ability's tile as a slot shows it, its name, and its mana cost, cast time or
   `Instant`, and cooldown, such as `12 Mana, 2 s cast, 8 s cooldown` for Fire
   Bolt. Hovering a row with the mouse shows the ability's tooltip beside the
-  row. The list scrolls when the screen is too short for it. `Escape`, `K`, or
+  window, on the side with room, level with the row and never lower than just
+  above the bar, so it covers neither the window nor the bar. The list scrolls when the screen is too short for it. `Escape`, `K`, or
   the close button closes the window, and a click on it brings it to the front.
 - The bar changes by drag and drop with the left button. A tile dragged from
   the window onto a slot goes there and replaces what the slot held. While the
@@ -1508,7 +1512,11 @@ Combat is target based and server authoritative:
   pointer still uses the slot, and a drag never does. While an ability is
   dragged, its tile follows the pointer, every slot that takes it glows, and
   the slot under the pointer shows a brighter highlight; the slot it left
-  fades. `Escape` or a right click puts the ability back and changes nothing.
+  fades. No tooltip shows during the drag, and the dragged tile draws over
+  everything. `Escape` or a right click puts the ability back and changes
+  nothing; that right click reaches nothing under the pointer, so it never
+  equips, moves, or sells an item. A slot whose ability the worker changes
+  during its drag ends the drag without a change.
   A drop changes the slots only when the worker has stored the new bar. While
   the last change waits for the worker, a drop changes nothing and the line
   above the bar says `Your ability bar is still being saved.`; a change the

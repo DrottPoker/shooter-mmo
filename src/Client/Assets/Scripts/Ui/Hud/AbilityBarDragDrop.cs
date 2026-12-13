@@ -104,6 +104,22 @@ namespace Mmorpg.Client.Ui
             }
         }
 
+        // A slot's drag holds what it picked up: when the worker's bar changes the slot it left,
+        // the drag ends without a change.
+        public void CancelStaleDrag(AbilityBar bar)
+        {
+            if (!coordinator.IsDragging || !coordinator.ActivePayload.IsFromBar || bar == null)
+            {
+                return;
+            }
+
+            var payload = coordinator.ActivePayload;
+            if (!string.Equals(bar[payload.SourceSlotIndex], payload.AbilityId, StringComparison.Ordinal))
+            {
+                coordinator.Cancel();
+            }
+        }
+
         public void Dispose()
         {
             coordinator.DragStarted -= OnDragStarted;

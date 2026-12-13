@@ -38,8 +38,9 @@ namespace Mmorpg.Client.Ui
         }
     }
 
-    // One shared hover tooltip per canvas. It never shows during a drag, where the drop
-    // highlight is the feedback.
+    // One shared hover tooltip per canvas, for items and abilities. It never shows during a drag,
+    // of an item or of another drag that its coordinator watches, such as an ability dragged to
+    // the ability bar, where the drop highlight is the feedback.
     [DisallowMultipleComponent]
     public sealed class InventoryTooltipView : MonoBehaviour
     {
@@ -147,38 +148,49 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // Shows the text beside a rect of any overlay canvas, such as a row of the Abilities
-        // window: the gap right of it with its top at the rect's top, or left of it where the
-        // right has no room, and inside the bounds, so it never covers the rect itself while
-        // the bounds have room. It stays there and does not follow the pointer.
-        public void ShowBeside(object requester, string value, RectTransform beside, float gap)
+        // Shows the text beside a rect of any overlay canvas, such as the Abilities window for one
+        // of its rows: the gap from the rect's edge on the side with more room, its top level with
+        // the anchor's top, lifted so its bottom stays the gap above the top of clear, such as the
+        // ability bar's message line, and inside the bounds. So it never covers the rect, the
+        // anchor, or clear while the bounds have room. It stays there and does not follow the
+        // pointer.
+        public void ShowBeside(object requester, string value, RectTransform beside, RectTransform anchor, RectTransform clear, float gap)
         {
             if (Present(requester, value))
             {
-                PlaceBeside(requester, beside, gap);
+                PlaceBeside(requester, beside, anchor, clear, gap);
             }
         }
 
         // Places the shown tooltip as ShowBeside does, such as after the canvas size changed.
-        public void PlaceBeside(object requester, RectTransform beside, float gap)
+        public void PlaceBeside(object requester, RectTransform beside, RectTransform anchor, RectTransform clear, float gap)
         {
-            if (requester == null || requester != owner || bounds == null || beside == null)
+            if (requester == null || requester != owner || bounds == null || beside == null || anchor == null)
             {
                 return;
             }
 
+            // Every overlay canvas shares the screen's frame, so a world point of one is a point
+            // of the bounds as well.
             beside.GetWorldCorners(corners);
-            var lower = bounds.InverseTransformPoint(corners[0]);
-            var upper = bounds.InverseTransformPoint(corners[2]);
+            var left = bounds.InverseTransformPoint(corners[0]).x;
+            var right = bounds.InverseTransformPoint(corners[2]).x;
+            anchor.GetWorldCorners(corners);
+            var top = bounds.InverseTransformPoint(corners[1]).y;
             var size = rect.rect.size;
             var area = bounds.rect;
-            var x = upper.x + gap;
-            if (x + size.x > area.xMax)
+            var x = area.xMax - right > left - area.xMin
+                ? right + gap
+                : left - gap - size.x;
+
+            var lowest = area.yMin;
+            if (clear != null)
             {
-                x = lower.x - gap - size.x;
+                clear.GetWorldCorners(corners);
+                lowest = bounds.InverseTransformPoint(corners[1]).y + gap;
             }
 
-            var position = new Vector2(x, upper.y);
+            var position = new Vector2(x, Mathf.Max(top, lowest + size.y));
             position.x = Mathf.Clamp(position.x, area.xMin, Mathf.Max(area.xMin, area.xMax - size.x));
             position.y = Mathf.Clamp(position.y, Mathf.Min(area.yMax, area.yMin + size.y), area.yMax);
             rect.anchoredPosition = position;
@@ -271,20 +283,23 @@ namespace Mmorpg.Client.Ui
 
         private void Update()
         {
-            if (dragCoordinator != null && dragCoordinator.IsDragging)
+            if (IsDragRunning)
             {
                 Hide(null);
             }
         }
 
+        private bool IsDragRunning
+        {
+            get { return dragCoordinator != null && (dragCoordinator.IsDragging || dragCoordinator.IsOtherDragRunning); }
+        }
+
         // Shows the text for the requester before it is placed; nothing shows for an empty text
-        // or during an item drag. TextMesh Pro measures a text only while it is active, so the
+        // or during a drag. TextMesh Pro measures a text only while it is active, so the
         // tooltip shows first.
         private bool Present(object requester, string value)
         {
-            if (requester == null
-                || string.IsNullOrWhiteSpace(value)
-                || (dragCoordinator != null && dragCoordinator.IsDragging))
+            if (requester == null || string.IsNullOrWhiteSpace(value) || IsDragRunning)
             {
                 return false;
             }

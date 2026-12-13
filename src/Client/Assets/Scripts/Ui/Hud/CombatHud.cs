@@ -631,12 +631,13 @@ namespace Mmorpg.Client.Ui
             }
         }
 
+        // No tooltip stays up while an ability is dragged, whichever slot or window showed it.
         private void OnAbilityDragStarted(AbilityDragPayload payload)
         {
             var tooltip = Tooltip;
-            if (hoveredSlot != null && tooltip != null)
+            if (tooltip != null)
             {
-                tooltip.Hide(hoveredSlot);
+                tooltip.Hide(null);
             }
 
             hoveredSlot = null;
@@ -772,6 +773,15 @@ namespace Mmorpg.Client.Ui
                 inputFocus.AddCapture(pointerCapture);
             }
 
+            // The inventory windows show no tooltip while an ability is dragged, and their slots
+            // take no click while the drag holds the pointer.
+            if (inventoryWindows != null)
+            {
+                inventoryWindows.WatchOtherDrag(
+                    () => abilityDrag != null && abilityDrag.IsDragging,
+                    () => abilityDrag != null && abilityDrag.CapturesPointer);
+            }
+
             FillSlots(true);
             HideAll();
         }
@@ -843,6 +853,11 @@ namespace Mmorpg.Client.Ui
             if (barView != null)
             {
                 FillSlots(false);
+            }
+
+            if (barDragDrop != null && abilityController != null)
+            {
+                barDragDrop.CancelStaleDrag(abilityController.Bar);
             }
         }
 

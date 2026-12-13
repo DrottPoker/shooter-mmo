@@ -52,7 +52,8 @@ namespace Mmorpg.Client.Ui
     // whole bar, or nothing when it changes nothing. An ability from the window goes into the
     // slot it lands on and replaces what was there, a bar slot dropped on another trades places
     // with it, and a bar slot dropped anywhere that is not a slot empties. The bar the worker
-    // sent last decides, not the one drawn when the drag began.
+    // sent last decides, not the one drawn when the drag began, and a slot whose ability changed
+    // since the drag picked it up plans nothing.
     public static class AbilityBarDrop
     {
         // A drop beside every slot of the bar.
@@ -62,6 +63,11 @@ namespace Mmorpg.Client.Ui
         {
             changed = null;
             if (bar == null || targetSlotIndex >= AbilityBar.SlotCount || payload.SourceSlotIndex >= AbilityBar.SlotCount)
+            {
+                return false;
+            }
+
+            if (payload.IsFromBar && !string.Equals(bar[payload.SourceSlotIndex], payload.AbilityId, StringComparison.Ordinal))
             {
                 return false;
             }
@@ -92,10 +98,11 @@ namespace Mmorpg.Client.Ui
     public delegate bool AbilityDragDescriber(out AbilityDragPayload payload, out string initials, out Color color);
 
     // The ability the player drags between the Abilities window and the bar with the left button
-    // held. A tile of the ability follows the pointer over every window; Escape, a right click,
-    // or the end of its source cancels the drag. While a drag runs, and in the frame it ended,
-    // the pointer belongs to the interface, so the right click that cancels it never opens the
-    // world menu, and the release beside the bar never walks.
+    // held. A tile of the ability follows the pointer over every window and tooltip; Escape, a
+    // right click, or the end of its source cancels the drag. While a drag runs, in the frame it
+    // ended, and until the right button that cancelled it is released, the pointer belongs to
+    // the drag, so that right click never opens the world menu or clicks a slot of a window, and
+    // the release beside the bar never walks.
     [DisallowMultipleComponent]
     public sealed class AbilityDragCoordinator : MonoBehaviour
     {
@@ -109,6 +116,7 @@ namespace Mmorpg.Client.Ui
         private RectTransform shownRoot;
         private UiDragGhost ghost;
         private int endedFrame = -1;
+        private bool heldUntilRightRelease;
 
         public event Action<AbilityDragPayload> DragStarted;
 
@@ -124,7 +132,7 @@ namespace Mmorpg.Client.Ui
 
         public bool CapturesPointer
         {
-            get { return IsDragging || Time.frameCount <= endedFrame; }
+            get { return IsDragging || heldUntilRightRelease || Time.frameCount <= endedFrame; }
         }
 
         // The dragged tile, or null without a drag.
@@ -169,6 +177,12 @@ namespace Mmorpg.Client.Ui
         {
             if (IsDragging && ghost != null && eventData != null)
             {
+                // Drawn last on its canvas, over a tooltip that showed after it.
+                if (ghost.Rect.GetSiblingIndex() != ghost.Rect.parent.childCount - 1)
+                {
+                    ghost.Rect.SetAsLastSibling();
+                }
+
                 ghost.MoveTo(eventData.position, UiDragGhost.EventCamera(shownRoot, eventData));
             }
         }
@@ -197,18 +211,53 @@ namespace Mmorpg.Client.Ui
             End();
         }
 
-        private void Update()
+        // A right click cancels the drag and keeps the pointer until the button is released, so
+        // its click reaches nothing under the pointer.
+        public void CancelByRightClick()
         {
-            var mouse = Mouse.current;
-            if (IsDragging && mouse != null && mouse.rightButton.wasPressedThisFrame)
+            if (!IsDragging)
             {
-                Cancel();
+                return;
+            }
+
+            heldUntilRightRelease = true;
+            End();
+        }
+
+        // The right button that cancelled the drag is up; the pointer stays held through the
+        // frame of its release.
+        public void ReleaseRightButton()
+        {
+            if (heldUntilRightRelease)
+            {
+                heldUntilRightRelease = false;
+                endedFrame = Time.frameCount;
             }
         }
 
+        private void Update()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null)
+            {
+                return;
+            }
+
+            if (IsDragging && mouse.rightButton.wasPressedThisFrame)
+            {
+                CancelByRightClick();
+            }
+            else if (heldUntilRightRelease && !mouse.rightButton.isPressed)
+            {
+                ReleaseRightButton();
+            }
+        }
+
+        // A disabled coordinator sees no release, so it lets go of the pointer at once.
         private void OnDisable()
         {
             Cancel();
+            heldUntilRightRelease = false;
         }
     }
 

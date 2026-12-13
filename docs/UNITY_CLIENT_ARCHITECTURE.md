@@ -3400,8 +3400,8 @@ for every item until items have a rarity; only an item whose icon cannot load
 falls back to its name as text. `InventorySlotPresentation` builds slot labels,
 badges, and tooltip text as pure functions, and `InventorySearch` decides which
 items the search dims. The windows bind slot specifications to `ItemSlotView`
-and draw the tooltip through `InventoryTooltipView`; tooltips never show during
-a drag.
+and draw the tooltip through `InventoryTooltipView`; it never shows during a
+drag of an item or of an ability, as [Combat HUD](#combat-hud) describes.
 
 `InventoryDragCoordinator`, `InventoryDragSource`, typed `InventoryDragPayload`,
 and `InventoryDropTarget` form the uGUI interaction layer of items; the dragged
@@ -5882,34 +5882,52 @@ interaction panel centered, `TemporaryWorldInteractionPanel.PanelWidth` wide,
 and the game messages panel at the left edge, as wide as the canvas leaves it
 beside the interaction panel, between 240 and 620 canvas units. The experience
 bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
-the interaction panel, so it never draws over the bar.
+the interaction panel, so it never draws over the bar, and rises at most
+`ExperienceBar.GainReach` above it.
 
 `AbilitiesWindow` in `Ui/Hud`, which `ClientBootstrap` adds after the HUD and
 the `ToggleAbilities` action on `K` toggles through the window manager, is a
-`UiWindow` of `AbilitiesWindow.Width`, as wide as the interaction panel, on a
-canvas of its own in the `Windows` layer. It stands at the bottom center with
-its bottom at `AbilitiesWindow.Bottom`, `AbilitiesWindow.BottomGap` above
-`CombatHud.ReservedBottom`, so the bar, its message line, and the game messages
-stay in view and a drag to the bar is short, and it grows up to the room below
-`UiTheme.WindowTop`, scrolling beyond it; it fits again when the canvas size
-changes. Its rows, `AbilityWindowRow`, are built once when it first opens, one
+`UiWindow` of `AbilitiesWindow.Width` on a canvas of its own in the `Windows`
+layer. It stands right of the center column that the interaction panel and the
+bar's message line keep: its left edge `AbilitiesWindow.Left` right of the
+canvas center, half the interaction panel and the game messages' column gap,
+and its bottom at `AbilitiesWindow.Bottom`, `AbilitiesWindow.BottomGap` above
+the highest point a gained-experience label reaches,
+`CombatHud.ReservedBottom + ExperienceBar.GainReach`. So the character, its
+fights, the bar, its message line, the interaction panel, and the game messages
+stay in view and a drag to the bar is short. It grows up to the room below
+`UiTheme.WindowTop`, scrolling beyond it, and fits again when the canvas size
+changes; at 1024x768 the canvas is about 1663 units wide, which leaves room for
+its 460 units beside the column. Its rows, `AbilityWindowRow`, are built once when it first opens, one
 per definition of `ClientAbilityCatalog` in ordinal id order: a tile in the look
 of a slot, `AbilityTile`, which the slot and the dragged ability share, the
 name at `AbilitiesWindow.NameSize`, and a line at `AbilitiesWindow.DetailSize`
 with the cost, cast, and cooldown texts of `AbilityTooltip`. A hover with a
-mouse shows the ability's tooltip through `InventoryTooltipView.ShowBeside`,
-right of the row, or left where the right has no room, clamped inside the
-screen, so it never covers the row's tile. Escape at the pointer level cancels
-a dragged ability before it closes the window.
+mouse shows the ability's tooltip through `InventoryTooltipView.ShowBeside`:
+`AbilitiesWindow.TooltipGap` from the window's edge on the side with more room,
+left of the window in its default place, its top level with the row's top,
+lifted so its bottom stays the gap above the message line, and clamped inside
+the screen, so it never covers the window, the bar, or the line. The window
+places it again with `PlaceBeside` every frame, so it follows a canvas resize.
+Escape at the pointer level cancels a dragged ability before it closes the
+window.
 
 Drag and drop of abilities lives in `Ui/Hud/AbilityDragDrop.cs` and
 `AbilityBarDragDrop`, apart from the item drag, whose payload and rules are
 about items. `AbilityDragCoordinator`, on the HUD and handed to the window as
 `CombatHud.AbilityDrag`, runs one drag of an `AbilityDragPayload`, an ability
 id and the slot it left or none for a row, draws its `UiDragGhost` on
-`InventoryWindows.OverlayRoot` in the `Tooltips` layer, cancels on a right
-click and on Escape, and holds the pointer through `WorldInputFocus` while it
-runs and in the frame it ends. `AbilityDragSource` on a row's tile and on every
+`InventoryWindows.OverlayRoot` in the `Tooltips` layer as the last child, over
+the tooltip, cancels on a right click and on Escape, and holds the pointer
+through `WorldInputFocus` while it runs, in the frame it ends, and after a
+right click that cancelled it until that button is released, so its click
+neither opens the world menu nor reaches a slot. `CombatHud` hands the drag to
+`InventoryWindows.WatchOtherDrag`, which its `InventoryDragCoordinator` reads:
+the shared `InventoryTooltipView` hides and shows nothing while either drag
+runs, and `InventorySlotClicks` ignores every click while the ability drag
+holds the pointer, so a cancelling right click never equips, moves, or sells
+an item. The HUD's slot tooltip hides when a drag starts and shows nothing
+during it. `AbilityDragSource` on a row's tile and on every
 slot clears the event's `pointerDrag` in `OnInitializePotentialDrag` when it
 cannot drag now, so such a press stays a plain click; a slot can drag only
 while `CombatHud.CanRearrangeBar` is true, which the window sets while it is
@@ -5920,7 +5938,9 @@ drop, so the source then hands the drag to the slot under the pointer, and a
 slot's drag that ends on no slot drops outside. `AbilityBarDrop.TryPlan` turns
 a drop into the bar to store, from the bar the worker sent last: a row's
 ability into the slot, replacing it, a slot onto another as a swap, a slot
-outside as an empty slot, and nothing for a drop that changes nothing.
+outside as an empty slot, and nothing for a drop that changes nothing or for a
+slot whose ability is no longer the dragged one. When the worker's bar changes
+the slot a drag picked up, `AbilityBarDragDrop.CancelStaleDrag` ends the drag.
 `AbilityBarDragDrop` sends that bar with `TrySetBar`, lights the slots that take
 the drop with `AbilitySlotView.SetDropHighlight`, the hovered one more
 strongly, and puts the busy text, or the unavailable text when no bar can be
@@ -5936,11 +5956,13 @@ its own `CanvasScaler` gives the screen, and checks that none leaves the canvas
 or overlaps another. It also checks that the tooltip of the first, the second,
 and the last slot stands the gap above the bar inside the canvas, and that the
 keys and the message line draw at 12 screen pixels or more.
-`AbilitiesWindowTests.TheWindowFitsAboveTheBarAt` checks at the same sizes that
-the open window stays inside the canvas, below the frames, and clear of the
-bar, the message line, and the game messages, that its rows show whole at 12
-screen pixels or more, and that a row's tooltip stands beside the row inside
-the canvas.
+`AbilitiesWindowTests.TheWindowFitsBesideTheCentreColumnAt` checks at the same
+sizes that the open window stands right of the column inside the canvas, below
+`UiTheme.WindowTop`, and clear of the frames, the bar, the message line, the
+interaction panel, the game messages, and the full rise of a gained-experience
+label, that its rows show whole at 12 screen pixels or more, and that the
+tooltip of the first and the last row stands inside the canvas, the gap left of
+the window, and clear of the window, the bar, and the message line.
 
 ### Combat Presentation
 

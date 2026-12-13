@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Mmorpg.Client.Combat;
 using Mmorpg.Client.Editor.Ui;
+using Mmorpg.Client.Networking;
 using Mmorpg.Client.Ui;
 using Mmorpg.GameProtocol;
 using Mmorpg.WorldData.Text;
@@ -368,23 +369,149 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(SentBars(), Is.Empty);
         }
 
-        // The window stands at the bottom centre, inside the screen, below the frames at the top
-        // and above the bar and its message line, so the bar stays in view and a drag to it is
-        // short, and beside the game messages; its rows draw at a readable size, and the tooltip of a row stands beside the row,
-        // inside the screen, and never over the row's tile. Every root canvas lays out on the size
-        // its own CanvasScaler gives that screen.
+        // A right click that cancels a drag keeps the pointer until its button is released, so
+        // its click never reaches a slot of the inventory windows under the pointer, which take no
+        // click while the drag holds the pointer.
+        [Test]
+        public void TheRightClickThatCancelsADragClicksNoInventorySlot()
+        {
+            JoinWithBar(HeavyStrike, "", "", "", "", "", "", "", "", "");
+            manager.Press(UiCommand.ToggleAbilities, null);
+            var inventory = new GameObject("InventoryDrag");
+            try
+            {
+                var itemDrag = inventory.AddComponent<InventoryDragCoordinator>();
+                itemDrag.WatchOtherDrag(() => hud.AbilityDrag.IsDragging, () => hud.AbilityDrag.CapturesPointer);
+                var slot = new GameObject("Slot").AddComponent<InventorySlotClicks>();
+                slot.transform.SetParent(inventory.transform, false);
+                var rightClicks = 0;
+                slot.Configure(itemDrag, null, () => rightClicks++, null, null);
+                var right = Pointer();
+                right.button = PointerEventData.InputButton.Right;
+                slot.ShiftOverride = false;
+                slot.OnPointerClick(right);
+                Assert.That(rightClicks, Is.EqualTo(1), "Without a drag the slot takes the click.");
+
+                Source(0).OnBeginDrag(Pointer());
+                Assert.That(itemDrag.IsOtherDragRunning, Is.True);
+                hud.AbilityDrag.CancelByRightClick();
+                Assert.That(hud.AbilityDrag.IsDragging, Is.False);
+                Assert.That(hud.AbilityDrag.CapturesPointer, Is.True, "The right button is still down.");
+                Assert.That(itemDrag.OtherDragHoldsPointer, Is.True);
+                slot.OnPointerClick(right);
+                Assert.That(rightClicks, Is.EqualTo(1), "The cancelling click equips, moves, or sells nothing.");
+
+                hud.AbilityDrag.ReleaseRightButton();
+                Assert.That(hud.AbilityDrag.CapturesPointer, Is.True, "Held through the frame of the release.");
+                Assert.That(SentBars(), Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(inventory);
+            }
+        }
+
+        // No tooltip shows while an ability is dragged, neither an item's nor an ability's, and
+        // the dragged tile draws over the tooltip's canvas children.
+        [Test]
+        public void NoTooltipShowsWhileAnAbilityIsDragged()
+        {
+            JoinWithBar(HeavyStrike, "", "", "", "", "", "", "", "", "");
+            manager.Press(UiCommand.ToggleAbilities, null);
+            var overlay = UiCanvas.Create(host.transform, "Overlay", UiLayer.Tooltips, false);
+            var overlayRoot = (RectTransform)overlay.transform;
+            var itemDrag = overlay.gameObject.AddComponent<InventoryDragCoordinator>();
+            itemDrag.WatchOtherDrag(() => hud.AbilityDrag.IsDragging, () => hud.AbilityDrag.CapturesPointer);
+            var tooltip = InventoryTooltipView.Create(theme, overlayRoot, itemDrag);
+            hud.AbilityDrag.Configure(theme, () => overlayRoot);
+            var item = new object();
+
+            tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(tooltip.IsVisible, Is.True);
+            tooltip.Hide(item);
+
+            var pointer = Pointer();
+            window.Rows[0].Tile.GetComponent<AbilityDragSource>().OnBeginDrag(pointer);
+            tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(tooltip.IsVisible, Is.False, "An item's tooltip waits for the drag to end.");
+            window.ShowTooltip(window.Rows[1], tooltip);
+            Assert.That(tooltip.IsVisible, Is.False, "A row's tooltip waits for the drag to end.");
+            tooltip.ShowAbove(hud.Bar[0], "Heavy Strike", hud.Bar[0].Rect, hud.MessageLine.Rect, CombatHud.TooltipGap);
+            Assert.That(tooltip.IsVisible, Is.False, "A slot's tooltip waits for the drag to end.");
+
+            var ghost = hud.AbilityDrag.GhostRect;
+            Assert.That(ghost.parent, Is.SameAs(overlayRoot));
+            tooltip.transform.SetAsLastSibling();
+            hud.AbilityDrag.Move(pointer);
+            Assert.That(ghost.GetSiblingIndex(), Is.EqualTo(overlayRoot.childCount - 1), "The tile draws over the tooltip.");
+            hud.AbilityDrag.Cancel();
+        }
+
+        // A slot's drag holds the ability it picked up: a new bar from the worker that changes
+        // the slot ends the drag without a change, and a plan for a slot whose ability is no
+        // longer the dragged one is refused.
+        [Test]
+        public void ASlotDragEndsWhenTheWorkerChangesItsSlot()
+        {
+            JoinWithBar(HeavyStrike, FireBolt, "", "", "", "", "", "", "", "");
+            manager.Press(UiCommand.ToggleAbilities, null);
+            var source = Source(0);
+            var pointer = Pointer();
+            source.OnBeginDrag(pointer);
+            Assert.That(hud.AbilityDrag.IsDragging, Is.True);
+
+            // Another slot changing leaves the drag.
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { HeavyStrike, "", "", "", "", "", "", "", "", "" })));
+            Assert.That(hud.AbilityDrag.IsDragging, Is.True);
+
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { Mend, "", "", "", "", "", "", "", "", "" })));
+            Assert.That(hud.AbilityDrag.IsDragging, Is.False, "The slot no longer holds Heavy Strike.");
+            Target(5).OnDrop(pointer);
+            source.OnEndDrag(pointer);
+            Assert.That(SentBars(), Is.Empty);
+
+            var bar = AbilityBar.FromSlots(new[] { Mend, "", "", "", "", "", "", "", "", "" });
+            Assert.That(AbilityBarDrop.TryPlan(bar, AbilityDragPayload.ForBarSlot(0, HeavyStrike), 5, out _), Is.False);
+            Assert.That(AbilityBarDrop.TryPlan(bar, AbilityDragPayload.ForBarSlot(0, HeavyStrike), AbilityBarDrop.Outside, out _), Is.False);
+            Assert.That(AbilityBarDrop.TryPlan(bar, AbilityDragPayload.ForBarSlot(0, Mend), 5, out var swapped), Is.True);
+            Assert.That(swapped[5], Is.EqualTo(Mend));
+        }
+
+        // The window stands right of the centre column, inside the screen at every supported
+        // size: below the frames and the top at which the windows start, above the rise of a
+        // gained experience label, and clear of the interaction panel, the game messages, the
+        // bar, and its message line, so the character, its fights, and the bar stay in view and a
+        // drag to the bar is short. Its rows show whole at a readable size. The tooltip of the
+        // first and the last row stands inside the screen, the gap from the window's edge on the
+        // side with room, never over the window, the bar, or the message line. Every root canvas
+        // lays out on the size its own CanvasScaler gives that screen.
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
         [TestCase(2560, 1080)]
         [TestCase(3840, 2160)]
         [TestCase(1024, 768)]
-        public void TheWindowFitsAboveTheBarAt(int screenWidth, int screenHeight)
+        public void TheWindowFitsBesideTheCentreColumnAt(int screenWidth, int screenHeight)
         {
             var tooltips = UiCanvas.Create(host.transform, "Tooltips", UiLayer.Tooltips, false);
             var tooltip = InventoryTooltipView.Create(theme, (RectTransform)tooltips.transform, null);
+            var panels = UiCanvas.Create(host.transform, "Panels", UiLayer.Panels, false);
+            var interaction = UiFactory.Create(TemporaryWorldInteractionPanel.PanelName, panels.transform);
+            interaction.sizeDelta = new Vector2(0f, 220f);
             var messages = UiCanvas.Create(host.transform, "Messages", UiLayer.GameMessages, false);
             var messagePanel = UiFactory.Create(TemporaryGameMessagePanel.PanelName, messages.transform);
             messagePanel.sizeDelta = new Vector2(0f, 120f);
+            var progression = new ProgressionClientState();
+            var experience = new GameObject("ExperienceBar");
+            experience.transform.SetParent(host.transform, false);
+            var experienceBar = experience.AddComponent<ExperienceBar>();
+            experienceBar.Initialize(theme, progression, texts);
+            experienceBar.Begin();
+            progression.Apply(new RealtimeOwnerProgressionChanged(199, 12345678, 13900000, 196, 0, 0, RealtimeProgressionChangeReason.Snapshot));
+            progression.Apply(new RealtimeOwnerProgressionChanged(199, 12345698, 13900000, 196, 20, 0, RealtimeProgressionChangeReason.MobKill));
+            Assert.That(experienceBar.GainTexts(), Has.Count.EqualTo(1));
+
             var rootCanvases = host.GetComponentsInChildren<Canvas>(true)
                 .Where(canvas => canvas.transform.parent.GetComponentInParent<Canvas>(true) == null)
                 .ToArray();
@@ -401,21 +528,35 @@ namespace Mmorpg.Client.Tests.EditMode
             }
 
             hud.Bar.Fit();
+            TemporaryWorldInteractionPanel.Place(interaction);
             TemporaryGameMessagePanel.Place(messagePanel);
             window.SetOpen(true);
             var screen = new Rect(Vector2.zero, canvasSize);
             var shown = CanvasRect(window.Window.Rect);
-            var bar = CanvasRect(hud.Bar.Plate);
-            var messageLine = CanvasRect(hud.MessageLine.Rect);
+            var gain = CanvasRect(experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "ExperienceGained"));
+            var gainTravel = Rect.MinMaxRect(gain.xMin, gain.yMin, gain.xMax, gain.yMax + ExperienceBarPresentation.GainRise);
+            var pieces = new Dictionary<string, Rect>
+            {
+                ["player frame"] = CanvasRect(hud.PlayerFrame.Root),
+                ["target frame"] = CanvasRect(hud.TargetFrame.Root),
+                ["ability bar"] = CanvasRect(hud.Bar.Plate),
+                ["message line"] = CanvasRect(hud.MessageLine.Rect),
+                ["interaction panel"] = CanvasRect(interaction),
+                ["game messages"] = CanvasRect(messagePanel),
+                ["experience gain"] = gainTravel
+            };
+
             Assert.That(Inside(screen, shown), Is.True, "Window " + shown + " leaves the canvas " + canvasSize);
-            Assert.That(shown.Overlaps(bar), Is.False, "The bar stays in view.");
-            Assert.That(shown.Overlaps(messageLine), Is.False, "Refusals stay in view.");
+            foreach (var piece in pieces)
+            {
+                Assert.That(shown.Overlaps(piece.Value), Is.False, "The window " + shown + " covers the " + piece.Key + " " + piece.Value);
+            }
+
             Assert.That(shown.yMin, Is.EqualTo(AbilitiesWindow.Bottom).Within(0.01f));
+            Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(gainTravel.yMax));
+            Assert.That(shown.xMin, Is.EqualTo((canvasSize.x * 0.5f) + AbilitiesWindow.Left).Within(0.01f), "Right of the centre column.");
+            Assert.That(shown.xMin, Is.GreaterThan(pieces["interaction panel"].xMax));
             Assert.That(shown.yMax, Is.LessThanOrEqualTo(canvasSize.y - theme.WindowTop + 0.01f), "Below the frames.");
-            Assert.That(shown.Overlaps(CanvasRect(hud.PlayerFrame.Root)), Is.False);
-            Assert.That(shown.Overlaps(CanvasRect(hud.TargetFrame.Root)), Is.False);
-            Assert.That(shown.Overlaps(CanvasRect(messagePanel)), Is.False, "The game messages stay in view.");
-            Assert.That(shown.center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
 
             // Every row shows whole inside the window, and its texts read at 12 pixels or more.
             var pixels = screenWidth / canvasSize.x;
@@ -426,14 +567,23 @@ namespace Mmorpg.Client.Tests.EditMode
                 var rowRect = CanvasRect(row.Rect);
                 Assert.That(Inside(shown, rowRect), Is.True, row.Ability.Id + " " + rowRect + " leaves the window " + shown);
                 Assert.That(row.DetailText.preferredHeight, Is.LessThanOrEqualTo(row.DetailText.rectTransform.rect.height + 0.5f), row.Ability.Id);
+            }
 
-                tooltip.ShowBeside(row, AbilityTooltip.Text(catalog, row.Ability, default(AbilityTooltip.Inputs), theme), row.Rect, AbilitiesWindow.TooltipGap);
+            foreach (var row in new[] { window.Rows[0], window.Rows[window.Rows.Count - 1] })
+            {
+                window.ShowTooltip(row, tooltip);
+                Assert.That(tooltip.IsShownBy(row), Is.True);
                 var tip = CanvasRect(tooltip.TooltipRect);
                 Assert.That(Inside(screen, tip), Is.True, "Tooltip " + tip + " leaves the canvas " + canvasSize);
-                Assert.That(tip.Overlaps(CanvasRect(row.Tile)), Is.False, "The tooltip leaves the tile in view.");
-                Assert.That(tip.Overlaps(rowRect), Is.False, "Beside the row.");
+                Assert.That(tip.Overlaps(shown), Is.False, "The tooltip " + tip + " covers the window " + shown);
+                Assert.That(tip.Overlaps(pieces["ability bar"]), Is.False, "The tooltip covers the bar.");
+                Assert.That(tip.Overlaps(pieces["message line"]), Is.False, "The tooltip covers the message line.");
+                Assert.That(tip.yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax + AbilitiesWindow.TooltipGap - 0.01f));
+                Assert.That(tip.xMax, Is.EqualTo(shown.xMin - AbilitiesWindow.TooltipGap).Within(0.01f), "Left of the window, the gap from its edge.");
                 tooltip.Hide(row);
             }
+
+            progression.Dispose();
         }
 
         private void JoinWithBar(params string[] slots)

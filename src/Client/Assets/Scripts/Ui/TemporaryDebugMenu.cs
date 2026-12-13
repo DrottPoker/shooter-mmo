@@ -22,7 +22,7 @@ namespace Mmorpg.Client.Ui
     // world draws for debugging, such as the collision; Performance, Network, and Movement show the
     // details, and Abilities uses an ability on the selected target and shows the worker's answer
     // and the raw cooldowns by id, as a check beside the ability bar, and edits the character's
-    // ability bar until the bar has an editor of its own. It is closed when a World
+    // ability bar, as a check beside the Abilities window. It is closed when a World
     // scene loads, and refreshes its values four times a second, the pace the frame telemetry
     // changes at. Every frame, network, and correction number comes from the client measurements,
     // which also record to a file on request. It also runs the World scene's session check and

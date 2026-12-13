@@ -280,6 +280,49 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(ties, Is.Empty);
         }
 
+        // While an ability is dragged from the Abilities window, the inventory's tooltip hides and
+        // shows nothing, its slots take no click, and the dragged tile draws on the inventory's
+        // canvas over every window.
+        [UnityTest]
+        public IEnumerator AnAbilityDragHidesTooltipsAndHoldsTheInventorysClicks()
+        {
+            manager.Press(UiCommand.ToggleInventory);
+            manager.Press(UiCommand.ToggleAbilities);
+            yield return null;
+            Assert.That(abilities.IsOpen, Is.True);
+            var itemDrag = Object.FindAnyObjectByType<InventoryDragCoordinator>();
+            var abilityDrag = Object.FindAnyObjectByType<AbilityDragCoordinator>();
+            Assert.That(itemDrag, Is.Not.Null);
+            Assert.That(abilityDrag, Is.Not.Null);
+
+            var item = new object();
+            inventory.Tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(inventory.Tooltip.IsVisible, Is.True);
+
+            var row = abilities.Window.GetComponentsInChildren<AbilityWindowRow>(true)[0];
+            var source = row.Tile.GetComponent<AbilityDragSource>();
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = new Vector2(100f, 100f)
+            };
+            source.OnBeginDrag(pointer);
+            Assert.That(abilityDrag.IsDragging, Is.True);
+            Assert.That(inventory.Tooltip.IsVisible, Is.False, "The drag hides the item's tooltip.");
+            Assert.That(itemDrag.IsOtherDragRunning, Is.True);
+            Assert.That(itemDrag.OtherDragHoldsPointer, Is.True);
+            inventory.Tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(inventory.Tooltip.IsVisible, Is.False);
+            Assert.That(abilityDrag.GhostRect.GetComponentInParent<InventoryDragCoordinator>(), Is.SameAs(itemDrag), "On the inventory's canvas.");
+
+            abilityDrag.Cancel();
+            source.OnEndDrag(pointer);
+            yield return null;
+            yield return null;
+            Assert.That(itemDrag.IsOtherDragRunning, Is.False);
+            Assert.That(itemDrag.OtherDragHoldsPointer, Is.False);
+        }
+
         private Canvas WindowCanvas(string name)
         {
             return inventory.GetComponentsInChildren<RectTransform>(true)

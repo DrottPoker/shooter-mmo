@@ -3485,26 +3485,32 @@ The Abilities window changes the ability bar by drag and drop, as
 `HS`, and `ME` on slots 1 to 3, and select a Grey Wolf next to the character
 with Tab.
 
-1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom
-   center, just above the line over the bar, with a hint and three rows: Fire
+1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom,
+   right of the center column and above where a `+N XP` label rises, with a
+   hint and three rows: Fire
    Bolt `12 Mana, 2 s cast, 8 s cooldown`, Heavy Strike
    `No cost, Instant, 12 s cooldown`, and Mend
    `15 Mana, 2 s cast, 10 s cooldown`, each with its tile as on the bar. The
-   bar and the frames stay in view.
-2. Hover each row. Expected result: the ability's tooltip shows beside the row,
-   inside the screen, and never over the row's tile.
-3. Drag Heavy Strike's tile onto slot 5. Expected result: while you drag, the
-   tile follows the pointer, every slot glows, and slot 5 shows a brighter
-   highlight while the pointer is over it; after the drop slot 5 shows `HS`.
+   character, the wolf, the bar, the frames, and the game messages stay in
+   view.
+2. Hover each row, the last one too. Expected result: the ability's tooltip
+   shows left of the window with a small gap, level with the row, inside the
+   screen, and never over the window, the bar, or the line above the bar.
+3. Press `I` and drag Heavy Strike's tile over an item of Inventory and then
+   onto slot 5. Expected result: while you drag, the tile follows the pointer
+   over the windows, no tooltip shows, not even over the item or a slot, every
+   slot glows, and slot 5 shows a brighter highlight while the pointer is over
+   it; after the drop slot 5 shows `HS`.
 4. Drag Mend's tile onto slot 1. Expected result: slot 1 shows `ME`; Fire Bolt
    left the bar.
 5. Drag slot 1 onto slot 5. Expected result: while you drag, slot 1 fades and
    does not glow; after the drop slot 1 shows `HS` and slot 5 `ME`.
 6. Drag slot 5 onto the ground beside the bar, then drag slot 3 onto the
    window. Expected result: both slots empty, and the character does not walk.
-7. Start a drag of slot 1 and press `Escape`, then start one and right-click.
-   Expected result: the drag ends each time without a change, the window stays
-   open after `Escape`, and no world menu opens.
+7. Start a drag of slot 1 and press `Escape`, then start one and right-click
+   with the pointer over an item in Inventory. Expected result: the drag ends
+   each time without a change, the window stays open after `Escape`, no world
+   menu opens, and the item stays where it was. Press `I` to close Inventory.
 8. Click slot 1 with the window open, then drag it a little and let go over
    slot 1 itself. Expected result: the click uses Heavy Strike on the wolf; the
    drag uses nothing and changes nothing.
@@ -3538,10 +3544,12 @@ the interaction panel above that line; the game messages panel at the bottom
 left, beside the interaction panel; and after a kill, a gained `+N XP` label
 right of the interaction panel, above the bar. Nothing overlaps or leaves the
 screen, the bar's slots keep their size, and the key labels and the refusal
-line still read clearly at 1024x768. Close the interaction panel and press
-`K`: the Abilities window stands between the frames and the line above the bar,
-clear of the game messages panel, its rows read clearly, and a row's tooltip
-stays inside the screen. After a death, the
+line still read clearly at 1024x768. With the interaction panel still open,
+press `K`: the Abilities window stands right of the interaction panel, below
+the frames, and above the bar, its message line, and a rising `+N XP` label,
+clear of the game messages panel; its rows read clearly, and the tooltip of the
+last row stands left of the window, inside the screen and above the bar. After
+a death, the
 player frame shows `Dead` and the respawn countdown under the `You died`
 overlay.
 
