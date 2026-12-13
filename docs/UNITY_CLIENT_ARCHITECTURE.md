@@ -5564,7 +5564,9 @@ The approach follows the attack target. Its decisions live in pure classes:
   target. Attack selects its target, and Select and `Tab` while not attacking
   select without an attack. An attack request that cannot be sent, such as with
   every intent slot taken, leaves the selection on the running attack's target,
-  or on the new entity when no attack runs. An attack target that becomes another entity, such
+  or on the new entity when no attack runs; a request to end the attack that
+  cannot be sent, from Select, Escape, or another option, leaves the attack
+  running and its target selected. An attack target that becomes another entity, such
   as after an ability on a selected hostile started the attacks, becomes the
   selected target. An attack target that drops from the selected entity to none,
   because the worker dropped it after a death, an invalid target, or a

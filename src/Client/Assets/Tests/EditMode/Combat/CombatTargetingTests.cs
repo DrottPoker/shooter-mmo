@@ -332,16 +332,7 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             WithTwoMobs((harness, combat, targeting, attackFirst, attackSecond) =>
             {
-                Assert.That(targeting.ExecuteWorldMenuOption(attackFirst), Is.True);
-                var attack = SentCombatIntents(harness).Single();
-                Assert.That(attack.TargetEntityId, Is.EqualTo(MobId));
-                Assert.That(
-                    combat.State.TryCompleteIntent(
-                        new RealtimeCombatIntentResult(attack.OperationId, RealtimeCombatIntentKind.AttackTarget, true, MobId, null),
-                        out var error),
-                    Is.True,
-                    error);
-                Assert.That(combat.State.TryApplyOwner(Owner(2, RealtimeCombatLifeState.Alive, MobId), out error), Is.True, error);
+                AttackAndConfirm(harness, combat, targeting, attackFirst);
                 FillPendingIntents(combat.State);
 
                 // The request for the second Mob is not sent, so the attack and the one target
@@ -367,6 +358,88 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(targeting.AttackTargetEntityId, Is.Zero);
                 Assert.That(targeting.IsAttacking, Is.False);
             });
+        }
+
+        [Test]
+        public void AnEndOfTheAttackThatCannotBeSentLeavesTheTargetOnTheRunningAttack()
+        {
+            WithTwoMobs((harness, combat, targeting, attackFirst, _) =>
+            {
+                AttackAndConfirm(harness, combat, targeting, attackFirst);
+                FillPendingIntents(combat.State);
+
+                // Escape with nothing open: the clear is not sent, so the attack goes on and keeps
+                // its target selected.
+                targeting.ClearTarget();
+                Assert.That(SentCombatIntents(harness), Has.Count.EqualTo(1));
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.IsAttacking, Is.True);
+            });
+        }
+
+        [Test]
+        public void ASelectWhoseEndOfTheAttackCannotBeSentLeavesTheTargetOnTheRunningAttack()
+        {
+            WithTwoMobs((harness, combat, targeting, attackFirst, _) =>
+            {
+                var playerObject = new GameObject("Player");
+                try
+                {
+                    AttackAndConfirm(harness, combat, targeting, attackFirst);
+                    Assert.That(combat.State.TryApplyCombatant(Combatant(PlayerId), out var error), Is.True, error);
+                    var player = playerObject.AddComponent<RemotePlayerView>();
+                    player.Initialize(PlayerId, "character", "Ada", RealtimePlayerArchetypeIds.Player, 30, 15, null, CollisionSettings());
+                    var builder = new WorldMenuBuilder();
+                    builder.Begin(new Ray(Vector3.zero, Vector3.forward), new[] { new WorldPointerCandidate(player, 5f) });
+                    targeting.AddWorldMenuOptions(builder);
+                    builder.Finish();
+                    Assert.That(builder.Options.Select(option => option.Label), Is.EqualTo(new[] { "Select Ada" }));
+                    FillPendingIntents(combat.State);
+
+                    // The clear that would end the attack is not sent, so the attack goes on and
+                    // keeps its target selected.
+                    Assert.That(targeting.ExecuteWorldMenuOption(builder.Options[0]), Is.True);
+                    Assert.That(SentCombatIntents(harness), Has.Count.EqualTo(1));
+                    Assert.That(targeting.TargetEntityId, Is.EqualTo(MobId));
+                    Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(MobId));
+                    Assert.That(targeting.IsAttacking, Is.True);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(playerObject);
+                }
+            });
+        }
+
+        // Attacks through the menu and confirms it with a result and an owner state that names
+        // the target, so the attack runs and takes no intent slot.
+        private static void AttackAndConfirm(
+            RealtimeHubHarness harness,
+            CombatClientController combat,
+            CombatTargetingController targeting,
+            WorldMenuOption attackOption)
+        {
+            Assert.That(targeting.ExecuteWorldMenuOption(attackOption), Is.True);
+            var attack = SentCombatIntents(harness).Single();
+            Assert.That(attack.TargetEntityId, Is.EqualTo(attackOption.EntityId));
+            Assert.That(
+                combat.State.TryCompleteIntent(
+                    new RealtimeCombatIntentResult(
+                        attack.OperationId,
+                        RealtimeCombatIntentKind.AttackTarget,
+                        true,
+                        attackOption.EntityId,
+                        null),
+                    out var error),
+                Is.True,
+                error);
+            Assert.That(
+                combat.State.TryApplyOwner(Owner(2, RealtimeCombatLifeState.Alive, attackOption.EntityId), out error),
+                Is.True,
+                error);
+            Assert.That(targeting.TargetEntityId, Is.EqualTo(attackOption.EntityId));
+            Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(attackOption.EntityId));
         }
 
         // Two living Mobs in a joined session, with their Attack options from the menu.

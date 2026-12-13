@@ -373,6 +373,13 @@ namespace Mmorpg.Client.Combat
 
             if (!combatController.TryClearTarget(out var operationId, out var error))
             {
+                // The attack goes on, so its target stays the one target.
+                var attacked = AttackTargetEntityId;
+                if (attacked != 0)
+                {
+                    target.Select(attacked);
+                }
+
                 LogNotSent(error);
                 return;
             }
