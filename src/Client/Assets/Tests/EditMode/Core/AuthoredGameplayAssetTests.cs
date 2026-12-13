@@ -57,6 +57,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 "ToggleCharacterInventory",
                 "ToggleEquipmentInventory",
                 "ToggleQuestLog",
+                "ToggleAbilities",
                 "TargetNext"
             })
             {
@@ -104,6 +105,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Does.Contain("<Keyboard>/c"));
             Assert.That(actions.FindAction("ToggleQuestLog").bindings.Select(binding => binding.path),
                 Does.Contain("<Keyboard>/l"));
+            Assert.That(actions.FindAction("ToggleAbilities").bindings.Select(binding => binding.path),
+                Does.Contain("<Keyboard>/k"));
             Assert.That(actions.FindAction("TargetNext").bindings.Select(binding => binding.path),
                 Does.Contain("<Keyboard>/tab"));
 

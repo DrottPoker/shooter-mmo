@@ -67,21 +67,17 @@ namespace Mmorpg.Client.Ui
             var texts = catalog.Texts;
             var builder = new StringBuilder(256);
             builder.Append("<b>").Append(catalog.GetDisplayName(ability.Id)).Append("</b>");
-            AppendLine(builder, ability.ManaCost > 0
-                ? texts.Format("ui/abilities/mana-cost", Number("mana", ability.ManaCost))
-                : texts.Get("ui/abilities/no-cost"));
+            AppendLine(builder, CostText(ability, texts));
             var range = RangeText(ability, inputs, texts);
             if (range.Length > 0)
             {
                 AppendLine(builder, range);
             }
 
-            AppendLine(builder, ability.CastTimeSeconds > 0f
-                ? texts.Format("ui/abilities/cast-time", Decimal("seconds", ability.CastTimeSeconds))
-                : texts.Get("ui/abilities/instant"));
+            AppendLine(builder, CastText(ability, texts));
             if (ability.CooldownSeconds > 0f)
             {
-                AppendLine(builder, texts.Format("ui/abilities/cooldown", Decimal("seconds", ability.CooldownSeconds)));
+                AppendLine(builder, CooldownText(ability, texts));
             }
 
             var description = catalog.GetDescription(ability.Id);
@@ -112,6 +108,30 @@ namespace Mmorpg.Client.Ui
             }
 
             return builder.ToString();
+        }
+
+        // The mana an ability costs, or that it costs nothing.
+        public static string CostText(AbilityDefinition ability, TextCatalog texts)
+        {
+            return ability.ManaCost > 0
+                ? texts.Format("ui/abilities/mana-cost", Number("mana", ability.ManaCost))
+                : texts.Get("ui/abilities/no-cost");
+        }
+
+        // The cast time of an ability, or Instant.
+        public static string CastText(AbilityDefinition ability, TextCatalog texts)
+        {
+            return ability.CastTimeSeconds > 0f
+                ? texts.Format("ui/abilities/cast-time", Decimal("seconds", ability.CastTimeSeconds))
+                : texts.Get("ui/abilities/instant");
+        }
+
+        // The cooldown of an ability, or that it has none.
+        public static string CooldownText(AbilityDefinition ability, TextCatalog texts)
+        {
+            return ability.CooldownSeconds > 0f
+                ? texts.Format("ui/abilities/cooldown", Decimal("seconds", ability.CooldownSeconds))
+                : texts.Get("ui/abilities/no-cooldown");
         }
 
         // One effect: the amount as a range of whole numbers, or one number when the range is

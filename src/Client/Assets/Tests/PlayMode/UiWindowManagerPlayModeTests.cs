@@ -29,6 +29,7 @@ namespace Mmorpg.Client.Tests.PlayMode
         private QuestWindows quests;
         private TemporaryDebugMenu debugMenu;
         private TemporaryAdminMenu adminMenu;
+        private AbilitiesWindow abilities;
 
         [UnitySetUp]
         public IEnumerator LoadWorld()
@@ -46,10 +47,12 @@ namespace Mmorpg.Client.Tests.PlayMode
             quests = Object.FindAnyObjectByType<QuestWindows>();
             debugMenu = Object.FindAnyObjectByType<TemporaryDebugMenu>();
             adminMenu = Object.FindAnyObjectByType<TemporaryAdminMenu>();
+            abilities = Object.FindAnyObjectByType<AbilitiesWindow>();
             Assert.That(manager, Is.Not.Null);
             Assert.That(inventory, Is.Not.Null);
             Assert.That(quests, Is.Not.Null);
             Assert.That(debugMenu, Is.Not.Null);
+            Assert.That(abilities, Is.Not.Null);
             Assert.That(manager.OpenEntries, Is.Empty);
         }
 
@@ -80,6 +83,11 @@ namespace Mmorpg.Client.Tests.PlayMode
             if (adminMenu != null)
             {
                 adminMenu.SetOpen(false);
+            }
+
+            if (abilities != null)
+            {
+                abilities.SetOpen(false);
             }
 
             yield return null;
@@ -195,6 +203,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                          UiCommand.ToggleInventory,
                          UiCommand.ToggleEquipment,
                          UiCommand.ToggleQuestLog,
+                         UiCommand.ToggleAbilities,
                          UiCommand.ToggleDebugMenu,
                          UiCommand.ToggleAdminMenu
                      })
@@ -206,6 +215,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(inventory.IsInventoryOpen, Is.True);
             Assert.That(inventory.IsEquipmentOpen, Is.False);
             Assert.That(quests.IsLogOpen, Is.False);
+            Assert.That(abilities.IsOpen, Is.False);
             Assert.That(debugMenu.IsOpen, Is.False);
             Assert.That(adminMenu == null || !adminMenu.IsOpen, Is.True);
 
@@ -241,6 +251,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             manager.Press(UiCommand.ToggleInventory);
             manager.Press(UiCommand.ToggleEquipment);
             manager.Press(UiCommand.ToggleQuestLog);
+            manager.Press(UiCommand.ToggleAbilities);
             manager.Press(UiCommand.ToggleDebugMenu);
             manager.Press(UiCommand.ToggleAdminMenu);
             inventory.OpenStorage(InventoryContextKind.Bank, InventoryStorageSource.Development);
@@ -267,6 +278,49 @@ namespace Mmorpg.Client.Tests.PlayMode
                 .Select(group => string.Join(", ", group.Select(canvas => canvas.Name)))
                 .ToArray();
             Assert.That(ties, Is.Empty);
+        }
+
+        // While an ability is dragged from the Abilities window, the inventory's tooltip hides and
+        // shows nothing, its slots take no click, and the dragged tile draws on the inventory's
+        // canvas over every window.
+        [UnityTest]
+        public IEnumerator AnAbilityDragHidesTooltipsAndHoldsTheInventorysClicks()
+        {
+            manager.Press(UiCommand.ToggleInventory);
+            manager.Press(UiCommand.ToggleAbilities);
+            yield return null;
+            Assert.That(abilities.IsOpen, Is.True);
+            var itemDrag = Object.FindAnyObjectByType<InventoryDragCoordinator>();
+            var abilityDrag = Object.FindAnyObjectByType<AbilityDragCoordinator>();
+            Assert.That(itemDrag, Is.Not.Null);
+            Assert.That(abilityDrag, Is.Not.Null);
+
+            var item = new object();
+            inventory.Tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(inventory.Tooltip.IsVisible, Is.True);
+
+            var row = abilities.Window.GetComponentsInChildren<AbilityWindowRow>(true)[0];
+            var source = row.Tile.GetComponent<AbilityDragSource>();
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = new Vector2(100f, 100f)
+            };
+            source.OnBeginDrag(pointer);
+            Assert.That(abilityDrag.IsDragging, Is.True);
+            Assert.That(inventory.Tooltip.IsVisible, Is.False, "The drag hides the item's tooltip.");
+            Assert.That(itemDrag.IsOtherDragRunning, Is.True);
+            Assert.That(itemDrag.OtherDragHoldsPointer, Is.True);
+            inventory.Tooltip.Show(item, "Iron Sword", new Vector2(100f, 100f));
+            Assert.That(inventory.Tooltip.IsVisible, Is.False);
+            Assert.That(abilityDrag.GhostRect.GetComponentInParent<InventoryDragCoordinator>(), Is.SameAs(itemDrag), "On the inventory's canvas.");
+
+            abilityDrag.Cancel();
+            source.OnEndDrag(pointer);
+            yield return null;
+            yield return null;
+            Assert.That(itemDrag.IsOtherDragRunning, Is.False);
+            Assert.That(itemDrag.OtherDragHoldsPointer, Is.False);
         }
 
         private Canvas WindowCanvas(string name)

@@ -3426,8 +3426,10 @@ worker's tests cover them, and the EditMode test
 ### The Stored Ability Bar
 
 The ability bar is stored with the character, as
-[Combat](GAME_FEATURES.md#combat) describes, and the Debug menu (F2) changes it
-on its `Abilities` tab, in the `Ability bar` section. Join with a character
+[Combat](GAME_FEATURES.md#combat) describes. The Abilities window changes it,
+as [The Abilities Window](#the-abilities-window) checks, and the Debug menu
+(F2) changes it too on its `Abilities` tab, in the `Ability bar` section, which
+this check uses. Join with a character
 whose bar was never changed, such as a new one, with an Iron Sword in
 `Main Hand`.
 
@@ -3476,6 +3478,54 @@ gives a character without a stored bar. The worker's tests cover the refusals
 that are hard to bring about here, such as `ability_bar_invalid` for an id the
 catalog lacks and `ability_bar_rate_limited`.
 
+### The Abilities Window
+
+The Abilities window changes the ability bar by drag and drop, as
+[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, `FB`,
+`HS`, and `ME` on slots 1 to 3, and select a Grey Wolf next to the character
+with Tab.
+
+1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom,
+   right of the center column and above where a `+N XP` label rises, with a
+   hint and three rows: Fire
+   Bolt `12 Mana, 2 s cast, 8 s cooldown`, Heavy Strike
+   `No cost, Instant, 12 s cooldown`, and Mend
+   `15 Mana, 2 s cast, 10 s cooldown`, each with its tile as on the bar. The
+   character, the wolf, the bar, the frames, and the game messages stay in
+   view.
+2. Hover each row, the last one too. Expected result: the ability's tooltip
+   shows left of the window with a small gap, level with the row, inside the
+   screen, and never over the window, the bar, or the line above the bar.
+3. Press `I` and drag Heavy Strike's tile over an item of Inventory and then
+   onto slot 5. Expected result: while you drag, the tile follows the pointer
+   over the windows, no tooltip shows, not even over the item or a slot, every
+   slot glows, and slot 5 shows a brighter highlight while the pointer is over
+   it; after the drop slot 5 shows `HS`.
+4. Drag Mend's tile onto slot 1. Expected result: slot 1 shows `ME`; Fire Bolt
+   left the bar.
+5. Drag slot 1 onto slot 5. Expected result: while you drag, slot 1 fades and
+   does not glow; after the drop slot 1 shows `HS` and slot 5 `ME`.
+6. Drag slot 5 onto the ground beside the bar, then drag slot 3 onto the
+   window. Expected result: both slots empty, and the character does not walk.
+7. Start a drag of slot 1 and press `Escape`, then start one and right-click
+   with the pointer over an item in Inventory. Expected result: the drag ends
+   each time without a change, the window stays open after `Escape`, no world
+   menu opens, and the item stays where it was. Press `I` to close Inventory.
+8. Click slot 1 with the window open, then drag it a little and let go over
+   slot 1 itself. Expected result: the click uses Heavy Strike on the wolf; the
+   drag uses nothing and changes nothing.
+9. Press `K` again, or `Escape`, or the close button, then try to drag slot 1.
+   Expected result: the window closes, the slot does not drag, and a click
+   still uses it.
+10. Leave the Shard and join again. Expected result: the bar is the one stored
+    last. Put back the default bar with the window: Fire Bolt on 1, Heavy
+    Strike on 2, Mend on 3, and slots 4 to 10 empty.
+
+A drop while the last change still waits for the worker shows
+`Your ability bar is still being saved.` on the line above the bar and changes
+nothing; the local worker answers within milliseconds, so the EditMode tests
+cover it, and a change the worker refuses shows its reason on that line.
+
 ### The Combat HUD On Every Screen Size
 
 The HUD must fit every supported screen without overlap, as
@@ -3494,7 +3544,12 @@ the interaction panel above that line; the game messages panel at the bottom
 left, beside the interaction panel; and after a kill, a gained `+N XP` label
 right of the interaction panel, above the bar. Nothing overlaps or leaves the
 screen, the bar's slots keep their size, and the key labels and the refusal
-line still read clearly at 1024x768. After a death, the
+line still read clearly at 1024x768. With the interaction panel still open,
+press `K`: the Abilities window stands right of the interaction panel, below
+the frames, and above the bar, its message line, and a rising `+N XP` label,
+clear of the game messages panel; its rows read clearly, and the tooltip of the
+last row stands left of the window, inside the screen and above the bar. After
+a death, the
 player frame shows `Dead` and the respawn countdown under the `You died`
 overlay.
 

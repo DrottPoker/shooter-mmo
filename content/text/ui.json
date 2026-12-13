@@ -67,6 +67,10 @@
       "text": "You need a ranged weapon."
     },
     {
+      "key": "ui/abilities/no-cooldown",
+      "text": "No cooldown"
+    },
+    {
       "key": "ui/abilities/no-cost",
       "text": "No cost"
     },
@@ -81,6 +85,22 @@
     {
       "key": "ui/abilities/weapon-range",
       "text": "Weapon range"
+    },
+    {
+      "key": "ui/abilities/window-detail",
+      "text": "{cost}, {cast}, {cooldown}"
+    },
+    {
+      "key": "ui/abilities/window-empty",
+      "text": "No abilities are known."
+    },
+    {
+      "key": "ui/abilities/window-hint",
+      "text": "Drag an ability onto your bar. Drag a slot off the bar to empty it."
+    },
+    {
+      "key": "ui/abilities/window-title",
+      "text": "Abilities"
     },
     {
       "key": "ui/characters/body-in-world",

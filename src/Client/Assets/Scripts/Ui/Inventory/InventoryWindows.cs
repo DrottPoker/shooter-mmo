@@ -75,6 +75,8 @@ namespace Mmorpg.Client.Ui
         private InventoryInteractions interactions;
         private RectTransform root;
         private InventoryDragCoordinator dragCoordinator;
+        private Func<bool> otherDragRuns;
+        private Func<bool> otherDragHoldsPointer;
         private InventoryTooltipView tooltip;
         private UiDialog dialog;
         private EquipmentWindow equipment;
@@ -148,6 +150,26 @@ namespace Mmorpg.Client.Ui
         public InventoryTooltipView Tooltip
         {
             get { return tooltip; }
+        }
+
+        // The root of the canvas in the Tooltips layer, over every window, which draws the
+        // tooltip and what a drag carries, such as a dragged ability's tile; null before the
+        // windows are built.
+        internal RectTransform OverlayRoot
+        {
+            get { return root; }
+        }
+
+        // Another drag of the interface, such as an ability dragged to the ability bar: while it
+        // runs, no tooltip shows, and while it holds the pointer, no slot takes a click.
+        internal void WatchOtherDrag(Func<bool> runs, Func<bool> holdsPointer)
+        {
+            otherDragRuns = runs;
+            otherDragHoldsPointer = holdsPointer;
+            if (dragCoordinator != null)
+            {
+                dragCoordinator.WatchOtherDrag(runs, holdsPointer);
+            }
         }
 
         // The client's texts, which also name the items, slots, and the currency.
@@ -794,6 +816,7 @@ namespace Mmorpg.Client.Ui
             var canvasObject = UiCanvas.Create(transform, "InventoryCanvas", UiLayer.Tooltips, false).gameObject;
             dragCoordinator = canvasObject.AddComponent<InventoryDragCoordinator>();
             dragCoordinator.Configure(canvasObject.GetComponent<RectTransform>(), theme);
+            dragCoordinator.WatchOtherDrag(otherDragRuns, otherDragHoldsPointer);
             dragCoordinator.DroppedOutside += OnDroppedOutside;
             dragCoordinator.DragStarted += OnDragStarted;
             dragCoordinator.DragEnded += OnDragEnded;

@@ -58,6 +58,34 @@ namespace Mmorpg.Client.Combat
             return changed;
         }
 
+        // A copy of this bar with the abilities of two slots at zero-based indexes trading places.
+        public AbilityBar Swapped(int firstIndex, int secondIndex)
+        {
+            var changed = FromSlots(slots);
+            changed.Set(firstIndex, slots[secondIndex]);
+            changed.Set(secondIndex, slots[firstIndex]);
+            return changed;
+        }
+
+        // Whether the other bar holds the same ability, or none, in every slot.
+        public bool HasSameSlots(AbilityBar other)
+        {
+            if (other == null)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < SlotCount; index++)
+            {
+                if (!string.Equals(slots[index], other.slots[index], StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // The slots as the wire carries them: an ability id, or an empty string for an empty slot.
         public string[] ToWireSlots()
         {

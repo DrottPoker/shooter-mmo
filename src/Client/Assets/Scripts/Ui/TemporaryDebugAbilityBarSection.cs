@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // The ability bar editor of the Debug menu's Abilities tab, until the bar has an editor of its
-    // own: the bar as the worker sent it, a slot to change, a button per ability that puts it in
+    // The ability bar section of the Debug menu's Abilities tab, a check beside the Abilities
+    // window, which the player changes the bar with: the bar as the worker sent it, a slot to change, a button per ability that puts it in
     // that slot, one that empties it, and the worker's answer to the last change with the player's
     // text for a refusal. The worker stores the bar with the character, and the bar shows a change
     // once the worker sent the stored one. A change while the last one waits for its answer is

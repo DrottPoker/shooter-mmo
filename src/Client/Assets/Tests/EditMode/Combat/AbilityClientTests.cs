@@ -198,6 +198,36 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(SentBarIntents(), Has.Count.EqualTo(2));
         }
 
+        // A whole bar, such as one where two slots traded places, is one change with one intent,
+        // under the same rules as a change of one slot: it needs a bar from the worker, and while
+        // a change waits for its answer, the next is refused and sends nothing.
+        [Test]
+        public void AWholeBarIsOneChangeWithOneIntent()
+        {
+            harness.JoinSession();
+            var swapped = AbilityBar.FromSlots(new[] { "ability.mend", "", "", "", "", "", "", "", "", "ability.fire_bolt" });
+            Assert.That(abilities.TrySetBar(swapped, out _, out var error), Is.False, "No bar has come yet.");
+            Assert.That(error, Does.Contain("active simulation connection"));
+            Assert.That(abilities.TrySetBar(null, out _, out _), Is.False);
+
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { "ability.fire_bolt", "", "", "", "", "", "", "", "", "ability.mend" })));
+            var bar = abilities.Bar.Swapped(0, 9);
+            Assert.That(Slots(bar), Is.EqualTo(Slots(swapped)));
+            Assert.That(abilities.Bar[0], Is.EqualTo("ability.fire_bolt"), "Swapped makes a copy.");
+            Assert.That(abilities.TrySetBar(bar, out var operationId, out error), Is.True, error);
+            Assert.That(abilities.IsBarChangePending, Is.True);
+            Assert.That(abilities.TrySetBar(bar, out var refused, out error), Is.False);
+            Assert.That(refused, Is.EqualTo(System.Guid.Empty));
+            Assert.That(error, Does.Contain("waits for the worker"));
+
+            var intents = SentBarIntents();
+            Assert.That(intents, Has.Count.EqualTo(1));
+            Assert.That(intents[0].OperationId, Is.EqualTo(operationId));
+            Assert.That(intents[0].Slots, Is.EqualTo(new[] { "ability.mend", "", "", "", "", "", "", "", "", "ability.fire_bolt" }));
+            Assert.That(abilities.Bar[0], Is.EqualTo("ability.fire_bolt"), "The bar waits for the worker.");
+        }
+
         // A refused change also ends the wait, and a new session forgets a change that never got
         // its answer.
         [Test]

@@ -22,6 +22,7 @@ namespace Mmorpg.Client.Gameplay
         private const string ToggleCharacterInventoryActionName = "ToggleCharacterInventory";
         private const string ToggleEquipmentInventoryActionName = "ToggleEquipmentInventory";
         private const string ToggleQuestLogActionName = "ToggleQuestLog";
+        private const string ToggleAbilitiesActionName = "ToggleAbilities";
         private const string TargetNextActionName = "TargetNext";
 
         // The keys 1 to 9 and 0 use the ability bar's slots 1 to 10.
@@ -43,6 +44,7 @@ namespace Mmorpg.Client.Gameplay
         private InputAction toggleCharacterInventoryAction;
         private InputAction toggleEquipmentInventoryAction;
         private InputAction toggleQuestLogAction;
+        private InputAction toggleAbilitiesAction;
         private InputAction targetNextAction;
         private readonly InputAction[] abilitySlotActions = new InputAction[AbilitySlotCount];
 
@@ -129,6 +131,11 @@ namespace Mmorpg.Client.Gameplay
             get { return IsConfigured && toggleQuestLogAction.WasPressedThisFrame(); }
         }
 
+        public bool ToggleAbilitiesPressedThisFrame
+        {
+            get { return IsConfigured && toggleAbilitiesAction.WasPressedThisFrame(); }
+        }
+
         // Tab: the next hostile in front of the camera becomes the target.
         public bool TargetNextPressedThisFrame
         {
@@ -171,7 +178,7 @@ namespace Mmorpg.Client.Gameplay
                 "LocalPlayerInput requires a PlayerInput actions asset containing "
                 + "Select, ContextMenu, PointerPosition, CameraOrbit, CameraOrbitDelta, CameraRotate, "
                 + "CameraZoom, Cancel, ToggleDebugMenu, ToggleAdminMenu, ToggleInventory, "
-                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, TargetNext, and "
+                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, ToggleAbilities, TargetNext, and "
                 + "AbilitySlot1 to AbilitySlot10 actions.",
                 this);
         }
@@ -218,6 +225,7 @@ namespace Mmorpg.Client.Gameplay
                 ToggleEquipmentInventoryActionName,
                 false);
             toggleQuestLogAction = actions.FindAction(ToggleQuestLogActionName, false);
+            toggleAbilitiesAction = actions.FindAction(ToggleAbilitiesActionName, false);
             targetNextAction = actions.FindAction(TargetNextActionName, false);
             var hasAbilitySlots = true;
             for (var index = 0; index < AbilitySlotCount; index++)
@@ -241,6 +249,7 @@ namespace Mmorpg.Client.Gameplay
                 && toggleCharacterInventoryAction != null
                 && toggleEquipmentInventoryAction != null
                 && toggleQuestLogAction != null
+                && toggleAbilitiesAction != null
                 && targetNextAction != null;
         }
     }

@@ -15,7 +15,8 @@ namespace Mmorpg.Client.Ui
     // bright blue edge, a target out of reach dims it behind a bright red edge, an unavailable
     // ability turns grey and dark, and an empty slot is its frame alone. A use flashes the icon
     // under the seconds and the key. The frame takes the pointer: a left click presses the slot,
-    // and a hover with a mouse asks for its tooltip.
+    // and a hover with a mouse asks for its tooltip. While an ability is dragged, a slot that takes
+    // it glows, and the slot under the pointer shows the drop highlight too.
     [DisallowMultipleComponent]
     public sealed class AbilitySlotView : MonoBehaviour,
         IPointerClickHandler,
@@ -29,6 +30,9 @@ namespace Mmorpg.Client.Ui
         public const float KeySize = 20f;
         public const float SecondsSize = 26f;
 
+        public const string DropGlowName = "DropGlow";
+        public const string DropHoverName = "DropHover";
+
         // The initials and the seconds sit below this fraction of the slot, clear of the key.
         private const float TextTop = 0.8f;
 
@@ -39,6 +43,8 @@ namespace Mmorpg.Client.Ui
         private Image sweep;
         private TextMeshProUGUI seconds;
         private Image flash;
+        private Image dropGlow;
+        private Image dropHover;
         private TextMeshProUGUI keyLabel;
         private Color textColor;
         private Color tileColor;
@@ -119,6 +125,8 @@ namespace Mmorpg.Client.Ui
             get { return flash.gameObject.activeSelf; }
         }
 
+        public AbilityDropHighlight DropHighlight { get; private set; }
+
         // The sweep fills by its sprite, so the bar hands every slot one plain white sprite.
         public static AbilitySlotView Create(UiTheme theme, Transform parent, int slotIndex, Sprite sweepSprite)
         {
@@ -130,27 +138,13 @@ namespace Mmorpg.Client.Ui
             view.SlotIndex = slotIndex;
             view.textColor = theme.TextColor;
 
-            // The frame is the slot's only raycast target.
-            view.frame = root.gameObject.AddComponent<Image>();
-            UiFactory.SetSprite(view.frame, theme.SlotBackground, theme.SlotTint);
-            if (theme.SlotBackground == null)
-            {
-                view.frame.color = new Color(0.05f, 0.06f, 0.07f, 0.9f);
-            }
-
-            view.frame.raycastTarget = true;
-
-            // Back to front: the icon with its initials, the sweep, the flash, the edge, then the
-            // seconds and the key, which nothing hides.
-            view.icon = UiFactory.Create("Icon", root).gameObject.AddComponent<Image>();
-            view.icon.raycastTarget = false;
-            UiFactory.Fill(view.icon.rectTransform, theme.IconInset * 0.5f);
-            view.initials = UiFactory.Text(view.icon.rectTransform, "Initials", theme.TitleFont, theme.BodySize + 2f, theme.TextColor, TextAlignmentOptions.Center);
-            view.initials.fontStyle = FontStyles.Bold;
-            view.initials.enableAutoSizing = true;
-            view.initials.fontSizeMin = 8f;
-            view.initials.fontSizeMax = theme.BodySize + 2f;
-            UiFactory.Stretch(view.initials.rectTransform, Vector2.zero, new Vector2(1f, TextTop), Vector2.zero, Vector2.zero);
+            // Back to front: the frame, which is the slot's only raycast target, the icon with its
+            // initials, the sweep, the flash, the edge, the drop highlights, then the seconds and
+            // the key, which nothing hides.
+            var tile = AbilityTile.Create(theme, root, TextTop, true);
+            view.frame = tile.Frame;
+            view.icon = tile.Icon;
+            view.initials = tile.Initials;
 
             view.sweep = UiFactory.Create("Sweep", root).gameObject.AddComponent<Image>();
             view.sweep.sprite = sweepSprite;
@@ -170,6 +164,21 @@ namespace Mmorpg.Client.Ui
             view.flash.gameObject.SetActive(false);
 
             view.edge = HudEdge.Create(root, "Edge", EdgeWidth, EdgeInnerWidth);
+
+            // While an ability is dragged, a slot that takes the drop glows as an equipment slot
+            // does for a dragged item, and the slot under the pointer shows the drop highlight
+            // over the glow as well.
+            view.dropGlow = UiFactory.Image(root, DropGlowName, theme.SlotGlow != null ? theme.SlotGlow : theme.SlotHighlight, theme.DropTargetGlowColor);
+            UiFactory.Fill(view.dropGlow.rectTransform);
+            view.dropGlow.gameObject.AddComponent<UiPulse>().Configure(
+                view.dropGlow,
+                theme.DropTargetGlowColor,
+                theme.DropTargetPulseSeconds,
+                theme.DropTargetGlowFloor);
+            view.dropGlow.gameObject.SetActive(false);
+            view.dropHover = UiFactory.Image(root, DropHoverName, theme.SlotHighlight, theme.DropValidColor);
+            UiFactory.Fill(view.dropHover.rectTransform);
+            view.dropHover.gameObject.SetActive(false);
 
             view.seconds = UiFactory.Text(root, "Seconds", theme.BodyFont, SecondsSize, theme.QuantityColor, TextAlignmentOptions.Center);
             view.seconds.fontStyle = FontStyles.Bold;
@@ -253,9 +262,21 @@ namespace Mmorpg.Client.Ui
             flash.color = color;
         }
 
+        // Shows whether the slot takes the dragged ability, and whether it is the one under the
+        // pointer, or neither without a drag.
+        public void SetDropHighlight(AbilityDropHighlight highlight)
+        {
+            DropHighlight = highlight;
+            SetActive(dropGlow.gameObject, highlight != AbilityDropHighlight.None);
+            SetActive(dropHover.gameObject, highlight == AbilityDropHighlight.Hovered);
+        }
+
+        // A press and release without a drag uses the slot. A release that ends a drag, which
+        // the event system also reports as a click when it ends over the slot it began on,
+        // never does.
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData.button == PointerEventData.InputButton.Left)
+            if (eventData.button == PointerEventData.InputButton.Left && !eventData.dragging)
             {
                 Clicked?.Invoke(SlotIndex);
             }
