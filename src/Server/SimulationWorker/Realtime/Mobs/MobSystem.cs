@@ -513,7 +513,7 @@ internal sealed class MobSystem : IMobSnapshotSource
         mob.InCombat = false;
         mob.InCombatUntilTick = serverTick;
         mob.TargetEntityId = 0;
-        mob.NextAttackTick = 0;
+        mob.NextAttackTick = serverTick;
         mob.DamageLedger.Clear();
         mob.ClearCredit();
         mob.MarkStateChanged();

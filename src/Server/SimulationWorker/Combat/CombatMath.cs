@@ -135,6 +135,43 @@ public static class CombatDamageCalculator
             Math.Max(0, attacker.Penetration));
     }
 
+    // Step 3 alone for the amount of an ability's Damage effect, which AbilityAmounts already
+    // rolled with its weapon and stat shares: no Power and no off-hand share, the clamp of every
+    // strike, and the critical roll, which only an attacker with a Critical Chance makes. The
+    // ability's combat style decides whether Magic Defense or Armor counts at the impact.
+    public static CombatStrike AbilityStrike(
+        long amount,
+        string combatStyle,
+        string damageType,
+        CombatStats attacker,
+        CombatStatRules rules,
+        ICombatRandom random)
+    {
+        ArgumentNullException.ThrowIfNull(combatStyle);
+        ArgumentNullException.ThrowIfNull(attacker);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(random);
+        if (!DamageTypeIds.IsKnown(damageType))
+        {
+            throw new ArgumentException("The damage type is unknown.", nameof(damageType));
+        }
+
+        amount = Math.Clamp(amount, 0, MaximumStrike);
+        var critical = attacker.CriticalChance > 0
+            && random.NextInclusive(1, 100) <= attacker.CriticalChance;
+        if (critical)
+        {
+            amount = Math.Min(MaximumStrike, amount + RoundedDivide(amount * rules.CriticalDamageBonusPercent, 100));
+        }
+
+        return new CombatStrike(
+            (int)amount,
+            damageType,
+            critical,
+            string.Equals(combatStyle, CombatStyleIds.Magic, StringComparison.Ordinal),
+            Math.Max(0, attacker.Penetration));
+    }
+
     // Steps 4 and 5 of the damage order, at the impact. The dodge roll comes first and only a
     // target with a Dodge Chance makes it; the block roll follows only for a target with a Block
     // Chance and an attack it did not dodge. A hit that is not dodged deals at least 1.

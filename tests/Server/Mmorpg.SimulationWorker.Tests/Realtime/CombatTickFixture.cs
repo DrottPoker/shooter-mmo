@@ -14,6 +14,7 @@ using Mmorpg.SimulationWorker.Registry;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldActors;
 using Mmorpg.Testing.Content;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 
@@ -29,7 +30,8 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // place and vitals take part too: a peer joins through the join handshake against the scripted
 // GameService, and the test decides when the loop processes the completed operations. With
 // quests, the combat authority credits kills through the quest executor of the fixture catalog.
-// Every roll of combat takes its lowest value unless the test gives its own random source.
+// Every roll of combat takes its lowest value unless the test gives its own random source. With
+// an ability catalog, the characters can use its abilities; the clock may start at any tick.
 internal sealed class CombatTickFixture : IDisposable
 {
     private readonly HttpClient httpClient;
@@ -53,7 +55,9 @@ internal sealed class CombatTickFixture : IDisposable
         bool snapshots = false,
         SimulationInterestManager? interestManager = null,
         bool quests = false,
-        ICombatRandom? random = null)
+        ICombatRandom? random = null,
+        AbilityCatalogRuntimeDocument? abilities = null,
+        uint startTick = 0)
     {
         SessionStore = new ActiveSimulationSessionStore(metrics: Presence);
         Config = RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions
@@ -62,9 +66,8 @@ internal sealed class CombatTickFixture : IDisposable
             CharacterCheckpointInterval = checkpointInterval
         });
         var staticCollision = CollisionTestWorldFactory.Create();
-        CollisionWorld = new CompositeCollisionWorld(
-            staticCollision,
-            new DynamicCollisionWorld(staticCollision.ChunkSize));
+        DynamicCollision = new DynamicCollisionWorld(staticCollision.ChunkSize);
+        CollisionWorld = new CompositeCollisionWorld(staticCollision, DynamicCollision);
         httpClient = new HttpClient(GameService) { BaseAddress = new Uri("http://game-service.test") };
         var availability = new GameServiceAvailability(
             availabilityClock ?? TimeProvider.System,
@@ -106,7 +109,7 @@ internal sealed class CombatTickFixture : IDisposable
             ShardRules: shardRules,
             GameServiceAvailability: availability,
             PresenceMetrics: Presence);
-        var clock = new RealtimeSimulationClock();
+        var clock = new RealtimeSimulationClock(startTick);
         LoopGuard = new RealtimeLoopGuard(
             Config.TickPhaseFailureLimit,
             clock,
@@ -130,7 +133,8 @@ internal sealed class CombatTickFixture : IDisposable
             client,
             null,
             null,
-            random ?? new RealtimeCombatTests.LowestRoll());
+            random ?? new RealtimeCombatTests.LowestRoll(),
+            abilities);
         var appearance = new AppearanceFeature(Core, AppearanceDependencies.CreateDefault());
         var questDependencies = QuestDependencies.CreateDefault();
         if (quests)
@@ -181,6 +185,7 @@ internal sealed class CombatTickFixture : IDisposable
 
         Combat = combat.Combat;
         Mobs = combat.Mobs;
+        MobDeaths = combat.MobDeaths;
         Core.Presence.Appearances = appearance.Replicator;
         Core.Presence.IsActorMoving = Mobs.IsMoving;
         if (WorldActors is not null)
@@ -240,6 +245,9 @@ internal sealed class CombatTickFixture : IDisposable
 
     public ICollisionWorld CollisionWorld { get; }
 
+    // The dynamic part of the collision world, where a test may put a wall.
+    public DynamicCollisionWorld DynamicCollision { get; }
+
     public ScriptedGameServiceHandler GameService { get; } = new();
 
     public RecordingPeerDirectory Directory { get; } = new();
@@ -264,6 +272,8 @@ internal sealed class CombatTickFixture : IDisposable
     public CombatSystem Combat { get; }
 
     public MobSystem Mobs { get; }
+
+    public MobDeathProcessor MobDeaths { get; }
 
     // The world actors, or null without them.
     public WorldActorStore? WorldActors { get; }
@@ -343,6 +353,18 @@ internal sealed class CombatTickFixture : IDisposable
             RealtimeProtocol.EncodeCombatIntent(intent),
             descriptor.Channel,
             DeliveryMethod.ReliableOrdered));
+    }
+
+    public void SendAbilityIntent(CombatTickPlayer player, RealtimeAbilityIntent intent)
+    {
+        var route = Core.Registries.Routes.Authenticated.Single(value => value.Type == RealtimeMessageType.AbilityIntent);
+        route.Handler(new RealtimeInboundMessage(
+            player.Peer,
+            player.Context,
+            RealtimeMessageType.AbilityIntent,
+            RealtimeProtocol.EncodeAbilityIntent(intent),
+            route.Channel,
+            route.Delivery));
     }
 
     // One due tick per call, so the loop never resynchronizes.
@@ -488,5 +510,15 @@ internal sealed record CombatTickPlayer(
     public IReadOnlyList<RealtimeOwnerCombatState> OwnerStates()
     {
         return Received<RealtimeOwnerCombatState>(RealtimeMessageType.OwnerCombatState, RealtimeProtocol.TryDecodeOwnerCombatState);
+    }
+
+    public IReadOnlyList<RealtimeAbilityIntentResult> AbilityResults()
+    {
+        return Received<RealtimeAbilityIntentResult>(RealtimeMessageType.AbilityIntentResult, RealtimeProtocol.TryDecodeAbilityIntentResult);
+    }
+
+    public IReadOnlyList<RealtimeOwnerAbilityState> AbilityStates()
+    {
+        return Received<RealtimeOwnerAbilityState>(RealtimeMessageType.OwnerAbilityState, RealtimeProtocol.TryDecodeOwnerAbilityState);
     }
 }

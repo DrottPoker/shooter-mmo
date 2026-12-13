@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 51;
+        public const ushort PinnedVersion = 52;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -290,6 +290,7 @@ namespace Mmorpg.SharedTests
             Expect(failures, "Limits.MaximumCorpsePresentationKeyLength", RealtimeProtocolLimits.MaximumCorpsePresentationKeyLength, 128);
             Expect(failures, "Limits.MaximumCorpseSectionSlotCapacity", RealtimeProtocolLimits.MaximumCorpseSectionSlotCapacity, 512);
             Expect(failures, "Limits.MaximumCombatEventsPerBatch", RealtimeProtocolLimits.MaximumCombatEventsPerBatch, 32);
+            Expect(failures, "Limits.MaximumAbilityCooldowns", RealtimeProtocolLimits.MaximumAbilityCooldowns, 64);
             Expect(failures, "Limits.MaximumAppearanceKindLength", RealtimeProtocolLimits.MaximumAppearanceKindLength, 32);
             Expect(failures, "Limits.MaximumAppearanceSlotLength", RealtimeProtocolLimits.MaximumAppearanceSlotLength, 32);
             Expect(failures, "Limits.MaximumAppearanceNameLength", RealtimeProtocolLimits.MaximumAppearanceNameLength, 64);
@@ -316,7 +317,7 @@ namespace Mmorpg.SharedTests
                 + "AppearanceIntent=37 AppearanceIntentResult=38 AdminIntent=39 AdminIntentResult=40 AdminStateChanged=41 "
                 + "QuestIntent=42 QuestIntentResult=43 QuestLogChanged=44 QuestDropInCorpse=45 "
                 + "GameServiceAvailabilityChanged=46 OwnerProgressionChanged=47 EntityLeveledUp=48 OwnerCharacterStats=49 "
-                + "OwnerPlaceTransition=50");
+                + "OwnerPlaceTransition=50 AbilityIntent=51 AbilityIntentResult=52 OwnerAbilityState=53");
             ExpectEnum<RealtimeEntityKind>(failures, "Player=1");
             ExpectEnum<RealtimeItemOperationKind>(
                 failures,
@@ -357,17 +358,23 @@ namespace Mmorpg.SharedTests
                 + "AmmunitionMissing=8 AmmunitionIncompatible=9 Dead=10 NotEnoughMana=11");
             ExpectEnum<RealtimeCombatAttackStyle>(failures, "Melee=1 Ranged=2 Magic=3");
             ExpectEnum<RealtimeCombatAttackHand>(failures, "MainHand=1 OffHand=2");
-            ExpectEnum<RealtimeCombatEventKind>(failures, "AttackReleased=1 Hit=2 Died=3 AttackStarted=4 AttackCancelled=5");
+            ExpectEnum<RealtimeCombatEventKind>(
+                failures,
+                "AttackReleased=1 Hit=2 Died=3 AttackStarted=4 AttackCancelled=5 AbilityStarted=6 AbilityReleased=7 "
+                + "AbilityCancelled=8");
             ExpectEnum<RealtimeCombatDamageType>(failures, "Normal=1 Fire=2 Cold=3 Nature=4 Shadow=5");
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 33 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 34 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);
             ExpectTypeReader(failures, "type 0", Wire.Header(0).ToArray(), false, default);
-            ExpectTypeReader(failures, "type 51", Wire.Header(51).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 54", Wire.Header(54).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 53", Wire.Header(53).ToArray(), true, RealtimeMessageType.OwnerAbilityState);
+            ExpectTypeReader(failures, "type 52", Wire.Header(52).ToArray(), true, RealtimeMessageType.AbilityIntentResult);
+            ExpectTypeReader(failures, "type 51", Wire.Header(51).ToArray(), true, RealtimeMessageType.AbilityIntent);
             ExpectTypeReader(failures, "type 50", Wire.Header(50).ToArray(), true, RealtimeMessageType.OwnerPlaceTransition);
             ExpectTypeReader(failures, "type 49", Wire.Header(49).ToArray(), true, RealtimeMessageType.OwnerCharacterStats);
             ExpectTypeReader(failures, "type 48", Wire.Header(48).ToArray(), true, RealtimeMessageType.EntityLeveledUp);

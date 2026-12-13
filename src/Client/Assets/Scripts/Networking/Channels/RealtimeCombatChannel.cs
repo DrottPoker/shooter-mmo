@@ -3,8 +3,9 @@ using Mmorpg.GameProtocol;
 
 namespace Mmorpg.Client.Networking
 {
-    // The combat of the joined session: the intents of the controlled character, its combat
-    // state, and the state and events of every combatant it sees.
+    // The combat of the joined session: the attack and ability intents of the controlled
+    // character, its combat and ability state, and the state and events of every combatant it
+    // sees.
     public interface IRealtimeCombatChannel
     {
         event Action<RealtimeCombatIntentResult> CombatIntentCompleted;
@@ -17,13 +18,23 @@ namespace Mmorpg.Client.Networking
 
         event Action<RealtimeOwnerCombatState> OwnerCombatStateReceived;
 
+        event Action<RealtimeAbilityIntentResult> AbilityIntentCompleted;
+
+        // The cooldowns of the controlled character, after the join and after every change.
+        event Action<RealtimeOwnerAbilityState> OwnerAbilityStateReceived;
+
         bool TrySendCombatIntent(RealtimeCombatIntent intent);
+
+        bool TrySendAbilityIntent(RealtimeAbilityIntent intent);
     }
 
     internal sealed class RealtimeCombatChannel : IRealtimeCombatChannel
     {
         private static readonly Func<RealtimeCombatIntent, byte[]> EncodeIntent =
             RealtimeProtocol.EncodeCombatIntent;
+
+        private static readonly Func<RealtimeAbilityIntent, byte[]> EncodeAbilityIntent =
+            RealtimeProtocol.EncodeAbilityIntent;
 
         private readonly RealtimeSession session;
         private readonly RealtimePresenceRegistry presence;
@@ -66,6 +77,20 @@ namespace Mmorpg.Client.Networking
                 RealtimeStates.Leaving,
                 "unexpected_owner_combat_state",
                 "Owner combat state arrived without an active simulation session.");
+            messages.Register(
+                RealtimeMessageType.AbilityIntentResult,
+                HandleAbilityIntentResult,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_ability_intent_result",
+                "An ability intent result arrived without an active simulation session.");
+            messages.Register(
+                RealtimeMessageType.OwnerAbilityState,
+                HandleOwnerAbilityState,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_owner_ability_state",
+                "Owner ability state arrived without an active simulation session.");
         }
 
         public event Action<RealtimeCombatIntentResult> CombatIntentCompleted;
@@ -76,9 +101,19 @@ namespace Mmorpg.Client.Networking
 
         public event Action<RealtimeOwnerCombatState> OwnerCombatStateReceived;
 
+        public event Action<RealtimeAbilityIntentResult> AbilityIntentCompleted;
+
+        public event Action<RealtimeOwnerAbilityState> OwnerAbilityStateReceived;
+
         public bool TrySendCombatIntent(RealtimeCombatIntent intent)
         {
             return sender.TrySendIntent(intent, EncodeIntent, "Combat intent", RealtimeIntentKinds.Combat, intent?.OperationId ?? Guid.Empty);
+        }
+
+        // An ability intent counts as a combat intent in the diagnostics.
+        public bool TrySendAbilityIntent(RealtimeAbilityIntent intent)
+        {
+            return sender.TrySendIntent(intent, EncodeAbilityIntent, "Ability intent", RealtimeIntentKinds.Combat, intent?.OperationId ?? Guid.Empty);
         }
 
         private void HandleCombatIntentResult(byte[] packet)
@@ -145,6 +180,35 @@ namespace Mmorpg.Client.Networking
             }
 
             OwnerCombatStateReceived?.Invoke(state);
+        }
+
+        private void HandleAbilityIntentResult(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeAbilityIntentResult(
+                    packet,
+                    out var result,
+                    out var error))
+            {
+                session.FailProtocol("invalid_ability_intent_result", error);
+                return;
+            }
+
+            sender.RecordIntentAnswered(result.OperationId);
+            AbilityIntentCompleted?.Invoke(result);
+        }
+
+        private void HandleOwnerAbilityState(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeOwnerAbilityState(
+                    packet,
+                    out var state,
+                    out var error))
+            {
+                session.FailProtocol("invalid_owner_ability_state", error);
+                return;
+            }
+
+            OwnerAbilityStateReceived?.Invoke(state);
         }
     }
 }

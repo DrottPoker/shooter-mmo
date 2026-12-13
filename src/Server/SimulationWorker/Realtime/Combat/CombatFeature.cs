@@ -10,8 +10,8 @@ using Mmorpg.WorldData.Items;
 namespace Mmorpg.SimulationWorker.Realtime;
 
 // What combat needs beyond the realtime services. The item catalog always carries its stat
-// catalog, which gives every character its stats. The ability catalog is loaded for the ability
-// system, which nothing uses yet; without it no ability exists.
+// catalog, which gives every character its stats. The worker always loads the ability catalog;
+// without one, as in tests that leave it out, no ability exists.
 internal sealed record CombatDependencies(
     CombatRules Rules,
     ItemCatalogRuntimeDocument ItemCatalog,
@@ -165,6 +165,7 @@ internal sealed class CombatFeature
             MobDeaths,
             Mobs,
             new CombatItemCatalog(dependencies.ItemCatalog, core.Config.MovementSimulation.TickRateHz),
+            dependencies.Abilities ?? EmptyAbilityCatalog(),
             lineOfSight,
             random,
             core.ShardRules,
@@ -178,6 +179,7 @@ internal sealed class CombatFeature
         };
 
         CombatSystem.AddRoute(core.Registries.Routes, Combat.HandleIntent);
+        CombatSystem.AddAbilityRoute(core.Registries.Routes, Combat.HandleAbilityIntent);
         Mobs.AddTickPhase(core.Registries.TickPhases);
         Combat.AddTickPhase(core.Registries.TickPhases);
         var hooks = core.Registries.Hooks;
@@ -194,4 +196,16 @@ internal sealed class CombatFeature
     public MobSystem Mobs { get; }
 
     public MobDeathProcessor MobDeaths { get; }
+
+    private static AbilityCatalogRuntimeDocument EmptyAbilityCatalog()
+    {
+        return new AbilityCatalogRuntimeDocument
+        {
+            FormatVersion = AbilityCatalogFormat.Version,
+            CatalogId = "empty",
+            Revision = string.Empty,
+            GlobalCooldownSeconds = 0f,
+            Abilities = []
+        };
+    }
 }

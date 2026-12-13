@@ -10,6 +10,7 @@ using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldActors;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 
 namespace Mmorpg.SimulationWorker.Realtime;
@@ -22,9 +23,10 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // bolts fly and hit at their impact tick; damage that reaches 0 kills, a dead character
 // respawns after the respawn delay at the World spawn, and a character out of combat
 // regenerates health and mana. A Mob attacks the target its brain chose once the brain stands ready in range,
-// takes damage, dies, leaves loot, and respawns.
+// takes damage, dies, leaves loot, and respawns. A character also uses abilities beside its
+// attacks, as CombatSystem.Abilities.cs describes.
 // Every change reaches clients at the end of the tick. Loop-confined.
-internal sealed class CombatSystem : IOwnerAmmunitionSource
+internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 {
     // An attack in its windup keeps its target while the target stays within a quarter more than
     // the weapon's range, so a target that walks on a little, such as a patrolling wolf, does not
@@ -92,6 +94,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         MobDeathProcessor mobDeaths,
         MobSystem mobs,
         CombatItemCatalog itemCatalog,
+        AbilityCatalogRuntimeDocument abilityCatalog,
         CombatLineOfSight lineOfSight,
         ICombatRandom random,
         SimulationShardRules shardRules,
@@ -128,6 +131,9 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         this.metrics = metrics;
         this.combatProfiles = combatProfiles.ToDictionary(profile => profile.Id, StringComparer.Ordinal);
         var tickRate = config.MovementSimulation.TickRateHz;
+        ArgumentNullException.ThrowIfNull(abilityCatalog);
+        abilities = (abilityCatalog.Abilities ?? []).ToDictionary(ability => ability.Id, StringComparer.Ordinal);
+        globalCooldownTicks = AbilityTicks.GlobalCooldown(abilityCatalog, tickRate);
         combatTimeoutTicks = CombatTicks.FromSeconds(rules.CombatTimeoutSeconds, tickRate);
         respawnDelayTicks = CombatTicks.FromSeconds(rules.RespawnDelaySeconds, tickRate);
         lockoutTicks = CombatTicks.FromSeconds(rules.EquipmentLockoutSeconds, tickRate);
@@ -179,7 +185,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         var combatSession = authority.Attach(context, entity.Session);
         if (!combatants.TryGet(entity.NetworkEntityId, out var combatant))
         {
-            combatant = Combatant.ForPlayer(entity, ResolveStats(entity));
+            combatant = Combatant.ForPlayer(entity, ResolveStats(entity), clock.ServerTick);
             combatant.ApplyGearPower(ResolveGearPowerTenths(entity));
             combatants.Add(combatant);
             metrics?.SetActiveCombatants(combatants.Count);
@@ -187,14 +193,16 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
         if (combatSession.Death is not null && combatant.IsAlive)
         {
-            // The session's death survived a reconnect of the same session.
-            MarkDead(combatant, 0);
+            // The session's death survived a reconnect of the same session, and its respawn delay
+            // ran before, so it respawns once the death committed.
+            MarkDead(combatant, clock.ServerTick);
         }
 
-        // The owner state and the stat sheet follow at the end of the next combat phase, after
-        // the baseline.
+        // The owner state, the stat sheet, and the ability cooldowns follow at the end of the next
+        // combat phase, after the baseline.
         combatant.MarkOwnerStateChanged();
         combatant.MarkCharacterStatsChanged();
+        combatant.MarkAbilityStateChanged();
         RetagMobsOf(entity);
     }
 
@@ -231,8 +239,10 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
 
     public void OnPlayerEntityRemoved(RealtimePeerContext context, ActiveSimulationSession session, ulong entityId)
     {
-        if (combatants.Remove(entityId, out _))
+        if (combatants.Remove(entityId, out var combatant))
         {
+            // No path may replicate a death for an entity that is gone.
+            deaths.Remove(combatant);
             combatants.ClearTargetsOn(entityId);
             metrics?.SetActiveCombatants(combatants.Count);
         }
@@ -421,11 +431,15 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         authority.ProcessTick();
         mobDeaths.ProcessTick();
         ResolveDueImpacts(serverTick);
+        ProcessAbilityIntents();
         combatants.CopyTo(combatantBuffer);
         foreach (var combatant in combatantBuffer)
         {
             if (combatant.Kind == CombatantKind.Player)
             {
+                PruneAbilityCooldowns(combatant, serverTick);
+                // Clears a lockout that ended, also of a player that does not attack.
+                _ = EquipmentLockoutHolds(combatant, serverTick);
                 UpdatePlayer(combatant, serverTick);
             }
             else
@@ -465,6 +479,8 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
     {
         combatants.Clear();
         projectiles.Clear();
+        abilityIntents.Clear();
+        deaths.Clear();
         replicator.Clear();
         authority.Clear();
         mobDeaths.Clear();
@@ -784,8 +800,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
                 return RealtimeCombatAttackStatus.AmmunitionIncompatible;
         }
 
-        if (combatSession.EquipmentChangePending
-            || !CombatTicks.IsReached(serverTick, attacker.LockoutEndTick))
+        if (combatSession.EquipmentChangePending || EquipmentLockoutHolds(attacker, serverTick))
         {
             return RealtimeCombatAttackStatus.EquipmentLockout;
         }
@@ -932,7 +947,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         if (target.Health == 0)
         {
             // Dead at once, so a later impact or attack of this tick cannot hit or act.
-            MarkDead(target, serverTick);
+            MarkDead(target, serverTick + respawnDelayTicks);
             deaths.Add(target);
         }
     }
@@ -979,7 +994,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
     }
 
-    private void MarkDead(Combatant dead, uint serverTick)
+    private void MarkDead(Combatant dead, uint respawnTick)
     {
         CancelPendingAttack(dead);
         dead.Health = 0;
@@ -987,7 +1002,7 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         dead.TargetEntityId = 0;
         dead.AttackStatus = RealtimeCombatAttackStatus.Dead;
         dead.LifeSequence++;
-        dead.RespawnTick = serverTick + respawnDelayTicks;
+        dead.RespawnTick = respawnTick;
         dead.MarkStateChanged();
         combatants.ClearTargetsOn(dead.EntityId);
     }
@@ -1102,6 +1117,24 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
         }
 
         combatant.MarkStateChanged();
+    }
+
+    // Whether the equipment lockout still holds at the tick. A lockout that ended is cleared, so
+    // its tick never ages past the wrap; the combat phase asks for every player every tick.
+    private static bool EquipmentLockoutHolds(Combatant combatant, uint serverTick)
+    {
+        if (combatant.LockoutEndTick is not { } endTick)
+        {
+            return false;
+        }
+
+        if (!CombatTicks.IsReached(serverTick, endTick))
+        {
+            return true;
+        }
+
+        combatant.LockoutEndTick = null;
+        return false;
     }
 
     private void EnterCombat(Combatant combatant, uint serverTick)
@@ -1293,7 +1326,8 @@ internal sealed class CombatSystem : IOwnerAmmunitionSource
                 profile.AttackRange,
                 0f,
                 null,
-                0));
+                0),
+            clock.ServerTick);
         combatants.Add(mob);
         mobs.Register(mob);
     }

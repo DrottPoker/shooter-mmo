@@ -497,6 +497,76 @@ public sealed class CombatDamageCalculatorTests
         return IronSword() with { DamagePercent = Rules.OffHandDamagePercent };
     }
 
+    // An ability's amount takes neither Power nor an off-hand share: without a Critical Chance it
+    // makes no roll and stays as it is, with the style's defense and the attacker's Penetration.
+    [Fact]
+    public void AnAbilityAmountTakesNoPowerAndRollsNoCriticalWithoutAChance()
+    {
+        var random = new ScriptedRoll();
+
+        var strike = CombatDamageCalculator.AbilityStrike(
+            37,
+            CombatStyleIds.Melee,
+            DamageTypeIds.Normal,
+            Attacker(meleePower: 500, penetration: 6),
+            Rules,
+            random);
+
+        Assert.Equal(new CombatStrike(37, DamageTypeIds.Normal, false, false, 6), strike);
+        random.AssertConsumed();
+    }
+
+    // A critical roll at or below the chance doubles the amount with these rules; one above it
+    // leaves the amount. A Magic ability meets Magic Defense.
+    [Theory]
+    [InlineData(25, true, 74)]
+    [InlineData(26, false, 37)]
+    public void AnAbilityAmountRollsItsCriticalHit(int roll, bool critical, int expected)
+    {
+        var random = new ScriptedRoll(roll);
+
+        var strike = CombatDamageCalculator.AbilityStrike(
+            37,
+            CombatStyleIds.Magic,
+            DamageTypeIds.Fire,
+            Attacker(criticalChance: 25),
+            Rules,
+            random);
+
+        Assert.Equal(new CombatStrike(expected, DamageTypeIds.Fire, critical, true, 0), strike);
+        Assert.Equal([(1, 100)], random.Calls);
+    }
+
+    // The amount stays within 0 and the largest strike, also after a critical hit.
+    [Theory]
+    [InlineData(-5L, 0)]
+    [InlineData(20_000_000L, CombatDamageCalculator.MaximumStrike)]
+    public void AnAbilityAmountIsClampedLikeEveryStrike(long amount, int expected)
+    {
+        var strike = CombatDamageCalculator.AbilityStrike(
+            amount,
+            CombatStyleIds.Ranged,
+            DamageTypeIds.Normal,
+            Attacker(criticalChance: 40),
+            Rules,
+            new ScriptedRoll(1));
+
+        Assert.Equal(expected, strike.Amount);
+        Assert.True(strike.Critical);
+    }
+
+    [Fact]
+    public void AnAbilityAmountNeedsAKnownDamageType()
+    {
+        Assert.Throws<ArgumentException>(() => CombatDamageCalculator.AbilityStrike(
+            1,
+            CombatStyleIds.Melee,
+            "acid",
+            Attacker(),
+            Rules,
+            new ScriptedRoll()));
+    }
+
     // A bow of 10 to 18 every 2 seconds.
     private static CombatAttackProfile Shortbow()
     {

@@ -161,7 +161,7 @@ public sealed class DualWieldTickTests
         // Another sword goes into the off hand in the main hand's windup.
         Commit(fixture, attacker, 2, mainHand, Wielded(QuickSword, ItemEquipmentSlotIds.OffHand));
         fixture.RunTick();
-        var lockoutEnd = fixture.CombatantOf(attacker).LockoutEndTick;
+        var lockoutEnd = fixture.CombatantOf(attacker).LockoutEndTick!.Value;
         var cancelled = Assert.Single(Events(attacker, RealtimeCombatEventKind.AttackCancelled));
         Assert.Equal(RealtimeCombatAttackHand.MainHand, cancelled.AttackHand);
         RunToTick(fixture, lockoutEnd - 1);
@@ -315,7 +315,8 @@ public sealed class DualWieldTickTests
         Assert.All(
             Events(attacker, RealtimeCombatEventKind.AttackReleased),
             released => Assert.Equal(RealtimeCombatAttackHand.MainHand, released.AttackHand));
-        Assert.Equal(0u, fixture.CombatantOf(attacker).OffHandNextAttackTick);
+        // The off hand's timer stays where the join a second into the World put it.
+        Assert.Equal((uint)fixture.TickRateHz, fixture.CombatantOf(attacker).OffHandNextAttackTick);
     }
 
     // TestCatalog with a Melee family that winds up for 0.2 s and two one-handed swords of 4

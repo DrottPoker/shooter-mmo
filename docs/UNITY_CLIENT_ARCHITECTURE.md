@@ -149,7 +149,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
 | `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway of buildings and underground rooms, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
 | `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
-| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, combat targeting and approach, the combatant view locator, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
+| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, combat targeting and approach, the combatant view locator, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
 | `Mmorpg.Client.App` | `ClientBootstrap`, the composition root | The same as Ui, and Ui |
 
@@ -337,6 +337,7 @@ ClientBootstrap (Mmorpg.Client.App, the composition root, survives scene changes
   |   +-- GatheringClientState
   +-- CombatClientController
   |   +-- CombatClientState
+  +-- AbilityClientController
   +-- WorldInputFocus and GameMessageLog
   +-- PlayerBodyLookSetting with PlayerLookLink, and PlayerEquipment
   +-- PlayerBodyTintSetting and WorldDebugViewSettings
@@ -5501,6 +5502,20 @@ for presentation; health always comes from the combatant and owner states. The
 state clears on `SessionJoined` and `SessionEnded`, so reconnect cleanup never
 compares revisions across sessions.
 
+`AbilityClientController` is a persistent bootstrap-owned adapter for the
+controlled character's abilities, initialized with the session, the combat and
+movement channels, and the `CombatClientController`. `TryUseAbility` sends an
+`AbilityIntent` for an ability id on `TargetEntityId`, the target of the newest
+`OwnerCombatState`, or on a target it is given, on the reliable ordered owner
+channel; it checks only for a joined session and an id, since the worker checks
+every rule and answers every use. It keeps the newest `OwnerAbilityState` as
+`State` and the newest `AbilityIntentResult` as `LastResult`, raises
+`AbilityCompleted` with every result, and clears both on `SessionJoined` and
+`SessionEnded`. `RemainingCooldowns` turns a state into the seconds each running
+cooldown has left by `CombatServerClock`. It loads no ability catalog and has
+no bar yet; the Debug menu's Abilities tab is its only user, as
+[Debug Menu (F2)](GAME_FEATURES.md#debug-menu-f2) describes.
+
 The worker sends another combatant's state only when something other than its
 health regeneration changes, so everything that shows another combatant's
 health reads `CombatClientState.HealthAt(state, clock)`: the shared
@@ -5637,24 +5652,28 @@ the body of every player who dies in view, as described in
 
 `CombatProjectilePresentation` in `Mmorpg.Client.Combat` presents every attack
 event. For `AttackStarted` the attacker's body plays its weapon's attack clip,
-timed by `CombatProjectileRules.SecondsUntilRelease`, the seconds from the event's
-batch tick to its release tick, so the clip comes to its release as the batch of
-the release arrives; `CombatProjectileRules.PlayAttack` hands the body the
-event's `AttackHand`, so an attack of a dual wielder's `OffHand` plays the off
-hand's weapon's clip mirrored. An archer's `Ranged` attack gets a shot: while the drawing
-hand holds the string, an arrow lies on it, and once the bow looses it waits there
-for its release, briefly. `AttackCancelled` ends the clip and takes the arrow
-away. For `AttackReleased` the body looses, a creature with clips of its own
-bites, and for an event whose impact tick lies after its batch tick, so not for a
-Mob bite, a projectile flies from the attacker to the target: for a `Ranged`
-attack the arrow, from the string where it lies or else from the weapon's launch
-point, the model `ClientConfig` names for every weapon that shoots arrows, and for
-a `Magic` attack a bolt of three emissive spheres that leaves from the weapon's
-launch point, such as the staff's crystal, when the thrust of `Cast` carries it
-forward. It follows the target and lands at the impact tick by
-`CombatServerClock`; a projectile that already landed is not drawn. The component
-runs its `LateUpdate` after the bodies posed and drew their strings,
-`PresentationExecutionOrder.Projectiles`.
+timed by `CombatProjectileRules.SecondsUntilRelease`, the seconds from the
+event's batch tick to its release tick, so the clip comes to its release as the
+batch of the release arrives; `CombatProjectileRules.PlayAttack` hands the body
+the event's `AttackHand`, so an attack of a dual wielder's `OffHand` plays the
+off hand's weapon's clip mirrored. An archer's `Ranged` attack gets a shot:
+while the drawing hand holds the string, an arrow lies on it, and once the bow
+looses it waits there for its release, briefly. `AttackCancelled` ends the clip
+and takes the arrow away. For `AbilityReleased`, as a placeholder until
+abilities have presentations of their own, `CombatProjectileRules.PlayAbility`
+plays the caster's attack clip of the event's style with the main hand,
+unmirrored, striking at once, whatever ability the event names; `AbilityStarted`
+and `AbilityCancelled` play nothing yet. For `AttackReleased` the body looses, a
+creature with clips of its own bites, and for an event whose impact tick lies
+after its batch tick, so not for a Mob bite, a projectile flies from the
+attacker to the target: for a `Ranged` attack the arrow, from the string where
+it lies or else from the weapon's launch point, the model `ClientConfig` names
+for every weapon that shoots arrows, and for a `Magic` attack a bolt of three
+emissive spheres that leaves from the weapon's launch point, such as the staff's
+crystal, when the thrust of `Cast` carries it forward. It follows the target and
+lands at the impact tick by `CombatServerClock`; a projectile that already
+landed is not drawn. The component runs its `LateUpdate` after the bodies posed
+and drew their strings, `PresentationExecutionOrder.Projectiles`.
 
 The equipped ammunition slot of the Equipment window shows the live arrow
 count from `OwnerCombatState` when its `AmmunitionItemInstanceId` names the

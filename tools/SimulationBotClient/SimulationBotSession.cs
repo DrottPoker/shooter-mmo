@@ -654,6 +654,12 @@ public sealed class SimulationBotSession
                 }
 
                 break;
+            case RealtimeMessageType.AbilityIntentResult:
+                Decode<RealtimeAbilityIntentResult>(packet, "invalid_ability_intent_result", RealtimeProtocol.TryDecodeAbilityIntentResult, out _);
+                break;
+            case RealtimeMessageType.OwnerAbilityState:
+                Decode<RealtimeOwnerAbilityState>(packet, "invalid_owner_ability_state", RealtimeProtocol.TryDecodeOwnerAbilityState, out _);
+                break;
             default:
                 Fail(
                     "unexpected_message",

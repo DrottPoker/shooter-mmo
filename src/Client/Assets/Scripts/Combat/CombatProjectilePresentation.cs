@@ -64,15 +64,27 @@ namespace Mmorpg.Client.Combat
                 target,
                 combatEvent.AttackHand == RealtimeCombatAttackHand.OffHand);
         }
+
+        // A released ability plays the caster's attack clip of the ability's style with the main
+        // hand, striking at once, since its effects land with the release. The ability's id does
+        // not matter, so an id the client does not know plays the same; false for any other event
+        // or when the body cannot play it.
+        public static bool PlayAbility(PlayerBodyAppearance body, RealtimeCombatEvent combatEvent, Transform target)
+        {
+            return body != null
+                && combatEvent != null
+                && combatEvent.Kind == RealtimeCombatEventKind.AbilityReleased
+                && body.PlayAttack(combatEvent.AttackStyle == RealtimeCombatAttackStyle.Melee, 0f, target);
+        }
     }
 
     // Replaceable presentation of attacks. When an attack starts, the attacker's body plays its
     // weapon's attack clip, such as Cast for a staff, timed to strike or loose when the attack
     // releases, that of the off hand's weapon mirrored for an attack of the off hand, and an
     // archer's arrow lies on the string while the drawing hand holds it; a cancelled attack ends its
-    // clip. When an attack releases, a creature with clips of its own, such
-    // as a wolf, bites, and a projectile flies from the attacker to the target and lands at the
-    // event's impact tick: an arrow for a ranged attack, from the string or else the weapon, the same
+    // clip, and a released ability plays the caster's attack clip at once. When an attack
+    // releases, a creature with clips of its own, such as a wolf, bites, and a projectile flies
+    // from the attacker to the target and lands at the event's impact tick: an arrow for a ranged attack, from the string or else the weapon, the same
     // arrow for every weapon that shoots arrows, and a glowing bolt from the weapon's launch point,
     // such as a staff's crystal, for a magic one. It decides nothing; damage comes from Hit events
     // and health from the combat states.
@@ -240,6 +252,9 @@ namespace Mmorpg.Client.Combat
                     case RealtimeCombatEventKind.AttackReleased:
                         ReleaseAttack(combatEvent, batch.ServerTick, clock, tickRateHz);
                         break;
+                    case RealtimeCombatEventKind.AbilityReleased:
+                        ReleaseAbility(combatEvent);
+                        break;
                 }
             }
         }
@@ -264,6 +279,15 @@ namespace Mmorpg.Client.Combat
             {
                 shots.Add(new Shot(combatEvent.SourceEntityId, body, Time.unscaledTime));
             }
+        }
+
+        // A placeholder until abilities have presentations of their own.
+        private void ReleaseAbility(RealtimeCombatEvent combatEvent)
+        {
+            CombatProjectileRules.PlayAbility(
+                BodyOf(combatEvent.SourceEntityId),
+                combatEvent,
+                views.TryGetBodyRoot(combatEvent.TargetEntityId, out var target) ? target : null);
         }
 
         private void CancelAttack(RealtimeCombatEvent combatEvent)

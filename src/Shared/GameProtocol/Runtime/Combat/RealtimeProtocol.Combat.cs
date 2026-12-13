@@ -5,15 +5,37 @@ namespace Mmorpg.GameProtocol
     // writes their models and codecs.
     public static partial class RealtimeProtocol
     {
-        // Each event kind carries only its own fields. A cancelled attack ended before its release
-        // and names no tick. Only a Melee attack is made with the off hand, and a hit and a death
-        // name the main hand. Only a hit has an outcome: a dodged hit deals nothing and is
-        // neither critical nor blocked, and any other hit deals at least 1.
+        // Each event kind carries only its own fields. A cancelled attack or ability ended before
+        // its release and names no tick. Only a Melee attack is made with the off hand, and a hit,
+        // a death, and an ability name the main hand. Only a hit has an outcome: a dodged hit
+        // deals nothing and is neither critical nor blocked, and any other hit deals at least 1.
+        // Only an ability event names an ability, and its target is the caster itself when the
+        // ability has no target; the damage it deals comes in Hit events.
         private static bool SatisfiesRules(RealtimeCombatEvent value)
         {
             var hasOutcome = value.Critical || value.Blocked || value.Dodged;
+            var isAbility = value.Kind == RealtimeCombatEventKind.AbilityStarted
+                || value.Kind == RealtimeCombatEventKind.AbilityReleased
+                || value.Kind == RealtimeCombatEventKind.AbilityCancelled;
+            if (isAbility == (value.AbilityId.Length == 0)
+                || (isAbility && string.IsNullOrWhiteSpace(value.AbilityId)))
+            {
+                return false;
+            }
+
             switch (value.Kind)
             {
+                case RealtimeCombatEventKind.AbilityStarted:
+                case RealtimeCombatEventKind.AbilityReleased:
+                case RealtimeCombatEventKind.AbilityCancelled:
+                    return value.SourceEntityId != 0
+                        && value.TargetEntityId != 0
+                        && (value.Kind != RealtimeCombatEventKind.AbilityCancelled || value.Tick == 0)
+                        && value.Damage == 0
+                        && value.DamageType == RealtimeCombatDamageType.Normal
+                        && value.HealthAfter == 0
+                        && value.AttackHand == RealtimeCombatAttackHand.MainHand
+                        && !hasOutcome;
                 case RealtimeCombatEventKind.AttackStarted:
                 case RealtimeCombatEventKind.AttackReleased:
                 case RealtimeCombatEventKind.AttackCancelled:
@@ -84,6 +106,40 @@ namespace Mmorpg.GameProtocol
                 && (value.AmmunitionItemInstanceId != System.Guid.Empty
                     || value.AmmunitionQuantity == 0);
         }
+
+        // Each running cooldown names a different ability, in the ordinal order of the ids.
+        private static bool SatisfiesRules(RealtimeOwnerAbilityState value)
+        {
+            for (var index = 1; index < value.Cooldowns.Length; index++)
+            {
+                if (string.CompareOrdinal(value.Cooldowns[index - 1].AbilityId, value.Cooldowns[index].AbilityId) >= 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Whether the state is valid and its packet fits the packet size, which long ability ids
+        // can pass before the cooldown count reaches its limit.
+        public static bool CanEncodeOwnerAbilityState(RealtimeOwnerAbilityState state)
+        {
+            return IsValidOwnerAbilityState(state)
+                && HeaderSize + SizeOfOwnerAbilityState(state) <= MaximumPacketSize;
+        }
+
+        // The bytes that one event adds to a combat event batch, so the worker can split the
+        // events of a tick into batches that each fit one packet.
+        public static int CombatEventBatchEntrySize(RealtimeCombatEvent value)
+        {
+            if (value == null)
+            {
+                throw new System.ArgumentNullException(nameof(value));
+            }
+
+            return SizeOfCombatEvent(value);
+        }
     }
 
     // The health that a combatant state describes at a server tick. The worker sends a new
@@ -134,5 +190,23 @@ namespace Mmorpg.GameProtocol
         public const string PlayerVersusPlayerDisabled = "combat_player_versus_player_disabled";
         public const string CharacterDead = "combat_character_dead";
         public const string IntentInvalid = "combat_intent_invalid";
+    }
+
+    // The stable error codes of ability intents. A bad target answers with the target codes of
+    // RealtimeCombatErrorCodes, and a dead caster with its CharacterDead.
+    public static class RealtimeAbilityErrorCodes
+    {
+        public const string Unknown = "ability_unknown";
+        public const string NotAvailable = "ability_not_available";
+        public const string OnCooldown = "ability_on_cooldown";
+        public const string GlobalCooldown = "ability_global_cooldown";
+        public const string WeaponRequired = "ability_weapon_required";
+        public const string AmmunitionMissing = "ability_ammunition_missing";
+        public const string NotEnoughMana = "ability_not_enough_mana";
+        public const string TargetRequired = "ability_target_required";
+        public const string OutOfRange = "ability_out_of_range";
+        public const string LineOfSightBlocked = "ability_line_of_sight_blocked";
+        public const string Moving = "ability_moving";
+        public const string EquipmentLockout = "ability_equipment_lockout";
     }
 }

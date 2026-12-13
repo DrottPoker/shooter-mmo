@@ -500,7 +500,8 @@ public sealed class PlayingRoleTests
                 RealtimeCombatAttackHand.MainHand,
                 false,
                 false,
-                false));
+                false,
+                string.Empty));
             Body.View.ApplyCombatantState(Combatant(Wolf, 9, 0, RealtimeCombatLifeState.Dead, taggedBy: OwnEntity));
             Body.View.ApplyWorldActorDespawn(new RealtimeWorldActorDespawn(Wolf, Guid.NewGuid(), "died"));
         }

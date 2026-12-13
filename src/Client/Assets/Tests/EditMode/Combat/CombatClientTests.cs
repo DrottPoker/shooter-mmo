@@ -415,7 +415,8 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatAttackHand.MainHand,
                         false,
                         false,
-                        false),
+                        false,
+                        string.Empty),
                     new RealtimeCombatEvent(
                         RealtimeCombatEventKind.Hit,
                         5,
@@ -428,7 +429,8 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatAttackHand.MainHand,
                         true,
                         true,
-                        false),
+                        false,
+                        string.Empty),
                     new RealtimeCombatEvent(
                         RealtimeCombatEventKind.Died,
                         5,
@@ -441,7 +443,8 @@ namespace Mmorpg.Client.Tests.EditMode
                         RealtimeCombatAttackHand.MainHand,
                         false,
                         false,
-                        false)
+                        false,
+                        string.Empty)
                 });
 
             state.ApplyEvents(batch);
@@ -472,6 +475,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 RealtimeMessageType.CombatantState,
                 RealtimeMessageType.CombatEventBatch,
                 RealtimeMessageType.OwnerCombatState,
+                RealtimeMessageType.AbilityIntentResult,
+                RealtimeMessageType.OwnerAbilityState,
                 RealtimeMessageType.OwnerItemQuantityChanged
             };
 

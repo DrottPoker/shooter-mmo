@@ -77,6 +77,10 @@ namespace Mmorpg.Client.Tests.EditMode
                     "TrySendCombatIntent",
                     hub => hub.Combat.TrySendCombatIntent(CombatIntent()),
                     () => RealtimeProtocol.EncodeCombatIntent(CombatIntent()));
+                yield return Control(
+                    "TrySendAbilityIntent",
+                    hub => hub.Combat.TrySendAbilityIntent(AbilityIntent()),
+                    () => RealtimeProtocol.EncodeAbilityIntent(AbilityIntent()));
             }
         }
 
@@ -115,6 +119,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Invalid("no appearance intent", hub => hub.Looks.TrySendAppearanceIntent(null));
                 yield return Invalid("no quest intent", hub => hub.Quests.TrySendQuestIntent(null));
                 yield return Invalid("no combat intent", hub => hub.Combat.TrySendCombatIntent(null));
+                yield return Invalid("no ability intent", hub => hub.Combat.TrySendAbilityIntent(null));
             }
         }
 

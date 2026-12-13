@@ -71,7 +71,10 @@ namespace Mmorpg.GameProtocol
         Hit = 2,
         Died = 3,
         AttackStarted = 4,
-        AttackCancelled = 5
+        AttackCancelled = 5,
+        AbilityStarted = 6,
+        AbilityReleased = 7,
+        AbilityCancelled = 8
     }
 
     /// <summary>
@@ -103,7 +106,8 @@ namespace Mmorpg.GameProtocol
             RealtimeCombatAttackHand attackHand,
             bool critical,
             bool blocked,
-            bool dodged)
+            bool dodged,
+            string abilityId)
         {
             Kind = kind;
             SourceEntityId = sourceEntityId;
@@ -117,6 +121,7 @@ namespace Mmorpg.GameProtocol
             Critical = critical;
             Blocked = blocked;
             Dodged = dodged;
+            AbilityId = abilityId ?? string.Empty;
         }
 
         /// <summary>
@@ -125,7 +130,7 @@ namespace Mmorpg.GameProtocol
         public RealtimeCombatEventKind Kind { get; }
 
         /// <summary>
-        /// The attacker or killer, or 0 when none is known.
+        /// The attacker, caster, or killer, or 0 when none is known.
         /// </summary>
         public ulong SourceEntityId { get; }
 
@@ -135,7 +140,7 @@ namespace Mmorpg.GameProtocol
         public ulong TargetEntityId { get; }
 
         /// <summary>
-        /// For a started attack, the server tick at which it releases; for a released attack, the server tick at which it hits.
+        /// For a started attack or ability, the server tick at which it releases; for a released attack, the server tick at which it hits, and for a released ability, the server tick at which its effects land.
         /// </summary>
         public uint Tick { get; }
 
@@ -155,7 +160,7 @@ namespace Mmorpg.GameProtocol
         public int HealthAfter { get; }
 
         /// <summary>
-        /// For a started, released, or cancelled attack, the combat style of the attack; Melee otherwise.
+        /// For a started, released, or cancelled attack or ability, its combat style; Melee for an ability of style none and for every other kind.
         /// </summary>
         public RealtimeCombatAttackStyle AttackStyle { get; }
 
@@ -178,6 +183,35 @@ namespace Mmorpg.GameProtocol
         /// The target dodged the attack, which dealt nothing.
         /// </summary>
         public bool Dodged { get; }
+
+        /// <summary>
+        /// For a started, released, or cancelled ability, the ability; empty otherwise.
+        /// </summary>
+        public string AbilityId { get; }
+    }
+
+    /// <summary>
+    /// One running cooldown of an ability of the owner: the ability and the server tick at which it ends.
+    /// </summary>
+    public sealed partial class RealtimeAbilityCooldown
+    {
+        public RealtimeAbilityCooldown(
+            string abilityId,
+            uint endTick)
+        {
+            AbilityId = abilityId;
+            EndTick = endTick;
+        }
+
+        /// <summary>
+        /// The ability, by its id in the ability catalog.
+        /// </summary>
+        public string AbilityId { get; }
+
+        /// <summary>
+        /// The server tick at which the cooldown is over.
+        /// </summary>
+        public uint EndTick { get; }
     }
 
     /// <summary>
@@ -549,9 +583,114 @@ namespace Mmorpg.GameProtocol
         public int GearPowerTenths { get; }
     }
 
+    /// <summary>
+    /// Uses an ability of the character on an entity, or on none.
+    /// </summary>
+    public sealed partial class RealtimeAbilityIntent
+    {
+        public RealtimeAbilityIntent(
+            Guid operationId,
+            string abilityId,
+            ulong targetEntityId)
+        {
+            OperationId = operationId;
+            AbilityId = abilityId;
+            TargetEntityId = targetEntityId;
+        }
+
+        /// <summary>
+        /// Correlates the result.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// The ability, by its id in the ability catalog.
+        /// </summary>
+        public string AbilityId { get; }
+
+        /// <summary>
+        /// The network entity the ability is used on, or 0 for none.
+        /// </summary>
+        public ulong TargetEntityId { get; }
+    }
+
+    /// <summary>
+    /// The outcome of an ability intent.
+    /// </summary>
+    public sealed partial class RealtimeAbilityIntentResult
+    {
+        public RealtimeAbilityIntentResult(
+            Guid operationId,
+            string abilityId,
+            bool succeeded,
+            RealtimeError error)
+        {
+            OperationId = operationId;
+            AbilityId = abilityId;
+            Succeeded = succeeded;
+            Error = error;
+        }
+
+        /// <summary>
+        /// The intent this answers.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// The ability the intent named.
+        /// </summary>
+        public string AbilityId { get; }
+
+        /// <summary>
+        /// Whether the worker used the ability.
+        /// </summary>
+        public bool Succeeded { get; }
+
+        /// <summary>
+        /// Why the intent failed.
+        /// </summary>
+        public RealtimeError Error { get; }
+    }
+
+    /// <summary>
+    /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+    /// </summary>
+    public sealed partial class RealtimeOwnerAbilityState
+    {
+        public RealtimeOwnerAbilityState(
+            uint serverTick,
+            uint globalCooldownEndTick,
+            RealtimeAbilityCooldown[] cooldowns)
+        {
+            ServerTick = serverTick;
+            GlobalCooldownEndTick = globalCooldownEndTick;
+            Cooldowns = cooldowns;
+        }
+
+        /// <summary>
+        /// The server tick at which the state holds.
+        /// </summary>
+        public uint ServerTick { get; }
+
+        /// <summary>
+        /// The server tick at which the global cooldown is over; a tick that ServerTick reached means it is over.
+        /// </summary>
+        public uint GlobalCooldownEndTick { get; }
+
+        /// <summary>
+        /// Every ability cooldown that is not over at ServerTick, in the ordinal order of the ability ids, each ability at most once.
+        /// </summary>
+        public RealtimeAbilityCooldown[] Cooldowns { get; }
+    }
+
     // Encoding, decoding, and validation of the Combat family.
     public static partial class RealtimeProtocol
     {
+        /// <summary>
+        /// The size in bytes of a CombatEventBatch packet whose arrays are empty, including the frame header.
+        /// </summary>
+        public const int CombatEventBatchEmptyPacketSize = 12;
+
         /// <summary>
         /// Selects or clears the character's attack target.
         /// </summary>
@@ -991,7 +1130,12 @@ namespace Mmorpg.GameProtocol
         private static int SizeOfCombatEventBatch(RealtimeCombatEventBatch value)
         {
             var size = 4;
-            size += 1 + (value.Events.Length * 33);
+            size += 1;
+            foreach (var item in value.Events)
+            {
+                size += SizeOfCombatEvent(item);
+            }
+
             return size;
         }
 
@@ -1337,6 +1481,311 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        /// <summary>
+        /// Uses an ability of the character on an entity, or on none.
+        /// </summary>
+        public static byte[] EncodeAbilityIntent(RealtimeAbilityIntent intent)
+        {
+            if (!IsValidAbilityIntent(intent))
+            {
+                throw new ArgumentException("Ability intent is invalid.", nameof(intent));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.AbilityIntent, SizeOfAbilityIntent(intent));
+            WriteAbilityIntent(ref writer, intent);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeAbilityIntent(byte[] data, out RealtimeAbilityIntent intent, out string error)
+        {
+            intent = null;
+            if (!TryStartPacket(data, RealtimeMessageType.AbilityIntent, out var reader, out error)
+                || !TryReadAbilityIntent(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidAbilityIntent(decoded))
+            {
+                error = "Ability intent is invalid.";
+                return false;
+            }
+
+            intent = decoded;
+            return true;
+        }
+
+        private static void WriteAbilityIntent(ref PacketWriter writer, RealtimeAbilityIntent value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteString(value.AbilityId);
+            writer.WriteUInt64(value.TargetEntityId);
+        }
+
+        private static int SizeOfAbilityIntent(RealtimeAbilityIntent value)
+        {
+            var size = 24;
+            size += StringSize(value.AbilityId);
+            return size;
+        }
+
+        private static bool TryReadAbilityIntent(ref PacketReader reader, out RealtimeAbilityIntent value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumDefinitionIdLength, out var abilityId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadUInt64(out var targetEntityId, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeAbilityIntent(operationId, abilityId, targetEntityId);
+            return true;
+        }
+
+        private static bool IsValidAbilityIntent(RealtimeAbilityIntent value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || string.IsNullOrWhiteSpace(value.AbilityId)
+                || value.AbilityId.Length > MaximumDefinitionIdLength)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The outcome of an ability intent.
+        /// </summary>
+        public static byte[] EncodeAbilityIntentResult(RealtimeAbilityIntentResult result)
+        {
+            if (!IsValidAbilityIntentResult(result))
+            {
+                throw new ArgumentException("Ability intent result is invalid.", nameof(result));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.AbilityIntentResult, SizeOfAbilityIntentResult(result));
+            WriteAbilityIntentResult(ref writer, result);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeAbilityIntentResult(byte[] data, out RealtimeAbilityIntentResult result, out string error)
+        {
+            result = null;
+            if (!TryStartPacket(data, RealtimeMessageType.AbilityIntentResult, out var reader, out error)
+                || !TryReadAbilityIntentResult(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidAbilityIntentResult(decoded))
+            {
+                error = "Ability intent result is invalid.";
+                return false;
+            }
+
+            result = decoded;
+            return true;
+        }
+
+        private static void WriteAbilityIntentResult(ref PacketWriter writer, RealtimeAbilityIntentResult value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteString(value.AbilityId);
+            writer.WriteBoolean(value.Succeeded);
+            if (!value.Succeeded)
+            {
+                WriteError(ref writer, value.Error);
+            }
+        }
+
+        private static int SizeOfAbilityIntentResult(RealtimeAbilityIntentResult value)
+        {
+            var size = 17;
+            size += StringSize(value.AbilityId);
+            if (!value.Succeeded)
+            {
+                size += SizeOfError(value.Error);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadAbilityIntentResult(ref PacketReader reader, out RealtimeAbilityIntentResult value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumDefinitionIdLength, out var abilityId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadBoolean(out var succeeded, out error))
+            {
+                return false;
+            }
+
+            RealtimeError errorValue = null;
+            if (!succeeded)
+            {
+                if (!TryReadError(ref reader, out errorValue, out error))
+                {
+                    return false;
+                }
+            }
+
+            value = new RealtimeAbilityIntentResult(operationId, abilityId, succeeded, errorValue);
+            return true;
+        }
+
+        private static bool IsValidAbilityIntentResult(RealtimeAbilityIntentResult value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || string.IsNullOrWhiteSpace(value.AbilityId)
+                || value.AbilityId.Length > MaximumDefinitionIdLength
+                || !value.Succeeded != (value.Error != null)
+                || (value.Error != null && !IsValidError(value.Error)))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+        /// </summary>
+        public static byte[] EncodeOwnerAbilityState(RealtimeOwnerAbilityState state)
+        {
+            if (!IsValidOwnerAbilityState(state))
+            {
+                throw new ArgumentException("Owner ability state is invalid.", nameof(state));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.OwnerAbilityState, SizeOfOwnerAbilityState(state));
+            WriteOwnerAbilityState(ref writer, state);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeOwnerAbilityState(byte[] data, out RealtimeOwnerAbilityState state, out string error)
+        {
+            state = null;
+            if (!TryStartPacket(data, RealtimeMessageType.OwnerAbilityState, out var reader, out error)
+                || !TryReadOwnerAbilityState(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidOwnerAbilityState(decoded))
+            {
+                error = "Owner ability state is invalid.";
+                return false;
+            }
+
+            state = decoded;
+            return true;
+        }
+
+        private static void WriteOwnerAbilityState(ref PacketWriter writer, RealtimeOwnerAbilityState value)
+        {
+            writer.WriteUInt32(value.ServerTick);
+            writer.WriteUInt32(value.GlobalCooldownEndTick);
+            writer.WriteByte((byte)value.Cooldowns.Length);
+            foreach (var item in value.Cooldowns)
+            {
+                WriteAbilityCooldown(ref writer, item);
+            }
+        }
+
+        private static int SizeOfOwnerAbilityState(RealtimeOwnerAbilityState value)
+        {
+            var size = 8;
+            size += 1;
+            foreach (var item in value.Cooldowns)
+            {
+                size += SizeOfAbilityCooldown(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadOwnerAbilityState(ref PacketReader reader, out RealtimeOwnerAbilityState value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadUInt32(out var serverTick, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadUInt32(out var globalCooldownEndTick, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var cooldownsCount, out error))
+            {
+                return false;
+            }
+
+            if (cooldownsCount > MaximumAbilityCooldowns)
+            {
+                error = "Owner ability state cooldowns count is invalid.";
+                return false;
+            }
+
+            var cooldowns = new RealtimeAbilityCooldown[cooldownsCount];
+            for (var index = 0; index < cooldowns.Length; index++)
+            {
+                if (!TryReadAbilityCooldown(ref reader, out var element, out error))
+                {
+                    return false;
+                }
+
+                cooldowns[index] = element;
+            }
+
+            value = new RealtimeOwnerAbilityState(serverTick, globalCooldownEndTick, cooldowns);
+            return true;
+        }
+
+        private static bool IsValidOwnerAbilityState(RealtimeOwnerAbilityState value)
+        {
+            if (value == null
+                || value.Cooldowns == null
+                || value.Cooldowns.Length > MaximumAbilityCooldowns)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Cooldowns)
+            {
+                if (!IsValidAbilityCooldown(item))
+                {
+                    return false;
+                }
+            }
+
+            return SatisfiesRules(value);
+        }
+
         private static void WriteCombatEvent(ref PacketWriter writer, RealtimeCombatEvent value)
         {
             writer.WriteByte((byte)value.Kind);
@@ -1349,6 +1798,23 @@ namespace Mmorpg.GameProtocol
             writer.WriteByte((byte)value.AttackStyle);
             writer.WriteByte((byte)value.AttackHand);
             writer.WriteByte((byte)((value.Critical ? 1 : 0) | (value.Blocked ? 2 : 0) | (value.Dodged ? 4 : 0)));
+            var hasAbilityId = !string.IsNullOrWhiteSpace(value.AbilityId);
+            writer.WriteBoolean(hasAbilityId);
+            if (hasAbilityId)
+            {
+                writer.WriteString(value.AbilityId);
+            }
+        }
+
+        private static int SizeOfCombatEvent(RealtimeCombatEvent value)
+        {
+            var size = 34;
+            if (!string.IsNullOrWhiteSpace(value.AbilityId))
+            {
+                size += StringSize(value.AbilityId);
+            }
+
+            return size;
         }
 
         private static bool TryReadCombatEvent(ref PacketReader reader, out RealtimeCombatEvent value, out string error)
@@ -1418,7 +1884,21 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle, attackHand, (outcome & 0x01) != 0, (outcome & 0x02) != 0, (outcome & 0x04) != 0);
+            if (!reader.TryReadBoolean(out var hasAbilityId, out error))
+            {
+                return false;
+            }
+
+            string abilityId = string.Empty;
+            if (hasAbilityId)
+            {
+                if (!reader.TryReadString(MaximumDefinitionIdLength, out abilityId, out error))
+                {
+                    return false;
+                }
+            }
+
+            value = new RealtimeCombatEvent(kind, sourceEntityId, targetEntityId, tick, damage, damageType, healthAfter, attackStyle, attackHand, (outcome & 0x01) != 0, (outcome & 0x02) != 0, (outcome & 0x04) != 0, abilityId);
             return true;
         }
 
@@ -1431,12 +1911,56 @@ namespace Mmorpg.GameProtocol
                 || !IsDefined(value.DamageType)
                 || value.HealthAfter < 0
                 || !IsDefined(value.AttackStyle)
-                || !IsDefined(value.AttackHand))
+                || !IsDefined(value.AttackHand)
+                || value.AbilityId == null
+                || value.AbilityId.Length > MaximumDefinitionIdLength)
             {
                 return false;
             }
 
             return SatisfiesRules(value);
+        }
+
+        private static void WriteAbilityCooldown(ref PacketWriter writer, RealtimeAbilityCooldown value)
+        {
+            writer.WriteString(value.AbilityId);
+            writer.WriteUInt32(value.EndTick);
+        }
+
+        private static int SizeOfAbilityCooldown(RealtimeAbilityCooldown value)
+        {
+            var size = 4;
+            size += StringSize(value.AbilityId);
+            return size;
+        }
+
+        private static bool TryReadAbilityCooldown(ref PacketReader reader, out RealtimeAbilityCooldown value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadString(MaximumDefinitionIdLength, out var abilityId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadUInt32(out var endTick, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeAbilityCooldown(abilityId, endTick);
+            return true;
+        }
+
+        private static bool IsValidAbilityCooldown(RealtimeAbilityCooldown value)
+        {
+            if (value == null
+                || string.IsNullOrWhiteSpace(value.AbilityId)
+                || value.AbilityId.Length > MaximumDefinitionIdLength)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private static void WriteCharacterStat(ref PacketWriter writer, RealtimeCharacterStat value)
@@ -1483,7 +2007,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeCombatEventKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 5;
+            return (byte)value >= 1 && (byte)value <= 8;
         }
 
         private static bool IsDefined(RealtimeCombatDamageType value)

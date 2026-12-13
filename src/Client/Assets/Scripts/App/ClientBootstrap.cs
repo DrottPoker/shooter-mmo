@@ -55,6 +55,7 @@ namespace Mmorpg.Client.App
         private WorldActorClientController worldActorController;
         private WorldInteractionClientController worldInteractionController;
         private CombatClientController combatController;
+        private AbilityClientController abilityController;
         // The controlled character's level and experience, which the quest, item, and UI parts read.
         private ProgressionClientState progression;
         // The controlled character's stat sheet, which the Equipment window shows.
@@ -401,6 +402,14 @@ namespace Mmorpg.Client.App
                 simulationClient.Movement,
                 simulationClient.Players,
                 simulationClient.WorldActors);
+
+            // The controlled character's ability uses and cooldowns.
+            abilityController = GetOrAddComponent<AbilityClientController>();
+            abilityController.Initialize(
+                simulationClient.Combat,
+                session,
+                simulationClient.Movement,
+                combatController);
         }
 
         // Without readable text tables the client still runs, and every content text shows as
@@ -680,6 +689,8 @@ namespace Mmorpg.Client.App
                     measurements,
                     realtime.Movement,
                     realtime.Players,
+                    realtime.Diagnostics,
+                    abilityController,
                     localPlayer,
                     places,
                     bodyTint,
