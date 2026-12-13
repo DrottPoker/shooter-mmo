@@ -3435,7 +3435,7 @@ whose bar was never changed, such as a new one, with an Iron Sword in
    `1: ability.fire_bolt`, `2: ability.heavy_strike`, and `3: ability.mend`,
    the slots of the HUD's bar, and `Last change` reads `none yet`.
 2. Step `Slot` to `10 (key 0)` with `<`, press
-   `Place ability.heavy_strike`, step `Slot` to `2 (key 2)`, and press
+   `Place ability.heavy_strike`, step `Slot` to `2 (key 2)` with `>`, and press
    `Clear slot`. Expected result: `Last change` reads `stored` after each, `Bar`
    reads `1: ability.fire_bolt`, `3: ability.mend`, and
    `10: ability.heavy_strike`, and the HUD shows `HS` on slot 10 and an empty
