@@ -1,0 +1,691 @@
+using System;
+using Mmorpg.Client.Combat;
+using Mmorpg.Client.Core;
+using Mmorpg.Client.Gameplay;
+using Mmorpg.Client.Items;
+using Mmorpg.Client.Networking;
+using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Abilities;
+using Mmorpg.WorldData.Text;
+using UnityEngine;
+
+namespace Mmorpg.Client.Ui
+{
+    // The combat HUD of a joined World: the character's frame in the top left corner, the
+    // selected target's frame at the top centre, the ability bar above the experience bar with
+    // the message line above it, the ability tooltip, and the pieces over the world that it owns,
+    // the health bars over damaged players, the floating damage numbers, and the death overlay.
+    // It reads the combat, ability, inventory, and stat states and never decides range, damage,
+    // or death: a press of a slot always sends the ability, and the worker answers it. Only the
+    // ability slots take the pointer. It places the world pieces after the camera moved, so they
+    // stay on the heads they belong to.
+    [DisallowMultipleComponent]
+    [DefaultExecutionOrder(PresentationExecutionOrder.ScreenAnchoredInterface)]
+    public sealed class CombatHud : MonoBehaviour
+    {
+        public const string PlayerFrameName = "PlayerFrame";
+        public const string TargetFrameName = "TargetFrame";
+        public const string DeathOverlayName = "CombatDeathOverlay";
+        public const string HudCanvasName = "CombatHudCanvas";
+
+        // The bottom of the ability bar, the bottom of the message line above it, and the height
+        // at the bottom of the screen that the bar and the line keep for themselves. The
+        // interaction panel and the game messages stand above it.
+        public const float BarBottom = ExperienceBar.ReservedBottom + 4f;
+        public const float MessageBottom = BarBottom + AbilityBarView.Height + 6f;
+        public const float ReservedBottom = MessageBottom + HudMessageLine.Height + 6f;
+        public const float MessageWidth = 640f;
+
+        // Between the top of the message line and the bottom of the ability tooltip, so a refusal
+        // stays readable while the pointer rests on a slot.
+        public const float TooltipGap = 8f;
+
+        private readonly AbilitySlotState[] slotStates = new AbilitySlotState[AbilityBar.SlotCount];
+        private readonly AbilityDefinition[] slotAbilities = new AbilityDefinition[AbilityBar.SlotCount];
+        private UiTheme theme;
+        private CombatClientController combatController;
+        private CombatTargetingController targetingController;
+        private AbilityClientController abilityController;
+        private ClientAbilityCatalog abilityCatalog;
+        private InventoryClientController inventoryController;
+        private CharacterStatsClientState characterStats;
+        private ProgressionClientState progression;
+        private IClientSession clientSession;
+        private IRealtimeMovementChannel realtimeMovement;
+        private IRealtimeDiagnostics realtimeDiagnostics;
+        private CombatantViewLocator views;
+        private WorldInputFocus inputFocus;
+        private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
+        private AbilityBar bar;
+        private AbilityUseFlow useFlow;
+        private Canvas hudCanvas;
+        private UnitFrameView playerFrame;
+        private UnitFrameView targetFrame;
+        private AbilityBarView barView;
+        private HudMessageLine messageLine;
+        private DeathOverlay deathOverlay;
+        private WorldHealthBars healthBars;
+        private FloatingDamageNumbers damageNumbers;
+        private InventoryWindows inventoryWindows;
+        private AbilitySlotView hoveredSlot;
+        private AbilityTooltip.Inputs shownTooltipInputs;
+        private int shownLevel = int.MinValue;
+        private int shownTargetLevel = int.MinValue;
+        private ulong shownTargetEntityId;
+        private string shownTargetName = string.Empty;
+        private bool shownHasAmmunition;
+        private int shownAmmunition = int.MinValue;
+        private int shownRespawnSeconds = int.MinValue;
+        private string respawnText = string.Empty;
+        private bool subscribed;
+
+        public bool IsPlayerFrameVisible
+        {
+            get { return playerFrame != null && playerFrame.IsVisible; }
+        }
+
+        public bool IsTargetFrameVisible
+        {
+            get { return targetFrame != null && targetFrame.IsVisible; }
+        }
+
+        public bool IsAbilityBarVisible
+        {
+            get { return barView != null && barView.gameObject.activeSelf; }
+        }
+
+        public bool IsDeathOverlayVisible
+        {
+            get { return deathOverlay != null && deathOverlay.IsVisible; }
+        }
+
+        public string MessageText
+        {
+            get { return messageLine != null && messageLine.IsVisible ? messageLine.Text : string.Empty; }
+        }
+
+        internal Canvas HudCanvas
+        {
+            get { return hudCanvas; }
+        }
+
+        internal UnitFrameView PlayerFrame
+        {
+            get { return playerFrame; }
+        }
+
+        internal UnitFrameView TargetFrame
+        {
+            get { return targetFrame; }
+        }
+
+        internal AbilityBarView Bar
+        {
+            get { return barView; }
+        }
+
+        internal HudMessageLine MessageLine
+        {
+            get { return messageLine; }
+        }
+
+        internal AbilityBar Abilities
+        {
+            get { return bar; }
+        }
+
+        internal AbilitySlotState SlotState(int slotIndex)
+        {
+            return slotStates[slotIndex];
+        }
+
+        // Called by the composition root before the component is activated.
+        public void Initialize(
+            UiTheme uiTheme,
+            CombatClientController combat,
+            CombatTargetingController targeting,
+            AbilityClientController abilities,
+            ClientAbilityCatalog catalog,
+            InventoryClientController inventory,
+            CharacterStatsClientState stats,
+            ProgressionClientState progressionState,
+            IClientSession session,
+            IRealtimeMovementChannel movement,
+            IRealtimeDiagnostics diagnostics,
+            CombatantViewLocator combatantViews,
+            WorldInputFocus focus,
+            InventoryWindows windows,
+            TextCatalog uiTexts)
+        {
+            theme = uiTheme != null ? uiTheme : throw new ArgumentNullException(nameof(uiTheme));
+            texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
+            combatController = combat;
+            targetingController = targeting;
+            abilityController = abilities;
+            abilityCatalog = catalog;
+            inventoryController = inventory;
+            characterStats = stats;
+            progression = progressionState;
+            clientSession = session;
+            realtimeMovement = movement;
+            realtimeDiagnostics = diagnostics;
+            views = combatantViews;
+            inputFocus = focus;
+            inventoryWindows = windows;
+        }
+
+        private void Start()
+        {
+            Begin();
+        }
+
+        // Start builds the HUD and follows the states; a test that runs it by hand calls it itself.
+        internal void Begin()
+        {
+            Build();
+            if (combatController != null)
+            {
+                combatController.State.Changed += OnCombatStateChanged;
+                combatController.State.EventsReceived += OnEventsReceived;
+                combatController.State.IntentCompleted += OnIntentCompleted;
+            }
+
+            if (abilityController != null)
+            {
+                abilityController.AbilityCompleted += OnAbilityCompleted;
+            }
+
+            subscribed = true;
+            OnCombatStateChanged();
+            LateUpdate();
+        }
+
+        private void OnDestroy()
+        {
+            if (!subscribed)
+            {
+                return;
+            }
+
+            if (combatController != null)
+            {
+                combatController.State.Changed -= OnCombatStateChanged;
+                combatController.State.EventsReceived -= OnEventsReceived;
+                combatController.State.IntentCompleted -= OnIntentCompleted;
+            }
+
+            if (abilityController != null)
+            {
+                abilityController.AbilityCompleted -= OnAbilityCompleted;
+            }
+
+            subscribed = false;
+        }
+
+        // The keys 1 to 9 and 0 are keys of the World: they rest while the interface holds the
+        // keyboard, such as while the player types, and while the character is dead.
+        private void Update()
+        {
+            var player = views != null ? views.LocalPlayer : null;
+            var input = player != null ? player.PlayerInput : null;
+            if (input == null || !IsJoined(out _) || (inputFocus != null && inputFocus.IsKeyboardHeldByInterface))
+            {
+                return;
+            }
+
+            for (var index = 0; index < AbilityBar.SlotCount; index++)
+            {
+                if (input.AbilitySlotPressedThisFrame(index))
+                {
+                    PressSlot(index);
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (playerFrame == null)
+            {
+                return;
+            }
+
+            if (!IsJoined(out var owner))
+            {
+                HideAll();
+                return;
+            }
+
+            SetActive(barView.gameObject, true);
+            var now = Time.unscaledTime;
+            var clock = CombatServerClock.FromDiagnostics(
+                realtimeDiagnostics,
+                realtimeMovement != null ? realtimeMovement.MovementSession : null);
+            UpdatePlayerFrame(owner, clock);
+            UpdateTargetFrame(clock);
+            deathOverlay.Update(owner, clock);
+            healthBars.Update(owner, combatController.State, views, clock);
+            damageNumbers.Update(views, now);
+            UpdateBar(owner, clock, now);
+            messageLine.Update(now);
+            UpdateTooltip();
+        }
+
+        private bool IsJoined(out RealtimeOwnerCombatState owner)
+        {
+            owner = combatController != null ? combatController.State.Owner : null;
+            return owner != null && views != null && views.LocalPlayer != null;
+        }
+
+        // A press uses the slot's ability on the selected target, as AbilityUseFlow decides: a
+        // hostile target out of the ability's range is attacked first, which walks the character
+        // in, and the ability waits until it is in range and standing still.
+        internal void PressSlot(int slotIndex)
+        {
+            if (bar == null || useFlow == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
+            {
+                return;
+            }
+
+            var ability = slotAbilities[slotIndex];
+            if (ability == null)
+            {
+                return;
+            }
+
+            var target = targetingController != null ? targetingController.TargetEntityId : 0;
+            useFlow.Press(
+                slotIndex,
+                ability,
+                slotStates[slotIndex].Status,
+                target,
+                target != 0 && targetingController.IsHostile(target),
+                Time.unscaledTime);
+        }
+
+        private bool AttackSelectedTarget()
+        {
+            return targetingController != null && targetingController.AttackSelectedTarget();
+        }
+
+        private bool TrySend(string abilityId)
+        {
+            if (abilityController == null)
+            {
+                return false;
+            }
+
+            if (!abilityController.TryUseAbility(abilityId, out _, out var error))
+            {
+                ClientLog.Warning(ClientLogCategory.Client, "The ability was not sent: " + error);
+                return false;
+            }
+
+            return true;
+        }
+
+        private void ShowMessage(string message)
+        {
+            messageLine.Show(message, Time.unscaledTime);
+        }
+
+        private void UpdatePlayerFrame(RealtimeOwnerCombatState owner, CombatServerClock clock)
+        {
+            playerFrame.SetVisible(true);
+            var character = clientSession != null ? clientSession.SelectedCharacter : null;
+            playerFrame.SetName(character != null ? character.name : string.Empty);
+            var level = progression != null ? progression.Level : character != null ? character.level : 0;
+            if (level != shownLevel)
+            {
+                shownLevel = level;
+                playerFrame.SetLevel(level > 0 ? ExperienceBarPresentation.LevelText(texts, level) : string.Empty);
+            }
+
+            playerFrame.SetHealth(owner.Health, owner.MaximumHealth);
+            playerFrame.SetMana(owner.Mana, owner.MaximumMana, texts);
+            if (CombatClickRules.IsDead(owner))
+            {
+                playerFrame.SetStatus(
+                    CombatHudPresentation.AttackStatusLabel(RealtimeCombatAttackStatus.Dead, texts),
+                    RespawnText(owner, clock));
+            }
+            else
+            {
+                shownRespawnSeconds = int.MinValue;
+                playerFrame.SetStatus(
+                    CombatHudPresentation.AttackStatusLabel(owner.AttackStatus, texts),
+                    owner.InCombat ? texts.Get("ui/combat/in-combat") : string.Empty);
+            }
+
+            var hasAmmunition = owner.AmmunitionItemInstanceId != Guid.Empty;
+            if (hasAmmunition != shownHasAmmunition || owner.AmmunitionQuantity != shownAmmunition)
+            {
+                shownHasAmmunition = hasAmmunition;
+                shownAmmunition = owner.AmmunitionQuantity;
+                playerFrame.SetArrows(CombatHudPresentation.ArrowCountText(hasAmmunition, owner.AmmunitionQuantity, texts));
+            }
+        }
+
+        // The countdown's text changes only with the whole second it shows.
+        private string RespawnText(RealtimeOwnerCombatState owner, CombatServerClock clock)
+        {
+            var seconds = clock.IsKnown
+                ? Mathf.CeilToInt(Mathf.Max(0f, clock.SecondsUntil(owner.RespawnTick)))
+                : -1;
+            if (seconds != shownRespawnSeconds)
+            {
+                shownRespawnSeconds = seconds;
+                respawnText = CombatHudPresentation.RespawnCountdownText(clock.IsKnown, clock.SecondsUntil(owner.RespawnTick), texts);
+            }
+
+            return respawnText;
+        }
+
+        // The frame shows the selected target, whether the character attacks it or not, with the
+        // target's own state. A regenerating target's health rises every frame by the clock
+        // without a new state, so the frame compares what it shows each frame.
+        private void UpdateTargetFrame(CombatServerClock clock)
+        {
+            var targetId = targetingController != null ? targetingController.TargetEntityId : 0;
+            if (targetId == 0 || !combatController.State.TryGetCombatant(targetId, out var state))
+            {
+                targetFrame.SetVisible(false);
+                return;
+            }
+
+            if (targetId != shownTargetEntityId)
+            {
+                shownTargetEntityId = targetId;
+                shownTargetName = string.Empty;
+                shownTargetLevel = int.MinValue;
+            }
+
+            if (views.TryGetView(targetId, out var view) && view.DisplayName.Length > 0)
+            {
+                shownTargetName = view.DisplayName;
+            }
+
+            targetFrame.SetVisible(true);
+            targetFrame.SetName(shownTargetName.Length > 0 ? shownTargetName : texts.Get("ui/combat/target"));
+            var level = views.TryGetMob(targetId, out var mob) ? mob.Level : 0;
+            if (level != shownTargetLevel)
+            {
+                shownTargetLevel = level;
+                targetFrame.SetLevel(level > 0 ? ExperienceBarPresentation.LevelText(texts, level) : string.Empty);
+            }
+
+            targetFrame.SetHealth(combatController.State.HealthAt(state, clock), state.MaximumHealth);
+            targetFrame.SetStatus(TargetDetail(state), null);
+            targetFrame.SetEdge(CombatHudPresentation.Opaque(
+                targetingController.IsHostile(targetId) ? theme.TargetHostileColor : theme.TargetFriendlyColor));
+        }
+
+        private string TargetDetail(RealtimeCombatantState state)
+        {
+            switch (state.LifeState)
+            {
+                case RealtimeCombatLifeState.Evading:
+                    return texts.Get("ui/combat/returning-home");
+                case RealtimeCombatLifeState.Dead:
+                    return CombatHudPresentation.AttackStatusLabel(RealtimeCombatAttackStatus.Dead, texts);
+                default:
+                    return state.InCombat ? texts.Get("ui/combat/in-combat") : string.Empty;
+            }
+        }
+
+        private void UpdateBar(RealtimeOwnerCombatState owner, CombatServerClock clock, float now)
+        {
+            var hasWeapon = TryGetWeapon(out var weapon);
+            var target = targetingController != null ? targetingController.TargetEntityId : 0;
+            var abilityState = abilityController != null ? abilityController.State : null;
+            var context = new AbilitySlotContext(
+                CombatClickRules.IsDead(owner),
+                owner.Mana,
+                hasWeapon,
+                weapon,
+                AbilityClientController.GlobalCooldownSecondsLeft(abilityState, clock),
+                abilityCatalog != null ? abilityCatalog.GlobalCooldownSeconds : 0f,
+                target,
+                target != 0 && targetingController.IsHostile(target),
+                TargetDistance(target));
+            for (var index = 0; index < slotStates.Length; index++)
+            {
+                var ability = slotAbilities[index];
+                var cooldown = ability != null
+                    ? AbilityClientController.CooldownSecondsLeft(abilityState, clock, ability.Id)
+                    : 0f;
+                var knownNotAvailable = ability != null
+                    && abilityController != null
+                    && abilityController.IsKnownNotAvailable(ability.Id);
+                slotStates[index] = AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable);
+                barView[index].ApplyState(slotStates[index]);
+                barView[index].UpdateFlash(now);
+            }
+
+            var player = views.LocalPlayer;
+            var queuedSlot = useFlow.QueuedSlotIndex;
+            useFlow.Update(
+                target,
+                context.IsDead,
+                player != null && player.IsFollowingPath,
+                queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
+                now);
+        }
+
+        private bool TryGetWeapon(out MainHandWeapon weapon)
+        {
+            weapon = default(MainHandWeapon);
+            return inventoryController != null
+                && CombatLoadoutRules.TryGetMainHandWeapon(
+                    inventoryController.State.Catalog,
+                    inventoryController.State.FullSnapshot,
+                    out weapon);
+        }
+
+        // From the character's authoritative position, which the worker measures from, to the
+        // target's presented bounds; negative when either is unknown.
+        private float TargetDistance(ulong target)
+        {
+            var player = views.LocalPlayer;
+            if (target == 0
+                || player == null
+                || !views.TryGetView(target, out var view)
+                || !player.TryGetAuthoritativePosition(out var position))
+            {
+                return -1f;
+            }
+
+            return AbilityTargetDistance.To(position, view.Position, view.Radius, view.Height);
+        }
+
+        // The ability tooltip is the inventory's tooltip view, which every slot of the interface
+        // shares, in the Tooltips layer over every window it could cover.
+        private InventoryTooltipView Tooltip
+        {
+            get { return inventoryWindows != null ? inventoryWindows.Tooltip : null; }
+        }
+
+        private void UpdateTooltip()
+        {
+            var tooltip = Tooltip;
+            if (hoveredSlot == null || tooltip == null || !tooltip.IsShownBy(hoveredSlot))
+            {
+                return;
+            }
+
+            var inputs = TooltipInputs();
+            if (!inputs.Equals(shownTooltipInputs))
+            {
+                shownTooltipInputs = inputs;
+                tooltip.Replace(hoveredSlot, TooltipText(hoveredSlot.SlotIndex, inputs));
+            }
+
+            // The bar can move with the canvas size while the tooltip shows.
+            tooltip.PlaceAbove(hoveredSlot, hoveredSlot.Rect, messageLine.Rect, TooltipGap);
+        }
+
+        private AbilityTooltip.Inputs TooltipInputs()
+        {
+            var hasWeapon = TryGetWeapon(out var weapon);
+            return new AbilityTooltip.Inputs(hasWeapon, weapon, characterStats != null ? characterStats.CharacterStats : null);
+        }
+
+        private string TooltipText(int slotIndex, in AbilityTooltip.Inputs inputs)
+        {
+            return AbilityTooltip.Text(abilityCatalog, slotAbilities[slotIndex], inputs, theme);
+        }
+
+        private void OnSlotClicked(int slotIndex)
+        {
+            PressSlot(slotIndex);
+        }
+
+        private void OnSlotHoverStarted(AbilitySlotView slot)
+        {
+            var tooltip = Tooltip;
+            if (tooltip == null || slotAbilities[slot.SlotIndex] == null)
+            {
+                return;
+            }
+
+            hoveredSlot = slot;
+            shownTooltipInputs = TooltipInputs();
+            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, messageLine.Rect, TooltipGap);
+        }
+
+        private void OnSlotHoverEnded(AbilitySlotView slot)
+        {
+            var tooltip = Tooltip;
+            if (tooltip != null)
+            {
+                tooltip.Hide(slot);
+            }
+
+            if (hoveredSlot == slot)
+            {
+                hoveredSlot = null;
+            }
+        }
+
+        private void OnCombatStateChanged()
+        {
+            healthBars?.OnCombatStateChanged(combatController != null ? combatController.State : null);
+        }
+
+        private void OnEventsReceived(RealtimeCombatEventBatch batch)
+        {
+            damageNumbers?.OnEventsReceived(batch, views);
+        }
+
+        // An attack or a release of the target that the worker refused says why on the line.
+        private void OnIntentCompleted(RealtimeCombatIntentResult result)
+        {
+            if (result.Succeeded || result.Error == null || messageLine == null)
+            {
+                return;
+            }
+
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error.Code, result.Error.Message, null), Time.unscaledTime);
+        }
+
+        // A used ability flashes its slots; a refused one says why on the line.
+        private void OnAbilityCompleted(RealtimeAbilityIntentResult result)
+        {
+            if (barView == null || result == null)
+            {
+                return;
+            }
+
+            var now = Time.unscaledTime;
+            if (result.Succeeded)
+            {
+                for (var index = 0; index < slotAbilities.Length; index++)
+                {
+                    if (slotAbilities[index] != null
+                        && string.Equals(slotAbilities[index].Id, result.AbilityId, StringComparison.Ordinal))
+                    {
+                        barView[index].Flash(now);
+                    }
+                }
+
+                return;
+            }
+
+            AbilityDefinition ability = null;
+            abilityCatalog?.TryGetDefinition(result.AbilityId, out ability);
+            messageLine.Show(
+                HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, ability),
+                now);
+        }
+
+        private void HideAll()
+        {
+            playerFrame.SetVisible(false);
+            targetFrame.SetVisible(false);
+            SetActive(barView.gameObject, false);
+            deathOverlay.Hide();
+            messageLine.Hide();
+            healthBars.Hide();
+            damageNumbers.Hide();
+            useFlow.Clear();
+            var tooltip = Tooltip;
+            if (hoveredSlot != null && tooltip != null)
+            {
+                tooltip.Hide(hoveredSlot);
+            }
+
+            hoveredSlot = null;
+        }
+
+        private void Build()
+        {
+            if (playerFrame != null)
+            {
+                return;
+            }
+
+            // Only the ability slots take the pointer, so a click on one never reaches the World;
+            // the frames, the message line, and the world pieces take none. The death overlay
+            // sorts above every window and dialog on a nested canvas of its own.
+            hudCanvas = UiCanvas.Create(transform, HudCanvasName, UiLayer.Hud, true);
+            var worldLayer = UiFactory.Create("CombatWorldLayer", hudCanvas.transform);
+            UiFactory.Fill(worldLayer);
+            healthBars = new WorldHealthBars(worldLayer);
+            damageNumbers = new FloatingDamageNumbers(worldLayer, texts);
+            playerFrame = UnitFrameView.CreatePlayer(theme, hudCanvas.transform, PlayerFrameName);
+            targetFrame = UnitFrameView.CreateTarget(theme, hudCanvas.transform, TargetFrameName);
+            messageLine = HudMessageLine.Create(theme, hudCanvas.transform, MessageBottom, MessageWidth);
+            deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
+
+            barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
+            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts);
+            bar = AbilityBar.CreateDevelopmentDefault(abilityCatalog);
+            for (var index = 0; index < AbilityBar.SlotCount; index++)
+            {
+                AbilityDefinition ability = null;
+                if (bar[index] != null)
+                {
+                    abilityCatalog.TryGetDefinition(bar[index], out ability);
+                }
+
+                slotAbilities[index] = ability;
+                var slot = barView[index];
+                slot.SetAbility(
+                    ability != null ? AbilityBarPresentation.Initials(abilityCatalog.GetDisplayName(ability.Id)) : null,
+                    ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
+                slot.Clicked += OnSlotClicked;
+                slot.HoverStarted += OnSlotHoverStarted;
+                slot.HoverEnded += OnSlotHoverEnded;
+            }
+
+            HideAll();
+        }
+
+        private static void SetActive(GameObject target, bool active)
+        {
+            if (target.activeSelf != active)
+            {
+                target.SetActive(active);
+            }
+        }
+    }
+}

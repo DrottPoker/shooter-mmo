@@ -16,12 +16,19 @@ namespace Mmorpg.Client.Ui
 
         // The name of the panel that holds the lines.
         public const string PanelName = "GameMessages";
+        public const float Left = 18f;
+        public const float MaximumWidth = 620f;
+        public const float ColumnGap = 12f;
+
+        // The narrowest the panel gets, on a canvas narrower than any supported screen gives.
+        public const float MinimumWidth = 240f;
 
         private const int VisibleMessages = 5;
 
         private readonly TextMeshProUGUI[] lines = new TextMeshProUGUI[VisibleMessages];
         private GameMessageLog messages;
         private RectTransform panel;
+        private float placedForWidth = -1f;
         private bool dirty = true;
 
         // The texts of the messages that are visible now, oldest first.
@@ -95,6 +102,13 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
+            var canvasWidth = ((RectTransform)panel.parent).rect.width;
+            if (!Mathf.Approximately(canvasWidth, placedForWidth))
+            {
+                placedForWidth = canvasWidth;
+                Place(panel);
+            }
+
             var all = messages.Messages;
             var first = Mathf.Max(0, all.Count - VisibleMessages);
             var now = Time.unscaledTime;
@@ -135,19 +149,35 @@ namespace Mmorpg.Client.Ui
             }
         }
 
+        // The panel stands in the bottom left corner above the ability bar and its message line,
+        // which reach this far left on a narrow screen, and grows upward with its lines. It is
+        // MaximumWidth wide where the canvas has room and narrower where it would reach the
+        // centred column of the interaction panel, which stands at the same height. The width
+        // follows the canvas, whose width the parent has.
+        internal static void Place(RectTransform panel)
+        {
+            var canvasWidth = panel.parent is RectTransform parent ? parent.rect.width : 0f;
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = Vector2.zero;
+            panel.pivot = Vector2.zero;
+            panel.anchoredPosition = new Vector2(Left, CombatHud.ReservedBottom);
+            panel.sizeDelta = new Vector2(Width(canvasWidth), panel.sizeDelta.y);
+        }
+
+        // The width that keeps ColumnGap clear of the centred interaction column.
+        internal static float Width(float canvasWidth)
+        {
+            var room = (canvasWidth * 0.5f) - (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) - ColumnGap - Left;
+            return Mathf.Clamp(room, MinimumWidth, MaximumWidth);
+        }
+
         private void BuildUi()
         {
             var canvasObject = UiCanvas.Create(transform, "TemporaryGameMessageCanvas", UiLayer.GameMessages, false).gameObject;
 
             var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
             panel = panelObject.GetComponent<RectTransform>();
-            panel.anchorMin = Vector2.zero;
-            panel.anchorMax = Vector2.zero;
-            panel.pivot = Vector2.zero;
-            // The panel stands above the experience bar's row, which reaches this far left on a
-            // narrow screen.
-            panel.anchoredPosition = new Vector2(18f, ExperienceBar.ReservedBottom);
-            panel.sizeDelta = new Vector2(620f, 0f);
+            Place(panel);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 2f;
             layout.childControlHeight = true;

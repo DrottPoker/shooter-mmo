@@ -46,6 +46,8 @@ namespace Mmorpg.Client.Ui
         private const float MaximumWidth = 320f;
         private static readonly Vector2 PointerOffset = new Vector2(18f, -18f);
 
+        private readonly Vector3[] corners = new Vector3[4];
+
         private RectTransform rect;
         private RectTransform bounds;
         private TextMeshProUGUI label;
@@ -61,6 +63,11 @@ namespace Mmorpg.Client.Ui
         public string Text
         {
             get { return label != null ? label.text : string.Empty; }
+        }
+
+        public RectTransform TooltipRect
+        {
+            get { return rect; }
         }
 
         public static InventoryTooltipView Create(
@@ -138,6 +145,49 @@ namespace Mmorpg.Client.Ui
             transform.SetAsLastSibling();
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
             Move(requester, screenPosition);
+        }
+
+        // Shows the text above a rect of any overlay canvas, such as an ability slot: centred on
+        // the anchor, with its bottom the gap above the top of the rect it must stay clear of,
+        // and inside the bounds. It stays there and does not follow the pointer.
+        public void ShowAbove(object requester, string value, RectTransform anchor, RectTransform clear, float gap)
+        {
+            if (requester == null
+                || string.IsNullOrWhiteSpace(value)
+                || (dragCoordinator != null && dragCoordinator.IsDragging))
+            {
+                return;
+            }
+
+            owner = requester;
+            gameObject.SetActive(true);
+            label.text = value;
+            labelLayout.preferredWidth = Mathf.Min(MaximumWidth, label.preferredWidth + 2f);
+            transform.SetAsLastSibling();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+            PlaceAbove(requester, anchor, clear, gap);
+        }
+
+        // Places the shown tooltip as ShowAbove does, such as after the canvas size changed.
+        public void PlaceAbove(object requester, RectTransform anchor, RectTransform clear, float gap)
+        {
+            if (requester == null || requester != owner || bounds == null || anchor == null || clear == null)
+            {
+                return;
+            }
+
+            // Every overlay canvas shares the screen's frame, so a world point of one is a point
+            // of the bounds as well.
+            anchor.GetWorldCorners(corners);
+            var centre = (corners[0].x + corners[2].x) * 0.5f;
+            clear.GetWorldCorners(corners);
+            var local = bounds.InverseTransformPoint(new Vector3(centre, corners[1].y, corners[1].z));
+            var size = rect.rect.size;
+            var area = bounds.rect;
+            var position = new Vector2(local.x - (size.x * 0.5f), local.y + gap + size.y);
+            position.x = Mathf.Clamp(position.x, area.xMin, Mathf.Max(area.xMin, area.xMax - size.x));
+            position.y = Mathf.Clamp(position.y, Mathf.Min(area.yMax, area.yMin + size.y), area.yMax);
+            rect.anchoredPosition = position;
         }
 
         // Replaces the text the requester shows, such as a live arrow count, in place.

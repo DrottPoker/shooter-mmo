@@ -182,8 +182,9 @@ not a network authority relationship.
   which change items through the item transaction kernel.
 - NPC vendor trades and gathering yields, which change items and currency
   through the item transaction kernel.
-- Serving the compiled item catalog, quest catalog, and text tables by
-  revision, exactly the files the other modules run with.
+- Serving the compiled item catalog, quest catalog, ability catalog, and text
+  tables by revision, exactly the files the other modules and the
+  SimulationWorker of the same build run with.
 - Every durable item mutation, durable corpses, the death partition, Recovery
   Storage, and item maintenance.
 - HTTP authentication, policies, rate limiting, Problem Details, correlation
@@ -1000,7 +1001,7 @@ walk speed, a teleport, full health, and invulnerability.
 
 #### Client And Server Agreement
 
-A client build agrees with the servers in four ways, and only the first two
+A client build agrees with the servers in five ways, and only the first two
 need a new build:
 
 | Agreement | What | Where the client has it | Must match |
@@ -1008,6 +1009,7 @@ need a new build:
 | Code lockstep | The realtime protocol version and the simulation revision | In the build | Exactly, with no window of versions: GameService checks them at the join request and the client again at the placement, as [Realtime Admission](#realtime-admission) describes |
 | World build | The collision revision and the World scenes | In the build | Exactly: GameService checks the collision revision at the join request when the client names it, and the client checks it with the placement and again when the worker accepts the join |
 | Rules data | The item catalog and the quest catalog | Fetched by revision from GameService at start, the bundled copies as fallback | The client runs with the server's revision; a change while it runs asks for a restart |
+| Ability catalog | The abilities that the ability bar and its tooltips draw | Fetched by revision from GameService at start, the bundled copy as fallback | Not checked: nothing asks a running client to restart after a change, and a GameService and a worker on different revisions are not detected. It affects only what the client draws; the worker alone decides what an ability does |
 | Presentation | The text tables, fetched by revision at start; the item presentation catalog and every binary asset, in the build | Both | Never required to match |
 
 How the client fetches, checks, and caches the rules data and the text tables is

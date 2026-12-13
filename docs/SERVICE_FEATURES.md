@@ -111,7 +111,7 @@ share a window.
 | Routes | Caller | How often a legitimate client calls | Limit |
 | --- | --- | --- | --- |
 | `POST /api/accounts/register`, `POST /api/accounts/login` | Anonymous | Once per client start, and again after a mistyped password | `register` and `login`: `RateLimiting:Authentication`, 5 per 60 s per client address, each route in a window of its own, also in Redis across replicas as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
-| `GET /api/content` and the two content file routes | Anonymous | The manifest and about seven files at each client start | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
+| `GET /api/content` and the two content file routes | Anonymous | The manifest and about nine files at each client start | `content`: `RateLimiting:Content`, 120 per 60 s per client address, one window for the three routes |
 | `GET /api/shards`, `GET /` | Anonymous: the client's Shard list and the root redirect | The Shard list when character select opens or refreshes | `public`: `RateLimiting:Public`, 300 per 60 s per client address, one window for the two routes |
 | `GET /health/live`, `GET /health/ready` | The health checks of a proxy or an orchestrator | A health check every few seconds | None: a prober that is answered `429` is taken for a service that is down, and the routes answer from the stop signal on. Readiness shares one dependency check among the callers that ask within a second, so asking as often as possible costs one check a second, and it lists Redis only while something uses it, as [Redis Account-Session Acceleration](#redis-account-session-acceleration) describes |
 | `POST /api/shards/{shardId}/join`, `POST /api/characters`, `POST /api/accounts/logout`, `DELETE /api/accounts/sessions/{sessionId}`, and the four offline `item-operations` routes | Account session | Once per join, new character, logout, revoke, or item move, with a few retries | `account-action`: `RateLimiting:AccountActions`, 20 per 60 s per account, each route in a window of its own |
@@ -2359,12 +2359,16 @@ sums up. The Content module serves exactly the files the other modules run with:
 | --- | --- | --- |
 | `item-catalog` | `core`, the catalog id | The file at `Items:CatalogPath`, which Items mirrors |
 | `quest-catalog` | `core`, the catalog id | The file at `Quests:CatalogPath`, which Quests runs and mirrors |
+| `ability-catalog` | `core`, the catalog id | The file at `Content:AbilityCatalogPath`, the catalog SimulationWorker runs with |
 | `text-table` | the table id, such as `items` or `ui` | Every `*.text-table.json` file in `Content:TextTablesPath`, one locale folder |
 
 At startup the module reads every file once and keeps its bytes in memory. It
 checks the catalogs with the same loaders that Items, Quests, and
 SimulationWorker use and requires their headers to state the revision those
 loaders compute, and it checks every text table with `TextTable.Validate`.
+No GameService module runs with the ability catalog; the module serves the
+copy that the GameService build carries, which is the file SimulationWorker
+loads from the same generated content.
 GameService does not read the texts; it serves the tables as they are. The
 start fails with `GameService cannot serve its content files:` and a list of
 every problem when a file or the text table folder is missing, the folder holds
@@ -2372,7 +2376,8 @@ no text table, a file is invalid, or two text tables have the same locale and
 id. Once the database is ready, the hosted `ContentRevisionCheck` reads the
 catalog revisions that Items and Quests mirrored and refuses to start with
 `GameService would serve content that its modules do not run with:` when either
-served catalog differs. When the database cannot be read at that moment, the
+of those two served catalogs differs. The ability catalog has no mirror, so the
+check does not cover it. When the database cannot be read at that moment, the
 check logs a warning and is skipped, and readiness reports the database.
 
 `GET /api/content` returns the manifest:
@@ -2403,7 +2408,7 @@ check logs a warning and is skipped, and readiness reports the database.
 ```
 
 - The files are listed in a fixed order: the item catalog, the quest catalog,
-  then the text tables by locale and id. `locale` is present for text tables
+  the ability catalog, then the text tables by locale and id. `locale` is present for text tables
   only and left out for the catalogs. `formatVersion` and `revision` are the
   file's own header fields, and `sizeBytes` is the length of the served bytes.
 - `url` is the path of the file route. When `Content:BaseUrl` is set, it is that
@@ -2421,10 +2426,10 @@ locale is a path segment of its own. Both return the file's exact bytes with
 `Cache-Control: public, max-age=31536000, immutable`, and the revision as a
 strong ETag, and answer a matching `If-None-Match` with `304`. Only the current
 revision of each file exists. The route values are checked before any lookup:
-`kind` must be `item-catalog` or `quest-catalog` without a locale, or
-`text-table` with one, `id` a lowercase id of at most 64 letters, digits, `-`,
-`_`, or `.` that starts with a letter, `locale` a lowercase locale such as `en`
-or `pt-br`, and `revision` 64 lowercase hexadecimal digits. Every miss, also a
+`kind` must be `item-catalog`, `quest-catalog`, or `ability-catalog` without a
+locale, or `text-table` with one, `id` a lowercase id of at most 64 letters,
+digits, `-`, `_`, or `.` that starts with a letter, `locale` a lowercase locale
+such as `en` or `pt-br`, and `revision` 64 lowercase hexadecimal digits. Every miss, also a
 known file at an older revision, is `404` with the code `content_not_found`.
 
 The routes are anonymous, because the files hold nothing secret, they ship
@@ -2433,14 +2438,15 @@ inside every client, and a client fetches them before login. They share the
 [client address](#the-clients-address) of
 `RateLimiting:Content:PermitLimit` requests per
 `RateLimiting:Content:WindowSeconds`, 120 a minute by default. A client start
-needs the manifest and about seven files, so the default leaves room for many
+needs the manifest and about nine files, so the default leaves room for many
 starts behind one address while it bounds anonymous traffic. A rejected request
 gets `429` with `Retry-After` and the code `rate_limit_exceeded`. Unlike login
 and registration, the content limit is process-local and has no Redis window.
 
-The Unity client still uses the catalogs and text tables baked into its build;
-resolving them from these routes at start, before login, with a disk cache keyed
-by revision is the next step.
+The Unity client resolves every file from these routes at start, before login,
+with a disk cache keyed by revision and its bundled copies as the fallback, as
+[Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start)
+describes.
 
 ## Items And Corpses
 
@@ -3265,6 +3271,7 @@ telemetry settings are in [Monitoring](MONITORING.md#configuration).
 | `WorldData:WorldsPath` | `WorldData/Worlds` | The World manifests that seed the World definitions |
 | `Items:CatalogPath` | `WorldData/Items/core.item-catalog.json` | The compiled item catalog that GameService mirrors |
 | `Quests:CatalogPath` | `WorldData/Quests/core.quest-catalog.json` | The compiled quest catalog that GameService runs and mirrors |
+| `Content:AbilityCatalogPath` | `WorldData/Abilities/core.ability-catalog.json` | The compiled ability catalog that GameService serves to clients; a `.json` file |
 | `Content:TextTablesPath` | `WorldData/Text/en` | The folder of the text tables that GameService serves, one locale |
 | `Content:BaseUrl` | empty | When set, an absolute `http` or `https` URL without query or fragment that the content manifest puts before each file's relative path instead of `/api/content` |
 | `RateLimiting:Content:PermitLimit`, `WindowSeconds` | `120`, `60` | Content requests per client address and window, shared by the manifest and file routes; 1 to 10,000 requests and 1 to 3,600 seconds |

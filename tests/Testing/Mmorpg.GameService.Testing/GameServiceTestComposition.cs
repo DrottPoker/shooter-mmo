@@ -128,12 +128,14 @@ internal static class GameServiceTestComposition
     }
 
     // Content serves the same fixture catalogs that the Items and Quests modules run with,
-    // and the generated text tables of the source locale.
+    // the generated ability catalog that SimulationWorker runs with, and the generated text
+    // tables of the source locale.
     public static ContentModuleOptions CreateContentOptions(string? baseUrl = null)
     {
         return new ContentModuleOptions(
             RepositoryPaths.ItemCatalogFixtureRuntimePath,
             RepositoryPaths.QuestCatalogFixtureRuntimePath,
+            ContentLayout.GeneratedAbilityCatalogPath(RepositoryPaths.Generated),
             ContentLayout.GeneratedTextDirectory(RepositoryPaths.Generated, TextTableFormat.SourceLocale),
             baseUrl,
             ContentModuleOptions.DefaultRateLimitPermitLimit,

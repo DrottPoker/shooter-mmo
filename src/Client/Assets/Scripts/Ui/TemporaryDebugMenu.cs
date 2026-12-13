@@ -21,11 +21,11 @@ namespace Mmorpg.Client.Ui
     // the player and the pointer are, a quick check of the frame and the connection, and what the
     // world draws for debugging, such as the collision; Performance, Network, and Movement show the
     // details, and Abilities uses an ability on the selected target and shows the worker's answer
-    // and the cooldowns, until the ability bar exists. It is closed when a World scene loads, and
-    // refreshes its values four times a second, the pace the frame telemetry changes at. Every
-    // frame, network, and correction number comes from the client measurements, which also record
-    // to a file on request. It also runs the World scene's session check and Leave Shard, through
-    // the World exit.
+    // and the raw cooldowns by id, as a check beside the ability bar. It is closed when a World
+    // scene loads, and refreshes its values four times a second, the pace the frame telemetry
+    // changes at. Every frame, network, and correction number comes from the client measurements,
+    // which also record to a file on request. It also runs the World scene's session check and
+    // Leave Shard, through the World exit.
     public sealed class TemporaryDebugMenu : MonoBehaviour
     {
         public const string WindowName = "DebugMenu";

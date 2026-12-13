@@ -1,0 +1,200 @@
+using System.Collections.Generic;
+using Mmorpg.Client.Combat;
+using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Text;
+using TMPro;
+using UnityEngine;
+
+namespace Mmorpg.Client.Ui
+{
+    // Damage numbers that rise from every hit in view and fade: a critical hit's number is larger,
+    // and a block or a dodge shows its word. A Mob's numbers rise from above its nameplate, at the
+    // nameplate's size, so they never cover its health. The texts are pooled TextMesh Pro world
+    // labels, like the nameplates.
+    internal sealed class FloatingDamageNumbers
+    {
+        private const int MaximumDamageNumbers = 24;
+        private const float DamageNumberSeconds = 1.1f;
+        private const float DamageNumberFontSize = 26f;
+        private const float DamageNumberRise = 56f;
+
+        private readonly List<DamageNumber> numbers = new List<DamageNumber>();
+        private readonly Stack<TextMeshProUGUI> idleTexts = new Stack<TextMeshProUGUI>();
+        private readonly RectTransform layer;
+        private readonly TextCatalog texts;
+
+        public FloatingDamageNumbers(RectTransform worldLayer, TextCatalog uiTexts)
+        {
+            layer = worldLayer;
+            texts = uiTexts;
+        }
+
+        public int Count
+        {
+            get { return numbers.Count; }
+        }
+
+        public void OnEventsReceived(RealtimeCombatEventBatch batch, CombatantViewLocator views)
+        {
+            if (views == null || batch.Events == null)
+            {
+                return;
+            }
+
+            for (var index = 0; index < batch.Events.Length; index++)
+            {
+                var combatEvent = batch.Events[index];
+                if (combatEvent.Kind != RealtimeCombatEventKind.Hit
+                    || !views.TryGetView(combatEvent.TargetEntityId, out var view))
+                {
+                    continue;
+                }
+
+                Show(combatEvent.TargetEntityId, view.Top, CombatHudPresentation.DamageNumber(combatEvent, texts));
+            }
+        }
+
+        public void Update(CombatantViewLocator views, float now)
+        {
+            var playerCamera = views.PlayerCamera;
+            var player = views.LocalPlayer;
+            for (var index = numbers.Count - 1; index >= 0; index--)
+            {
+                var number = numbers[index];
+                var age = now - number.StartedAt;
+                if (age >= DamageNumberSeconds || number.Text == null)
+                {
+                    numbers.RemoveAt(index);
+                    Release(number.Text);
+                    continue;
+                }
+
+                if (views.TryGetView(number.TargetEntityId, out var view))
+                {
+                    number.Anchor = view.Top;
+                    number.NameplateScale = player != null
+                        ? NameplatePresentation.MobNameplateScale(
+                            Vector3.Distance(view.Position, player.transform.position))
+                        : 1f;
+                    numbers[index] = number;
+                }
+
+                var overNameplate = views.IsMob(number.TargetEntityId);
+                var anchor = overNameplate
+                    ? number.Anchor + (Vector3.up * WorldNameplates.AnchorLift)
+                    : number.Anchor;
+                if (playerCamera == null || !HudWorldProjection.TryProject(layer, playerCamera, anchor, out var local))
+                {
+                    number.Text.gameObject.SetActive(false);
+                    continue;
+                }
+
+                var progress = age / DamageNumberSeconds;
+                var start = overNameplate ? WorldNameplates.Height * number.NameplateScale : 0f;
+                number.Text.gameObject.SetActive(true);
+                number.Text.rectTransform.anchoredPosition = local + new Vector2(0f, start + (DamageNumberRise * progress));
+                var color = number.Color;
+                color.a = 1f - (progress * progress);
+                number.Text.color = color;
+            }
+        }
+
+        public void Hide()
+        {
+            for (var index = 0; index < numbers.Count; index++)
+            {
+                Release(numbers[index].Text);
+            }
+
+            numbers.Clear();
+        }
+
+        // The oldest number makes room when too many fly at once.
+        private void Show(ulong targetEntityId, Vector3 anchor, DamageNumberLook look)
+        {
+            if (numbers.Count >= MaximumDamageNumbers)
+            {
+                var oldest = numbers[0];
+                numbers.RemoveAt(0);
+                Release(oldest.Text);
+            }
+
+            TextMeshProUGUI text = null;
+            while (text == null && idleTexts.Count > 0)
+            {
+                text = idleTexts.Pop();
+            }
+
+            if (text == null)
+            {
+                text = Create();
+            }
+
+            text.text = look.Text;
+            text.color = look.Color;
+            text.fontSize = DamageNumberFontSize * look.Scale;
+            text.gameObject.SetActive(false);
+            numbers.Add(new DamageNumber(text, targetEntityId, anchor, look.Color, Time.unscaledTime));
+        }
+
+        private void Release(TextMeshProUGUI text)
+        {
+            if (text == null)
+            {
+                return;
+            }
+
+            text.gameObject.SetActive(false);
+            idleTexts.Push(text);
+        }
+
+        private TextMeshProUGUI Create()
+        {
+            var text = WorldLabels.Create(
+                layer,
+                "DamageNumber",
+                DamageNumberFontSize,
+                HorizontalAlignmentOptions.Center,
+                VerticalAlignmentOptions.Middle,
+                CombatHudPresentation.NormalDamageColor);
+            var rect = text.rectTransform;
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = new Vector2(120f, 34f);
+            text.gameObject.SetActive(false);
+            return text;
+        }
+
+        private struct DamageNumber
+        {
+            public DamageNumber(
+                TextMeshProUGUI text,
+                ulong targetEntityId,
+                Vector3 anchor,
+                Color color,
+                float startedAt)
+            {
+                Text = text;
+                TargetEntityId = targetEntityId;
+                Anchor = anchor;
+                Color = color;
+                StartedAt = startedAt;
+                NameplateScale = 1f;
+            }
+
+            public TextMeshProUGUI Text { get; }
+
+            public ulong TargetEntityId { get; }
+
+            public Vector3 Anchor { get; set; }
+
+            // The size of the target's nameplate, which the number rises from.
+            public float NameplateScale { get; set; }
+
+            public Color Color { get; }
+
+            public float StartedAt { get; }
+        }
+    }
+}

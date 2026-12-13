@@ -17,8 +17,10 @@ internal sealed class ContentTestFiles : IDisposable
         Directory.CreateDirectory(TextTablesPath);
         ItemCatalogPath = Path.Combine(root, "core.item-catalog.json");
         QuestCatalogPath = Path.Combine(root, "core.quest-catalog.json");
+        AbilityCatalogPath = Path.Combine(root, "core.ability-catalog.json");
         File.Copy(source.ItemCatalogPath, ItemCatalogPath);
         File.Copy(source.QuestCatalogPath, QuestCatalogPath);
+        File.Copy(source.AbilityCatalogPath, AbilityCatalogPath);
         foreach (var path in Directory.EnumerateFiles(source.TextTablesPath, "*" + TextTableFormat.FileSuffix))
         {
             File.Copy(path, Path.Combine(TextTablesPath, Path.GetFileName(path)));
@@ -28,6 +30,7 @@ internal sealed class ContentTestFiles : IDisposable
         {
             ItemCatalogPath = ItemCatalogPath,
             QuestCatalogPath = QuestCatalogPath,
+            AbilityCatalogPath = AbilityCatalogPath,
             TextTablesPath = TextTablesPath
         };
     }
@@ -35,6 +38,8 @@ internal sealed class ContentTestFiles : IDisposable
     public string ItemCatalogPath { get; }
 
     public string QuestCatalogPath { get; }
+
+    public string AbilityCatalogPath { get; }
 
     public string TextTablesPath { get; }
 

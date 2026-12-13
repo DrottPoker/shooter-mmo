@@ -7,6 +7,54 @@
       "text": "That did not work. [{code}]"
     },
     {
+      "key": "message/ability_ammunition_missing",
+      "text": "You need matching arrows."
+    },
+    {
+      "key": "message/ability_equipment_lockout",
+      "text": "Your equipment just changed. Try again in a moment."
+    },
+    {
+      "key": "message/ability_global_cooldown",
+      "text": "Not ready yet."
+    },
+    {
+      "key": "message/ability_line_of_sight_blocked",
+      "text": "You cannot see the target."
+    },
+    {
+      "key": "message/ability_moving",
+      "text": "You must stand still."
+    },
+    {
+      "key": "message/ability_not_available",
+      "text": "That is not available yet."
+    },
+    {
+      "key": "message/ability_not_enough_mana",
+      "text": "Not enough mana."
+    },
+    {
+      "key": "message/ability_on_cooldown",
+      "text": "Not ready yet."
+    },
+    {
+      "key": "message/ability_out_of_range",
+      "text": "Out of range."
+    },
+    {
+      "key": "message/ability_target_required",
+      "text": "You need a target."
+    },
+    {
+      "key": "message/ability_unknown",
+      "text": "You do not know that ability."
+    },
+    {
+      "key": "message/ability_weapon_required",
+      "text": "You need another weapon for that."
+    },
+    {
       "key": "message/account_already_exists",
       "text": "That email or username is already used."
     },

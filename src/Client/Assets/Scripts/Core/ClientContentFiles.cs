@@ -10,9 +10,10 @@ namespace Mmorpg.Client.Core
     {
         public const string ItemCatalog = "item-catalog";
         public const string QuestCatalog = "quest-catalog";
+        public const string AbilityCatalog = "ability-catalog";
         public const string TextTable = "text-table";
 
-        // The id of the one item catalog and the one quest catalog.
+        // The id of the one item, quest, and ability catalog.
         public const string CoreCatalogId = "core";
     }
 

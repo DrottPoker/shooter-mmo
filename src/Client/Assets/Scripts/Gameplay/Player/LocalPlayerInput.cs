@@ -24,6 +24,10 @@ namespace Mmorpg.Client.Gameplay
         private const string ToggleQuestLogActionName = "ToggleQuestLog";
         private const string TargetNextActionName = "TargetNext";
 
+        // The keys 1 to 9 and 0 use the ability bar's slots 1 to 10.
+        public const int AbilitySlotCount = 10;
+        private const string AbilitySlotActionPrefix = "AbilitySlot";
+
         private PlayerInput playerInput;
         private InputAction selectAction;
         private InputAction contextMenuAction;
@@ -40,6 +44,7 @@ namespace Mmorpg.Client.Gameplay
         private InputAction toggleEquipmentInventoryAction;
         private InputAction toggleQuestLogAction;
         private InputAction targetNextAction;
+        private readonly InputAction[] abilitySlotActions = new InputAction[AbilitySlotCount];
 
         public bool IsConfigured { get; private set; }
 
@@ -130,6 +135,21 @@ namespace Mmorpg.Client.Gameplay
             get { return IsConfigured && targetNextAction.WasPressedThisFrame(); }
         }
 
+        // The name of the action of a slot, AbilitySlot1 to AbilitySlot10, by its zero-based index.
+        public static string AbilitySlotActionName(int slotIndex)
+        {
+            return AbilitySlotActionPrefix + (slotIndex + 1);
+        }
+
+        // The key of the slot at a zero-based index was pressed this frame.
+        public bool AbilitySlotPressedThisFrame(int slotIndex)
+        {
+            return IsConfigured
+                && slotIndex >= 0
+                && slotIndex < AbilitySlotCount
+                && abilitySlotActions[slotIndex].WasPressedThisFrame();
+        }
+
         private void Awake()
         {
             playerInput = GetComponent<PlayerInput>();
@@ -151,7 +171,8 @@ namespace Mmorpg.Client.Gameplay
                 "LocalPlayerInput requires a PlayerInput actions asset containing "
                 + "Select, ContextMenu, PointerPosition, CameraOrbit, CameraOrbitDelta, CameraRotate, "
                 + "CameraZoom, Cancel, ToggleDebugMenu, ToggleAdminMenu, ToggleInventory, "
-                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, and TargetNext actions.",
+                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, TargetNext, and "
+                + "AbilitySlot1 to AbilitySlot10 actions.",
                 this);
         }
 
@@ -198,8 +219,15 @@ namespace Mmorpg.Client.Gameplay
                 false);
             toggleQuestLogAction = actions.FindAction(ToggleQuestLogActionName, false);
             targetNextAction = actions.FindAction(TargetNextActionName, false);
+            var hasAbilitySlots = true;
+            for (var index = 0; index < AbilitySlotCount; index++)
+            {
+                abilitySlotActions[index] = actions.FindAction(AbilitySlotActionName(index), false);
+                hasAbilitySlots = hasAbilitySlots && abilitySlotActions[index] != null;
+            }
 
-            return selectAction != null
+            return hasAbilitySlots
+                && selectAction != null
                 && contextMenuAction != null
                 && pointerPositionAction != null
                 && cameraOrbitAction != null

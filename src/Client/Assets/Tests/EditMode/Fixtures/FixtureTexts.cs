@@ -37,6 +37,12 @@ namespace Mmorpg.Client.Tests.EditMode
         // a player reads.
         public static TextTableDocument UiTable()
         {
+            return CommittedTable(TextTableIds.Ui);
+        }
+
+        // A source-locale text table as it is checked in.
+        public static TextTableDocument CommittedTable(string tableId)
+        {
             var path = Path.GetFullPath(Path.Combine(
                 Application.dataPath,
                 "..",
@@ -46,9 +52,22 @@ namespace Mmorpg.Client.Tests.EditMode
                 "Generated",
                 "Text",
                 TextTableFormat.SourceLocale,
-                TextTableIds.Ui + TextTableFormat.FileSuffix));
+                tableId + TextTableFormat.FileSuffix));
             Assert.That(ClientTexts.TryParse(File.ReadAllText(path), out var table, out var error), Is.True, error);
             return table;
+        }
+
+        // The texts of the combat HUD as they are checked in: the client's own, the messages of
+        // the worker's codes, the abilities' names and descriptions, and the stat names.
+        public static TextCatalog CombatHud()
+        {
+            return TextCatalog.Create(new[]
+            {
+                UiTable(),
+                CommittedTable(TextTableIds.Messages),
+                CommittedTable(TextTableIds.Abilities),
+                CommittedTable(TextTableIds.Items)
+            });
         }
 
         public static TextCatalog Ui()

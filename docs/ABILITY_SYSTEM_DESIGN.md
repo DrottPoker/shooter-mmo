@@ -27,21 +27,36 @@ starts the ability's own cooldown and the global cooldown, deals the damage at
 once through the hit path of the auto attack, and answers. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
 to end; Fire Bolt, which has a cast time, and Mend, which heals, are refused as
-not available yet. The client has no ability bar: the Debug menu (F2) uses an
-ability on the target and shows the answer and the cooldowns, and a released
-ability plays the caster's attack clip as a placeholder. The messages are in
-[Realtime Protocol](REALTIME_PROTOCOL.md).
+not available yet. A released ability plays the caster's attack clip as a
+placeholder. The messages are in [Realtime Protocol](REALTIME_PROTOCOL.md).
 
 Implemented as well: [the target](#the-target) in the client. A click selects
 or attacks, `Tab` picks hostiles, a ring on the ground marks the target, and
 the target frame and the abilities use it, as
 [Combat](GAME_FEATURES.md#combat) describes.
 
+Implemented as well: the ability catalog for GameService and the client, and
+[the ability bar](#the-ability-bar-and-the-action-bar) in a combat HUD with a
+player frame and a target frame. GameService serves the compiled catalog as a
+content file, and the client resolves it at start like the other catalogs,
+without their restart check, as
+[Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
+describes. The
+bar has ten slots, filled for development with every ability of the catalog in
+id order until bars are stored; the keys 1 to 9 and 0 or a click use a slot on
+the selected target. A slot shows a placeholder icon, its key, the running
+cooldown and the global cooldown, and why it cannot be used now. A slot that
+shows Out of range attacks a hostile target, which walks the character in, and
+uses the ability once it stands still in range, as
+[Combat](GAME_FEATURES.md#combat) describes. Every refusal shows its reason on a
+line above the bar, and a tooltip shows the ability's numbers for the
+character. The Debug menu (F2) keeps its Abilities tab as a check.
+
 Planned: everything else below, in the order of [First Slices](#first-slices):
-the catalog for GameService and the client, casting, the Heal effect, the
-target rules for friendly targets, the bars with their check of the ability
-bar, the target frame's cast and status effects, walking into range, and the
-icon of a definition.
+casting with its cast bar, the Heal effect, the target rules for friendly
+targets, the stored bars with the worker's check of the ability bar, the action
+bar, changing the bar by drag and drop, the target frame's cast and status
+effects, and the icon of a definition.
 
 ## Goals
 
@@ -374,6 +389,10 @@ The target frame shows the target's name, health, cast, and status effects.
 - Channeled abilities.
 - A weapon special attack with its own energy, as
   [Attacks And Abilities](GAME_DESIGN.md#attacks-and-abilities) mentions.
+- Walking into an ability's own range: the client walks in through the auto
+  attack's approach, which stops at the weapon's range, so an ability whose
+  fixed range is shorter than the weapon's stops short and its queued use drops
+  after five seconds.
 
 ## Open Questions
 

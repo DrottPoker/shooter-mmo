@@ -89,6 +89,31 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(abilities.LastResult.Error.Code, Is.EqualTo(RealtimeAbilityErrorCodes.OnCooldown));
         }
 
+        // An ability that the worker answered as not available stays known as such for the rest
+        // of the session, so the bar draws it unavailable; another answer or another ability does
+        // not, and a new session forgets it.
+        [Test]
+        public void AnAbilityTheWorkerCannotRunYetIsRememberedForTheSession()
+        {
+            harness.JoinSession();
+            Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.False);
+
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(
+                G(2),
+                "ability.mend",
+                false,
+                new RealtimeError(RealtimeAbilityErrorCodes.NotAvailable, "The ability is not available."))));
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(AbilityIntentResult()));
+
+            Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.True);
+            Assert.That(abilities.IsKnownNotAvailable("ability.heavy_strike"), Is.False, "Its cooldown says nothing of it.");
+            Assert.That(abilities.IsKnownNotAvailable(null), Is.False);
+
+            Assert.That(harness.BeginLeave(), Is.True);
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+            Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.False);
+        }
+
         [Test]
         public void NoAbilityIsSentWithoutAJoinedSessionOrAnId()
         {

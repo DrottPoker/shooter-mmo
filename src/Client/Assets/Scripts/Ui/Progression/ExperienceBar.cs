@@ -12,8 +12,9 @@ namespace Mmorpg.Client.Ui
     // The experience bar at the bottom centre of the screen: the character's level left of the
     // bar, the experience of the level in it, and its numbers right of it, all from the worker's
     // progression, on one dark plate that hugs them. The fill slides to every new value and runs
-    // over the top on a level-up, and outlined gained experience rises above the bar's right
-    // end. It shows once the state has a progression, so only in a joined World, and nothing on
+    // over the top on a level-up, and outlined gained experience rises over the bar's right end
+    // from above the combat HUD's ability bar and message line, so it never covers them, and
+    // right of the interaction panel's centred column. It shows once the state has a progression, so only in a joined World, and nothing on
     // it takes a raycast.
     [DisallowMultipleComponent]
     public sealed class ExperienceBar : MonoBehaviour
@@ -21,8 +22,8 @@ namespace Mmorpg.Client.Ui
         public const string BarName = "ExperienceBar";
 
         // The height at the bottom of the screen that the bar keeps for itself with the default
-        // theme measures: the margin and the row on its plate. The interaction panel and the
-        // game messages stand above it.
+        // theme measures: the margin and the row on its plate. The ability bar of the combat HUD
+        // stands above it.
         public const float ReservedBottom = 64f;
 
         // Between a text and the bar, and the plate's padding around the row.
@@ -32,6 +33,7 @@ namespace Mmorpg.Client.Ui
         private const float GainLift = 2f;
         private const float GainWidth = 160f;
         private const float GainHeight = 28f;
+        private const float GainColumnGap = 12f;
 
         private readonly ExperienceBarFill fill = new ExperienceBarFill();
         private readonly List<Gain> gains = new List<Gain>();
@@ -231,10 +233,15 @@ namespace Mmorpg.Client.Ui
             gains.Add(new Gain(text, Time.unscaledTime));
         }
 
+        // The gain starts above the height that the combat HUD keeps at the bottom of the screen,
+        // where the root stands a screen margin above the bottom, and right of the centred column
+        // of the interaction panel, which stands at that height too.
         private void PlaceGain(TextMeshProUGUI text, float age)
         {
-            var plateAbove = (plate.sizeDelta.y - root.sizeDelta.y) * 0.5f;
-            text.rectTransform.anchoredPosition = new Vector2(0f, plateAbove + GainLift + ExperienceBarPresentation.GainOffset(age));
+            var aboveHud = CombatHud.ReservedBottom - root.anchoredPosition.y;
+            var clearOfColumn = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + GainColumnGap + (GainWidth * 0.5f);
+            var right = Mathf.Max(0f, clearOfColumn - (root.sizeDelta.x * 0.5f));
+            text.rectTransform.anchoredPosition = new Vector2(right, aboveHud + GainLift + ExperienceBarPresentation.GainOffset(age));
             var color = theme.ExperienceColor;
             color.a *= ExperienceBarPresentation.GainAlpha(age);
             text.color = color;
@@ -346,7 +353,8 @@ namespace Mmorpg.Client.Ui
             return new Vector2(Mathf.Ceil(size.x), Mathf.Ceil(size.y));
         }
 
-        // A gained experience label stands centred over the bar's right end and rises from there.
+        // A gained experience label stands over the bar's right end, above the combat HUD and
+        // clear of the interaction column, and rises from there.
         private TextMeshProUGUI CreateGainText()
         {
             var look = theme;
@@ -354,8 +362,8 @@ namespace Mmorpg.Client.Ui
             text.fontStyle = FontStyles.Bold;
             HudText.Outline(text);
             var rect = text.rectTransform;
-            rect.anchorMin = new Vector2(1f, 1f);
-            rect.anchorMax = new Vector2(1f, 1f);
+            rect.anchorMin = new Vector2(1f, 0f);
+            rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(0.5f, 0f);
             rect.sizeDelta = new Vector2(GainWidth, GainHeight);
             text.gameObject.SetActive(false);

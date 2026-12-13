@@ -37,8 +37,9 @@ namespace Mmorpg.Client.Tests.PlayMode
             var bootstrap = Object.FindAnyObjectByType<ClientBootstrap>();
             Assert.That(bootstrap, Is.Not.Null);
 
-            // Both catalogs and every text table, from wherever the check found them.
-            Assert.That(bootstrap.ContentReport.Files.Count, Is.EqualTo(2 + TextTableIds.All.Count));
+            // The item, quest, and ability catalogs and every text table, from wherever the
+            // check found them.
+            Assert.That(bootstrap.ContentReport.Files.Count, Is.EqualTo(3 + TextTableIds.All.Count));
             Assert.That(Object.FindAnyObjectByType<ContentCheckPanel>(), Is.Null);
             Assert.That(Object.FindAnyObjectByType<RealtimeSimulationClient>(), Is.Not.Null);
             Assert.That(Object.FindAnyObjectByType<InventoryClientController>(), Is.Not.Null);
@@ -82,7 +83,8 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(messagePanel.VisibleTexts(), Is.Empty);
 
             // The experience bar shows only with a progression, and the panels at the bottom
-            // stand above its row.
+            // stand above the ability bar and its message line, which stand above the
+            // experience bar's row.
             var experienceBar = Object.FindAnyObjectByType<ExperienceBar>();
             Assert.That(experienceBar, Is.Not.Null);
             Assert.That(experienceBar.IsVisible, Is.False);
@@ -90,10 +92,11 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(Object.FindAnyObjectByType<LevelUpEffects>(), Is.Not.Null);
             Assert.That(
                 BottomOf(messagePanel, TemporaryGameMessagePanel.PanelName),
-                Is.EqualTo(ExperienceBar.ReservedBottom));
+                Is.EqualTo(CombatHud.ReservedBottom));
             Assert.That(
                 BottomOf(Object.FindAnyObjectByType<TemporaryWorldInteractionPanel>(), TemporaryWorldInteractionPanel.PanelName),
-                Is.EqualTo(ExperienceBar.ReservedBottom));
+                Is.EqualTo(CombatHud.ReservedBottom));
+            Assert.That(CombatHud.BarBottom, Is.GreaterThanOrEqualTo(ExperienceBar.ReservedBottom));
             var combatTargeting = Object.FindAnyObjectByType<CombatTargetingController>();
             Assert.That(combatTargeting, Is.Not.Null);
             Assert.That(combatTargeting.TargetEntityId, Is.Zero);
@@ -104,7 +107,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(targetRing, Is.Not.Null);
             Assert.That(targetRing.IsVisible, Is.False);
             Assert.That(Object.FindAnyObjectByType<CombatProjectilePresentation>(), Is.Not.Null);
-            var combatHud = Object.FindAnyObjectByType<TemporaryCombatHud>();
+            var combatHud = Object.FindAnyObjectByType<CombatHud>();
             Assert.That(combatHud, Is.Not.Null);
             Assert.That(combatHud.GetComponentInChildren<Canvas>(true), Is.Not.Null);
 
@@ -124,7 +127,7 @@ namespace Mmorpg.Client.Tests.PlayMode
             // never hides a death and its countdown.
             var deathOverlayCanvas = combatHud
                 .GetComponentsInChildren<Canvas>(true)
-                .Single(canvas => canvas.name == TemporaryCombatHud.DeathOverlayName);
+                .Single(canvas => canvas.name == CombatHud.DeathOverlayName);
             Assert.That(deathOverlayCanvas.overrideSorting, Is.True);
             var panelCanvases = new[]
             {
@@ -142,14 +145,21 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Has.All.LessThan(deathOverlayCanvas.sortingOrder));
 
             // Without a joined session the HUD, the nameplates, and the quest markers show
-            // nothing and never take a raycast.
-            Assert.That(combatHud.IsOwnerFrameVisible, Is.False);
+            // nothing. Only the ten ability slots take a raycast, so a click on one never reaches
+            // the World, and nothing else of the HUD blocks a world click.
+            Assert.That(combatHud.IsPlayerFrameVisible, Is.False);
+            Assert.That(combatHud.IsTargetFrameVisible, Is.False);
+            Assert.That(combatHud.IsAbilityBarVisible, Is.False);
             Assert.That(combatHud.IsDeathOverlayVisible, Is.False);
             Assert.That(nameplates.VisibleCount, Is.Zero);
             Assert.That(questMarkers.VisibleCount, Is.Zero);
+            var hudRaycastTargets = combatHud.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)
+                .Where(graphic => graphic.raycastTarget)
+                .ToArray();
+            Assert.That(hudRaycastTargets, Has.Length.EqualTo(10));
+            Assert.That(hudRaycastTargets.Select(graphic => graphic.GetComponent<AbilitySlotView>()), Has.None.Null);
             Assert.That(
-                combatHud.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)
-                    .Concat(nameplates.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                nameplates.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)
                     .Concat(questMarkers.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
                     .Where(graphic => graphic.raycastTarget)
                     .Select(graphic => graphic.name),

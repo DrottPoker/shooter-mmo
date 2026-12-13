@@ -1,0 +1,141 @@
+using Mmorpg.Client.Combat;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Mmorpg.Client.Ui
+{
+    // The ability bar at the bottom centre, directly above the experience bar: ten square slots
+    // with a small gap on one dark plate. Its root spans the canvas between the screen margins,
+    // and the slots keep the theme's slot size while the bar fits that width; on a narrower
+    // canvas every slot and gap shrinks by the same share, so the bar never leaves the screen.
+    [DisallowMultipleComponent]
+    public sealed class AbilityBarView : MonoBehaviour
+    {
+        public const string BarName = "AbilityBar";
+
+        // The height the bar keeps for itself with the default theme measures: a slot and the
+        // plate's padding above and below it.
+        public const float Height = 66f;
+
+        private const float Padding = 6f;
+
+        private readonly AbilitySlotView[] slots = new AbilitySlotView[AbilityBar.SlotCount];
+        private UiTheme theme;
+        private RectTransform root;
+        private RectTransform plate;
+        private Sprite sweepSprite;
+        private float fittedWidth = -1f;
+
+        public RectTransform Plate
+        {
+            get { return plate; }
+        }
+
+        public int Count
+        {
+            get { return slots.Length; }
+        }
+
+        internal Sprite SweepSprite
+        {
+            get { return sweepSprite; }
+        }
+
+        // The size every slot draws at now.
+        public float SlotSize { get; private set; }
+
+        public AbilitySlotView this[int slotIndex]
+        {
+            get { return slots[slotIndex]; }
+        }
+
+        // A bar whose bottom stands the given height above the bottom of its canvas.
+        public static AbilityBarView Create(UiTheme theme, Transform parent, float bottom)
+        {
+            var root = UiFactory.Create(BarName, parent);
+            root.anchorMin = new Vector2(0f, 0f);
+            root.anchorMax = new Vector2(1f, 0f);
+            root.pivot = new Vector2(0.5f, 0f);
+            root.offsetMin = new Vector2(theme.ScreenMargin, bottom);
+            root.offsetMax = new Vector2(-theme.ScreenMargin, bottom + Height);
+            var view = root.gameObject.AddComponent<AbilityBarView>();
+            view.theme = theme;
+            view.root = root;
+
+            var plateImage = UiFactory.Create("Plate", root).gameObject.AddComponent<Image>();
+            plateImage.color = theme.HudPlateColor;
+            plateImage.raycastTarget = false;
+            view.plate = plateImage.rectTransform;
+            view.plate.anchorMin = new Vector2(0.5f, 0f);
+            view.plate.anchorMax = new Vector2(0.5f, 0f);
+            view.plate.pivot = new Vector2(0.5f, 0f);
+
+            // An image fills by its sprite only, so the sweeps draw one plain white sprite that
+            // the bar owns.
+            view.sweepSprite = CreateSweepSprite();
+            for (var index = 0; index < view.slots.Length; index++)
+            {
+                view.slots[index] = AbilitySlotView.Create(theme, view.plate, index, view.sweepSprite);
+            }
+
+            view.Fit();
+            return view;
+        }
+
+        // Lays the slots out for the width the root has now. A change of the canvas size calls
+        // it, never the screen's pixels.
+        public void Fit()
+        {
+            var width = root.rect.width;
+            if (Mathf.Approximately(width, fittedWidth))
+            {
+                return;
+            }
+
+            fittedWidth = width;
+            var count = slots.Length;
+            var slot = Mathf.Min(theme.SlotSize, Height - (2f * Padding));
+            var gap = theme.SlotSpacing;
+            var full = (count * slot) + ((count - 1) * gap) + (2f * Padding);
+            var scale = full > 0f && width > 0f ? Mathf.Min(1f, width / full) : 1f;
+            slot *= scale;
+            gap *= scale;
+            var padding = Padding * scale;
+            SlotSize = slot;
+            plate.anchoredPosition = Vector2.zero;
+            plate.sizeDelta = new Vector2((count * slot) + ((count - 1) * gap) + (2f * padding), slot + (2f * padding));
+            for (var index = 0; index < count; index++)
+            {
+                var rect = slots[index].Rect;
+                rect.anchoredPosition = new Vector2(padding + (index * (slot + gap)), 0f);
+                rect.sizeDelta = new Vector2(slot, slot);
+            }
+        }
+
+        // A plain white sprite over Unity's built-in white texture, which it does not own.
+        public static Sprite CreateSweepSprite()
+        {
+            var texture = Texture2D.whiteTexture;
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+            sprite.name = "AbilitySweep";
+            sprite.hideFlags = HideFlags.DontSave;
+            return sprite;
+        }
+
+        private void OnDestroy()
+        {
+            if (sweepSprite != null)
+            {
+                Destroy(sweepSprite);
+            }
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (root != null)
+            {
+                Fit();
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Testing;
+using Mmorpg.Server.Common.Abilities;
 using Mmorpg.Server.Common.Items;
 using Mmorpg.Server.Common.Quests;
 using Mmorpg.WorldData.Text;
@@ -14,7 +15,7 @@ public sealed class ContentApiTests
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ManifestListsBothCatalogsAndEveryTextTableWithTheirRevisions()
+    public async Task ManifestListsEveryCatalogAndEveryTextTableWithTheirRevisions()
     {
         var options = GameServiceTestComposition.CreateContentOptions();
         await using var host = await ContentApiTestHost.StartAsync(options);
@@ -42,6 +43,13 @@ public sealed class ContentApiTests
         Assert.Equal(QuestCatalogFileLoader.Load(options.QuestCatalogPath).Revision, Revision(quest));
         Assert.Equal($"/api/content/quest-catalog/core/{Revision(quest)}", Url(quest));
 
+        var ability = Assert.Single(files, file => Kind(file) == "ability-catalog");
+        Assert.Equal("core", ability.GetProperty("id").GetString());
+        Assert.False(ability.TryGetProperty("locale", out _));
+        Assert.Equal(AbilityCatalogFileLoader.Load(options.AbilityCatalogPath).Revision, Revision(ability));
+        Assert.Equal(new FileInfo(options.AbilityCatalogPath).Length, ability.GetProperty("sizeBytes").GetInt64());
+        Assert.Equal($"/api/content/ability-catalog/core/{Revision(ability)}", Url(ability));
+
         var tablePaths = Directory.GetFiles(options.TextTablesPath, "*" + TextTableFormat.FileSuffix);
         var tables = files.Where(file => Kind(file) == "text-table").ToArray();
         Assert.Equal(tablePaths.Length, tables.Length);
@@ -66,7 +74,8 @@ public sealed class ContentApiTests
         var expectedBytes = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["item-catalog"] = File.ReadAllBytes(options.ItemCatalogPath),
-            ["quest-catalog"] = File.ReadAllBytes(options.QuestCatalogPath)
+            ["quest-catalog"] = File.ReadAllBytes(options.QuestCatalogPath),
+            ["ability-catalog"] = File.ReadAllBytes(options.AbilityCatalogPath)
         };
         foreach (var path in Directory.GetFiles(options.TextTablesPath, "*" + TextTableFormat.FileSuffix))
         {
@@ -100,6 +109,8 @@ public sealed class ContentApiTests
     [InlineData("/api/content/item-catalogue/core/{item}")]
     [InlineData("/api/content/item-catalog/other/{item}")]
     [InlineData("/api/content/item-catalog/core/{quest}")]
+    [InlineData("/api/content/ability-catalog/core/{item}")]
+    [InlineData("/api/content/ability-catalog/en/core/{ability}")]
     [InlineData("/api/content/item-catalog/core/0000000000000000000000000000000000000000000000000000000000000000")]
     [InlineData("/api/content/item-catalog/core/not-a-revision")]
     [InlineData("/api/content/item-catalog/Core/{item}")]
@@ -116,6 +127,7 @@ public sealed class ContentApiTests
         var path = pathTemplate
             .Replace("{item}", Revision(files.Single(file => Kind(file) == "item-catalog")), StringComparison.Ordinal)
             .Replace("{quest}", Revision(files.Single(file => Kind(file) == "quest-catalog")), StringComparison.Ordinal)
+            .Replace("{ability}", Revision(files.Single(file => Kind(file) == "ability-catalog")), StringComparison.Ordinal)
             .Replace(
                 "{ui}",
                 Revision(files.Single(file => file.GetProperty("id").GetString() == TextTableIds.Ui)),

@@ -218,7 +218,7 @@ describes.
 - Both services read the content they need from their build output, where the
   build copies it from `content` and `src/Shared/WorldData/Generated`: the World
   manifests, the actor catalog, the World spawns and collision chunks, the
-  compiled item catalog,
+  compiled item and ability catalogs,
   the combat rules, the character appearance content, the progression rules,
   and the development item packages.
   [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults)
@@ -246,16 +246,21 @@ describes.
   session, or within five minutes, when its next kill credit asks GameService
   again. GameService stops
   when an item or quest requires a level above its `maximumCharacterLevel`.
-- GameService also serves the compiled item catalog, quest catalog, and the
-  text tables of `src/Shared/WorldData/Generated/Text/en` from its output at
-  `/api/content`, as [Content Files](SERVICE_FEATURES.md#content-files)
-  describes. After a text change, compile the text tables and restart
-  GameService to serve them; it refuses to start when a table is invalid.
-- A Unity client fetches the item catalog, the quest catalog, and the text
-  tables from GameService at its next start, so a change of them needs no
-  client build: compile, restart the services, restart the client. A client
-  that runs across the change reports `item_catalog_update_required` or
-  `quest_catalog_update_required` and asks for a restart. What still needs a
+- GameService also serves the compiled item catalog, quest catalog, ability
+  catalog, and the text tables of `src/Shared/WorldData/Generated/Text/en` from
+  its output at `/api/content`, as
+  [Content Files](SERVICE_FEATURES.md#content-files) describes. After a text
+  change, compile the text tables and restart GameService to serve them; it
+  refuses to start when a table is invalid. After an ability catalog change,
+  restart both services: the worker runs the abilities, and GameService serves
+  the catalog that the client draws the ability bar from.
+- A Unity client fetches the item catalog, the quest catalog, the ability
+  catalog, and the text tables from GameService at its next start, so a change
+  of them needs no client build: compile, restart the services, restart the
+  client. A client that runs across an item or quest catalog change reports
+  `item_catalog_update_required` or `quest_catalog_update_required` and asks
+  for a restart; one that runs across an ability catalog change is not told,
+  and draws the old catalog until its next start. What still needs a
   client build is in [What A Change Needs](../content/README.md#what-a-change-needs).
   In the Editor the bundled files equal the served ones, so Play Mode takes
   them from the build; `MMORPG > Tools > Ignore Bundled Content` makes it fetch

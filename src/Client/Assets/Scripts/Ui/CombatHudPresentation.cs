@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // Labels and values for the temporary combat HUD. Everything here reads authoritative
-    // combat state only.
+    // Labels and values for the combat HUD and the health bars over the world. Everything here
+    // reads authoritative combat state only.
     public static class CombatHudPresentation
     {
         public const string UnknownStatusKey = "ui/combat/unknown-status";
@@ -18,18 +18,25 @@ namespace Mmorpg.Client.Ui
         public const float NormalDamageScale = 1f;
         public const float CriticalDamageScale = 1.4f;
 
-        // A short label for every attack status the worker reports.
+        // A short label for every attack status the worker reports. An idle character shows
+        // none: it does nothing worth a word, whether a target is selected or not.
         public static string AttackStatusLabel(RealtimeCombatAttackStatus status, TextCatalog texts)
         {
-            return texts.Get(AttackStatusKey(status));
+            return status == RealtimeCombatAttackStatus.Idle ? string.Empty : texts.Get(AttackStatusKey(status));
+        }
+
+        // The relation colors of the theme are translucent for the ring on the ground; an edge
+        // of the HUD draws them opaque.
+        public static Color Opaque(Color color)
+        {
+            color.a = 1f;
+            return color;
         }
 
         private static string AttackStatusKey(RealtimeCombatAttackStatus status)
         {
             switch (status)
             {
-                case RealtimeCombatAttackStatus.Idle:
-                    return "ui/combat/status-idle";
                 case RealtimeCombatAttackStatus.Attacking:
                     return "ui/combat/status-attacking";
                 case RealtimeCombatAttackStatus.Moving:

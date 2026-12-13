@@ -70,7 +70,8 @@ internal sealed class ContentFileStore
         {
             ContentFileKinds.ItemCatalog => 0,
             ContentFileKinds.QuestCatalog => 1,
-            _ => 2
+            ContentFileKinds.AbilityCatalog => 2,
+            _ => 3
         };
     }
 }

@@ -8,11 +8,14 @@ namespace Mmorpg.Client.Combat
 {
     // Persistent adapter between the realtime client and the controlled character's abilities. It
     // sends an ability intent on the character's selected target, keeps the newest ability state,
-    // and tells what the worker answered. The worker checks every rule; there is no catalog here
-    // yet. The selected target lives in the World scene, whose composition hands its source over.
+    // and tells what the worker answered. The worker checks every rule; the ability bar reads the
+    // catalog to show what the client can already tell, and the abilities that the worker
+    // answered as not available in this session. The selected target lives in the World scene,
+    // whose composition hands its source over.
     [DisallowMultipleComponent]
     public sealed class AbilityClientController : MonoBehaviour
     {
+        private readonly HashSet<string> notAvailable = new HashSet<string>(StringComparer.Ordinal);
         private IRealtimeCombatChannel combatChannel;
         private IRealtimeSession realtimeSession;
         private IRealtimeMovementChannel realtimeMovement;
@@ -62,6 +65,13 @@ namespace Mmorpg.Client.Combat
             combatChannel.OwnerAbilityStateReceived += OnAbilityState;
             initialized = true;
             Clear();
+        }
+
+        // Whether the worker answered a use of the ability with ability_not_available in this
+        // session. The client never guesses it; the next session asks again.
+        public bool IsKnownNotAvailable(string abilityId)
+        {
+            return abilityId != null && notAvailable.Contains(abilityId);
         }
 
         // The character's selected target, or 0 without one or outside a World scene.
@@ -140,6 +150,38 @@ namespace Mmorpg.Client.Combat
             return remaining;
         }
 
+        // The seconds left of the ability's own cooldown by the client's server clock, or 0 when
+        // it does not run. Allocates nothing, so the bar reads it every frame.
+        public static float CooldownSecondsLeft(
+            RealtimeOwnerAbilityState state,
+            CombatServerClock clock,
+            string abilityId)
+        {
+            if (state == null || !clock.IsKnown || state.Cooldowns == null)
+            {
+                return 0f;
+            }
+
+            var cooldowns = state.Cooldowns;
+            for (var index = 0; index < cooldowns.Length; index++)
+            {
+                if (string.Equals(cooldowns[index].AbilityId, abilityId, StringComparison.Ordinal))
+                {
+                    return Mathf.Max(0f, clock.SecondsUntil(cooldowns[index].EndTick));
+                }
+            }
+
+            return 0f;
+        }
+
+        // The seconds left of the global cooldown, or 0 when it does not run.
+        public static float GlobalCooldownSecondsLeft(RealtimeOwnerAbilityState state, CombatServerClock clock)
+        {
+            return state == null || !clock.IsKnown
+                ? 0f
+                : Mathf.Max(0f, clock.SecondsUntil(state.GlobalCooldownEndTick));
+        }
+
         private static void Add(List<KeyValuePair<string, float>> remaining, string name, float seconds)
         {
             if (seconds > 0f)
@@ -155,6 +197,14 @@ namespace Mmorpg.Client.Combat
 
         private void OnAbilityCompleted(RealtimeAbilityIntentResult result)
         {
+            if (result != null
+                && !result.Succeeded
+                && !string.IsNullOrEmpty(result.AbilityId)
+                && string.Equals(result.Error?.Code, RealtimeAbilityErrorCodes.NotAvailable, StringComparison.Ordinal))
+            {
+                notAvailable.Add(result.AbilityId);
+            }
+
             LastResult = result;
             AbilityCompleted?.Invoke(result);
         }
@@ -173,6 +223,7 @@ namespace Mmorpg.Client.Combat
         {
             State = null;
             LastResult = null;
+            notAvailable.Clear();
         }
 
         private void Unsubscribe()

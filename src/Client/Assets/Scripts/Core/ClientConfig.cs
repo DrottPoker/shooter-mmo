@@ -26,6 +26,9 @@ namespace Mmorpg.Client.Core
         // The compiled quest catalog, core.quest-catalog.json, whose rules the quest windows read.
         [SerializeField] private TextAsset questCatalog;
 
+        // The compiled ability catalog, core.ability-catalog.json, whose rules the ability bar reads.
+        [SerializeField] private TextAsset abilityCatalog;
+
         // The text tables of the client's locale, such as items.text-table.json, which hold
         // every content text that the client shows.
         [SerializeField] private TextAsset[] textTables = new TextAsset[0];
@@ -85,6 +88,11 @@ namespace Mmorpg.Client.Core
         public TextAsset QuestCatalog
         {
             get { return questCatalog; }
+        }
+
+        public TextAsset AbilityCatalog
+        {
+            get { return abilityCatalog; }
         }
 
         public IReadOnlyList<TextAsset> TextTables

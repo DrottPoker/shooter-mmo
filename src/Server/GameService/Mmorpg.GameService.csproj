@@ -39,6 +39,10 @@
              Link="WorldData\Quests\core.quest-catalog.json"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\Shared\WorldData\Generated\Abilities\core.ability-catalog.json"
+             Link="WorldData\Abilities\core.ability-catalog.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\Shared\WorldData\Generated\Text\en\*.text-table.json"
              Link="WorldData\Text\en\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"

@@ -31,6 +31,7 @@ public sealed class ContentManifestSampleTests
             new ContentFile(ContentFileKinds.TextTable, "ui", "en", 1, new string('d', 64), new byte[45938]),
             new ContentFile(ContentFileKinds.QuestCatalog, "core", null, 2, new string('b', 64), new byte[8123]),
             new ContentFile(ContentFileKinds.TextTable, "items", "pt-br", 1, new string('c', 64), new byte[2048]),
+            new ContentFile(ContentFileKinds.AbilityCatalog, "core", null, 1, new string('e', 64), new byte[3456]),
             new ContentFile(ContentFileKinds.ItemCatalog, "core", null, 9, new string('a', 64), new byte[23779])
         ];
     }

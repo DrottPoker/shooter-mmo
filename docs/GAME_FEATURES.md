@@ -682,8 +682,8 @@ wall and leaves the lake through its south wall. See
     predicted inputs, reconciliations and hard snaps, the latest correction, the
     current route and waypoint, and the latest route plan with its search size
     and time.
-  - **Abilities**: until the ability bar exists, the current combat target and
-    one button per development ability, `ability.heavy_strike`,
+  - **Abilities**: a check beside the ability bar, with the current combat
+    target and one button per development ability, `ability.heavy_strike`,
     `ability.fire_bolt`, and `ability.mend`, which uses it on that target, as
     [Combat](#combat) describes. `Last result` shows the worker's answer, such
     as `ability.heavy_strike: used` or
@@ -1330,16 +1330,23 @@ Combat is target based and server authoritative:
   it toward the target while the other hand points at it. A glowing blue-white
   bolt leaves the staff's crystal.
 - A character that attacks while standing turns to face its target.
-- The top-left frame shows health with a bar, mana with a blue bar, the live
-  arrow count, the attack status, and `In combat` while the character is in
-  combat. A refused attack request shows its reason below the frame for four
-  seconds. The attack status is one of
-  `No target`, `Attacking`, `Stop moving to attack`, `Out of range`,
+- The player frame in the top left corner shows the character's name and
+  level, health as a bar with its numbers, such as `50 / 60`, mana as a blue
+  bar with `Mana 95 / 100`, the attack status, `In combat` while the character
+  is in combat, and the live arrow count. While the character is dead it shows
+  `Dead` and the respawn countdown. The attack status is one of
+  `Attacking`, `Stop moving to attack`, `Out of range`,
   `No line of sight`, `Equipment changed`, `No weapon equipped`,
-  `No ammunition`, `Wrong ammunition`, `Not enough mana`, or `Dead`.
-- The target frame at the top center shows the target's name, health, and
-  `In combat` or `Returning home`, also for a target that the character does not
-  attack; the attack status stays in the top-left frame. Every living Mob within 40 m of the character
+  `No ammunition`, `Wrong ammunition`, `Not enough mana`, or `Dead`; a character
+  that does not attack shows none. A line with nothing to say takes no room,
+  so the frame is shorter then. Health and mana numbers have a dark outline.
+- The target frame at the top center shows the selected target's name, its
+  level for a Mob, its health as a bar with numbers, and `In combat`,
+  `Returning home`, or `Dead`, also for a target that the character does not
+  attack. Its plate is the dark HUD plate, with a thin red border for a hostile
+  target and a green one otherwise, and a line with nothing to say takes no
+  room. It
+  hides without a target; the attack status stays in the player frame. Every living Mob within 40 m of the character
   has a nameplate, also at full health: its name over a thin health bar with the
   health as numbers in it, such as `32/50`, and its level to the right of the
   bar, as tall as the bar. The level is grey for a Mob that gives the character
@@ -1366,7 +1373,7 @@ Combat is target based and server authoritative:
   stat catalog. The Health and Mana that its equipped gear carries raise the
   maximums, so the Leather Jerkin, with +10 Health, gives 60 maximum health.
   Equipping never heals: the maximum rises and the health stays, so the frame
-  shows `Health 50 / 60` until the regeneration fills it. Taking the gear off
+  shows `50 / 60` until the regeneration fills it. Taking the gear off
   lowers the health and mana to the new maximums. A login with the gear on brings
   back health and mana above the base maximums as they were, and a respawn after
   a death, whose gear stays on the corpse, fills to the base maximums. A
@@ -1413,8 +1420,8 @@ Combat is target based and server authoritative:
     Leather Gloves, 11 Armor, a Feral Wolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
 - Abilities, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes,
-  are used from the Debug menu's Abilities tab for now, on the target.
-  Heavy Strike needs a Melee weapon in the main hand and a hostile target within
+  are used from the ability bar, described below, on the target. Heavy Strike
+  needs a Melee weapon in the main hand and a hostile target within
   the weapon's range and in sight, and the character must stand still. It
   deals 150 percent of one roll of the main hand's weapon plus 40 percent of
   Melee Power at once, 17 to 29 with an Iron Sword and no Melee Power, and twice
@@ -1423,8 +1430,44 @@ Combat is target based and server authoritative:
   seconds, starts the 1.5 second global cooldown, and starts the attack on its
   target when the character was not attacking it. It does not touch an attack
   that winds up or the weapon's cooldown. The caster plays its weapon's attack
-  at once. Fire Bolt and Mend are refused as not available yet. The character
-  does not walk into range for an ability yet.
+  at once. Fire Bolt and Mend are refused as not available yet.
+- The ability bar at the bottom center, above the experience bar, has ten
+  slots, used with the keys 1 to 9 and 0 or with a left click. Until the bar is
+  stored for the character, it holds every ability in id order: Fire Bolt on 1,
+  Heavy Strike on 2, and Mend on 3. A slot shows a colored tile with the
+  ability's initials, red for Melee, green for Ranged, blue for Magic, and grey
+  otherwise, and its key in bold white with a dark outline. A cooldown darkens
+  the tile with a sweep and counts the seconds down in a large bright number
+  with a dark outline in place of the initials, with one decimal below 3
+  seconds; the global cooldown sweeps without a number. Only a slot that can be
+  used now is fully bright. One that cannot says why: a dimmed tile with a
+  bright blue border without enough mana, a dimmed tile with a bright red border
+  without a fitting target or out of range, and a grey, much darker tile for a
+  weapon of the wrong style, while dead, or for an ability that the worker
+  answered it cannot use yet, until the next join. An empty slot shows only its
+  frame, and a used ability flashes its slot without hiding the number. The bar measures
+  the range from the character to the target's body, which can differ from the
+  worker's measure by a few centimeters at the edge; the worker decides.
+- A press always asks the worker, which answers with the use or the reason. A
+  slot that shows Out of range attacks a hostile target instead, which walks
+  the character into the weapon's range, and uses the ability once the
+  character stands still in range. It drops that use when the target changes,
+  the character walks elsewhere, another slot is pressed, the character dies,
+  or after 5 seconds, which shows `Out of range.` When the attack cannot be
+  sent, nothing waits and the line says
+  `The ability could not be used right now.` The keys rest
+  while a text field holds the keyboard and while the character is dead.
+- A refused ability or attack shows its reason on a line above the bar, such as
+  `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee
+  weapon.`, for 2.5 seconds before it fades. A reason without a text of its own
+  shows `That did not work.`
+- Hovering a slot with the mouse shows the ability's tooltip above the message
+  line, never over a slot or a key, and inside the screen: its name, mana
+  cost, range, cast time or `Instant`, cooldown, description, and what it deals
+  or heals for the character, such as `Deals 17 to 29 damage` for Heavy Strike
+  with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
+  the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
+  weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m
