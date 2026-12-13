@@ -126,6 +126,20 @@ public sealed class AbilityTickTests
         Assert.Null(fixture.CombatantOf(caster).LockoutEndTick);
     }
 
+    // An item state that committed between two combat phases holds an ability of the next phase,
+    // which runs before the attacks notice the change.
+    [Fact]
+    public void AnEquipmentChangeSinceTheLastPhaseHoldsAnAbilityOfTheNextPhase()
+    {
+        using var fixture = Fixture();
+        var sword = Wielded(Sword);
+        var (caster, target) = Pair(fixture, sword);
+        Commit(fixture, caster, 2, sword, Wielded(Mail, BodySlot));
+
+        AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.EquipmentLockout);
+        Assert.NotNull(fixture.CombatantOf(caster).LockoutEndTick);
+    }
+
     // Heavy Strike asks for a Melee weapon in the main hand, and Cleave for an axe.
     [Fact]
     public void AnAbilityNeedsTheWeaponItAsksFor()

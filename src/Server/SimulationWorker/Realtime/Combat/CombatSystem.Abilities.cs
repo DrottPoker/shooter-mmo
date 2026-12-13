@@ -110,6 +110,10 @@ internal sealed partial class CombatSystem
             return ("combat_unavailable", "Combat is not active for this character.");
         }
 
+        // Abilities run before the attacks of the phase, so an item state that committed since the
+        // last phase gives its stats and starts its lockout here first.
+        TrackStats(caster, itemState);
+        TrackEquipmentChange(caster, itemState, serverTick);
         if (combatSession.EquipmentChangePending || EquipmentLockoutHolds(caster, serverTick))
         {
             return (RealtimeAbilityErrorCodes.EquipmentLockout, "The equipment changed a moment ago.");
