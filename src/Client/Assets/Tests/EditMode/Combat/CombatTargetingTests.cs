@@ -17,6 +17,7 @@ namespace Mmorpg.Client.Tests.EditMode
     {
         private const ulong MobId = 11;
         private const ulong NpcId = 12;
+        private const ulong SecondMobId = 13;
         private const ulong PlayerId = 21;
 
         [Test]
@@ -324,6 +325,127 @@ namespace Mmorpg.Client.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(playerObject);
                 harness.Dispose();
             }
+        }
+
+        [Test]
+        public void AnAttackThatCannotBeSentLeavesTheTargetOnTheRunningAttack()
+        {
+            WithTwoMobs((harness, combat, targeting, attackFirst, attackSecond) =>
+            {
+                Assert.That(targeting.ExecuteWorldMenuOption(attackFirst), Is.True);
+                var attack = SentCombatIntents(harness).Single();
+                Assert.That(attack.TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(
+                    combat.State.TryCompleteIntent(
+                        new RealtimeCombatIntentResult(attack.OperationId, RealtimeCombatIntentKind.AttackTarget, true, MobId, null),
+                        out var error),
+                    Is.True,
+                    error);
+                Assert.That(combat.State.TryApplyOwner(Owner(2, RealtimeCombatLifeState.Alive, MobId), out error), Is.True, error);
+                FillPendingIntents(combat.State);
+
+                // The request for the second Mob is not sent, so the attack and the one target
+                // stay on the first.
+                Assert.That(targeting.ExecuteWorldMenuOption(attackSecond), Is.True);
+                Assert.That(SentCombatIntents(harness), Has.Count.EqualTo(1));
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.IsAttacking, Is.True);
+            });
+        }
+
+        [Test]
+        public void AnAttackThatCannotBeSentWithoutARunningAttackKeepsItsTargetSelected()
+        {
+            WithTwoMobs((harness, combat, targeting, _, attackSecond) =>
+            {
+                FillPendingIntents(combat.State);
+
+                Assert.That(targeting.ExecuteWorldMenuOption(attackSecond), Is.True);
+                Assert.That(SentCombatIntents(harness), Is.Empty);
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(SecondMobId));
+                Assert.That(targeting.AttackTargetEntityId, Is.Zero);
+                Assert.That(targeting.IsAttacking, Is.False);
+            });
+        }
+
+        // Two living Mobs in a joined session, with their Attack options from the menu.
+        private static void WithTwoMobs(
+            Action<RealtimeHubHarness, CombatClientController, CombatTargetingController, WorldMenuOption, WorldMenuOption> test)
+        {
+            var harness = new RealtimeHubHarness();
+            var root = new GameObject("Combat");
+            var firstObject = new GameObject("FirstMob");
+            var secondObject = new GameObject("SecondMob");
+            try
+            {
+                var combat = root.AddComponent<CombatClientController>();
+                combat.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement, harness.Hub.Players, harness.Hub.WorldActors);
+                var actors = root.AddComponent<WorldActorClientController>();
+                actors.Initialize(harness.Hub.WorldActors, harness.Hub.Session, FixtureTexts.DevelopmentActors());
+                harness.JoinSession();
+
+                Assert.That(actors.State.TryApplySpawn(Spawn(MobId, RealtimeWorldActorKind.Mob), out var error), Is.True, error);
+                Assert.That(actors.State.TryApplySpawn(Spawn(SecondMobId, RealtimeWorldActorKind.Mob), out error), Is.True, error);
+                Assert.That(actors.State.TryGet(MobId, out var firstEntry), Is.True);
+                Assert.That(actors.State.TryGet(SecondMobId, out var secondEntry), Is.True);
+                Assert.That(combat.State.TryApplyOwner(Owner(1, RealtimeCombatLifeState.Alive), out error), Is.True, error);
+                Assert.That(combat.State.TryApplyCombatant(Combatant(MobId), out error), Is.True, error);
+                Assert.That(combat.State.TryApplyCombatant(Combatant(SecondMobId), out error), Is.True, error);
+
+                var targeting = root.AddComponent<CombatTargetingController>();
+                targeting.Initialize(combat, harness.Hub.Session, harness.Hub.Movement, actors, null, null, null, null, FixtureTexts.Ui());
+                var first = firstObject.AddComponent<MobView>();
+                first.Initialize(firstEntry);
+                var second = secondObject.AddComponent<MobView>();
+                second.Initialize(secondEntry);
+
+                var builder = new WorldMenuBuilder();
+                builder.Begin(
+                    new Ray(Vector3.zero, Vector3.forward),
+                    new[] { new WorldPointerCandidate(first, 3f), new WorldPointerCandidate(second, 4f) });
+                targeting.AddWorldMenuOptions(builder);
+                builder.Finish();
+                Assert.That(builder.Options.Select(option => option.EntityId), Is.EqualTo(new[] { MobId, SecondMobId }));
+                harness.Transport.Sent.Clear();
+
+                test(harness, combat, targeting, builder.Options[0], builder.Options[1]);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(firstObject);
+                UnityEngine.Object.DestroyImmediate(secondObject);
+                harness.Dispose();
+            }
+        }
+
+        // Fills the free intent slots, as requests that wait for their results do.
+        private static void FillPendingIntents(CombatClientState state)
+        {
+            while (state.PendingIntentCount < CombatClientState.MaximumPendingIntents)
+            {
+                Assert.That(
+                    state.TryBeginIntent(RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()), out var error),
+                    Is.True,
+                    error);
+            }
+        }
+
+        private static List<RealtimeCombatIntent> SentCombatIntents(RealtimeHubHarness harness)
+        {
+            var intents = new List<RealtimeCombatIntent>();
+            foreach (var sent in harness.Transport.Sent)
+            {
+                if (RealtimeProtocol.TryReadMessageType(sent.Packet, out var type)
+                    && type == RealtimeMessageType.CombatIntent)
+                {
+                    Assert.That(RealtimeProtocol.TryDecodeCombatIntent(sent.Packet, out var intent, out var error), Is.True, error);
+                    intents.Add(intent);
+                }
+            }
+
+            return intents;
         }
 
         [Test]

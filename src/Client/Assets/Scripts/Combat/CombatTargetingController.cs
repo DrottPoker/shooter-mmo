@@ -321,6 +321,14 @@ namespace Mmorpg.Client.Combat
 
             if (!combatController.TryAttackTarget(targetEntityId, out var operationId, out var error))
             {
+                // The attack stays where it was, so the one target does too; without an attack
+                // the entity stays selected.
+                var attacked = AttackTargetEntityId;
+                if (attacked != 0)
+                {
+                    target.Select(attacked);
+                }
+
                 LogNotSent(error);
                 NotifyIfTargetChanged();
                 return;
