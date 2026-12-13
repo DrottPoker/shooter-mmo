@@ -15,6 +15,9 @@ namespace Mmorpg.Client.Ui
     {
         public const float LabelWidth = 150f;
 
+        // The size of a tab label that fits its tab.
+        public const float TabFontSize = 14f;
+
         private const float HeaderHeight = 40f;
         private const float TabsHeight = 34f;
         private const float StatusHeight = 38f;
@@ -131,12 +134,17 @@ namespace Mmorpg.Client.Ui
                 () => SelectTab(index),
                 true,
                 TemporaryButtonTone.Quiet);
-            // A long label shrinks to fit its tab instead of breaking inside the word.
+            // A tab is as wide as its label at full size, and the tabs share what is left, so a
+            // long label shrinks only when the row is full, instead of breaking inside the word.
             var labelText = button.GetComponentInChildren<TextMeshProUGUI>();
             labelText.textWrappingMode = TextWrappingModes.NoWrap;
+            labelText.fontSize = TabFontSize;
+            var labelInset = labelText.rectTransform.offsetMin.x - labelText.rectTransform.offsetMax.x;
+            button.GetComponent<LayoutElement>().preferredWidth =
+                Mathf.Ceil(labelText.GetPreferredValues(label).x) + labelInset;
             labelText.enableAutoSizing = true;
             labelText.fontSizeMin = 10;
-            labelText.fontSizeMax = 14;
+            labelText.fontSizeMax = TabFontSize;
             tabButtons.Add(button);
 
             var page = TemporaryUiKit.CreateUiObject(label + "Page", scroll.viewport).GetComponent<RectTransform>();

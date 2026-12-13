@@ -333,8 +333,10 @@ transaction. A change that would take the balance below zero or above
 `CurrencyRules.MaximumBalance` (1,000,000,000,000) returns a failed
 `CurrencyChange` and leaves the balance unchanged; the caller chooses its error
 code. The source kinds in `CurrencySourceKinds` are `starting_balance`,
-`vendor_purchase`, `vendor_sale`, `insurance`, `development`, and
-`quest_reward`. The ledger
+`vendor_purchase`, `vendor_sale`, `insurance`, `development`, `quest_reward`,
+and `admin_grant`: `development` is the development item tool's grant to an
+offline character, outside any item transaction, and `admin_grant` the Admin
+menu's grant, inside one. The ledger
 also accepts `opening_balance`, which only the ledger migration wrote, once for
 each balance that existed before the ledger. A database check keeps the balance
 and every `balance_after` within the same range, which says nothing about their
@@ -678,7 +680,7 @@ system services.
 | `accept_quest`, `abandon_quest`, `regrant_quest_items` | `AcceptQuestCommand`, `AbandonQuestCommand`, `RegrantQuestItemsCommand` | `QuestCommandHandler` in Quests | Worker quest route |
 | `talk_to_quest_npc`, `deliver_quest_items`, `turn_in_quest` | `TalkToQuestNpcCommand`, `DeliverQuestItemsCommand`, `TurnInQuestCommand` | `QuestCommandHandler` in Quests | Worker quest route |
 | `credit_mob_kill` | `CreditMobKillCommand` | `QuestCommandHandler` in Quests | Worker quest route, for every character a Mob's death credits when the Mob gives experience or a quest may count it |
-| `admin_set_character_level`, `admin_grant_experience` | `AdminSetCharacterLevelCommand`, `AdminGrantExperienceCommand` | `QuestCommandHandler` in Quests | Worker quest route, for the Admin menu in the Development environment |
+| `admin_set_character_level`, `admin_grant_experience`, `admin_grant_currency` | `AdminSetCharacterLevelCommand`, `AdminGrantExperienceCommand`, `AdminGrantCurrencyCommand` | `QuestCommandHandler` in Quests | Worker quest route, for the Admin menu in the Development environment |
 | `process_player_death` | `ProcessPlayerDeathCommand` | `PlayerDeathCommandHandler` | Worker player death route and the Development corpse fixture |
 | `expire_corpse` | `ExpireCorpseCommand` | `CorpseExpiryCommandHandler` | `CorpseExpiryHostedService` |
 | `loot_corpse_item`, `loot_corpse_partial_stack`, `loot_corpse_item_to_equipment` | `LootCorpseItemCommand`, `LootCorpsePartialStackCommand`, `LootCorpseItemToEquipmentCommand` | `CorpseLootCommandHandler` | Worker corpse route |
@@ -907,7 +909,12 @@ transaction, and take their quest definitions from `IQuestDefinitions`:
   level from 1 to `ICharacterProgression.MaximumLevel` or grant 1 to
   1,000,000,000,000 experience with the `admin` source, each with an audit
   entry, `character_admin_level_set` or `character_admin_experience_granted`,
-  and the `progression` section.
+  and the `progression` section. The currency tool `AdminGrantCurrencyCommand`
+  credits 1 to 1,000,000,000,000 gold through `ICharacterWallet.CreditAsync`
+  with an `admin_grant` ledger row whose source id is `admin_menu` and whose
+  item operation is its own, rejects a balance above the maximum with
+  `currency_limit_exceeded`, touches the character so the result carries the
+  new balance, and writes the audit entry `character_admin_currency_granted`.
   `SimulationQuestMutationService` routes them only while
   `QuestsModuleOptions.DevelopmentQuestTools` is on, which only the Development
   environment sets.
@@ -1164,6 +1171,7 @@ topology names.
 | 50 | `202611181200_simulation_session_generation` | Placement |
 | 51 | `202611281200_character_experience` | Characters |
 | 52 | `202612111200_iron_sword_off_hand` | Items |
+| 53 | `202612131200_admin_grant_currency` | Characters |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1564,7 +1572,7 @@ register as `IAuditCheck`, Characters' before Items':
 | --- | --- | --- |
 | `currency_balance_matches_ledger` | Characters | Every character's balance equals the sum of the deltas in its ledger |
 | `currency_ledger_running_balance` | Characters | Every ledger row's `balance_after` equals the sum of its character's deltas up to and including it, in the order the rows were written |
-| `currency_ledger_reason` | Characters | Every ledger row has a known source kind and a source id that is not blank, and names an item operation exactly when its kind changes gold inside an item transaction: `vendor_purchase`, `vendor_sale`, `insurance`, and `quest_reward` |
+| `currency_ledger_reason` | Characters | Every ledger row has a known source kind and a source id that is not blank, and names an item operation exactly when its kind changes gold inside an item transaction: `vendor_purchase`, `vendor_sale`, `insurance`, `quest_reward`, and `admin_grant` |
 | `item_custody_missing` | Items | Every item instance is in a live place, as [Custody Places](#custody-places) defines |
 | `item_custody_duplicated` | Items | No item instance is in two places: no container has two owners, and no Recovery delivery names an item that is not stored in it |
 | `item_slot_invalid` | Items | Every item's container slot exists and lies within its container's capacity, a corpse equipment slot names its equipment slot, an equipped item's slot is active, and an equipped item or one in a corpse equipment slot fits that slot by its definition |
@@ -1775,10 +1783,11 @@ the statement ids.
 | S75 | A quest turn-in grants its experience reward | Chr L, W | `ICharacterProgression.GrantExperienceAsync` in `QuestCommandHandler` |
 | S76 | The Admin menu's progression tools read and set a character's level or grant experience | Chr R, L, W | `ICharacterProgression.ReadAsync`, `SetLevelAsync`, and `GrantExperienceAsync` in `QuestCommandHandler.Admin.cs`; the route checks a level against `MaximumLevel` |
 | S77 | Ticket consume reads the character's progression | Chr R | `ICharacterProgression.ReadAsync` in `ShardService` |
+| S78 | The Admin menu's currency tool credits gold | Chr L, W | `ICharacterWallet.CreditAsync` with an `admin_grant` ledger row in `QuestCommandHandler.Admin.cs` |
 
 Notes on specific statements:
 
-- The wallet's `FOR NO KEY UPDATE` lock in S30, S45, S46, and S59, and the
+- The wallet's `FOR NO KEY UPDATE` lock in S30, S45, S46, S59, and S78, and the
   progression's in S74 to S76, falls on a character row that the item
   transaction already locked through `ICharacterLocks`, so it adds no lock and
   keeps the lock order.

@@ -104,7 +104,8 @@ internal sealed class CharacterWallet : ICharacterWallet
                 or CurrencySourceKinds.VendorSale
                 or CurrencySourceKinds.Insurance
                 or CurrencySourceKinds.Development
-                or CurrencySourceKinds.QuestReward))
+                or CurrencySourceKinds.QuestReward
+                or CurrencySourceKinds.AdminGrant))
         {
             throw new ArgumentException("The currency source kind is unknown.", nameof(source));
         }

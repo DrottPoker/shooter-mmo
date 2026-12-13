@@ -2336,9 +2336,10 @@ startup outside the Development environment, is on in the worker's
   in the Development environment and answers every other environment with
   `403` and `development_tools_disabled`.
 - `SetLevel` and `GrantExperience` set the character's level or grant it
-  experience through GameService, as the quest route's
-  `admin_set_character_level` and `admin_grant_experience`, under the same
-  rule; the Admin menu's Level tab sends them. Unlike the other kinds they
+  experience, and `GrantCurrency` credits gold to its balance, through
+  GameService, as the quest route's `admin_set_character_level`,
+  `admin_grant_experience`, and `admin_grant_currency`, under the same rule;
+  the Admin menu's Level and Gold tabs send them. Unlike the other kinds they
   queue on the
   character's authority lane like the quest tools, after the spent arrows, and
   work on a dead character too. A worker without the quest executor answers
@@ -2346,7 +2347,9 @@ startup outside the Development environment, is on in the worker's
   `game_service_unavailable`, and a full lane `admin_intent_queue_full`; a
   refusal of GameService answers with its code. The changed level or
   experience reaches the owner as an `OwnerProgressionChanged` with the reason
-  `Admin` before the `AdminIntentResult`, as [Quests](#quests) describes.
+  `Admin`, and the changed balance as an `OwnerItemStateChanged` with the
+  intent's operation id, before the `AdminIntentResult`, as [Quests](#quests)
+  describes.
 
 ## Content Files
 
@@ -2851,9 +2854,13 @@ module and its tables are in [GameService Modules](GAME_SERVICE_MODULES.md).
     A tool that leaves the quest log as it was, such as filling a collect
     objective, reports no quest change. `admin_set_character_level` sets the
     character's level to `level`, 1 to the highest level, with no experience
-    inside it, and `admin_grant_experience` grants `experience`, 1 to
-    1,000,000,000,000, as a quest reward does. Neither names a quest, and a
-    missing or out-of-range field, or a quest, answers `400` with
+    inside it, `admin_grant_experience` grants `experience`, 1 to
+    1,000,000,000,000, as a quest reward does, and `admin_grant_currency`
+    credits `currency`, 1 to 1,000,000,000,000, to the balance with an
+    `admin_grant` ledger row whose source id is `admin_menu`, as a quest's Gold
+    reward does; a balance that would exceed 1,000,000,000,000 answers `422`
+    with `currency_limit_exceeded`. None names a quest, and a missing or
+    out-of-range field, or a quest, answers `400` with
     `item_simulation_operation_invalid`.
   - A quest that the catalog does not hold returns `404` with `quest_not_found`,
     an action at another NPC `403` with `quest_npc_access_required`, and a quest
@@ -2863,7 +2870,8 @@ module and its tables are in [GameService Modules](GAME_SERVICE_MODULES.md).
   quest log revision and, for each changed quest, its current step or none once
   it is no longer active, the progress of its counted objectives, and its
   completion count. An action that moves no item, such as a talk, names no
-  character revision; granting start items again changes no quest and names no
+  character revision, while the currency tool names one that carries the new
+  balance; granting start items again changes no quest and names no
   `questLog`. A kill credit, a turn-in with an experience reward, and the
   progression tools carry `progression`: the character's `level`, `experience`,
   `experienceToNextLevel`, and `highestMobLevelWithoutExperience` after it, the
@@ -3118,7 +3126,7 @@ variable, and codes composed at run time are not seen by it.
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
 | Abilities | `ability_unknown`, `ability_not_available`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
-| Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level or experience tool |
+| Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level, experience, or currency tool |
 | Looks | `appearance_unavailable`, `appearance_change_in_flight`, `appearance_change_failed`, `invalid_appearance_intent` |
 | Unity client | `item_catalog_update_required` |
 

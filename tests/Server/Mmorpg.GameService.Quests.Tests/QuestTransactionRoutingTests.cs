@@ -44,9 +44,9 @@ public sealed class QuestTransactionRoutingTests
         await using var composition = new OfflineItemComposition();
         var registrations = composition.RegistrationsOf(GameServiceAssemblies.Quests);
 
-        Assert.Equal(17, registrations.Count);
-        Assert.Equal(17, registrations.Select(registration => registration.CommandType).Distinct().Count());
-        Assert.Equal(17, Routes.Count);
+        Assert.Equal(18, registrations.Count);
+        Assert.Equal(18, registrations.Select(registration => registration.CommandType).Distinct().Count());
+        Assert.Equal(18, Routes.Count);
         Assert.Equal(
             registrations.Select(registration => registration.OperationKind).Order(StringComparer.Ordinal),
             Routes.Keys.Order(StringComparer.Ordinal));
@@ -152,6 +152,11 @@ public sealed class QuestTransactionRoutingTests
                 service,
                 actor,
                 new AdminGrantExperienceCommand(Id, 10),
+                (target, request) => target.ExecuteAsync(request, CancellationToken.None)),
+            [QuestOperationKinds.AdminGrantCurrency] = (service, actor) => Run(
+                service,
+                actor,
+                new AdminGrantCurrencyCommand(Id, 10),
                 (target, request) => target.ExecuteAsync(request, CancellationToken.None))
         };
 }

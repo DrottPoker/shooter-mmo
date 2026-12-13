@@ -9,7 +9,7 @@ using Mmorpg.SimulationWorker.Sessions;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-internal sealed record AdminProgressionCompleted(
+internal sealed record AdminGameServiceToolCompleted(
     RealtimePeerContext PeerContext,
     ActiveSimulationSession Session,
     RealtimeAdminIntent Intent,
@@ -17,14 +17,15 @@ internal sealed record AdminProgressionCompleted(
     : RealtimeOperationResult(PeerContext);
 
 // The development admin tools of the Admin menu: a player's walk speed, a teleport, full
-// health, invulnerability, its level, and experience. Only a worker whose options allow them
+// health, invulnerability, its level, experience, and currency. Only a worker whose options allow them
 // carries them out, and never for a synthetic bot. The walk speed and invulnerability last as
 // long as the character's entity, and the owner receives them after every join and every change.
 // A teleport to a place whose collision chunks still load waits for them and completes on a later
 // tick. A newer teleport of the same character replaces a waiting one, which is answered as
-// superseded, so the character ends where the player asked last. The level and the experience go
-// through GameService on the character's authority lane, as the admin quest tools do, also for a
-// dead character; the changed progression reaches the client before the result.
+// superseded, so the character ends where the player asked last. The level, the experience, and
+// the currency go through GameService on the character's authority lane, as the admin quest tools
+// do, also for a dead character; the changed progression or balance reaches the client before the
+// result.
 // Loop-confined; the GameService call runs off the loop.
 internal sealed class AdminIntentHandler(
     SimulationWorkerConfig config,
@@ -72,9 +73,9 @@ internal sealed class AdminIntentHandler(
         "admin_teleport_superseded",
         "A newer teleport replaced this one.");
 
-    private static readonly RealtimeError ProgressionUnavailable = new(
+    private static readonly RealtimeError GameServiceToolsUnavailable = new(
         "admin_progression_unavailable",
-        "This worker runs no progression for the character.");
+        "This worker runs no GameService admin tools for the character.");
 
     private static readonly RealtimeError GameServiceUnavailable = new(
         GameServiceAvailability.UnavailableCode,
@@ -129,9 +130,9 @@ internal sealed class AdminIntentHandler(
             return;
         }
 
-        if (IsProgressionKind(intent.Kind))
+        if (RunsThroughGameService(intent.Kind))
         {
-            if (RefuseProgression(context) is { } refusal)
+            if (RefuseGameServiceTool(context) is { } refusal)
             {
                 SendResult(peer, entity, intent, refusal);
                 return;
@@ -139,7 +140,7 @@ internal sealed class AdminIntentHandler(
 
             // Spent arrows commit first, so the admin tool sees the item state GameService has.
             combatGate?.BeforeClientOperation(context);
-            authorityScheduler.Enqueue(context, new QueuedAdminProgression(this, intent));
+            authorityScheduler.Enqueue(context, new QueuedAdminGameServiceTool(this, intent));
             return;
         }
 
@@ -157,24 +158,26 @@ internal sealed class AdminIntentHandler(
             case AdminTeleportReady ready:
                 CompleteTeleport(ready);
                 break;
-            case AdminProgressionCompleted progressed:
-                FinalizeProgression(progressed);
+            case AdminGameServiceToolCompleted completed:
+                FinalizeGameServiceTool(completed);
                 break;
         }
     }
 
-    private static bool IsProgressionKind(RealtimeAdminIntentKind kind)
+    private static bool RunsThroughGameService(RealtimeAdminIntentKind kind)
     {
-        return kind is RealtimeAdminIntentKind.SetLevel or RealtimeAdminIntentKind.GrantExperience;
+        return kind is RealtimeAdminIntentKind.SetLevel
+            or RealtimeAdminIntentKind.GrantExperience
+            or RealtimeAdminIntentKind.GrantCurrency;
     }
 
-    // Why a level or experience tool cannot queue: no executor, GameService does not answer, or
-    // the peer's lane is full.
-    private RealtimeError? RefuseProgression(RealtimePeerContext context)
+    // Why a level, experience, or currency tool cannot queue: no executor, GameService does not
+    // answer, or the peer's lane is full.
+    private RealtimeError? RefuseGameServiceTool(RealtimePeerContext context)
     {
         if (executor is null)
         {
-            return ProgressionUnavailable;
+            return GameServiceToolsUnavailable;
         }
 
         if (authorityScheduler.RefusesDurableIntent(DurableIntentKinds.AdminIntent))
@@ -187,18 +190,18 @@ internal sealed class AdminIntentHandler(
             : null;
     }
 
-    private void StartProgression(RealtimePeerContext context, ActiveSimulationSession session, RealtimeAdminIntent intent)
+    private void StartGameServiceTool(RealtimePeerContext context, ActiveSimulationSession session, RealtimeAdminIntent intent)
     {
         combatGate?.ClientOperationStarting(context, false);
-        operationTracker.Track(RunProgressionAsync(context, session, intent));
+        operationTracker.Track(RunGameServiceToolAsync(context, session, intent));
     }
 
-    private async Task RunProgressionAsync(RealtimePeerContext context, ActiveSimulationSession session, RealtimeAdminIntent intent)
+    private async Task RunGameServiceToolAsync(RealtimePeerContext context, ActiveSimulationSession session, RealtimeAdminIntent intent)
     {
         QuestOperationOutcome outcome;
         try
         {
-            outcome = await executor!.ExecuteAsync(session, ProgressionOperationOf(intent), CancellationToken.None);
+            outcome = await executor!.ExecuteAsync(session, GameServiceOperationOf(intent), CancellationToken.None);
         }
         catch (Exception exception)
         {
@@ -211,10 +214,10 @@ internal sealed class AdminIntentHandler(
                 "SimulationWorker could not complete the admin tool.");
         }
 
-        completions.Post(this, new AdminProgressionCompleted(context, session, intent, outcome));
+        completions.Post(this, new AdminGameServiceToolCompleted(context, session, intent, outcome));
     }
 
-    private static QuestOperation ProgressionOperationOf(RealtimeAdminIntent intent)
+    private static QuestOperation GameServiceOperationOf(RealtimeAdminIntent intent)
     {
         return intent.Kind switch
         {
@@ -228,14 +231,20 @@ internal sealed class AdminIntentHandler(
                 QuestOperationKinds.AdminGrantExperience,
                 null,
                 Experience: intent.Experience),
-            _ => throw new InvalidOperationException($"Admin intent kind {intent.Kind} has no progression operation.")
+            RealtimeAdminIntentKind.GrantCurrency => new QuestOperation(
+                intent.OperationId,
+                QuestOperationKinds.AdminGrantCurrency,
+                null,
+                Currency: intent.Currency),
+            _ => throw new InvalidOperationException($"Admin intent kind {intent.Kind} has no GameService operation.")
         };
     }
 
     // The executor ran the tool off the loop, whether or not the peer that sent it is still there.
-    // Here the progression reaches the character and the peer that plays it now, before the result
-    // that goes to the peer that sent the tool. A session that cannot go on ends.
-    private void FinalizeProgression(AdminProgressionCompleted completed)
+    // Here the progression and the item state, which carries the balance, reach the character and
+    // the peer that plays it now, before the result that goes to the peer that sent the tool. A
+    // session that cannot go on ends.
+    private void FinalizeGameServiceTool(AdminGameServiceToolCompleted completed)
     {
         combatGate?.ClientOperationFinished(completed.Session);
         var outcome = completed.Outcome;
@@ -257,7 +266,7 @@ internal sealed class AdminIntentHandler(
         {
             if (requester is not null)
             {
-                SendProgressionResult(requester, completed.Intent, outcome);
+                SendGameServiceToolResult(requester, completed.Intent, outcome);
             }
 
             teardown.EndForAuthorityFailure(target, outcome.Code, outcome.Message);
@@ -278,21 +287,21 @@ internal sealed class AdminIntentHandler(
         carrySync.ApplyLatest(target.Entity);
         if (requester is not null)
         {
-            SendProgressionResult(requester, completed.Intent, outcome);
+            SendGameServiceToolResult(requester, completed.Intent, outcome);
         }
 
         authorityScheduler.StartNext(completed.Context);
     }
 
-    private void CancelProgression(RealtimePeerContext context, RealtimeAdminIntent intent, string code, string message)
+    private void CancelGameServiceTool(RealtimePeerContext context, RealtimeAdminIntent intent, string code, string message)
     {
         if (peers.TryGetCurrentPeer(context, out var peer))
         {
-            SendProgressionResult(peer, intent, QuestOperationOutcome.Rejected(code, message));
+            SendGameServiceToolResult(peer, intent, QuestOperationOutcome.Rejected(code, message));
         }
     }
 
-    private void SendProgressionResult(IRealtimePeerConnection peer, RealtimeAdminIntent intent, QuestOperationOutcome outcome)
+    private void SendGameServiceToolResult(IRealtimePeerConnection peer, RealtimeAdminIntent intent, QuestOperationOutcome outcome)
     {
         sender.SendControl(peer, RealtimeProtocol.EncodeAdminIntentResult(new RealtimeAdminIntentResult(
             intent.OperationId,
@@ -381,6 +390,7 @@ internal sealed class AdminIntentHandler(
                 return combat.TrySetInvulnerable(entity, intent.Enabled) ? null : CombatUnavailable;
             case RealtimeAdminIntentKind.SetLevel:
             case RealtimeAdminIntentKind.GrantExperience:
+            case RealtimeAdminIntentKind.GrantCurrency:
                 throw new InvalidOperationException($"Admin intent kind {intent.Kind} runs through GameService.");
             default:
                 throw new InvalidOperationException($"Admin intent kind {intent.Kind} has no handler.");
@@ -454,19 +464,19 @@ internal sealed class AdminIntentHandler(
 
     private readonly record struct WaitingTeleports(Guid NewestOperationId, int Count);
 
-    private sealed record QueuedAdminProgression(AdminIntentHandler Owner, RealtimeAdminIntent Intent)
+    private sealed record QueuedAdminGameServiceTool(AdminIntentHandler Owner, RealtimeAdminIntent Intent)
         : IRealtimeAuthorityOperation
     {
         public string? DurableIntentKind => DurableIntentKinds.AdminIntent;
 
         public void Start(RealtimePeerContext context, PlayerSimulationEntity entity, PlayerMovementState state)
         {
-            Owner.StartProgression(context, context.Session!, Intent);
+            Owner.StartGameServiceTool(context, context.Session!, Intent);
         }
 
         public void Cancel(RealtimePeerContext context, string code, string message)
         {
-            Owner.CancelProgression(context, Intent, code, message);
+            Owner.CancelGameServiceTool(context, Intent, code, message);
         }
     }
 }

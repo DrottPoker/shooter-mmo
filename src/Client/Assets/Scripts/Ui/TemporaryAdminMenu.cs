@@ -19,11 +19,11 @@ namespace Mmorpg.Client.Ui
     // model and look; Movement sets the walk speed and teleports; Combat fills health and mana and makes
     // the character invulnerable; Storage opens the Bank or Recovery Storage without an NPC; Quests
     // accepts, completes, and resets quests; Level, the progression tab, sets the level and grants
-    // experience. Only a worker in the Development environment allows them, which it says by
-    // sending the admin state after the join; without it the menu explains that the
-    // tools are off. While the menu is open, the world menu offers Teleport here on the ground,
-    // and after Pick a spot a left click on the ground teleports; Escape cancels the pick before
-    // it closes anything else.
+    // experience; Gold grants currency. Only a worker in the Development environment allows them,
+    // which it says by sending the admin state after the join; without it the menu explains that
+    // the tools are off. While the menu is open, the world menu offers Teleport here on the
+    // ground, and after Pick a spot a left click on the ground teleports; Escape cancels the pick
+    // before it closes anything else.
     public sealed class TemporaryAdminMenu : MonoBehaviour, IWorldMenuProvider
     {
         public const string WindowName = "AdminMenu";
@@ -53,6 +53,8 @@ namespace Mmorpg.Client.Ui
         private int questTabIndex = -1;
         private ProgressionClientState progression;
         private TemporaryAdminProgressionTab progressionTab;
+        private InventoryClientState inventoryState;
+        private TemporaryAdminCurrencyTab currencyTab;
         private LocalPlayerSource localPlayers;
         // The local player of this frame.
         private LocalPlayerController localPlayer;
@@ -102,7 +104,8 @@ namespace Mmorpg.Client.Ui
             CombatClientController combatController,
             InventoryWindowRequests windowRequests = null,
             QuestClientController questController = null,
-            ProgressionClientState progressionState = null)
+            ProgressionClientState progressionState = null,
+            InventoryClientState inventory = null)
         {
             windowManager = manager != null ? manager : throw new ArgumentNullException(nameof(manager));
             adminChannel = admin;
@@ -115,6 +118,7 @@ namespace Mmorpg.Client.Ui
             inventoryWindowRequests = windowRequests;
             quests = questController;
             progression = progressionState;
+            inventoryState = inventory;
         }
 
         public void SetOpen(bool open)
@@ -232,6 +236,7 @@ namespace Mmorpg.Client.Ui
 
             questTab?.Dispose();
             progressionTab?.Dispose();
+            currencyTab?.Dispose();
             window?.Destroy();
         }
 
@@ -301,6 +306,10 @@ namespace Mmorpg.Client.Ui
             var progressionPage = window.AddTab("Level");
             toolPages.Add(progressionPage.gameObject.AddComponent<CanvasGroup>());
             progressionTab = new TemporaryAdminProgressionTab(progressionPage, progression, Send);
+
+            var currencyPage = window.AddTab("Gold");
+            toolPages.Add(currencyPage.gameObject.AddComponent<CanvasGroup>());
+            currencyTab = new TemporaryAdminCurrencyTab(currencyPage, inventoryState, Send);
         }
 
         // The Quests tab rebuilds from the quest state only while the menu shows it.
@@ -426,6 +435,7 @@ namespace Mmorpg.Client.Ui
         private void OnAdminIntentCompleted(RealtimeAdminIntentResult result)
         {
             progressionTab?.OnIntentCompleted(result);
+            currencyTab?.OnIntentCompleted(result);
             if (!pendingDescriptions.TryGetValue(result.OperationId, out var description))
             {
                 return;
@@ -469,6 +479,7 @@ namespace Mmorpg.Client.Ui
                 SetPicking(false);
                 pendingDescriptions.Clear();
                 progressionTab?.ForgetPending();
+                currencyTab?.ForgetPending();
                 window.SetStatus(
                     realtimeSession != null && realtimeSession.IsJoined
                         ? "The admin tools are off: only a SimulationWorker in the Development environment allows them."

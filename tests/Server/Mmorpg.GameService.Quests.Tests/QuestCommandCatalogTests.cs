@@ -19,7 +19,7 @@ public sealed class QuestCommandCatalogTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(17, Constants(typeof(QuestOperationKinds)).Length);
+        Assert.Equal(18, Constants(typeof(QuestOperationKinds)).Length);
         Assert.Equal(Constants(typeof(QuestOperationKinds)), kinds);
     }
 

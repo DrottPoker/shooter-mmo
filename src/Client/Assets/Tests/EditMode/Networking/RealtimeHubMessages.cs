@@ -588,6 +588,11 @@ namespace Mmorpg.Client.Tests.EditMode
             return RealtimeAdminIntent.CreateGrantExperience(G(3), 1500);
         }
 
+        public static RealtimeAdminIntent GrantCurrencyIntent()
+        {
+            return RealtimeAdminIntent.CreateGrantCurrency(G(4), 250000);
+        }
+
         public static RealtimeAppearanceIntent AppearanceIntent()
         {
             return RealtimeAppearanceIntent.CreateLowerHeadwear(G(1));

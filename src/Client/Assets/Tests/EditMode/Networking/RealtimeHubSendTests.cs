@@ -56,7 +56,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     "TrySendAdminIntent",
                     hub => hub.Admin.TrySendAdminIntent(AdminIntent()),
                     () => RealtimeProtocol.EncodeAdminIntent(AdminIntent()));
-                // The level and experience tools travel as admin intents too.
+                // The level, experience, and currency tools travel as admin intents too.
                 yield return Control(
                     "TrySendAdminIntent(SetLevel)",
                     hub => hub.Admin.TrySendAdminIntent(SetLevelIntent()),
@@ -65,6 +65,10 @@ namespace Mmorpg.Client.Tests.EditMode
                     "TrySendAdminIntent(GrantExperience)",
                     hub => hub.Admin.TrySendAdminIntent(GrantExperienceIntent()),
                     () => RealtimeProtocol.EncodeAdminIntent(GrantExperienceIntent()));
+                yield return Control(
+                    "TrySendAdminIntent(GrantCurrency)",
+                    hub => hub.Admin.TrySendAdminIntent(GrantCurrencyIntent()),
+                    () => RealtimeProtocol.EncodeAdminIntent(GrantCurrencyIntent()));
                 yield return Control(
                     "TrySendAppearanceIntent",
                     hub => hub.Looks.TrySendAppearanceIntent(AppearanceIntent()),

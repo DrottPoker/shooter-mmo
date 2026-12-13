@@ -17,6 +17,7 @@ public static class CurrencySourceKinds
     public const string Insurance = "insurance";
     public const string Development = "development";
     public const string QuestReward = "quest_reward";
+    public const string AdminGrant = "admin_grant";
 }
 
 // SourceId names what caused the change, such as a vendor or an item policy, and

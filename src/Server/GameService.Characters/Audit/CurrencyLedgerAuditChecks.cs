@@ -20,18 +20,20 @@ internal static class CurrencyLedgerAuditChecks
         CurrencySourceKinds.VendorSale,
         CurrencySourceKinds.Insurance,
         CurrencySourceKinds.Development,
-        CurrencySourceKinds.QuestReward
+        CurrencySourceKinds.QuestReward,
+        CurrencySourceKinds.AdminGrant
     ];
 
     // The kinds that change gold inside an item transaction, whose rows name the item operation
-    // that committed them. The starting balance, Development grants, and the opening rows have
-    // no operation.
+    // that committed them. The starting balance, the development item tool's grants, and the
+    // opening rows have no operation.
     public static IReadOnlyList<string> ItemOperationKinds { get; } =
     [
         CurrencySourceKinds.VendorPurchase,
         CurrencySourceKinds.VendorSale,
         CurrencySourceKinds.Insurance,
-        CurrencySourceKinds.QuestReward
+        CurrencySourceKinds.QuestReward,
+        CurrencySourceKinds.AdminGrant
     ];
 
     public static SqlAuditCheck BalanceMatchesLedger { get; } = new(

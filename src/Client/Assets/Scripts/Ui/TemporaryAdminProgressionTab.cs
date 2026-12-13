@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
@@ -17,16 +16,11 @@ namespace Mmorpg.Client.Ui
         // The most experience one grant may carry, as the protocol bounds it.
         public const long MaximumGrantedExperience = 1000000000;
 
-        // What the result line says when the session ended before the answer came.
-        public const string NoAnswerText = "No answer came: the session ended before the worker answered.";
-
         private readonly ProgressionClientState progression;
-        private readonly Func<RealtimeAdminIntent, string, bool> send;
-        private readonly HashSet<Guid> pendingIntents = new HashSet<Guid>();
         private readonly TextMeshProUGUI readout;
         private readonly TMP_InputField levelField;
         private readonly TMP_InputField experienceField;
-        private readonly TextMeshProUGUI result;
+        private readonly TemporaryAdminIntentResultLine result;
 
         // The send function is the menu's, which reports to its footer too and returns whether
         // the intent went out.
@@ -41,7 +35,6 @@ namespace Mmorpg.Client.Ui
             }
 
             this.progression = progression;
-            this.send = send ?? throw new ArgumentNullException(nameof(send));
 
             TemporaryMenuWindow.AddSection(page, "Progression");
             readout = TemporaryMenuWindow.AddValue(page, "Now");
@@ -63,9 +56,7 @@ namespace Mmorpg.Client.Ui
                 TemporaryButtonTone.Normal);
             TemporaryMenuWindow.AddNote(page, "Levels up as far as the experience reaches.");
 
-            result = TemporaryMenuWindow.AddNote(page, string.Empty);
-            result.fontStyle = FontStyles.Normal;
-            result.gameObject.SetActive(false);
+            result = new TemporaryAdminIntentResultLine(page, send);
 
             if (progression != null)
             {
@@ -83,7 +74,7 @@ namespace Mmorpg.Client.Ui
         // The answer to the tab's last intent, or why it was not sent; empty before one.
         public string ResultText
         {
-            get { return result.gameObject.activeSelf ? result.text : string.Empty; }
+            get { return result.Text; }
         }
 
         public void Dispose()
@@ -146,22 +137,22 @@ namespace Mmorpg.Client.Ui
         {
             if (!TryParseLevel(text, out var level, out var error))
             {
-                ShowResult(error, TemporaryUiKit.WarningColor);
+                result.ShowInvalid(error);
                 return false;
             }
 
-            return Send(RealtimeAdminIntent.CreateSetLevel(Guid.NewGuid(), level), "Set level " + Number(level));
+            return result.Send(RealtimeAdminIntent.CreateSetLevel(Guid.NewGuid(), level), "Set level " + Number(level));
         }
 
         public bool RequestGrantExperience(string text)
         {
             if (!TryParseExperience(text, out var experience, out var error))
             {
-                ShowResult(error, TemporaryUiKit.WarningColor);
+                result.ShowInvalid(error);
                 return false;
             }
 
-            return Send(
+            return result.Send(
                 RealtimeAdminIntent.CreateGrantExperience(Guid.NewGuid(), experience),
                 "Grant " + Number(experience) + " experience");
         }
@@ -169,52 +160,13 @@ namespace Mmorpg.Client.Ui
         // The menu hands on every answer; the tab shows those to its own intents.
         public void OnIntentCompleted(RealtimeAdminIntentResult answer)
         {
-            if (answer == null || !pendingIntents.Remove(answer.OperationId))
-            {
-                return;
-            }
-
-            if (answer.Succeeded)
-            {
-                ShowResult("Done.", TemporaryUiKit.SuccessColor);
-            }
-            else
-            {
-                ShowResult(answer.Error != null ? answer.Error.Message : "Refused.", TemporaryUiKit.DangerColor);
-            }
+            result.OnIntentCompleted(answer);
         }
 
-        // The tools are off or the session ended: no answer comes for what was sent, and the
-        // result line says so instead of waiting.
+        // The tools are off or the session ended: no answer comes for what was sent.
         public void ForgetPending()
         {
-            if (pendingIntents.Count == 0)
-            {
-                return;
-            }
-
-            pendingIntents.Clear();
-            ShowResult(NoAnswerText, TemporaryUiKit.WarningColor);
-        }
-
-        private bool Send(RealtimeAdminIntent intent, string description)
-        {
-            if (!send(intent, description))
-            {
-                ShowResult(description + " could not be sent.", TemporaryUiKit.DangerColor);
-                return false;
-            }
-
-            pendingIntents.Add(intent.OperationId);
-            ShowResult(description + "...", TemporaryUiKit.TextSecondary);
-            return true;
-        }
-
-        private void ShowResult(string text, Color color)
-        {
-            result.text = text;
-            result.color = color;
-            result.gameObject.SetActive(true);
+            result.ForgetPending();
         }
 
         private void OnProgressionChanged(RealtimeOwnerProgressionChanged change)

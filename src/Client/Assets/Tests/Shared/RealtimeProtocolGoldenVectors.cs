@@ -9,6 +9,9 @@ namespace Mmorpg.SharedTests
         // Payload bytes after the seven-byte header, pinned from protocol version 19.
         private static readonly Dictionary<string, string> PayloadVectors = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["Admin/AdminIntent/grant currency"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "07 90 d0 03 00 00 00 00 00",
             ["Admin/AdminIntent/grant experience"] =
                 "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
                 "06 dc 05 00 00 00 00 00 00",

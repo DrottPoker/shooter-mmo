@@ -440,7 +440,8 @@ public sealed record SimulationQuestOperationRequest(
     int? MobLevel = null,
     int? MobExperiencePercent = null,
     int? Level = null,
-    long? Experience = null);
+    long? Experience = null,
+    long? Currency = null);
 
 public sealed record SimulationQuestLogRequest(
     Guid AccountId,

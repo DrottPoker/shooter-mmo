@@ -2499,8 +2499,9 @@ The worker must log `Development admin tools are enabled`.
 6. The `Look` tab is checked in
    [The Look Tab Of The Admin Menu](#the-look-tab-of-the-admin-menu), the
    `Quests` tab in [The Quests Tab Of The Admin Menu](#the-quests-tab-of-the-admin-menu),
-   and the `Level` tab in
-   [The Level Tab Of The Admin Menu](#the-level-tab-of-the-admin-menu).
+   the `Level` tab in
+   [The Level Tab Of The Admin Menu](#the-level-tab-of-the-admin-menu), and the
+   `Gold` tab in [The Gold Tab Of The Admin Menu](#the-gold-tab-of-the-admin-menu).
 7. Stop SimulationWorker and start it again with
    `$env:DevelopmentAdmin__Enabled = "false"`, join, and press F3. Expected
    result: the tabs are greyed out, and the footer says `The admin tools are
@@ -2560,6 +2561,31 @@ the size of the other tab labels.
 7. Set level `200`, the highest level of the progression rules. Expected
    result: the bar is full and says `Highest level`, `Now` reads
    `Level 200, highest level`, and every Mob's level on its nameplate is grey.
+
+### The Gold Tab Of The Admin Menu
+
+Join Development World 2 with a new character, press I to open the Inventory
+window, press F3, and choose `Gold`. Expected result: the tab label `Gold`
+shows, and every tab label of the row, `Movement` as well, shows at the same
+size; a longer label has a wider tab.
+
+1. Expected result: `Now` reads `100 gold`, the starting balance, and the
+   Inventory window's balance shows the same 100.
+2. Type `0` beside `Grant gold` and press it. Expected result: nothing is sent,
+   and the tab says `Enter an amount of gold from 1 to 1,000,000,000.`
+3. Type `250000` beside `Grant gold` and press it. Expected result: the footer
+   says `Grant 250,000 gold: done.`, the tab `Done.`, `Now` reads
+   `250,100 gold`, and the Inventory window's balance shows 250,100.
+4. Leave to CharacterSelect. Expected result: the character's line shows
+   `250100 gold`. Join again. Expected result: `Now` still reads `250,100 gold`.
+5. In the GameService database, run
+   `select source_kind, source_id, delta, item_operation_id from character_currency_ledger order by id desc limit 1;`.
+   Expected result: `admin_grant`, `admin_menu`, `250000`, and the operation id
+   of the grant.
+
+The GameService tests `AdminCurrencyIntegrationTests` and the worker test
+`GrantCurrencyRunsThroughGameServiceAndAnswersAfterTheBalance` cover the same
+tool, also the refusal outside Development and above the maximum balance.
 
 ## Inventory And Equipment
 

@@ -415,6 +415,52 @@ public sealed class RealtimeProgressionTests
             owner);
     }
 
+    // The currency tool commits only the balance, which reaches the owner as an item state change
+    // before the answer, with the intent's operation id.
+    [Fact]
+    public async Task GrantCurrencyRunsThroughGameServiceAndAnswersAfterTheBalance()
+    {
+        await using var harness = AdminHarness();
+        var character = harness.AddCharacter("Gold Admin") with { ItemStateRevision = 4, CarriedWeight = 12 };
+        harness.GameService.AddCharacter(character);
+        harness.GameService.OnQuestOperation = (_, request, _) => Task.FromResult(ScriptedGameServiceHandler.Json(
+            new SimulationItemTransactionResponse(
+                request.OperationId,
+                request.OperationKind,
+                true,
+                null,
+                [new SimulationItemCharacterRevision(request.CharacterId, 5, 12, 200, 250_100)],
+                [],
+                [],
+                [],
+                CharacterStateTestData.Create(request.CharacterId, 5, 12, 200),
+                [])));
+        await harness.StartAsync();
+        var client = await harness.JoinAsync(character);
+
+        var grant = RealtimeAdminIntent.CreateGrantCurrency(Guid.NewGuid(), 250_000);
+        client.Send(RealtimeProtocol.EncodeAdminIntent(grant));
+        await harness.PollUntilAsync(() => AdminResults(client).Count == 1, "the granted gold");
+
+        var operation = Assert.Single(harness.GameService.QuestOperations);
+        Assert.Equal(
+            (grant.OperationId, "admin_grant_currency", (long?)250_000, (int?)null, (long?)null, (string?)null),
+            (operation.OperationId, operation.OperationKind, operation.Currency, operation.Level, operation.Experience, operation.QuestId));
+        var result = Assert.Single(AdminResults(client));
+        Assert.Equal((grant.OperationId, RealtimeAdminIntentKind.GrantCurrency, true), (result.OperationId, result.Kind, result.Succeeded));
+        var change = Assert.Single(client.Decode<RealtimeOwnerItemStateChanged>(
+            RealtimeMessageType.OwnerItemStateChanged,
+            RealtimeProtocol.TryDecodeOwnerItemStateChanged));
+        Assert.Equal(
+            (grant.OperationId, 4L, 5L, 250_100L),
+            (change.OperationId, change.PreviousItemStateRevision, change.CarryState.ItemStateRevision, change.Currency));
+        var owner = client.ReliablePacketsOn(RealtimeProtocol.OwnerChannel)
+            .Where(packet => packet.Type is RealtimeMessageType.OwnerItemStateChanged or RealtimeMessageType.AdminIntentResult)
+            .Select(packet => packet.Type)
+            .ToArray();
+        Assert.Equal([RealtimeMessageType.OwnerItemStateChanged, RealtimeMessageType.AdminIntentResult], owner);
+    }
+
     [Fact]
     public async Task AProgressionToolThatGameServiceRefusesAnswersWithItsError()
     {
@@ -441,7 +487,7 @@ public sealed class RealtimeProgressionTests
     }
 
     [Fact]
-    public async Task AWorkerWithoutTheAdminToolsRefusesTheProgressionTools()
+    public async Task AWorkerWithoutTheAdminToolsRefusesTheGameServiceTools()
     {
         await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions { EnableQuests = true });
         var character = harness.AddCharacter("Plain Leveler");
@@ -450,7 +496,8 @@ public sealed class RealtimeProgressionTests
 
         client.Send(RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateSetLevel(Guid.NewGuid(), 10)));
         client.Send(RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantExperience(Guid.NewGuid(), 10)));
-        await harness.PollUntilAsync(() => AdminResults(client).Count == 2, "both refusals");
+        client.Send(RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantCurrency(Guid.NewGuid(), 10)));
+        await harness.PollUntilAsync(() => AdminResults(client).Count == 3, "every refusal");
 
         Assert.All(AdminResults(client), result => Assert.Equal((false, "admin_tools_disabled"), (result.Succeeded, result.Error!.Code)));
         Assert.Empty(harness.GameService.QuestOperations);

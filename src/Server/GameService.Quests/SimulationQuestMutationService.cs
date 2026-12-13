@@ -12,8 +12,8 @@ namespace Mmorpg.GameService.Quests;
 
 // Quest actions and Mob kill credits of live characters through the item transaction kernel. The
 // worker validated the interaction with the quest's NPC and names that NPC; the kernel checks
-// it against the quest. The Admin menu's quest and progression tools run only in the Development
-// environment.
+// it against the quest. The Admin menu's quest, progression, and currency tools run only in the
+// Development environment.
 internal sealed class SimulationQuestMutationService(
     IItemTransactions transactionService,
     SimulationCharacterStates characterStates,
@@ -55,7 +55,8 @@ internal sealed class SimulationQuestMutationService(
             || request.MobExperiencePercent is < 0 or > ProgressionRulesFormat.MaximumMobExperiencePercent
             || request.Level < 1
             || request.Level > characterProgression.MaximumLevel
-            || request.Experience is < 1 or > AdminExperienceRules.MaximumGrant)
+            || request.Experience is < 1 or > AdminExperienceRules.MaximumGrant
+            || request.Currency is < 1 or > CurrencyRules.MaximumBalance)
         {
             return Invalid("The simulation quest operation is incomplete or invalid.");
         }
@@ -99,6 +100,7 @@ internal sealed class SimulationQuestMutationService(
             QuestOperationKinds.AdminResetQuests => questId.Length == 0,
             QuestOperationKinds.AdminSetCharacterLevel => questId.Length == 0 && request.Level is not null,
             QuestOperationKinds.AdminGrantExperience => questId.Length == 0 && request.Experience is not null,
+            QuestOperationKinds.AdminGrantCurrency => questId.Length == 0 && request.Currency is not null,
             _ => questId.Length > 0
         };
         if (!named)
@@ -209,6 +211,12 @@ internal sealed class SimulationQuestMutationService(
                     actor,
                     new AdminGrantExperienceCommand(request.CharacterId, request.Experience!.Value)),
                 cancellationToken),
+            QuestOperationKinds.AdminGrantCurrency => transactionService.ExecuteAsync(
+                new ItemTransactionRequest<AdminGrantCurrencyCommand>(
+                    request.OperationId,
+                    actor,
+                    new AdminGrantCurrencyCommand(request.CharacterId, request.Currency!.Value)),
+                cancellationToken),
             _ => null
         };
         if (operation is null)
@@ -242,7 +250,8 @@ internal sealed class SimulationQuestMutationService(
             or QuestOperationKinds.AdminResetQuestChain
             or QuestOperationKinds.AdminResetQuests
             or QuestOperationKinds.AdminSetCharacterLevel
-            or QuestOperationKinds.AdminGrantExperience;
+            or QuestOperationKinds.AdminGrantExperience
+            or QuestOperationKinds.AdminGrantCurrency;
     }
 
     private static ServiceResult<SimulationItemOperationResponse> Invalid(string message)

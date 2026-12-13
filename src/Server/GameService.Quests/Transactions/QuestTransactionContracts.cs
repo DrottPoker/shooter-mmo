@@ -104,6 +104,11 @@ internal sealed record AdminGrantExperienceCommand(
     Guid CharacterId,
     long Experience);
 
+// Credits currency to the character's balance through the wallet, with an admin_grant ledger row.
+internal sealed record AdminGrantCurrencyCommand(
+    Guid CharacterId,
+    long Amount);
+
 // The persisted operation kinds of the quest commands.
 internal static class QuestOperationKinds
 {
@@ -124,6 +129,7 @@ internal static class QuestOperationKinds
     public const string AdminResetQuests = "admin_reset_quests";
     public const string AdminSetCharacterLevel = "admin_set_character_level";
     public const string AdminGrantExperience = "admin_grant_experience";
+    public const string AdminGrantCurrency = "admin_grant_currency";
 }
 
 // The highest experience that the Admin menu's experience tool grants at once.
