@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.Corpses;
 using Mmorpg.SimulationWorker.Entities;
@@ -80,7 +81,7 @@ internal sealed class RealtimeLoopFixture : IDisposable
             Sender,
             Presence,
             SessionStore,
-            CharacterSessionStores.Create(CharacterItemStateStore, Looks, QuestLogs),
+            CharacterSessionStores.Create(CharacterItemStateStore, Looks, new CharacterAbilityBarStore(), QuestLogs),
             CorpseViewers,
             Leases,
             Bindings,

@@ -689,7 +689,16 @@ wall and leaves the lake through its south wall. See
     as `ability.heavy_strike: used` or
     `ability.fire_bolt: ability_not_available`, and `Cooldowns` the running
     cooldowns in seconds, the global cooldown as `global`. The client checks
-    nothing itself, so every refusal shows its code there.
+    nothing itself, so every refusal shows its code there. Its `Ability bar`
+    section edits the character's ability bar until the bar has an editor of
+    its own: `Bar` lists the filled slots as the worker sent them, `Slot` steps
+    through the ten slots, one button per development ability places it in the
+    chosen slot, `Clear slot` empties it, and `Last change` shows `stored` or the
+    refusal's code with its text, such as
+    `ability_bar_rate_limited: You are changing your ability bar too fast.` One
+    change runs at a time: a press while the last change waits for the
+    worker's answer sends nothing, and the status line says
+    `Your ability bar is still being saved.`
 - `Show in the world` on the Overview tab has three settings. The first two are
   off whenever the client starts, and the third is off by default:
   - `Collision around you` draws the baked collision in a square 48 m wide
@@ -1439,9 +1448,15 @@ Combat is target based and server authoritative:
   that winds up or the weapon's cooldown. The caster plays its weapon's attack
   at once. Fire Bolt and Mend are refused as not available yet.
 - The ability bar at the bottom center, above the experience bar, has ten
-  slots, used with the keys 1 to 9 and 0 or with a left click. Until the bar is
-  stored for the character, it holds every ability in id order: Fire Bolt on 1,
-  Heavy Strike on 2, and Mend on 3. A slot shows a colored tile with the
+  slots, used with the keys 1 to 9 and 0 or with a left click. The bar is
+  stored with the character, so it follows the character to every Shard and
+  client, and the worker refuses an ability that is not on it with
+  `That ability is not on your bar.` A character whose bar was never changed,
+  such as a new one, and every development bot have the default bar: every
+  ability in id order, Fire Bolt on 1, Heavy Strike on 2, and Mend on 3. The bar
+  can be changed at any time, also in combat and while dead, and a change leaves
+  the cooldowns as they are; for now the Debug menu changes it. The slots are
+  empty until the worker sent the bar after the join. A slot shows a colored tile with the
   ability's initials, red for Melee, green for Ranged, blue for Magic, and grey
   otherwise, and its key in bold white with a dark outline. A cooldown darkens
   the tile with a sweep and counts the seconds down in a large bright number

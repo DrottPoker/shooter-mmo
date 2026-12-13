@@ -129,6 +129,22 @@ namespace Mmorpg.GameProtocol
                 && HeaderSize + SizeOfOwnerAbilityState(state) <= MaximumPacketSize;
         }
 
+        // Whether the intent is valid and its packet fits the packet size, which ten long ability
+        // ids can pass.
+        public static bool CanEncodeAbilityBarIntent(RealtimeAbilityBarIntent intent)
+        {
+            return IsValidAbilityBarIntent(intent)
+                && HeaderSize + SizeOfAbilityBarIntent(intent) <= MaximumPacketSize;
+        }
+
+        // Whether the bar is valid and its packet fits the packet size, which ten long ability ids
+        // can pass.
+        public static bool CanEncodeOwnerAbilityBar(RealtimeOwnerAbilityBar bar)
+        {
+            return IsValidOwnerAbilityBar(bar)
+                && HeaderSize + SizeOfOwnerAbilityBar(bar) <= MaximumPacketSize;
+        }
+
         // The bytes that one event adds to a combat event batch, so the worker can split the
         // events of a tick into batches that each fit one packet.
         public static int CombatEventBatchEntrySize(RealtimeCombatEvent value)
@@ -208,5 +224,15 @@ namespace Mmorpg.GameProtocol
         public const string LineOfSightBlocked = "ability_line_of_sight_blocked";
         public const string Moving = "ability_moving";
         public const string EquipmentLockout = "ability_equipment_lockout";
+        public const string NotOnBar = "ability_not_on_bar";
+    }
+
+    // The stable error codes of ability bar intents.
+    public static class RealtimeAbilityBarErrorCodes
+    {
+        public const string Invalid = "ability_bar_invalid";
+        public const string Unavailable = "ability_bar_unavailable";
+        public const string Busy = "ability_bar_busy";
+        public const string RateLimited = "ability_bar_rate_limited";
     }
 }

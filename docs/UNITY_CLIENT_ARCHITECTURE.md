@@ -1167,7 +1167,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeCorpseChannel` | `CorpsePresenceSnapshotChunk`, `CorpseInteractionResult`, `CorpseViewStateChunk`, `CorpseViewClosed` | `CorpsePresenceChunkReceived`, `CorpseInteractionCompleted`, `CorpseViewStateChunkReceived`, `CorpseViewClosed` | `TrySendCorpseInteraction` |
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
-| `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived` | `TrySendCombatIntent` |
+| `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1677,6 +1677,11 @@ payload rates as application payload rather than total socket bandwidth. Its
 `Show in the world` settings live in `WorldDebugViewSettings`, which
 `ClientBootstrap` owns, so they last across World scenes and are off whenever
 the client starts.
+The Abilities tab's ability bar editor is `TemporaryDebugAbilityBarSection`,
+which changes the bar through `AbilityClientController.TrySetBarSlot` and shows
+a refusal with the text of `HudMessageLine.TextFor`, until the bar has an editor
+of its own. A change while the last one waits for its answer gets the text of
+`ability_bar_busy` in the status line without a message to the worker.
 
 `CollisionDebugOverlay` draws, while the Debug menu is open and its toggles are
 on, the baked collision around the local player and the rest of its route.
@@ -5542,7 +5547,17 @@ is destroyed, there is no target; it checks only for a joined session and an id,
 every rule and answers every use. It keeps the newest `OwnerAbilityState` as
 `State` and the newest `AbilityIntentResult` as `LastResult`, raises
 `AbilityCompleted` with every result, and clears both on `SessionJoined` and
-`SessionEnded`. `RemainingCooldowns` turns a state into the seconds each running
+`SessionEnded`. It also keeps the character's ability bar: `Bar` is the
+`OwnerAbilityBar` that the worker sent last, empty with `HasBar` false until the
+first of the session, and `BarChanged` tells when a bar came or a new session
+emptied it. `TrySetBarSlot` sends an `AbilityBarIntent` of the whole bar the
+worker sent last with one slot replaced; the bar changes only when the worker
+sends the stored one, before its answer, which `BarChangeCompleted` and
+`LastBarResult` carry. One change runs at a time: while the answer to the last
+one is missing, `IsBarChangePending` is true and `TrySetBarSlot` refuses the next
+and sends nothing, because the next would start from a bar that the first may
+still replace. The answer with the change's operation id, a refusal too, ends
+the wait. It clears the bar, the answer, and the wait with the cooldowns. `RemainingCooldowns` turns a state into the seconds each running
 cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, and
 `CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
 allocating, for the [ability bar](#combat-hud), which uses it for every press.
@@ -5782,9 +5797,15 @@ the one white sprite that the sweeps fill and destroys it with itself.
 
 The model is in `Mmorpg.Client.Combat`:
 
-- `AbilityBar` holds the ability id of each of the ten slots. Until the bars are
-  stored for a character, `CreateDevelopmentDefault` fills it with every ability
-  of `ClientAbilityCatalog` in ordinal id order.
+- `AbilityBar` holds the ability id of each of the ten slots. `FromSlots` reads
+  the slots of an `OwnerAbilityBar`, where an empty string is an empty slot,
+  `With` copies it with one slot replaced, and `ToWireSlots` writes it back for
+  an `AbilityBarIntent`. The client never fills a bar itself: the worker owns
+  the character's bar and its default. `CombatHud` fills its slots from
+  `AbilityClientController.Bar` when it builds and again on every `BarChanged`,
+  so the slots are empty until the first bar; an ability that the client's
+  catalog lacks leaves its slot empty, and a queued use of a slot whose ability
+  changed is dropped.
 - `AbilitySlotRules.Evaluate` decides what a slot shows from one
   `AbilitySlotContext` per frame, the first state that holds: Empty,
   Unavailable (dead, a weapon requirement that the main hand from

@@ -32,8 +32,8 @@ public sealed class ProtocolGeneratorTests
     {
         var result = ProtocolGeneration.Run(ProtocolGeneratorOptions.Create(RepositoryPaths.Root, verifyOnly: true));
 
-        Assert.Equal(53, result.Model.Version);
-        Assert.Equal(53, result.Model.Messages.Count);
+        Assert.Equal(54, result.Model.Version);
+        Assert.Equal(56, result.Model.Messages.Count);
     }
 
     [Fact]
@@ -740,6 +740,37 @@ public sealed class ProtocolGeneratorTests
 
         var exception = Assert.Throws<ProtocolSchemaException>(() => ProtocolSchemaLoader.Load(schema.ToJsonString()));
         Assert.Equal(path, exception.Path);
+    }
+
+    [Fact]
+    public void BlankElementsOfAStringArrayAreAllowedWhereTheSchemaSaysSo()
+    {
+        var schema = GeneratedSchema();
+        schema["messages"]![0]!["fields"]!.AsArray().Add(JsonNode.Parse(
+            """{ "name": "Slots", "type": "array", "items": { "type": "string", "maxLength": 8, "blank": "allow" }, "maxCount": 3 }"""));
+        schema["messages"]![0]!["fields"]!.AsArray().Add(JsonNode.Parse(
+            """{ "name": "Tags", "type": "array", "items": { "type": "string", "maxLength": 8 }, "maxCount": 3 }"""));
+        var model = ProtocolSchemaLoader.Load(schema.ToJsonString());
+        var family = ProtocolEmitter.Emit(model).Single(file => file.FileName == "RealtimeProtocol.Input.g.cs").Content;
+
+        Assert.Contains("reader.TryReadString(8, out var element, out error, allowBlank: true)", family, StringComparison.Ordinal);
+        Assert.Contains("reader.TryReadString(8, out var element, out error)", family, StringComparison.Ordinal);
+        Assert.Contains("if (item == null || item.Length > 8)", family, StringComparison.Ordinal);
+        Assert.Contains("string.IsNullOrWhiteSpace(item)", family, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "string", "maxLength": 8, "blank": "acceptOnDecode" }""")]
+    [InlineData("""{ "type": "string", "maxLength": 8, "blank": "sometimes" }""")]
+    [InlineData("""{ "type": "u8", "blank": "allow" }""")]
+    public void BlankElementsOtherThanAllowedStringsAreRejected(string items)
+    {
+        var schema = GeneratedSchema();
+        schema["messages"]![0]!["fields"]!.AsArray().Add(JsonNode.Parse(
+            $$"""{ "name": "Slots", "type": "array", "items": {{items}}, "maxCount": 3 }"""));
+
+        var exception = Assert.Throws<ProtocolSchemaException>(() => ProtocolSchemaLoader.Load(schema.ToJsonString()));
+        Assert.Equal("$.messages[0].fields[3].items.blank", exception.Path);
     }
 
     [Theory]

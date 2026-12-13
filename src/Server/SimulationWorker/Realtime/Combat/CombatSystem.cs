@@ -95,6 +95,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         MobSystem mobs,
         CombatItemCatalog itemCatalog,
         AbilityCatalogRuntimeDocument abilityCatalog,
+        CharacterAbilityBarStore abilityBars,
         CombatLineOfSight lineOfSight,
         ICombatRandom random,
         SimulationShardRules shardRules,
@@ -123,6 +124,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         this.mobDeaths = mobDeaths;
         this.mobs = mobs;
         this.itemCatalog = itemCatalog;
+        this.abilityBars = abilityBars;
         this.lineOfSight = lineOfSight;
         this.random = random;
         this.shardRules = shardRules;

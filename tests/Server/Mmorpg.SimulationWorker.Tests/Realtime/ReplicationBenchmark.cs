@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.GameServiceApi;
@@ -575,7 +576,7 @@ internal sealed class ReplicationBenchmark : IDisposable
         var releaseService = new SimulationSessionReleaseService(
             client,
             sessionStore,
-            CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterQuestLogStore()));
+            CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore()));
         var sessionOperations = new SessionAuthorityOperations(
             new SimulationJoinService(
                 client,

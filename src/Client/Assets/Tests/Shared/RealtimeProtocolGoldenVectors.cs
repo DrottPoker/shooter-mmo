@@ -44,6 +44,28 @@ namespace Mmorpg.SharedTests
                 "64 00 00",
             ["Admin/AdminStateChanged/fast and invulnerable"] =
                 "e8 03 01",
+            ["Combat/AbilityBarIntent/two abilities"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "0a 14 00 61 62 69 6c 69 74 79 2e 68 65 61 76 79 " +
+                "5f 73 74 72 69 6b 65 11 00 61 62 69 6c 69 74 79 " +
+                "2e 66 69 72 65 5f 62 6f 6c 74 00 00 00 00 00 00 " +
+                "00 00 00 00 00 00 00 00 00 00",
+            ["Combat/AbilityBarIntentResult/rejected"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "00 10 00 61 62 69 6c 69 74 79 5f 62 61 72 5f 62 " +
+                "75 73 79 16 00 52 61 64 65 6e 20 73 70 61 72 61 " +
+                "73 20 c3 a4 6e 6e 75 20 e2 9c 93",
+            ["Combat/AbilityBarIntentResult/stored"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "01",
+            ["Combat/OwnerAbilityBar/empty"] =
+                "0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 " +
+                "00 00 00 00 00",
+            ["Combat/OwnerAbilityBar/two abilities"] =
+                "0a 14 00 61 62 69 6c 69 74 79 2e 68 65 61 76 79 " +
+                "5f 73 74 72 69 6b 65 11 00 61 62 69 6c 69 74 79 " +
+                "2e 66 69 72 65 5f 62 6f 6c 74 00 00 00 00 00 00 " +
+                "00 00 00 00 00 00 00 00 00 00",
             ["Combat/AbilityIntent/on a target"] =
                 "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
                 "14 00 61 62 69 6c 69 74 79 2e 68 65 61 76 79 5f " +

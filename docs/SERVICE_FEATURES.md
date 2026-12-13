@@ -49,6 +49,7 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `POST /api/simulation-workers/{workerId}/checkpoint` | Worker service policy | Save the place and vitals of the worker runtime's characters whose state changed, in one batch |
 | `POST /api/simulation-join-tickets/consume` | Worker service policy | Consume an exact-runtime join ticket that the client's proof proves, and return the session, the ticket's transport key, the character's saved place and vitals, and its progression |
 | `POST /api/simulation-sessions/{id}/release` | Worker service policy | Release an exact simulation lease, with the character's final place and vitals when the worker has them |
+| `POST /api/simulation-sessions/{id}/ability-bar` | Worker service policy | Store the exact-session character's whole ability bar of ten slots |
 | `POST /api/simulation-sessions/{id}/appearance` | Worker service policy | Lower or raise the exact-session character's headwear, or in the Development environment only store another body model and look |
 | `POST /api/simulation-sessions/{id}/item-operations` | Worker service policy | Execute one exact-session item mutation, Recovery claim, insurance or quest item action, vendor trade, or gathering yield through the durable kernel; Items runs its own kinds and the Economy module the vendor and gathering kinds |
 | `POST /api/simulation-sessions/{id}/quest-log` | Worker service policy | Read the exact-session character's quest log when it joins the worker's Shard |
@@ -2061,7 +2062,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   left, or whose character is no longer the peer's, is dropped without an
   answer. A dead character gets `combat_character_dead`. Then the checks run in
   this order, and the first that fails answers: an id the catalog lacks is
-  `ability_unknown`; an ability with a cast time, a target rule other than
+  `ability_unknown`; an ability that is not on the character's ability bar, as
+  the combat phase reads the bar, is `ability_not_on_bar`; an ability with a cast time, a target rule other than
   hostile, or an effect other than Damage on the target is
   `ability_not_available` for now; the equipment lockout or a
   pending equipment change is `ability_equipment_lockout`; a main hand weapon of
@@ -2098,6 +2100,30 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   combat phase of the use with the owner state of the same tick; a cooldown that
   ends sends nothing. A development bot, a lingering body without a peer, and
   every viewer get none.
+- Each character has an ability bar of ten slots, each empty or holding one
+  ability of the catalog, which GameService stores in `character_ability_bars`
+  and checks only for its shape. A character without a stored bar, such as a
+  new one, and every development bot get the default bar: the abilities of the
+  catalog in ordinal id order from slot 1, as many as the slots take, the one
+  rule in `CharacterAbilityBarStore`. The join ticket's consume reads the stored
+  bar, and the worker keeps the bar of every session in its
+  `CharacterAbilityBarStore`, fenced by the session and its token like the
+  look, and leaves an ability that its catalog no longer has as an empty slot.
+  It sends the owner `OwnerAbilityBar` after every join, also a reconnect.
+- An `AbilityBarIntent` replaces the whole bar, at any time, also in combat and
+  while dead; it changes no cooldown. A peer without a bound player is refused
+  with the protocol, an unreadable intent with `invalid_ability_bar_intent`, and
+  one past its own budget of two changes a second, with a burst of four, gets
+  `ability_bar_rate_limited`. A development bot gets `ability_bar_unavailable`,
+  an id the worker's catalog lacks `ability_bar_invalid` without a call to
+  GameService, a GameService that does not answer `game_service_unavailable`,
+  and a second change while one runs `ability_bar_busy`. Otherwise the worker
+  stores the bar through the ability bar route, which checks the session as the
+  appearance route does and refuses a bar of another shape with
+  `invalid_ability_bar`. A stored bar goes into the store and to the owner as
+  `OwnerAbilityBar` before the `AbilityBarIntentResult`; a refused one leaves
+  the bar as it was, and a refusal that ends the account session ends the
+  connection.
 - A hit that brings health to 0 kills at once, so a later arrow of the same tick
   neither hits nor takes the kill, and a character killed by an arrow does not
   shoot in that tick any more. The killed character stops moving, its world
@@ -3091,7 +3117,7 @@ variable, and codes composed at run time are not seen by it.
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
 | Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
 | Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch` |
-| Simulation sessions and looks | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_heartbeat`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled` |
+| Simulation sessions, looks, and ability bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_heartbeat`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar` |
 | Content files | `content_not_found` |
 | Item reads and requests | `character_inventory_not_found`, `character_bank_not_found`, `character_recovery_not_found`, `item_operation_id_required` |
 | Quest reads | `character_quests_not_found` |
@@ -3125,7 +3151,8 @@ variable, and codes composed at run time are not seen by it.
 | World interaction notices | For a committed operation, in `WorldInteractionResult.NoticeCode`: `interaction_opened` with the capability's name as the argument `capability`, `gathering_started` with the same argument, `insurance_applied`, `insurance_removed`, `vendor_purchased`, `vendor_sold`, `quest_accepted`, `quest_abandoned`, `quest_items_regranted`, `quest_objective_completed`, `quest_items_delivered`, `quest_completed`, `quest_kill_counted` |
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
-| Abilities | `ability_unknown`, `ability_not_available`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
+| Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
+| Ability bar | `ability_bar_invalid`, `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`, `ability_bar_change_failed`, `invalid_ability_bar_intent`, `game_service_unavailable`, and the GameService rejection of a bar |
 | Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level, experience, or currency tool |
 | Looks | `appearance_unavailable`, `appearance_change_in_flight`, `appearance_change_failed`, `invalid_appearance_intent` |
 | Unity client | `item_catalog_update_required` |

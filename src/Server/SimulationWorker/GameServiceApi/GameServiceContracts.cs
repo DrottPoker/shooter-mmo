@@ -48,6 +48,10 @@ public sealed record ConsumedSimulationJoinTicketResponse(
     // How the character looks; null for a development bot, which the worker dresses itself.
     public SimulationAppearance? Appearance { get; init; }
 
+    // The character's stored ability bar, or null when it never stored one, as a new character or
+    // a development bot; the worker then gives it the default bar.
+    public SimulationAbilityBar? AbilityBar { get; init; }
+
     // The character's saved place and vitals, or null when it has none, as a development bot.
     public SimulationSavedCharacterState? SavedState { get; init; }
 
@@ -133,6 +137,16 @@ public sealed record SimulationAppearanceChangeRequest(
     bool? HeadwearLowered,
     string? BodyModel,
     IReadOnlyList<SimulationAppearanceChoice>? Choices);
+
+// A character's ability bar: its slots in order, each an ability id or null for an empty slot.
+public sealed record SimulationAbilityBar(IReadOnlyList<string?> Slots);
+
+// The whole new ability bar of a session's character, every ability of which the worker found in
+// its ability catalog.
+public sealed record SimulationAbilityBarChangeRequest(
+    string WorkerRuntimeId,
+    string SessionToken,
+    IReadOnlyList<string?> Slots);
 
 // One occupied equipment slot, such as the equipped weapon or the arrow stack.
 public sealed record SimulationEquippedItem(

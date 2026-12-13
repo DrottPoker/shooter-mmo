@@ -1,5 +1,6 @@
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
@@ -23,7 +24,7 @@ internal static class CharacterStateTestData
     // The worker's per-character stores around the item state, with empty looks and quest logs.
     public static CharacterSessionStores SessionStores(CharacterItemStateStore itemStates)
     {
-        return CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterQuestLogStore());
+        return CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore());
     }
 
     public static SimulationCharacterState Create(

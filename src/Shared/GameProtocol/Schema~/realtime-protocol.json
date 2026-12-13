@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 53,
+    "version": 54,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -280,6 +280,12 @@
       "value": 64,
       "visibility": "public",
       "description": "Running ability cooldowns in one owner ability state."
+    },
+    {
+      "name": "AbilityBarSlotCount",
+      "value": 10,
+      "visibility": "public",
+      "description": "Slots of an ability bar, each empty or one ability."
     },
     {
       "name": "MinimumAdminSpeedPercent",
@@ -3683,6 +3689,65 @@
           "minCount": 0,
           "maxCount": "MaximumAbilityCooldowns",
           "description": "Every ability cooldown that is not over at ServerTick, in the ordinal order of the ability ids, each ability at most once."
+        }
+      ]
+    },
+    {
+      "name": "AbilityBarIntent",
+      "id": 54,
+      "family": "Combat",
+      "direction": "clientToServer",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "Stores the character's whole ability bar.",
+      "parameter": "intent",
+      "runtimeSizeCheck": true,
+      "fields": [
+        { "name": "OperationId", "type": "guid", "nonEmpty": true, "description": "Correlates the result." },
+        {
+          "name": "Slots",
+          "type": "array",
+          "items": { "type": "string", "maxLength": "MaximumDefinitionIdLength", "blank": "allow" },
+          "minCount": 10,
+          "maxCount": "AbilityBarSlotCount",
+          "description": "Every slot of the bar in order: an ability id, or an empty string for an empty slot."
+        }
+      ]
+    },
+    {
+      "name": "AbilityBarIntentResult",
+      "id": 55,
+      "family": "Combat",
+      "direction": "serverToClient",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "The outcome of an ability bar intent. A stored bar's OwnerAbilityBar comes before it.",
+      "parameter": "result",
+      "runtimeSizeCheck": true,
+      "fields": [
+        { "name": "OperationId", "type": "guid", "nonEmpty": true, "description": "The intent this answers." },
+        { "name": "Succeeded", "type": "bool", "description": "Whether the bar was stored." },
+        { "name": "Error", "type": "Error", "when": "!Succeeded", "description": "Why the intent failed." }
+      ]
+    },
+    {
+      "name": "OwnerAbilityBar",
+      "id": 56,
+      "family": "Combat",
+      "direction": "serverToClient",
+      "channel": "OwnerChannel",
+      "delivery": "reliableOrdered",
+      "description": "The owner's ability bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.",
+      "parameter": "bar",
+      "runtimeSizeCheck": true,
+      "fields": [
+        {
+          "name": "Slots",
+          "type": "array",
+          "items": { "type": "string", "maxLength": "MaximumDefinitionIdLength", "blank": "allow" },
+          "minCount": 10,
+          "maxCount": "AbilityBarSlotCount",
+          "description": "Every slot of the bar in order: an ability id, or an empty string for an empty slot."
         }
       ]
     }

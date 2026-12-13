@@ -1,4 +1,5 @@
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
 
@@ -39,12 +40,13 @@ public sealed class CharacterSessionStores
 {
     private readonly List<(ICharacterSessionStore Store, CharacterSessionRemovals AlsoRemovedOn)> stores = [];
 
-    // The worker's stores. The item state, the look, and the quest log each go on today's
-    // occasions: only the item state goes with a confirmed release and at shutdown, and the
-    // quest log stays when a newer session replaced the entity.
+    // The worker's stores. The item state, the look, the ability bar, and the quest log each go
+    // on today's occasions: only the item state goes with a confirmed release and at shutdown, and
+    // the quest log stays when a newer session replaced the entity.
     public static CharacterSessionStores Create(
         CharacterItemStateStore itemStates,
         CharacterLookStore looks,
+        CharacterAbilityBarStore abilityBars,
         CharacterQuestLogStore questLogs)
     {
         return new CharacterSessionStores()
@@ -54,6 +56,7 @@ public sealed class CharacterSessionStores
                     | CharacterSessionRemovals.ConfirmedRelease
                     | CharacterSessionRemovals.Shutdown)
             .Add(looks, CharacterSessionRemovals.ReplacedEntity)
+            .Add(abilityBars, CharacterSessionRemovals.ReplacedEntity)
             .Add(questLogs);
     }
 

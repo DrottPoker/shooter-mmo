@@ -170,6 +170,7 @@ public sealed class RealtimeFeatureRegistrationTests
             [
                 typeof(GameServiceAvailabilityNotice),
                 typeof(CombatSystem),
+                typeof(AbilityBarIntentHandler),
                 typeof(AdminIntentHandler),
                 typeof(ProgressionReplicator),
                 typeof(CharacterStatePersistence)

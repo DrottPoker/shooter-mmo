@@ -49,6 +49,7 @@ public sealed class RouteTableSnapshotTests
         "POST /api/development/stack-stress/loot-hotspot auth=AccountSession rate=- sensitive=yes",
         "POST /api/shards/{shardId}/join auth=AccountSession rate=account-action sensitive=yes",
         "POST /api/simulation-join-tickets/consume auth=SimulationWorker rate=- sensitive=yes",
+        "POST /api/simulation-sessions/{simulationSessionId:guid}/ability-bar auth=SimulationWorker rate=- sensitive=no",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/ammunition-consumptions auth=SimulationWorker rate=- sensitive=yes",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/appearance auth=SimulationWorker rate=- sensitive=no",
         "POST /api/simulation-sessions/{simulationSessionId:guid}/corpses/{corpseId:guid}/item-operations auth=SimulationWorker rate=- sensitive=yes",

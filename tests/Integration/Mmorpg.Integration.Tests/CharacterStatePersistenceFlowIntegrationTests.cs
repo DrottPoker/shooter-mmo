@@ -1,5 +1,6 @@
 using Mmorpg.GameService.Testing;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
@@ -34,7 +35,7 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
         var releases = new SimulationSessionReleaseService(
             client,
             sessions,
-            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterQuestLogStore()));
+            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore()));
 
         var first = await JoinAsync(context, client, player, cancellationToken);
         Assert.Null(first.SavedState);

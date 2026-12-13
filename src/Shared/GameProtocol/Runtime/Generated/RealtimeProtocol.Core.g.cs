@@ -273,7 +273,22 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
         /// </summary>
-        OwnerAbilityState = 53
+        OwnerAbilityState = 53,
+
+        /// <summary>
+        /// Stores the character's whole ability bar.
+        /// </summary>
+        AbilityBarIntent = 54,
+
+        /// <summary>
+        /// The outcome of an ability bar intent. A stored bar's OwnerAbilityBar comes before it.
+        /// </summary>
+        AbilityBarIntentResult = 55,
+
+        /// <summary>
+        /// The owner's ability bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+        /// </summary>
+        OwnerAbilityBar = 56
     }
 
     /// <summary>
@@ -421,6 +436,11 @@ namespace Mmorpg.GameProtocol
         public const int MaximumAbilityCooldowns = 64;
 
         /// <summary>
+        /// Slots of an ability bar, each empty or one ability.
+        /// </summary>
+        public const int AbilityBarSlotCount = 10;
+
+        /// <summary>
         /// The slowest walk speed a development admin chooses, in percent of the World's walk speed.
         /// </summary>
         public const int MinimumAdminSpeedPercent = 100;
@@ -462,7 +482,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 53;
+        public const ushort Version = 54;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -549,6 +569,7 @@ namespace Mmorpg.GameProtocol
         private const int MaximumCorpseSectionSlotCapacity = RealtimeProtocolLimits.MaximumCorpseSectionSlotCapacity;
         private const int MaximumCombatEventsPerBatch = RealtimeProtocolLimits.MaximumCombatEventsPerBatch;
         private const int MaximumAbilityCooldowns = RealtimeProtocolLimits.MaximumAbilityCooldowns;
+        private const int AbilityBarSlotCount = RealtimeProtocolLimits.AbilityBarSlotCount;
         private const int MinimumAdminSpeedPercent = RealtimeProtocolLimits.MinimumAdminSpeedPercent;
         private const int MaximumAdminSpeedPercent = RealtimeProtocolLimits.MaximumAdminSpeedPercent;
         private const int MaximumAdminCharacterLevel = RealtimeProtocolLimits.MaximumAdminCharacterLevel;
@@ -632,7 +653,10 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerPlaceTransition, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.AbilityIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.AbilityIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityState, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityState, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.AbilityBarIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.AbilityBarIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

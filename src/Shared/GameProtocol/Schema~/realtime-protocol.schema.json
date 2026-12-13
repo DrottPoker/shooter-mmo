@@ -334,6 +334,7 @@
                   "exclusiveMaximum": { "type": "number" },
                   "nonEmpty": { "type": "boolean" },
                   "maxLength": { "$ref": "#/$defs/bound" },
+                  "blank": { "description": "allow: a string element may be empty or whitespace in both directions.", "enum": [ "allow" ] },
                   "format": { "enum": [ "any", "guid" ] },
                   "oneOf": { "type": "array", "minItems": 1, "items": { "type": "string" } }
                 }

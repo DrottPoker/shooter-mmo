@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 
 namespace Mmorpg.Client.Combat
 {
     // The ten slots of the ability bar, each empty or holding one ability by its catalog id. The
-    // keys 1 to 9 and 0 use slots 1 to 10.
+    // keys 1 to 9 and 0 use slots 1 to 10. The worker owns the character's bar and sends it after
+    // the join and after every stored change; the client only shows it and asks for changes.
     public sealed class AbilityBar
     {
         public const int SlotCount = 10;
@@ -28,24 +30,44 @@ namespace Mmorpg.Client.Combat
             slots[slotIndex] = string.IsNullOrEmpty(abilityId) ? null : abilityId;
         }
 
-        // The development bar: every ability of the catalog in ordinal id order from slot 1, as
-        // far as the slots reach. The character's stored bar replaces this once bars are stored.
-        public static AbilityBar CreateDevelopmentDefault(ClientAbilityCatalog catalog)
+        // The bar of the slots the worker sent, where an empty string is an empty slot. Slots past
+        // the tenth are ignored and missing ones stay empty.
+        public static AbilityBar FromSlots(IReadOnlyList<string> slotIds)
         {
             var bar = new AbilityBar();
-            if (catalog == null)
+            if (slotIds == null)
             {
                 return bar;
             }
 
-            var definitions = catalog.Definitions;
-            var filled = Math.Min(SlotCount, definitions.Count);
+            var filled = Math.Min(SlotCount, slotIds.Count);
             for (var index = 0; index < filled; index++)
             {
-                bar.Set(index, definitions[index].Id);
+                bar.Set(index, slotIds[index]);
             }
 
             return bar;
+        }
+
+        // A copy of this bar with the slot at a zero-based index holding the ability, or empty
+        // for null.
+        public AbilityBar With(int slotIndex, string abilityId)
+        {
+            var changed = FromSlots(slots);
+            changed.Set(slotIndex, abilityId);
+            return changed;
+        }
+
+        // The slots as the wire carries them: an ability id, or an empty string for an empty slot.
+        public string[] ToWireSlots()
+        {
+            var wire = new string[SlotCount];
+            for (var index = 0; index < SlotCount; index++)
+            {
+                wire[index] = slots[index] ?? string.Empty;
+            }
+
+            return wire;
         }
 
         // The key label of the slot at a zero-based index: 1 to 9, then 0.

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Appearance;
+using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
@@ -86,7 +87,7 @@ public sealed class SimulationSessionReleaseServiceTests
         var service = new SimulationSessionReleaseService(
             new GameServiceClient(httpClient),
             sessionStore,
-            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), questLogs),
+            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), questLogs),
             []);
         var session = CreateSession(Guid.NewGuid(), Guid.NewGuid(), "session-token", PlayerCarryState.Default);
         sessionStore.Register(session);

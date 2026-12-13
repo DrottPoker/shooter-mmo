@@ -21,8 +21,7 @@ as [Combat](GAME_FEATURES.md#combat) describes.
 
 Implemented as well: using an instant ability whose effects all deal damage to a
 hostile target. SimulationWorker takes an intent in the combat phase of the next
-tick, checks the [requirements](#requirements) except the ability bar there,
-refuses an ability out of range or while moving, spends the mana and the arrow,
+tick, checks the [requirements](#requirements) there, refuses an ability out of range or while moving, spends the mana and the arrow,
 starts the ability's own cooldown and the global cooldown, deals the damage at
 once through the hit path of the auto attack, and answers. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
@@ -42,9 +41,8 @@ content file, and the client resolves it at start like the other catalogs,
 without their restart check, as
 [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
 describes. The
-bar has ten slots, filled for development with every ability of the catalog in
-id order until bars are stored; the keys 1 to 9 and 0 or a click use a slot on
-the selected target. A slot shows a placeholder icon, its key, the running
+bar has ten slots and shows the character's stored bar as the worker sends it;
+the keys 1 to 9 and 0 or a click use a slot on the selected target. A slot shows a placeholder icon, its key, the running
 cooldown and the global cooldown, and why it cannot be used now. A slot that
 shows Out of range attacks a hostile target, which walks the character in, and
 uses the ability once it stands still in range, as
@@ -52,10 +50,24 @@ uses the ability once it stands still in range, as
 line above the bar, and a tooltip shows the ability's numbers for the
 character. The Debug menu (F2) keeps its Abilities tab as a check.
 
+Implemented as well: the stored ability bar. GameService stores each
+character's bar of ten slots, so it follows the character to every Shard and
+client, and checks only its shape. A character without a stored bar, such as a
+new one, and every development bot get the default bar: the abilities of the
+catalog in ordinal id order from slot 1, as many as the slots take. This rule
+stands in for [ability progression](#deferred-work), which decides later which
+abilities a character has. SimulationWorker refuses an ability that is not on
+the bar, right after the check that the ability exists, and stores a change
+that names only abilities of its catalog; the bar can change at any time, also
+in combat, and a change leaves the cooldowns as they are. Until the bar has an
+editor of its own, the Debug menu's Abilities tab places an ability in a slot
+or empties one. How the servers implement it is in
+[Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
+
 Planned: everything else below, in the order of [First Slices](#first-slices):
 casting with its cast bar, the Heal effect, the target rules for friendly
-targets, the stored bars with the worker's check of the ability bar, the action
-bar, changing the bar by drag and drop, the target frame's cast and status
+targets, the action bar and its storage, a window that lists the abilities to
+pick from, changing the bar by drag and drop, the target frame's cast and status
 effects, and the icon of a definition.
 
 ## Goals

@@ -16,7 +16,8 @@ namespace Mmorpg.Client.Ui
     // the message line above it, the ability tooltip, and the pieces over the world that it owns,
     // the health bars over damaged players, the floating damage numbers, and the death overlay.
     // It reads the combat, ability, inventory, and stat states and never decides range, damage,
-    // or death: a press of a slot always sends the ability, and the worker answers it. Only the
+    // or death: a press of a slot always sends the ability, and the worker answers it. The slots
+    // show the bar that the worker sent last, and are empty until the first. Only the
     // ability slots take the pointer. It places the world pieces after the camera moved, so they
     // stay on the heads they belong to.
     [DisallowMultipleComponent]
@@ -193,6 +194,7 @@ namespace Mmorpg.Client.Ui
             if (abilityController != null)
             {
                 abilityController.AbilityCompleted += OnAbilityCompleted;
+                abilityController.BarChanged += OnBarChanged;
             }
 
             subscribed = true;
@@ -217,6 +219,7 @@ namespace Mmorpg.Client.Ui
             if (abilityController != null)
             {
                 abilityController.AbilityCompleted -= OnAbilityCompleted;
+                abilityController.BarChanged -= OnBarChanged;
             }
 
             subscribed = false;
@@ -658,26 +661,80 @@ namespace Mmorpg.Client.Ui
 
             barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
             useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts);
-            bar = AbilityBar.CreateDevelopmentDefault(abilityCatalog);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
-                AbilityDefinition ability = null;
-                if (bar[index] != null)
-                {
-                    abilityCatalog.TryGetDefinition(bar[index], out ability);
-                }
-
-                slotAbilities[index] = ability;
                 var slot = barView[index];
-                slot.SetAbility(
-                    ability != null ? AbilityBarPresentation.Initials(abilityCatalog.GetDisplayName(ability.Id)) : null,
-                    ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
                 slot.Clicked += OnSlotClicked;
                 slot.HoverStarted += OnSlotHoverStarted;
                 slot.HoverEnded += OnSlotHoverEnded;
             }
 
+            FillSlots(true);
             HideAll();
+        }
+
+        // Shows the bar that the worker sent last in the slots. An ability that the client's
+        // catalog lacks leaves its slot empty. A use that waits for its slot is dropped when the
+        // slot's ability changed, and the tooltip follows the slot it shows. Only the slots whose
+        // ability changed are drawn again, unless every slot is asked for.
+        private void FillSlots(bool everySlot)
+        {
+            bar = abilityController != null ? abilityController.Bar : new AbilityBar();
+            for (var index = 0; index < AbilityBar.SlotCount; index++)
+            {
+                AbilityDefinition ability = null;
+                if (bar[index] != null && abilityCatalog != null)
+                {
+                    abilityCatalog.TryGetDefinition(bar[index], out ability);
+                }
+
+                if (!everySlot && ability == slotAbilities[index])
+                {
+                    continue;
+                }
+
+                slotAbilities[index] = ability;
+                barView[index].SetAbility(
+                    ability != null ? AbilityBarPresentation.Initials(abilityCatalog.GetDisplayName(ability.Id)) : null,
+                    ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
+                if (useFlow.QueuedSlotIndex == index)
+                {
+                    useFlow.Clear();
+                }
+
+                if (hoveredSlot != null && hoveredSlot.SlotIndex == index)
+                {
+                    RefreshHoveredTooltip();
+                }
+            }
+        }
+
+        private void RefreshHoveredTooltip()
+        {
+            var slot = hoveredSlot;
+            var tooltip = Tooltip;
+            if (tooltip == null)
+            {
+                return;
+            }
+
+            if (slotAbilities[slot.SlotIndex] == null)
+            {
+                tooltip.Hide(slot);
+                hoveredSlot = null;
+                return;
+            }
+
+            shownTooltipInputs = TooltipInputs();
+            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, messageLine.Rect, TooltipGap);
+        }
+
+        private void OnBarChanged()
+        {
+            if (barView != null)
+            {
+                FillSlots(false);
+            }
         }
 
         private static void SetActive(GameObject target, bool active)

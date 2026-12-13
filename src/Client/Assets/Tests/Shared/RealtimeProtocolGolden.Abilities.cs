@@ -4,8 +4,8 @@ using Mmorpg.GameProtocol;
 
 namespace Mmorpg.SharedTests
 {
-    // Ability intents, their results, the owner's ability cooldowns, and the ability events of a
-    // combat event batch.
+    // Ability intents, their results, the owner's ability cooldowns, the ability events of a
+    // combat event batch, and the owner's ability bar with the intents that change it.
     public static partial class RealtimeProtocolGolden
     {
         private const string HeavyStrike = "ability.heavy_strike";
@@ -17,6 +17,7 @@ namespace Mmorpg.SharedTests
             RegisterAbilityIntentCases(r);
             RegisterOwnerAbilityStateCases(r);
             RegisterAbilityEventCases(r);
+            RegisterAbilityBarCases(r);
         }
 
         private static void RegisterAbilityVectors(Registry r)
@@ -275,6 +276,137 @@ namespace Mmorpg.SharedTests
                             1,
                             abilityId: Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength)))
                         .ToArray())));
+        }
+
+        private static void RegisterAbilityBarCases(Registry r)
+        {
+            const RealtimeMessageType intent = RealtimeMessageType.AbilityBarIntent;
+            const RealtimeMessageType result = RealtimeMessageType.AbilityBarIntentResult;
+            const RealtimeMessageType bar = RealtimeMessageType.OwnerAbilityBar;
+
+            r.Vector(
+                "Combat/AbilityBarIntent/two abilities",
+                intent,
+                () => RealtimeProtocol.EncodeAbilityBarIntent(new RealtimeAbilityBarIntent(G(1), BarSlots(HeavyStrike, FireBolt))));
+            r.Vector(
+                "Combat/AbilityBarIntentResult/stored",
+                result,
+                () => RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(G(1), true, null)));
+            r.Vector(
+                "Combat/AbilityBarIntentResult/rejected",
+                result,
+                () => RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(
+                    G(1),
+                    false,
+                    new RealtimeError(RealtimeAbilityBarErrorCodes.Busy, "Raden sparas ännu ✓"))));
+            r.Vector(
+                "Combat/OwnerAbilityBar/two abilities",
+                bar,
+                () => RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(BarSlots(HeavyStrike, FireBolt))));
+            r.Vector(
+                "Combat/OwnerAbilityBar/empty",
+                bar,
+                () => RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(BarSlots())));
+
+            r.Accepts("Combat/AbilityBarIntent/baseline", AbilityBarIntentWire(BarSlots(HeavyStrike)));
+            r.Accepts("Combat/AbilityBarIntent/empty bar", AbilityBarIntentWire(BarSlots()));
+            r.Accepts("Combat/AbilityBarIntent/an ability twice", AbilityBarIntentWire(BarSlots(HeavyStrike, HeavyStrike)));
+            r.Accepts(
+                "Combat/AbilityBarIntent/the longest ability id",
+                AbilityBarIntentWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength))));
+            r.Rejects("Combat/AbilityBarIntent/empty operation id", AbilityBarIntentWire(BarSlots(), System.Guid.Empty));
+            r.Rejects("Combat/AbilityBarIntent/nine slots", AbilityBarIntentWire(BarSlots().Take(9).ToArray()));
+            r.Rejects(
+                "Combat/AbilityBarIntent/eleven slots",
+                AbilityBarIntentWire(BarSlots().Concat(new[] { string.Empty }).ToArray()));
+            r.Rejects(
+                "Combat/AbilityBarIntent/an ability id above its limit",
+                AbilityBarIntentWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength + 1))));
+            r.Rejects(
+                "Combat/AbilityBarIntent/without slots",
+                Wire.Message(RealtimeMessageType.AbilityBarIntent).Guid(G(1)));
+            r.RejectsEncode(
+                "Combat/AbilityBarIntent/empty operation id",
+                () => RealtimeProtocol.EncodeAbilityBarIntent(new RealtimeAbilityBarIntent(System.Guid.Empty, BarSlots())));
+            r.RejectsEncode(
+                "Combat/AbilityBarIntent/nine slots",
+                () => RealtimeProtocol.EncodeAbilityBarIntent(new RealtimeAbilityBarIntent(G(1), BarSlots().Take(9).ToArray())));
+            r.RejectsEncode(
+                "Combat/AbilityBarIntent/a null slot",
+                () => RealtimeProtocol.EncodeAbilityBarIntent(new RealtimeAbilityBarIntent(G(1), new string[RealtimeProtocolLimits.AbilityBarSlotCount])));
+
+            r.Accepts("Combat/AbilityBarIntentResult/stored baseline", AbilityBarIntentResultWire());
+            r.Accepts(
+                "Combat/AbilityBarIntentResult/rejected baseline",
+                AbilityBarIntentResultWire(succeeded: 0, error: ErrorFragment("ability_bar_invalid", "That ability cannot go on your bar.")));
+            r.Rejects("Combat/AbilityBarIntentResult/empty operation id", AbilityBarIntentResultWire(System.Guid.Empty));
+            r.Rejects("Combat/AbilityBarIntentResult/rejected without error", AbilityBarIntentResultWire(succeeded: 0));
+            r.Rejects(
+                "Combat/AbilityBarIntentResult/stored with an error",
+                AbilityBarIntentResultWire(error: ErrorFragment("ability_bar_busy", "message")));
+            r.RejectsEncode(
+                "Combat/AbilityBarIntentResult/rejected without error",
+                () => RealtimeProtocol.EncodeAbilityBarIntentResult(new RealtimeAbilityBarIntentResult(G(1), false, null)));
+
+            r.Accepts("Combat/OwnerAbilityBar/baseline", OwnerAbilityBarWire(BarSlots(HeavyStrike, FireBolt)));
+            r.Rejects("Combat/OwnerAbilityBar/nine slots", OwnerAbilityBarWire(BarSlots().Take(9).ToArray()));
+            r.Rejects(
+                "Combat/OwnerAbilityBar/an ability id above its limit",
+                OwnerAbilityBarWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength + 1))));
+            r.RejectsEncode(
+                "Combat/OwnerAbilityBar/a null slot",
+                () => RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(new string[RealtimeProtocolLimits.AbilityBarSlotCount])));
+
+            // Ten of the longest ids do not fit a packet, which the sender checks before it encodes.
+            r.RejectsOversize(
+                "Combat/OwnerAbilityBar/slots above the packet size",
+                () => RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                    Enumerable.Repeat(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength), RealtimeProtocolLimits.AbilityBarSlotCount).ToArray())));
+            r.RejectsOversize(
+                "Combat/AbilityBarIntent/slots above the packet size",
+                () => RealtimeProtocol.EncodeAbilityBarIntent(new RealtimeAbilityBarIntent(
+                    G(1),
+                    Enumerable.Repeat(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength), RealtimeProtocolLimits.AbilityBarSlotCount).ToArray())));
+        }
+
+        // A bar of ten slots whose first slots hold the abilities and the rest are empty strings.
+        private static string[] BarSlots(params string[] abilityIds)
+        {
+            return abilityIds
+                .Concat(Enumerable.Repeat(string.Empty, RealtimeProtocolLimits.AbilityBarSlotCount - abilityIds.Length))
+                .ToArray();
+        }
+
+        private static Wire AbilityBarIntentWire(string[] slots, System.Guid? operationId = null)
+        {
+            var wire = Wire.Message(RealtimeMessageType.AbilityBarIntent)
+                .Guid(operationId ?? G(1))
+                .U8((byte)slots.Length);
+            foreach (var slot in slots)
+            {
+                wire.Text(slot);
+            }
+
+            return wire;
+        }
+
+        private static Wire AbilityBarIntentResultWire(System.Guid? operationId = null, byte succeeded = 1, Wire error = null)
+        {
+            var wire = Wire.Message(RealtimeMessageType.AbilityBarIntentResult)
+                .Guid(operationId ?? G(1))
+                .U8(succeeded);
+            return error == null ? wire : wire.Append(error);
+        }
+
+        private static Wire OwnerAbilityBarWire(string[] slots)
+        {
+            var wire = Wire.Message(RealtimeMessageType.OwnerAbilityBar).U8((byte)slots.Length);
+            foreach (var slot in slots)
+            {
+                wire.Text(slot);
+            }
+
+            return wire;
         }
 
         private static RealtimeCombatEvent AbilityModel(

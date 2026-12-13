@@ -175,6 +175,22 @@ internal static class SimulationEndpoints
             .RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy)
             .WithMetadata(new SensitiveResponseAttribute());
 
+        // A session's character stores its whole ability bar, whose abilities the worker checked.
+        app.MapPost("/api/simulation-sessions/{simulationSessionId:guid}/ability-bar", async (
+            Guid simulationSessionId,
+            SimulationAbilityBarChangeRequest request,
+            ClaimsPrincipal principal,
+            SimulationAbilityBarService abilityBarService,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await abilityBarService.ChangeAsync(
+                simulationSessionId,
+                principal.GetSimulationWorkerId(),
+                request,
+                cancellationToken);
+            return result.ToHttpResult();
+        }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy);
+
         // A session's character lowers or raises its headwear, or in Development takes another
         // body model and look.
         app.MapPost("/api/simulation-sessions/{simulationSessionId:guid}/appearance", async (

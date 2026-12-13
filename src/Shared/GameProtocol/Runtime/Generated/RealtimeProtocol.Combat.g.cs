@@ -683,6 +683,78 @@ namespace Mmorpg.GameProtocol
         public RealtimeAbilityCooldown[] Cooldowns { get; }
     }
 
+    /// <summary>
+    /// Stores the character's whole ability bar.
+    /// </summary>
+    public sealed partial class RealtimeAbilityBarIntent
+    {
+        public RealtimeAbilityBarIntent(
+            Guid operationId,
+            string[] slots)
+        {
+            OperationId = operationId;
+            Slots = slots;
+        }
+
+        /// <summary>
+        /// Correlates the result.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// Every slot of the bar in order: an ability id, or an empty string for an empty slot.
+        /// </summary>
+        public string[] Slots { get; }
+    }
+
+    /// <summary>
+    /// The outcome of an ability bar intent. A stored bar's OwnerAbilityBar comes before it.
+    /// </summary>
+    public sealed partial class RealtimeAbilityBarIntentResult
+    {
+        public RealtimeAbilityBarIntentResult(
+            Guid operationId,
+            bool succeeded,
+            RealtimeError error)
+        {
+            OperationId = operationId;
+            Succeeded = succeeded;
+            Error = error;
+        }
+
+        /// <summary>
+        /// The intent this answers.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// Whether the bar was stored.
+        /// </summary>
+        public bool Succeeded { get; }
+
+        /// <summary>
+        /// Why the intent failed.
+        /// </summary>
+        public RealtimeError Error { get; }
+    }
+
+    /// <summary>
+    /// The owner's ability bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+    /// </summary>
+    public sealed partial class RealtimeOwnerAbilityBar
+    {
+        public RealtimeOwnerAbilityBar(
+            string[] slots)
+        {
+            Slots = slots;
+        }
+
+        /// <summary>
+        /// Every slot of the bar in order: an ability id, or an empty string for an empty slot.
+        /// </summary>
+        public string[] Slots { get; }
+    }
+
     // Encoding, decoding, and validation of the Combat family.
     public static partial class RealtimeProtocol
     {
@@ -1784,6 +1856,320 @@ namespace Mmorpg.GameProtocol
             }
 
             return SatisfiesRules(value);
+        }
+
+        /// <summary>
+        /// Stores the character's whole ability bar.
+        /// </summary>
+        public static byte[] EncodeAbilityBarIntent(RealtimeAbilityBarIntent intent)
+        {
+            if (!IsValidAbilityBarIntent(intent))
+            {
+                throw new ArgumentException("Ability bar intent is invalid.", nameof(intent));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.AbilityBarIntent, SizeOfAbilityBarIntent(intent));
+            WriteAbilityBarIntent(ref writer, intent);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeAbilityBarIntent(byte[] data, out RealtimeAbilityBarIntent intent, out string error)
+        {
+            intent = null;
+            if (!TryStartPacket(data, RealtimeMessageType.AbilityBarIntent, out var reader, out error)
+                || !TryReadAbilityBarIntent(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidAbilityBarIntent(decoded))
+            {
+                error = "Ability bar intent is invalid.";
+                return false;
+            }
+
+            intent = decoded;
+            return true;
+        }
+
+        private static void WriteAbilityBarIntent(ref PacketWriter writer, RealtimeAbilityBarIntent value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteByte((byte)value.Slots.Length);
+            foreach (var item in value.Slots)
+            {
+                writer.WriteString(item);
+            }
+        }
+
+        private static int SizeOfAbilityBarIntent(RealtimeAbilityBarIntent value)
+        {
+            var size = 16;
+            size += 1;
+            foreach (var item in value.Slots)
+            {
+                size += StringSize(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadAbilityBarIntent(ref PacketReader reader, out RealtimeAbilityBarIntent value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var slotsCount, out error))
+            {
+                return false;
+            }
+
+            if (slotsCount < 10 || slotsCount > AbilityBarSlotCount)
+            {
+                error = "Ability bar intent slots count is invalid.";
+                return false;
+            }
+
+            var slots = new string[slotsCount];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                if (!reader.TryReadString(MaximumDefinitionIdLength, out var element, out error, allowBlank: true))
+                {
+                    return false;
+                }
+
+                slots[index] = element;
+            }
+
+            value = new RealtimeAbilityBarIntent(operationId, slots);
+            return true;
+        }
+
+        private static bool IsValidAbilityBarIntent(RealtimeAbilityBarIntent value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || value.Slots == null
+                || value.Slots.Length < 10
+                || value.Slots.Length > AbilityBarSlotCount)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Slots)
+            {
+                if (item == null || item.Length > MaximumDefinitionIdLength)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The outcome of an ability bar intent. A stored bar's OwnerAbilityBar comes before it.
+        /// </summary>
+        public static byte[] EncodeAbilityBarIntentResult(RealtimeAbilityBarIntentResult result)
+        {
+            if (!IsValidAbilityBarIntentResult(result))
+            {
+                throw new ArgumentException("Ability bar intent result is invalid.", nameof(result));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.AbilityBarIntentResult, SizeOfAbilityBarIntentResult(result));
+            WriteAbilityBarIntentResult(ref writer, result);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeAbilityBarIntentResult(byte[] data, out RealtimeAbilityBarIntentResult result, out string error)
+        {
+            result = null;
+            if (!TryStartPacket(data, RealtimeMessageType.AbilityBarIntentResult, out var reader, out error)
+                || !TryReadAbilityBarIntentResult(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidAbilityBarIntentResult(decoded))
+            {
+                error = "Ability bar intent result is invalid.";
+                return false;
+            }
+
+            result = decoded;
+            return true;
+        }
+
+        private static void WriteAbilityBarIntentResult(ref PacketWriter writer, RealtimeAbilityBarIntentResult value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteBoolean(value.Succeeded);
+            if (!value.Succeeded)
+            {
+                WriteError(ref writer, value.Error);
+            }
+        }
+
+        private static int SizeOfAbilityBarIntentResult(RealtimeAbilityBarIntentResult value)
+        {
+            var size = 17;
+            if (!value.Succeeded)
+            {
+                size += SizeOfError(value.Error);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadAbilityBarIntentResult(ref PacketReader reader, out RealtimeAbilityBarIntentResult value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadBoolean(out var succeeded, out error))
+            {
+                return false;
+            }
+
+            RealtimeError errorValue = null;
+            if (!succeeded)
+            {
+                if (!TryReadError(ref reader, out errorValue, out error))
+                {
+                    return false;
+                }
+            }
+
+            value = new RealtimeAbilityBarIntentResult(operationId, succeeded, errorValue);
+            return true;
+        }
+
+        private static bool IsValidAbilityBarIntentResult(RealtimeAbilityBarIntentResult value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || !value.Succeeded != (value.Error != null)
+                || (value.Error != null && !IsValidError(value.Error)))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The owner's ability bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+        /// </summary>
+        public static byte[] EncodeOwnerAbilityBar(RealtimeOwnerAbilityBar bar)
+        {
+            if (!IsValidOwnerAbilityBar(bar))
+            {
+                throw new ArgumentException("Owner ability bar is invalid.", nameof(bar));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.OwnerAbilityBar, SizeOfOwnerAbilityBar(bar));
+            WriteOwnerAbilityBar(ref writer, bar);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeOwnerAbilityBar(byte[] data, out RealtimeOwnerAbilityBar bar, out string error)
+        {
+            bar = null;
+            if (!TryStartPacket(data, RealtimeMessageType.OwnerAbilityBar, out var reader, out error)
+                || !TryReadOwnerAbilityBar(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidOwnerAbilityBar(decoded))
+            {
+                error = "Owner ability bar is invalid.";
+                return false;
+            }
+
+            bar = decoded;
+            return true;
+        }
+
+        private static void WriteOwnerAbilityBar(ref PacketWriter writer, RealtimeOwnerAbilityBar value)
+        {
+            writer.WriteByte((byte)value.Slots.Length);
+            foreach (var item in value.Slots)
+            {
+                writer.WriteString(item);
+            }
+        }
+
+        private static int SizeOfOwnerAbilityBar(RealtimeOwnerAbilityBar value)
+        {
+            var size = 0;
+            size += 1;
+            foreach (var item in value.Slots)
+            {
+                size += StringSize(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadOwnerAbilityBar(ref PacketReader reader, out RealtimeOwnerAbilityBar value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadByte(out var slotsCount, out error))
+            {
+                return false;
+            }
+
+            if (slotsCount < 10 || slotsCount > AbilityBarSlotCount)
+            {
+                error = "Owner ability bar slots count is invalid.";
+                return false;
+            }
+
+            var slots = new string[slotsCount];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                if (!reader.TryReadString(MaximumDefinitionIdLength, out var element, out error, allowBlank: true))
+                {
+                    return false;
+                }
+
+                slots[index] = element;
+            }
+
+            value = new RealtimeOwnerAbilityBar(slots);
+            return true;
+        }
+
+        private static bool IsValidOwnerAbilityBar(RealtimeOwnerAbilityBar value)
+        {
+            if (value == null
+                || value.Slots == null
+                || value.Slots.Length < 10
+                || value.Slots.Length > AbilityBarSlotCount)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Slots)
+            {
+                if (item == null || item.Length > MaximumDefinitionIdLength)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static void WriteCombatEvent(ref PacketWriter writer, RealtimeCombatEvent value)

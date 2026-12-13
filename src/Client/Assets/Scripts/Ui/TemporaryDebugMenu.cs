@@ -21,7 +21,8 @@ namespace Mmorpg.Client.Ui
     // the player and the pointer are, a quick check of the frame and the connection, and what the
     // world draws for debugging, such as the collision; Performance, Network, and Movement show the
     // details, and Abilities uses an ability on the selected target and shows the worker's answer
-    // and the raw cooldowns by id, as a check beside the ability bar. It is closed when a World
+    // and the raw cooldowns by id, as a check beside the ability bar, and edits the character's
+    // ability bar until the bar has an editor of its own. It is closed when a World
     // scene loads, and refreshes its values four times a second, the pace the frame telemetry
     // changes at. Every frame, network, and correction number comes from the client measurements,
     // which also record to a file on request. It also runs the World scene's session check and
@@ -129,6 +130,7 @@ namespace Mmorpg.Client.Ui
         private TextMeshProUGUI abilityTarget;
         private TextMeshProUGUI abilityResult;
         private TextMeshProUGUI abilityCooldowns;
+        private TemporaryDebugAbilityBarSection abilityBar;
 
         public bool IsOpen
         {
@@ -368,6 +370,14 @@ namespace Mmorpg.Client.Ui
                 page,
                 "The worker checks every rule and answers with an error code; the client checks "
                 + "nothing, so every refusal shows here.");
+
+            abilityBar = new TemporaryDebugAbilityBarSection(page, abilities, texts, SetAbilityBarStatus, DebugAbilities);
+        }
+
+        private void SetAbilityBarStatus(string text, Color color)
+        {
+            SetStatus(text, color);
+            nextRefreshTime = 0f;
         }
 
         private void UseAbility(string abilityId)
@@ -608,9 +618,11 @@ namespace Mmorpg.Client.Ui
                 Set(abilityTarget, "-", WorldDebugHealth.Unavailable);
                 Set(abilityResult, "-", WorldDebugHealth.Unavailable);
                 Set(abilityCooldowns, "-", WorldDebugHealth.Unavailable);
+                abilityBar?.Refresh();
                 return;
             }
 
+            abilityBar?.Refresh();
             var target = abilities.TargetEntityId;
             Set(
                 abilityTarget,
