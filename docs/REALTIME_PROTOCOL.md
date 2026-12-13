@@ -1311,14 +1311,18 @@ describes.
   and `DestinationZ`; `RestoreHealth` (3) with none; `SetInvulnerable` (4)
   with `Enabled`; `SetLevel` (5) with `Level`, a u16 from 1 to
   `MaximumAdminCharacterLevel` (10,000), above the highest level of the
-  progression rules GameService refuses it; and `GrantExperience` (6) with
-  `Experience`, an i64 from 1 to 1,000,000,000. The worker carries out the
-  first four itself and sends the level and the experience to GameService.
+  progression rules GameService refuses it; `GrantExperience` (6) with
+  `Experience`, an i64 from 1 to 1,000,000,000; and, since protocol 53,
+  `GrantCurrency` (7) with `Currency`, an i64 from 1 to 1,000,000,000, which
+  GameService refuses when the balance would exceed its maximum. The worker
+  carries out the first four itself and sends the level, the experience, and
+  the currency to GameService.
 - `AdminIntentResult` (40) echoes the operation id and kind, and carries an
   `Error` when it failed, such as `admin_tools_disabled` from a worker without
-  the tools or GameService's refusal of a level or experience tool. A changed
-  level or experience reaches the owner before it as an
-  `OwnerProgressionChanged`.
+  the tools or GameService's refusal of a level, experience, or currency tool. A
+  changed level or experience reaches the owner before it as an
+  `OwnerProgressionChanged`, and a changed balance as an
+  `OwnerItemStateChanged` with the intent's operation id.
 - `AdminStateChanged` (41) sends the owner its `SpeedPercent`, in the same
   range, and `Invulnerable`. A worker with the tools sends it after every
   `JoinAccepted` and after every change of either, so a client that never

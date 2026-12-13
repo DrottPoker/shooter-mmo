@@ -11,7 +11,8 @@ namespace Mmorpg.GameService.Quests.Transactions.Handlers;
 // in the Development environment. The quest tools go around the givers, the NPCs, the level, and
 // the required quests, but keep the quest log valid, so the normal quest actions go on from
 // wherever they leave a quest. The progression tools set a level or grant experience through
-// Characters' rules, as play would.
+// Characters' rules, as play would, and the currency tool credits the balance through the wallet,
+// as a quest's Gold reward does.
 internal sealed partial class QuestCommandHandler :
     IItemCommandHandler<AdminAcceptQuestCommand>,
     IItemCommandHandler<AdminCompleteQuestObjectiveCommand>,
@@ -21,8 +22,12 @@ internal sealed partial class QuestCommandHandler :
     IItemCommandHandler<AdminResetQuestChainCommand>,
     IItemCommandHandler<AdminResetQuestsCommand>,
     IItemCommandHandler<AdminSetCharacterLevelCommand>,
-    IItemCommandHandler<AdminGrantExperienceCommand>
+    IItemCommandHandler<AdminGrantExperienceCommand>,
+    IItemCommandHandler<AdminGrantCurrencyCommand>
 {
+    // The source id of the currency tool's ledger rows.
+    public const string AdminCurrencySourceId = "admin_menu";
+
     // An active quest, a completed quest that does not repeat, and a full quest log still
     // refuse, so the stored state stays one the normal rules could reach.
     public async Task ExecuteAsync(
@@ -246,6 +251,42 @@ internal sealed partial class QuestCommandHandler :
                 LevelAfter = experience.After.Level
             });
         ProgressionSection.Set(context.Journal, command.CharacterId, experience);
+    }
+
+    // The admin_grant ledger row names the Admin menu and the operation, and the touched character
+    // carries the new balance to the worker and the client.
+    public async Task ExecuteAsync(
+        ItemTransactionContext context,
+        AdminGrantCurrencyCommand command,
+        CancellationToken cancellationToken)
+    {
+        context.Authority.EnsureSimulationWorkerAuthority();
+        if (command.Amount < 1 || command.Amount > CurrencyRules.MaximumBalance)
+        {
+            ItemTransactionContext.Reject(
+                ItemTransactionErrorCodes.SimulationOperationInvalid,
+                "A currency grant is from 1 to " + CurrencyRules.MaximumBalance + ".");
+        }
+
+        await context.Locks.LockCharacterStateForIdempotentEventAsync(command.CharacterId, cancellationToken);
+        var credit = await characterWallet.CreditAsync(
+            context.Scope,
+            command.CharacterId,
+            command.Amount,
+            new CurrencyChangeSource(CurrencySourceKinds.AdminGrant, AdminCurrencySourceId, context.OperationId),
+            cancellationToken);
+        if (!credit.Succeeded)
+        {
+            ItemTransactionContext.Reject(
+                ItemTransactionErrorCodes.CurrencyLimitExceeded,
+                "The grant would exceed the maximum balance.");
+        }
+
+        context.Journal.TouchCharacter(command.CharacterId);
+        context.Journal.AddMetadataAudit(
+            "character_admin_currency_granted",
+            new { command.CharacterId, Currency = credit.Before },
+            new { command.CharacterId, command.Amount, Currency = credit.After });
     }
 
     // Forgets the chosen quests that the log holds, or every quest it holds, with the items of

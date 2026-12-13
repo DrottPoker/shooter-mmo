@@ -743,6 +743,13 @@ wall and leaves the lake through its south wall. See
   outside these bounds sends nothing and says so, and the tab shows the answer
   to its last request, `Done.` or the reason it was refused. A raised level
   shows the level-up like a kill, a lowered one shows none.
+- **Gold** shows the character's balance, such as `12,500 gold`, and
+  `Grant gold` adds 1 to 1,000,000,000 gold to it, which a Development
+  GameService credits with an `admin_grant` ledger row. The balance in the
+  Inventory window changes with it. A number outside these bounds sends nothing
+  and says so, and GameService refuses a grant that would take the balance above
+  1,000,000,000,000; the tab shows the answer to its last request, `Done.` or
+  the reason it was refused.
 - **Quests** lists every quest by title with the character's state, such as
   `available`, `needs an earlier quest`, `active, step 1 of 2`, or `completed 2
   times, available again`. `Accept` takes a quest around its giver, level, and

@@ -4,7 +4,7 @@ namespace Mmorpg.GameService.Quests;
 // whose quest capability the worker validated for this operation; abandoning and kill credits
 // need none. A kill credit names the credited Mob's actor definition, tags, level, and experience
 // percent instead of a quest. The Admin menu's progression tools name a Level or an Experience
-// instead. QuestCatalogRevision is the revision of the quest catalog the worker runs. The route
+// instead, and its currency tool a Currency amount. QuestCatalogRevision is the revision of the quest catalog the worker runs. The route
 // answers with a SimulationItemOperationResponse, whose questLog section names the quests the
 // action changed and whose progression section the character's progression after a grant.
 internal sealed record SimulationQuestOperationRequest(
@@ -26,4 +26,5 @@ internal sealed record SimulationQuestOperationRequest(
     int? MobLevel = null,
     int? MobExperiencePercent = null,
     int? Level = null,
-    long? Experience = null);
+    long? Experience = null,
+    long? Currency = null);

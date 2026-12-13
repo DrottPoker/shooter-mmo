@@ -640,9 +640,9 @@ Currency is a balance on the character, not an item:
   id, the item operation that committed it when there is one, the signed
   delta, and the balance after, in the same transaction as the change. The
   source kinds are the starting balance, vendor purchases and sales, insurance,
-  and Development grants; balances that existed before the ledger opened it
-  with one opening row. Each character's ledger deltas therefore sum to its
-  balance.
+  quest rewards, Development grants, and admin menu grants; balances that
+  existed before the ledger opened it with one opening row. Each character's
+  ledger deltas therefore sum to its balance.
 - Currency is one integer unit. Its display name and the starting balance are
   catalog content, today Gold and 100, enough for a starter tool and some
   arrows. The name is text, which only the client reads from the item text

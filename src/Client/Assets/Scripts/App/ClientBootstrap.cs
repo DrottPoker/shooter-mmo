@@ -735,7 +735,8 @@ namespace Mmorpg.Client.App
                         combatController,
                         inventoryWindowRequests,
                         questController,
-                        progression));
+                        progression,
+                        inventoryController.State));
             }
 
             var inventoryWindows = AddSceneComponentIfMissing<InventoryWindows>(

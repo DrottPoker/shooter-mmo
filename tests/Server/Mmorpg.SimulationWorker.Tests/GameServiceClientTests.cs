@@ -451,9 +451,10 @@ public sealed class GameServiceClientTests
         Assert.Equal(150, body.RootElement.GetProperty("mobExperiencePercent").GetInt32());
     }
 
-    // The Admin menu's progression tools name their level or experience and no quest.
+    // The Admin menu's progression and currency tools name their level, experience, or currency
+    // and no quest.
     [Fact]
-    public async Task AdminProgressionToolsSendTheirLevelOrExperience()
+    public async Task AdminGameServiceToolsSendTheirLevelExperienceOrCurrency()
     {
         var characterId = Guid.NewGuid();
         var setLevel = QuestOperation(characterId) with
@@ -465,6 +466,7 @@ public sealed class GameServiceClientTests
             Level = 7
         };
         var grant = setLevel with { OperationId = Guid.NewGuid(), OperationKind = "admin_grant_experience", Level = null, Experience = 1500 };
+        var gold = setLevel with { OperationId = Guid.NewGuid(), OperationKind = "admin_grant_currency", Level = null, Currency = 250_000 };
         var current = setLevel;
         var handler = new RecordingHttpMessageHandler(_ => CreateJsonResponse(ProgressionTransaction(current, characterId, level: 7)));
         var client = CreateClient(handler);
@@ -472,18 +474,26 @@ public sealed class GameServiceClientTests
         var levelResult = await client.MutateSimulationQuestsAsync(Guid.NewGuid(), setLevel, CancellationToken.None);
         current = grant;
         var grantResult = await client.MutateSimulationQuestsAsync(Guid.NewGuid(), grant, CancellationToken.None);
+        current = gold;
+        var goldResult = await client.MutateSimulationQuestsAsync(Guid.NewGuid(), gold, CancellationToken.None);
 
         Assert.True(levelResult.Succeeded, levelResult.Error?.Message);
         Assert.True(grantResult.Succeeded, grantResult.Error?.Message);
+        Assert.True(goldResult.Succeeded, goldResult.Error?.Message);
         Assert.Equal(new SimulationProgressionChange(characterId, 7, 5, 900, 2, 10, 0), levelResult.Value!.Progression);
 
         using var levelBody = JsonDocument.Parse(handler.Requests[0].Body);
         Assert.Equal(7, levelBody.RootElement.GetProperty("level").GetInt32());
         Assert.Equal(JsonValueKind.Null, levelBody.RootElement.GetProperty("experience").ValueKind);
+        Assert.Equal(JsonValueKind.Null, levelBody.RootElement.GetProperty("currency").ValueKind);
         Assert.Equal(JsonValueKind.Null, levelBody.RootElement.GetProperty("questId").ValueKind);
         using var grantBody = JsonDocument.Parse(handler.Requests[1].Body);
         Assert.Equal(1500, grantBody.RootElement.GetProperty("experience").GetInt64());
         Assert.Equal(JsonValueKind.Null, grantBody.RootElement.GetProperty("level").ValueKind);
+        using var goldBody = JsonDocument.Parse(handler.Requests[2].Body);
+        Assert.Equal("admin_grant_currency", goldBody.RootElement.GetProperty("operationKind").GetString());
+        Assert.Equal(250_000, goldBody.RootElement.GetProperty("currency").GetInt64());
+        Assert.Equal(JsonValueKind.Null, goldBody.RootElement.GetProperty("experience").ValueKind);
     }
 
     // The worker sends the progression to the owner as the realtime protocol carries it, so one of

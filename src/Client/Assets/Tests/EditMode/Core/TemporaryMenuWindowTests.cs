@@ -76,6 +76,27 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Top(lastRow), Is.LessThanOrEqualTo(Bottom(labelRow) + 0.01f));
         }
 
+        // A tab is as wide as its label needs and the tabs share the rest, so a long label keeps its
+        // full size while the row has room, instead of shrinking to the share of a short one.
+        [Test]
+        public void ALongTabLabelGetsTheWidthItNeeds()
+        {
+            window.AddTab("Look");
+            window.AddTab("Movement");
+            window.SetVisible(true);
+            var tabs = (RectTransform)window.Root.Find("Tabs");
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(tabs);
+
+            var look = (RectTransform)tabs.GetChild(0);
+            var movement = (RectTransform)tabs.GetChild(1);
+            Assert.That(movement.rect.width, Is.GreaterThan(look.rect.width));
+            var label = movement.GetComponentInChildren<TMPro.TextMeshProUGUI>();
+            label.enableAutoSizing = false;
+            label.fontSize = TemporaryMenuWindow.TabFontSize;
+            Assert.That(label.rectTransform.rect.width, Is.GreaterThanOrEqualTo(label.GetPreferredValues(label.text).x));
+        }
+
         private static RectTransform Row(Component value)
         {
             return (RectTransform)value.transform.parent;

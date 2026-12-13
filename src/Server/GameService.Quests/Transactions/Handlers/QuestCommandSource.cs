@@ -91,6 +91,10 @@ internal sealed class QuestCommandSource : IItemCommandSource
             new ItemCommandRegistration<AdminGrantExperienceCommand>(
                 QuestOperationKinds.AdminGrantExperience,
                 static command => command.CharacterId,
+                quest),
+            new ItemCommandRegistration<AdminGrantCurrencyCommand>(
+                QuestOperationKinds.AdminGrantCurrency,
+                static command => command.CharacterId,
                 quest)
         ];
     }

@@ -142,10 +142,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(tab.ResultText, Is.EqualTo("Set level 60..."));
 
                 tab.ForgetPending();
-                Assert.That(tab.ResultText, Is.EqualTo(TemporaryAdminProgressionTab.NoAnswerText));
+                Assert.That(tab.ResultText, Is.EqualTo(TemporaryAdminIntentResultLine.NoAnswerText));
 
                 tab.OnIntentCompleted(new RealtimeAdminIntentResult(sent[0].Intent.OperationId, RealtimeAdminIntentKind.SetLevel, true, null));
-                Assert.That(tab.ResultText, Is.EqualTo(TemporaryAdminProgressionTab.NoAnswerText));
+                Assert.That(tab.ResultText, Is.EqualTo(TemporaryAdminIntentResultLine.NoAnswerText));
             }
         }
 

@@ -1169,7 +1169,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived` | `TrySendCombatIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
-| `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel` and `GrantExperience` kinds |
+| `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
 | `IRealtimeCharacterStatsChannel` | `OwnerCharacterStats` | `CharacterStatsChanged`, `CharacterStats`: the controlled character's latest stat sheet as the worker sent it, null until the first one of a joined session and cleared with the session. `CharacterStatsClientState` follows it, see [Equipment Window Stats](#equipment-window-stats) | none |
 
@@ -1694,9 +1694,10 @@ About 4,500 terrain triangles of the Development World 2 highlands draw in the
 Editor at well over 100 FPS.
 
 `TemporaryAdminMenu`, toggled by `ToggleAdminMenu` through the window manager,
-holds the development admin tools in six tabs, Look, Movement, Combat, Storage,
-Quests, and Level; a tab label that does not fit its tab shrinks down to 10
-points.
+holds the development admin tools in seven tabs, Look, Movement, Combat,
+Storage, Quests, Level, and Gold. A tab of `TemporaryMenuWindow` is as wide as
+its label at 14 points, and the tabs share the rest of the row, so a label
+shrinks, down to 10 points, only when the row is full.
 They are available while `IRealtimeAdminChannel.AdminState` is set, which a
 worker that allows the tools sends after every join; otherwise the tabs are
 greyed out and the footer says why. Look steps the stored body model and look
@@ -1709,7 +1710,14 @@ level against `RealtimeProtocolLimits.MaximumAdminCharacterLevel` and an amount
 of experience against the protocol's 1 to 1,000,000,000 before it sends
 `SetLevel` or `GrantExperience` through the menu's sender, and shows the answer
 to its own last intent, the error message of a refused one; the changed
-progression arrives before the answer and moves the readout. The menu is a
+progression arrives before the answer and moves the readout. Gold,
+`TemporaryAdminCurrencyTab`, reads out the balance of the
+`InventoryClientState`'s full snapshot, checks an amount against the protocol's
+1 to 1,000,000,000 before it sends `GrantCurrency`, and shows the answer the same
+way; the new balance arrives before the answer as an `OwnerItemStateChanged`,
+which the inventory patches. Both tabs keep their pending intents and result
+line in a `TemporaryAdminIntentResultLine`, which says that no answer came when
+the tools go off or the session ends first. The menu is a
 world menu provider: while it is open, the right-click menu offers `Teleport
 here` after `Walk here`, and after `Pick a spot` that option comes first, so a
 left click on the ground teleports and Escape cancels the pick before it closes

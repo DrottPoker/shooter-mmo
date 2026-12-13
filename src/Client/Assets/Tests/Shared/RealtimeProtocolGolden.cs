@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 52;
+        public const ushort PinnedVersion = 53;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -345,7 +345,8 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeAppearanceIntentKind>(failures, "LowerHeadwear=1 RaiseHeadwear=2 SetDevelopmentLook=3");
             ExpectEnum<RealtimeAdminIntentKind>(
                 failures,
-                "SetMovementSpeed=1 Teleport=2 RestoreHealth=3 SetInvulnerable=4 SetLevel=5 GrantExperience=6");
+                "SetMovementSpeed=1 Teleport=2 RestoreHealth=3 SetInvulnerable=4 SetLevel=5 GrantExperience=6 "
+                + "GrantCurrency=7");
             ExpectEnum<RealtimeProgressionChangeReason>(failures, "Snapshot=1 MobKill=2 QuestReward=3 Admin=4");
             ExpectEnum<RealtimeQuestIntentKind>(
                 failures,
@@ -366,7 +367,7 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 34 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 35 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);

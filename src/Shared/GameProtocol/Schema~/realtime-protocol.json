@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 52,
+    "version": 53,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -552,7 +552,8 @@
         { "name": "RestoreHealth", "value": 3 },
         { "name": "SetInvulnerable", "value": 4 },
         { "name": "SetLevel", "value": 5 },
-        { "name": "GrantExperience", "value": 6 }
+        { "name": "GrantExperience", "value": 6 },
+        { "name": "GrantCurrency", "value": 7 }
       ]
     },
     {
@@ -3227,7 +3228,7 @@
       "direction": "clientToServer",
       "channel": "OwnerChannel",
       "delivery": "reliableOrdered",
-      "description": "A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, or experience. Only a worker that allows the admin tools accepts it; the level and the experience go through GameService, which carries them out only in Development.",
+      "description": "A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, experience, or currency. Only a worker that allows the admin tools accepts it; the level, the experience, and the currency go through GameService, which carries them out only in Development.",
       "parameter": "intent",
       "fields": [
         { "name": "OperationId", "type": "guid", "nonEmpty": true, "description": "Correlates the result." },
@@ -3257,6 +3258,12 @@
             "type": "i64",
             "absent": 0,
             "description": "The experience to grant, which levels up as far as it reaches."
+          },
+          {
+            "name": "Currency",
+            "type": "i64",
+            "absent": 0,
+            "description": "The currency to credit to the character's balance, which GameService refuses when the balance would exceed its maximum."
           }
         ],
         "cases": [
@@ -3282,6 +3289,10 @@
           {
             "kinds": [ { "kind": "GrantExperience", "factory": "CreateGrantExperience" } ],
             "fields": [ { "field": "Experience", "minimum": 1, "maximum": 1000000000 } ]
+          },
+          {
+            "kinds": [ { "kind": "GrantCurrency", "factory": "CreateGrantCurrency" } ],
+            "fields": [ { "field": "Currency", "minimum": 1, "maximum": 1000000000 } ]
           }
         ]
       }
@@ -3293,7 +3304,7 @@
       "direction": "serverToClient",
       "channel": "OwnerChannel",
       "delivery": "reliableOrdered",
-      "description": "The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, and a changed level or experience comes before it as an OwnerProgressionChanged.",
+      "description": "The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, a changed level or experience comes before it as an OwnerProgressionChanged, and a changed balance comes before it as an OwnerItemStateChanged.",
       "parameter": "result",
       "runtimeSizeCheck": true,
       "fields": [

@@ -46,6 +46,10 @@ namespace Mmorpg.SharedTests
                 intent,
                 () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantExperience(G(1), 1500)));
             r.Vector(
+                "Admin/AdminIntent/grant currency",
+                intent,
+                () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantCurrency(G(1), 250000)));
+            r.Vector(
                 "Admin/AdminIntentResult/accepted",
                 result,
                 () => RealtimeProtocol.EncodeAdminIntentResult(new RealtimeAdminIntentResult(
@@ -106,9 +110,15 @@ namespace Mmorpg.SharedTests
             r.Rejects("Admin/AdminIntent/negative experience", AdminIntentWire(6, Wire.Fragment().I64(-1)));
             r.Rejects("Admin/AdminIntent/experience above the most", AdminIntentWire(6, Wire.Fragment().I64(1000000001)));
             r.Rejects("Admin/AdminIntent/experience without a value", AdminIntentWire(6, Wire.Fragment().I32(1)));
+            r.Accepts("Admin/AdminIntent/least currency", AdminIntentWire(7, Wire.Fragment().I64(1)));
+            r.Accepts("Admin/AdminIntent/most currency", AdminIntentWire(7, Wire.Fragment().I64(1000000000)));
+            r.Rejects("Admin/AdminIntent/currency 0", AdminIntentWire(7, Wire.Fragment().I64(0)));
+            r.Rejects("Admin/AdminIntent/negative currency", AdminIntentWire(7, Wire.Fragment().I64(-1)));
+            r.Rejects("Admin/AdminIntent/currency above the most", AdminIntentWire(7, Wire.Fragment().I64(1000000001)));
+            r.Rejects("Admin/AdminIntent/currency without a value", AdminIntentWire(7, Wire.Fragment().I32(1)));
             r.Rejects("Admin/AdminIntent/empty operation id", AdminIntentWire(3, Wire.Fragment(), operationId: Guid.Empty));
             r.Rejects("Admin/AdminIntent/kind 0", AdminIntentWire(0, Wire.Fragment()));
-            r.Rejects("Admin/AdminIntent/kind 7", AdminIntentWire(7, Wire.Fragment()));
+            r.Rejects("Admin/AdminIntent/kind 8", AdminIntentWire(8, Wire.Fragment()));
             r.RejectsEncode(
                 "Admin/AdminIntent/empty operation id",
                 () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateRestoreHealth(Guid.Empty)));
@@ -130,6 +140,12 @@ namespace Mmorpg.SharedTests
             r.RejectsEncode(
                 "Admin/AdminIntent/experience above the most",
                 () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantExperience(G(1), 1000000001)));
+            r.RejectsEncode(
+                "Admin/AdminIntent/currency 0",
+                () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantCurrency(G(1), 0)));
+            r.RejectsEncode(
+                "Admin/AdminIntent/currency above the most",
+                () => RealtimeProtocol.EncodeAdminIntent(RealtimeAdminIntent.CreateGrantCurrency(G(1), 1000000001)));
         }
 
         private static void RegisterAdminResultCases(Registry r)

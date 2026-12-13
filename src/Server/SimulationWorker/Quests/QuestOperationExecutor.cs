@@ -27,16 +27,19 @@ public static class QuestOperationKinds
     public const string AdminResetChain = "admin_reset_quest_chain";
     public const string AdminResetAll = "admin_reset_quests";
 
-    // The development progression tools of the Admin menu, which run on the quest route too.
+    // The development progression and currency tools of the Admin menu, which run on the quest
+    // route too.
     public const string AdminSetLevel = "admin_set_character_level";
     public const string AdminGrantExperience = "admin_grant_experience";
+    public const string AdminGrantCurrency = "admin_grant_currency";
 }
 
 // One quest action of a live character. QuestNpcActorId is the actor definition of the NPC whose
 // quests capability the open interaction validated, or null outside an interaction. A Mob kill
 // credit names the credited Mob's actor definition, tags, level, and experience percent instead of
 // a quest, and since no client intent caused it, its quest log change names no operation. The
-// Admin menu's progression tools name a Level or an Experience instead of a quest.
+// Admin menu's progression tools name a Level or an Experience instead of a quest, and its
+// currency tool a Currency amount.
 public sealed record QuestOperation(
     Guid OperationId,
     string OperationKind,
@@ -50,7 +53,8 @@ public sealed record QuestOperation(
     int? MobLevel = null,
     int? MobExperiencePercent = null,
     int? Level = null,
-    long? Experience = null)
+    long? Experience = null,
+    long? Currency = null)
 {
     public Guid ReportedOperationId => ClientIntent ? OperationId : Guid.Empty;
 }
@@ -162,7 +166,8 @@ public sealed class QuestOperationExecutor(
             operation.MobLevel,
             operation.MobExperiencePercent,
             operation.Level,
-            operation.Experience);
+            operation.Experience,
+            operation.Currency);
         var result = await gameServiceClient.MutateSimulationQuestsAsync(
             session.SimulationSessionId,
             request,
@@ -356,12 +361,14 @@ public sealed class QuestOperationExecutor(
     // The refusals GameService would answer for an id the quest catalog does not hold, an action on
     // a quest the read log does not have active, an objective of another quest or kind, and a
     // reward the quest does not offer, with GameService's codes. The actions that name no quest,
-    // resetting every quest and the progression tools, leave the refusals to GameService.
+    // resetting every quest and the progression and currency tools, leave the refusals to
+    // GameService.
     private QuestOperationOutcome? Refuse(ActiveSimulationSession session, QuestOperation operation)
     {
         if (operation.OperationKind is QuestOperationKinds.AdminResetAll
             or QuestOperationKinds.AdminSetLevel
-            or QuestOperationKinds.AdminGrantExperience)
+            or QuestOperationKinds.AdminGrantExperience
+            or QuestOperationKinds.AdminGrantCurrency)
         {
             return null;
         }

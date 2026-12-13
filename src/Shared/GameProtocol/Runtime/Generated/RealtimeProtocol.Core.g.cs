@@ -201,12 +201,12 @@ namespace Mmorpg.GameProtocol
         AppearanceIntentResult = 38,
 
         /// <summary>
-        /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, or experience. Only a worker that allows the admin tools accepts it; the level and the experience go through GameService, which carries them out only in Development.
+        /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, experience, or currency. Only a worker that allows the admin tools accepts it; the level, the experience, and the currency go through GameService, which carries them out only in Development.
         /// </summary>
         AdminIntent = 39,
 
         /// <summary>
-        /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, and a changed level or experience comes before it as an OwnerProgressionChanged.
+        /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, a changed level or experience comes before it as an OwnerProgressionChanged, and a changed balance comes before it as an OwnerItemStateChanged.
         /// </summary>
         AdminIntentResult = 40,
 
@@ -462,7 +462,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 52;
+        public const ushort Version = 53;
 
         /// <summary>
         /// The LiteNetLib connection key.

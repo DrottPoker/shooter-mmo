@@ -16,11 +16,12 @@ namespace Mmorpg.GameProtocol
         RestoreHealth = 3,
         SetInvulnerable = 4,
         SetLevel = 5,
-        GrantExperience = 6
+        GrantExperience = 6,
+        GrantCurrency = 7
     }
 
     /// <summary>
-    /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, or experience. Only a worker that allows the admin tools accepts it; the level and the experience go through GameService, which carries them out only in Development.
+    /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, experience, or currency. Only a worker that allows the admin tools accepts it; the level, the experience, and the currency go through GameService, which carries them out only in Development.
     /// </summary>
     public sealed partial class RealtimeAdminIntent
     {
@@ -33,7 +34,8 @@ namespace Mmorpg.GameProtocol
             float destinationZ,
             bool enabled,
             ushort level,
-            long experience)
+            long experience,
+            long currency)
         {
             OperationId = operationId;
             Kind = kind;
@@ -44,6 +46,7 @@ namespace Mmorpg.GameProtocol
             Enabled = enabled;
             Level = level;
             Experience = experience;
+            Currency = currency;
         }
 
         /// <summary>
@@ -91,6 +94,11 @@ namespace Mmorpg.GameProtocol
         /// </summary>
         public long Experience { get; }
 
+        /// <summary>
+        /// The currency to credit to the character's balance, which GameService refuses when the balance would exceed its maximum.
+        /// </summary>
+        public long Currency { get; }
+
         public static RealtimeAdminIntent CreateSetMovementSpeed(
             Guid operationId,
             ushort speedPercent)
@@ -103,6 +111,7 @@ namespace Mmorpg.GameProtocol
                 0,
                 0,
                 false,
+                0,
                 0,
                 0);
         }
@@ -122,6 +131,7 @@ namespace Mmorpg.GameProtocol
                 destinationZ,
                 false,
                 0,
+                0,
                 0);
         }
 
@@ -136,6 +146,7 @@ namespace Mmorpg.GameProtocol
                 0,
                 0,
                 false,
+                0,
                 0,
                 0);
         }
@@ -153,6 +164,7 @@ namespace Mmorpg.GameProtocol
                 0,
                 enabled,
                 0,
+                0,
                 0);
         }
 
@@ -169,6 +181,7 @@ namespace Mmorpg.GameProtocol
                 0,
                 false,
                 level,
+                0,
                 0);
         }
 
@@ -185,12 +198,30 @@ namespace Mmorpg.GameProtocol
                 0,
                 false,
                 0,
-                experience);
+                experience,
+                0);
+        }
+
+        public static RealtimeAdminIntent CreateGrantCurrency(
+            Guid operationId,
+            long currency)
+        {
+            return new RealtimeAdminIntent(
+                operationId,
+                RealtimeAdminIntentKind.GrantCurrency,
+                0,
+                0,
+                0,
+                0,
+                false,
+                0,
+                0,
+                currency);
         }
     }
 
     /// <summary>
-    /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, and a changed level or experience comes before it as an OwnerProgressionChanged.
+    /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, a changed level or experience comes before it as an OwnerProgressionChanged, and a changed balance comes before it as an OwnerItemStateChanged.
     /// </summary>
     public sealed partial class RealtimeAdminIntentResult
     {
@@ -255,7 +286,7 @@ namespace Mmorpg.GameProtocol
     public static partial class RealtimeProtocol
     {
         /// <summary>
-        /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, or experience. Only a worker that allows the admin tools accepts it; the level and the experience go through GameService, which carries them out only in Development.
+        /// A development admin tool for the character: its walk speed, a teleport, full health, invulnerability, its level, experience, or currency. Only a worker that allows the admin tools accepts it; the level, the experience, and the currency go through GameService, which carries them out only in Development.
         /// </summary>
         public static byte[] EncodeAdminIntent(RealtimeAdminIntent intent)
         {
@@ -327,6 +358,11 @@ namespace Mmorpg.GameProtocol
                     writer.WriteInt64(value.Experience);
                     break;
                 }
+                case RealtimeAdminIntentKind.GrantCurrency:
+                {
+                    writer.WriteInt64(value.Currency);
+                    break;
+                }
                 default:
                 {
                     throw new ArgumentException("Admin intent is invalid.", nameof(value));
@@ -368,6 +404,11 @@ namespace Mmorpg.GameProtocol
                     size += 8;
                     break;
                 }
+                case RealtimeAdminIntentKind.GrantCurrency:
+                {
+                    size += 8;
+                    break;
+                }
                 default:
                 {
                     throw new ArgumentException("Admin intent is invalid.", nameof(value));
@@ -399,6 +440,7 @@ namespace Mmorpg.GameProtocol
             bool enabled = false;
             ushort level = 0;
             long experience = 0;
+            long currency = 0;
 
             switch (kind)
             {
@@ -461,6 +503,15 @@ namespace Mmorpg.GameProtocol
 
                     break;
                 }
+                case RealtimeAdminIntentKind.GrantCurrency:
+                {
+                    if (!reader.TryReadInt64(out currency, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                }
                 default:
                 {
                     error = "Admin intent kind is invalid.";
@@ -468,7 +519,7 @@ namespace Mmorpg.GameProtocol
                 }
             }
 
-            value = new RealtimeAdminIntent(operationId, kind, speedPercent, destinationX, destinationY, destinationZ, enabled, level, experience);
+            value = new RealtimeAdminIntent(operationId, kind, speedPercent, destinationX, destinationY, destinationZ, enabled, level, experience, currency);
             return true;
         }
 
@@ -532,6 +583,16 @@ namespace Mmorpg.GameProtocol
 
                     break;
                 }
+                case RealtimeAdminIntentKind.GrantCurrency:
+                {
+                    if (value.Currency < 1
+                        || value.Currency > 1000000000)
+                    {
+                        return false;
+                    }
+
+                    break;
+                }
                 default:
                 {
                     return false;
@@ -542,7 +603,7 @@ namespace Mmorpg.GameProtocol
         }
 
         /// <summary>
-        /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, and a changed level or experience comes before it as an OwnerProgressionChanged.
+        /// The outcome of a development admin intent; a changed admin state follows as an AdminStateChanged, a changed level or experience comes before it as an OwnerProgressionChanged, and a changed balance comes before it as an OwnerItemStateChanged.
         /// </summary>
         public static byte[] EncodeAdminIntentResult(RealtimeAdminIntentResult result)
         {
@@ -717,7 +778,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeAdminIntentKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 6;
+            return (byte)value >= 1 && (byte)value <= 7;
         }
     }
 }

@@ -74,7 +74,8 @@ internal static class QuestScenario
         int? mobExperiencePercent = null,
         int? level = null,
         long? experience = null,
-        Guid? operationId = null)
+        Guid? operationId = null,
+        long? currency = null)
     {
         await using var scope = context.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<SimulationQuestMutationService>().ExecuteAsync(
@@ -99,7 +100,8 @@ internal static class QuestScenario
                 mobLevel,
                 mobExperiencePercent,
                 level,
-                experience),
+                experience,
+                currency),
             CancellationToken.None);
     }
 
