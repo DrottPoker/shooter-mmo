@@ -271,7 +271,8 @@ namespace Mmorpg.Client.Ui
         IDragHandler,
         IEndDragHandler
     {
-        // The source fades while its ability is picked up, as an inventory slot does.
+        // The source fades while its ability is picked up, as an inventory slot does, and shows
+        // fully again as soon as the drag ends for any reason, also while the button is held.
         public const float DraggedAlpha = InventoryDragSource.DraggedAlpha;
 
         private AbilityDragCoordinator coordinator;
@@ -292,7 +293,17 @@ namespace Mmorpg.Client.Ui
             AbilityDragDescriber describer,
             Action<AbilityDragPayload> outside)
         {
+            if (coordinator != null)
+            {
+                coordinator.DragEnded -= OnDragEnded;
+            }
+
             coordinator = dragCoordinator;
+            if (coordinator != null)
+            {
+                coordinator.DragEnded += OnDragEnded;
+            }
+
             describe = describer;
             droppedOutside = outside;
             // The Editor's GetComponent returns a fake null object instead of null, which ??
@@ -379,6 +390,24 @@ namespace Mmorpg.Client.Ui
             if (owned)
             {
                 coordinator.Cancel();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (coordinator != null)
+            {
+                coordinator.DragEnded -= OnDragEnded;
+            }
+        }
+
+        // A cancel, such as Escape, a right click, the window closing, or a stored bar that
+        // changed the slot, ends the drag before the button is released.
+        private void OnDragEnded()
+        {
+            if (dragNumber >= 0 && coordinator != null && coordinator.DragNumber == dragNumber)
+            {
+                RestoreSource();
             }
         }
 

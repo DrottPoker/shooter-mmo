@@ -369,6 +369,39 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(SentBars(), Is.Empty);
         }
 
+        // A source shows fully again as soon as its drag is cancelled, while the button is still
+        // held: by Escape, a right click, the window closing, or a stored bar that changed the
+        // slot the drag picked up.
+        [Test]
+        public void ACancelledDragShowsItsSourceFullyAtOnce()
+        {
+            JoinWithBar(HeavyStrike, FireBolt, "", "", "", "", "", "", "", "");
+            manager.Press(UiCommand.ToggleAbilities, null);
+
+            void Cancelled(AbilityDragSource source, System.Action cancel, string path)
+            {
+                var pointer = Pointer();
+                var group = source.GetComponent<CanvasGroup>();
+                source.OnBeginDrag(pointer);
+                Assert.That(hud.AbilityDrag.IsDragging, Is.True, path);
+                Assert.That(group.alpha, Is.EqualTo(AbilityDragSource.DraggedAlpha), path);
+                cancel();
+                Assert.That(hud.AbilityDrag.IsDragging, Is.False, path);
+                Assert.That(group.alpha, Is.EqualTo(1f), path + " restores the source before the release.");
+                source.OnEndDrag(pointer);
+                Assert.That(group.alpha, Is.EqualTo(1f), path);
+            }
+
+            Cancelled(window.Rows[1].Tile.GetComponent<AbilityDragSource>(), () => manager.Press(UiCommand.Cancel, null), "Escape");
+            Cancelled(Source(0), () => hud.AbilityDrag.CancelByRightClick(), "A right click");
+            hud.AbilityDrag.ReleaseRightButton();
+            Cancelled(Source(0), () => window.SetOpen(false), "Closing the window");
+            window.SetOpen(true);
+            Cancelled(Source(1), () => harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                new[] { HeavyStrike, Mend, "", "", "", "", "", "", "", "" }))), "A stored bar that changed the slot");
+            Assert.That(SentBars(), Is.Empty);
+        }
+
         // A right click that cancels a drag keeps the pointer until its button is released, so
         // its click never reaches a slot of the inventory windows under the pointer, which take no
         // click while the drag holds the pointer.
