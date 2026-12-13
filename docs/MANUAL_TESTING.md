@@ -2055,7 +2055,9 @@ identities, and no old actor or interaction survives.
 Expected result: in step 1 the worker logs `Loaded ability catalog core
 revision <revision> with 3 abilities.` In step 2 it stops at startup with `The
 compiled ability catalog is invalid: runtime ability catalog revision does not
-match its content.` Nothing in the game uses an ability yet.
+match its content.` GameService checks the copy it serves the same way at its
+start, and the client's ability bar reads it, as [Abilities](#abilities)
+describes.
 
 ## Quests
 
@@ -3312,60 +3314,89 @@ another character, near the first.
 
 ### Abilities
 
-Until the ability bar exists, abilities are used from the Debug menu. Equip an
-Iron Sword in `Main Hand`, or one in each hand, with no gear that adds Melee
-Power: the Equipment window shows `Melee Power 0`. Press F2 and open the
-`Abilities` tab.
+Abilities are used from the ability bar at the bottom center, as
+[Combat](GAME_FEATURES.md#combat) describes. Equip an Iron Sword in
+`Main Hand`, or one in each hand, with no gear that adds Melee Power: the
+Equipment window shows `Melee Power 0`.
 
-1. With no target, press `ability.heavy_strike`. Expected result:
-   `Combat target` reads `none` and `Last result` reads
-   `ability.heavy_strike: ability_target_required`.
-2. Left-click a Grey Wolf from farther than 2.5 m and press
-   `ability.heavy_strike` while the character walks to it. Expected result:
-   `ability.heavy_strike: ability_moving`.
-3. Once the character stands at the wolf and attacks, press
-   `ability.heavy_strike`. Expected result: `Last result` reads
-   `ability.heavy_strike: used`, the character cuts at once with the main hand,
-   and a damage number of 17 to 29 rises at once, or 34 to 58 with an
-   exclamation mark for a critical hit, beside the sword's own 11 to 19. The
-   sword's blows keep their rhythm. `Cooldowns` shows `global` counting down
-   from 1.5 and `ability.heavy_strike` from 12.0 seconds.
-4. Press `ability.heavy_strike` again within 12 seconds. Expected result:
-   `ability_on_cooldown`, also during the first 1.5 seconds, because the worker
-   checks the ability's own cooldown before the global one; after 12 seconds it
-   is `used` again. `ability_global_cooldown` needs a second usable ability, so
-   the worker's tests cover it.
-5. Press `ability.fire_bolt` and `ability.mend`. Expected result:
-   `ability.fire_bolt: ability_not_available` and
-   `ability.mend: ability_not_available`; nothing else happens.
-6. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
-   Arrows, attack a Grey Wolf, which the character shoots from a distance, and
-   press `ability.heavy_strike`. Expected result: `ability_weapon_required`.
-7. Right-click an Iron Sword in the inventory and press `ability.heavy_strike`
-   at once, while `Equipment changed` shows. Expected result:
-   `ability_equipment_lockout`; the character already walks toward the wolf,
-   since the sword's reach is shorter, and the lockout is checked first. Press
-   it again after `Equipment changed` disappears, while the character still
-   walks: `ability_moving`. Once it stands at the wolf and cuts: `used`.
-8. Attack a Grey Wolf with the sword until its health bar is low, and finish it
-   with `ability.heavy_strike`. Expected result: the wolf dies at the strike's
-   damage number, as from a blow of the sword: it plays its death, its corpse
-   opens with loot as [Mob Corpses](#mob-corpses) describes, and the
-   experience bar gains what a Grey Wolf gives, as for any kill.
-9. Use Heavy Strike on a Grey Wolf from the second client's character as well.
-   Expected result: the first client sees the other character cut at once and
-   the damage number rise.
-10. Once Heavy Strike's cooldown ended, walk next to a Grey Wolf and press Tab
-    until the ring lies under it, without attacking it. Expected result:
-    `Combat target` reads the wolf's entity. Press `ability.heavy_strike`.
-    Expected result: `used`, the strike's damage number rises, and the
-    character goes on attacking the wolf with the sword, with the status
-    `Attacking` and the ring still under the wolf.
+1. Look at the bar without a target. Expected result: ten square slots on one
+   dark plate just above the experience bar, with the keys `1` to `9` and `0`
+   in their top left corners. Slot 1 is a dim blue `FB` tile, Fire Bolt, which
+   needs a magic weapon; slot 2 a red `HS` tile with a red edge, Heavy Strike
+   without a target; slot 3 a grey `ME` tile, Mend; slots 4 to 10 are empty
+   frames.
+2. Press `2`. Expected result: `You need a target.` shows in yellow on a line
+   just above the bar, and fades out after about 3 seconds.
+3. Hover slot 2 with the mouse. Expected result: a tooltip in the inventory
+   tooltip's look reads `Heavy Strike`, `No cost`, `2.5 m range`, `Instant`,
+   `12 s cooldown`, the description in grey, and `Deals 17 to 29 damage`.
+   Slot 1 reads `12 Mana`, `10 m range`, `2 s cast`, `8 s cooldown`, and
+   `Deals 30 damage`, and slot 3 `15 Mana` and `Heals 25`. Unequip the sword:
+   slot 2's tooltip reads `Weapon range` and `Deals 150% of weapon damage + 40%
+   of Melee Power`. Equip it again.
+4. Press Tab until the ring lies under a Grey Wolf about 8 m away, without
+   attacking it. Expected result: slot 2 has a red edge, out of range. Press
+   `2`. Expected result: the character attacks the wolf, walks to it, and once
+   it stands there cuts with Heavy Strike: slot 2 flashes, a damage number of
+   17 to 29 rises at once, or 34 to 58 with an exclamation mark for a critical
+   hit, beside the sword's own 11 to 19, and the sword's blows keep their
+   rhythm.
+5. Watch the bar after the strike. Expected result: slot 2 darkens with a sweep
+   that runs back over 12 seconds and counts `12` down in whole seconds and then
+   `2.9`, `2.8`, and so on below 3 seconds. Slot 3 shows a sweep without a
+   number for the 1.5 seconds of the global cooldown.
+6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
+7. Press `1` and `3`. Expected result: `That is not available yet.` for both;
+   nothing else happens.
+8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
+   Arrows and attack a Grey Wolf, which the character shoots from a distance.
+   Expected result: slot 2 is dim. Press `2`. Expected result:
+   `You need a melee weapon.`
+9. Attack a Grey Wolf with the sword until its health bar is low, and finish it
+   with `2`. Expected result: the wolf dies at the strike's damage number, as
+   from a blow of the sword: it plays its death, its corpse opens with loot as
+   [Mob Corpses](#mob-corpses) describes, and the experience bar gains what a
+   Grey Wolf gives, as for any kill.
+10. Use Heavy Strike on a Grey Wolf from the second client's character as well.
+    Expected result: the first client sees the other character cut at once and
+    the damage number rise.
+11. Once Heavy Strike's cooldown ended, walk next to a Grey Wolf and press Tab
+    until the ring lies under it, without attacking it, then left-click slot 2.
+    Expected result: the strike lands as with the key, and the character goes on
+    attacking the wolf with the sword, with the status `Attacking` and the ring
+    still under the wolf. The click does not walk the character.
+12. Select a wolf about 8 m away with Tab, press `2`, and before the character
+    arrives click the ground elsewhere, or press Tab to another wolf. Expected
+    result: no Heavy Strike follows; the waiting use is dropped.
+13. Open the Admin menu (F3), click into a text field of its `Progression` tab,
+    and type `2`. Expected result: the digit goes into the field and no ability
+    is used. Let the wolves kill the character and press `2` before the respawn.
+    Expected result: nothing is used; every slot with an ability is dim.
 
-The client walks back into the weapon's reach, and closer past cover, as soon as
-the target is out of reach or sight, and the worker checks a moving character
-before the range, so `ability_out_of_range` and `ability_line_of_sight_blocked`
-cannot be brought about on purpose here; the worker's tests cover them.
+The client walks back into the weapon's reach as soon as the target is out of
+reach or sight, and an out-of-range press walks in before it sends, so
+`ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, and
+`ability_equipment_lockout` are hard to bring about on purpose here; the
+worker's tests cover them, and the EditMode test
+`CombatHudTests.EveryAbilityAndCombatRefusalHasItsOwnText` covers their texts.
+
+### The Combat HUD On Every Screen Size
+
+The HUD must fit every supported screen without overlap, as
+[Combat HUD](UNITY_CLIENT_ARCHITECTURE.md#combat-hud) describes. Join, select a
+Grey Wolf with Tab so the target frame shows, and open the interaction panel of
+an NPC nearby. In the Game view, pick each of these sizes in turn: 1280x720,
+1920x1080, 2560x1080, 3840x2160, and 1024x768.
+
+Expected result at every size: the player frame in the top left corner with the
+name, `Level N`, health and mana bars with their numbers, the status, and the
+arrow count; the target frame at the top center with the wolf's name, `Level 1`,
+health, and a red edge; the ability bar centered above the experience bar; a
+refusal line, such as `You need a target.` after `2` without a target, just
+above the bar; and the interaction panel above that line. Nothing overlaps or
+leaves the screen, and the bar's slots keep their size. After a death, the
+player frame shows `Dead` and the respawn countdown under the `You died`
+overlay.
 
 ### Wolves
 
@@ -4839,11 +4870,12 @@ curl.exe -i http://localhost:5000/api/content
 ```
 
 Expected result: `200` with `Cache-Control: no-cache`, an `ETag`, and a JSON
-manifest with `formatVersion` `1` and one entry each for `item-catalog` and
-`quest-catalog`, both with the id `core`, then one `text-table` entry with the
-locale `en` per file in `src/Shared/WorldData/Generated/Text/en`: `actors`,
-`items`, `messages`, `quests`, and `ui`. Every entry has a `revision`, a
-`sizeBytes`, and a `url` below `/api/content/`.
+manifest with `formatVersion` `1` and one entry each for `item-catalog`,
+`quest-catalog`, and `ability-catalog`, all with the id `core`, then one
+`text-table` entry with the locale `en` per file in
+`src/Shared/WorldData/Generated/Text/en`: `abilities`, `actors`, `items`,
+`messages`, `quests`, and `ui`. Every entry has a `revision`, a `sizeBytes`,
+and a `url` below `/api/content/`.
 
 Then fetch one file and compare its revision with the manifest, in `pwsh`:
 
@@ -4878,11 +4910,12 @@ describes. With the stack from [Start The Stack](#start-the-stack) running:
    menu item shows a check mark. Enter Play Mode from LoginMenu. Expected
    result: for a moment the entry screen shows only the title and
    `Checking for updated game content...`, then the login form. The Console
-   logs one `Content ... from Downloaded.` line for each of the seven files:
-   `item-catalog core`, `quest-catalog core`, and `text-table en/actors`,
-   `en/items`, `en/messages`, `en/quests`, and `en/ui`.
+   logs one `Content ... from Downloaded.` line for each of the nine files:
+   `item-catalog core`, `quest-catalog core`, `ability-catalog core`, and
+   `text-table en/abilities`, `en/actors`, `en/items`, `en/messages`,
+   `en/quests`, and `en/ui`.
 2. Log in, join, press F2, and open the `Network` tab. Expected result: the
-   `Content` section lists the seven files, each with the first 8 characters of
+   `Content` section lists the nine files, each with the first 8 characters of
    its revision and `downloaded`, and `Fell back to bundled` says `No`. The
    files are in
    `%USERPROFILE%\AppData\LocalLow\Mmorpg\MMORPG\content`, one per folder,

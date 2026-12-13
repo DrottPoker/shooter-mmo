@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // Labels and values for the temporary combat HUD. Everything here reads authoritative
-    // combat state only.
+    // Labels and values for the combat HUD and the health bars over the world. Everything here
+    // reads authoritative combat state only.
     public static class CombatHudPresentation
     {
         public const string UnknownStatusKey = "ui/combat/unknown-status";

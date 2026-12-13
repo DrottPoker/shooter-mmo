@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Mmorpg.Server.Common.Abilities;
 using Mmorpg.Server.Common.Items;
 using Mmorpg.Server.Common.Quests;
 using Mmorpg.WorldData.Text;
@@ -8,7 +9,8 @@ using Mmorpg.WorldData.Text;
 namespace Mmorpg.GameService.Content;
 
 // Reads every served file once at startup. The catalogs are checked with the same loaders
-// the Items and Quests modules use, and every text table with TextTable.Validate. Any
+// the Items and Quests modules and SimulationWorker use, and every text table with
+// TextTable.Validate. Any
 // problem stops the start, so GameService never lists a file it cannot serve.
 internal static class ContentFileLoader
 {
@@ -30,6 +32,7 @@ internal static class ContentFileLoader
         var files = new List<ContentFile>();
         AddIfLoaded(files, errors, options.ItemCatalogPath, LoadItemCatalog);
         AddIfLoaded(files, errors, options.QuestCatalogPath, LoadQuestCatalog);
+        AddIfLoaded(files, errors, options.AbilityCatalogPath, LoadAbilityCatalog);
         files.AddRange(LoadTextTables(options.TextTablesPath, errors));
         if (errors.Count > 0)
         {
@@ -87,6 +90,20 @@ internal static class ContentFileLoader
         RequireHeaderMatches(header, catalog.CatalogId, catalog.FormatVersion, catalog.Revision);
         return new ContentFile(
             ContentFileKinds.QuestCatalog,
+            catalog.CatalogId,
+            null,
+            catalog.FormatVersion,
+            catalog.Revision,
+            bytes);
+    }
+
+    private static ContentFile LoadAbilityCatalog(byte[] bytes)
+    {
+        var header = ReadHeader(bytes, "catalogId");
+        var catalog = AbilityCatalogFileLoader.Parse(Encoding.UTF8.GetString(bytes));
+        RequireHeaderMatches(header, catalog.CatalogId, catalog.FormatVersion, catalog.Revision);
+        return new ContentFile(
+            ContentFileKinds.AbilityCatalog,
             catalog.CatalogId,
             null,
             catalog.FormatVersion,

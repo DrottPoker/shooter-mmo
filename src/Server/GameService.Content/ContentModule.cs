@@ -3,8 +3,9 @@ using Mmorpg.GameService.Platform.Modules;
 
 namespace Mmorpg.GameService.Content;
 
-// Content: serves the compiled item catalog, quest catalog, and text tables by revision,
-// exactly as the other modules load them, so a content change needs no client build.
+// Content: serves the compiled item catalog, quest catalog, ability catalog, and text tables
+// by revision, exactly as the other modules and SimulationWorker load them, so a content
+// change needs no client build.
 // GameService serves the text tables as they are and reads no text from them.
 public sealed class ContentModule(ContentModuleOptions options) : IGameServiceModule
 {

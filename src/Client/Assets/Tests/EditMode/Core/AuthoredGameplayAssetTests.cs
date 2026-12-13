@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Mmorpg.Client.Combat;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
@@ -105,6 +106,19 @@ namespace Mmorpg.Client.Tests.EditMode
                 Does.Contain("<Keyboard>/l"));
             Assert.That(actions.FindAction("TargetNext").bindings.Select(binding => binding.path),
                 Does.Contain("<Keyboard>/tab"));
+
+            // The keys 1 to 9 and 0 use the ability bar's slots 1 to 10, one key each.
+            var slotKeys = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0" };
+            Assert.That(LocalPlayerInput.AbilitySlotCount, Is.EqualTo(slotKeys.Length));
+            for (var index = 0; index < slotKeys.Length; index++)
+            {
+                var name = LocalPlayerInput.AbilitySlotActionName(index);
+                Assert.That(name, Is.EqualTo("AbilitySlot" + (index + 1)));
+                var action = actions.FindAction(name, false);
+                Assert.That(action, Is.Not.Null, name);
+                Assert.That(action.type, Is.EqualTo(InputActionType.Button), name);
+                Assert.That(action.bindings.Select(binding => binding.path), Is.EqualTo(new[] { "<Keyboard>/" + slotKeys[index] }), name);
+            }
         }
 
         [Test]
@@ -119,6 +133,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(config.ItemGameplayCatalog.text, Does.Contain("\"revision\""));
                 Assert.That(config.QuestCatalog, Is.Not.Null);
                 Assert.That(config.QuestCatalog.text, Does.Contain("\"quests\""));
+                Assert.That(config.AbilityCatalog, Is.Not.Null);
+                Assert.That(ClientAbilityCatalog.TryParse(config.AbilityCatalog.text, out var abilities, out var error), Is.True, error);
+                Assert.That(abilities.CatalogId, Is.EqualTo(ClientContentKinds.CoreCatalogId));
             }
             finally
             {

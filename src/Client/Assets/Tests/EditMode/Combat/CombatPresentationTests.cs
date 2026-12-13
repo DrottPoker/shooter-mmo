@@ -63,6 +63,30 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatLoadoutRules.TryGetWeaponRange((ItemDefinition)null, out _), Is.False);
         }
 
+        // The ability bar reads the main hand's family, combat style, damage range, and the
+        // loadout's range from the bundled catalog.
+        [Test]
+        public void TheMainHandWeaponNamesItsStyleDamageAndRange()
+        {
+            Assert.That(
+                CombatLoadoutRules.TryGetMainHandWeapon(catalog, Snapshot(Item("fixture.sword", 1)), out var sword),
+                Is.True);
+            Assert.That(
+                (sword.Family, sword.CombatStyle, sword.MinimumDamage, sword.MaximumDamage, sword.Range),
+                Is.EqualTo(("blade", "melee", 6, 12, 1.5f)));
+            Assert.That(
+                CombatLoadoutRules.TryGetMainHandWeapon(catalog, Snapshot(Item("fixture.bow", 1)), out var bow),
+                Is.True);
+            Assert.That(
+                (bow.Family, bow.CombatStyle, bow.MinimumDamage, bow.MaximumDamage, bow.Range),
+                Is.EqualTo(("bow", "ranged", 10, 18, 10f)));
+
+            Assert.That(CombatLoadoutRules.TryGetMainHandWeapon(catalog, Snapshot(null), out _), Is.False);
+            Assert.That(CombatLoadoutRules.TryGetMainHandWeapon(catalog, Snapshot(Item("fixture.arrow", 1)), out _), Is.False);
+            Assert.That(CombatLoadoutRules.TryGetMainHandWeapon(null, Snapshot(Item("fixture.bow", 1)), out _), Is.False);
+            Assert.That(CombatLoadoutRules.TryGetMainHandWeapon(catalog, null, out _), Is.False);
+        }
+
         // A Melee weapon in each hand reaches only as far as the shorter one, as the worker
         // resolves it; a shield or a bow beside a sword changes nothing.
         [Test]

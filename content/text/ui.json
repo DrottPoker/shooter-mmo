@@ -3,6 +3,86 @@
   "tableId": "ui",
   "entries": [
     {
+      "key": "ui/abilities/cast-time",
+      "text": "{seconds} s cast"
+    },
+    {
+      "key": "ui/abilities/cooldown",
+      "text": "{seconds} s cooldown"
+    },
+    {
+      "key": "ui/abilities/damage",
+      "text": "Deals {amount} damage"
+    },
+    {
+      "key": "ui/abilities/damage-formula",
+      "text": "Deals {formula}"
+    },
+    {
+      "key": "ui/abilities/damage-range",
+      "text": "Deals {minimum} to {maximum} damage"
+    },
+    {
+      "key": "ui/abilities/formula-plus",
+      "text": "{first} + {second}"
+    },
+    {
+      "key": "ui/abilities/formula-stat",
+      "text": "{percent}% of {stat}"
+    },
+    {
+      "key": "ui/abilities/formula-weapon",
+      "text": "{percent}% of weapon damage"
+    },
+    {
+      "key": "ui/abilities/heal",
+      "text": "Heals {amount}"
+    },
+    {
+      "key": "ui/abilities/heal-formula",
+      "text": "Heals {formula}"
+    },
+    {
+      "key": "ui/abilities/heal-range",
+      "text": "Heals {minimum} to {maximum}"
+    },
+    {
+      "key": "ui/abilities/instant",
+      "text": "Instant"
+    },
+    {
+      "key": "ui/abilities/mana-cost",
+      "text": "{mana} Mana"
+    },
+    {
+      "key": "ui/abilities/needs-magic-weapon",
+      "text": "You need a magic weapon."
+    },
+    {
+      "key": "ui/abilities/needs-melee-weapon",
+      "text": "You need a melee weapon."
+    },
+    {
+      "key": "ui/abilities/needs-ranged-weapon",
+      "text": "You need a ranged weapon."
+    },
+    {
+      "key": "ui/abilities/no-cost",
+      "text": "No cost"
+    },
+    {
+      "key": "ui/abilities/not-sent",
+      "text": "The ability could not be used right now."
+    },
+    {
+      "key": "ui/abilities/range",
+      "text": "{range} m range"
+    },
+    {
+      "key": "ui/abilities/weapon-range",
+      "text": "Weapon range"
+    },
+    {
       "key": "ui/characters/body-in-world",
       "text": "This character is still in the world for about {seconds} more seconds. Enter World takes over its body where it stands."
     },
@@ -199,12 +279,20 @@
       "text": "Arrows {count}"
     },
     {
+      "key": "ui/combat/failed",
+      "text": "That did not work."
+    },
+    {
       "key": "ui/combat/hit-blocked",
       "text": "{damage} (Blocked)"
     },
     {
       "key": "ui/combat/hit-dodged",
       "text": "Dodged"
+    },
+    {
+      "key": "ui/combat/in-combat",
+      "text": "In combat"
     },
     {
       "key": "ui/combat/mana",
@@ -229,6 +317,10 @@
     {
       "key": "ui/combat/respawning-soon",
       "text": "Respawning soon"
+    },
+    {
+      "key": "ui/combat/returning-home",
+      "text": "Returning home"
     },
     {
       "key": "ui/combat/status-attacking",
@@ -275,8 +367,16 @@
       "text": "Wrong ammunition"
     },
     {
+      "key": "ui/combat/target",
+      "text": "Target"
+    },
+    {
       "key": "ui/combat/unknown-status",
       "text": "Unknown"
+    },
+    {
+      "key": "ui/combat/you-died",
+      "text": "You died"
     },
     {
       "key": "ui/common/both",

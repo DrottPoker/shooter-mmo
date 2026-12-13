@@ -125,7 +125,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void HealthBarsArePlacedAfterTheCameraFollowedThePlayer()
         {
             var cameraOrder = ExecutionOrder(typeof(OrbitCameraController));
-            var hudOrder = ExecutionOrder(typeof(TemporaryCombatHud));
+            var hudOrder = ExecutionOrder(typeof(CombatHud));
             var nameplateOrder = ExecutionOrder(typeof(WorldNameplates));
             var questMarkerOrder = ExecutionOrder(typeof(WorldQuestMarkers));
 

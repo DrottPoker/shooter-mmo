@@ -79,6 +79,7 @@ largest, is split by area:
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
 | `Ui/Progression` | The experience bar, the level-up banner and world effect, and their rules; see [Progression Client](#progression-client) |
+| `Ui/Hud` | The combat HUD: the player and target frames, the ability bar with its slots and tooltip, the message line, the health bars and damage numbers over the world, and the death overlay; see [Combat HUD](#combat-hud) |
 
 ### Editor
 
@@ -149,7 +150,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
 | `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway of buildings and underground rooms, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
 | `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
-| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, the selected target, `Tab`, combat targeting and approach, the combatant view locator, the target ring, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
+| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, `ClientAbilityCatalog`, the ability bar's model `AbilityBar`, `AbilitySlotRules`, and `QueuedAbilityUse`, the selected target, `Tab`, combat targeting and approach, the combatant view locator, the target ring, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
 | `Mmorpg.Client.App` | `ClientBootstrap`, the composition root | The same as Ui, and Ui |
 
@@ -382,8 +383,8 @@ World scene
       +-- SavingPausedNotice (runtime uGUI of the UI kit) while the worker says that
       |   GameService does not answer
       +-- temporary uGUI: TemporaryWorldInteractionPanel, TemporaryWorldContextMenu,
-          TemporaryGameMessagePanel, TemporaryCombatHud, TemporaryDebugMenu,
-          TemporaryAdminMenu
+          TemporaryGameMessagePanel, TemporaryDebugMenu, TemporaryAdminMenu
+      +-- CombatHud (runtime uGUI of the UI kit)
 
 LocalPlayer prefab
   +-- CharacterController
@@ -441,8 +442,13 @@ Combat (World scene, created at runtime by ClientBootstrap)
   +-- WorldNameplates (runtime uGUI nameplates over Mobs)
   |   +-- NameplatePresentation (pure rules, colors, and texts)
   |   +-- NameplateHealthSlide (the shown health and its slide)
-  +-- TemporaryCombatHud (replaceable runtime uGUI)
-      +-- CombatHudPresentation (pure labels and values)
+  +-- CombatHud (runtime uGUI of the UI kit, in Ui/Hud)
+      +-- UnitFrameView (the player frame and the target frame)
+      +-- AbilityBarView with ten AbilitySlotView (the bar; AbilityBar, AbilitySlotRules,
+      |   and QueuedAbilityUse in Combat are its model)
+      +-- AbilityTooltip (the text, shown in the inventory's tooltip view), HudMessageLine
+      +-- WorldHealthBars, FloatingDamageNumbers, DeathOverlay
+      +-- CombatHudPresentation and AbilityBarPresentation (pure labels and values)
 ```
 
 ## Persistent Client Bootstrap
@@ -536,8 +542,9 @@ SimulationWorker can run its disconnect cleanup.
 
 The client resolves its rules data and texts once at start and runs with them
 until it exits; it never swaps content while it runs. The content set is the
-item catalog `core`, the quest catalog `core`, and the text tables of the
-source locale `en` that `ClientConfig` bundles, by their table id. The item
+item catalog `core`, the quest catalog `core`, the ability catalog `core`, and
+the text tables of the source locale `en` that `ClientConfig` bundles, by their
+table id. The item
 presentation catalog, icons, models, World scenes, and collision stay in the
 build. Which agreements between a client build and the servers this leaves is
 in [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement).
@@ -547,8 +554,8 @@ takes the GameService base URL, an `IClientContentTransport`, a
 `ClientContentCache` folder, and one `ClientContentRequest` per file: kind, id,
 locale, the format version this build reads, the bundled text, and the
 loader's validator. `ClientItemCatalog.ContentRequest`,
-`ClientQuestCatalog.ContentRequest`, and `ClientTexts.ContentRequests` build
-the requests, and the bootstrap wires the real `UnityWebContentTransport` and
+`ClientQuestCatalog.ContentRequest`, `ClientAbilityCatalog.ContentRequest`, and
+`ClientTexts.ContentRequests` build the requests, and the bootstrap wires the real `UnityWebContentTransport` and
 the cache below `Application.persistentDataPath/content`. EditMode tests drive
 it with a fake transport and a temporary folder.
 
@@ -581,7 +588,8 @@ a file of the set, or a download or a check fails, the client runs with its
 complete bundled set and logs the reason as a warning with the code
 `content_unavailable`; a stale bundled set then meets the
 `item_catalog_update_required` and `quest_catalog_update_required` checks after
-login. A manifest or a file in a format newer than this build reads gives
+login. The ability catalog has no such check: a stale one only changes what the
+bar shows, since the worker decides every use with its own catalog. A manifest or a file in a format newer than this build reads gives
 `client_update_required`: the client still starts with its bundled set, and the
 login screen shows the text of the code above its form without blocking it.
 
@@ -619,6 +627,7 @@ endpoints.
 | Reconnect window | 20 s, clamped to 1 to 120 s | How long the client tries to [restore a lost connection](#restoring-a-lost-connection). It mirrors the 20 s that the worker keeps a body; the worker decides how long the body stays |
 | Item gameplay catalog | `core.item-catalog.json` of the local WorldData package | The bundled item catalog of the [content set](#content-resolution-at-start) |
 | Quest catalog | `core.quest-catalog.json` of the local WorldData package | The bundled quest catalog of the content set |
+| Ability catalog | `core.ability-catalog.json` of the local WorldData package | The bundled ability catalog of the content set, which the ability bar reads |
 | Text tables | Every table of `Text/en/` of the local WorldData package | The bundled text tables of the content set |
 | Runtime primitive material | `Assets/Art/Materials/M_RuntimePrimitive.mat`, URP Lit | Primitives that runtime presentation creates |
 | Debug line material | `Assets/Art/Materials/M_DebugLines.mat`, URP Unlit | The Debug menu's collision and path lines |
@@ -1733,7 +1742,7 @@ sets a canvas order. From the bottom up:
 | `WorldNameplates` | 200 | `WorldNameplates` |
 | `WorldQuestMarkers` | 300 | `WorldQuestMarkers` |
 | `WorldCover` | 350 | `WorldCover`: the black over the World while the local player changes place |
-| `Hud` | 400 | `TemporaryCombatHud` |
+| `Hud` | 400 | `CombatHud`: the frames, the ability bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
@@ -1742,7 +1751,7 @@ sets a canvas order. From the bottom up:
 | `Panels` | 800, stacked | `TemporaryWorldInteractionPanel` |
 | `Windows` | 900, stacked | Equipment, Inventory, the storage window, the quest dialog, and the quest log |
 | `Menus` | 1000, stacked | The Debug and Admin menus |
-| `Tooltips` | 1100 | The inventory canvas, which draws the item tooltip and the dragged item |
+| `Tooltips` | 1100 | The inventory canvas, which draws the item tooltip, the ability tooltip, and the dragged item |
 | `ContextMenu` | 1200 | `TemporaryWorldContextMenu`: the world menu and its hover hint |
 | `Dialogs` | 1300 | The window manager's dialog host |
 | `DeathOverlay` | 1400 | The death overlay, a nested canvas of the combat HUD |
@@ -1821,10 +1830,9 @@ log's question open. A new question replaces an open one.
 **Kits.** The permanent windows are built on the
 [UI Kit And Theme](#ui-kit-and-theme): the inventory and storage windows, the
 quest dialog, the quest log, the tracker, the dialog, the reconnect and saving
-notices, the experience bar and the level-up banner, and the nameplates and
-quest markers with their `WorldLabels`. The
-panels named `Temporary`, which are the entry screens, the combat HUD, the game
-messages, the interaction panel, the world menu, and the Debug and Admin menus,
+notices, the experience bar and the level-up banner, the combat HUD, and the
+nameplates and quest markers with their `WorldLabels`. The panels named
+`Temporary`, which are the entry screens, the game messages, the interaction panel, the world menu, and the Debug and Admin menus,
 keep their look from `TemporaryUiKit` and take their canvas, layer, Escape, keys,
 and typing guard from the kit and the window manager.
 
@@ -2997,7 +3005,7 @@ Characters move in `Update`. Then, in this order:
 | 105 | `BodyShadows` | `BodyShadowScheduler` lets each body cast the sun's shadow or not for this frame's views, as [Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view) describes |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
 | 120 | `Eyelids` | `EyelidScheduler` turns the eyelids of the bodies that blink or close their eyes in death |
-| 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, `TemporaryCombatHud` places health bars and damage numbers, and `WorldCover` draws the place cover's alpha of this frame |
+| 200 | `ScreenAnchoredInterface` | `WorldNameplates` places the Mob nameplates, `CombatHud` places health bars and damage numbers and reads the slots' states, and `WorldCover` draws the place cover's alpha of this frame |
 
 Without a fixed order Unity could place screen-anchored interface with the
 previous frame's camera, and a bar would trail the head it belongs to and jitter
@@ -3034,6 +3042,11 @@ control schemes:
 | `ToggleEquipmentInventory` | Button | `<Keyboard>/c` |
 | `ToggleQuestLog` | Button | `<Keyboard>/l` |
 | `TargetNext` | Button | `<Keyboard>/tab` |
+| `AbilitySlot1` to `AbilitySlot10` | Button | `<Keyboard>/1` to `<Keyboard>/9`, then `<Keyboard>/0` |
+
+`LocalPlayerInput.AbilitySlotPressedThisFrame` reads the ten slot actions by a
+zero-based slot index; `CombatHud` reads them, and they rest while the
+interface holds the keyboard.
 
 `Assets/Prefabs/Player/LocalPlayer.prefab`:
 
@@ -5522,9 +5535,16 @@ every rule and answers every use. It keeps the newest `OwnerAbilityState` as
 `State` and the newest `AbilityIntentResult` as `LastResult`, raises
 `AbilityCompleted` with every result, and clears both on `SessionJoined` and
 `SessionEnded`. `RemainingCooldowns` turns a state into the seconds each running
-cooldown has left by `CombatServerClock`. It loads no ability catalog and has
-no bar yet; the Debug menu's Abilities tab is its only user, as
-[Debug Menu (F2)](GAME_FEATURES.md#debug-menu-f2) describes.
+cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, and
+`CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
+allocating, for the [ability bar](#combat-hud), which uses it for every press.
+
+`ClientAbilityCatalog` holds the compiled ability catalog that the bootstrap
+resolved with the content set: the definitions in ordinal id order, the global
+cooldown, and the names and descriptions from the ability text table. It
+accepts only a file whose format this build reads and whose revision
+`AbilityCatalogCompiler.ValidateRuntime` computes again. A catalog that cannot
+load logs an error, and the bar stays empty; the client still runs.
 
 The worker sends another combatant's state only when something other than its
 health regeneration changes, so everything that shows another combatant's
@@ -5664,44 +5684,134 @@ the character is dead, so the clock keeps running for the respawn countdown.
 `RoundTripTimeMilliseconds` reads LiteNetLib's round trip time; LiteNetLib's
 `Ping` is only half of it.
 
+### Combat HUD
+
+`CombatHud` in `Ui/Hud` is the permanent combat interface of a joined World, at
+the Provisional level: built from the UI kit at runtime, so no scene, prefab, or
+asset changes are needed, and laid out on the 1920 by 1080 reference canvas
+with anchors and `UiTheme` measures, never screen pixels. What the player sees
+is in [Combat](GAME_FEATURES.md#combat). It reads the combat, ability,
+inventory, stat, and progression states and decides nothing that the worker
+decides: a press always sends the intent, and the worker's answer shows.
+
+It draws on one canvas in the `Hud` layer, which shares the layer's one sorting
+order with no other canvas. Only the ability slots take the pointer, so nothing
+else of the HUD blocks a world click. The canvas draws:
+
+- The player frame in the top left corner, `UnitFrameView.CreatePlayer`: the
+  selected character's name, its level from `ProgressionClientState`, health and
+  mana bars with their numbers from `OwnerCombatState`, the attack status from
+  `CombatHudPresentation.AttackStatusLabel` with `In combat`, or `Dead` with the
+  respawn countdown, and the live arrow count. It took over everything the old
+  owner frame showed, without the old `Health` label in front of the numbers.
+- The target frame at the top center, `UnitFrameView.CreateTarget`, for the
+  selected target of `CombatTargetingController`, whether the character attacks
+  it or not: its name from the view, a Mob's level, its health from `HealthAt`,
+  compared every frame so a regenerating target's health rises without a new
+  state, its life detail, and an edge in `TargetHostileColor` or
+  `TargetFriendlyColor`. It hides without a target.
+- `HudMessageLine`, centered above the ability bar: the newest refusal of an
+  ability or an attack for 2.5 seconds, then a fade of 0.5 seconds.
+  `HudMessageLine.TextFor` names the weapon style that a `ability_weapon_required`
+  ability needs, shows the messages text of a listed code through
+  `ClientMessages.Text`, and shows `ui/combat/failed` for any other code, with
+  the diagnostic in the log, so no code reaches the screen. It replaces the old
+  line below the owner frame, which showed for four seconds.
+- `WorldHealthBars` over every damaged living player in view within 60 metres:
+  the local player from its owner state, other players from their combatant
+  states with the health of `HealthAt` every frame, so the bar of a
+  regenerating player rises and goes once the player is whole, without a new
+  state. Mobs show their health on their nameplates instead.
+- `FloatingDamageNumbers`, one at the hit target for every `Hit` event, rising
+  and fading over 1.1 seconds; on a Mob above the nameplate, at
+  `WorldNameplates.AnchorLift` over the head plus `WorldNameplates.Height` at the
+  nameplate's scale. `CombatHudPresentation.DamageNumber` turns the outcome into
+  the text, color, and scale: a dodge shows `ui/combat/hit-dodged` in
+  `DodgedColor`, a critical hit adds `!` and draws at `CriticalDamageScale`,
+  and a block wraps the number in `ui/combat/hit-blocked`.
+- `DeathOverlay` while the owner state says dead, with a countdown from
+  `RespawnTick` and `CombatServerClock` that rounds up to whole seconds and
+  changes its text only when its second changes. It is a nested canvas in the
+  `DeathOverlay` layer, above every window and the dialog, so an open inventory
+  or corpse view never hides it.
+
+The health bars, the damage numbers, and the death overlay moved unchanged from
+the temporary HUD that this replaced.
+
+The same canvas holds `AbilityBarView`: ten
+`AbilitySlotView`s on one plate at the bottom center, `CombatHud.BarBottom`
+above the bottom edge, just over the experience bar. The bar keeps
+`UiTheme.SlotSize` while it fits between the screen margins and shrinks every
+slot and gap by the same share on a narrower canvas. A slot's frame is its only
+raycast target, so a click on a slot never reaches the World. It draws a tile in
+the color of the ability's combat style with its initials until definitions
+have icons, the key, a radial sweep with the seconds left of the ability's own
+cooldown, one decimal below 3 seconds, a sweep without a number for the global
+cooldown, a blue edge and a dim tile without mana, a red edge without a fitting
+target or out of range, a dim tile when unavailable, only the frame when
+empty, and a short flash after a use. `AbilityBarPresentation` holds these
+rules and the tenths' texts, made once; a slot keeps its whole-second text while
+that second lasts and writes its look only where the state changed, so the bar
+allocates at most one short text a second while a cooldown runs. The bar owns
+the one white sprite that the sweeps fill and destroys it with itself.
+
+The model is in `Mmorpg.Client.Combat`:
+
+- `AbilityBar` holds the ability id of each of the ten slots. Until the bars are
+  stored for a character, `CreateDevelopmentDefault` fills it with every ability
+  of `ClientAbilityCatalog` in ordinal id order.
+- `AbilitySlotRules.Evaluate` decides what a slot shows from one
+  `AbilitySlotContext` per frame, the first state that holds: Empty,
+  Unavailable (dead, or a weapon requirement that the main hand from
+  `CombatLoadoutRules.TryGetMainHandWeapon` does not meet), OnCooldown,
+  GlobalCooldown, NoMana, NoTarget or WrongTarget for a hostile ability, OutOfRange,
+  and Ready. It measures the range only to a target that the target rule takes,
+  with `AbilityTargetDistance` from the character's authoritative position to an
+  upright cylinder of the view's radius and height. The worker measures to a
+  player's capsule and a Mob's interaction box, so at the edge the two can
+  differ; the worker decides.
+- `QueuedAbilityUse` holds at most one ability that waits for the character to
+  walk into range.
+
+`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click, sends
+`AbilityClientController.TryUseAbility` on the selected target, and never
+predicts a refusal such as `ability_not_available`. A slot that shows
+OutOfRange with a hostile target attacks it instead through
+`CombatTargetingController.AttackSelectedTarget`, whose approach walks the
+character in, and queues the ability; the queue sends it once the slot is in
+range and the character stood still for `QueuedAbilityUse.SettleSeconds`, and
+drops it when the target changes, which a walk click also does, another slot is
+pressed, the character dies, or after 5 seconds. The approach stops at the
+weapon's range, so an ability with a shorter fixed range would stop short and
+drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. The keys
+rest while `WorldInputFocus` says that the interface holds the keyboard and
+while the character is dead. Every answer reaches the message line, and a used
+ability flashes its slots.
+
+`AbilityTooltip` shows on hover with a mouse, never on touch, in the
+inventory's own `InventoryTooltipView`, which `InventoryWindows.Tooltip` hands
+the HUD, so it draws in the `Tooltips` layer over every window: the name, the mana
+cost, the range, the cast time or `Instant`, the cooldown, the description, and
+each effect's amount from `AbilityAmounts.Range`, the worker's own formula, over
+the main hand's damage range and the stat from `CharacterStatsClientState`.
+Without the weapon or the stat, and for a Ranged ability, whose roll adds the
+arrow's, it names the formula in words. It is built again only when the weapon
+or the stat sheet changes.
+
+The HUD's bottom pieces stand on one stack of constants: the experience bar keeps
+`ExperienceBar.ReservedBottom`, the bar stands at `CombatHud.BarBottom`, the
+message line at `CombatHud.MessageBottom`, and `CombatHud.ReservedBottom` is
+the height they keep together. `TemporaryWorldInteractionPanel` and
+`TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`. The EditMode
+layout test lays the frames, the bar, the message line, the experience bar, and
+the interaction panel out at 1280x720, 1920x1080, 2560x1080, 3840x2160, and
+1024x768 and checks that none leaves the canvas or overlaps another.
+
 ### Combat Presentation
 
-The HUD and the projectiles are temporary presentation. Every object is created
-at runtime, so no scene, prefab, or asset changes are needed. What the player
-sees is in [Combat](GAME_FEATURES.md#combat).
-
-`TemporaryCombatHud` in `Mmorpg.Client.Ui` is a runtime uGUI canvas below the
-interaction panel and the inventory. Nothing on it takes a raycast, so it never
-blocks a world click. It draws:
-
-- The owner frame from `OwnerCombatState`: health, mana, the live arrow count, and
-  the attack status as a short label from
-  `CombatHudPresentation.AttackStatusLabel`, plus whether the character is in
-  combat. The worker's error for a rejected request shows below it for four
-  seconds.
-- The target frame for the selected target of `CombatTargetingController`,
-  whether the character attacks it or not, from its combatant state with the
-  health of `HealthAt`. It compares what it shows every frame, so a
-  regenerating target's health rises without a new state.
-- Health bars over every damaged living player in view within 60 metres: the
-  local player from its owner state, other players from their combatant states
-  with the health of `HealthAt` every frame, so the bar of a regenerating
-  player rises and goes once the player is whole, without a new state. A player
-  whose state arrived at full health needs no bar until its next state. Mobs
-  show their health on their nameplates instead.
-- A floating damage number at the hit target for every `Hit` event, a
-  `WorldLabels` text rising and fading over 1.1 seconds. On a Mob it starts above
-  the nameplate, at `WorldNameplates.AnchorLift` over the head plus
-  `WorldNameplates.Height` at the nameplate's scale, so it never covers the
-  health numbers. `CombatHudPresentation.DamageNumber` turns the event's outcome
-  into the text, color, and scale of the number: a dodge shows the
-  `ui/combat/hit-dodged` text in `DodgedColor`, a critical hit adds `!` and draws
-  at `CriticalDamageScale`, and a block wraps the number in
-  `ui/combat/hit-blocked`.
-- The death overlay while the owner state says dead, with a countdown from
-  `RespawnTick` and `CombatServerClock` that rounds up to whole seconds. The
-  overlay is a nested canvas in the `DeathOverlay` layer, above every window and
-  the dialog, so an open inventory or corpse view never hides it.
+The projectiles are temporary presentation. Every object is created at runtime,
+so no scene, prefab, or asset changes are needed. What the player sees is in
+[Combat](GAME_FEATURES.md#combat).
 
 `TargetRingPresentation` in `Mmorpg.Client.Combat` is replaceable presentation
 that the bootstrap adds to every World scene. It draws a flat, collider-free
@@ -5948,11 +6058,12 @@ never for a level that an admin tool lowered.
   pooled label at `LabelSize` plus 3 over the bar's right end that rises 28 px
   and fades over 1.4 s; at most four show, and a fifth replaces the oldest. The bar shows while the
   state has a progression, and nothing on it takes a raycast.
-  `TemporaryWorldInteractionPanel` at the bottom centre and
-  `TemporaryGameMessagePanel` at the bottom left stand
-  `ExperienceBar.ReservedBottom` above the bottom edge, over the bar's row, so
-  neither covers its plate, also on a 4:3 screen where the plate reaches the
-  message panel's width; `ClientBootstrapPlayModeTests` pins both.
+  The ability bar of the [combat HUD](#combat-hud) stands just above the
+  row, and `TemporaryWorldInteractionPanel` at the bottom centre and
+  `TemporaryGameMessagePanel` at the bottom left stand above the ability bar
+  and its message line, at `CombatHud.ReservedBottom`, so none covers the
+  plate, also on a 4:3 screen where the plate reaches the message panel's
+  width; `ClientBootstrapPlayModeTests` pins both.
 - `LevelUpBanner` is the canvas of the `LevelUpBanner` layer: `Level up` in the
   theme's `TextColor` over the new level in the title font at 46 points, in
   the upper third of the screen, faded in over 0.2 s, held for 2.2 s, and faded

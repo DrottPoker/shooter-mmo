@@ -6,6 +6,30 @@ using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.Client.Combat
 {
+    // The weapon in the main hand: its family, the family's combat style, its damage range, and
+    // the range of the loadout, which a dual wielder takes from the shorter weapon.
+    public readonly struct MainHandWeapon
+    {
+        public MainHandWeapon(string family, string combatStyle, int minimumDamage, int maximumDamage, float range)
+        {
+            Family = family ?? string.Empty;
+            CombatStyle = combatStyle ?? string.Empty;
+            MinimumDamage = minimumDamage;
+            MaximumDamage = maximumDamage;
+            Range = range;
+        }
+
+        public string Family { get; }
+
+        public string CombatStyle { get; }
+
+        public int MinimumDamage { get; }
+
+        public int MaximumDamage { get; }
+
+        public float Range { get; }
+    }
+
     // What the client knows about its own loadout from the bundled item catalog and the
     // committed inventory. The worker resolves the loadout from GameService's equipment
     // summary and decides every attack; the client uses this only to walk into range and
@@ -35,6 +59,32 @@ namespace Mmorpg.Client.Combat
                 range = Math.Min(range, offHandRange);
             }
 
+            return true;
+        }
+
+        // The weapon in the main hand slot, which an ability's weapon requirement, weapon range,
+        // and share of weapon damage read, with the range of the whole loadout.
+        public static bool TryGetMainHandWeapon(
+            ClientItemCatalog catalog,
+            CharacterInventorySnapshot snapshot,
+            out MainHandWeapon weapon)
+        {
+            weapon = default(MainHandWeapon);
+            if (catalog == null || snapshot == null || snapshot.Equipment == null
+                || !TryGetEquippedDefinition(catalog, snapshot, ItemEquipmentSlotIds.MainHand, out var mainHand)
+                || mainHand.Weapon == null
+                || !TryGetWeaponRange(catalog, snapshot, out var range))
+            {
+                return false;
+            }
+
+            var entry = mainHand.Weapon;
+            weapon = new MainHandWeapon(
+                entry.WeaponFamily,
+                CombatStyleOf(catalog, entry.WeaponFamily),
+                entry.MinimumDamage,
+                entry.MaximumDamage,
+                range);
             return true;
         }
 
@@ -75,11 +125,19 @@ namespace Mmorpg.Client.Combat
         // A weapon of a Melee family, which alone attacks from the off hand.
         private static bool IsMeleeWeapon(ClientItemCatalog catalog, ItemDefinition definition)
         {
+            return string.Equals(
+                CombatStyleOf(catalog, definition?.Weapon?.WeaponFamily),
+                CombatStyleIds.Melee,
+                StringComparison.Ordinal);
+        }
+
+        // The combat style of a weapon family, or empty for a family the catalog does not know.
+        private static string CombatStyleOf(ClientItemCatalog catalog, string familyId)
+        {
             var families = catalog.Gameplay?.WeaponFamilies;
-            var familyId = definition?.Weapon?.WeaponFamily;
             if (families == null || string.IsNullOrEmpty(familyId))
             {
-                return false;
+                return string.Empty;
             }
 
             for (var index = 0; index < families.Length; index++)
@@ -87,11 +145,11 @@ namespace Mmorpg.Client.Combat
                 var family = families[index];
                 if (family != null && string.Equals(family.Id, familyId, StringComparison.Ordinal))
                 {
-                    return string.Equals(family.CombatStyle, CombatStyleIds.Melee, StringComparison.Ordinal);
+                    return family.CombatStyle ?? string.Empty;
                 }
             }
 
-            return false;
+            return string.Empty;
         }
 
         // The arrow count to show for the equipped ammunition stack: the worker's live

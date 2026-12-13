@@ -166,12 +166,7 @@ namespace Mmorpg.Client.Ui
 
             var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
             panel = panelObject.GetComponent<RectTransform>();
-            panel.anchorMin = new Vector2(0.5f, 0f);
-            panel.anchorMax = new Vector2(0.5f, 0f);
-            panel.pivot = new Vector2(0.5f, 0f);
-            // The panel stands above the experience bar at the bottom centre.
-            panel.anchoredPosition = new Vector2(0f, ExperienceBar.ReservedBottom);
-            panel.sizeDelta = new Vector2(PanelWidth, 0f);
+            Place(panel);
             var background = panelObject.AddComponent<Image>();
             background.color = TemporaryUiKit.PanelColor;
             TemporaryUiKit.AddOutline(background, TemporaryUiKit.PanelBorderColor);
@@ -185,6 +180,17 @@ namespace Mmorpg.Client.Ui
             panelObject.AddComponent<ContentSizeFitter>().verticalFit =
                 ContentSizeFitter.FitMode.PreferredSize;
             content = panel;
+        }
+
+        // The panel stands above the ability bar and its message line at the bottom centre, and
+        // grows upward with its content.
+        internal static void Place(RectTransform panel)
+        {
+            panel.anchorMin = new Vector2(0.5f, 0f);
+            panel.anchorMax = new Vector2(0.5f, 0f);
+            panel.pivot = new Vector2(0.5f, 0f);
+            panel.anchoredPosition = new Vector2(0f, CombatHud.ReservedBottom);
+            panel.sizeDelta = new Vector2(PanelWidth, panel.sizeDelta.y);
         }
 
         private void Rebuild()

@@ -338,6 +338,24 @@ namespace Mmorpg.Client.Combat
             NotifyIfTargetChanged();
         }
 
+        // Attacks the selected hostile target, whose approach walks the character into weapon
+        // range, as the ability bar does for an ability out of range. False without a hostile
+        // target or while the character is dead.
+        public bool AttackSelectedTarget()
+        {
+            var selected = TargetEntityId;
+            if (combatController == null
+                || selected == 0
+                || !IsHostile(selected)
+                || CombatClickRules.IsDead(combatController.State.Owner))
+            {
+                return false;
+            }
+
+            Attack(selected);
+            return true;
+        }
+
         // The one target is no longer the hostile, so an attack on another ends.
         private void SelectWithoutAttack(ulong targetEntityId)
         {

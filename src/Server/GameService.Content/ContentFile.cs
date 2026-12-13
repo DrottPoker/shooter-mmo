@@ -7,11 +7,12 @@ internal static class ContentFileKinds
 {
     public const string ItemCatalog = "item-catalog";
     public const string QuestCatalog = "quest-catalog";
+    public const string AbilityCatalog = "ability-catalog";
     public const string TextTable = "text-table";
 
     public static bool IsKnown(string? kind)
     {
-        return kind is ItemCatalog or QuestCatalog or TextTable;
+        return kind is ItemCatalog or QuestCatalog or AbilityCatalog or TextTable;
     }
 }
 

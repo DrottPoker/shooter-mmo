@@ -135,19 +135,24 @@ namespace Mmorpg.Client.Ui
             }
         }
 
+        // The panel stands in the bottom left corner above the ability bar and its message line,
+        // which reach this far left on a narrow screen, and grows upward with its lines.
+        internal static void Place(RectTransform panel)
+        {
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = Vector2.zero;
+            panel.pivot = Vector2.zero;
+            panel.anchoredPosition = new Vector2(18f, CombatHud.ReservedBottom);
+            panel.sizeDelta = new Vector2(620f, panel.sizeDelta.y);
+        }
+
         private void BuildUi()
         {
             var canvasObject = UiCanvas.Create(transform, "TemporaryGameMessageCanvas", UiLayer.GameMessages, false).gameObject;
 
             var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
             panel = panelObject.GetComponent<RectTransform>();
-            panel.anchorMin = Vector2.zero;
-            panel.anchorMax = Vector2.zero;
-            panel.pivot = Vector2.zero;
-            // The panel stands above the experience bar's row, which reaches this far left on a
-            // narrow screen.
-            panel.anchoredPosition = new Vector2(18f, ExperienceBar.ReservedBottom);
-            panel.sizeDelta = new Vector2(620f, 0f);
+            Place(panel);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 2f;
             layout.childControlHeight = true;

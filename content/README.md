@@ -1392,10 +1392,13 @@ and `WorldCollision/<world-id>/<chunk>.bytes`; the generated folder is one
 Addressables folder entry.
 
 The builds copy what each process reads into its output `WorldData` folder:
-GameService gets the item catalog, `appearance.json`, and every `world.json`,
-and SimulationWorker additionally gets `combat-rules.json`, the actor catalog in
-`WorldData/Actors/`, the ability catalog in `WorldData/Abilities/`, and every World's `world-actor-spawns.json` and collision
-chunks next to its `world.json`. The actor catalog lies outside
+GameService gets the item, quest, and ability catalogs, the text tables,
+`appearance.json`, and every `world.json`, and SimulationWorker additionally
+gets `combat-rules.json`, the actor catalog in `WorldData/Actors/`, and every
+World's `world-actor-spawns.json` and collision chunks next to its
+`world.json`. GameService serves the ability catalog to clients and runs
+nothing with it; SimulationWorker runs with its own copy in
+`WorldData/Abilities/`. The actor catalog lies outside
 `WorldData/Worlds/`, where every directory is a World. GameService also copies
 `development/item-packages.json` and `progression/progression-rules.json`,
 which the worker does not read, and ActiveSimulationBots copies the collision
@@ -1469,7 +1472,7 @@ that holds a text is refused.
 
 The compiled ability catalog carries no text either. An ability's name and
 description are required in `abilities/` and go only into the ability text
-table. No client reads the ability table yet.
+table, which the client reads for the ability bar and its tooltips.
 
 So no compiled content holds a text, and no server stores or sends one in its
 own data: every text of the content is in a text table, which only the client
@@ -1540,7 +1543,9 @@ storage, corpse, and vendor windows with the errors of their controllers, below
 `ui/items/`, `ui/inventory/`, `ui/corpse/`, `ui/vendor/`, and `ui/common/` for
 words that several windows share, take every text from the table. So do the
 login and character screens below `ui/login/` and `ui/characters/`, the status
-texts of the combat HUD below `ui/combat/`, the experience bar and the level-up
+texts of the combat HUD below `ui/combat/`, the ability tooltips, the weapon
+an ability needs, and the fallback when an ability cannot be sent below
+`ui/abilities/`, the experience bar and the level-up
 banner below `ui/progression/`, and the world menu, its game
 messages, the errors of the world interaction controller, and the notice over
 a World whose connection is restored below `ui/world/`, and the world menu's

@@ -56,6 +56,7 @@ namespace Mmorpg.Client.App
         private WorldInteractionClientController worldInteractionController;
         private CombatClientController combatController;
         private AbilityClientController abilityController;
+        private ClientAbilityCatalog abilityCatalog;
         // The controlled character's level and experience, which the quest, item, and UI parts read.
         private ProgressionClientState progression;
         // The controlled character's stat sheet, which the Equipment window shows.
@@ -292,7 +293,8 @@ namespace Mmorpg.Client.App
             var requests = new List<ClientContentRequest>
             {
                 ClientItemCatalog.ContentRequest(config.ItemGameplayCatalog != null ? config.ItemGameplayCatalog.text : null),
-                ClientQuestCatalog.ContentRequest(config.QuestCatalog != null ? config.QuestCatalog.text : null)
+                ClientQuestCatalog.ContentRequest(config.QuestCatalog != null ? config.QuestCatalog.text : null),
+                ClientAbilityCatalog.ContentRequest(config.AbilityCatalog != null ? config.AbilityCatalog.text : null)
             };
             requests.AddRange(ClientTexts.ContentRequests(
                 (config.TextTables ?? Array.Empty<TextAsset>()).Select(asset => asset != null ? asset.text : null).ToArray()));
@@ -409,6 +411,19 @@ namespace Mmorpg.Client.App
                 simulationClient.Combat,
                 session,
                 simulationClient.Movement);
+
+            // Without a readable ability catalog the ability bar stays empty; the worker still
+            // answers every use with its own catalog.
+            if (!ClientAbilityCatalog.TryLoad(
+                    report.TextOf(ClientContentKinds.AbilityCatalog, ClientContentKinds.CoreCatalogId),
+                    texts,
+                    out abilityCatalog,
+                    out var abilityCatalogError))
+            {
+                ClientLog.Error(
+                    ClientLogCategory.Client,
+                    "The ability catalog is unavailable, so the ability bar is empty: " + abilityCatalogError);
+            }
         }
 
         // Without readable text tables the client still runs, and every content text shows as
@@ -861,13 +876,22 @@ namespace Mmorpg.Client.App
                     uiTheme));
             AddSceneComponentIfMissing<WorldQuestMarkers>(
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
-            AddSceneComponentIfMissing<TemporaryCombatHud>(
+            AddSceneComponentIfMissing<CombatHud>(
                 hud => hud.Initialize(
+                    uiTheme,
                     combatController,
                     combatTargeting,
+                    abilityController,
+                    abilityCatalog,
+                    inventoryController,
+                    characterStats,
+                    progression,
+                    clientSession,
                     realtime.Movement,
                     realtime.Diagnostics,
                     combatantViews,
+                    inputFocus,
+                    inventoryWindows,
                     texts));
             AddSceneComponentIfMissing<ExperienceBar>(
                 bar => bar.Initialize(uiTheme, progression, texts));

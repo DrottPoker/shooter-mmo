@@ -1,0 +1,242 @@
+using System;
+using Mmorpg.WorldData.Abilities;
+using UnityEngine;
+
+namespace Mmorpg.Client.Combat
+{
+    // What a slot of the ability bar shows, in the order of its priority: the first that holds
+    // wins. The worker checks every rule itself; the bar only shows what the client can already
+    // tell, and a press always sends the intent.
+    public enum AbilitySlotStatus
+    {
+        Empty,
+
+        // The weapon requirement is not met, or the character is dead.
+        Unavailable,
+
+        OnCooldown,
+        GlobalCooldown,
+        NoMana,
+
+        // A hostile ability without a selected target.
+        NoTarget,
+
+        // A hostile ability whose selected target is not hostile.
+        WrongTarget,
+
+        OutOfRange,
+        Ready
+    }
+
+    public readonly struct AbilitySlotState
+    {
+        public AbilitySlotState(AbilitySlotStatus status, float remainingSeconds, float fraction)
+        {
+            Status = status;
+            RemainingSeconds = remainingSeconds;
+            Fraction = fraction;
+        }
+
+        public AbilitySlotStatus Status { get; }
+
+        // The seconds left of the ability's own cooldown, and 0 in every other status.
+        public float RemainingSeconds { get; }
+
+        // The share of the cooldown or global cooldown that is left, from 1 down to 0.
+        public float Fraction { get; }
+
+        public static AbilitySlotState Of(AbilitySlotStatus status)
+        {
+            return new AbilitySlotState(status, 0f, 0f);
+        }
+    }
+
+    // What every slot of the bar reads in one frame.
+    public readonly struct AbilitySlotContext
+    {
+        public AbilitySlotContext(
+            bool isDead,
+            int mana,
+            bool hasWeapon,
+            MainHandWeapon weapon,
+            float globalCooldownRemaining,
+            float globalCooldownSeconds,
+            ulong targetEntityId,
+            bool targetIsHostile,
+            float targetDistance)
+        {
+            IsDead = isDead;
+            Mana = mana;
+            HasWeapon = hasWeapon;
+            Weapon = weapon;
+            GlobalCooldownRemaining = globalCooldownRemaining;
+            GlobalCooldownSeconds = globalCooldownSeconds;
+            TargetEntityId = targetEntityId;
+            TargetIsHostile = targetIsHostile;
+            TargetDistance = targetDistance;
+        }
+
+        public bool IsDead { get; }
+
+        public int Mana { get; }
+
+        public bool HasWeapon { get; }
+
+        public MainHandWeapon Weapon { get; }
+
+        public float GlobalCooldownRemaining { get; }
+
+        public float GlobalCooldownSeconds { get; }
+
+        // The selected target, or 0 without one.
+        public ulong TargetEntityId { get; }
+
+        public bool TargetIsHostile { get; }
+
+        // The distance from the character to the target's bounds, or a negative value when the
+        // target has no presentation to measure.
+        public float TargetDistance { get; }
+    }
+
+    public static class AbilitySlotRules
+    {
+        public static AbilitySlotState Evaluate(
+            AbilityDefinition ability,
+            in AbilitySlotContext context,
+            float cooldownRemaining)
+        {
+            if (ability == null)
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.Empty);
+            }
+
+            if (context.IsDead || !MeetsWeaponRequirement(ability, context))
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.Unavailable);
+            }
+
+            if (cooldownRemaining > 0f)
+            {
+                return new AbilitySlotState(
+                    AbilitySlotStatus.OnCooldown,
+                    cooldownRemaining,
+                    Share(cooldownRemaining, ability.CooldownSeconds));
+            }
+
+            if (ability.GlobalCooldown && context.GlobalCooldownRemaining > 0f)
+            {
+                return new AbilitySlotState(
+                    AbilitySlotStatus.GlobalCooldown,
+                    0f,
+                    Share(context.GlobalCooldownRemaining, context.GlobalCooldownSeconds));
+            }
+
+            if (context.Mana < ability.ManaCost)
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.NoMana);
+            }
+
+            var hostile = string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
+            if (hostile && context.TargetEntityId == 0)
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.NoTarget);
+            }
+
+            if (hostile && !context.TargetIsHostile)
+            {
+                return AbilitySlotState.Of(AbilitySlotStatus.WrongTarget);
+            }
+
+            return IsOutOfRange(ability, context)
+                ? AbilitySlotState.Of(AbilitySlotStatus.OutOfRange)
+                : AbilitySlotState.Of(AbilitySlotStatus.Ready);
+        }
+
+        // The range of the ability: the loadout's for a weapon range, the definition's for a
+        // fixed one, or null when it has none or the client cannot tell it.
+        public static float? RangeOf(AbilityDefinition ability, bool hasWeapon, MainHandWeapon weapon)
+        {
+            var kind = ability?.Range?.Kind;
+            if (string.Equals(kind, AbilityRangeKindIds.Fixed, StringComparison.Ordinal))
+            {
+                return ability.Range.Distance;
+            }
+
+            if (string.Equals(kind, AbilityRangeKindIds.Weapon, StringComparison.Ordinal) && hasWeapon)
+            {
+                return weapon.Range;
+            }
+
+            return null;
+        }
+
+        // A requirement names a combat style or weapon families, which the main hand must match,
+        // as the worker's rule does.
+        public static bool MeetsWeaponRequirement(AbilityDefinition ability, in AbilitySlotContext context)
+        {
+            var requirement = ability.WeaponRequirement;
+            var style = requirement?.CombatStyle ?? string.Empty;
+            var families = requirement?.WeaponFamilies ?? Array.Empty<string>();
+            if (style.Length == 0 && families.Length == 0)
+            {
+                return true;
+            }
+
+            if (!context.HasWeapon)
+            {
+                return false;
+            }
+
+            return style.Length > 0
+                ? string.Equals(context.Weapon.CombatStyle, style, StringComparison.Ordinal)
+                : Array.IndexOf(families, context.Weapon.Family) >= 0;
+        }
+
+        // Only a target that the ability can take is measured: a hostile one for a hostile
+        // ability, and another friendly one for a friendly ability. An ability on the caster
+        // alone, a target without a presentation, or a range the client cannot tell is never
+        // out of range here.
+        private static bool IsOutOfRange(AbilityDefinition ability, in AbilitySlotContext context)
+        {
+            if (AbilityTargetRuleIds.UsesCasterOnly(ability.TargetRule)
+                || context.TargetEntityId == 0
+                || context.TargetDistance < 0f)
+            {
+                return false;
+            }
+
+            var hostile = string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
+            if (hostile != context.TargetIsHostile)
+            {
+                return false;
+            }
+
+            var range = RangeOf(ability, context.HasWeapon, context.Weapon);
+            return range.HasValue && context.TargetDistance > range.Value;
+        }
+
+        private static float Share(float remaining, float total)
+        {
+            return total > 0f ? Mathf.Clamp01(remaining / total) : 1f;
+        }
+    }
+
+    // The client's measure of the distance from a point to a combatant's bounds, as close to the
+    // worker's rule as its presentation allows. The worker measures to a player's collision
+    // capsule and to a Mob's interaction box; the client has only the view's root, height, and
+    // ground radius, so it measures to an upright cylinder of that radius and height. The worker
+    // decides, so a target at the edge may show in range and still be refused, or the reverse.
+    public static class AbilityTargetDistance
+    {
+        public static float To(Vector3 point, Vector3 root, float radius, float height)
+        {
+            var deltaX = point.x - root.x;
+            var deltaZ = point.z - root.z;
+            var ground = Mathf.Max(0f, Mathf.Sqrt((deltaX * deltaX) + (deltaZ * deltaZ)) - Mathf.Max(0f, radius));
+            var bottom = root.y;
+            var top = root.y + Mathf.Max(0f, height);
+            var vertical = point.y < bottom ? bottom - point.y : point.y > top ? point.y - top : 0f;
+            return Mathf.Sqrt((ground * ground) + (vertical * vertical));
+        }
+    }
+}
