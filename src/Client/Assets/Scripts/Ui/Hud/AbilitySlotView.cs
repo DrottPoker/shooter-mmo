@@ -9,29 +9,38 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // One square slot of the ability bar: its frame, the placeholder icon of its ability, the key
-    // in its corner, and the look of its state. A cooldown sweeps a dark wedge over the icon with
-    // its seconds, the global cooldown sweeps without them, missing mana dims the icon behind a
-    // blue edge, a target out of reach shows a red edge, an unavailable ability is dimmed, and an
-    // empty slot is its frame alone. A use flashes the slot. The frame takes the pointer: a left
-    // click presses the slot, and a hover with a mouse asks for its tooltip.
+    // in its corner, and the look of its state, as AbilityBarPresentation decides it. A cooldown
+    // darkens the icon under a sweeping wedge and shows its seconds large in place of the
+    // initials, the global cooldown sweeps without them, missing mana dims the icon behind a
+    // bright blue edge, a target out of reach dims it behind a bright red edge, an unavailable
+    // ability turns grey and dark, and an empty slot is its frame alone. A use flashes the icon
+    // under the seconds and the key. The frame takes the pointer: a left click presses the slot,
+    // and a hover with a mouse asks for its tooltip.
     [DisallowMultipleComponent]
     public sealed class AbilitySlotView : MonoBehaviour,
         IPointerClickHandler,
         IPointerEnterHandler,
-        IPointerExitHandler,
-        IPointerMoveHandler
+        IPointerExitHandler
     {
-        private const float EdgeWidth = 2f;
+        // The edge and the dark line inside it, and the sizes of the key and the seconds, in
+        // canvas units, chosen to read at 1024x768.
+        public const float EdgeWidth = 3f;
+        public const float EdgeInnerWidth = 1f;
+        public const float KeySize = 20f;
+        public const float SecondsSize = 26f;
+
+        // The initials and the seconds sit below this fraction of the slot, clear of the key.
+        private const float TextTop = 0.8f;
 
         private Image frame;
-        private Outline edge;
+        private HudEdge edge;
         private Image icon;
         private TextMeshProUGUI initials;
         private Image sweep;
         private TextMeshProUGUI seconds;
         private Image flash;
         private TextMeshProUGUI keyLabel;
-        private Color dangerColor;
+        private Color textColor;
         private Color tileColor;
         private bool hasAbility;
         private AbilitySlotStatus shownStatus = (AbilitySlotStatus)(-1);
@@ -44,9 +53,7 @@ namespace Mmorpg.Client.Ui
 
         public event Action<int> Clicked;
 
-        public event Action<AbilitySlotView, Vector2> HoverStarted;
-
-        public event Action<AbilitySlotView, Vector2> HoverMoved;
+        public event Action<AbilitySlotView> HoverStarted;
 
         public event Action<AbilitySlotView> HoverEnded;
 
@@ -84,12 +91,27 @@ namespace Mmorpg.Client.Ui
 
         public Color EdgeColor
         {
-            get { return edge.enabled ? edge.effectColor : Color.clear; }
+            get { return edge.Color; }
+        }
+
+        public Color TileColor
+        {
+            get { return icon.color; }
         }
 
         public bool IsDimmed
         {
-            get { return icon.color.a < 1f; }
+            get { return hasAbility && AbilityBarPresentation.IsDimmed(shownStatus); }
+        }
+
+        public bool AreInitialsVisible
+        {
+            get { return initials.gameObject.activeInHierarchy; }
+        }
+
+        public float KeyFontSize
+        {
+            get { return keyLabel.fontSize; }
         }
 
         public bool IsFlashing
@@ -106,7 +128,7 @@ namespace Mmorpg.Client.Ui
             root.pivot = new Vector2(0f, 0.5f);
             var view = root.gameObject.AddComponent<AbilitySlotView>();
             view.SlotIndex = slotIndex;
-            view.dangerColor = theme.DangerColor;
+            view.textColor = theme.TextColor;
 
             // The frame is the slot's only raycast target.
             view.frame = root.gameObject.AddComponent<Image>();
@@ -117,11 +139,9 @@ namespace Mmorpg.Client.Ui
             }
 
             view.frame.raycastTarget = true;
-            view.edge = root.gameObject.AddComponent<Outline>();
-            view.edge.effectDistance = new Vector2(EdgeWidth, -EdgeWidth);
-            view.edge.useGraphicAlpha = false;
-            view.edge.enabled = false;
 
+            // Back to front: the icon with its initials, the sweep, the flash, the edge, then the
+            // seconds and the key, which nothing hides.
             view.icon = UiFactory.Create("Icon", root).gameObject.AddComponent<Image>();
             view.icon.raycastTarget = false;
             UiFactory.Fill(view.icon.rectTransform, theme.IconInset * 0.5f);
@@ -130,7 +150,7 @@ namespace Mmorpg.Client.Ui
             view.initials.enableAutoSizing = true;
             view.initials.fontSizeMin = 8f;
             view.initials.fontSizeMax = theme.BodySize + 2f;
-            UiFactory.Fill(view.initials.rectTransform);
+            UiFactory.Stretch(view.initials.rectTransform, Vector2.zero, new Vector2(1f, TextTop), Vector2.zero, Vector2.zero);
 
             view.sweep = UiFactory.Create("Sweep", root).gameObject.AddComponent<Image>();
             view.sweep.sprite = sweepSprite;
@@ -143,27 +163,27 @@ namespace Mmorpg.Client.Ui
             UiFactory.Fill(view.sweep.rectTransform, theme.IconInset * 0.5f);
             view.sweep.gameObject.SetActive(false);
 
-            view.seconds = UiFactory.Text(root, "Seconds", theme.BodyFont, theme.BodySize + 2f, theme.QuantityColor, TextAlignmentOptions.Center);
-            view.seconds.fontStyle = FontStyles.Bold;
-            view.seconds.enableAutoSizing = true;
-            view.seconds.fontSizeMin = 8f;
-            view.seconds.fontSizeMax = theme.BodySize + 2f;
-            UiFactory.Fill(view.seconds.rectTransform);
-            HudText.Outline(view.seconds);
-            view.seconds.gameObject.SetActive(false);
-
             view.flash = UiFactory.Create("Flash", root).gameObject.AddComponent<Image>();
             view.flash.raycastTarget = false;
             view.flash.color = AbilityBarPresentation.FlashColor;
-            UiFactory.Fill(view.flash.rectTransform);
+            UiFactory.Fill(view.flash.rectTransform, theme.IconInset * 0.5f);
             view.flash.gameObject.SetActive(false);
 
-            view.keyLabel = UiFactory.Text(root, "Key", theme.BodyFont, theme.SmallSize, theme.TextColor, TextAlignmentOptions.TopLeft, AbilityBar.KeyLabel(slotIndex));
-            view.keyLabel.enableAutoSizing = true;
-            view.keyLabel.fontSizeMin = 7f;
-            view.keyLabel.fontSizeMax = theme.SmallSize;
-            UiFactory.Stretch(view.keyLabel.rectTransform, new Vector2(0f, 0.6f), new Vector2(0.5f, 1f), new Vector2(3f, 0f), new Vector2(0f, -1f));
-            HudText.Outline(view.keyLabel);
+            view.edge = HudEdge.Create(root, "Edge", EdgeWidth, EdgeInnerWidth);
+
+            view.seconds = UiFactory.Text(root, "Seconds", theme.BodyFont, SecondsSize, theme.QuantityColor, TextAlignmentOptions.Center);
+            view.seconds.fontStyle = FontStyles.Bold;
+            view.seconds.enableAutoSizing = true;
+            view.seconds.fontSizeMin = 12f;
+            view.seconds.fontSizeMax = SecondsSize;
+            UiFactory.Stretch(view.seconds.rectTransform, Vector2.zero, new Vector2(1f, TextTop), new Vector2(EdgeWidth, EdgeWidth), new Vector2(-EdgeWidth, 0f));
+            HudText.Strong(view.seconds);
+            view.seconds.gameObject.SetActive(false);
+
+            view.keyLabel = UiFactory.Text(root, "Key", theme.BodyFont, KeySize, theme.QuantityColor, TextAlignmentOptions.TopLeft, AbilityBar.KeyLabel(slotIndex));
+            view.keyLabel.fontStyle = FontStyles.Bold;
+            UiFactory.Stretch(view.keyLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.6f, 1f), new Vector2(EdgeWidth + 2f, 0f), new Vector2(0f, -EdgeWidth));
+            HudText.Strong(view.keyLabel);
 
             view.SetAbility(null, default(Color));
             return view;
@@ -187,13 +207,10 @@ namespace Mmorpg.Client.Ui
             if (state.Status != shownStatus)
             {
                 shownStatus = state.Status;
-                var dimmed = AbilityBarPresentation.IsDimmed(state.Status);
-                var color = tileColor;
-                color.a = dimmed ? AbilityBarPresentation.DimmedAlpha : 1f;
-                icon.color = color;
-                var edgeColor = AbilityBarPresentation.EdgeColor(state.Status, dangerColor);
-                edge.enabled = edgeColor.a > 0f;
-                edge.effectColor = edgeColor;
+                icon.color = AbilityBarPresentation.TileColor(state.Status, tileColor);
+                SetActive(initials.gameObject, AbilityBarPresentation.ShowsInitials(state.Status));
+                initials.color = AbilityBarPresentation.InitialsColor(state.Status, textColor);
+                edge.SetColor(AbilityBarPresentation.EdgeColor(state.Status));
                 var sweeps = AbilityBarPresentation.Sweeps(state.Status);
                 SetActive(sweep.gameObject, sweeps);
                 shownFraction = -1f;
@@ -249,15 +266,7 @@ namespace Mmorpg.Client.Ui
         {
             if (!IsTouch(eventData))
             {
-                HoverStarted?.Invoke(this, eventData.position);
-            }
-        }
-
-        public void OnPointerMove(PointerEventData eventData)
-        {
-            if (!IsTouch(eventData))
-            {
-                HoverMoved?.Invoke(this, eventData.position);
+                HoverStarted?.Invoke(this);
             }
         }
 

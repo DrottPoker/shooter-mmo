@@ -53,8 +53,8 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
   shell, a package manager, or ICU, so globalization is invariant, and it runs as the user `app`,
   never as root. Both services write nothing outside `/tmp`, so a read-only root file system works.
 - Each image holds what its service reads at run time and nothing else. GameService: its `Config`
-  folder, the World manifests, the compiled item and quest catalogs, the text tables, and the
-  character appearance. The worker: its `Config` folder, the World manifests, spawns and collision
+  folder, the World manifests, the compiled item, quest, and ability catalogs, the text tables,
+  and the character appearance. The worker: its `Config` folder, the World manifests, spawns and collision
   data, the actor, item, quest, and ability catalogs, the combat rules, and the character
   appearance. The Development settings and the development item packages are removed, so an
   image cannot run Development with its wide-open settings. The Unity client, the art, the
@@ -392,7 +392,14 @@ plays on for its outage tolerance, 120 seconds by default, with everything durab
 [GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. A restart of GameService
 alone, inside that tolerance, therefore costs the players a saving-paused notice and nothing
 else, while a change of the item or quest catalog needs both restarted: GameService places
-players only on a worker whose catalog revisions equal its own.
+players only on a worker whose catalog revisions equal its own. A change of the ability catalog
+needs both restarted too, though nothing checks it: the worker runs the abilities, and GameService
+serves the catalog that clients draw the ability bar from, so the two must ship from the same
+build. A client that runs across the change draws the old catalog until its next start.
+
+Deploy a GameService that serves the ability catalog before the client builds that request it. A
+client that meets an older GameService without it runs on the ability catalog bundled in its
+build, so it still plays, and its bar and tooltips show what that build shipped with.
 
 ### Players Who Have Not Updated
 

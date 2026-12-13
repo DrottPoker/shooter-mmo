@@ -360,6 +360,38 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // The ability bar walks in through an attack on the selected target, and keeps its use
+        // waiting only when that attack was sent or already runs.
+        [Test]
+        public void AttackingTheSelectedTargetSaysWhetherTheAttackWasSent()
+        {
+            WithTwoMobs((harness, combat, targeting, attackFirst, _) =>
+            {
+                Assert.That(targeting.AttackSelectedTarget(), Is.False, "Nothing is selected.");
+
+                AttackAndConfirm(harness, combat, targeting, attackFirst);
+                Assert.That(targeting.AttackSelectedTarget(), Is.True, "The attack already runs.");
+                Assert.That(targeting.AttackTargetEntityId, Is.EqualTo(MobId));
+            });
+
+            WithTwoMobs((harness, combat, targeting, _, attackSecond) =>
+            {
+                FillPendingIntents(combat.State);
+                Assert.That(targeting.ExecuteWorldMenuOption(attackSecond), Is.True);
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(SecondMobId));
+                Assert.That(targeting.AttackSelectedTarget(), Is.False, "The attack cannot be sent.");
+                Assert.That(SentCombatIntents(harness), Is.Empty);
+            });
+
+            WithTwoMobs((harness, combat, targeting, _, attackSecond) =>
+            {
+                Assert.That(targeting.ExecuteWorldMenuOption(attackSecond), Is.True);
+                harness.Transport.Sent.Clear();
+                Assert.That(targeting.AttackSelectedTarget(), Is.True, "An attack that waits for its answer is sent again.");
+                Assert.That(SentCombatIntents(harness).Single().TargetEntityId, Is.EqualTo(SecondMobId));
+            });
+        }
+
         [Test]
         public void AnEndOfTheAttackThatCannotBeSentLeavesTheTargetOnTheRunningAttack()
         {

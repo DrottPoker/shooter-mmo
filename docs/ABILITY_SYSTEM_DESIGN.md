@@ -38,7 +38,10 @@ the target frame and the abilities use it, as
 Implemented as well: the ability catalog for GameService and the client, and
 [the ability bar](#the-ability-bar-and-the-action-bar) in a combat HUD with a
 player frame and a target frame. GameService serves the compiled catalog as a
-content file, and the client resolves it at start like the other catalogs. The
+content file, and the client resolves it at start like the other catalogs,
+without their restart check, as
+[Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
+describes. The
 bar has ten slots, filled for development with every ability of the catalog in
 id order until bars are stored; the keys 1 to 9 and 0 or a click use a slot on
 the selected target. A slot shows a placeholder icon, its key, the running

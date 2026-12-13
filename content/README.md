@@ -1655,7 +1655,12 @@ id, give the later change the next free number before compiling. GitHub shows co
   start and needs no new build; one that runs across the change asks the
   player to restart it.
 - A change of the ability catalog: compile it, commit the generated files, and
-  restart SimulationWorker, which loads it at start. No client reads it yet.
+  restart SimulationWorker and GameService, which both load it at start. The
+  Unity client fetches it from GameService at its next start for the ability
+  bar and its tooltips and needs no new build. Unlike the item and quest
+  catalogs, nothing asks a running client to restart after the change, and a
+  GameService and a worker on different revisions are not detected; a stale
+  catalog changes only what the client draws, never what the worker allows.
 - A new item also needs a client build for its icon, model, garment, or
   attachment, because the item presentation catalog and the art ship in the
   build; until then the item shows the placeholder icon.

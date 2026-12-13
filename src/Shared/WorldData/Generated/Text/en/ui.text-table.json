@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "873c33342469fd47a81ec56aeabcf554d19a9185de8c697446bfeeea9da03f34",
+  "revision": "3e01ecd5640e9b6450bb0b5d7e9ffec2104e855848f39e48a30e050c07781df8",
   "entries": [
     {
       "key": "ui/abilities/cast-time",
@@ -335,10 +335,6 @@
     {
       "key": "ui/combat/status-equipment-changed",
       "text": "Equipment changed"
-    },
-    {
-      "key": "ui/combat/status-idle",
-      "text": "No target"
     },
     {
       "key": "ui/combat/status-moving",

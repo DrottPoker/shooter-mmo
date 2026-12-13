@@ -36,7 +36,10 @@ namespace Mmorpg.Client.Ui
         public const float ReservedBottom = MessageBottom + HudMessageLine.Height + 6f;
         public const float MessageWidth = 640f;
 
-        private readonly QueuedAbilityUse queuedUse = new QueuedAbilityUse();
+        // Between the top of the message line and the bottom of the ability tooltip, so a refusal
+        // stays readable while the pointer rests on a slot.
+        public const float TooltipGap = 8f;
+
         private readonly AbilitySlotState[] slotStates = new AbilitySlotState[AbilityBar.SlotCount];
         private readonly AbilityDefinition[] slotAbilities = new AbilityDefinition[AbilityBar.SlotCount];
         private UiTheme theme;
@@ -54,6 +57,7 @@ namespace Mmorpg.Client.Ui
         private WorldInputFocus inputFocus;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private AbilityBar bar;
+        private AbilityUseFlow useFlow;
         private Canvas hudCanvas;
         private UnitFrameView playerFrame;
         private UnitFrameView targetFrame;
@@ -272,51 +276,56 @@ namespace Mmorpg.Client.Ui
             return owner != null && views != null && views.LocalPlayer != null;
         }
 
-        // A press uses the slot's ability on the selected target. A hostile target out of the
-        // ability's range is attacked first, which walks the character in, and the ability waits
-        // in the queue until it is in range and standing still.
+        // A press uses the slot's ability on the selected target, as AbilityUseFlow decides: a
+        // hostile target out of the ability's range is attacked first, which walks the character
+        // in, and the ability waits until it is in range and standing still.
         internal void PressSlot(int slotIndex)
         {
-            if (bar == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
+            if (bar == null || useFlow == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
             {
                 return;
             }
 
-            var abilityId = bar[slotIndex];
-            if (abilityId == null)
-            {
-                return;
-            }
-
-            queuedUse.Clear();
             var ability = slotAbilities[slotIndex];
-            var target = targetingController != null ? targetingController.TargetEntityId : 0;
-            if (slotStates[slotIndex].Status == AbilitySlotStatus.OutOfRange
-                && targetingController != null
-                && ability != null
-                && string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal)
-                && targetingController.IsHostile(target)
-                && targetingController.AttackSelectedTarget())
+            if (ability == null)
             {
-                queuedUse.Queue(slotIndex, abilityId, target, Time.unscaledTime);
                 return;
             }
 
-            Send(abilityId);
+            var target = targetingController != null ? targetingController.TargetEntityId : 0;
+            useFlow.Press(
+                slotIndex,
+                ability,
+                slotStates[slotIndex].Status,
+                target,
+                target != 0 && targetingController.IsHostile(target),
+                Time.unscaledTime);
         }
 
-        private void Send(string abilityId)
+        private bool AttackSelectedTarget()
+        {
+            return targetingController != null && targetingController.AttackSelectedTarget();
+        }
+
+        private bool TrySend(string abilityId)
         {
             if (abilityController == null)
             {
-                return;
+                return false;
             }
 
             if (!abilityController.TryUseAbility(abilityId, out _, out var error))
             {
                 ClientLog.Warning(ClientLogCategory.Client, "The ability was not sent: " + error);
-                messageLine.Show(texts.Get("ui/abilities/not-sent"), Time.unscaledTime);
+                return false;
             }
+
+            return true;
+        }
+
+        private void ShowMessage(string message)
+        {
+            messageLine.Show(message, Time.unscaledTime);
         }
 
         private void UpdatePlayerFrame(RealtimeOwnerCombatState owner, CombatServerClock clock)
@@ -406,7 +415,8 @@ namespace Mmorpg.Client.Ui
 
             targetFrame.SetHealth(combatController.State.HealthAt(state, clock), state.MaximumHealth);
             targetFrame.SetStatus(TargetDetail(state), null);
-            targetFrame.SetEdge(targetingController.IsHostile(targetId) ? theme.TargetHostileColor : theme.TargetFriendlyColor);
+            targetFrame.SetEdge(CombatHudPresentation.Opaque(
+                targetingController.IsHostile(targetId) ? theme.TargetHostileColor : theme.TargetFriendlyColor));
         }
 
         private string TargetDetail(RealtimeCombatantState state)
@@ -443,23 +453,22 @@ namespace Mmorpg.Client.Ui
                 var cooldown = ability != null
                     ? AbilityClientController.CooldownSecondsLeft(abilityState, clock, ability.Id)
                     : 0f;
-                slotStates[index] = AbilitySlotRules.Evaluate(ability, context, cooldown);
+                var knownNotAvailable = ability != null
+                    && abilityController != null
+                    && abilityController.IsKnownNotAvailable(ability.Id);
+                slotStates[index] = AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable);
                 barView[index].ApplyState(slotStates[index]);
                 barView[index].UpdateFlash(now);
             }
 
             var player = views.LocalPlayer;
-            var queuedSlot = queuedUse.SlotIndex;
-            var decision = queuedUse.Update(
+            var queuedSlot = useFlow.QueuedSlotIndex;
+            useFlow.Update(
                 target,
                 context.IsDead,
                 player != null && player.IsFollowingPath,
                 queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
                 now);
-            if (decision == QueuedAbilityDecision.Use && queuedSlot >= 0 && bar[queuedSlot] != null)
-            {
-                Send(bar[queuedSlot]);
-            }
         }
 
         private bool TryGetWeapon(out MainHandWeapon weapon)
@@ -509,6 +518,9 @@ namespace Mmorpg.Client.Ui
                 shownTooltipInputs = inputs;
                 tooltip.Replace(hoveredSlot, TooltipText(hoveredSlot.SlotIndex, inputs));
             }
+
+            // The bar can move with the canvas size while the tooltip shows.
+            tooltip.PlaceAbove(hoveredSlot, hoveredSlot.Rect, messageLine.Rect, TooltipGap);
         }
 
         private AbilityTooltip.Inputs TooltipInputs()
@@ -527,7 +539,7 @@ namespace Mmorpg.Client.Ui
             PressSlot(slotIndex);
         }
 
-        private void OnSlotHoverStarted(AbilitySlotView slot, Vector2 screenPosition)
+        private void OnSlotHoverStarted(AbilitySlotView slot)
         {
             var tooltip = Tooltip;
             if (tooltip == null || slotAbilities[slot.SlotIndex] == null)
@@ -537,16 +549,7 @@ namespace Mmorpg.Client.Ui
 
             hoveredSlot = slot;
             shownTooltipInputs = TooltipInputs();
-            tooltip.Show(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), screenPosition);
-        }
-
-        private void OnSlotHoverMoved(AbilitySlotView slot, Vector2 screenPosition)
-        {
-            var tooltip = Tooltip;
-            if (tooltip != null)
-            {
-                tooltip.Move(slot, screenPosition);
-            }
+            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, messageLine.Rect, TooltipGap);
         }
 
         private void OnSlotHoverEnded(AbilitySlotView slot)
@@ -623,7 +626,7 @@ namespace Mmorpg.Client.Ui
             messageLine.Hide();
             healthBars.Hide();
             damageNumbers.Hide();
-            queuedUse.Clear();
+            useFlow.Clear();
             var tooltip = Tooltip;
             if (hoveredSlot != null && tooltip != null)
             {
@@ -654,6 +657,7 @@ namespace Mmorpg.Client.Ui
             deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
 
             barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
+            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts);
             bar = AbilityBar.CreateDevelopmentDefault(abilityCatalog);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
@@ -670,7 +674,6 @@ namespace Mmorpg.Client.Ui
                     ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
                 slot.Clicked += OnSlotClicked;
                 slot.HoverStarted += OnSlotHoverStarted;
-                slot.HoverMoved += OnSlotHoverMoved;
                 slot.HoverEnded += OnSlotHoverEnded;
             }
 

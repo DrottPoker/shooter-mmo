@@ -13,8 +13,10 @@ namespace Mmorpg.Client.Ui
     // The tooltip of an ability on the bar: its name, mana cost, range, cast time, and cooldown,
     // its description, and what each effect deals or heals. The amount comes from AbilityAmounts,
     // the worker's own formula, with the equipped weapon's damage range and the character's stat
-    // from its stat sheet; without the weapon or the sheet it names the formula in words. The
-    // tooltip shows in the inventory tooltip's look and placement, on hover only.
+    // from its stat sheet; without the weapon or the sheet it names the formula in words. A main
+    // hand that does not meet the ability's weapon requirement counts as no weapon, since the
+    // worker refuses the ability with it. The tooltip shows in the inventory tooltip's look,
+    // above the bar, on hover only.
     public static class AbilityTooltip
     {
         // What the tooltip's numbers depend on besides the ability, so the shown text is built
@@ -35,6 +37,14 @@ namespace Mmorpg.Client.Ui
             // The latest stat sheet, or null before the first.
             public RealtimeOwnerCharacterStats Stats { get; }
 
+            // The inputs for one ability: a weapon that does not meet its requirement is none.
+            public Inputs For(AbilityDefinition ability)
+            {
+                return HasWeapon && ability != null && !AbilitySlotRules.MeetsWeaponRequirement(ability, HasWeapon, Weapon)
+                    ? new Inputs(false, default(MainHandWeapon), Stats)
+                    : this;
+            }
+
             public bool Equals(Inputs other)
             {
                 return HasWeapon == other.HasWeapon
@@ -45,12 +55,14 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        public static string Text(ClientAbilityCatalog catalog, AbilityDefinition ability, in Inputs inputs, UiTheme theme)
+        public static string Text(ClientAbilityCatalog catalog, AbilityDefinition ability, in Inputs loadout, UiTheme theme)
         {
             if (catalog == null || ability == null)
             {
                 return string.Empty;
             }
+
+            var inputs = loadout.For(ability);
 
             var texts = catalog.Texts;
             var builder = new StringBuilder(256);
@@ -107,9 +119,10 @@ namespace Mmorpg.Client.Ui
         public static string EffectText(
             AbilityDefinition ability,
             AbilityEffectDefinition effect,
-            in Inputs inputs,
+            in Inputs loadout,
             TextCatalog texts)
         {
+            var inputs = loadout.For(ability);
             var heal = string.Equals(effect.Kind, AbilityEffectKindIds.Heal, StringComparison.Ordinal);
             var amount = effect.Amount;
             if (TryRange(ability, amount, inputs, out var range))

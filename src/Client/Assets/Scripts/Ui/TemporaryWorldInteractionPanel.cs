@@ -20,7 +20,8 @@ namespace Mmorpg.Client.Ui
     {
         public const string PanelName = "InteractionPanel";
 
-        private const float PanelWidth = 460f;
+        // The width of the centred column the panel takes, which the game messages keep clear of.
+        internal const float PanelWidth = 460f;
         private WorldInteractionClientController interactionController;
         private WorldInteractionTargetingController targetingController;
         private UiWindowManager windowManager;

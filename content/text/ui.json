@@ -335,10 +335,6 @@
       "text": "Equipment changed"
     },
     {
-      "key": "ui/combat/status-idle",
-      "text": "No target"
-    },
-    {
       "key": "ui/combat/status-moving",
       "text": "Stop moving to attack"
     },

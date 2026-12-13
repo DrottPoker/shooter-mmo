@@ -152,13 +152,18 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Evaluate(strike, Context(hasWeapon: false), 6f), Is.EqualTo(AbilitySlotStatus.Unavailable));
             Assert.That(Evaluate(strike, Context(weapon: Bow), 6f), Is.EqualTo(AbilitySlotStatus.Unavailable));
 
+            // An ability that the worker answered as not available looks it, before its cooldown.
+            Assert.That(Evaluate(Ability(Mend), Context(weapon: Sword), 0f, true), Is.EqualTo(AbilitySlotStatus.Unavailable));
+            Assert.That(Evaluate(strike, ready, 6f, true), Is.EqualTo(AbilitySlotStatus.Unavailable));
+            Assert.That(Evaluate(Ability(Mend), Context(weapon: Sword)), Is.EqualTo(AbilitySlotStatus.Ready), "The client never guesses it.");
+
             // The ability's own cooldown comes before the global cooldown, the mana, and the target.
-            var cooling = AbilitySlotRules.Evaluate(strike, Context(weapon: Sword, gcd: 1f, target: 0), 6f);
+            var cooling = AbilitySlotRules.Evaluate(strike, Context(weapon: Sword, gcd: 1f, target: 0), 6f, false);
             Assert.That(cooling.Status, Is.EqualTo(AbilitySlotStatus.OnCooldown));
             Assert.That(cooling.RemainingSeconds, Is.EqualTo(6f));
             Assert.That(cooling.Fraction, Is.EqualTo(0.5f).Within(1e-6f));
 
-            var global = AbilitySlotRules.Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 0, gcd: 0.75f, target: 0), 0f);
+            var global = AbilitySlotRules.Evaluate(Ability(FireBolt), Context(weapon: Staff, mana: 0, gcd: 0.75f, target: 0), 0f, false);
             Assert.That(global.Status, Is.EqualTo(AbilitySlotStatus.GlobalCooldown));
             Assert.That(global.RemainingSeconds, Is.Zero);
             Assert.That(global.Fraction, Is.EqualTo(0.5f).Within(1e-6f));
@@ -258,7 +263,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     for (var index = 0; index < abilities.Length; index++)
                     {
-                        sink += (int)AbilitySlotRules.Evaluate(abilities[index], context, 0f).Status;
+                        sink += (int)AbilitySlotRules.Evaluate(abilities[index], context, 0f, false).Status;
                     }
                 }),
                 Is.Zero);
@@ -293,8 +298,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(queue.Update(Wolf, false, false, AbilitySlotStatus.NoMana, 20.5f), Is.EqualTo(QueuedAbilityDecision.Use));
         }
 
-        // The queued use drops on another target, on death, and after the timeout; a new press
-        // replaces it and Clear removes it.
+        // The queued use drops on another target and on death, and times out after the timeout;
+        // a new press replaces it and Clear removes it.
         [Test]
         public void AQueuedUseDropsWhenItsReasonIsGone()
         {
@@ -313,8 +318,9 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(queue.Update(Wolf, false, true, AbilitySlotStatus.OutOfRange, QueuedAbilityUse.TimeoutSeconds), Is.EqualTo(QueuedAbilityDecision.None));
             Assert.That(
                 queue.Update(Wolf, false, false, AbilitySlotStatus.OutOfRange, QueuedAbilityUse.TimeoutSeconds + 0.01f),
-                Is.EqualTo(QueuedAbilityDecision.Drop),
-                "An ability that stops short of its range drops at the timeout.");
+                Is.EqualTo(QueuedAbilityDecision.TimedOut),
+                "An ability that stops short of its range drops at the timeout, which the bar reports.");
+            Assert.That(queue.IsQueued, Is.False);
 
             queue.Queue(1, HeavyStrike, Wolf, 0f);
             queue.Queue(0, FireBolt, Wolf, 1f);
@@ -335,9 +341,9 @@ namespace Mmorpg.Client.Tests.EditMode
             return definition;
         }
 
-        private static AbilitySlotStatus Evaluate(AbilityDefinition ability, AbilitySlotContext context, float cooldown = 0f)
+        private static AbilitySlotStatus Evaluate(AbilityDefinition ability, AbilitySlotContext context, float cooldown = 0f, bool knownNotAvailable = false)
         {
-            return AbilitySlotRules.Evaluate(ability, context, cooldown).Status;
+            return AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable).Status;
         }
 
         private static AbilitySlotContext Context(

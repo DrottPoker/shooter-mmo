@@ -307,7 +307,8 @@ namespace Mmorpg.Client.Combat
             ClearTarget();
         }
 
-        private void Attack(ulong targetEntityId)
+        // True when the attack was sent or already runs on the target.
+        private bool Attack(ulong targetEntityId)
         {
             target.Select(targetEntityId);
 
@@ -316,7 +317,7 @@ namespace Mmorpg.Client.Combat
             {
                 approach.Reset();
                 NotifyIfTargetChanged();
-                return;
+                return true;
             }
 
             if (!combatController.TryAttackTarget(targetEntityId, out var operationId, out var error))
@@ -331,16 +332,18 @@ namespace Mmorpg.Client.Combat
 
                 LogNotSent(error);
                 NotifyIfTargetChanged();
-                return;
+                return false;
             }
 
             selection.BeginAttack(operationId, targetEntityId);
             NotifyIfTargetChanged();
+            return true;
         }
 
         // Attacks the selected hostile target, whose approach walks the character into weapon
-        // range, as the ability bar does for an ability out of range. False without a hostile
-        // target or while the character is dead.
+        // range, as the ability bar does for an ability out of range. True when the attack was
+        // sent or already runs on the target; false without a hostile target, while the
+        // character is dead, or when the attack could not be sent.
         public bool AttackSelectedTarget()
         {
             var selected = TargetEntityId;
@@ -352,8 +355,7 @@ namespace Mmorpg.Client.Combat
                 return false;
             }
 
-            Attack(selected);
-            return true;
+            return Attack(selected);
         }
 
         // The one target is no longer the hostile, so an attack on another ends.

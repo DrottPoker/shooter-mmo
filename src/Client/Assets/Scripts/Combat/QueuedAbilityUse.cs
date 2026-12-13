@@ -8,8 +8,13 @@ namespace Mmorpg.Client.Combat
         // Send the queued ability now; the queue is empty again.
         Use,
 
-        // The queued use was dropped; the queue is empty again.
-        Drop
+        // The queued use was dropped because the target changed or the character died; the
+        // queue is empty again.
+        Drop,
+
+        // The character did not reach the range within TimeoutSeconds, so the use was dropped;
+        // the queue is empty again, and the bar says that the target is out of range.
+        TimedOut
     }
 
     // At most one ability that waits for the character to walk into range of a hostile target:
@@ -75,10 +80,16 @@ namespace Mmorpg.Client.Combat
                 return QueuedAbilityDecision.None;
             }
 
-            if (isDead || selectedTarget != TargetEntityId || now - queuedAt > TimeoutSeconds)
+            if (isDead || selectedTarget != TargetEntityId)
             {
                 Clear();
                 return QueuedAbilityDecision.Drop;
+            }
+
+            if (now - queuedAt > TimeoutSeconds)
+            {
+                Clear();
+                return QueuedAbilityDecision.TimedOut;
             }
 
             if (isMoving)

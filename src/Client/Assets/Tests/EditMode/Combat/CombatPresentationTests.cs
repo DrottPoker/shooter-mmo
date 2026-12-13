@@ -297,13 +297,19 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void EveryAttackStatusHasItsOwnShortLabel()
+        public void EveryAttackStatusButIdleHasItsOwnShortLabel()
         {
             var texts = FixtureTexts.Ui();
             var unknown = texts.Get(CombatHudPresentation.UnknownStatusKey);
             var labels = new Dictionary<RealtimeCombatAttackStatus, string>();
+            Assert.That(CombatHudPresentation.AttackStatusLabel(RealtimeCombatAttackStatus.Idle, texts), Is.Empty, "An idle character shows no status.");
             foreach (RealtimeCombatAttackStatus status in Enum.GetValues(typeof(RealtimeCombatAttackStatus)))
             {
+                if (status == RealtimeCombatAttackStatus.Idle)
+                {
+                    continue;
+                }
+
                 var label = CombatHudPresentation.AttackStatusLabel(status, texts);
                 Assert.That(label, Is.Not.Empty, status.ToString());
                 Assert.That(label, Does.Not.StartWith("["), status + " has no text.");

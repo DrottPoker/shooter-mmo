@@ -1335,13 +1335,17 @@ Combat is target based and server authoritative:
   bar with `Mana 95 / 100`, the attack status, `In combat` while the character
   is in combat, and the live arrow count. While the character is dead it shows
   `Dead` and the respawn countdown. The attack status is one of
-  `No target`, `Attacking`, `Stop moving to attack`, `Out of range`,
+  `Attacking`, `Stop moving to attack`, `Out of range`,
   `No line of sight`, `Equipment changed`, `No weapon equipped`,
-  `No ammunition`, `Wrong ammunition`, `Not enough mana`, or `Dead`.
+  `No ammunition`, `Wrong ammunition`, `Not enough mana`, or `Dead`; a character
+  that does not attack shows none. A line with nothing to say takes no room,
+  so the frame is shorter then. Health and mana numbers have a dark outline.
 - The target frame at the top center shows the selected target's name, its
   level for a Mob, its health as a bar with numbers, and `In combat`,
   `Returning home`, or `Dead`, also for a target that the character does not
-  attack, with a red edge for a hostile target and a green one otherwise. It
+  attack. Its plate is the dark HUD plate, with a thin red border for a hostile
+  target and a green one otherwise, and a line with nothing to say takes no
+  room. It
   hides without a target; the attack status stays in the player frame. Every living Mob within 40 m of the character
   has a nameplate, also at full health: its name over a thin health bar with the
   health as numbers in it, such as `32/50`, and its level to the right of the
@@ -1432,12 +1436,16 @@ Combat is target based and server authoritative:
   stored for the character, it holds every ability in id order: Fire Bolt on 1,
   Heavy Strike on 2, and Mend on 3. A slot shows a colored tile with the
   ability's initials, red for Melee, green for Ranged, blue for Magic, and grey
-  otherwise, and its key. A cooldown darkens the tile with a sweep and counts
-  the seconds down, with one decimal below 3 seconds; the global cooldown
-  sweeps without a number. A slot that cannot be used now says why: dim with a
-  blue edge without enough mana, a red edge without a fitting target or out of
-  range, and dim for a weapon of the wrong style or while dead. An empty slot
-  shows only its frame, and a used ability flashes its slot. The bar measures
+  otherwise, and its key in bold white with a dark outline. A cooldown darkens
+  the tile with a sweep and counts the seconds down in a large bright number
+  with a dark outline in place of the initials, with one decimal below 3
+  seconds; the global cooldown sweeps without a number. Only a slot that can be
+  used now is fully bright. One that cannot says why: a dimmed tile with a
+  bright blue border without enough mana, a dimmed tile with a bright red border
+  without a fitting target or out of range, and a grey, much darker tile for a
+  weapon of the wrong style, while dead, or for an ability that the worker
+  answered it cannot use yet, until the next join. An empty slot shows only its
+  frame, and a used ability flashes its slot without hiding the number. The bar measures
   the range from the character to the target's body, which can differ from the
   worker's measure by a few centimeters at the edge; the worker decides.
 - A press always asks the worker, which answers with the use or the reason. A
@@ -1445,17 +1453,21 @@ Combat is target based and server authoritative:
   the character into the weapon's range, and uses the ability once the
   character stands still in range. It drops that use when the target changes,
   the character walks elsewhere, another slot is pressed, the character dies,
-  or after 5 seconds. The keys rest while a text field holds the keyboard and
-  while the character is dead.
+  or after 5 seconds, which shows `Out of range.` When the attack cannot be
+  sent, nothing waits and the line says
+  `The ability could not be used right now.` The keys rest
+  while a text field holds the keyboard and while the character is dead.
 - A refused ability or attack shows its reason on a line above the bar, such as
   `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee
   weapon.`, for 2.5 seconds before it fades. A reason without a text of its own
   shows `That did not work.`
-- Hovering a slot with the mouse shows the ability's tooltip: its name, mana
+- Hovering a slot with the mouse shows the ability's tooltip above the message
+  line, never over a slot or a key, and inside the screen: its name, mana
   cost, range, cast time or `Instant`, cooldown, description, and what it deals
   or heals for the character, such as `Deals 17 to 29 damage` for Heavy Strike
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
-  the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`.
+  the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
+  weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m

@@ -10,12 +10,14 @@ using UnityEngine;
 namespace Mmorpg.Client.Ui
 {
     // The line centred above the ability bar that says why the newest ability or attack was
-    // refused. It shows the newest refusal for VisibleSeconds and fades out over FadeSeconds.
+    // refused. It shows the newest refusal for VisibleSeconds and fades out over FadeSeconds, in
+    // bold text with a heavy outline and a shadow, so it reads on bright ground at 1024x768.
     internal sealed class HudMessageLine
     {
         public const float VisibleSeconds = 2.5f;
         public const float FadeSeconds = 0.5f;
-        public const float Height = 30f;
+        public const float Height = 32f;
+        public const float TextSize = 22f;
 
         private readonly TextMeshProUGUI text;
         private readonly Color color;
@@ -47,10 +49,10 @@ namespace Mmorpg.Client.Ui
         // its parent, centred.
         public static HudMessageLine Create(UiTheme theme, Transform parent, float bottom, float width)
         {
-            var line = UiFactory.BodyText(theme, parent, "HudMessageLine", theme.BodySize + 2f, theme.WarningColor, TextAlignmentOptions.Center);
+            var line = UiFactory.BodyText(theme, parent, "HudMessageLine", TextSize, theme.WarningColor, TextAlignmentOptions.Center);
             line.fontStyle = FontStyles.Bold;
             line.overflowMode = TextOverflowModes.Ellipsis;
-            HudText.Outline(line);
+            HudText.Strong(line);
             var rect = line.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0f);
             rect.anchorMax = new Vector2(0.5f, 0f);

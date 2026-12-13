@@ -3007,7 +3007,7 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    Server-authoritative movement is active at 30 ticks per second with 15
    snapshots per second. Player versus player is allowed on this Shard.`, and
    the top-left combat frame shows `Health 50 / 50`, `Mana 100 / 100` with a
-   full blue bar, `No arrows equipped`, and `No target`.
+   full blue bar, and `No arrows equipped`, with no attack status line.
 2. Press C and equip the Training Shortbow in `Main Hand` and the Bronze Arrows
    in `Ammunition`. Expected result: the frame shows `Arrows 500`.
 3. Walk to the wolf woods with several clicks and hover a wolf. Expected
@@ -3020,8 +3020,8 @@ the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
    nameplate, its health bar slides down, and the arrow count
    drops by one per shot in the frame and in the inventory's `Ammunition` slot.
 5. Click the ground, or press Escape with no window open, while it fights.
-   Expected result: the target frame closes, the status reads `No target`, the
-   shooting stops, and the arrow count stays. With the Equipment window still
+   Expected result: the target frame closes, the status line leaves the player
+   frame, which grows shorter, the shooting stops, and the arrow count stays. With the Equipment window still
    open, the first Escape closes it and the attack goes on.
 6. Attack a wolf until it dies. Expected result: the target frame closes, the
    wolf leaves a corpse, and a new wolf appears at its spawn after 30 seconds.
@@ -3051,8 +3051,9 @@ the town, where three defensive Grey Wolves stand, so they never attack first.
 1. Stand about 15 m from the wolves with the camera turned toward them and press
    Tab. Expected result: a red ring lies flat on the ground under the nearest
    Grey Wolf, a little wider than its body, and the target frame shows
-   `Grey Wolf` with `50 / 50`. The character neither walks nor shoots, and the
-   status reads `No target`.
+   `Grey Wolf` with `50 / 50` on the dark plate with a thin red border. The
+   character neither walks nor shoots, and the player frame shows no attack
+   status.
 2. Press Tab three more times. Expected result: the ring moves to the next
    nearest wolf, then to the third, and then back to the nearest. The ring
    draws through no wall or wolf and throws no shadow.
@@ -3066,7 +3067,8 @@ the town, where three defensive Grey Wolves stand, so they never attack first.
    Press Tab. Expected result: the ring moves to the next nearest wolf, the
    character turns to it, walks into range if it must, and shoots at it.
 6. Press Escape with no window open. Expected result: the ring disappears, the
-   target frame closes, the shooting stops, and the status reads `No target`.
+   target frame closes, the shooting stops, and the player frame shows no
+   attack status.
 7. Attack a Grey Wolf until it dies. Expected result: the ring disappears with
    the target frame when it dies.
 8. Lure a Feral Wolf more than 30 m from where its fight started, so it turns
@@ -3321,19 +3323,24 @@ Equipment window shows `Melee Power 0`.
 
 1. Look at the bar without a target. Expected result: ten square slots on one
    dark plate just above the experience bar, with the keys `1` to `9` and `0`
-   in their top left corners. Slot 1 is a dim blue `FB` tile, Fire Bolt, which
-   needs a magic weapon; slot 2 a red `HS` tile with a red edge, Heavy Strike
-   without a target; slot 3 a grey `ME` tile, Mend; slots 4 to 10 are empty
-   frames.
-2. Press `2`. Expected result: `You need a target.` shows in yellow on a line
-   just above the bar, and fades out after about 3 seconds.
+   in bold white with a dark outline in their top left corners, clear of the
+   initials. Slot 1 is a grey, much darker `FB` tile, Fire Bolt, which needs a
+   magic weapon; slot 2 a dimmed red `HS` tile with a bright red border, Heavy
+   Strike without a target; slot 3 a grey `ME` tile, Mend, the only fully
+   bright slot; slots 4 to 10 are empty frames.
+2. Press `2`. Expected result: `You need a target.` shows in yellow with a
+   dark outline on a line just above the bar, and fades out after about 3
+   seconds.
 3. Hover slot 2 with the mouse. Expected result: a tooltip in the inventory
    tooltip's look reads `Heavy Strike`, `No cost`, `2.5 m range`, `Instant`,
    `12 s cooldown`, the description in grey, and `Deals 17 to 29 damage`.
    Slot 1 reads `12 Mana`, `10 m range`, `2 s cast`, `8 s cooldown`, and
-   `Deals 30 damage`, and slot 3 `15 Mana` and `Heals 25`. Unequip the sword:
+   `Deals 30 damage`, and slot 3 `15 Mana` and `Heals 25`. Each tooltip stands
+   above the bar with a small gap, centered on its slot, covers no slot or key,
+   and stays inside the screen, also for slot 1 and slot 10. Unequip the sword:
    slot 2's tooltip reads `Weapon range` and `Deals 150% of weapon damage + 40%
-   of Melee Power`. Equip it again.
+   of Melee Power`. Equip the Training Shortbow instead: slot 2's tooltip reads
+   the same, since a bow is no melee weapon. Equip the sword again.
 4. Press Tab until the ring lies under a Grey Wolf about 8 m away, without
    attacking it. Expected result: slot 2 has a red edge, out of range. Press
    `2`. Expected result: the character attacks the wolf, walks to it, and once
@@ -3342,15 +3349,18 @@ Equipment window shows `Melee Power 0`.
    hit, beside the sword's own 11 to 19, and the sword's blows keep their
    rhythm.
 5. Watch the bar after the strike. Expected result: slot 2 darkens with a sweep
-   that runs back over 12 seconds and counts `12` down in whole seconds and then
-   `2.9`, `2.8`, and so on below 3 seconds. Slot 3 shows a sweep without a
-   number for the 1.5 seconds of the global cooldown.
+   that runs back over 12 seconds, its initials give way to a large bright
+   number with a dark outline that counts `12` down in whole seconds and then
+   `2.9`, `2.8`, and so on below 3 seconds, and the flash of the strike never
+   hides the number. Slot 3 shows a sweep without a number for the 1.5 seconds
+   of the global cooldown.
 6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
-7. Press `1` and `3`. Expected result: `That is not available yet.` for both;
-   nothing else happens.
+7. Press `1` and `3`. Expected result: `That is not available yet.` for both,
+   and both slots stay grey and much darker until the next join; nothing else
+   happens.
 8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
    Arrows and attack a Grey Wolf, which the character shoots from a distance.
-   Expected result: slot 2 is dim. Press `2`. Expected result:
+   Expected result: slot 2 is grey and much darker. Press `2`. Expected result:
    `You need a melee weapon.`
 9. Attack a Grey Wolf with the sword until its health bar is low, and finish it
    with `2`. Expected result: the wolf dies at the strike's damage number, as
@@ -3367,11 +3377,15 @@ Equipment window shows `Melee Power 0`.
     still under the wolf. The click does not walk the character.
 12. Select a wolf about 8 m away with Tab, press `2`, and before the character
     arrives click the ground elsewhere, or press Tab to another wolf. Expected
-    result: no Heavy Strike follows; the waiting use is dropped.
+    result: no Heavy Strike follows; the waiting use is dropped without a
+    message. Select a wolf on the far side of a wall or a building, so the walk
+    takes more than 5 seconds, and press `2`. Expected result: after 5 seconds
+    `Out of range.` shows and no Heavy Strike follows.
 13. Open the Admin menu (F3), click into a text field of its `Progression` tab,
     and type `2`. Expected result: the digit goes into the field and no ability
     is used. Let the wolves kill the character and press `2` before the respawn.
-    Expected result: nothing is used; every slot with an ability is dim.
+    Expected result: nothing is used; every slot with an ability is grey and
+    much darker.
 
 The client walks back into the weapon's reach as soon as the target is out of
 reach or sight, and an out-of-range press walks in before it sends, so
@@ -3389,12 +3403,16 @@ an NPC nearby. In the Game view, pick each of these sizes in turn: 1280x720,
 1920x1080, 2560x1080, 3840x2160, and 1024x768.
 
 Expected result at every size: the player frame in the top left corner with the
-name, `Level N`, health and mana bars with their numbers, the status, and the
-arrow count; the target frame at the top center with the wolf's name, `Level 1`,
-health, and a red edge; the ability bar centered above the experience bar; a
-refusal line, such as `You need a target.` after `2` without a target, just
-above the bar; and the interaction panel above that line. Nothing overlaps or
-leaves the screen, and the bar's slots keep their size. After a death, the
+name, `Level N`, health and mana bars with their outlined numbers, the attack
+status during an attack, and the arrow count; the target frame at the top
+center with the wolf's name, `Level 1`, health, and a thin red border on its
+dark plate; the ability bar centered above the experience bar; a refusal line,
+such as `You need a target.` after `2` without a target, just above the bar;
+the interaction panel above that line; the game messages panel at the bottom
+left, beside the interaction panel; and after a kill, a gained `+N XP` label
+right of the interaction panel, above the bar. Nothing overlaps or leaves the
+screen, the bar's slots keep their size, and the key labels and the refusal
+line still read clearly at 1024x768. After a death, the
 player frame shows `Dead` and the respawn countdown under the `You died`
 overlay.
 

@@ -11,6 +11,7 @@ using Mmorpg.WorldData.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
@@ -23,6 +24,9 @@ namespace Mmorpg.Client.Tests.EditMode
         private const string FireBolt = "ability.fire_bolt";
         private const string HeavyStrike = "ability.heavy_strike";
         private const string Mend = "ability.mend";
+
+        // The smallest pixel size at which the HUD's short labels stay readable.
+        private const float MinimumTextPixels = 12f;
 
         private static readonly MainHandWeapon Sword = new MainHandWeapon("blade", "melee", 6, 12, 1.5f);
         private static readonly MainHandWeapon Bow = new MainHandWeapon("bow", "ranged", 10, 18, 10f);
@@ -158,6 +162,16 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(
                 AbilityTooltip.EffectText(Ability(Mend), Ability(Mend).Effects[0], new AbilityTooltip.Inputs(false, default(MainHandWeapon), null), texts),
                 Is.EqualTo("Heals 25 + 100% of Healing Power"));
+
+            // A main hand that does not meet the requirement counts as none: a bow gives Heavy
+            // Strike no range and no numbers, since the worker refuses it with a bow.
+            Assert.That(
+                AbilityTooltip.Text(catalog, strike, new AbilityTooltip.Inputs(true, Bow, stats), null),
+                Is.EqualTo("<b>Heavy Strike</b>\nNo cost\nWeapon range\nInstant\n12 s cooldown\n\n"
+                    + "A slow, heavy blow with your weapon.\nDeals 150% of weapon damage + 40% of Melee Power"));
+            Assert.That(
+                AbilityTooltip.EffectText(strike, strike.Effects[0], new AbilityTooltip.Inputs(true, Staff, stats), texts),
+                Is.EqualTo("Deals 150% of weapon damage + 40% of Melee Power"));
             Assert.That(
                 AbilityTooltip.EffectText(strike, strike.Effects[0], new AbilityTooltip.Inputs(true, Sword, Stats(("magic_power", 5))), texts),
                 Is.EqualTo("Deals 150% of weapon damage + 40% of Melee Power"),
@@ -197,6 +211,72 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(AbilityTooltip.Text(catalog, null, default(AbilityTooltip.Inputs), null), Is.Empty);
         }
 
+        // A press sends the ability; a hostile ability out of range attacks the target to walk in
+        // and waits, but only when that attack was sent; a waiting use is sent once in range and
+        // still, and says Out of range when it times out. Every failure reaches the message line.
+        [Test]
+        public void APressSendsOrWalksInAndEveryOutcomeIsSaid()
+        {
+            var sent = new List<string>();
+            var shown = new List<string>();
+            var attackSent = true;
+            var sendSucceeds = true;
+            var attacks = 0;
+            var flow = new AbilityUseFlow(
+                () =>
+                {
+                    attacks++;
+                    return attackSent;
+                },
+                abilityId =>
+                {
+                    sent.Add(abilityId);
+                    return sendSucceeds;
+                },
+                shown.Add,
+                texts);
+            const ulong Wolf = 42;
+            var strike = Ability(HeavyStrike);
+
+            // In range, or not hostile: the press sends at once.
+            flow.Press(1, strike, AbilitySlotStatus.Ready, Wolf, true, 0f);
+            flow.Press(2, Ability(Mend), AbilitySlotStatus.OutOfRange, Wolf, true, 0f);
+            Assert.That(sent, Is.EqualTo(new[] { HeavyStrike, Mend }));
+            Assert.That((attacks, shown.Count, flow.IsQueued), Is.EqualTo((0, 0, false)));
+
+            // Out of range: the attack walks in and the use waits, then goes once in range and still.
+            sent.Clear();
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 10f);
+            Assert.That((attacks, flow.IsQueued, flow.QueuedSlotIndex, sent.Count), Is.EqualTo((1, true, 1, 0)));
+            flow.Update(Wolf, false, true, AbilitySlotStatus.OutOfRange, 11f);
+            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 11.1f);
+            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 11.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            Assert.That((sent.Single(), flow.IsQueued), Is.EqualTo((HeavyStrike, false)));
+
+            // A waiting use that never reaches the range says so when it times out.
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 20f);
+            flow.Update(Wolf, false, false, AbilitySlotStatus.OutOfRange, 20f + QueuedAbilityUse.TimeoutSeconds + 0.01f);
+            Assert.That((shown.Single(), flow.IsQueued), Is.EqualTo(("Out of range.", false)));
+
+            // An attack that could not be sent keeps nothing waiting and says that it was not sent.
+            shown.Clear();
+            attackSent = false;
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 30f);
+            Assert.That((flow.IsQueued, shown.Single()), Is.EqualTo((false, texts.Get("ui/abilities/not-sent"))));
+
+            // A use that could not be sent says so too; a target change drops a waiting use quietly.
+            shown.Clear();
+            sendSucceeds = false;
+            flow.Press(1, strike, AbilitySlotStatus.Ready, Wolf, true, 40f);
+            Assert.That(shown.Single(), Is.EqualTo(texts.Get("ui/abilities/not-sent")));
+            shown.Clear();
+            attackSent = true;
+            flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 50f);
+            flow.Update(Wolf + 1, false, true, AbilitySlotStatus.OutOfRange, 50.1f);
+            Assert.That((flow.IsQueued, shown.Count), Is.EqualTo((false, 0)));
+            Assert.That(texts.Get("ui/abilities/not-sent"), Does.Not.StartWith("["));
+        }
+
         // The tooltip is built again only when the weapon or the stat sheet changed.
         [Test]
         public void TheTooltipInputsChangeWithTheWeaponAndTheSheet()
@@ -230,19 +310,54 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(AbilityBarPresentation.CooldownText(0f), Is.Empty);
             Assert.That(AbilityBarPresentation.CooldownText(2.4f), Is.SameAs(AbilityBarPresentation.CooldownText(2.4f)));
 
-            var danger = Color.red;
-            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.OutOfRange, danger), Is.EqualTo(danger));
-            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.NoTarget, danger), Is.EqualTo(danger));
-            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.WrongTarget, danger), Is.EqualTo(danger));
-            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.NoMana, danger), Is.EqualTo(AbilityBarPresentation.NoManaEdgeColor));
-            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.Ready, danger), Is.EqualTo(Color.clear));
+            var danger = AbilityBarPresentation.DangerEdgeColor;
+            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.OutOfRange), Is.EqualTo(danger));
+            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.NoTarget), Is.EqualTo(danger));
+            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.WrongTarget), Is.EqualTo(danger));
+            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.NoMana), Is.EqualTo(AbilityBarPresentation.NoManaEdgeColor));
+            Assert.That(AbilityBarPresentation.EdgeColor(AbilitySlotStatus.Ready), Is.EqualTo(Color.clear));
+
+            // The edges are much brighter than the dimmed tiles they stand on, also on a tile of
+            // their own hue.
+            Assert.That(danger.maxColorComponent, Is.EqualTo(1f));
+            Assert.That(AbilityBarPresentation.NoManaEdgeColor.maxColorComponent, Is.EqualTo(1f));
+            Assert.That(
+                Brightness(danger),
+                Is.GreaterThan(Brightness(AbilityBarPresentation.TileColor(AbilitySlotStatus.OutOfRange, AbilityBarPresentation.MeleeColor)) * 1.5f));
+            Assert.That(
+                Brightness(AbilityBarPresentation.NoManaEdgeColor),
+                Is.GreaterThan(Brightness(AbilityBarPresentation.TileColor(AbilitySlotStatus.NoMana, AbilityBarPresentation.MagicColor)) * 1.5f));
+
+            // Only Ready, and the global cooldown under its sweep, draw the tile at full brightness;
+            // an unavailable ability turns grey and dark.
+            var style = AbilityBarPresentation.MeleeColor;
+            foreach (AbilitySlotStatus status in System.Enum.GetValues(typeof(AbilitySlotStatus)))
+            {
+                var tile = AbilityBarPresentation.TileColor(status, style);
+                var full = status == AbilitySlotStatus.Ready || status == AbilitySlotStatus.GlobalCooldown;
+                if (status == AbilitySlotStatus.Empty)
+                {
+                    Assert.That(tile.a, Is.Zero);
+                    continue;
+                }
+
+                Assert.That(Brightness(tile) >= Brightness(style) - 1e-5f, Is.EqualTo(full), status.ToString());
+                Assert.That(AbilityBarPresentation.IsDimmed(status), Is.EqualTo(!full), status.ToString());
+            }
+
+            var unavailable = AbilityBarPresentation.TileColor(AbilitySlotStatus.Unavailable, style);
+            Assert.That((unavailable.r, unavailable.g), Is.EqualTo((unavailable.b, unavailable.b)), "Grey.");
+            Assert.That(Brightness(unavailable), Is.LessThan(Brightness(AbilityBarPresentation.TileColor(AbilitySlotStatus.OutOfRange, style))));
+            Assert.That(AbilityBarPresentation.ShowsInitials(AbilitySlotStatus.OnCooldown), Is.False, "The seconds take the initials' place.");
+            Assert.That(AbilityBarPresentation.ShowsInitials(AbilitySlotStatus.OutOfRange), Is.True);
             Assert.That(AbilityBarPresentation.FlashAlpha(0f), Is.EqualTo(1f));
             Assert.That(AbilityBarPresentation.FlashAlpha(AbilityBarPresentation.FlashSeconds), Is.Zero);
         }
 
-        // A slot draws each state: the sweep with seconds on a cooldown, the sweep alone on the
-        // global cooldown, a blue edge and dim tile without mana, a red edge without reach, a dim
-        // tile when unavailable, an empty frame, and a flash after a use.
+        // A slot draws each state: a dark tile under the sweep with large seconds in place of the
+        // initials on a cooldown, the sweep alone on the global cooldown, a blue edge and dim
+        // tile without mana, a red edge and dim tile without reach, a grey tile when
+        // unavailable, an empty frame, and a flash under the seconds and the key after a use.
         [Test]
         public void ASlotDrawsEveryState()
         {
@@ -253,14 +368,16 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var slot = AbilitySlotView.Create(theme, host.transform, 9, sprite);
                 Assert.That(slot.KeyLabel, Is.EqualTo("0"));
+                Assert.That(slot.KeyFontSize, Is.GreaterThanOrEqualTo(AbilitySlotView.KeySize));
                 Assert.That((slot.Status, slot.Initials), Is.EqualTo((AbilitySlotStatus.Empty, string.Empty)));
 
                 slot.SetAbility("HS", AbilityBarPresentation.MeleeColor);
-                Assert.That((slot.Status, slot.Initials, slot.IsDimmed), Is.EqualTo((AbilitySlotStatus.Ready, "HS", false)));
+                Assert.That((slot.Status, slot.Initials, slot.IsDimmed, slot.AreInitialsVisible), Is.EqualTo((AbilitySlotStatus.Ready, "HS", false, true)));
                 Assert.That(slot.EdgeColor, Is.EqualTo(Color.clear));
+                Assert.That(slot.TileColor, Is.EqualTo(AbilityBarPresentation.MeleeColor));
 
                 slot.ApplyState(new AbilitySlotState(AbilitySlotStatus.OnCooldown, 2.44f, 0.2f));
-                Assert.That((slot.SecondsText, slot.SweepFraction), Is.EqualTo(("2.5", 0.2f)));
+                Assert.That((slot.SecondsText, slot.SweepFraction, slot.AreInitialsVisible, slot.IsDimmed), Is.EqualTo(("2.5", 0.2f, false, true)));
                 slot.ApplyState(new AbilitySlotState(AbilitySlotStatus.OnCooldown, 9.5f, 0.8f));
                 Assert.That((slot.SecondsText, slot.SweepFraction), Is.EqualTo(("10", 0.8f)));
                 var tenSeconds = slot.SecondsText;
@@ -268,7 +385,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(slot.SecondsText, Is.SameAs(tenSeconds), "A whole second keeps its text.");
 
                 slot.ApplyState(new AbilitySlotState(AbilitySlotStatus.GlobalCooldown, 0f, 0.5f));
-                Assert.That((slot.SecondsText, slot.SweepFraction), Is.EqualTo((string.Empty, 0.5f)));
+                Assert.That((slot.SecondsText, slot.SweepFraction, slot.AreInitialsVisible), Is.EqualTo((string.Empty, 0.5f, true)));
 
                 slot.ApplyState(AbilitySlotState.Of(AbilitySlotStatus.NoMana));
                 Assert.That((slot.EdgeColor, slot.IsDimmed, slot.SweepFraction), Is.EqualTo((AbilityBarPresentation.NoManaEdgeColor, true, 0f)));
@@ -276,11 +393,22 @@ namespace Mmorpg.Client.Tests.EditMode
                 foreach (var status in new[] { AbilitySlotStatus.OutOfRange, AbilitySlotStatus.NoTarget, AbilitySlotStatus.WrongTarget })
                 {
                     slot.ApplyState(AbilitySlotState.Of(status));
-                    Assert.That((slot.EdgeColor, slot.IsDimmed), Is.EqualTo((theme.DangerColor, false)), status.ToString());
+                    Assert.That((slot.EdgeColor, slot.IsDimmed), Is.EqualTo((AbilityBarPresentation.DangerEdgeColor, true)), status.ToString());
                 }
 
                 slot.ApplyState(AbilitySlotState.Of(AbilitySlotStatus.Unavailable));
                 Assert.That((slot.EdgeColor, slot.IsDimmed), Is.EqualTo((Color.clear, true)));
+                Assert.That(slot.TileColor, Is.EqualTo(AbilityBarPresentation.TileColor(AbilitySlotStatus.Unavailable, AbilityBarPresentation.MeleeColor)));
+
+                // The edge is a border of four images, at least two canvas units wide, and the
+                // flash draws under the seconds and the key.
+                var edges = slot.GetComponentsInChildren<RectTransform>(true).Where(rect => rect.name.StartsWith("Edge", System.StringComparison.Ordinal)).ToArray();
+                Assert.That(edges, Has.Length.EqualTo(8), "Four sides and the dark line inside them.");
+                Assert.That(AbilitySlotView.EdgeWidth, Is.GreaterThanOrEqualTo(2f));
+                var order = slot.GetComponentsInChildren<RectTransform>(true).Select(rect => rect.name).ToList();
+                Assert.That(order.IndexOf("Flash"), Is.LessThan(order.IndexOf("Seconds")));
+                Assert.That(order.IndexOf("Flash"), Is.LessThan(order.IndexOf("Key")));
+                Assert.That(order.IndexOf("EdgeTop"), Is.LessThan(order.IndexOf("Seconds")));
 
                 slot.Flash(5f);
                 slot.UpdateFlash(5.1f);
@@ -307,6 +435,51 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Object.DestroyImmediate(host);
                 Object.DestroyImmediate(sprite);
+                Object.DestroyImmediate(theme);
+            }
+        }
+
+        // A unit frame is the dark HUD plate; a target's relation shows only in a thin border.
+        // An empty status, detail, or arrow line gives its row up, and the frame shrinks.
+        [Test]
+        public void AFrameKeepsItsPlateDarkAndCollapsesAnEmptyLine()
+        {
+            var theme = ScriptableObject.CreateInstance<UiTheme>();
+            var host = new GameObject("Frames", typeof(RectTransform));
+            try
+            {
+                var target = UnitFrameView.CreateTarget(theme, host.transform, CombatHud.TargetFrameName);
+                target.SetEdge(CombatHudPresentation.Opaque(theme.TargetHostileColor));
+                Assert.That(target.PlateColor, Is.EqualTo(theme.HudPlateColor));
+                Assert.That(target.EdgeColor, Is.EqualTo(CombatHudPresentation.Opaque(theme.TargetHostileColor)));
+                Assert.That(target.EdgeColor.a, Is.EqualTo(1f));
+                Assert.That(target.Root.GetComponents<UnityEngine.UI.BaseMeshEffect>(), Is.Empty, "No Outline tints the plate.");
+
+                Assert.That(target.IsStatusShown, Is.False);
+                var collapsed = target.Height;
+                target.SetStatus("In combat", null);
+                Assert.That(target.IsStatusShown, Is.True);
+                Assert.That(target.Height, Is.GreaterThan(collapsed));
+                target.SetStatus(string.Empty, null);
+                Assert.That((target.IsStatusShown, target.Height), Is.EqualTo((false, collapsed)));
+
+                var player = UnitFrameView.CreatePlayer(theme, host.transform, CombatHud.PlayerFrameName);
+                var bare = player.Height;
+                Assert.That((player.IsStatusShown, player.IsArrowLineShown), Is.EqualTo((false, false)));
+                player.SetArrows("No arrows equipped");
+                var idle = player.Height;
+                Assert.That((player.IsArrowLineShown, idle > bare), Is.EqualTo((true, true)));
+                player.SetStatus(string.Empty, "In combat");
+                Assert.That((player.IsStatusShown, player.Height > idle), Is.EqualTo((true, true)));
+                player.SetStatus(string.Empty, string.Empty);
+                Assert.That((player.IsStatusShown, player.Height), Is.EqualTo((false, idle)));
+                player.SetArrows(string.Empty);
+                Assert.That((player.IsArrowLineShown, player.Height), Is.EqualTo((false, bare)));
+                Assert.That(player.EdgeColor, Is.EqualTo(Color.clear));
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
                 Object.DestroyImmediate(theme);
             }
         }
@@ -386,9 +559,13 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // The pieces of the HUD that share the screen never overlap and never leave it, from a
-        // 4:3 screen to an ultrawide and a 4K one. The canvases scale with the screen at the
-        // reference resolution, so each size is laid out on the canvas size it scales to.
+        // The pieces at the edges of the screen never overlap and never leave it, from a 4:3
+        // screen to an ultrawide and a 4K one: the player frame, the target frame with its detail
+        // line, the ability bar, the message line, the experience bar's plate, a gained
+        // experience label where it starts, the interaction panel, and the game messages panel.
+        // The ability tooltip stays inside the screen with its bottom the gap above the bar, and
+        // the key labels and the message line draw at a readable pixel size. Every canvas lays out
+        // on the size its own CanvasScaler gives that screen.
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
         [TestCase(2560, 1080)]
@@ -398,7 +575,6 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var theme = AssetDatabase.LoadAssetAtPath<UiTheme>(UiThemeBuilder.ThemePath);
             Assert.That(theme, Is.Not.Null, UiThemeBuilder.ThemePath);
-            var canvasSize = CanvasSize(screenWidth, screenHeight);
 
             // Active, so TextMesh Pro measures the experience bar's texts.
             var host = new GameObject("Hud");
@@ -409,6 +585,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 hud.Initialize(theme, null, null, null, catalog, null, null, null, null, null, null, null, null, null, texts);
                 hud.Begin();
                 sprite = hud.Bar.SweepSprite;
+                hud.TargetFrame.SetStatus("In combat", null);
 
                 var progression = new ProgressionClientState();
                 var experience = new GameObject("ExperienceBar");
@@ -417,29 +594,41 @@ namespace Mmorpg.Client.Tests.EditMode
                 experienceBar.Initialize(theme, progression, texts);
                 experienceBar.Begin();
                 progression.Apply(new RealtimeOwnerProgressionChanged(199, 12345678, 13900000, 196, 0, 0, RealtimeProgressionChangeReason.Snapshot));
+                progression.Apply(new RealtimeOwnerProgressionChanged(199, 12345698, 13900000, 196, 20, 0, RealtimeProgressionChangeReason.MobKill));
                 Assert.That(experienceBar.IsVisible, Is.True);
+                Assert.That(experienceBar.GainTexts(), Has.Count.EqualTo(1));
 
                 var panels = UiCanvas.Create(host.transform, "Panels", UiLayer.Panels, false);
                 var interaction = UiFactory.Create(TemporaryWorldInteractionPanel.PanelName, panels.transform);
-                TemporaryWorldInteractionPanel.Place(interaction);
-                interaction.sizeDelta = new Vector2(interaction.sizeDelta.x, 220f);
+                interaction.sizeDelta = new Vector2(0f, 220f);
+                var messages = UiCanvas.Create(host.transform, "Messages", UiLayer.GameMessages, false);
+                var messagePanel = UiFactory.Create(TemporaryGameMessagePanel.PanelName, messages.transform);
+                messagePanel.sizeDelta = new Vector2(0f, 120f);
+                var tooltips = UiCanvas.Create(host.transform, "Tooltips", UiLayer.Tooltips, false);
+                var tooltip = InventoryTooltipView.Create(theme, (RectTransform)tooltips.transform, null);
 
-                // Every root canvas spans the scaled canvas size in its own world-space frame.
+                // Every root canvas spans its scaled size in its own world-space frame, which all
+                // share, as overlay canvases share the screen's.
                 var rootCanvases = host.GetComponentsInChildren<Canvas>(true)
                     .Where(canvas => canvas.transform.parent.GetComponentInParent<Canvas>(true) == null)
                     .ToArray();
-                Assert.That(rootCanvases, Has.Length.EqualTo(3));
+                Assert.That(rootCanvases, Has.Length.EqualTo(5));
+                var canvasSize = CanvasSize(rootCanvases[0].GetComponent<CanvasScaler>(), screenWidth, screenHeight);
                 foreach (var canvas in rootCanvases)
                 {
+                    Assert.That(CanvasSize(canvas.GetComponent<CanvasScaler>(), screenWidth, screenHeight), Is.EqualTo(canvasSize), canvas.name);
                     canvas.renderMode = RenderMode.WorldSpace;
                     var rect = (RectTransform)canvas.transform;
                     rect.localScale = Vector3.one;
-                    rect.pivot = Vector2.zero;
-                    rect.anchoredPosition3D = Vector3.zero;
+                    rect.pivot = new Vector2(0.5f, 0.5f);
+                    rect.anchoredPosition3D = new Vector3(canvasSize.x * 0.5f, canvasSize.y * 0.5f, 0f);
                     rect.sizeDelta = canvasSize;
                 }
 
                 hud.Bar.Fit();
+                TemporaryWorldInteractionPanel.Place(interaction);
+                TemporaryGameMessagePanel.Place(messagePanel);
+                var gain = experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "ExperienceGained");
                 var pieces = new Dictionary<string, Rect>
                 {
                     ["player frame"] = CanvasRect(hud.PlayerFrame.Root),
@@ -447,7 +636,9 @@ namespace Mmorpg.Client.Tests.EditMode
                     ["ability bar"] = CanvasRect(hud.Bar.Plate),
                     ["message line"] = CanvasRect(hud.MessageLine.Rect),
                     ["experience bar"] = CanvasRect(experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Plate")),
-                    ["interaction panel"] = CanvasRect(interaction)
+                    ["experience gain"] = CanvasRect(gain),
+                    ["interaction panel"] = CanvasRect(interaction),
+                    ["game messages"] = CanvasRect(messagePanel)
                 };
 
                 var screen = new Rect(Vector2.zero, canvasSize);
@@ -455,10 +646,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     Assert.That(piece.Value.width, Is.GreaterThan(100f), piece.Key);
                     Assert.That(piece.Value.height, Is.GreaterThan(20f), piece.Key);
-                    Assert.That(
-                        screen.Contains(piece.Value.min) && screen.Contains(piece.Value.max),
-                        Is.True,
-                        piece.Key + " " + piece.Value + " leaves the canvas " + canvasSize);
+                    Assert.That(Inside(screen, piece.Value), Is.True, piece.Key + " " + piece.Value + " leaves the canvas " + canvasSize);
                 }
 
                 var names = pieces.Keys.ToArray();
@@ -479,10 +667,30 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(pieces["ability bar"].yMin, Is.GreaterThanOrEqualTo(pieces["experience bar"].yMax));
                 Assert.That(pieces["message line"].yMin, Is.GreaterThanOrEqualTo(pieces["ability bar"].yMax));
                 Assert.That(pieces["interaction panel"].yMin, Is.EqualTo(CombatHud.ReservedBottom).Within(0.01f));
-                Assert.That(pieces["interaction panel"].yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax));
+                Assert.That(pieces["game messages"].yMin, Is.EqualTo(CombatHud.ReservedBottom).Within(0.01f));
+                Assert.That(pieces["experience gain"].yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax));
                 Assert.That(pieces["player frame"].yMax, Is.EqualTo(canvasSize.y - theme.ScreenMargin).Within(0.01f));
                 Assert.That(pieces["target frame"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
                 Assert.That(pieces["ability bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
+
+                // Canvas units to screen pixels.
+                var pixels = screenWidth / canvasSize.x;
+                Assert.That(AbilitySlotView.KeySize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "key labels");
+                Assert.That(HudMessageLine.TextSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "message line");
+
+                // The tooltip of the first and the last slot sits the gap above the message line, centred on
+                // its slot where the screen has room, and never leaves the screen.
+                foreach (var slotIndex in new[] { 0, 1, AbilityBar.SlotCount - 1 })
+                {
+                    var slot = hud.Bar[slotIndex];
+                    tooltip.ShowAbove(slot, AbilityTooltip.Text(catalog, Ability(HeavyStrike), default(AbilityTooltip.Inputs), theme), slot.Rect, hud.MessageLine.Rect, CombatHud.TooltipGap);
+                    var shown = CanvasRect(tooltip.TooltipRect);
+                    Assert.That(shown.yMin, Is.EqualTo(pieces["message line"].yMax + CombatHud.TooltipGap).Within(0.01f), slotIndex.ToString());
+                    Assert.That(Inside(screen, shown), Is.True, "Tooltip " + shown + " leaves the canvas " + canvasSize);
+                    Assert.That(shown.Overlaps(pieces["ability bar"]), Is.False);
+                    Assert.That(shown.Overlaps(pieces["message line"]), Is.False);
+                    tooltip.Hide(null);
+                }
             }
             finally
             {
@@ -491,15 +699,27 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // The canvas size of a screen, as the CanvasScaler of every HUD canvas computes it: the
-        // scale is the reference resolution's, weighted between width and height.
-        private static Vector2 CanvasSize(int screenWidth, int screenHeight)
+        // The canvas size of a screen as the canvas's own CanvasScaler computes it: scaling
+        // with the screen size, weighted between width and height by its match.
+        private static Vector2 CanvasSize(CanvasScaler scaler, int screenWidth, int screenHeight)
         {
-            var reference = UiCanvas.ReferenceResolution;
+            Assert.That(scaler, Is.Not.Null);
+            Assert.That(scaler.uiScaleMode, Is.EqualTo(CanvasScaler.ScaleMode.ScaleWithScreenSize));
+            Assert.That(scaler.screenMatchMode, Is.EqualTo(CanvasScaler.ScreenMatchMode.MatchWidthOrHeight));
+            var reference = scaler.referenceResolution;
             var logWidth = Mathf.Log(screenWidth / reference.x, 2f);
             var logHeight = Mathf.Log(screenHeight / reference.y, 2f);
-            var scale = Mathf.Pow(2f, Mathf.Lerp(logWidth, logHeight, UiCanvas.MatchWidthOrHeight));
+            var scale = Mathf.Pow(2f, Mathf.Lerp(logWidth, logHeight, scaler.matchWidthOrHeight));
             return new Vector2(screenWidth / scale, screenHeight / scale);
+        }
+
+        private static bool Inside(Rect outer, Rect inner)
+        {
+            const float Tolerance = 0.01f;
+            return inner.xMin >= outer.xMin - Tolerance
+                && inner.yMin >= outer.yMin - Tolerance
+                && inner.xMax <= outer.xMax + Tolerance
+                && inner.yMax <= outer.yMax + Tolerance;
         }
 
         // The rectangle on its root canvas, whose lower left corner is the origin.
@@ -507,9 +727,10 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var corners = new Vector3[4];
             rect.GetWorldCorners(corners);
-            var canvas = rect.GetComponentInParent<Canvas>(true).rootCanvas.transform;
-            var min = canvas.InverseTransformPoint(corners[0]);
-            var max = canvas.InverseTransformPoint(corners[2]);
+            var canvas = (RectTransform)rect.GetComponentInParent<Canvas>(true).rootCanvas.transform;
+            var origin = canvas.rect.min;
+            var min = (Vector2)canvas.InverseTransformPoint(corners[0]) - origin;
+            var max = (Vector2)canvas.InverseTransformPoint(corners[2]) - origin;
             return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
@@ -521,6 +742,11 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Object.DestroyImmediate(sprite);
             }
+        }
+
+        private static float Brightness(Color color)
+        {
+            return color.r + color.g + color.b;
         }
 
         private AbilityDefinition Ability(string abilityId)

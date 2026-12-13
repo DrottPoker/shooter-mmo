@@ -11,7 +11,8 @@ namespace Mmorpg.Client.Combat
     {
         Empty,
 
-        // The weapon requirement is not met, or the character is dead.
+        // The weapon requirement is not met, the character is dead, or the worker answered the
+        // ability as not available earlier in this session.
         Unavailable,
 
         OnCooldown,
@@ -100,17 +101,19 @@ namespace Mmorpg.Client.Combat
 
     public static class AbilitySlotRules
     {
+        // knownNotAvailable is the worker's own earlier answer for the ability, never a guess.
         public static AbilitySlotState Evaluate(
             AbilityDefinition ability,
             in AbilitySlotContext context,
-            float cooldownRemaining)
+            float cooldownRemaining,
+            bool knownNotAvailable)
         {
             if (ability == null)
             {
                 return AbilitySlotState.Of(AbilitySlotStatus.Empty);
             }
 
-            if (context.IsDead || !MeetsWeaponRequirement(ability, context))
+            if (context.IsDead || knownNotAvailable || !MeetsWeaponRequirement(ability, context))
             {
                 return AbilitySlotState.Of(AbilitySlotStatus.Unavailable);
             }
@@ -174,6 +177,11 @@ namespace Mmorpg.Client.Combat
         // as the worker's rule does.
         public static bool MeetsWeaponRequirement(AbilityDefinition ability, in AbilitySlotContext context)
         {
+            return MeetsWeaponRequirement(ability, context.HasWeapon, context.Weapon);
+        }
+
+        public static bool MeetsWeaponRequirement(AbilityDefinition ability, bool hasWeapon, MainHandWeapon weapon)
+        {
             var requirement = ability.WeaponRequirement;
             var style = requirement?.CombatStyle ?? string.Empty;
             var families = requirement?.WeaponFamilies ?? Array.Empty<string>();
@@ -182,14 +190,14 @@ namespace Mmorpg.Client.Combat
                 return true;
             }
 
-            if (!context.HasWeapon)
+            if (!hasWeapon)
             {
                 return false;
             }
 
             return style.Length > 0
-                ? string.Equals(context.Weapon.CombatStyle, style, StringComparison.Ordinal)
-                : Array.IndexOf(families, context.Weapon.Family) >= 0;
+                ? string.Equals(weapon.CombatStyle, style, StringComparison.Ordinal)
+                : Array.IndexOf(families, weapon.Family) >= 0;
         }
 
         // Only a target that the ability can take is measured: a hostile one for a hostile

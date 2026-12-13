@@ -5702,16 +5702,26 @@ else of the HUD blocks a world click. The canvas draws:
   selected character's name, its level from `ProgressionClientState`, health and
   mana bars with their numbers from `OwnerCombatState`, the attack status from
   `CombatHudPresentation.AttackStatusLabel` with `In combat`, or `Dead` with the
-  respawn countdown, and the live arrow count. It took over everything the old
-  owner frame showed, without the old `Health` label in front of the numbers.
+  respawn countdown, and the live arrow count. An idle attack has no label, so
+  the frame shows no status then. It took over everything the old owner frame
+  showed, without the old `Health` label in front of the numbers.
 - The target frame at the top center, `UnitFrameView.CreateTarget`, for the
   selected target of `CombatTargetingController`, whether the character attacks
   it or not: its name from the view, a Mob's level, its health from `HealthAt`,
   compared every frame so a regenerating target's health rises without a new
-  state, its life detail, and an edge in `TargetHostileColor` or
-  `TargetFriendlyColor`. It hides without a target.
+  state, its life detail, and a border in `TargetHostileColor` or
+  `TargetFriendlyColor`, made opaque by `CombatHudPresentation.Opaque`. It
+  hides without a target.
+
+Both frames keep the dark `HudPlateColor`; the target's relation is only the
+border, a `HudEdge` of four thin images inside the plate. A status, detail, or
+arrow line with no text gives its row up, and the frame shrinks to the rows
+that remain. The health and mana numbers, the message line, and the slots' keys
+and seconds use `HudText.Strong`, a TextMesh Pro outline with a dark underlay,
+so they read on any tile or bar.
 - `HudMessageLine`, centered above the ability bar: the newest refusal of an
-  ability or an attack for 2.5 seconds, then a fade of 0.5 seconds.
+  ability or an attack for 2.5 seconds, then a fade of 0.5 seconds, at
+  `HudMessageLine.TextSize`.
   `HudMessageLine.TextFor` names the weapon style that a `ability_weapon_required`
   ability needs, shows the messages text of a listed code through
   `ClientMessages.Text`, and shows `ui/combat/failed` for any other code, with
@@ -5745,12 +5755,19 @@ above the bottom edge, just over the experience bar. The bar keeps
 slot and gap by the same share on a narrower canvas. A slot's frame is its only
 raycast target, so a click on a slot never reaches the World. It draws a tile in
 the color of the ability's combat style with its initials until definitions
-have icons, the key, a radial sweep with the seconds left of the ability's own
-cooldown, one decimal below 3 seconds, a sweep without a number for the global
-cooldown, a blue edge and a dim tile without mana, a red edge without a fitting
-target or out of range, a dim tile when unavailable, only the frame when
-empty, and a short flash after a use. `AbilityBarPresentation` holds these
-rules and the tenths' texts, made once; a slot keeps its whole-second text while
+have icons, the key at `AbilitySlotView.KeySize` in its top left corner, a
+radial sweep with the seconds left of the ability's own cooldown in place of
+the initials, at up to `AbilitySlotView.SecondsSize` and one decimal below 3
+seconds, a sweep without a number for the global cooldown, a blue border
+without mana, a red border without a fitting target or out of range, a grey,
+much darker tile when unavailable, only the frame when empty, and a short flash
+after a use, which lies under the seconds. Only Ready and the global cooldown
+keep the tile fully bright; every state with a border also dims it. The border
+is a `HudEdge` of `AbilitySlotView.EdgeWidth` canvas units with a dark inner
+line, so it shows on a tile of its own color. Back to front, a slot holds the
+icon with its initials, the sweep, the flash, the border, the seconds, and the
+key. `AbilityBarPresentation` holds these rules and the tenths' texts, made
+once; a slot keeps its whole-second text while
 that second lasts and writes its look only where the state changed, so the bar
 allocates at most one short text a second while a cooldown runs. The bar owns
 the one white sprite that the sweeps fill and destroys it with itself.
@@ -5762,8 +5779,9 @@ The model is in `Mmorpg.Client.Combat`:
   of `ClientAbilityCatalog` in ordinal id order.
 - `AbilitySlotRules.Evaluate` decides what a slot shows from one
   `AbilitySlotContext` per frame, the first state that holds: Empty,
-  Unavailable (dead, or a weapon requirement that the main hand from
-  `CombatLoadoutRules.TryGetMainHandWeapon` does not meet), OnCooldown,
+  Unavailable (dead, a weapon requirement that the main hand from
+  `CombatLoadoutRules.TryGetMainHandWeapon` does not meet, or an ability that
+  `AbilityClientController.IsKnownNotAvailable` names), OnCooldown,
   GlobalCooldown, NoMana, NoTarget or WrongTarget for a hostile ability, OutOfRange,
   and Ready. It measures the range only to a target that the target rule takes,
   with `AbilityTargetDistance` from the character's authoritative position to an
@@ -5771,17 +5789,25 @@ The model is in `Mmorpg.Client.Combat`:
   player's capsule and a Mob's interaction box, so at the edge the two can
   differ; the worker decides.
 - `QueuedAbilityUse` holds at most one ability that waits for the character to
-  walk into range.
+  walk into range, and tells a drop, after a target change or a death, from a
+  timeout.
+- `AbilityClientController` remembers every ability that the worker answered
+  with `ability_not_available` until the session joins or ends, so its slot
+  draws Unavailable instead of inviting the same press again. It never decides
+  that itself: the first press always asks the worker.
 
-`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click, sends
-`AbilityClientController.TryUseAbility` on the selected target, and never
+`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click, hands the press to
+`AbilityUseFlow` in `Ui/Hud`, which sends
+`AbilityClientController.TryUseAbility` on the selected target and never
 predicts a refusal such as `ability_not_available`. A slot that shows
 OutOfRange with a hostile target attacks it instead through
 `CombatTargetingController.AttackSelectedTarget`, whose approach walks the
-character in, and queues the ability; the queue sends it once the slot is in
-range and the character stood still for `QueuedAbilityUse.SettleSeconds`, and
-drops it when the target changes, which a walk click also does, another slot is
-pressed, the character dies, or after 5 seconds. The approach stops at the
+character in, and queues the ability only when that attack runs or was sent;
+when it could not be sent, nothing waits and `ui/abilities/not-sent` shows. The
+queue sends the ability once the slot is in range and the character stood still
+for `QueuedAbilityUse.SettleSeconds`, drops it silently when the target changes,
+which a walk click also does, another slot is pressed, or the character dies,
+and after 5 seconds drops it with the `ability_out_of_range` text. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
 drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. The keys
 rest while `WorldInputFocus` says that the interface holds the keyboard and
@@ -5790,22 +5816,40 @@ ability flashes its slots.
 
 `AbilityTooltip` shows on hover with a mouse, never on touch, in the
 inventory's own `InventoryTooltipView`, which `InventoryWindows.Tooltip` hands
-the HUD, so it draws in the `Tooltips` layer over every window: the name, the mana
+the HUD, so it draws in the `Tooltips` layer over every window.
+`InventoryTooltipView.ShowAbove` places it centered on the hovered slot with its
+bottom `CombatHud.TooltipGap` above the message line, clamped inside the screen,
+and `PlaceAbove` keeps it there every frame, so it never covers a slot or a key.
+It shows the name, the mana
 cost, the range, the cast time or `Instant`, the cooldown, the description, and
 each effect's amount from `AbilityAmounts.Range`, the worker's own formula, over
 the main hand's damage range and the stat from `CharacterStatsClientState`.
 Without the weapon or the stat, and for a Ranged ability, whose roll adds the
-arrow's, it names the formula in words. It is built again only when the weapon
-or the stat sheet changes.
+arrow's, it names the formula in words; a main hand that
+`AbilitySlotRules.MeetsWeaponRequirement` rejects, such as a bow for Heavy
+Strike, counts as no weapon. It is built again only when the weapon or the stat
+sheet changes.
 
 The HUD's bottom pieces stand on one stack of constants: the experience bar keeps
 `ExperienceBar.ReservedBottom`, the bar stands at `CombatHud.BarBottom`, the
 message line at `CombatHud.MessageBottom`, and `CombatHud.ReservedBottom` is
 the height they keep together. `TemporaryWorldInteractionPanel` and
-`TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`. The EditMode
-layout test lays the frames, the bar, the message line, the experience bar, and
-the interaction panel out at 1280x720, 1920x1080, 2560x1080, 3840x2160, and
-1024x768 and checks that none leaves the canvas or overlaps another.
+`TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`: the
+interaction panel centered, `TemporaryWorldInteractionPanel.PanelWidth` wide,
+and the game messages panel at the left edge, as wide as the canvas leaves it
+beside the interaction panel, between 240 and 620 canvas units. The experience
+bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
+the interaction panel, so it never draws over the bar.
+
+The EditMode test `CombatHudTests.TheHudPiecesFitWithoutOverlapAt` lays out at
+1280x720, 1920x1080, 2560x1080, 3840x2160, and 1024x768 the player frame, the
+target frame with its detail line, the ability bar, the message line, the
+experience bar's plate, a gained-experience label where it starts, the
+interaction panel, and the game messages panel, each canvas on the size that
+its own `CanvasScaler` gives the screen, and checks that none leaves the canvas
+or overlaps another. It also checks that the tooltip of the first, the second,
+and the last slot stands the gap above the bar inside the canvas, and that the
+keys and the message line draw at 12 screen pixels or more.
 
 ### Combat Presentation
 
