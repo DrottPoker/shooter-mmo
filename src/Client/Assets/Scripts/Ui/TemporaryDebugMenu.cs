@@ -20,7 +20,7 @@ namespace Mmorpg.Client.Ui
     // The Debug menu (F2): what this client observes about itself, in tabs. Overview shows where
     // the player and the pointer are, a quick check of the frame and the connection, and what the
     // world draws for debugging, such as the collision; Performance, Network, and Movement show the
-    // details, and Abilities uses an ability on the combat target and shows the worker's answer
+    // details, and Abilities uses an ability on the selected target and shows the worker's answer
     // and the cooldowns, until the ability bar exists. It is closed when a World scene loads, and
     // refreshes its values four times a second, the pace the frame telemetry changes at. Every
     // frame, network, and correction number comes from the client measurements, which also record

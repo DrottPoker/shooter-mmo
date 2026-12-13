@@ -97,6 +97,12 @@ namespace Mmorpg.Client.Tests.PlayMode
             var combatTargeting = Object.FindAnyObjectByType<CombatTargetingController>();
             Assert.That(combatTargeting, Is.Not.Null);
             Assert.That(combatTargeting.TargetEntityId, Is.Zero);
+            Assert.That(combatTargeting.AttackTargetEntityId, Is.Zero);
+
+            // The target ring is wired and hides without a target.
+            var targetRing = Object.FindAnyObjectByType<TargetRingPresentation>();
+            Assert.That(targetRing, Is.Not.Null);
+            Assert.That(targetRing.IsVisible, Is.False);
             Assert.That(Object.FindAnyObjectByType<CombatProjectilePresentation>(), Is.Not.Null);
             var combatHud = Object.FindAnyObjectByType<TemporaryCombatHud>();
             Assert.That(combatHud, Is.Not.Null);

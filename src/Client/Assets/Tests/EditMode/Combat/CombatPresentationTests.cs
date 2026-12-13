@@ -7,6 +7,7 @@ using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 using NUnit.Framework;
@@ -16,7 +17,7 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The pure rules behind the combat presentation: weapon range, the live arrow count,
     // the server clock and respawn countdown, projectile timing, the hand a started attack strikes
-    // with, and status labels.
+    // with, status labels, and the size of the target ring.
     public sealed class CombatPresentationTests
     {
         private ClientItemCatalog catalog;
@@ -182,6 +183,70 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(new CombatServerClock(1_000, 0.5f, 30).EstimatedTick, Is.EqualTo(1_015u));
             Assert.That(new CombatServerClock(1_000, 0.99f, 30).EstimatedTick, Is.EqualTo(1_029u));
             Assert.That(new CombatServerClock(uint.MaxValue - 9, 1f, 30).EstimatedTick, Is.EqualTo(20u));
+        }
+
+        // The ring stands a margin outside the target's bounds and never gets smaller than the
+        // minimum, so a small target still shows one that reads from the camera.
+        [Test]
+        public void TheTargetRingFitsAroundTheTargetsBounds()
+        {
+            Assert.That(TargetRingPresentation.RingRadius(0f), Is.EqualTo(TargetRingPresentation.MinimumRadius));
+            Assert.That(TargetRingPresentation.RingRadius(0.2f), Is.EqualTo(TargetRingPresentation.MinimumRadius));
+            Assert.That(TargetRingPresentation.RingRadius(0.8f), Is.EqualTo(0.8f + TargetRingPresentation.Margin).Within(0.0001f));
+            Assert.That(TargetRingPresentation.BandWidth, Is.LessThan(TargetRingPresentation.MinimumRadius));
+        }
+
+        [Test]
+        public void ActorAndPlayerViewsKnowHowFarTheirBoundsReach()
+        {
+            var actors = FixtureTexts.ActorState();
+            var spawn = new RealtimeWorldActorSpawn(
+                31,
+                Guid.NewGuid(),
+                "mob.feral_wolf",
+                "local.feral_wolf",
+                RealtimeWorldActorKind.Mob,
+                "wild",
+                RealtimeWorldActorDisposition.Hostile,
+                2,
+                RealtimeWorldActorAggression.Aggressive,
+                "mob.feral_wolf",
+                1,
+                1,
+                true,
+                0f,
+                0f,
+                0f,
+                0f,
+                RealtimeWorldActorActivityTier.EventDriven,
+                0,
+                false,
+                0.2f,
+                0.5f,
+                0f,
+                0.8f,
+                1f,
+                1.4f,
+                new RealtimeWorldActorMenuOption[0]);
+            Assert.That(actors.TryApplySpawn(spawn, out var error), Is.True, error);
+            Assert.That(actors.TryGet(31, out var entry), Is.True);
+            var mobObject = new GameObject("Mob");
+            var playerObject = new GameObject("Player");
+            try
+            {
+                var mob = mobObject.AddComponent<MobView>();
+                mob.Initialize(entry);
+                Assert.That(mob.TargetRadius, Is.EqualTo(0.7f).Within(0.0001f), "Half the depth, 1.4 m.");
+
+                var player = playerObject.AddComponent<RemotePlayerView>();
+                player.Initialize(41, "character", "Ada", RealtimePlayerArchetypeIds.Player, 30, 15, null, new CharacterCollisionSettings(0.4f, 1.8f, 0.35f, 45f, 0.2f, 0.25f, 4));
+                Assert.That(player.TargetRadius, Is.EqualTo(0.4f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mobObject);
+                UnityEngine.Object.DestroyImmediate(playerObject);
+            }
         }
 
         [Test]

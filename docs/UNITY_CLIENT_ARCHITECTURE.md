@@ -149,7 +149,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
 | `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway of buildings and underground rooms, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
 | `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
-| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, combat targeting and approach, the combatant view locator, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
+| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, the selected target, `Tab`, combat targeting and approach, the combatant view locator, the target ring, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
 | `Mmorpg.Client.App` | `ClientBootstrap`, the composition root | The same as Ui, and Ui |
 
@@ -371,7 +371,7 @@ World scene
       +-- WaterWakePresentation
       +-- WorldInteractionTargetingController
       +-- CombatTargetingController, CombatProjectilePresentation,
-      |   CombatDeathPresentation
+      |   CombatDeathPresentation, TargetRingPresentation
       +-- MovementDestinationMarker
       +-- WorldNameplates (runtime uGUI)
       +-- ExperienceBar and LevelUpBanner (runtime uGUI of the UI kit)
@@ -418,7 +418,7 @@ World pointer input
   +-- WorldInputFocus, owned by ClientBootstrap
   +-- WorldMenuController, providers sorted by WorldMenuOrder
   |   +-- WorldPointerPicker, every target under the pointer, nearest first
-  |   +-- CombatTargetingController (Combat, first: Attack)
+  |   +-- CombatTargetingController (Combat, first: Attack or Select)
   |   +-- WorldInteractionTargetingController (WorldInteraction: capabilities, Loot)
   |   +-- PlaceTransitionMenu (WorldInteraction: the way through an opening, Examine)
   |   +-- itself (WalkAndExamine: Walk here, Examine)
@@ -430,9 +430,12 @@ World pointer input
 
 Combat (World scene, created at runtime by ClientBootstrap)
   +-- CombatantViewLocator (local player, remote players, world actor views)
-  +-- CombatTargetingController
+  +-- CombatTargetingController (owns the selected target; the abilities read it)
+  |   +-- CombatTargetModel (the selected target and how it follows the attack target)
   |   +-- CombatClickRules, CombatTargetSelection, CombatApproachPlanner
+  |   +-- TabTargetRules and TabTargetCycle (the candidates of Tab and their order)
   |   +-- CombatLoadoutRules (weapon range from the item catalog)
+  +-- TargetRingPresentation (replaceable ring under the selected target)
   +-- CombatProjectilePresentation (replaceable arrows and bolts)
   +-- CombatDeathPresentation
   +-- WorldNameplates (runtime uGUI nameplates over Mobs)
@@ -1775,8 +1778,9 @@ components:
 5. The newest open window, menu, or panel, the way its close button closes it.
    The interaction panel stops the approach and closes the interaction, or
    dismisses the message it shows alone.
-6. With nothing open, what the scene does with Escape: in a World combat ends
-   the attack through `CombatTargetingController.ClearTarget`, and world
+6. With nothing open, what the scene does with Escape: in a World combat
+   releases the target and ends the attack through
+   `CombatTargetingController.ClearTarget`, and world
    interaction stops the approach and closes the open interaction or corpse
    through `WorldInteractionTargetingController.Cancel`; on LoginMenu the wait to
    send a busy login again stops.
@@ -1801,9 +1805,11 @@ counts as typed whichever update ran first. While it is true no hotkey runs, and
 Escape follows the order above: it cancels the dialog from the dialog's own
 field, leaves a field of a window, and reaches its screen from an entry screen's
 form, as the busy login documents. The kit's fields keep their text on Escape.
-The arrow keys turn the camera and are no key of the interface, so the manager
-holds the keyboard of `WorldInputFocus` while `IsTyping` is true and the camera
-ignores them: in a field they move the caret.
+The arrow keys turn the camera and `Tab` picks a target; they are keys of the
+World, not of the interface, so the manager holds the keyboard of
+`WorldInputFocus` while `IsTyping` is true and the camera and
+`CombatTargetingController` ignore them: in a field the arrow keys move the
+caret.
 
 **The dialog host.** `Dialog` is the scene's one `UiDialog`, on a canvas of the
 `Dialogs` layer, built when it is first asked for. The inventory windows ask in
@@ -2986,6 +2992,7 @@ Characters move in `Update`. Then, in this order:
 | 80 | `Place` | `PlaceTransitionPresenter` decides the place cover, turns the camera after a transition, and switches its collision; `WorldPlaceEnvironment` puts on the light of the place and moves the player's own light, so the frame that first draws a new place has its cover, light, and camera |
 | 90 | `Cutaway` | `BuildingCutawayController` asks the camera for this frame's pose, decides which buildings and rooms are open and what they hide, and switches the colliders of their parts, so the camera's spherecast later in the frame passes them |
 | 95 | `Concealment` | `CutawayConcealment` conceals the characters on a hidden storey, before anything is placed over their heads |
+| 97 | `GroundMarkers` | `TargetRingPresentation` places the ring under the selected target, after the concealment decided which characters show |
 | 100 | `Camera` | `OrbitCameraController` follows the player: it decides its pose unless the cutaway already did this frame, then resolves its collision |
 | 105 | `BodyShadows` | `BodyShadowScheduler` lets each body cast the sun's shadow or not for this frame's views, as [Body Shadows Within Reach Of A View](#body-shadows-within-reach-of-a-view) describes |
 | 110 | `Cloth` | `ClothChainScheduler` lays the cloth of the bodies the player camera or the character preview now sees |
@@ -3026,6 +3033,7 @@ control schemes:
 | `ToggleCharacterInventory` | Button | `<Keyboard>/b` |
 | `ToggleEquipmentInventory` | Button | `<Keyboard>/c` |
 | `ToggleQuestLog` | Button | `<Keyboard>/l` |
+| `TargetNext` | Button | `<Keyboard>/tab` |
 
 `Assets/Prefabs/Player/LocalPlayer.prefab`:
 
@@ -5503,11 +5511,13 @@ state clears on `SessionJoined` and `SessionEnded`, so reconnect cleanup never
 compares revisions across sessions.
 
 `AbilityClientController` is a persistent bootstrap-owned adapter for the
-controlled character's abilities, initialized with the session, the combat and
-movement channels, and the `CombatClientController`. `TryUseAbility` sends an
-`AbilityIntent` for an ability id on `TargetEntityId`, the target of the newest
-`OwnerCombatState`, or on a target it is given, on the reliable ordered owner
-channel; it checks only for a joined session and an id, since the worker checks
+controlled character's abilities, initialized with the session and the combat
+and movement channels. `TryUseAbility` sends an `AbilityIntent` for an ability
+id on `TargetEntityId`, the selected target of the `ICombatTargetSource` that
+the bootstrap hands it with `SetTargetSource` in every World scene, the scene's
+`CombatTargetingController`, or on a target it is given, on the reliable
+ordered owner channel. Outside a World scene, and once that scene's controller
+is destroyed, there is no target; it checks only for a joined session and an id, since the worker checks
 every rule and answers every use. It keeps the newest `OwnerAbilityState` as
 `State` and the newest `AbilityIntentResult` as `LastResult`, raises
 `AbilityCompleted` with every result, and clears both on `SessionJoined` and
@@ -5544,23 +5554,65 @@ any small correction.
 `CombatTargetingController` is the permanent world menu provider of combat,
 created by the bootstrap in every World scene and registered with the
 [World Menu](#world-menu) at `WorldMenuOrder.Combat`, before world interaction.
-Its decisions live in pure classes:
+It owns the character's one selected target, which lives in the client only:
+`TargetEntityId` is the selected target, which the target frame, the target
+ring, and the abilities read, and `AttackTargetEntityId` is the target the
+character attacks, which the worker owns, with `IsAttacking` while it is set.
+The approach follows the attack target. Its decisions live in pure classes:
 
+- `CombatTargetModel` holds the selected target and makes it follow the attack
+  target. Attack selects its target, and Select and `Tab` while not attacking
+  select without an attack. An attack request that cannot be sent, such as with
+  every intent slot taken, leaves the selection on the running attack's target,
+  or on the new entity when no attack runs; a request to end the attack that
+  cannot be sent, from Select, Escape, or another option, leaves the attack
+  running and its target selected. An attack target that becomes another entity, such
+  as after an ability on a selected hostile started the attacks, becomes the
+  selected target. An attack target that drops from the selected entity to none,
+  because the worker dropped it after a death, an invalid target, or a
+  rejection, releases the selection, except when the client ended that attack
+  itself to keep a selection without attack. The selection is also released
+  when its combatant state goes or says dead, when the owner state says dead,
+  on `SessionJoined` and `SessionEnded`, and by `ClearTarget`. The controller
+  updates the model whenever the attack target may have changed and once per
+  frame, before it raises `Changed`.
 - `CombatClickRules.Describe` turns each `WorldPointerPicker` candidate into a
   Mob, a player, another target, or nothing, by the authoritative actor kind.
   While the owner state says dead, combat blocks the whole menu, so a click
   neither walks, attacks, nor interacts. Otherwise `CanAttack` decides which
   targets offer `Attack`: a living Mob, and a living player only when the joined
-  Shard's `ShardRules.PlayerVersusPlayer` allows it. A Mob that cannot be attacked
-  now, such as one walking home, offers no Attack, so a left click on it walks
-  there. A player without combat state, such as a development bot, is never a
-  target. `AttackableTarget` makes this decision for one candidate, and choosing
-  a stored Attack asks it again, so a target that died or left, or a character
-  that died, while the menu stayed open sends no attack. Every other option except
-  Examine, such as Walk here, Talk-to, or Mine, sends `ClearTarget` when there is
-  a target, and so does Escape while nothing of the interface is open.
-- `CombatTargetSelection` names the target the client acts on. The worker owns
-  the target, so it is the owner state's target, except while a request is on its
+  Shard's `ShardRules.PlayerVersusPlayer` allows it. A combatant that is not dead
+  and cannot be attacked, such as another player without player versus player
+  or a Mob walking home, offers `Select` (`ui/world/select`) instead, which
+  selects it and sends `ClearTarget` when the character attacks another. A
+  player without combat state, such as a development bot, an NPC, and an object
+  offer neither. `AttackableTarget` and `SelectableTarget` make these decisions
+  for one candidate, and choosing a stored option asks again, so a target that
+  died or left, or a character that died, while the menu stayed open is neither
+  attacked nor selected. Every other option except Examine, such as Walk here,
+  Talk-to, or Mine, releases the selection and sends `ClearTarget` when there is
+  an attack target, and so does Escape while nothing of the interface is open.
+  `IsHostile` gives the relation that colors the target ring: a Mob, or a player
+  while the Shard allows player versus player.
+- `Tab`, the `TargetNext` action, is read by the controller while the
+  character lives and `WorldInputFocus` does not hold the keyboard.
+  `TabTargetRules.IsCandidate` keeps the combatants in view that the Attack
+  rule allows, within `MaximumDistance` (40 m) of the character, whose center
+  projects inside the camera's viewport with positive depth, and that are in
+  line of sight from the character's eye, `AuthoritativeEyeHeight` above its
+  root, to their center. `TabTargetRules.HasLineOfSight` is the worker's rule
+  on the client's copy of the static World collision: a ray through the
+  `CombatQueries` layer of the movement session's `CollisionWorld`.
+  `TabTargetCycle` orders the candidates by distance, ties by entity id, and
+  remembers the ones it picked: a press picks the nearest that is not visited
+  and not the current target, and starts again from the nearest that is not
+  the current target when none is left. A target that changed by anything
+  other than `Tab` starts a new cycle in which that target counts as visited.
+  While the character attacks, `Tab` attacks the new target, so the approach
+  walks into range; otherwise it only selects it. The candidates and the cycle
+  reuse their list and set, so a press allocates nothing once they have grown.
+- `CombatTargetSelection` names the attack target the client acts on. The
+  worker owns the attack target, so it is the owner state's target, except while a request is on its
   way, when it is the requested target. A confirmed request keeps its target until
   a newer owner state arrives, because the result can arrive before the owner
   state that shows it. A rejected request falls back to the owner's target and
@@ -5584,14 +5636,18 @@ Its decisions live in pure classes:
   most one approach per `RetrySeconds` (1 s) by itself. Losing the target stops
   only the planner's own approach, never a walk that a newer option started.
 
-On `Died` the controller drops its requests and stops the navigator, and on
+On `Died` the controller drops its requests, releases the selected target,
+and stops the navigator, and on
 `Respawned` it stops it again, so a path planned before the death never runs from
 the spawn. The worker clears the target on death.
 
 `CombatantViewLocator` finds the presentation of a combatant by network entity
 id: the local player from `WorldSceneContext.LocalPlayer`, another player from
 `WorldSceneContext.TryGetRemotePlayer`, and a world actor from
-`WorldActorPresentationController.TryGetView`, with the height for health bars.
+`WorldActorPresentationController.TryGetView`, with the height for health bars
+and the radius of the bounds along the ground for the target ring: the
+character capsule's radius for a player, and the farthest reach of the
+interaction bounds from the root for a world actor.
 `IsMob` and `TryGetMob` tell a Mob from a player and give its `MobView`, which
 holds the level and aggression of its spawn. Approach, arrows, health bars,
 nameplates, and damage numbers use it and read the presented position every
@@ -5623,9 +5679,10 @@ blocks a world click. It draws:
   `CombatHudPresentation.AttackStatusLabel`, plus whether the character is in
   combat. The worker's error for a rejected request shows below it for four
   seconds.
-- The target frame for the target of `CombatTargetingController`, from its
-  combatant state with the health of `HealthAt`. It compares what it shows every
-  frame, so a regenerating target's health rises without a new state.
+- The target frame for the selected target of `CombatTargetingController`,
+  whether the character attacks it or not, from its combatant state with the
+  health of `HealthAt`. It compares what it shows every frame, so a
+  regenerating target's health rises without a new state.
 - Health bars over every damaged living player in view within 60 metres: the
   local player from its owner state, other players from their combatant states
   with the health of `HealthAt` every frame, so the bar of a regenerating
@@ -5645,6 +5702,19 @@ blocks a world click. It draws:
   `RespawnTick` and `CombatServerClock` that rounds up to whole seconds. The
   overlay is a nested canvas in the `DeathOverlay` layer, above every window and
   the dialog, so an open inventory or corpse view never hides it.
+
+`TargetRingPresentation` in `Mmorpg.Client.Combat` is replaceable presentation
+that the bootstrap adds to every World scene. It draws a flat, collider-free
+ring mesh that it builds in code under the selected target's view in
+`LateUpdate` at `PresentationExecutionOrder.GroundMarkers`, `GroundOffset`
+(4 cm) above the ground point, with an outer radius `Margin` (0.15 m) beyond
+the bounds' radius from `CombatantViewLocator` and at least `MinimumRadius`
+(0.5 m), `BandWidth` (0.12 m) wide. It casts and receives no shadow. Its
+material is a copy of the client configuration's transparent unlit water ring
+material, or of the runtime primitive material without one, with a white base
+map, no culling, and `UiTheme.TargetHostileColor` or `TargetFriendlyColor` by
+`CombatTargetingController.IsHostile`. It hides without a target and while the
+target's view is hidden, and rebuilds the mesh only when the radius changes.
 
 `CombatDeathPresentation` is not temporary: it plays the handmade `Death` clip on
 the body of every player who dies in view, as described in

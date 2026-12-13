@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "8e7daf61564297fc85800b2ce34e9de4eb78380e03654a3a71d28ea08bdeef38",
+  "revision": "17356632eea16aa1be7e47b6e6a2efde2805cac116fc89f622ee1a1544d9c847",
   "entries": [
     {
       "key": "ui/characters/body-in-world",
@@ -1871,6 +1871,10 @@
     {
       "key": "ui/world/saving-paused",
       "text": "Saving is paused. Items, trade, and quests come back by themselves."
+    },
+    {
+      "key": "ui/world/select",
+      "text": "Select"
     },
     {
       "key": "ui/world/session-unavailable",

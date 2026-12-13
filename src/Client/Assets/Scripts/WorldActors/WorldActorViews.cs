@@ -41,6 +41,10 @@ namespace Mmorpg.Client.WorldActors
         // The top of the interaction bounds above the root, where a health bar can sit.
         public float TargetHeight { get; private set; }
 
+        // How far the interaction bounds reach from the root along the ground, such as for a
+        // target ring.
+        public float TargetRadius { get; private set; }
+
         public Vector3 TargetPosition
         {
             get { return transform.position; }
@@ -107,6 +111,9 @@ namespace Mmorpg.Client.WorldActors
                 actor.BoundsSizeY,
                 actor.BoundsSizeZ);
             TargetHeight = Mathf.Max(0f, actor.BoundsCenterY + (actor.BoundsSizeY * 0.5f));
+            TargetRadius = Mathf.Max(
+                Mathf.Abs(actor.BoundsCenterX) + (actor.BoundsSizeX * 0.5f),
+                Mathf.Abs(actor.BoundsCenterZ) + (actor.BoundsSizeZ * 0.5f));
             Apply(actor);
         }
 

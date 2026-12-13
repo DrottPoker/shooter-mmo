@@ -57,6 +57,9 @@ namespace Mmorpg.Client.Gameplay
         // The height of the movement capsule above the root, the player's ground point.
         public float TargetHeight { get; private set; }
 
+        // The radius of the movement capsule.
+        public float TargetRadius { get; private set; }
+
         // Whether the building cutaway conceals the player, who stands on a hidden storey: nothing
         // of it draws and the pointer cannot pick it, while it keeps moving and animating.
         public bool IsConcealed
@@ -210,10 +213,12 @@ namespace Mmorpg.Client.Gameplay
             if (characterCollision == null)
             {
                 TargetHeight = 0f;
+                TargetRadius = 0f;
                 return;
             }
 
             TargetHeight = characterCollision.Height;
+            TargetRadius = characterCollision.Radius;
             var boundsTransform = transform.Find(PointerTargetName);
             if (boundsTransform == null)
             {

@@ -15,13 +15,14 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
 | Input | Does |
 | --- | --- |
-| Left click | Runs the top option of the [World Menu](#world-menu) at once: walk, attack, talk, gather, or loot |
+| Left click | Runs the top option of the [World Menu](#world-menu) at once: walk, attack, select, talk, gather, or loot |
 | Left button, held after a click that walked | Steers the walk toward the ground under the pointer, see [Player Movement](#player-movement) |
 | Right click | Opens the world menu with every option for what is under the pointer |
 | Middle mouse button, dragged | Turns and tilts the camera |
 | Arrow keys | Left and right turn the camera, up and down tilt it |
 | Scroll wheel | Zooms the camera |
-| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it ends the attack and closes the open interaction or corpse |
+| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
+| `Tab` | Makes the next hostile in front of the camera the [target](#combat) |
 | `B` or `I` | Opens or closes the Inventory window |
 | `C` | Opens or closes the Equipment window |
 | `L` | Opens or closes the [quest log](#quests) |
@@ -34,8 +35,8 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 Clicks and scrolling over a panel never reach the world. A click on a window,
 menu, or panel brings it to the front, so it draws over the others of its kind
 and the next `Escape` closes it first. While you type in a text field, such as
-the inventory search, `B`, `I`, `C`, `L`, `F2`, and `F3` are text and open
-nothing, and `Escape` only leaves the field. The cursor always stays visible and
+the inventory search, `B`, `I`, `C`, `L`, `Tab`, `F2`, and `F3` are text and
+do nothing, and `Escape` only leaves the field. The cursor always stays visible and
 free. There is no keyboard movement, sprint, jump, or aim. Gamepad
 bindings and player-configurable rebinding are not implemented.
 
@@ -284,8 +285,9 @@ Every world action goes through one menu, as in RuneScape:
   open the interaction panel, where their choices are. When the interaction is
   already open, the service starts without walking.
 - A living Mob offers `Attack`, and so does another character when the Shard
-  allows player versus player. A Mob walking home after a fight offers no
-  `Attack`, so a left click on it walks there.
+  allows player versus player. Another character that cannot be attacked, and
+  a Mob walking home after a fight, offer `Select` instead, which makes it the
+  [target](#combat) without attacking it.
 - A corpse offers `Loot Corpse of <name>`, but the corpse of a Mob that another
   player tagged offers only `Examine`.
 - `Walk here` is always offered and walks to the ground under the pointer.
@@ -307,7 +309,8 @@ Every world action goes through one menu, as in RuneScape:
   a target that left or died in the meantime does nothing and ends nothing else,
   such as an attack.
 - While the character is dead the menu offers nothing.
-- Every option except `Examine` ends an attack, as walking away does.
+- Every option except `Examine`, `Attack`, and `Select` ends an attack and
+  releases the target, as walking away does.
 
 Capability availability is not known before an interaction opens, so the menu
 lists every capability, and a capability that is not available says so in the
@@ -1244,8 +1247,9 @@ so a round trunk collides as a square.
 
 Combat is target based and server authoritative:
 
-- A left click on a living Mob, on another character when the Shard allows player
-  versus player, or `Attack` in its right-click menu, selects it as the target.
+- A character has one target, which the client keeps. A left click on a living
+  Mob, on another character when the Shard allows player versus player, or
+  `Attack` in its right-click menu, makes it the target and attacks it.
   The character walks into the range of its equipped weapon, a little inside it,
   such as about 9 m for the Training Shortbow, and attacks on the weapon's
   cooldown while it stands still. Moving between attacks is allowed. Without a
@@ -1257,8 +1261,26 @@ Combat is target based and server authoritative:
   spent, and the next attack may start at once. A target that walks on during
   the windup is still hit while it stays within a quarter more than the weapon's
   range. An arrow or a bolt in flight still hits when the character moves on.
-- Any other world option except `Examine`, or `Escape` while no window, menu, or
-  panel is open, ends the attack.
+- A left click on another character that cannot be attacked, or on a Mob
+  walking home, or `Select` in its right-click menu, makes it the target without
+  attacking it, and ends an attack on another target.
+- `Tab` makes the nearest hostile the target that the character may attack:
+  a living Mob, or another character when the Shard allows player versus
+  player, within 40 m, in front of the camera, and in sight from the
+  character's eyes. Each further press goes on to the next nearest one that this
+  round of presses has not picked, and after the last one it starts again from
+  the nearest. A target that changes by anything other than `Tab` starts a new
+  round. `Tab` keeps what the character does: while it attacks, it attacks the
+  new target and walks into range for it; otherwise it only selects it. Without
+  a hostile to pick, `Tab` does nothing.
+- A flat ring on the ground under the target marks it, red for a hostile and
+  green for a target the character cannot attack. It follows the target and is
+  a little wider than the target's body.
+- The target is released when it dies or leaves the view, when the attack on it
+  ends because the worker dropped it, when the character dies, and when the
+  connection ends or comes back. Any other world option except `Examine`, or
+  `Escape` while no window, menu, or panel is open, releases the target and ends
+  the attack.
 - When the worker reports the target out of range, the character walks closer
   by itself, at most once a second, and 2 m closer each time the line of sight is
   blocked.
@@ -1316,7 +1338,8 @@ Combat is target based and server authoritative:
   `No line of sight`, `Equipment changed`, `No weapon equipped`,
   `No ammunition`, `Wrong ammunition`, `Not enough mana`, or `Dead`.
 - The target frame at the top center shows the target's name, health, and
-  `In combat` or `Returning home`. Every living Mob within 40 m of the character
+  `In combat` or `Returning home`, also for a target that the character does not
+  attack; the attack status stays in the top-left frame. Every living Mob within 40 m of the character
   has a nameplate, also at full health: its name over a thin health bar with the
   health as numbers in it, such as `32/50`, and its level to the right of the
   bar, as tall as the bar. The level is grey for a Mob that gives the character
@@ -1390,7 +1413,7 @@ Combat is target based and server authoritative:
     Leather Gloves, 11 Armor, a Feral Wolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
 - Abilities, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes,
-  are used from the Debug menu's Abilities tab for now, on the current target.
+  are used from the Debug menu's Abilities tab for now, on the target.
   Heavy Strike needs a Melee weapon in the main hand and a hostile target within
   the weapon's range and in sight, and the character must stand still. It
   deals 150 percent of one roll of the main hand's weapon plus 40 percent of

@@ -408,8 +408,7 @@ namespace Mmorpg.Client.App
             abilityController.Initialize(
                 simulationClient.Combat,
                 session,
-                simulationClient.Movement,
-                combatController);
+                simulationClient.Movement);
         }
 
         // Without readable text tables the client still runs, and every content text shows as
@@ -781,7 +780,7 @@ namespace Mmorpg.Client.App
                     waterRingMaterial,
                     waterSprayMaterial));
             // With nothing of the interface open, Escape stops an approach and closes the open
-            // interaction or corpse, and ends the attack.
+            // interaction or corpse, and releases the target and ends the attack.
             var interactionTargeting = AddSceneComponentIfMissing<WorldInteractionTargetingController>(
                 targeting =>
                 {
@@ -819,10 +818,12 @@ namespace Mmorpg.Client.App
                     targeting.Initialize(
                         combatController,
                         realtime.Session,
+                        realtime.Movement,
                         worldActorController,
                         inventoryController,
                         combatantViews,
                         worldMenu,
+                        inputFocus,
                         texts);
                     windowManager.AddEscapeHandler(UiEscapeLevel.NothingOpen, () =>
                     {
@@ -830,6 +831,15 @@ namespace Mmorpg.Client.App
                         return true;
                     });
                 });
+            // The abilities are used on the selected target of this scene.
+            abilityController.SetTargetSource(combatTargeting);
+            AddSceneComponentIfMissing<TargetRingPresentation>(
+                ring => ring.Initialize(
+                    combatTargeting,
+                    combatantViews,
+                    waterRingMaterial != null ? waterRingMaterial : runtimePrimitiveMaterial,
+                    uiTheme.TargetHostileColor,
+                    uiTheme.TargetFriendlyColor));
             AddSceneComponentIfMissing<CombatProjectilePresentation>(
                 presentation => presentation.Initialize(
                     combatController,

@@ -28,6 +28,10 @@ namespace Mmorpg.Client.Gameplay
         // anything is placed over their heads.
         public const int Concealment = 95;
 
+        // Markers on the ground under characters, such as the target ring, follow the characters
+        // in LateUpdate, after the concealment decided which characters show.
+        public const int GroundMarkers = 97;
+
         public const int Camera = 100;
 
         // Bodies cast the sun's shadow or not in LateUpdate, after the camera moved, so they cast

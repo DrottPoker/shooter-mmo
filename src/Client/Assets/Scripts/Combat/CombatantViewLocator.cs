@@ -6,19 +6,24 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
-    // Where a combatant is presented: its root, the ground point, and its height above it.
+    // Where a combatant is presented: its root, the ground point, its height above it, and how
+    // far its bounds reach along the ground.
     public readonly struct CombatantView
     {
-        public CombatantView(Transform root, float height, string displayName)
+        public CombatantView(Transform root, float height, string displayName, float radius)
         {
             Root = root;
             Height = height;
             DisplayName = displayName ?? string.Empty;
+            Radius = radius;
         }
 
         public Transform Root { get; }
 
         public float Height { get; }
+
+        // How far the combatant's bounds reach from the root along the ground, or 0 when unknown.
+        public float Radius { get; }
 
         public string DisplayName { get; }
 
@@ -160,10 +165,12 @@ namespace Mmorpg.Client.Combat
                     return false;
                 }
 
+                var collision = realtimeMovement.MovementSession.Settings.CharacterCollision;
                 view = new CombatantView(
                     player.transform,
-                    realtimeMovement.MovementSession.Settings.CharacterCollision.Height,
-                    LocalPlayerName);
+                    collision.Height,
+                    LocalPlayerName,
+                    collision.Radius);
                 return true;
             }
 
@@ -175,7 +182,8 @@ namespace Mmorpg.Client.Combat
                 view = new CombatantView(
                     remote.transform,
                     remote.TargetHeight > 0f ? remote.TargetHeight : FallbackHeight,
-                    remote.DisplayName);
+                    remote.DisplayName,
+                    remote.TargetRadius);
                 return true;
             }
 
@@ -187,7 +195,8 @@ namespace Mmorpg.Client.Combat
                 view = new CombatantView(
                     actor.transform,
                     actor.TargetHeight > 0f ? actor.TargetHeight : FallbackHeight,
-                    actor.TargetDisplayName);
+                    actor.TargetDisplayName,
+                    actor.TargetRadius);
                 return true;
             }
 

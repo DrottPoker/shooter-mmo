@@ -1,47 +1,68 @@
 using System;
+using System.Collections.Generic;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Networking;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.WorldData.Text;
 using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
-    // Combat's part of the world menu, whose options come before world interaction's. A
-    // living Mob, or another player when the Shard allows player versus player, offers
-    // Attack, which makes it the attack target, and the character walks into weapon range.
-    // Any other option except Examine clears the target, and so does ClearTarget, which the
-    // interface's Escape runs with nothing open. While the character is dead combat blocks
-    // the whole menu, and the navigator stops on death and on respawn, so a path planned
-    // before death never runs from the spawn. The decisions live in
-    // CombatClickRules, CombatTargetSelection, and CombatApproachPlanner.
+    // Owns the character's selected target and combat's part of the world menu, whose options
+    // come before world interaction's. A living Mob, or another player when the Shard allows
+    // player versus player, offers Attack, which selects it and makes it the attack target, and
+    // the character walks into weapon range. A combatant that cannot be attacked offers Select,
+    // which only selects it and ends an attack on another. Tab selects the next hostile in front
+    // of the camera and attacks it while the character attacks. Any other option except Examine
+    // clears the target, and so does ClearTarget, which the interface's Escape runs with nothing
+    // open. While the character is dead combat blocks the whole menu, and the navigator stops on
+    // death and on respawn, so a path planned before death never runs from the spawn. The
+    // decisions live in CombatTargetModel, CombatClickRules, CombatTargetSelection,
+    // TabTargetCycle, and CombatApproachPlanner.
     [DisallowMultipleComponent]
-    public sealed class CombatTargetingController : MonoBehaviour, IWorldMenuProvider
+    public sealed class CombatTargetingController : MonoBehaviour, IWorldMenuProvider, ICombatTargetSource
     {
         private const int AttackAction = 1;
+        private const int SelectAction = 2;
 
+        private readonly CombatTargetModel target = new CombatTargetModel();
         private readonly CombatTargetSelection selection = new CombatTargetSelection();
         private readonly CombatApproachPlanner approach = new CombatApproachPlanner();
+        private readonly TabTargetCycle tabCycle = new TabTargetCycle();
+        private readonly List<TabTargetCandidate> tabCandidates = new List<TabTargetCandidate>();
+        private readonly CollisionQueryBuffer lineOfSightQuery = new CollisionQueryBuffer();
+        private Func<Vector3, Vector3, bool> lineOfSight;
         private CombatClientController combatController;
         private IRealtimeSession realtimeSession;
+        private IRealtimeMovementChannel realtimeMovement;
         private WorldActorClientController actorController;
         private InventoryClientController inventoryController;
         private CombatantViewLocator views;
         private WorldMenuController menu;
+        private WorldInputFocus inputFocus;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private LocalPlayerController localPlayer;
         private int approachIntentId;
         private ulong notifiedTarget;
+        private ulong notifiedAttackTarget;
         private bool subscribed;
 
-        // Raised when the attack target or the latest rejection changes.
+        // Raised when the selected target, the attack target, or the latest rejection changes.
         public event Action Changed;
 
-        // The target the character attacks or is about to attack, or 0 without one.
+        // The selected target, which the target frame, the target ring, and the abilities use,
+        // or 0 without one.
         public ulong TargetEntityId
+        {
+            get { return target.Selected; }
+        }
+
+        // The target the character attacks or is about to attack, or 0 without one.
+        public ulong AttackTargetEntityId
         {
             get
             {
@@ -49,6 +70,11 @@ namespace Mmorpg.Client.Combat
                     ? selection.EffectiveTarget(combatController.State.Owner)
                     : 0;
             }
+        }
+
+        public bool IsAttacking
+        {
+            get { return AttackTargetEntityId != 0; }
         }
 
         // The error of the newest attack or clear request the worker rejected, or null.
@@ -61,19 +87,45 @@ namespace Mmorpg.Client.Combat
         public void Initialize(
             CombatClientController combat,
             IRealtimeSession session,
+            IRealtimeMovementChannel movement,
             WorldActorClientController worldActors,
             InventoryClientController inventory,
             CombatantViewLocator combatantViews,
             WorldMenuController worldMenu,
+            WorldInputFocus focus,
             TextCatalog uiTexts)
         {
             combatController = combat;
             realtimeSession = session;
+            realtimeMovement = movement;
             actorController = worldActors;
             inventoryController = inventory;
             views = combatantViews;
             menu = worldMenu;
+            inputFocus = focus;
             texts = uiTexts;
+        }
+
+        // Whether the entity is hostile to the character, by the rule of the Attack option: a
+        // Mob, or another player while the Shard allows player versus player.
+        public bool IsHostile(ulong entityId)
+        {
+            return entityId != 0 && CombatClickRules.IsHostile(KindOf(entityId), PlayerVersusPlayer);
+        }
+
+        private bool PlayerVersusPlayer
+        {
+            get
+            {
+                return realtimeSession != null
+                    && realtimeSession.ShardRules != null
+                    && realtimeSession.ShardRules.PlayerVersusPlayer;
+            }
+        }
+
+        private void Awake()
+        {
+            lineOfSight = HasLineOfSight;
         }
 
         private void OnEnable()
@@ -90,6 +142,12 @@ namespace Mmorpg.Client.Combat
             {
                 menu.AddProvider(this, WorldMenuOrder.Combat);
                 menu.OptionExecuted += OnMenuOptionExecuted;
+            }
+
+            if (realtimeSession != null)
+            {
+                realtimeSession.SessionJoined += OnSessionJoined;
+                realtimeSession.SessionEnded += OnSessionEnded;
             }
 
             subscribed = true;
@@ -110,13 +168,19 @@ namespace Mmorpg.Client.Combat
                 menu.OptionExecuted -= OnMenuOptionExecuted;
             }
 
+            if (subscribed && realtimeSession != null)
+            {
+                realtimeSession.SessionJoined -= OnSessionJoined;
+                realtimeSession.SessionEnded -= OnSessionEnded;
+            }
+
             subscribed = false;
         }
 
         private void Update()
         {
             EnsureLocalPlayer();
-            if (localPlayer == null || combatController == null)
+            if (combatController == null)
             {
                 return;
             }
@@ -128,7 +192,16 @@ namespace Mmorpg.Client.Combat
                 selection.Reset();
             }
 
-            UpdateApproach();
+            if (localPlayer != null)
+            {
+                if (TabPressed())
+                {
+                    SelectNextHostile();
+                }
+
+                UpdateApproach();
+            }
+
             NotifyIfTargetChanged();
         }
 
@@ -150,53 +223,80 @@ namespace Mmorpg.Client.Combat
             for (var index = 0; index < candidates.Count; index++)
             {
                 var candidate = candidates[index];
-                var targetEntityId = AttackableTarget(candidate);
-                if (targetEntityId == 0)
+                var style = candidate.Player != null ? WorldMenuTargetStyle.Player : WorldMenuTargetStyle.Mob;
+                var attackable = AttackableTarget(candidate);
+                if (attackable != 0)
                 {
+                    worldMenu.Add(WorldMenuOption.ForTarget(
+                        this,
+                        AttackAction,
+                        index,
+                        candidate,
+                        texts.Get("ui/world/attack"),
+                        candidate.DisplayName,
+                        style,
+                        entityId: attackable));
                     continue;
                 }
 
-                worldMenu.Add(WorldMenuOption.ForTarget(
-                    this,
-                    AttackAction,
-                    index,
-                    candidate,
-                    texts.Get("ui/world/attack"),
-                    candidate.DisplayName,
-                    candidate.Player != null ? WorldMenuTargetStyle.Player : WorldMenuTargetStyle.Mob,
-                    entityId: targetEntityId));
+                var selectable = SelectableTarget(candidate);
+                if (selectable != 0)
+                {
+                    worldMenu.Add(WorldMenuOption.ForTarget(
+                        this,
+                        SelectAction,
+                        index,
+                        candidate,
+                        texts.Get("ui/world/select"),
+                        candidate.DisplayName,
+                        style,
+                        entityId: selectable));
+                }
             }
         }
 
         // The menu may have stayed open, so the target and the character are checked again:
-        // a target that died or left, or a character that died, never attacks.
+        // a target that died or left, or a character that died, never attacks or is selected.
         public bool ExecuteWorldMenuOption(WorldMenuOption option)
         {
-            if (option.Action != AttackAction
-                || option.EntityId == 0
-                || combatController == null
-                || AttackableTarget(option.Candidate) != option.EntityId)
+            if (option.EntityId == 0 || combatController == null)
             {
                 return false;
             }
 
-            Attack(option.EntityId);
-            return true;
+            switch (option.Action)
+            {
+                case AttackAction when AttackableTarget(option.Candidate) == option.EntityId:
+                    Attack(option.EntityId);
+                    return true;
+                case SelectAction when SelectableTarget(option.Candidate) == option.EntityId:
+                    SelectWithoutAttack(option.EntityId);
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private ulong AttackableTarget(WorldPointerCandidate candidate)
         {
-            var playerVersusPlayer = realtimeSession != null
-                && realtimeSession.ShardRules != null
-                && realtimeSession.ShardRules.PlayerVersusPlayer;
             return CombatClickRules.AttackableTarget(
                 candidate,
                 actorController != null ? actorController.State : null,
                 combatController.State,
-                playerVersusPlayer);
+                PlayerVersusPlayer);
         }
 
-        // Walking away, talking, or gathering ends the attack; Examine does not.
+        private ulong SelectableTarget(WorldPointerCandidate candidate)
+        {
+            return CombatClickRules.SelectableTarget(
+                candidate,
+                actorController != null ? actorController.State : null,
+                combatController.State,
+                PlayerVersusPlayer);
+        }
+
+        // Walking away, talking, or gathering ends the attack and releases the target; Examine
+        // does not.
         private void OnMenuOptionExecuted(WorldMenuOption option)
         {
             if (ReferenceEquals(option.Provider, this) || option.IsPassive || combatController == null)
@@ -209,16 +309,28 @@ namespace Mmorpg.Client.Combat
 
         private void Attack(ulong targetEntityId)
         {
-            // Clicking the current target again only walks into range again.
-            if (targetEntityId == TargetEntityId && selection.PendingOperationId == Guid.Empty)
+            target.Select(targetEntityId);
+
+            // Attacking the current attack target again only walks into range again.
+            if (targetEntityId == AttackTargetEntityId && selection.PendingOperationId == Guid.Empty)
             {
                 approach.Reset();
+                NotifyIfTargetChanged();
                 return;
             }
 
             if (!combatController.TryAttackTarget(targetEntityId, out var operationId, out var error))
             {
+                // The attack stays where it was, so the one target does too; without an attack
+                // the entity stays selected.
+                var attacked = AttackTargetEntityId;
+                if (attacked != 0)
+                {
+                    target.Select(attacked);
+                }
+
                 LogNotSent(error);
+                NotifyIfTargetChanged();
                 return;
             }
 
@@ -226,7 +338,16 @@ namespace Mmorpg.Client.Combat
             NotifyIfTargetChanged();
         }
 
-        // Ends the attack. Sends ClearTarget only when there is a target or a request to undo.
+        // The one target is no longer the hostile, so an attack on another ends.
+        private void SelectWithoutAttack(ulong targetEntityId)
+        {
+            target.SelectWithoutAttack(targetEntityId);
+            EndAttack();
+            NotifyIfTargetChanged();
+        }
+
+        // Releases the selected target and ends the attack. Sends ClearTarget only when there is
+        // an attack target or a request to undo.
         public void ClearTarget()
         {
             if (combatController == null)
@@ -234,8 +355,16 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
+            target.Release();
+            tabCycle.Reset();
+            EndAttack();
+            NotifyIfTargetChanged();
+        }
+
+        private void EndAttack()
+        {
             var owner = combatController.State.Owner;
-            if (TargetEntityId == 0
+            if (AttackTargetEntityId == 0
                 && selection.PendingOperationId == Guid.Empty
                 && (owner == null || owner.TargetEntityId == 0))
             {
@@ -244,12 +373,113 @@ namespace Mmorpg.Client.Combat
 
             if (!combatController.TryClearTarget(out var operationId, out var error))
             {
+                // The attack goes on, so its target stays the one target.
+                var attacked = AttackTargetEntityId;
+                if (attacked != 0)
+                {
+                    target.Select(attacked);
+                }
+
                 LogNotSent(error);
                 return;
             }
 
             selection.BeginClear(operationId);
+        }
+
+        // Tab is a key of the World: it rests while the interface holds the keyboard, such as
+        // while the player types, and while the character is dead.
+        private bool TabPressed()
+        {
+            var input = localPlayer.PlayerInput;
+            return input != null
+                && input.TargetNextPressedThisFrame
+                && (inputFocus == null || !inputFocus.IsKeyboardHeldByInterface)
+                && !CombatClickRules.IsDead(combatController.State.Owner);
+        }
+
+        // Tab keeps what the character does: while it attacks it attacks the new target, and
+        // otherwise it only selects it. Without a candidate nothing happens.
+        private void SelectNextHostile()
+        {
+            CollectTabCandidates();
+            var next = tabCycle.Next(tabCandidates, TargetEntityId);
+            if (next == 0)
+            {
+                return;
+            }
+
+            if (IsAttacking)
+            {
+                Attack(next);
+                return;
+            }
+
+            target.Select(next);
             NotifyIfTargetChanged();
+        }
+
+        private void CollectTabCandidates()
+        {
+            tabCandidates.Clear();
+            var playerCamera = views != null ? views.PlayerCamera : null;
+            if (playerCamera == null)
+            {
+                return;
+            }
+
+            var owner = combatController.State.Owner;
+            var playerVersusPlayer = PlayerVersusPlayer;
+            var controlled = views.ControlledEntityId;
+            var characterPosition = localPlayer.transform.position;
+            var combatants = combatController.State.Combatants;
+            for (var index = 0; index < combatants.Count; index++)
+            {
+                var state = combatants[index];
+                var entityId = state.EntityId;
+                if (entityId == 0 || entityId == controlled || !views.TryGetView(entityId, out var view))
+                {
+                    continue;
+                }
+
+                var center = view.Center;
+                if (TabTargetRules.IsCandidate(
+                        new CombatClickTarget(KindOf(entityId), entityId),
+                        owner,
+                        playerVersusPlayer,
+                        state,
+                        characterPosition,
+                        view.Position,
+                        center,
+                        playerCamera.WorldToViewportPoint(center),
+                        lineOfSight))
+                {
+                    tabCandidates.Add(new TabTargetCandidate(
+                        entityId,
+                        Vector3.Distance(characterPosition, view.Position)));
+                }
+            }
+        }
+
+        private bool HasLineOfSight(Vector3 eye, Vector3 center)
+        {
+            var session = realtimeMovement != null ? realtimeMovement.MovementSession : null;
+            return session != null
+                && TabTargetRules.HasLineOfSight(session.CollisionWorld, lineOfSightQuery, eye, center);
+        }
+
+        // A combatant is a Mob when the world actors say so; a combatant that is no world actor
+        // is a player.
+        private CombatClickTargetKind KindOf(ulong entityId)
+        {
+            if (actorController != null && actorController.State.TryGet(entityId, out var actor))
+            {
+                return actor.Kind == RealtimeWorldActorKind.Mob
+                    ? CombatClickTargetKind.Mob
+                    : CombatClickTargetKind.Other;
+            }
+
+            return CombatClickTargetKind.Player;
         }
 
         private void UpdateApproach()
@@ -261,7 +491,7 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
-            var target = TargetEntityId;
+            var attackTarget = AttackTargetEntityId;
             float? weaponRange = null;
             if (inventoryController != null
                 && CombatLoadoutRules.TryGetWeaponRange(
@@ -273,7 +503,7 @@ namespace Mmorpg.Client.Combat
             }
 
             Vector3? targetPosition = null;
-            if (views != null && views.TryGetView(target, out var view))
+            if (views != null && views.TryGetView(attackTarget, out var view))
             {
                 targetPosition = view.Position;
             }
@@ -283,13 +513,13 @@ namespace Mmorpg.Client.Combat
             var isMoving = localPlayer.IsFollowingPath
                 || (ownsNavigation && localPlayer.LatestNavigationResult == NavigationResult.Planning);
             RealtimeCombatAttackStatus? status = null;
-            if (owner != null && target != 0 && owner.TargetEntityId == target)
+            if (owner != null && attackTarget != 0 && owner.TargetEntityId == attackTarget)
             {
                 status = owner.AttackStatus;
             }
 
             var decision = approach.Update(new CombatApproachInput(
-                target,
+                attackTarget,
                 weaponRange,
                 position,
                 targetPosition,
@@ -323,7 +553,11 @@ namespace Mmorpg.Client.Combat
                     "The worker rejected the combat request: " + result.Error.Message);
             }
 
-            Changed?.Invoke();
+            // A rejection changes what the readers show even when no target changed.
+            if (!NotifyIfTargetChanged())
+            {
+                Changed?.Invoke();
+            }
         }
 
         // The worker cleared the target and halted the character; a path planned before
@@ -331,13 +565,37 @@ namespace Mmorpg.Client.Combat
         private void OnDied(RealtimeOwnerCombatState owner)
         {
             selection.Reset();
+            target.Release();
+            tabCycle.Reset();
             StopNavigation();
-            Changed?.Invoke();
+            if (!NotifyIfTargetChanged())
+            {
+                Changed?.Invoke();
+            }
         }
 
         private void OnRespawned(RealtimeOwnerCombatState owner)
         {
             StopNavigation();
+        }
+
+        // A session that ends or starts again keeps no target of the one before.
+        private void OnSessionJoined()
+        {
+            ResetSession();
+        }
+
+        private void OnSessionEnded(RealtimeClientError error)
+        {
+            ResetSession();
+        }
+
+        private void ResetSession()
+        {
+            selection.Reset();
+            target.Reset();
+            tabCycle.Reset();
+            NotifyIfTargetChanged();
         }
 
         private void StopNavigation()
@@ -350,16 +608,26 @@ namespace Mmorpg.Client.Combat
             }
         }
 
-        private void NotifyIfTargetChanged()
+        // The selected target follows the attack target and the combat state first, so every
+        // reader sees both agree. Returns whether Changed was raised.
+        private bool NotifyIfTargetChanged()
         {
-            var target = TargetEntityId;
-            if (target == notifiedTarget)
+            var attackTarget = AttackTargetEntityId;
+            if (combatController != null)
             {
-                return;
+                target.Update(attackTarget, combatController.State);
             }
 
-            notifiedTarget = target;
+            var selected = TargetEntityId;
+            if (selected == notifiedTarget && attackTarget == notifiedAttackTarget)
+            {
+                return false;
+            }
+
+            notifiedTarget = selected;
+            notifiedAttackTarget = attackTarget;
             Changed?.Invoke();
+            return true;
         }
 
         private void EnsureLocalPlayer()

@@ -8,8 +8,8 @@ using static Mmorpg.Client.Tests.EditMode.RealtimeHubMessages;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The ability controller sends an ability intent on the combat target of the newest owner
-    // state, keeps the worker's newest answer and ability state, and forgets both when the session
+    // The ability controller sends an ability intent on the selected target of the scene's target
+    // source, keeps the worker's newest answer and ability state, and forgets both when the session
     // ends. The cooldowns it shows count down by the client's server clock.
     public sealed class AbilityClientTests
     {
@@ -26,7 +26,7 @@ namespace Mmorpg.Client.Tests.EditMode
             combat = owner.AddComponent<CombatClientController>();
             combat.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement, harness.Hub.Players, harness.Hub.WorldActors);
             abilities = owner.AddComponent<AbilityClientController>();
-            abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement, combat);
+            abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
         }
 
         [TearDown]
@@ -37,19 +37,38 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void AnAbilityGoesToTheCombatTargetOfTheOwnerState()
+        public void AnAbilityGoesToTheSelectedTarget()
         {
             harness.JoinSession();
-            Assert.That(abilities.TargetEntityId, Is.Zero);
+            Assert.That(abilities.TargetEntityId, Is.Zero, "Outside a World scene there is no target.");
+
+            // The attack target of the owner state is not what an ability uses.
             harness.Deliver(RealtimeProtocol.EncodeOwnerCombatState(OwnerCombatState()));
-            Assert.That(abilities.TargetEntityId, Is.EqualTo(ActorEntityId));
+            var source = new FixedTargetSource { TargetEntityId = ActorEntityId + 1 };
+            abilities.SetTargetSource(source);
+            Assert.That(abilities.TargetEntityId, Is.EqualTo(ActorEntityId + 1));
 
             Assert.That(abilities.TryUseAbility("ability.heavy_strike", out var operationId, out var error), Is.True, error);
 
             var intent = SentAbilityIntents().Single();
             Assert.That(
                 (intent.OperationId, intent.AbilityId, intent.TargetEntityId),
-                Is.EqualTo((operationId, "ability.heavy_strike", ActorEntityId)));
+                Is.EqualTo((operationId, "ability.heavy_strike", ActorEntityId + 1)));
+
+            abilities.SetTargetSource(null);
+            Assert.That(abilities.TargetEntityId, Is.Zero);
+        }
+
+        // A source of a scene that was unloaded is a destroyed component and names no target.
+        [Test]
+        public void ADestroyedTargetSourceNamesNoTarget()
+        {
+            var targeting = owner.AddComponent<CombatTargetingController>();
+            abilities.SetTargetSource(targeting);
+            Assert.That(abilities.TargetEntityId, Is.Zero);
+
+            Object.DestroyImmediate(targeting);
+            Assert.That(abilities.TargetEntityId, Is.Zero);
         }
 
         // The client checks nothing of an ability: the worker answers every use, also of an id
@@ -133,6 +152,11 @@ namespace Mmorpg.Client.Tests.EditMode
             }
 
             return intents;
+        }
+
+        private sealed class FixedTargetSource : ICombatTargetSource
+        {
+            public ulong TargetEntityId { get; set; }
         }
     }
 }

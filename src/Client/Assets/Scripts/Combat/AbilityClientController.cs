@@ -7,15 +7,16 @@ using UnityEngine;
 namespace Mmorpg.Client.Combat
 {
     // Persistent adapter between the realtime client and the controlled character's abilities. It
-    // sends an ability intent on the current combat target, keeps the newest ability state, and
-    // tells what the worker answered. The worker checks every rule; there is no catalog here yet.
+    // sends an ability intent on the character's selected target, keeps the newest ability state,
+    // and tells what the worker answered. The worker checks every rule; there is no catalog here
+    // yet. The selected target lives in the World scene, whose composition hands its source over.
     [DisallowMultipleComponent]
     public sealed class AbilityClientController : MonoBehaviour
     {
         private IRealtimeCombatChannel combatChannel;
         private IRealtimeSession realtimeSession;
         private IRealtimeMovementChannel realtimeMovement;
-        private CombatClientController combatController;
+        private ICombatTargetSource targetSource;
         private bool initialized;
 
         // The worker's answer to an ability intent of this client.
@@ -30,8 +31,7 @@ namespace Mmorpg.Client.Combat
         public void Initialize(
             IRealtimeCombatChannel combat,
             IRealtimeSession session,
-            IRealtimeMovementChannel movement,
-            CombatClientController combatClient)
+            IRealtimeMovementChannel movement)
         {
             if (combat == null)
             {
@@ -48,11 +48,6 @@ namespace Mmorpg.Client.Combat
                 throw new ArgumentNullException(nameof(movement));
             }
 
-            if (combatClient == null)
-            {
-                throw new ArgumentNullException(nameof(combatClient));
-            }
-
             if (initialized)
             {
                 Unsubscribe();
@@ -61,7 +56,6 @@ namespace Mmorpg.Client.Combat
             combatChannel = combat;
             realtimeSession = session;
             realtimeMovement = movement;
-            combatController = combatClient;
             realtimeSession.SessionJoined += Clear;
             realtimeSession.SessionEnded += OnSessionEnded;
             combatChannel.AbilityIntentCompleted += OnAbilityCompleted;
@@ -70,17 +64,25 @@ namespace Mmorpg.Client.Combat
             Clear();
         }
 
-        // The character's current combat target, as the worker's newest owner state names it, or 0.
+        // The character's selected target, or 0 without one or outside a World scene.
         public ulong TargetEntityId
         {
             get
             {
-                var owner = combatController != null ? combatController.State.Owner : null;
-                return owner != null ? owner.TargetEntityId : 0;
+                // A source of a scene that was unloaded is a destroyed component.
+                return targetSource != null && !(targetSource is UnityEngine.Object component && component == null)
+                    ? targetSource.TargetEntityId
+                    : 0;
             }
         }
 
-        // Uses the ability on the character's current combat target, or on no target.
+        // The selected target of the open World scene, or null to use no target.
+        public void SetTargetSource(ICombatTargetSource source)
+        {
+            targetSource = source;
+        }
+
+        // Uses the ability on the character's selected target, or on no target.
         public bool TryUseAbility(string abilityId, out Guid operationId, out string error)
         {
             return TryUseAbility(abilityId, TargetEntityId, out operationId, out error);

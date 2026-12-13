@@ -22,6 +22,7 @@ namespace Mmorpg.Client.Gameplay
         private const string ToggleCharacterInventoryActionName = "ToggleCharacterInventory";
         private const string ToggleEquipmentInventoryActionName = "ToggleEquipmentInventory";
         private const string ToggleQuestLogActionName = "ToggleQuestLog";
+        private const string TargetNextActionName = "TargetNext";
 
         private PlayerInput playerInput;
         private InputAction selectAction;
@@ -38,6 +39,7 @@ namespace Mmorpg.Client.Gameplay
         private InputAction toggleCharacterInventoryAction;
         private InputAction toggleEquipmentInventoryAction;
         private InputAction toggleQuestLogAction;
+        private InputAction targetNextAction;
 
         public bool IsConfigured { get; private set; }
 
@@ -122,6 +124,12 @@ namespace Mmorpg.Client.Gameplay
             get { return IsConfigured && toggleQuestLogAction.WasPressedThisFrame(); }
         }
 
+        // Tab: the next hostile in front of the camera becomes the target.
+        public bool TargetNextPressedThisFrame
+        {
+            get { return IsConfigured && targetNextAction.WasPressedThisFrame(); }
+        }
+
         private void Awake()
         {
             playerInput = GetComponent<PlayerInput>();
@@ -143,7 +151,7 @@ namespace Mmorpg.Client.Gameplay
                 "LocalPlayerInput requires a PlayerInput actions asset containing "
                 + "Select, ContextMenu, PointerPosition, CameraOrbit, CameraOrbitDelta, CameraRotate, "
                 + "CameraZoom, Cancel, ToggleDebugMenu, ToggleAdminMenu, ToggleInventory, "
-                + "ToggleCharacterInventory, ToggleEquipmentInventory, and ToggleQuestLog actions.",
+                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, and TargetNext actions.",
                 this);
         }
 
@@ -189,6 +197,7 @@ namespace Mmorpg.Client.Gameplay
                 ToggleEquipmentInventoryActionName,
                 false);
             toggleQuestLogAction = actions.FindAction(ToggleQuestLogActionName, false);
+            targetNextAction = actions.FindAction(TargetNextActionName, false);
 
             return selectAction != null
                 && contextMenuAction != null
@@ -203,7 +212,8 @@ namespace Mmorpg.Client.Gameplay
                 && toggleInventoryAction != null
                 && toggleCharacterInventoryAction != null
                 && toggleEquipmentInventoryAction != null
-                && toggleQuestLogAction != null;
+                && toggleQuestLogAction != null
+                && targetNextAction != null;
         }
     }
 }
