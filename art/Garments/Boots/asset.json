@@ -25,7 +25,7 @@
     "triangleBudget": 1500,
     "content": {
         "version": 1,
-        "sourceSha256": "f2b469b0cbe768436fbd677f4d3df63f0f0e047829f245afc14de6ae1165f79d",
+        "sourceSha256": "b0015ef41cb3d380e0d5c68fdf6612a4365ea52a1a3c3ce6ddd6262e6af28f6c",
         "stages": {
             "model": "923f4fd623e2fcd807d0c9a15f2e5c2307a477d84a48b80de70d560c815511b1",
             "rig": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd"
@@ -53,7 +53,7 @@
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
+                "bodyFitSha256": "6789bad741f9926aa6e121f705e99aa85620b233b9a497e63b4ca8e23c1e2a7c",
                 "target": "src/Client/Assets/Art/Models/Garments/Boots_Male.fbx",
                 "sha256": "659e878c9af62b9a358001356147068d12eda6264c47a0b7f97d7577c1c07162",
                 "data": "src/Client/Assets/Art/Models/Garments/Boots_Male.json",
@@ -61,7 +61,7 @@
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
+                "bodyFitSha256": "79ce38d8d3067dd0049ec29921be591cfc3ec16102d3a10bcf90b1f161789b04",
                 "target": "src/Client/Assets/Art/Models/Garments/Boots_Female.fbx",
                 "sha256": "353ffe6fcf0934843d350cc801ab772ecd4f4d6eaa8f4feb387a83771fc7d3f8",
                 "data": "src/Client/Assets/Art/Models/Garments/Boots_Female.json",

@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "24a0cfaf68a4d701c38c1f0188403fa6940414a6aff9c54253610d0514276170",
-        "garmentContentSha256": "acb4b3a221089373a535752faa22a5add9d81eee7083aea24e76b4d5ef6130c3",
+        "garmentContentSha256": "e331a1bc3f57916e4d2f59d93302412b69346c83b2f28bbe32521270df5b1552",
         "materials": [
             {
                 "name": "M_Garment_LinenLongShirt",

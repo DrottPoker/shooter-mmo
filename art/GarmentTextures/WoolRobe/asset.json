@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c",
-        "garmentContentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc",
+        "garmentContentSha256": "505ec6385b33c35ea0341546250cb4e2a02243810b8346fb5906f713a641f4f8",
         "materials": [
             {
                 "name": "M_Garment_WoolRobe",

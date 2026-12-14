@@ -466,16 +466,19 @@ def _crossings(points, triangles):
     return pairs
 
 
+def _section_values(along, values, edges, offset):
+    """Interpolate one coordinate at each edge crossing a section plane."""
+    delta = along - offset
+    a, b = edges[(delta[edges[:, 0]] <= 0) != (delta[edges[:, 1]] <= 0)].T
+    return values[a] + (values[b] - values[a]) * delta[a] / (delta[a] - delta[b])
+
+
 def _section_depth(points, triangles, frame, offset, axis=2):
     """Extent along a local axis where the skin cuts a plane across a bone, in metres."""
     local = (points - frame[:3, 3]) @ frame[:3, :3]
     edges = triangles[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
-    y = local[:, 1] - offset
-    a, b = edges[(y[edges[:, 0]] <= 0) != (y[edges[:, 1]] <= 0)].T
-    if not len(a):
-        return 0.0
-    values = local[:, axis]
-    return float(np.ptp(values[a] + (values[b] - values[a]) * y[a] / (y[a] - y[b])))
+    values = _section_values(local[:, 1], local[:, axis], edges, offset)
+    return float(np.ptp(values)) if len(values) else 0.0
 
 
 def _fold_regions(arm, rest, triangles, leg):
@@ -521,9 +524,37 @@ def _check_upper_arm_width(arm, rest, posed, triangles, lines, failures):
             failures.append(description + " (expected 80 to 115% of rest width)")
 
 
+def _check_armpit(arm, posed, triangles, zones, lines, failures):
+    """Measure daylight between the ribs and the upper arm in the front silhouette."""
+    edges = {}
+    for part in ("Torso", "UpperArms"):
+        faces = triangles[zones == part]
+        edges[part] = faces[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
+    for side, sign in (("R", 1), ("L", -1)):
+        bone = arm.pose.bones[f"UpperArm_{side}"]
+        shoulder = (arm.matrix_world @ bone.head).z
+        gaps = []
+        for percent in range(30, 51):
+            share = percent / 100
+            level = shoulder - bone.length * share
+            torso = _section_values(posed[:, 2], posed[:, 0], edges["Torso"], level) * sign
+            arm_side = _section_values(posed[:, 2], posed[:, 0], edges["UpperArms"], level) * sign
+            arm_side = arm_side[arm_side > 0]
+            if not len(torso) or not len(arm_side):
+                failures.append(f"{arm.name} {side} missing armpit section at {share:.0%}")
+                continue
+            gaps.append(arm_side.min() - torso.max())
+        if gaps:
+            description = f"{arm.name} {side} largest armpit gap: {max(gaps) * 1000:.1f} mm"
+            lines.append(description)
+            if max(gaps) > 0.0005:
+                failures.append(description + " (expected contact within 0.5 mm with arms lowered)")
+
+
 def _check_deformation(label, lines, failures):
     """Measure armpit stretch and hip compression, then check local folds in the review poses."""
     from art_pipeline import poses
+    from human_base import animate
 
     arm = bpy.data.objects[label]
     body = bodies.source_body(label)
@@ -539,7 +570,8 @@ def _check_deformation(label, lines, failures):
 
     tests = {name: pose for name, _, pose in poses.POSES}
     try:
-        tests["arms_down"] = {"UpperArm_s": (("Z", 13.7), ("X", -6), ("Y", -9))}
+        adduction = 90 - poses.REST_ARM_DROP - animate.IDLE_ARM_ANGLE
+        tests["arms_down"] = {"UpperArm_s": (("Z", adduction), ("X", -6), ("Y", -9))}
         tests["knees"] = {"LowerLeg_s": (("X", -118),)}
         tests["jaw"] = {"Jaw": (("X", -26),)}
         tests["closing"] = poses._fist(0.75)
@@ -561,6 +593,7 @@ def _check_deformation(label, lines, failures):
             triangles = vertices[np.isin(zones, parts)]
             if name == "arms_down":
                 _check_upper_arm_width(arm, rest, posed, triangles, lines, failures)
+                _check_armpit(arm, posed, vertices, zones, lines, failures)
             folds = np.zeros(len(triangles), dtype=int)
             if name in ("knees", "elbows"):
                 folds = _fold_regions(arm, rest, triangles, name == "knees")
