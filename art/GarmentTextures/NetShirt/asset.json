@@ -22,14 +22,14 @@
     },
     "export": {
         "contentSha256": "297d9305d7d933c11a681974f4b022763fc7737e9d6ad3c90b546348d9c2fc49",
-        "garmentContentSha256": "429891ebba30a63df9a9b3d89f62cb878f0e357198c625b8281e55ad7cddce4f",
+        "garmentContentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc",
         "masks": [
-            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Male.json", "dataSha256": "1f360fd48a8ad69bc5bbfa8ade2703e348ca2d738563f657df32eaf453ae2249" },
-            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Female.json", "dataSha256": "a612bc20e9f6442f9460bb391a02766752ec84e3efdccceacf58ec55a8b2a12e" }
+            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Male.json", "dataSha256": "cd3f328b8ec30a436633a42de34c57ba0a6c2353cccc468baac73287f2e4a376" },
+            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Female.json", "dataSha256": "388ef70ed6ac4a500939fd13237c2d50fff9df56aad3fc93ceb1dfa672ec52e5" }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "ccca32c1312c6f51eac7dc8d149c87e127ce6251166f1f88e1686f30a04042fa" },
-            { "garment": "art/Garments/Trousers", "contentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5" }
+            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" },
+            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
         ],
         "materials": [
             {

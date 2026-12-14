@@ -22,14 +22,14 @@
     },
     "export": {
         "contentSha256": "8ba64faf0b63b5bd4eda4711cb1eee9a7845421ace0fb0d71dd0b7fe254e44d8",
-        "garmentContentSha256": "429891ebba30a63df9a9b3d89f62cb878f0e357198c625b8281e55ad7cddce4f",
+        "garmentContentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc",
         "masks": [
-            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Male.json", "dataSha256": "8d788e8ec81ce7a04965b74d4824cded6ec8cd0e6c4ecb79c8ca5b4bcd2b67a2" },
-            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Female.json", "dataSha256": "b2c50cf8b25c71137a05880b80e8ab549108797df8398ef8fb2f9bd24bc9122c" }
+            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Male.json", "dataSha256": "d243b5667297d6fd7465eb1762e0c925fdc9b52cf6b7361a02af5b919863733c" },
+            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Female.json", "dataSha256": "7905c7f1cdebb764889b1f2d1222f9416950368f44a88980e4064b30de32ab76" }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "ccca32c1312c6f51eac7dc8d149c87e127ce6251166f1f88e1686f30a04042fa" },
-            { "garment": "art/Garments/Trousers", "contentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5" }
+            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" },
+            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
         ],
         "materials": [
             {

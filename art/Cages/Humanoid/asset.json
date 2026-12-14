@@ -23,8 +23,8 @@
         { "name": "LegAnkle", "region": "legs", "bone": "LowerLeg", "share": 0.9 }
     ],
     "fittedTo": [
-        { "body": "art/Characters/Human_Male", "fitSha256": "76a90acc2816fde084c2c5ff83b7dfc95ecfaec2f199195039b4e2b6771627d9" },
-        { "body": "art/Characters/Human_Female", "fitSha256": "ab158f1ae1f785e52b7ea1f9a95839ccae30b2f287e35422437a3ffd43081819" }
+        { "body": "art/Characters/Human_Male", "fitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09" },
+        { "body": "art/Characters/Human_Female", "fitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e" }
     ],
     "content": {
         "version": 1,
@@ -40,8 +40,8 @@
     },
     "approvals": {
         "model": {
-            "date": "2026-11-21",
-            "contentSha256": "356fee83bf0aa6be4bb2c8558d0fcf302bdb76b8fa658bc6a2c491236d33459d"
+            "date": "2026-12-14",
+            "contentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da"
         }
     }
 }

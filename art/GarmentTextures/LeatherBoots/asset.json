@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "e0fb65a8c08976bef36f08914d0da6522d427cac337323a0701bf7c8deaac0a0",
-        "garmentContentSha256": "ccca32c1312c6f51eac7dc8d149c87e127ce6251166f1f88e1686f30a04042fa",
+        "garmentContentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e",
         "materials": [
             {
                 "name": "M_Garment_LeatherBoots",

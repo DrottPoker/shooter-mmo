@@ -37,13 +37,13 @@
     "approvals": {
         "animation": {
             "date": "2026-12-14",
-            "contentSha256": "09de0f48925487b2276b0994fbea8172c0cb792afd5e69ecd30d75f2f53f15db"
+            "contentSha256": "96f64ba46c65b601e87fdcafdb6d708d0c223afe720a39da1bf96e8562ea6efc"
         }
     },
     "export": {
-        "contentSha256": "09de0f48925487b2276b0994fbea8172c0cb792afd5e69ecd30d75f2f53f15db",
-        "targetSha256": "ef6f18047e73b9c0e599ca7f2462ab8f725e4a8ad4eb5968ae2d9d158d2f62cf",
-        "rigContentSha256": "9c3833a85407ac8e5e687c8059c596039a29964f5f3dcf44e848e84679fb571b",
+        "contentSha256": "96f64ba46c65b601e87fdcafdb6d708d0c223afe720a39da1bf96e8562ea6efc",
+        "targetSha256": "31819ab47d3d4a5509f46925fa43f6bf397701f1c6a7c73e93e3bb0c0ef048f2",
+        "rigContentSha256": "ed4d6df0cae57e5fffacd8c12229f52d97759ec46acfc480377ebb7407d2e1e1",
         "clips": [
             { "name": "Death", "frames": 60, "loop": false },
             { "name": "Idle", "frames": 120, "loop": true },

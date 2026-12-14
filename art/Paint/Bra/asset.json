@@ -8,7 +8,7 @@
     "layer": 910,
     "content": {
         "version": 1,
-        "sourceSha256": "4bc08821d05856dd118fe0e12c619c35d55a3314e6092ed19c1ee00e785b8c66",
+        "sourceSha256": "9006f1363b52e78e4902ba93f707e2dfb80e4e82c7ab124300a5a762ab043506",
         "stages": {
             "paint": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4"
         },
@@ -20,21 +20,22 @@
     },
     "approvals": {
         "paint": {
-            "date": "2026-11-21",
-            "contentSha256": "18da662e32dee8e065ae5a60ba0db92f298001f8a64e95af999bd6b46223f9d7"
+            "date": "2026-12-14",
+            "contentSha256": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4"
         }
     },
     "export": {
-        "contentSha256": "18da662e32dee8e065ae5a60ba0db92f298001f8a64e95af999bd6b46223f9d7",
+        "contentSha256": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4",
+        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
         "textures": [
             {
                 "name": "T_Paint_Bra_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Bra_Female.png",
-                "sha256": "e574c2fa36b450996524f309ab1e9258017bbe639fa133e4cb2f4055bdafaf33",
+                "sha256": "2a349717a1b28abfb43562f8a523e0b9f81addd78c704ae8377717343c23b83c",
                 "layout": [4096, 2048],
-                "rect": [148, 684, 1572, 660],
-                "move": "topology",
-                "bodyPaintSha256": "f00f5c95af5757d9ae83772139ebe5d2d76f0da55d8519456c1fa9fd66c1a339"
+                "rect": [172, 284, 2220, 1232],
+                "move": "cage",
+                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
             }
         ],
         "smoothness": 0.2,

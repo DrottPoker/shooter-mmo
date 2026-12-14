@@ -4443,6 +4443,9 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    and the robe with boots. Look along the hems, cuffs and waistband in the
    seated and overhead poses. No skin or inner layer should show through a
    covering layer. Inspect hair and headwear again with the head turned.
+   In the Unity Wardrobe, layer the lowered hood over the cloak and robe.
+   Check the nape and the lower corners of the cloak from behind at rest,
+   then play the walk and jog on both bodies.
 5. Scrub a complete `Walk` and `Jog` cycle on each body in Blender with
    boots on. Watch from the front through heel lift and toe off. Knees
    should track the stride without snapping sideways and the boots should

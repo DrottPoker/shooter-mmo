@@ -171,7 +171,7 @@
         "kinds": [
             {
                 "kind": "skirt", "parent": "Hips", "bones": 4, "beside": ["thigh", "thigh", "shin", "shin"],
-                "margin": 0.012, "slack": 0.1, "over": null, "collides": ["trunk", "leg"], "frame": null,
+                "margin": 0.015, "slack": 0.1, "over": null, "collides": ["trunk", "leg"], "frame": null,
                 "chains": [
                     {"name": "SkirtFront", "angle": 0, "sided": false},
                     {"name": "SkirtFrontSide", "angle": 45, "sided": true},

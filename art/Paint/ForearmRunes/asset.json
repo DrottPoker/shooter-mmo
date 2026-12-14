@@ -7,7 +7,7 @@
     "layer": 210,
     "content": {
         "version": 1,
-        "sourceSha256": "eb4eeda930c289be6d32afdb98c789faba950101a3d1b006ada0c353a1f8f75b",
+        "sourceSha256": "34d678fdcbd172a2cfedc515fa83f8828c00f1da944b61bdafc00e2afae480fb",
         "stages": {
             "paint": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0"
         },
@@ -20,30 +20,31 @@
     },
     "approvals": {
         "paint": {
-            "date": "2026-11-21",
-            "contentSha256": "4963c95e182dc5579873a4ce982ce581c4e6f2eb18c7b566cc44566fa3f066fa"
+            "date": "2026-12-14",
+            "contentSha256": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0"
         }
     },
     "export": {
-        "contentSha256": "4963c95e182dc5579873a4ce982ce581c4e6f2eb18c7b566cc44566fa3f066fa",
+        "contentSha256": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0",
+        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
         "textures": [
             {
                 "name": "T_Paint_ForearmRunes_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_ForearmRunes_Male.png",
-                "sha256": "c1f323d4f7631029b4f672eb03b881faa9dd7893d0c573c39fb085119854b2d4",
+                "sha256": "fcc0996ce4f2a76a321d60b5198c12f3c62cfe398db15c81bb06260d5c7e1bb5",
                 "layout": [4096, 2048],
-                "rect": [3000, 1200, 68, 244],
-                "move": "topology",
-                "bodyPaintSha256": "88c93ba7167c782563a117215d6df7a89ce65a5703e1660b9d384c9e026f3b99"
+                "rect": [1752, 1452, 264, 80],
+                "move": "cage",
+                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
             },
             {
                 "name": "T_Paint_ForearmRunes_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_ForearmRunes_Female.png",
-                "sha256": "121140e8cde4cf40d2cfbada89961933d6e89715022daf95e353526e4ddc212f",
+                "sha256": "68f7ffb4a062122334a52b62aa010ce44d3eb3049a458d7b7a5742f1d4158f78",
                 "layout": [4096, 2048],
-                "rect": [3748, 96, 60, 232],
-                "move": "topology",
-                "bodyPaintSha256": "f00f5c95af5757d9ae83772139ebe5d2d76f0da55d8519456c1fa9fd66c1a339"
+                "rect": [2016, 1424, 260, 76],
+                "move": "cage",
+                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
             }
         ],
         "smoothness": 0.4,

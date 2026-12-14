@@ -15,7 +15,7 @@
     "triangleBudget": 1500,
     "content": {
         "version": 1,
-        "sourceSha256": "6bbd3bbf49ccd94acaaf81f51930026d2eefcc8800454b82b313150700500973",
+        "sourceSha256": "ae5684fc132f83e32fa1f9e86819b008c654ddeb1d16ed40f67856e4cb7138d1",
         "stages": {
             "model": "6ef06c8ef16e819f7daf2670f7fa1e5f9034c57af4fad83df1fa475c2564b5e2",
             "rig": "5b1e41baa730141a5d0f419dac2f53c6ef5a1a7cb91481a36b8ffc8d86a4ccc8"
@@ -29,44 +29,44 @@
     },
     "approvals": {
         "model": {
-            "date": "2026-11-21",
-            "contentSha256": "013b23dfbbfa3f16e4c7fc156b43f336816e9d19515de1ef77a5a72f78d6b388"
+            "date": "2026-12-14",
+            "contentSha256": "6ef06c8ef16e819f7daf2670f7fa1e5f9034c57af4fad83df1fa475c2564b5e2"
         },
         "rig": {
-            "date": "2026-11-21",
-            "contentSha256": "11fde37294fe15e3fbb7d2b79425e1f16d704ea916a0e2cf0c33f8ee0fc72660"
+            "date": "2026-12-14",
+            "contentSha256": "5b1e41baa730141a5d0f419dac2f53c6ef5a1a7cb91481a36b8ffc8d86a4ccc8"
         }
     },
     "export": {
-        "contentSha256": "11fde37294fe15e3fbb7d2b79425e1f16d704ea916a0e2cf0c33f8ee0fc72660",
-        "cageContentSha256": "356fee83bf0aa6be4bb2c8558d0fcf302bdb76b8fa658bc6a2c491236d33459d",
+        "contentSha256": "5b1e41baa730141a5d0f419dac2f53c6ef5a1a7cb91481a36b8ffc8d86a4ccc8",
+        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "76a90acc2816fde084c2c5ff83b7dfc95ecfaec2f199195039b4e2b6771627d9",
+                "bodyFitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09",
                 "target": "src/Client/Assets/Art/Models/Garments/HoodUp_Male.fbx",
-                "sha256": "ec4d055aac3f7eca4c8756480e2b52c45a9b29bf1012d0728a869d35f5c0dd8c",
+                "sha256": "e6b612487aea2efcfdec76d1b6f3e03005a5e0d996628b64a908213ad4cf71e5",
                 "data": "src/Client/Assets/Art/Models/Garments/HoodUp_Male.json",
-                "dataSha256": "29e44a166c676cada5a120cfeafc0d10f92200f94616cbb1dbfea829b0cd9d4b"
+                "dataSha256": "14ef9227d447443a7bc51c6534385e10147b00c77db490fb27950b5418f251ac"
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "ab158f1ae1f785e52b7ea1f9a95839ccae30b2f287e35422437a3ffd43081819",
+                "bodyFitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e",
                 "target": "src/Client/Assets/Art/Models/Garments/HoodUp_Female.fbx",
-                "sha256": "5f39dfad9abaf6b916dc3088ce1df904a180a4fb18e751f0f6a8db8f060e70c9",
+                "sha256": "b6c75914e6e38d728be8a23ba073f20dd8d1865861bd1e08fe122d239cec09e6",
                 "data": "src/Client/Assets/Art/Models/Garments/HoodUp_Female.json",
-                "dataSha256": "9f5f37465e8ac5c366f77eae251129990a761415e54f0e37dee63bdfcae4975b"
+                "dataSha256": "87cd1da252d225b4f76b50151a78df99e0a661ec08dfce2522710add1e8bc4fb"
             }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "ccca32c1312c6f51eac7dc8d149c87e127ce6251166f1f88e1686f30a04042fa" },
-            { "garment": "art/Garments/Cloak", "contentSha256": "e4a655b83a44db5364ac7b3df8148ed5f267612efb94e7943b0f552d7dd8b95a" },
-            { "garment": "art/Garments/Gloves", "contentSha256": "f8477366c1693f53ca70c67d2aa55dcbb562d376461dcec760d4d2ba5f315c38" },
-            { "garment": "art/Garments/LongShirt", "contentSha256": "5f314455b670e1a1b6313a4e9782e624c51a48f0b6ef3b15350d1e3eb418bd6a" },
-            { "garment": "art/Garments/Robe", "contentSha256": "97f91dd7320f3b06aab2679bf57f996d663dcfcfd1f66debf8f466035129e5fd" },
-            { "garment": "art/Garments/Shirt", "contentSha256": "429891ebba30a63df9a9b3d89f62cb878f0e357198c625b8281e55ad7cddce4f" },
-            { "garment": "art/Garments/ShoulderHair", "contentSha256": "1b03820fb96487842449ce5362f99e1f02f1b53ffdd0a35caf3e2486355ea9e2" },
-            { "garment": "art/Garments/Trousers", "contentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5" }
+            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" },
+            { "garment": "art/Garments/Cloak", "contentSha256": "a96c3a91298f3f1d0cbd9916c4014e91028e6a8946b395bbfb41966e3420371f" },
+            { "garment": "art/Garments/Gloves", "contentSha256": "af55e2382ccc61a904161098908715676273c9a50485a3aa61e17dafe295fdaa" },
+            { "garment": "art/Garments/LongShirt", "contentSha256": "030f35daacc8b67211ceda9b9c5151917d80d3c60e8df9957bdecb42bd463e97" },
+            { "garment": "art/Garments/Robe", "contentSha256": "68bc4ce590ef8ef6fa2d766d956ec1ab4d26d646982a4208f909c4ddcd16810c" },
+            { "garment": "art/Garments/Shirt", "contentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc" },
+            { "garment": "art/Garments/ShoulderHair", "contentSha256": "04ed2dfe5fd07f2be17e67ed80c06538ed34867c860e8d39e7c7e2ee5e07d62d" },
+            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
         ],
         "materials": [
             {

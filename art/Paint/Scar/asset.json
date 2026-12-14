@@ -7,7 +7,7 @@
     "layer": 100,
     "content": {
         "version": 1,
-        "sourceSha256": "69e8121ca5265d9986d01afc0e6d7b36c8d82ad8f5fb148875dea27f129bfb22",
+        "sourceSha256": "eb7a1dbf9d3c68f9586d0471cf53f5456ffa26bc1f8035640eba3f57753f8e56",
         "stages": {
             "paint": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601"
         },
@@ -20,30 +20,31 @@
     },
     "approvals": {
         "paint": {
-            "date": "2026-11-21",
-            "contentSha256": "aaac0b3e4eb05b3f5545fbc0ac04b8f9db2b814ead643cff409300d5d3459a91"
+            "date": "2026-12-14",
+            "contentSha256": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601"
         }
     },
     "export": {
-        "contentSha256": "aaac0b3e4eb05b3f5545fbc0ac04b8f9db2b814ead643cff409300d5d3459a91",
+        "contentSha256": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601",
+        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
         "textures": [
             {
                 "name": "T_Paint_Scar_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Scar_Male.png",
-                "sha256": "76d2f4506684e058379b9f50d8e215d5e1249a7900bbe8c3890de13274d96d62",
+                "sha256": "9fbf78ee31e68b7edfd9150910afa3b94cb5c9bee209766d8ba16869309bdac6",
                 "layout": [2048, 2048],
-                "rect": [632, 508, 276, 1132],
-                "move": "topology",
-                "bodyPaintSha256": "88c93ba7167c782563a117215d6df7a89ce65a5703e1660b9d384c9e026f3b99"
+                "rect": [640, 8, 272, 1324],
+                "move": "cage",
+                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
             },
             {
                 "name": "T_Paint_Scar_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Scar_Female.png",
-                "sha256": "32c72346cca6dcb827b4f763b5d5fa33923f594a4954e76429eb1765c92ca8a7",
+                "sha256": "742b4f049b8d89012fe40b97f70b697dad766b93f3932c9297fa60d463e603fd",
                 "layout": [2048, 2048],
-                "rect": [648, 504, 260, 1144],
-                "move": "topology",
-                "bodyPaintSha256": "f00f5c95af5757d9ae83772139ebe5d2d76f0da55d8519456c1fa9fd66c1a339"
+                "rect": [612, 0, 288, 1332],
+                "move": "cage",
+                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
             }
         ],
         "smoothness": 0.5,

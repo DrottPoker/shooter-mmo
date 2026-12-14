@@ -4,25 +4,25 @@
     "garment": "art/Garments/Trousers",
     "content": {
         "version": 1,
-        "sourceSha256": "a1fe7e410e4844ccb30fe88b3c0ab91282a2b8f89821de80a5ac32c54b4f0f21",
+        "sourceSha256": "b5672a4f252121e5becafa857a259d6d24ac9f1b96f7cb488053b190c1677b4b",
         "stages": {
-            "texture": "4edce6dc6d0669dcd01ef156c7da47a587c1fad52db147770864cfe488d9381c"
+            "texture": "13ead42fc5ba5754827c934ed56860f41fe0557daa40e5ce4bc6ebaa62cd888f"
         },
         "parts": {
-            "image": "a7cac6b6d6be9007ea38c6a93561cf8eef1f0e1187a88daf61677306beeb9b8d",
+            "image": "3d004623a499665cf53759403312bdae4c6f739ce19d1c1ee3b1cc4168ed13f9",
             "material": "fc8992823a6e2b99e1b0a1544a6ee65bb9e484e2c2783b9ed46156df60916c5a",
-            "templateUv": "53439746ddbbb154c76c224d963d08557065ff958c3ef581e4c983f9008d223f"
+            "templateUv": "53d76184b72f69fd7dfbfa004ab32c2bc6b1611172b7148be22e158c04fb03a9"
         }
     },
     "approvals": {
         "texture": {
-            "date": "2026-11-22",
-            "contentSha256": "4edce6dc6d0669dcd01ef156c7da47a587c1fad52db147770864cfe488d9381c"
+            "date": "2026-12-14",
+            "contentSha256": "13ead42fc5ba5754827c934ed56860f41fe0557daa40e5ce4bc6ebaa62cd888f"
         }
     },
     "export": {
-        "contentSha256": "4edce6dc6d0669dcd01ef156c7da47a587c1fad52db147770864cfe488d9381c",
-        "garmentContentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5",
+        "contentSha256": "13ead42fc5ba5754827c934ed56860f41fe0557daa40e5ce4bc6ebaa62cd888f",
+        "garmentContentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640",
         "materials": [
             {
                 "name": "M_Garment_WoolTrousers",
@@ -36,7 +36,7 @@
             {
                 "name": "T_Garment_WoolTrousers",
                 "target": "src/Client/Assets/Art/Textures/Garments/T_Garment_WoolTrousers.png",
-                "sha256": "2404c21a7e2278595cec4aadb0ea9a8fcc93bdef9ad591131754cfada066cb6a"
+                "sha256": "2d3a28b7750da8a867cbfe32798b194dbb151ecfbec10917a27046f74d30ef27"
             }
         ]
     }

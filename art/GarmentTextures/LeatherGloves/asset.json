@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "d5db1a5966f71099801ad6859549e3af089a7e4f9328c9d3f4ff4a782a045528",
-        "garmentContentSha256": "f8477366c1693f53ca70c67d2aa55dcbb562d376461dcec760d4d2ba5f315c38",
+        "garmentContentSha256": "af55e2382ccc61a904161098908715676273c9a50485a3aa61e17dafe295fdaa",
         "materials": [
             {
                 "name": "M_Garment_LeatherGloves",

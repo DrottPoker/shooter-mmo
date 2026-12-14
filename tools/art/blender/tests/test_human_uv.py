@@ -4,7 +4,12 @@ import pathlib
 import sys
 import unittest
 
-import numpy as np
+try:
+    import numpy as np
+except ModuleNotFoundError as error:
+    if error.name != "numpy":
+        raise
+    raise unittest.SkipTest("Install numpy from requirements.txt to run the UV checks") from None
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 

@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "09f85a52acd57b4adce9d90b8fb1ff0bce2541c85cbf02bb622dfe7fe52143d4",
-        "garmentContentSha256": "6894b48471555e486eb94daebf8fd2e04a28a5e38ae67b7a3d5203ab36cc3133",
+        "garmentContentSha256": "4ddd70fb67b3d9c069d0d5b90b538b0e6fc67f4d6df1e764d2e24e92fe9ca9d3",
         "materials": [
             {
                 "name": "M_Garment_WoolHoodDown",
