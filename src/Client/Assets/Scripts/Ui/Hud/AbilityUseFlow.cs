@@ -14,11 +14,15 @@ namespace Mmorpg.Client.Ui
     // it waits only when that attack was sent or already runs, and otherwise says that it was not
     // sent. A friendly ability whose slot shows Out of range with a friend walks toward the friend
     // into the ability's range, without an attack and without changing the target, and waits the
-    // same way; a friendly ability on the character itself never walks. A waiting use that times
-    // out says that the target is out of range. While the character casts, the worker would
-    // refuse every ability, so a press and a waiting use that comes due send nothing and say that
-    // the character is casting. The HUD hands in how to attack, walk to a friend, send, show a
-    // message, and whether the character casts, so the flow runs without a World.
+    // same way; a friendly ability on the character itself never walks. That walk is the flow's:
+    // when its use drops for any reason but its send, because the friend died, left the view, or
+    // may be attacked, the target changed or was released, another slot was pressed, the time ran
+    // out, or the use could not be sent, the flow ends the walk and halts it, unless the player
+    // ordered another move since. A waiting use that times out says that the target is out of
+    // range. While the character casts, the worker would refuse every ability, so a press and a
+    // waiting use that comes due send nothing and say that the character is casting. The HUD
+    // hands in how to attack, walk to a friend and end that walk, send, show a message, and
+    // whether the character casts, so the flow runs without a World.
     internal sealed class AbilityUseFlow
     {
         private readonly QueuedAbilityUse queue = new QueuedAbilityUse();
@@ -28,18 +32,24 @@ namespace Mmorpg.Client.Ui
         private readonly TextCatalog texts;
         private readonly Func<bool> isCasting;
         private readonly Func<ulong, float, bool> walkToFriend;
+        private readonly Action<bool> endFriendWalk;
+
+        // Whether the waiting use walks toward a friend.
+        private bool walkingToFriend;
 
         // attack returns whether the attack on the selected target was sent or already runs, send
         // whether the ability was sent on the entity it names, 0 for the character itself, casting
         // whether the character casts, without which it never does, and walk whether the walk
-        // toward the friend into the range started, without which a friend is never walked to.
+        // toward the friend into the range started, without which a friend is never walked to;
+        // endWalk ends that walk, and halts it when its argument is true.
         public AbilityUseFlow(
             Func<bool> attack,
             Func<string, ulong, bool> sendAbility,
             Action<string> show,
             TextCatalog uiTexts,
             Func<bool> casting = null,
-            Func<ulong, float, bool> walk = null)
+            Func<ulong, float, bool> walk = null,
+            Action<bool> endWalk = null)
         {
             attackSelectedTarget = attack ?? throw new ArgumentNullException(nameof(attack));
             send = sendAbility ?? throw new ArgumentNullException(nameof(sendAbility));
@@ -47,6 +57,7 @@ namespace Mmorpg.Client.Ui
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
             isCasting = casting ?? (() => false);
             walkToFriend = walk ?? ((target, range) => false);
+            endFriendWalk = endWalk ?? (stop => { });
         }
 
         public bool IsQueued
@@ -75,7 +86,7 @@ namespace Mmorpg.Client.Ui
             bool targetIsFriend,
             float now)
         {
-            queue.Clear();
+            Clear();
             if (ability == null)
             {
                 return;
@@ -99,42 +110,67 @@ namespace Mmorpg.Client.Ui
                 && AbilityRecipientRules.LandsOnFriend(ability, target, targetIsFriend)
                 && FixedRange(ability) is float range)
             {
-                QueueAfter(walkToFriend(target, range), slotIndex, ability, target, now);
+                walkingToFriend = walkToFriend(target, range);
+                QueueAfter(walkingToFriend, slotIndex, ability, target, now);
                 return;
             }
 
             Send(ability.Id, AbilityRecipientRules.IntentTarget(ability, target, targetIsFriend));
         }
 
-        // Called every frame with the selected target, whether the character is dead or moving,
-        // and what the waiting use's slot shows now. QueuedAbilityUse notes why a use can time
-        // out although the character walked: the approach stops at the weapon's range.
-        public void Update(ulong target, bool isDead, bool isMoving, AbilitySlotStatus queuedStatus, float now)
+        // Called every frame with the selected target, whether it is a friend, whether the
+        // character is dead or moving, and what the waiting use's slot shows now. A walk toward a
+        // friend that is no longer one, because it died, left the view, or may be attacked, drops
+        // its use. QueuedAbilityUse notes why a use can time out although the character walked:
+        // the attack's approach stops at the weapon's range.
+        public void Update(ulong target, bool targetIsFriend, bool isDead, bool isMoving, AbilitySlotStatus queuedStatus, float now)
         {
+            if (walkingToFriend && queue.IsQueued && !targetIsFriend)
+            {
+                Clear();
+                return;
+            }
+
             var abilityId = queue.AbilityId;
             switch (queue.Update(target, isDead, isMoving, queuedStatus, now))
             {
                 case QueuedAbilityDecision.Use:
                     if (isCasting())
                     {
+                        EndWalk(true);
                         showMessage(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, null));
                     }
                     else
                     {
                         // The queue waited on the target that the use lands on.
-                        Send(abilityId, target);
+                        EndWalk(!Send(abilityId, target));
                     }
 
                     break;
+                case QueuedAbilityDecision.Drop:
+                    EndWalk(true);
+                    break;
                 case QueuedAbilityDecision.TimedOut:
+                    EndWalk(true);
                     showMessage(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.OutOfRange, null, null));
                     break;
             }
         }
 
+        // Drops the waiting use, and halts its walk toward a friend.
         public void Clear()
         {
             queue.Clear();
+            EndWalk(true);
+        }
+
+        private void EndWalk(bool stop)
+        {
+            if (walkingToFriend)
+            {
+                walkingToFriend = false;
+                endFriendWalk(stop);
+            }
         }
 
         // The walk or attack that brings the character into range started, so the use waits for
@@ -151,12 +187,15 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        private void Send(string abilityId, ulong target)
+        private bool Send(string abilityId, ulong target)
         {
-            if (!send(abilityId, target))
+            if (send(abilityId, target))
             {
-                showMessage(texts.Get("ui/abilities/not-sent"));
+                return true;
             }
+
+            showMessage(texts.Get("ui/abilities/not-sent"));
+            return false;
         }
 
         private static float? FixedRange(AbilityDefinition ability)

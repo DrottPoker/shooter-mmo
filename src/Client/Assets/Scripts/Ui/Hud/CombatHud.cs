@@ -415,6 +415,14 @@ namespace Mmorpg.Client.Ui
             return targetingController != null && targetingController.WalkTowardFriend(friend, range);
         }
 
+        private void EndFriendWalk(bool stop)
+        {
+            if (targetingController != null)
+            {
+                targetingController.EndFriendWalk(stop);
+            }
+        }
+
         // Sends the ability on the entity the flow names, 0 for the character itself.
         private bool TrySend(string abilityId, ulong targetEntityId)
         {
@@ -570,6 +578,7 @@ namespace Mmorpg.Client.Ui
             var queuedSlot = useFlow.QueuedSlotIndex;
             useFlow.Update(
                 target,
+                context.TargetIsFriend,
                 context.IsDead,
                 player != null && player.IsFollowingPath,
                 queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
@@ -846,7 +855,7 @@ namespace Mmorpg.Client.Ui
             deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
 
             barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
-            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting, WalkTowardFriend);
+            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting, WalkTowardFriend, EndFriendWalk);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
                 var slot = barView[index];

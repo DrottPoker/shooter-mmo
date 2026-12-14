@@ -1479,8 +1479,8 @@ Combat is target based and server authoritative:
   plus sign, such as `+25`, that rises over the healed one like a damage
   number; a heal on full health shows none. Mend never touches the attack: the
   attack target stays, an attack on a hostile goes on after the cast, and no
-  attack starts. The healed character does not enter combat, and the healer
-  enters combat only when the healed one is in combat. The cast keeps the
+  attack starts. The healed character's combat stays as it was, and the healer
+  enters combat only when another character it heals is in combat. The cast keeps the
   character it heals, also when the target changes; walking, a change of
   equipment, a friend that dies, leaves the view, or can be attacked, and at
   its end a friend out of sight or too little mana cancel it, like Fire Bolt's.
@@ -1520,9 +1520,11 @@ Combat is target based and server authoritative:
   sent, nothing waits and the line says
   `The ability could not be used right now.` Mend out of range of a friendly
   target walks toward the friend into its 10 m instead, without an attack and
-  without changing the target, and casts once the character stands still in
-  range; the same causes drop that use. A heal on the character itself never
-  walks. The keys rest
+  without changing the target, follows the friend when it moves, and casts
+  once the character stands still in range. The same causes drop that use, and
+  so does a friend that dies, leaves the view, or can be attacked; a dropped
+  use stops the walk where the character stands, but a walk the player ordered
+  since goes on. A heal on the character itself never walks. The keys rest
   while a text field holds the keyboard and while the character is dead.
 - A refused ability or attack shows its reason on a line above the bar, such as
   `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee

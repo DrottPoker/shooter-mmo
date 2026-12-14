@@ -3513,17 +3513,21 @@ its `Abilities` tab beside the game.
    health, and the player frame and the health bar over the character rise by
    it at once. After the cast the sword's attack on the wolf goes on in its
    rhythm with the status `Attacking`; the heal neither ended nor changed it.
-3. Release the target with `Escape`, let the wolf's bites hurt the character
-   again, and press `3`. Expected result: the heal lands on the character as in
-   step 2.
+3. Wait until slot 3's 10 second cooldown has run out, then release the
+   target with `Escape`, let the wolf's bites hurt the character again, and
+   press `3`. Expected result: the heal lands on the character as in step 2.
 4. Once Mend's cooldown ended, press `3` and walk with a click on the ground or
    a movement key during the cast. Expected result: the cast bar flashes red,
    `Cast cancelled.` shows, no mana is spent, and slot 3 starts no cooldown.
-5. Join a second client with another character on the same Shard, stand within
-   10 m, select that character with a click, and press `3`. Expected result:
-   every local Shard allows player versus player, so the other character is
-   hostile: the click attacks it, and Mend heals the first character itself.
-   Press `Escape` before the sword hurts the other character.
+5. Join a second client with another character on the same Shard. Every local
+   Shard allows player versus player, so the other character is hostile, and a
+   click on it attacks it and walks into the sword's range. Click it, wait
+   until the walk ends and the character swings at it, and once Mend's
+   cooldown has run out press `3`. Expected result: the cast holds the sword,
+   the ring stays under the other character, and Mend heals the first
+   character itself, not the other one; after the cast the attack on the other
+   character goes on. A press during the walk answers `You must stand still.`
+   instead. Press `Escape` to end the attack.
 
 A friendly target needs a Shard whose rule set does not allow player versus
 player, a rule set with `"playerVersusPlayer": false` in

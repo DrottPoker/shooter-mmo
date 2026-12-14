@@ -56,8 +56,9 @@ rule that refuses an attack on it, and the caster in every other case, such as
 no target, a Mob, a character that may be attacked, or a dead or unseen one.
 Range and line of sight hold only toward another character. A heal needs no
 weapon and never engages: it neither changes the attack target nor starts or
-stops an attack, and it never puts its recipient in combat; it puts the caster
-in combat only when the recipient is in combat as the heal lands. Its cast
+stops an attack, and it never changes its recipient's combat; it puts the
+caster in combat only when another recipient is in combat as the heal lands,
+and a heal on the caster itself leaves the caster's combat as it was. Its cast
 holds the auto attack like any cast. The heal lands at the release, never as a
 projectile, restores its amount up to the maximum health, and is never
 critical, dodged, blocked, or reduced; it makes no random roll, so the damage

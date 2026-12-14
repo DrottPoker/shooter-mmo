@@ -959,6 +959,81 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EqualTo(CombatApproachAction.Approach));
         }
 
+        // The walk toward a friend follows the friend: while it walks, a friend that moved more
+        // than the attack approach's ReplanDistance from the goal gets a new route, and after the
+        // character arrived a friend that walked out of range is walked to again, at most once per
+        // RetrySeconds. It stays out of the way of every other walk.
+        [Test]
+        public void TheWalkTowardAFriendFollowsTheFriend()
+        {
+            const int Walk = 7;
+            var planner = new FriendWalkPlanner();
+            Assert.That(planner.Update(FriendInput(Walk, 20f, true, 0f)).Action, Is.EqualTo(CombatApproachAction.None), "No walk, nothing to plan.");
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.FriendEntityId, Is.EqualTo(FriendId));
+            Assert.That(
+                planner.Update(FriendInput(Walk, 20f + CombatApproachPlanner.ReplanDistance + 0.5f, true, 0.5f)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "Not again within the retry time.");
+            Assert.That(
+                planner.Update(FriendInput(Walk, 20f + CombatApproachPlanner.ReplanDistance - 0.1f, true, 2f)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "A friend that stays near the goal keeps the route.");
+            var replan = planner.Update(FriendInput(Walk, 20f + CombatApproachPlanner.ReplanDistance + 0.1f, true, 2f));
+            Assert.That((replan.Action, replan.Range), Is.EqualTo((CombatApproachAction.Approach, 9.25f)));
+            planner.Replanned(new Vector3(21.6f, 0f, 0f), Walk + 1, 2f);
+
+            // Arrived and still: only a friend beyond the ability's range is walked to again.
+            Assert.That(planner.Update(FriendInput(Walk + 1, 9.9f, false, 4f)).Action, Is.EqualTo(CombatApproachAction.None));
+            Assert.That(planner.Update(FriendInput(Walk + 1, 10.1f, false, 4f)).Action, Is.EqualTo(CombatApproachAction.Approach));
+            Assert.That(planner.Update(FriendInput(Walk + 1, null, false, 6f)).Action, Is.EqualTo(CombatApproachAction.None), "No view, no walk.");
+        }
+
+        // A move the player orders, or any other navigation request, takes the walk over: the
+        // planner lets go of it and never stops it. Ending the walk stops only its own walk that
+        // still runs, and a cast stops it, since a step would cancel the cast.
+        [Test]
+        public void TheWalkTowardAFriendStopsOnlyItself()
+        {
+            const int Walk = 7;
+            var planner = new FriendWalkPlanner();
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.Update(FriendInput(Walk + 1, 30f, true, 2f)).Action, Is.EqualTo(CombatApproachAction.None), "The player's move goes on.");
+            Assert.That(planner.FriendEntityId, Is.Zero);
+            Assert.That(planner.End(Walk + 1, true).Action, Is.EqualTo(CombatApproachAction.None));
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.End(Walk + 1, true).Action, Is.EqualTo(CombatApproachAction.None), "Ending leaves the player's move alone.");
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.End(Walk, false).Action, Is.EqualTo(CombatApproachAction.None), "A walk that arrived has nothing to stop.");
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.End(Walk, true).Action, Is.EqualTo(CombatApproachAction.Stop));
+            Assert.That(planner.FriendEntityId, Is.Zero);
+            Assert.That(planner.End(Walk, true).Action, Is.EqualTo(CombatApproachAction.None), "Ended once.");
+
+            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            Assert.That(planner.Update(FriendInput(Walk, 20f, true, 0.5f, isCasting: true)).Action, Is.EqualTo(CombatApproachAction.Stop));
+            Assert.That(planner.FriendEntityId, Is.Zero);
+        }
+
+        private const ulong FriendId = 77;
+
+        // The character stands at the origin and the friend at (friendX, 0, 0), or has no view.
+        private static FriendWalkInput FriendInput(int navigationIntentId, float? friendX, bool isMoving, float time, bool isCasting = false)
+        {
+            return new FriendWalkInput(
+                navigationIntentId,
+                Vector3.zero,
+                friendX.HasValue ? new Vector3(friendX.Value, 0f, 0f) : (Vector3?)null,
+                isMoving,
+                isCasting,
+                time);
+        }
+
         private static void AssertDescribed(
             WorldPointerCandidate candidate,
             WorldActorClientState actors,

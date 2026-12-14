@@ -578,9 +578,10 @@ internal sealed partial class CombatSystem
 
     // A heal restores its amount up to the recipient's maximum health; the event says what it
     // restored, 0 on full health, and a changed health replicates as after a hit. It is never
-    // critical, dodged, blocked, or reduced, and it never puts the recipient in combat. A healer
-    // joins the fight of a recipient that is in combat when the heal lands, and only then. A
-    // recipient that died or left in the meantime gets nothing.
+    // critical, dodged, blocked, or reduced, and it never changes the recipient's combat. A
+    // healer joins the fight of another recipient that is in combat when the heal lands, and only
+    // then; a heal on the healer itself leaves its combat as it was. A recipient that died or left
+    // in the meantime gets nothing.
     private void ApplyHeal(Combatant healer, Combatant recipient, long amount, uint serverTick)
     {
         if (!recipient.IsAlive
@@ -597,7 +598,7 @@ internal sealed partial class CombatSystem
             recipient.MarkStateChanged();
         }
 
-        if (IsInCombatAt(recipient, serverTick))
+        if (!ReferenceEquals(healer, recipient) && IsInCombatAt(recipient, serverTick))
         {
             EnterCombat(healer, serverTick);
         }

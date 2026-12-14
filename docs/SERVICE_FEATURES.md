@@ -2121,8 +2121,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   living recipient sends `Healed` with the health restored, also 0 on full
   health, counts in `simulation_worker.combat.heals` and
   `simulation_worker.combat.health_restored`, and puts the healer in combat
-  when the recipient is in combat at that tick; the recipient's own combat
-  stays as it was.
+  when another recipient is in combat at that tick; the recipient's own
+  combat stays as it was, also when it is the healer itself.
 - An ability with a cast time starts a cast in the combat phase instead,
   after the same checks: the cast holds the ability, its target, and the
   release tick, the start tick plus the cast time in whole ticks, at least one.

@@ -5903,7 +5903,22 @@ instead through `CombatTargetingController.WalkTowardFriend`, an approach to
 the friend's view that stops inside the ability's fixed range, without an
 attack and without a change of the target, and queues the use the same way;
 `CombatTargetingController.IsFriend` names a friend, a living player that the
-character may not attack. A heal on the character itself never walks. While
+character may not attack. `FriendWalkPlanner` in `Mmorpg.Client.Combat` owns
+that walk beside `CombatApproachPlanner` and apart from it, by the navigation
+intent id of its request: while the character's newest request is its own, it
+plans the walk again when the friend moved more than
+`CombatApproachPlanner.ReplanDistance` from the goal, or walked out of range
+after the character arrived, at most once per
+`CombatApproachPlanner.RetrySeconds`, and a cast stops it. Any other request,
+such as a move the player orders, takes the walk over, and the planner never
+stops it. When the waiting use drops for any reason but its send, because the
+friend died, left the view, or may be attacked, the target changed or was
+released, another slot was pressed, the time ran out, or the use could not be
+sent, `AbilityUseFlow` ends the walk through
+`CombatTargetingController.EndFriendWalk`, which halts it only while it is
+still its own request and runs; a sent use ends it without a halt. The attack
+approach stops only its own walk, so it never halts the walk to a friend. A
+heal on the character itself never walks. While
 `AbilityClientController.IsCasting`, which the HUD hands the flow, every worker
 answer would be `ability_casting`, so a press, and a queued use that comes due,
 sends nothing and shows that code's text, and a press drops a waiting use. The

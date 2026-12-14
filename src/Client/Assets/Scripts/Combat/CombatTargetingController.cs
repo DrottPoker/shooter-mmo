@@ -32,6 +32,7 @@ namespace Mmorpg.Client.Combat
         private readonly CombatTargetModel target = new CombatTargetModel();
         private readonly CombatTargetSelection selection = new CombatTargetSelection();
         private readonly CombatApproachPlanner approach = new CombatApproachPlanner();
+        private readonly FriendWalkPlanner friendWalk = new FriendWalkPlanner();
         private readonly TabTargetCycle tabCycle = new TabTargetCycle();
         private readonly List<TabTargetCandidate> tabCandidates = new List<TabTargetCandidate>();
         private readonly CollisionQueryBuffer lineOfSightQuery = new CollisionQueryBuffer();
@@ -134,9 +135,10 @@ namespace Mmorpg.Client.Combat
         }
 
         // Walks the character toward the friend until it is within the range, as the ability bar
-        // does for a friendly ability out of range. It neither selects, attacks, nor changes the
-        // attack target. True when the walk started; false while the character is dead or casts,
-        // or when the friend has no view to walk to.
+        // does for a friendly ability out of range, and follows the friend as FriendWalkPlanner
+        // decides until EndFriendWalk. It neither selects, attacks, nor changes the attack
+        // target. True when the walk started; false while the character is dead or casts, or when
+        // the friend has no view to walk to.
         public bool WalkTowardFriend(ulong entityId, float range)
         {
             if (localPlayer == null
@@ -149,8 +151,27 @@ namespace Mmorpg.Client.Combat
                 return false;
             }
 
-            localPlayer.Approach(view.Position, CombatApproachPlanner.ApproachRange(range));
+            var approachRange = CombatApproachPlanner.ApproachRange(range);
+            var intentId = localPlayer.Approach(view.Position, approachRange);
+            friendWalk.Started(entityId, approachRange, view.Position, intentId, Time.unscaledTime);
             return true;
+        }
+
+        // Ends the walk toward a friend; stop halts it when it still runs as its own request,
+        // while a move the player ordered since goes on.
+        public void EndFriendWalk(bool stop)
+        {
+            if (localPlayer == null)
+            {
+                friendWalk.Reset();
+                return;
+            }
+
+            var decision = friendWalk.End(localPlayer.NavigationIntentId, IsWalking());
+            if (stop && decision.Action == CombatApproachAction.Stop)
+            {
+                localPlayer.StopMoving();
+            }
         }
 
         private bool PlayerVersusPlayer
@@ -240,6 +261,7 @@ namespace Mmorpg.Client.Combat
                 }
 
                 UpdateApproach();
+                UpdateFriendWalk();
             }
 
             NotifyIfTargetChanged();
@@ -600,6 +622,48 @@ namespace Mmorpg.Client.Combat
             }
         }
 
+        private void UpdateFriendWalk()
+        {
+            if (friendWalk.FriendEntityId == 0
+                || !localPlayer.TryGetAuthoritativePosition(out var position))
+            {
+                return;
+            }
+
+            Vector3? friendPosition = null;
+            if (views != null && views.TryGetView(friendWalk.FriendEntityId, out var view))
+            {
+                friendPosition = view.Position;
+            }
+
+            var decision = friendWalk.Update(new FriendWalkInput(
+                localPlayer.NavigationIntentId,
+                position,
+                friendPosition,
+                IsWalking(),
+                castSource != null && castSource.IsCasting,
+                Time.unscaledTime));
+            switch (decision.Action)
+            {
+                case CombatApproachAction.Approach:
+                    friendWalk.Replanned(
+                        friendPosition.Value,
+                        localPlayer.Approach(friendPosition.Value, decision.Range),
+                        Time.unscaledTime);
+                    break;
+                case CombatApproachAction.Stop:
+                    localPlayer.StopMoving();
+                    break;
+            }
+        }
+
+        // Whether the character follows a path or waits for the plan of its newest request.
+        private bool IsWalking()
+        {
+            return localPlayer.IsFollowingPath
+                || localPlayer.LatestNavigationResult == NavigationResult.Planning;
+        }
+
         private void OnIntentCompleted(RealtimeCombatIntentResult result)
         {
             if (!selection.ApplyResult(result, combatController.State.Owner))
@@ -653,6 +717,7 @@ namespace Mmorpg.Client.Combat
 
         private void ResetSession()
         {
+            friendWalk.Reset();
             selection.Reset();
             target.Reset();
             tabCycle.Reset();
@@ -662,6 +727,7 @@ namespace Mmorpg.Client.Combat
         private void StopNavigation()
         {
             approach.Reset();
+            friendWalk.Reset();
             approachIntentId = 0;
             if (localPlayer != null)
             {

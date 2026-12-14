@@ -1183,8 +1183,9 @@ item-state revision that holds the yield.
     0 for a combatant on full health, and in `HealthAfter` its health
     afterwards, at least 1. Its `Tick` is 0, its damage type `Normal`, its
     attack style `Melee`, its hand `MainHand`, and it has no outcome and no
-    ability id: a heal is never critical, blocked, or dodged. It follows the
-    `AbilityReleased` of the healing ability in the same batch. A recipient that
+    ability id: a heal is never critical, blocked, or dodged. It comes in the
+    same tick as the `AbilityReleased` of the healing ability and after it, but
+    not necessarily in the same batch. A recipient that
     died or left before the heal landed gets no event. The hand-written
     `SatisfiesRules` overload enforces these rules.
   - Since protocol 51, `AttackHand` follows `AttackStyle`: a

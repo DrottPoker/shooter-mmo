@@ -235,7 +235,8 @@ public sealed partial class AbilityTickTests
 
     // A heal never engages: it changes neither attack target, starts no attack, and puts neither
     // character in combat when the recipient is out of combat. A heal on a recipient in combat
-    // puts the caster in combat, from the tick it lands; the recipient's own combat stays as it was.
+    // puts the caster in combat, from the tick it lands; the recipient's own combat stays as it was,
+    // also when the recipient is the caster itself.
     [Fact]
     public void TheCasterJoinsTheFightOfARecipientInCombatOnly()
     {
@@ -271,6 +272,18 @@ public sealed partial class AbilityTickTests
         Assert.Equal((landed + CombatTimeout, true), (healer.InCombatUntilTick, healer.InCombat));
         Assert.Equal(fightEnds, recipient.InCombatUntilTick);
         Assert.Equal((0ul, 0ul), (healer.TargetEntityId, recipient.TargetEntityId));
+
+        // A heal on the caster itself in combat leaves its combat as it was: no refresh.
+        RunTicks(fixture, (int)MendCooldown);
+        var ownFightEnds = fixture.ServerTick + 1000;
+        healer.InCombatUntilTick = ownFightEnds;
+        healer.Health = 50;
+        var own = Use(fixture, caster, Mend, 0);
+        RunTicks(fixture, (int)MendCast);
+
+        Assert.Contains(EventsOfTick(caster, own + MendCast), value => value.Kind == RealtimeCombatEventKind.Healed && value.TargetEntityId == caster.EntityId);
+        Assert.Equal(75, healer.Health);
+        Assert.Equal((ownFightEnds, true), (healer.InCombatUntilTick, healer.InCombat));
     }
 
     // The cast keeps its recipient: an attack target the caster takes during the cast changes
