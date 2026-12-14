@@ -40,7 +40,7 @@ public sealed partial class AbilityTickTests
             (100, (uint?)(used + GlobalCooldown), false, (PendingAttack?)null, attackStart),
             (combatant.Mana, combatant.AbilityCooldowns!.GlobalEndTick, combatant.AbilityCooldowns.IsRunning(FireBolt, used), combatant.Pending, combatant.NextAttackTick));
         Assert.Equal(
-            new ActiveCast(combatant.Cast!.Value.Ability, target.EntityId, used, used + FireBoltCast, caster.Entity.Movement.State.Position),
+            new ActiveCast(combatant.Cast!.Value.Ability, target.EntityId, used, used + FireBoltCast, caster.Entity.Movement.State.Position, combatant.EquipmentSignature),
             combatant.Cast);
         Assert.Equal(FireBolt, combatant.Cast.Value.Ability.Id);
         var started = EventsOfTick(caster, used).ToArray();
@@ -303,6 +303,22 @@ public sealed partial class AbilityTickTests
 
         AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
         Assert.NotNull(fixture.CombatantOf(caster).LockoutEndTick);
+    }
+
+    // Without a lockout, new equipment that still meets the weapon requirement cancels the cast.
+    [Fact]
+    public void AnEquipmentChangeCancelsTheCastWithoutALockout()
+    {
+        using var fixture = Fixture(rules: NoLockoutRules());
+        var wand = Wielded(Wand);
+        var (caster, target) = Pair(fixture, wand);
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        Commit(fixture, caster, 2, wand, Wielded(Mail, BodySlot));
+        fixture.RunTick();
+
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+        Assert.Null(fixture.CombatantOf(caster).LockoutEndTick);
     }
 
     // Without a lockout, a main hand that no longer meets the weapon requirement cancels the cast.

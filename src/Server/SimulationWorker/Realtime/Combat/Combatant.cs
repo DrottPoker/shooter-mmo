@@ -366,14 +366,16 @@ internal readonly record struct PendingAttack(
 
 // An ability's cast: the ability, the entity it is cast on, which may differ from the attack
 // target, the tick it started, the tick it releases, and where the caster stood at the start, so
-// a move between two combat phases cancels it too. Both ticks live only through the cast, so
-// they never age.
+// a move between two combat phases cancels it too, and the equipment it started with, so a
+// change cancels it without a lockout as well. Both ticks live only through the cast, so they
+// never age.
 internal readonly record struct ActiveCast(
     AbilityDefinition Ability,
     ulong TargetEntityId,
     uint StartTick,
     uint ReleaseTick,
-    SimulationVector3 Position);
+    SimulationVector3 Position,
+    string EquipmentSignature);
 
 // Every combatant by network entity id. Loop-confined.
 internal sealed class CombatantRegistry

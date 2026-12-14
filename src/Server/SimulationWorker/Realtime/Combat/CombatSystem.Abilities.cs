@@ -278,7 +278,7 @@ internal sealed partial class CombatSystem
         CancelPendingAttack(caster);
         caster.OffHandStaggerDue = true;
         var releaseTick = unchecked(serverTick + castTicks);
-        caster.Cast = new ActiveCast(ability, target.EntityId, serverTick, releaseTick, position);
+        caster.Cast = new ActiveCast(ability, target.EntityId, serverTick, releaseTick, position, caster.EquipmentSignature);
         casters[caster.EntityId] = caster;
         replicator.AbilityStarted(caster.EntityId, target.EntityId, releaseTick, ability.CombatStyle, ability.Id);
         metrics?.RecordCast("started");
@@ -347,8 +347,11 @@ internal sealed partial class CombatSystem
         TrackStats(caster, itemState);
         TrackEquipmentChange(caster, itemState, serverTick);
         var loadout = itemCatalog.Resolve(itemState);
+        // The equipment is compared with that of the cast's start, so a change cancels the cast
+        // also without a lockout, and also when an earlier check of this cast saw it first.
         if (combatSession.EquipmentChangePending
             || EquipmentLockoutHolds(caster, serverTick)
+            || !string.Equals(caster.EquipmentSignature, cast.EquipmentSignature, StringComparison.Ordinal)
             || !MeetsWeaponRequirement(ability, loadout.Attack))
         {
             EndCast(caster, cancelled: true);
