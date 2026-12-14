@@ -2084,7 +2084,9 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   for each Damage effect with a weapon share, as a shot does, starts its own
   cooldown and, when it obeys it, the global cooldown from the tick of the use,
   makes its target the character's target when it was another, which starts the
-  attack on it, and puts both sides in combat. A target that stays the same
+  attack on it, and puts the caster in combat; the target enters combat when a
+  strike reaches it, at once or after the flight, as by an attack's hit, also a
+  dodged one. A target that stays the same
   leaves the swing timers and an attack in its windup as they were. It sends
   `AbilityReleased` with the tick at which its effects land, the tick of the use
   for a strike that resolves at once and the impact tick after the flight for
@@ -2106,15 +2108,20 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   release tick, the start tick plus the cast time in whole ticks, at least one.
   The start starts the global cooldown when the ability obeys it, but not the
   ability's own cooldown, spends no mana and no arrow, makes the target the
-  character's target and puts both sides in combat as an instant use does,
+  character's target and puts the caster in combat as an instant use does, but
+  not the target, which enters combat only when the released strike reaches it,
   cancels an attack in its windup at no cost for both hands, sends
   `AbilityStarted` with the release tick, and answers the intent as succeeded.
   While the cast runs no attack starts and the attack status stays as it was;
   after it the attack starts again with the dual wield rhythm of an
   interruption. The casts advance in the combat phase after the projectiles
   that land and before the ability intents, in entity id order. A cast is
-  cancelled, in this order, when the caster is dead or gone; when the caster
-  moves and the ability is not usable while moving; when the caster has no peer,
+  cancelled, in this order, when the caster is dead or gone; when the ability
+  is not usable while moving and the caster is not standing still or has left
+  the place where the cast started, along the ground or up or down by more than
+  `PlayerMovementSimulation.WaypointArrivalDistance` (1 cm), which catches a
+  walk that started and stopped between two combat phases and a relocation such
+  as a teleport or a fall; when the caster has no peer,
   or its target is dead, gone, or refused as the attack would refuse it; when
   the caster's combat session or items are missing; and when its equipment
   changed, the equipment lockout or a pending equipment change holds it, or its
@@ -2126,7 +2133,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   nothing, starts no own cooldown, keeps the global cooldown, and sends
   `AbilityCancelled`. A death, a respawn, a removal of the caster, and the reset
   of the combat system drop the cast; a death sends `AbilityCancelled`. A change
-  of the ability bar or the attack target leaves the cast running. The cooldowns live on the character's combatant, so a death, a
+  of the ability bar or the attack target leaves the cast running. The
+  cooldowns live on the character's combatant, so a death, a
   respawn, a place change, an equipment change, and a reconnect of the same
   session keep them. The owner gets `OwnerAbilityState` after every join, also a
   reconnect, and after every use that started a cooldown, at the end of the

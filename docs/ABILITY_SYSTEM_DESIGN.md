@@ -21,9 +21,13 @@ as [Combat](GAME_FEATURES.md#combat) describes.
 
 Implemented as well: using an instant ability whose effects all deal damage to a
 hostile target. SimulationWorker takes an intent in the combat phase of the next
-tick, checks the [requirements](#requirements) there, refuses an ability out of range or while moving, spends the mana and the arrow,
-starts the ability's own cooldown and the global cooldown, deals the damage at
-once through the hit path of the auto attack, and answers. It sends the owner
+tick, checks the [requirements](#requirements) there, refuses an ability out
+of range or while moving, spends the mana and the arrow, starts the ability's
+own cooldown and the global cooldown, puts the caster in combat, rolls the
+damage at once, and answers. The damage goes through the hit path of the auto
+attack: a Melee ability's at once, and a Magic or Ranged ability's when its
+projectile lands after the flight; the target enters combat when the hit
+reaches it. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
 to end; Mend, which heals, is refused as not available yet. A released ability
 plays the caster's attack clip as a placeholder, and a Magic or Ranged one
@@ -289,8 +293,12 @@ with the reason otherwise, which the client shows:
   equipment change lockout.
 - SimulationWorker advances the casts in the combat phase after the projectiles
   that land and before the ability intents, in entity id order. Each tick it
-  cancels a cast, in this order, when the caster died or left; when the caster
-  moves and the ability is not usable while moving; when the target died, left,
+  cancels a cast, in this order, when the caster died or left; when the ability
+  is not usable while moving and the caster moves or has left the place where
+  the cast started by more than 1 cm, the distance at which a walk counts a
+  waypoint as reached, along the ground or up or down, so a walk that started
+  and stopped between two combat phases, a teleport, and a fall cancel it as
+  well; when the target died, left,
   or is no longer a valid target; and when the caster's equipment changed, the
   equipment change lockout holds it, or its weapons no longer meet the weapon
   requirement. At the release tick it cancels the cast without line of sight to

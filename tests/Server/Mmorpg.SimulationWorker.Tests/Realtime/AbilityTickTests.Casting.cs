@@ -2,6 +2,7 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Realtime;
+using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Combat;
 using Mmorpg.WorldData.Items;
 using static Mmorpg.SimulationWorker.Tests.Realtime.LingeringBodyReconnectOrderTests;
@@ -38,7 +39,9 @@ public sealed partial class AbilityTickTests
         Assert.Equal(
             (100, (uint?)(used + GlobalCooldown), false, (PendingAttack?)null, attackStart),
             (combatant.Mana, combatant.AbilityCooldowns!.GlobalEndTick, combatant.AbilityCooldowns.IsRunning(FireBolt, used), combatant.Pending, combatant.NextAttackTick));
-        Assert.Equal(new ActiveCast(combatant.Cast!.Value.Ability, target.EntityId, used, used + FireBoltCast), combatant.Cast);
+        Assert.Equal(
+            new ActiveCast(combatant.Cast!.Value.Ability, target.EntityId, used, used + FireBoltCast, caster.Entity.Movement.State.Position),
+            combatant.Cast);
         Assert.Equal(FireBolt, combatant.Cast.Value.Ability.Id);
         var started = EventsOfTick(caster, used).ToArray();
         Assert.Equal(
@@ -178,6 +181,90 @@ public sealed partial class AbilityTickTests
         fixture.RunTick();
 
         AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+    }
+
+    // A client that catches up on its inputs moves several steps in one tick: here a short walk
+    // and a stop, so the caster stands still at the combat phase, but elsewhere. The cast is
+    // cancelled as by any step. The movement runs only in a fixture with world actors.
+    [Fact]
+    public void AMoveAndStopInsideOneTickCancelsTheCast()
+    {
+        using var fixture = Fixture(worldActors: RealtimeMobAiTests.WolvesAt([40f], damage: 1, aggression: WorldActorAggressionIds.Defensive));
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        RunTicks(fixture, 10);
+        var movement = caster.Entity.Movement;
+        var start = movement.State;
+
+        // The walk, then two stops, so the backlog lets the walk and the first stop run together.
+        Assert.Equal(
+            MovementInputAcceptance.Accepted,
+            movement.AcceptInputs(new RealtimeMovementInputBatch(
+                [new RealtimeMovementInput(1, 1, 1), new RealtimeMovementInput(2, 2, 0), new RealtimeMovementInput(3, 3, 0)],
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(start.PositionX + 0.05f, 0f, start.PositionZ)]))));
+        fixture.RunTick();
+
+        Assert.Equal(2u, movement.LastProcessedInputSequence);
+        Assert.True(movement.IsStandingStill);
+        Assert.NotEqual(start.PositionX, movement.State.PositionX);
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+    }
+
+    // A relocation by the server, such as a teleport, leaves the caster standing still elsewhere
+    // and cancels the cast; so does one straight up, which the caster then falls from.
+    [Fact]
+    public void ATeleportCancelsTheCast()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        RunTicks(fixture, 10);
+
+        var position = caster.Entity.Movement.State;
+        fixture.Teleport(caster, position.PositionX + 1f, position.PositionZ, position.YawDegrees);
+        Assert.True(caster.Entity.Movement.IsStandingStill);
+        fixture.RunTick();
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+
+        using var liftFixture = Fixture();
+        var (lifted, liftTarget) = Pair(liftFixture, Wielded(Wand));
+        var liftUsed = Use(liftFixture, lifted, FireBolt, liftTarget.EntityId);
+        RunTicks(liftFixture, 10);
+
+        var ground = lifted.Entity.Movement.State;
+        lifted.Entity.Movement.Teleport(PlayerMovementSimulation.CreateInitialState(
+            liftFixture.Config.MovementSimulation,
+            liftFixture.CollisionWorld,
+            ground.PositionX,
+            ground.PositionY + 3f,
+            ground.PositionZ,
+            ground.YawDegrees));
+        Assert.True(lifted.Entity.Movement.IsStandingStill);
+        liftFixture.RunTick();
+        AssertCancelledAt(liftFixture, lifted, liftTarget, liftUsed, liftFixture.ServerTick);
+    }
+
+    // A caster that stands still for the whole cast, while its movement steps every tick on the
+    // ground, keeps its place exactly and releases.
+    [Fact]
+    public void StandingStillForTheWholeCastReleases()
+    {
+        using var fixture = Fixture(worldActors: RealtimeMobAiTests.WolvesAt([40f], damage: 1, aggression: WorldActorAggressionIds.Defensive));
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        Assert.Equal(
+            MovementInputAcceptance.Accepted,
+            caster.Entity.Movement.AcceptInputs(new RealtimeMovementInputBatch([new RealtimeMovementInput(1, 1, 0)], null)));
+        RunTicks(fixture, 5);
+        Assert.True(caster.Entity.Movement.State.IsGrounded);
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        var start = caster.Entity.Movement.State.Position;
+
+        RunTicks(fixture, (int)FireBoltCast);
+
+        var now = caster.Entity.Movement.State.Position;
+        Assert.Equal((start.X, start.Y, start.Z), (now.X, now.Y, now.Z));
+        Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+        Assert.Single(EventsOfTick(caster, used + FireBoltCast), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
     }
 
     // The target dies during the cast, or can no longer be attacked, as when the Shard stops
@@ -479,15 +566,15 @@ public sealed partial class AbilityTickTests
         Assert.Equal(100, fixture.CombatantOf(target).Health);
     }
 
-    // The caster starts to walk two metres on.
-    private static void Step(CombatTickPlayer caster)
+    // The caster starts to walk the given distance on, two metres by default.
+    private static void Step(CombatTickPlayer caster, float distance = 2f)
     {
         var position = caster.Entity.Movement.State;
         Assert.Equal(
             MovementInputAcceptance.Accepted,
             caster.Entity.Movement.AcceptInputs(new RealtimeMovementInputBatch(
                 [new RealtimeMovementInput(1, 1, 1)],
-                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + 2f, 0f, position.PositionZ)]))));
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + distance, 0f, position.PositionZ)]))));
     }
 
     // The test rules without an equipment lockout.

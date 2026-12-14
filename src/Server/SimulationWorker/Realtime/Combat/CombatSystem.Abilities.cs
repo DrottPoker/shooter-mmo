@@ -1,4 +1,5 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.WorldData.Abilities;
@@ -18,14 +19,19 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // in sight, and the mana is there. An instant ability releases at once. An ability with a cast
 // time starts its cast instead: the global cooldown starts and the target becomes the attack
 // target, an attack in its windup is cancelled, and no attack starts until the cast ends. Every
-// phase advances the casts and cancels one whose caster moved, whose target is no longer valid,
-// or whose caster's equipment changed; at its release tick it releases when the target is in
-// sight and the mana is there. A release spends the mana, starts the ability's own cooldown, and
-// deals its damage through the hit of the attacks, at once or, for a Magic or Ranged ability
+// phase advances the casts and cancels one whose caster moved or left its place, whose target is
+// no longer valid, or whose caster's equipment changed; at its release tick it releases when the
+// target is in sight and the mana is there. A release spends the mana, starts the ability's own
+// cooldown, and deals its damage through the hit of the attacks, at once or, for a Magic or Ranged ability
 // from a weapon with a projectile, after the flight. An instant ability leaves an attack in its
 // windup on the same target as it was.
 internal sealed partial class CombatSystem
 {
+    // A cast's caster may move this far along the ground, squared, the distance at which a walk
+    // counts a waypoint as reached, before the cast counts it as moved.
+    private const float CastMoveToleranceSquared =
+        PlayerMovementSimulation.WaypointArrivalDistance * PlayerMovementSimulation.WaypointArrivalDistance;
+
     private static readonly RealtimeRejection AbilityDeliveryRejection = new(
         "invalid_ability_delivery",
         "Ability intents require the reliable ordered control channel.");
@@ -211,7 +217,7 @@ internal sealed partial class CombatSystem
         if (castTicks > 0)
         {
             // The mana and the arrows wait for the release.
-            StartCast(caster, ability, target, castTicks, serverTick);
+            StartCast(caster, ability, target, castTicks, origin, serverTick);
             return null;
         }
 
@@ -255,7 +261,13 @@ internal sealed partial class CombatSystem
 
     // The cast starts: the global cooldown runs from now, the ability's own cooldown waits for the
     // release, and an attack in its windup ends at no cost, as any interruption ends it.
-    private void StartCast(Combatant caster, AbilityDefinition ability, Combatant target, uint castTicks, uint serverTick)
+    private void StartCast(
+        Combatant caster,
+        AbilityDefinition ability,
+        Combatant target,
+        uint castTicks,
+        SimulationVector3 position,
+        uint serverTick)
     {
         if (ability.GlobalCooldown && caster.AbilityCooldowns!.Start(ability.Id, 0, globalCooldownTicks, serverTick))
         {
@@ -266,7 +278,7 @@ internal sealed partial class CombatSystem
         CancelPendingAttack(caster);
         caster.OffHandStaggerDue = true;
         var releaseTick = unchecked(serverTick + castTicks);
-        caster.Cast = new ActiveCast(ability, target.EntityId, serverTick, releaseTick);
+        caster.Cast = new ActiveCast(ability, target.EntityId, serverTick, releaseTick, position);
         casters[caster.EntityId] = caster;
         replicator.AbilityStarted(caster.EntityId, target.EntityId, releaseTick, ability.CombatStyle, ability.Id);
         metrics?.RecordCast("started");
@@ -308,7 +320,8 @@ internal sealed partial class CombatSystem
         }
 
         var movement = player.Movement;
-        if (!ability.UsableWhileMoving && !movement.IsStandingStill)
+        if (!ability.UsableWhileMoving
+            && (!movement.IsStandingStill || HasMovedSince(cast.Position, movement.State.Position)))
         {
             EndCast(caster, cancelled: true);
             return;
@@ -371,6 +384,19 @@ internal sealed partial class CombatSystem
         EndCast(caster, cancelled: false);
         metrics?.RecordCast("released");
         ReleaseAbility(caster, ability, loadout, target, bounds.DistanceFrom(origin), serverTick, startGlobalCooldown: false);
+    }
+
+    // Whether the caster left the place where its cast started: along the ground or up or down by
+    // more than the distance at which a walk counts a waypoint as reached. This catches what
+    // IsStandingStill cannot see between two combat phases, a walk that started and ended within
+    // one tick, a relocation such as a teleport, and a fall straight down.
+    private static bool HasMovedSince(SimulationVector3 start, SimulationVector3 now)
+    {
+        var x = now.X - start.X;
+        var y = now.Y - start.Y;
+        var z = now.Z - start.Z;
+        return (x * x) + (z * z) > CastMoveToleranceSquared
+            || Math.Abs(y) > PlayerMovementSimulation.WaypointArrivalDistance;
     }
 
     // The cast ends. A cancelled cast costs nothing, starts no cooldown of its own, and keeps the

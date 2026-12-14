@@ -3446,17 +3446,17 @@ Debug menu (F2) on its `Abilities` tab beside the game.
    seconds left on the right, `1.9` down to `0.1`, and fills from left to
    right in gold over 2 seconds. Slot 1 wears a gold border while the cast runs,
    and the 1.5 second global cooldown starts at once: the Debug menu's
-   `Cooldowns` reads `global`. The mana and slot 1's own cooldown do not change
+   `Cooldowns` reads `global <seconds> s` and counts down. The mana and slot 1's own cooldown do not change
    during the cast, the character does not attack the wolf with the staff, and
    the Debug menu's `Cast` line reads
    `ability.fire_bolt until tick <n>, <s> s left` and counts down.
 3. Watch the release. Expected result: the cast bar and the gold border go
    away, the mana drops by 12, slot 1 starts its 8 second cooldown, the
    character plays the staff's attack as a placeholder, and the staff's glowing
-   blue-white bolt leaves the crystal and flies to the wolf, about a third of a
-   second at 6 m. The damage number of 30, or 60 with an exclamation mark for a
-   critical hit, rises over the wolf as the bolt lands, not at the release.
-   Fire Bolt's bolt looks like the staff's own bolts. After the release
+   blue-white bolt leaves the crystal and flies to the wolf. The damage number
+   of 30, or 60 with an exclamation mark for a critical hit, rises over the wolf
+   as the bolt lands, not at the release. Fire Bolt's bolt looks like the
+   staff's own bolts. After the release
    the staff's own attacks of 10 to 18 start again in their rhythm. `Cast` reads
    `none`.
 4. Once Fire Bolt's cooldown ended, press `1` and, during the cast, press `2`
@@ -3475,8 +3475,11 @@ Debug menu (F2) on its `Abilities` tab beside the game.
    flashes red, `Cast cancelled.` shows, and no mana is spent.
 7. Select a wolf about 15 m away and press `1`. Expected result: the character
    attacks the wolf and walks in as for any ability out of range, and casts once
-   it stands in range. While the cast runs it does not walk again, also when
-   the wolf moves; a walk you order still walks and cancels the cast.
+   it stands in range. The staff's auto attack may start as the character
+   arrives, before the cast begins, and its bolt may land during the cast with a
+   damage number of 10 to 18; the cast is not cancelled by it. While the cast
+   runs the character does not walk again, also when the wolf moves; a walk you
+   order still walks and cancels the cast.
 8. Equip the Iron Sword during a cast. Expected result: the cast is cancelled
    as in step 5, and slot 1 turns grey for the sword. Equip the Oak Staff again.
 

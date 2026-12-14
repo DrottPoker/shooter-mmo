@@ -1,4 +1,5 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.WorldActors;
@@ -364,13 +365,15 @@ internal readonly record struct PendingAttack(
     bool OffHand);
 
 // An ability's cast: the ability, the entity it is cast on, which may differ from the attack
-// target, the tick it started, and the tick it releases. Both ticks live only through the cast,
-// so they never age.
+// target, the tick it started, the tick it releases, and where the caster stood at the start, so
+// a move between two combat phases cancels it too. Both ticks live only through the cast, so
+// they never age.
 internal readonly record struct ActiveCast(
     AbilityDefinition Ability,
     ulong TargetEntityId,
     uint StartTick,
-    uint ReleaseTick);
+    uint ReleaseTick,
+    SimulationVector3 Position);
 
 // Every combatant by network entity id. Loop-confined.
 internal sealed class CombatantRegistry

@@ -381,10 +381,12 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // The HUD follows the character's cast: a cancel flashes the cast bar and says so on the
-        // message line, and the slot of the cast ability is marked while it runs.
+        // The HUD follows the character's cast from the worker's events: its own update marks the
+        // slot of the cast ability and shows the cast bar with the ability's name; a release takes
+        // both away, and a cancel flashes the bar, says so on the message line, and then hides it.
+        // The cast update is the part of the HUD's frame that needs no joined World.
         [Test]
-        public void AHudCastCancelIsShownAndTheCastSlotMarked()
+        public void TheHudFollowsTheCastOfTheController()
         {
             var theme = AssetDatabase.LoadAssetAtPath<UiTheme>(UiThemeBuilder.ThemePath);
             var host = new GameObject("CombatHud");
@@ -395,28 +397,47 @@ namespace Mmorpg.Client.Tests.EditMode
                 var abilities = host.AddComponent<AbilityClientController>();
                 abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
                 harness.JoinSession();
+                harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(
+                    new[] { HeavyStrike, "", FireBolt, "", "", "", "", "", "", "" })));
                 var hud = host.AddComponent<CombatHud>();
                 hud.Initialize(theme, null, null, abilities, catalog, null, null, null, null, null, null, null, null, null, texts);
                 hud.Begin();
                 sprite = hud.Bar.SweepSprite;
+                var clock = default(CombatServerClock);
 
+                // A running cast marks its slot, and only that one, and shows the cast bar.
                 DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityStarted, FireBolt, 1360);
-                Assert.That(abilities.IsCasting, Is.True);
-                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityCancelled, FireBolt, 0);
-                Assert.That(abilities.IsCasting, Is.False);
-                Assert.That(hud.MessageText, Is.EqualTo("Cast cancelled."));
-                Assert.That((hud.IsCastBarVisible, hud.CastBar.IsCancelFlashing, hud.CastBar.NameText), Is.EqualTo((true, true, "Fire Bolt")));
-
-                var slot = hud.Bar[2];
-                Assert.That(slot.IsCastMarked, Is.False);
-                slot.SetCastMarked(true);
-                Assert.That(slot.IsCastMarked, Is.True);
-                var marks = slot.GetComponentsInChildren<RectTransform>(true)
+                hud.UpdateCast(clock, Time.unscaledTime);
+                Assert.That(CastMarks(hud), Is.EqualTo(new[] { 2 }));
+                Assert.That(
+                    (hud.IsCastBarVisible, hud.CastBar.IsCancelFlashing, hud.CastBar.NameText),
+                    Is.EqualTo((true, false, "Fire Bolt")));
+                var marks = hud.Bar[2].GetComponentsInChildren<RectTransform>(true)
                     .Where(rect => rect.name.StartsWith("CastMark", System.StringComparison.Ordinal) && rect.gameObject.activeSelf)
                     .ToArray();
                 Assert.That(marks, Has.Length.EqualTo(8), "Four sides and the dark line inside them.");
-                slot.SetCastMarked(false);
-                Assert.That(slot.IsCastMarked, Is.False);
+
+                // The release ends both at once.
+                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityReleased, FireBolt, 1372);
+                hud.UpdateCast(clock, Time.unscaledTime);
+                Assert.That(CastMarks(hud), Is.Empty);
+                Assert.That(hud.IsCastBarVisible, Is.False);
+                Assert.That(hud.MessageText, Is.Empty);
+
+                // A cancel ends the mark, flashes the bar, says so, and the bar hides after the flash.
+                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityStarted, FireBolt, 1420);
+                hud.UpdateCast(clock, Time.unscaledTime);
+                Assert.That(CastMarks(hud), Is.EqualTo(new[] { 2 }));
+                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityCancelled, FireBolt, 0);
+                var cancelled = Time.unscaledTime;
+                hud.UpdateCast(clock, cancelled);
+                Assert.That(CastMarks(hud), Is.Empty);
+                Assert.That(hud.MessageText, Is.EqualTo("Cast cancelled."));
+                Assert.That(
+                    (hud.IsCastBarVisible, hud.CastBar.IsCancelFlashing, hud.CastBar.NameText),
+                    Is.EqualTo((true, true, "Fire Bolt")));
+                hud.UpdateCast(clock, cancelled + CastBarView.CancelFlashSeconds + 0.1f);
+                Assert.That(hud.IsCastBarVisible, Is.False);
             }
             finally
             {
@@ -424,6 +445,11 @@ namespace Mmorpg.Client.Tests.EditMode
                 harness.Dispose();
                 DestroySprite(sprite);
             }
+        }
+
+        private static int[] CastMarks(CombatHud hud)
+        {
+            return Enumerable.Range(0, AbilityBar.SlotCount).Where(index => hud.Bar[index].IsCastMarked).ToArray();
         }
 
         private static void DeliverAbilityEvent(RealtimeHubHarness harness, RealtimeCombatEventKind kind, string abilityId, uint tick)

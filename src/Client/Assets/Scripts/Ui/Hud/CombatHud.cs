@@ -360,7 +360,7 @@ namespace Mmorpg.Client.Ui
             healthBars.Update(owner, combatController.State, views, clock);
             damageNumbers.Update(views, now);
             UpdateBar(owner, clock, now);
-            UpdateCastBar(clock, now);
+            UpdateCast(clock, now);
             messageLine.Update(now);
             UpdateTooltip();
         }
@@ -533,7 +533,6 @@ namespace Mmorpg.Client.Ui
             var hasWeapon = TryGetWeapon(out var weapon);
             var target = targetingController != null ? targetingController.TargetEntityId : 0;
             var abilityState = abilityController != null ? abilityController.State : null;
-            var castAbilityId = abilityController != null && abilityController.IsCasting ? abilityController.Cast.AbilityId : null;
             var context = new AbilitySlotContext(
                 CombatClickRules.IsDead(owner),
                 owner.Mana,
@@ -555,8 +554,6 @@ namespace Mmorpg.Client.Ui
                     && abilityController.IsKnownNotAvailable(ability.Id);
                 slotStates[index] = AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable);
                 barView[index].ApplyState(slotStates[index]);
-                barView[index].SetCastMarked(
-                    castAbilityId != null && ability != null && string.Equals(ability.Id, castAbilityId, StringComparison.Ordinal));
                 barView[index].UpdateFlash(now);
             }
 
@@ -568,6 +565,26 @@ namespace Mmorpg.Client.Ui
                 player != null && player.IsFollowingPath,
                 queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
                 now);
+        }
+
+        // The character's cast, every frame of a joined World: the slots of the cast ability are
+        // marked, and the cast bar follows it.
+        internal void UpdateCast(CombatServerClock clock, float now)
+        {
+            if (barView == null)
+            {
+                return;
+            }
+
+            var castAbilityId = abilityController != null && abilityController.IsCasting ? abilityController.Cast.AbilityId : null;
+            for (var index = 0; index < slotAbilities.Length; index++)
+            {
+                var ability = slotAbilities[index];
+                barView[index].SetCastMarked(
+                    castAbilityId != null && ability != null && string.Equals(ability.Id, castAbilityId, StringComparison.Ordinal));
+            }
+
+            UpdateCastBar(clock, now);
         }
 
         // The cast bar follows the character's cast by the server clock; without one it hides,

@@ -5579,9 +5579,13 @@ It also follows the character's cast from the `CombatEventBatch` events of the
 controlled entity and never predicts one: an `AbilityStarted` of the character
 sets `IsCasting` and `Cast`, an `AbilityCast` of the ability, its target, the
 batch's tick as the start, and the event's release tick. An `AbilityReleased`
-or `AbilityCancelled` of the character for that ability ends it, a cancel also
-raises `CastCancelled`, and the character's `Died` event, an owner state that
-says dead, and `SessionJoined` and `SessionEnded` end it silently.
+or `AbilityCancelled` of the character for that ability ends it, and a cancel
+also raises `CastCancelled`. A death of the caster during a cast comes with the
+worker's `AbilityCancelled` before the `Died` in the same batch, so the player
+sees the cancel flash and `Cast cancelled.`. The character's `Died` event and an
+owner state that says dead only end a cast that is still running, a safety net
+for a missed event, and `SessionJoined` and `SessionEnded` end it; those end it
+silently.
 `AbilityCast.SecondsLeft` and `Progress` read it by `CombatServerClock`, across
 the wrap of the tick; while the clock is unknown the cast shows as just started.
 `CastText` writes it for the Debug menu's Abilities tab. The controller is the
@@ -5824,7 +5828,10 @@ without mana, a red border without a fitting target or out of range, a grey,
 much darker tile when unavailable, only the frame when empty, a short flash
 after a use, which lies under the seconds, and, over every state, a gold
 `HudEdge` in `AbilityBarPresentation.CastingEdgeColor` on the slot of the
-running cast, which `AbilitySlotView.SetCastMarked` sets. Only Ready and the global cooldown
+running cast, which `AbilitySlotView.SetCastMarked` sets. `CombatHud.UpdateCast`
+marks it and moves the cast bar every frame of a joined World from
+`AbilityClientController.IsCasting` and `Cast`, apart from the rest of the
+frame, so the EditMode tests drive it without a World. Only Ready and the global cooldown
 keep the tile fully bright; every state with a border also dims it. The border
 is a `HudEdge` of `AbilitySlotView.EdgeWidth` canvas units with a dark inner
 line, so it shows on a tile of its own color. Back to front, a slot holds the
