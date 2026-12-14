@@ -162,14 +162,16 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // A spin flares the hems out, not stiffly, keeps the skirt's chains in their order and the
         // legs and the robe under the cloth, and the cloth settles soon after it.
-        [TestCase("Spin 720")]
-        [TestCase("Spin 2880")]
-        public void ASpinFlaresTheClothOutAndItSettles(string name)
+        [TestCase("Human_Male", "Spin 720")]
+        [TestCase("Human_Male", "Spin 2880")]
+        [TestCase("Human_Female", "Spin 720")]
+        [TestCase("Human_Female", "Spin 2880")]
+        public void ASpinFlaresTheClothOutAndItSettles(string bodyName, string name)
         {
-            using (var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == "Human_Male")))
+            using (var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName)))
             {
                 preview.Wear(new[] { "WoolRobe", "WoolCloak" });
-                var report = ClothMeasurement.Run(preview, ClothStressMotion.Named(name), meshEvery: 10);
+                var report = ClothMeasurement.Run(preview, ClothStressMotion.Named(name), meshEvery: 1);
                 Assert.That(report.Frames, Is.GreaterThan(300));
                 Assert.That(report.Flare, Is.GreaterThan(0.05f));
                 Assert.That(report.SettleSeconds, Is.LessThan(1.5f));

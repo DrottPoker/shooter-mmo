@@ -12,6 +12,7 @@ import pathlib
 import sys
 import unittest
 import zlib
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -46,7 +47,7 @@ def _band_by_x(recipe, lines, label, points, band):
 anchored = load("art_pipeline/garment.py", "limits", "HEM_ROOM", "ROUNDING", band_limits=_band_by_x, numpy=True)
 bodies = load("art_pipeline/bodies.py", "place_keys", "mirror_key", "ZONES")
 rig = load("human_base/rig.py", "_mirror_columns", "_mirrored", "symmetrize", "limit", "_move_excess", "_segment_distance",
-           "_smooth", "_around", "hip_boundary", "evened_out", "crotch_line", "line_distance", "HIP_BOUNDARY",
+           "_smooth", "_around", "hip_boundary", "seat_support", "evened_out", "crotch_line", "line_distance", "HIP_BOUNDARY",
            "HIP_BOUNDARY_REBUILT", "MIN_WEIGHT", "MAX_INFLUENCES", bodies=bodies, numpy=True)
 paint = load("art_pipeline/paint.py", "crop", "_turn", "_landmark_pairs", "CROP_BLOCK", "MIRROR_MARGIN", "LANDMARK_MERGE",
              numpy=True)
@@ -61,6 +62,29 @@ coverage = load("art_pipeline/coverage.py", "Coverage", "summary", garment=garme
 #   0 1 2
 GRID = [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6), (4, 5, 8, 7)]
 GRID_CO = np.array([(col, row, 0.0) for row in range(3) for col in range(3)])
+
+
+joint = load("human_base/checks.py", "_section_depth", "_fold_regions", numpy=True)
+
+
+class SectionTests(unittest.TestCase):
+    def test_only_the_inner_face_near_the_same_joint_allows_contact(self):
+        bone = SimpleNamespace(matrix_local=np.eye(4), length=0.25, parent=SimpleNamespace(length=0.3))
+        bones = {part + side: bone for part in ("LowerLeg_", "LowerArm_") for side in ("R", "L")}
+        arm = SimpleNamespace(data=SimpleNamespace(bones=bones), matrix_world=np.eye(4))
+        centres = np.array([(1, 0, -0.02), (-1, 0, -0.02), (1, 0, 0.02), (-1, 0.2, -0.02), (1, -0.2, 0.02)])
+        points = np.repeat(centres, 3, axis=0)
+        faces = np.arange(len(points)).reshape(-1, 3)
+        self.assertEqual(joint._fold_regions(arm, points, faces, True).tolist(), [1, -1, 0, 0, 0])
+        self.assertEqual(joint._fold_regions(arm, points, faces, False).tolist(), [0, 0, 1, 0, 0])
+
+    def test_interpolates_both_surfaces_between_rings_in_the_bone_frame(self):
+        points = np.array([(0, 0, -2), (0, 2, -4), (1, 0, -2), (0, 0, 1), (0, 2, 3), (1, 0, 1)])
+        faces = np.array([(0, 1, 2), (3, 4, 5)])
+        frame = np.array([[0, -1, 0, 2], [1, 0, 0, 3], [0, 0, 1, 4], [0, 0, 0, 1]])
+        world = points @ frame[:3, :3].T + frame[:3, 3]
+        self.assertAlmostEqual(joint._section_depth(world, faces, frame, 0.5), 4.0)
+        self.assertEqual(joint._section_depth(world, faces, frame, 2.5), 0.0)
 
 
 class NetTests(unittest.TestCase):
@@ -710,6 +734,21 @@ class AnchoredLimitTests(unittest.TestCase):
 
 class BodyWeightTests(unittest.TestCase):
     NAMES = ["A_L", "A_R", "B_L", "B_R", "C"]
+
+    def test_the_front_of_the_seat_rises_with_both_thighs_and_the_back_stays_on_the_hips(self):
+        points = np.array([[0, 0.08, 0.79], [0.03, 0.08, 0.79], [-0.03, 0.08, 0.79],
+                           [0, -0.07, 0.79], [0, 0.08, 0.93], [0, 0.08, 0.60]])
+        column = {"Hips": 0, "UpperLeg_L": 1, "UpperLeg_R": 2}
+        for scale in (0.9, 1.0):
+            weights = np.tile([1.0, 0.0, 0.0], (len(points), 1))
+            rig.seat_support(points * scale, np.arange(len(points)), weights, column, 0.9 * scale, scale)
+            np.testing.assert_allclose(weights.sum(1), 1)
+            self.assertTrue((weights >= 0).all())
+            self.assertGreater(weights[0, 1], 0.2)
+            self.assertAlmostEqual(weights[0, 1], weights[0, 2])
+            self.assertGreater(weights[1, 2], weights[1, 1])
+            np.testing.assert_allclose(weights[1], weights[2, [0, 2, 1]])
+            np.testing.assert_array_equal(weights[3:, 0], np.ones(3))
 
     def test_a_bone_and_its_mirror_are_found_and_a_centre_bone_is_its_own(self):
         self.assertEqual(rig._mirror_columns(self.NAMES).tolist(), [1, 0, 3, 2, 4])

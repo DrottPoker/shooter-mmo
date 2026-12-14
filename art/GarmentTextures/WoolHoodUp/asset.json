@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "5ab884ce658bac32a222bfd65368ae36feee900a0bd584cc98bcb7d4bb46b9b6",
-        "garmentContentSha256": "11fde37294fe15e3fbb7d2b79425e1f16d704ea916a0e2cf0c33f8ee0fc72660",
+        "garmentContentSha256": "5b1e41baa730141a5d0f419dac2f53c6ef5a1a7cb91481a36b8ffc8d86a4ccc8",
         "materials": [
             {
                 "name": "M_Garment_WoolHoodUp",

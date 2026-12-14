@@ -1968,8 +1968,21 @@ one Blender process per step:
    symmetry, identical topology of both bodies and of every part, at most 15,400
    triangles per character, the upper end of its budget of about 14,000,
    matching cuts and normals between the parts, no texel of `UVMap_Paint` that
-   both sides of a body share, and a report of the color difference across the
-   UV seams.
+   both sides of a body share, no overlapping or collapsed UV triangles within
+   a paint material, and a report of the color difference across the UV seams.
+   The UV check combines the parts and splits faces from their first corner
+   like the client. A shared edge or corner is legal. The rig check measures
+   triangle areas against the bind pose. The range is 0.1 to 5 times the
+   original area on the torso and upper arms with the arms overhead, and
+   0.1 to 3 on the seated legs and pelvis, the arms bent 90 or 125 degrees
+   and the legs bent 118 degrees. Only inside the deepest elbow and knee
+   folds may the area fall to 0.02 times rest. The check reports intersections
+   separately there. Both triangles must be on the inside of the same joint,
+   within half the length of the adjoining bone on each side. Other crossings
+   fail, including those in the closed hands and with the jaw open 26 degrees.
+   Shared vertices and contact do not count as crossings. Across the seated
+   calf and the biceps at 90 degrees of elbow flexion, skin depth measured
+   75 mm from the joint along the bone must stay within 12% of the bind pose.
 4. `compare`: the content of each updated character against the committed file
    (objects with their modifiers, constraints, and visibility, the evaluated
    meshes with UVs, normals, and edge flags, vertex weights, the armature with
@@ -2005,18 +2018,33 @@ landmarks, and the cloth chains from the body's surface, so they fit every body.
 The sync adds bones the skeleton has and a rig lacks, such as new cloth chains,
 placed by these rules, and leaves every other bone as it is. Bone heat gives the
 first weights, limited per body zone and per digit, and anatomical rules shape
-them where it matters: the shoulder blends over the deltoid and leaves the chest
-in place; the thigh takes the skin below a boundary that runs through the groin
-crease, over the hip, along the gluteal fold, and through the crotch, with wide
-blends over the buttock and the underwear line and a radial fade at the crotch,
-so a raised thigh leaves no notch; and the knee and elbow blend across the
-joint. The jaw takes the lower face, the eyelids' bones take the lids on a
-skeleton that has them, the eyes, the upper teeth, the lower teeth, and the
-tongue are rigid on their bones, and the weights are mirrored so both sides
-match exactly. Solving the weights again on an unchanged character gives the
-same weights. The tools tell a body's vertices apart by their places, and two
-vertices of one part at one place, such as the bodies' lips where they meet, by
-their order.
+them at the joints. The upper arm, collarbone and upper chest share the
+armpit fold. The front of the thigh blends into the pelvis along the groin
+crease. Both thighs lift the central strip below the abdomen when seated.
+The lower part of the crease follows the nearer thigh more as it leaves
+the centre line. The lift fades toward the back and the inner legs.
+The lateral rib cage stays with the upper chest as the male arm swings.
+The knees and elbows have
+an extra ring on each side of the joint. The blend follows the bisector of
+the two bones and spreads farther along the inside of the bend. On the rebuilt
+bodies the knee pivot sits 8.5 mm behind the cut centre at reference height.
+The kneecap follows the shin before the sides of the knee do. The calf
+and biceps follow their own bones beyond the fold so the limb keeps its
+outline when bent. The shoulder influence fades toward the elbow. The
+inside of the elbow folds slightly toward the forearm with a wider blend
+at the sides. Each digit has its own blend at the finger joints. The
+palm supports the web as the thumb crosses the hand. The gloves have
+painted weights at the thumb web and near the little finger. The trousers
+share the lift of the thighs with a lighter blend under the centre seam.
+The jaw releases the underside of the chin toward the throat.
+The eyelid margins have matching points across the eye and meet at the same
+depth when closed. The eyeballs, upper teeth, lower teeth and tongue are rigid
+on their bones. Weights are mirrored across the body. The two current meshes
+have the same topology and 15,308 triangles each, including those rigid parts.
+A repeat solve on the same input is deterministic. A new solve replaces any
+weights edited directly on the source mesh. The tools tell vertices apart
+by position. When two vertices of a part share a position, as they do where
+the lips meet, the tools distinguish them by their order.
 
 The test poses of the rig review turn the bones from the bind pose. Their upper
 arms were made for arms that hang about 68 degrees below the horizontal, as the
@@ -2027,6 +2055,15 @@ body. With
 the arms overhead the collarbones rise 38 degrees, about a third of the way, as
 a shoulder girdle does; with them low, the arms would rise out of a flat shelf
 beside the neck.
+
+In the seated test the hands rest on the thighs. The checks include the
+clearance between the hands and the thighs, and between fingers both at
+three quarters of the curl and in a closed fist. The rig review keys
+both directions of the curl so the thumb moves clear of the index finger
+before folding across it. When generating a starting jog, the gait model
+applies finger spread and roll before bending each knuckle, in the same
+order as the reviewed fist. The animation library keeps its authored clips
+when the preview bodies are refreshed.
 
 ### Edit The Human Base Characters
 
@@ -2659,8 +2696,14 @@ than its neighbours, which showed as a bounce in the game. The pelvis turns, dro
 tilts with the steps, the lower back takes up the tilt, the shoulders turn
 against the pelvis, and the arms, forearms, hands, and fingers follow the swing a
 little later. A planted foot slips a little, as the library's sync reports per
-clip. In `Human_Actions`, `Idle` and `Walk` come from this model. The
-approved `Jog` is a custom 20-frame run keyed at quarter-frame intervals, with
+clip. The knee points along the stride with a small outward bias that stays
+constant as the heel lifts. The foot points eight degrees out when flat. The
+library checks the authored `Walk` at 30 fps. For each knee, lateral movement
+between successive frames must stay within 20 mm and lateral distance from
+the midpoint between hip and ankle within 45 mm. Inspect both bodies in motion
+as the ankle track changes with retargeting. In `Human_Actions`, `Idle` and
+`Walk` come from this model. The custom `Jog` is a 20-frame run keyed at
+quarter-frame intervals, with
 a forward lean, a narrower knee track, a push through the toes and a higher
 heel recovery. The FBX export samples it at 30 fps. Keep the action when
 syncing the rig. Generating `Jog` with `-Replace` would restore the model's
@@ -4710,6 +4753,7 @@ own, as `cloth_core.py` is, and the old module imports it back.
 | `test_retarget_pose.py` | How a body that is not the rig takes a clip in the [game views](#game-views): a body equal to the rig gets the rig's pose exactly, a scaled one the scaled pose with the centre of mass where the scaled rig's lies, a body whose reference pose differs keeps the turn from its own reference, across the swing between the reference directions on a leg and without it on an arm, the local poses that give the posed bones back, the avatar skeleton of a `.fbx.meta` read in Blender's axes and refused where it does not fit the armature, and on `fixtures/retarget_game_poses.json`, four clip frames recorded from the game on 2026-11-23, the female within 10 mm of the game's bone heads in each. The fixture stays a recording of that day: after a change of a body, the rig, or one of its clips, the capture from the game holds the model to the new content. It needs numpy. |
 | `test_retarget_map.py` | The rules of a clip import's map, which `Humanoid` bones the retarget aligns, what a refit reads from a clip and which bones it aligns, and every map in `tools/art/retarget` against the `Humanoid` skeleton. |
 | `test_reference.py`, `test_clip_motion.py` | The figure of a reference picture, the overlap and overlay of two figures, and where a picture's middle lies; the motion numbers of a clip. They need numpy, as `test_numeric_logic.py` does. |
+| `test_human_uv.py` | The UV triangles of one material can share edges and corners. The tests cover winding, crossing edges, containment, coincident faces, subpixel overlap and invalid coordinates. They need numpy. |
 | `test_human_build.py` | The human build's net, its subdivision, mirror image, islands, seams, slivers, and folds, the hand's and the ear's islands, the cutting of faces on both bodies, and the layout of the UV map. It needs numpy. |
 | `test_rig_landmarks.py` | The bodies' landmarks from the build's named vertices, the eyelids' weights, the lips that meet, the jaw's share of the skin at the mouth, the neck's share of the head's skin, and the turn of the test poses' arms for another bind pose. It needs numpy. |
 | `test_skin.py` | The plain skin of the bodies: its flat images, the inside of the mouth, the eyes' iris and pupil, and that its faces and eye colours are the ones the game offers. It needs numpy. |
@@ -6076,9 +6120,9 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/GarmentTextures/WoolRobe` | `texture` | none | Undyed grey-brown wool on `Robe`, 1024 px, painted the same way: fibres and mottling, folds that deepen down the skirt from the waist, stitched seams, among them the waist seam where the skirt starts, and darker turned hems with stitches at the neckline, the cuffs, and the skirt's hem. Roughness 0.86. Dyeable: one dye channel over all of it, natural color `#8D806E`; its image is the neutral wool, which the natural color gives back within one step of 255. |
 | `art/GarmentTextures/WoolTrousers` | `texture` | none | Brown wool on `Trousers`, 1024 px, with a coarse weave, a darker waistband, stitched hems at the ankles, and stitched seams, among them a yoke across the hips. Roughness 0.9. |
 | `art/Garments/Boots` | `garment` | none | Boots in the `mid` band, layer 120, from the recipe `legs` and `feet`, cut at `BootCalf`, over `tight` trousers below `LegAnkle`, turned edges 4 mm deep: a shaft to the middle of the calf 10 mm off the cage and a foot over the cage's smooth feet, without toes, with a flat sole. |
-| `art/Garments/Cloak` | `garment` | none | A cloak in the `back` slot, layer 500, `tight` band, from the recipe `neck` and `trunk`, cut at `Neckline` and `CloakYoke`, over a `mid` top above `CloakYoke` and below `Neckline`, so it lies about 1 cm off the shirt and leaves room for a padded top, turned edges 4 mm deep: a yoke over the trapezius, not the shoulder muscle, from the round neckline down to below the collarbones in front, kept within a top of 0.72 of the shoulders' half width, and a loose back hanging taut from `CloakNape`, just below the base of the neck, between the arms on the `cloak` chains to the middle of the calves, fanning out to a width of 0.8 with a flare of 0.03. It covers nothing (`"covers": false`). One dye channel. |
+| `art/Garments/Cloak` | `garment` | none | A cloak in the `back` slot, layer 500, `tight` band, from the recipe `neck` and `trunk`, cut at `Neckline` and `CloakYoke`, over a `mid` top above `CloakYoke` and below `Neckline`, so it lies about 1 cm off the shirt and leaves room for a padded top, turned edges 4 mm deep: a yoke over the trapezius, not the shoulder muscle, from the round neckline down to below the collarbones in front, kept within a top of 0.72 of the shoulders' half width, and a loose back hanging taut from `CloakNape`, just below the base of the neck, between the arms on the `cloak` chains to the middle of the calves, fanning out to a width of 0.8 with a flare of 0.03. The lower half curves back gradually to clear the robe at the hem. It covers nothing (`"covers": false`). One dye channel. |
 | `art/Garments/Gloves` | `garment` | none | Gloves with five fingers in the `tight` band, layer 350, from the recipe `arms` and `hands`, cut at `GloveCuff`, over a `tight` sleeve below `SleeveLong`, turned edges 2 mm deep, the cuff about 7 cm up the forearm. |
-| `art/Garments/HoodDown` | `garment` | none | The gugel of `HoodUp` pushed back, modeled, in the `head` slot, layer 600, `loose` band, `"hair": "show"`: the collar around the neck over the hair and the cloak, its top rolled over into a band that hangs outside it, and the hood folded on the upper back as a rounded bag with soft folds, from the roll down 20 cm. Two sheets meet at the roll's top, the collar and the band with the folded hood, each with its outside out. The collar's weights move with the neck and blend into those of the cloak where it lies on it. Its collar is open around the neck, so it covers nothing (`"covers": false`). One dye channel. |
+| `art/Garments/HoodDown` | `garment` | none | The gugel of `HoodUp` pushed back, modeled, in the `head` slot, layer 600, `loose` band, `"hair": "show"`: the collar around the neck over the hair and the cloak, its top rolled over into a band that hangs outside it, and the hood folded on the upper back as a rounded bag with soft folds, from the roll down 20 cm. The lower back of the hood curves away from the cloak underneath. Two sheets meet at the roll's top, the collar and the band with the folded hood, each with its outside out. The collar's weights move with the neck and blend into those of the cloak where it lies on it. Its collar is open around the neck, so it covers nothing (`"covers": false`). One dye channel. |
 | `art/Garments/HoodUp` | `garment` | none | A gugel worn up, modeled, in the `head` slot, layer 600, `loose` band, `"hair": "compress"`: over the head and the pressed hair with an opening for the face from the brows to under the chin, and a short collar over the neck and the tops of the shoulders that ends above the cloak's clasps, over the cloak, built on rings over the head, the hair, the body, and the cloak. It moves with the head down to the chin and blends over the neck into the upper chest and the shoulders, and where the collar lies on the cloak into the cloak's own weights, halfway where the hair lies close under it. One dye channel. |
 | `art/Garments/LongShirt` | `garment` | none | `Shirt` with long sleeves, cut at `SleeveLong`. |
 | `art/Garments/NasalHelm` | `garment` | none | A nasal helmet, modeled, in the `head` slot, layer 600, `outer` band, `"hair": "compress"`, within a budget of 2,500 triangles per body, all on `Head`: a pointed spangenhelm over the head and the pressed hair, four bands raised 2.5 mm from the front, the sides, and the back to the point, a brow band 28 mm high above the brows and the ears, the leather lining 4.5 mm below the iron, and a nasal riveted to the brow band that bends forward over the nose's root and runs down the bridge to 2 mm below the tip of the nose. The nasal is its own island of the mesh and the stiff part `nasal` in `asset.json` (`"stiff": [{ "name": "nasal", "vertex": 1009 }]`), so the sync carries it as one piece where the smooth field would bend the thin bar that stands off the face. The female version's nasal is shaped by hand, a rigid copy of the male's laid on her brow band, with its shaft as long as her nose asks for and leaning 8 degrees more forward from the bend, because the rings of the cage's head stand off the bridge of her nose and the band holds from the cage; the sync keeps that shape and turns and scales it with later moves of her cage. |

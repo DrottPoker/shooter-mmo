@@ -23,25 +23,25 @@
         { "name": "LegAnkle", "region": "legs", "bone": "LowerLeg", "share": 0.9 }
     ],
     "fittedTo": [
-        { "body": "art/Characters/Human_Male", "fitSha256": "76a90acc2816fde084c2c5ff83b7dfc95ecfaec2f199195039b4e2b6771627d9" },
-        { "body": "art/Characters/Human_Female", "fitSha256": "ab158f1ae1f785e52b7ea1f9a95839ccae30b2f287e35422437a3ffd43081819" }
+        { "body": "art/Characters/Human_Male", "fitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09" },
+        { "body": "art/Characters/Human_Female", "fitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e" }
     ],
     "content": {
         "version": 1,
-        "sourceSha256": "1ba9a5be08dd3d3b0f63a11ea242592d9cce982bc15e1b48c215343d5ed2f455",
+        "sourceSha256": "5d2cf8ae33a6cec45714c804dcc685476d0138f270f06b3255d28ccd71b3b693",
         "stages": {
-            "model": "356fee83bf0aa6be4bb2c8558d0fcf302bdb76b8fa658bc6a2c491236d33459d"
+            "model": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da"
         },
         "parts": {
-            "fit:Female": "e7dad871a04d0d6d9c63376cd3fee8a6265cbce8a98565b675c78aeafff0c003",
-            "fit:Male": "b1b5ebb843c4f20e760e6ec091d13e216cd2a228860e0e44dae2057f4370d0e7",
+            "fit:Female": "9c73d91f2ec319f074d0e9e401bfd0b6acb73a816394189e830434506d39d876",
+            "fit:Male": "b6141774862a7d3f6d5ab03b6301e219f17c00ce0eca81464bf03a7e70b465db",
             "net": "11402877247b0b873f4415c00664c5f4f71158737ded60638983362da8c013e9"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-11-21",
-            "contentSha256": "356fee83bf0aa6be4bb2c8558d0fcf302bdb76b8fa658bc6a2c491236d33459d"
+            "date": "2026-12-14",
+            "contentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da"
         }
     }
 }

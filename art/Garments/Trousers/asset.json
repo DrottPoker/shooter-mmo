@@ -33,47 +33,47 @@
     "triangleBudget": 2000,
     "content": {
         "version": 1,
-        "sourceSha256": "63fc3378b64fbe693468e24fe942edc3c0647efad9a6fadfaac29dbb1972b9a1",
+        "sourceSha256": "7f2880c1bd7cb196238855c5df62f4fe82d74df6278950037a75eb7a9de78206",
         "stages": {
-            "model": "b7b420035c9198ac2787cc16e6368191f7e72f31a48c65628b7b61e780c394dc",
-            "rig": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5"
+            "model": "31ea7131d5fb61e816f7327e51f00b57df021c64ee84a126f91239fefcc4edb2",
+            "rig": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640"
         },
         "parts": {
             "materials": "eadcfc4e06e4109a67091659e661bd0c41cdc213fb239442c1646cf45a64bb6a",
-            "shape": "c2ecbe39b3960983c65c431250781c82b885b166cba7ba508c78059f4c83dc61",
-            "uv": "53439746ddbbb154c76c224d963d08557065ff958c3ef581e4c983f9008d223f",
-            "weights": "b56a201fe5a24b6172a5155457d927d32f5b22feb4d2066eff2b63e0e8fedd6d"
+            "shape": "8f9dd884e28513fd915ad2f3b9d63891ae4dc3148a2ee56dbea1053a20c49030",
+            "uv": "53d76184b72f69fd7dfbfa004ab32c2bc6b1611172b7148be22e158c04fb03a9",
+            "weights": "8e3816d1d8948f18382e361529957e2da3f9ef3cf8c5edfba591716dcff1a4ab"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-11-22",
-            "contentSha256": "b7b420035c9198ac2787cc16e6368191f7e72f31a48c65628b7b61e780c394dc"
+            "date": "2026-12-14",
+            "contentSha256": "31ea7131d5fb61e816f7327e51f00b57df021c64ee84a126f91239fefcc4edb2"
         },
         "rig": {
-            "date": "2026-11-22",
-            "contentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5"
+            "date": "2026-12-14",
+            "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640"
         }
     },
     "export": {
-        "contentSha256": "cfdd90bdaffbdb85ec89f0f95969c03c71643cdd34b5efd0299bfa63e852f8f5",
-        "cageContentSha256": "356fee83bf0aa6be4bb2c8558d0fcf302bdb76b8fa658bc6a2c491236d33459d",
+        "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640",
+        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "76a90acc2816fde084c2c5ff83b7dfc95ecfaec2f199195039b4e2b6771627d9",
+                "bodyFitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09",
                 "target": "src/Client/Assets/Art/Models/Garments/Trousers_Male.fbx",
-                "sha256": "d96e1d95a9b65138733bb41eac2ed846ef55689c735bce78f32bb9e49030c31e",
+                "sha256": "5d7991d1222d04ca1eadb196bfda46dbad7dff4bae03025321b48ac901ebbee1",
                 "data": "src/Client/Assets/Art/Models/Garments/Trousers_Male.json",
-                "dataSha256": "c61a6f14f1a9130e87e705c559501f86c51284c757498f44ce8a6330ee6f7f54"
+                "dataSha256": "5916a09e9d3b83b36944a620a48e2dc55e410ef7c82a31e1829efa48d8390b8e"
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "ab158f1ae1f785e52b7ea1f9a95839ccae30b2f287e35422437a3ffd43081819",
+                "bodyFitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e",
                 "target": "src/Client/Assets/Art/Models/Garments/Trousers_Female.fbx",
-                "sha256": "f4057048b7a5884e9179c2f9ed8c28f24730d3fd0305aed5506cafc9c304c262",
+                "sha256": "ac117c9431f85474b92bf4cb85028dcd82d5231ba3c159ecbf75d2cf7ab1a44c",
                 "data": "src/Client/Assets/Art/Models/Garments/Trousers_Female.json",
-                "dataSha256": "88827d81256f25c5c4a336e1871c7a47961428a98437bc8bb8c0c9077f9bfcb0"
+                "dataSha256": "7bba834300b0e7a7b6681c42ebd98fc95c1c26c69badfed9ea85b35b780d2307"
             }
         ],
         "materials": [

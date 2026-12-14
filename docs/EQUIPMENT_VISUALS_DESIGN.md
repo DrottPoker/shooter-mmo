@@ -908,7 +908,7 @@ in the assembly `Mmorpg.Client.Cloth`:
   each step keeps neighbouring chains between 0.6 and 1.4 of how far apart the
   target lays them, so a skirt hangs together and a knee tents it; the chains
   within their twist around the anchor's upright axis from the target, the
-  skirt 18 and the cloak 9 degrees, and toward each neighbour within 0.45 of the
+  skirt 18 and the cloak 6 degrees, and toward each neighbour within 0.45 of the
   angle to its target, so two chains never meet however close the legs push
   their targets; the bones at their lengths and within a cone around where the
   target points them; and the speed under 8 m/s against the anchor. Last, the
@@ -945,9 +945,14 @@ in the assembly `Mmorpg.Client.Cloth`:
 
   | Profile | Margin, slack | Hz root, tip | Damping root, tip | Cone root, tip | Twist | Wind per m/s, at most |
   | --- | --- | --- | --- | --- | --- | --- |
-  | Robe | 12 mm, 0.1 | 4, 2.5 | 0.6, 0.4 | 35, 60 degrees | 18 degrees | 0.6, 4 m/s² |
-  | Cloak | 20 mm, 0.05 | 2.5, 2.5 | 0.6, 0.6 | 40, 55 degrees | 9 degrees | 8, 30 m/s² |
+  | Robe | 15 mm, 0.1 | 4, 2.5 | 0.6, 0.4 | 35, 60 degrees | 18 degrees | 0.6, 4 m/s² |
+  | Cloak | 20 mm, 0.05 | 2.5, 2.5 | 0.6, 0.6 | 40, 55 degrees | 6 degrees | 8, 30 m/s² |
   | Hood | 10 mm, none | 6, 6 | 0.7, 0.7 | 20, 20 degrees | none | 0.3, 2 m/s² |
+
+  The robe keeps 15 mm of clearance so the back of the skirt clears the
+  shins on a jog and settles after a turn. Limiting the cloak to 6 degrees
+  keeps the robe under it in fast spins. The spin tests sample both bodies
+  every frame at 60 Hz.
 
   The cloak is as stiff at its hem as at its top and more damped, so it stays
   taut rather than flick up at its hem, and the wind of its speed leans it back

@@ -31,7 +31,7 @@ preview = load("art_pipeline/preview.py", "GARMENT_POSES")
 skinned = load("art_pipeline/skinned.py", "MAX_INFLUENCES", "FRAME_RATE")
 library = load("art_pipeline/library.py", "FRAME_RATE")
 checks = load("human_base/checks.py", "CHARACTERS", "BODIES", "_mirror_name", "TINY_AREA", "TINY_AREA_HIDDEN", "HIDDEN_PARTS",
-              "hips_jolt", "JOLT_TOLERANCE")
+              "hips_jolt", "JOLT_TOLERANCE", "knee_track", "WALK_KNEE_STEP", "WALK_KNEE_OFFSET")
 files = load("human_base/files.py", "LABELS")
 review = load("human_base/review.py", "BODIES")
 rig_review = load("human_base/rig_review.py", "WEIGHT_VIEWS")
@@ -88,7 +88,28 @@ class PoseTests(unittest.TestCase):
         for bone, turns in fist.items():
             for (axis, full), (half_axis, part) in zip(turns, half[bone]):
                 self.assertEqual(axis, half_axis)
-                self.assertAlmostEqual(part, full / 2)
+                if bone == "ThumbProximal_s" and axis == "Z":
+                    self.assertGreater(part / full, 0.5)
+                elif bone in ("ThumbIntermediate_s", "ThumbDistal_s"):
+                    self.assertTrue(0 < part / full < 0.5)
+                else:
+                    self.assertAlmostEqual(part, full / 2)
+
+    def test_gait_hands_keep_the_reviewed_fist_rotation_order(self):
+        # Inspect the turns before Blender converts them to mirrored quaternions.
+        hand_poses = types.SimpleNamespace(_fist=poses._fist, _turns=lambda _bone, turns, _side: turns)
+        gait = load("human_base/animate.py", "_hands", poses=hand_poses)
+        for closure in (0.0, animate.JOG.fist, 1.0):
+            local = {}
+            gait._hands(local, closure)
+            for bone, expected in poses._fist(closure).items():
+                for side, _ in animate.SIDES:
+                    turns = local[f"{bone[:-2]}_{side}"]
+                    self.assertEqual([axis for axis, _ in turns], [axis for axis, _ in expected])
+                    if closure == 1.0:
+                        self.assertEqual(turns, expected)
+        gait._hands(local, 0.5)
+        self.assertEqual(local["LittleProximal_R"], (("Z", 17.0), ("Y", -5.75), ("X", -37.0)))
 
     def test_the_fingers_of_the_pose_tables_are_the_fingers_of_the_skeleton(self):
         self.assertEqual(set(poses.FINGERS) | {"Thumb"}, set(cage.DIGITS))
@@ -301,6 +322,22 @@ class GaitTests(unittest.TestCase):
                 self.assertTrue(all(0.0 <= hold <= 1.0 for hold in holds))
                 # A leg that lets go leaves the hips more room than any leg lacks reach.
                 self.assertGreater(animate.SLACK, 0.2)
+
+    def test_a_knee_can_snap_sideways_with_a_stationary_foot(self):
+        step, offset = checks.knee_track([(0.1, 0.16, 0.08), (0.1, 0.112, 0.08)])
+        self.assertAlmostEqual(step, 0.048)
+        self.assertAlmostEqual(offset, 0.07)
+        self.assertGreater(step, checks.WALK_KNEE_STEP)
+        self.assertGreater(offset, checks.WALK_KNEE_OFFSET)
+
+    def test_the_walk_measurements_are_mirrored_and_allow_a_small_sway(self):
+        for sign in (-1, 1):
+            track = [(sign * hip, sign * knee, sign * 0.1) for hip, knee in [(0.09, 0.10), (0.10, 0.108)]]
+            step, offset = checks.knee_track(track)
+            self.assertAlmostEqual(step, 0.008)
+            self.assertAlmostEqual(offset, 0.008)
+            self.assertLess(step, checks.WALK_KNEE_STEP)
+            self.assertLess(offset, checks.WALK_KNEE_OFFSET)
 
     def test_the_hips_jolt_is_how_far_a_frame_lies_from_the_line_between_its_neighbours(self):
         self.assertEqual(checks.hips_jolt([0.8, 0.8, 0.8], False), 0.0)

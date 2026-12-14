@@ -15,7 +15,7 @@ namespace Mmorpg.Client.Gameplay
         // leaves a breathing body's legs room under it.
         public static readonly ClothProfile Robe = new ClothProfile
         {
-            Margin = 0.012f,
+            Margin = 0.015f,
             Slack = 0.1f,
             FrequencyRoot = 4f,
             FrequencyTip = 2.5f,
@@ -42,7 +42,7 @@ namespace Mmorpg.Client.Gameplay
             DampingTip = 0.6f,
             ConeRoot = 40f,
             ConeTip = 55f,
-            Twist = 9f,
+            Twist = 6f,
             Gravity = 1f,
             SpeedLean = 8f,
             SpeedLeanLimit = 30f,

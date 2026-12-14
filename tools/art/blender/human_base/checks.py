@@ -29,7 +29,7 @@ from mathutils.kdtree import KDTree
 
 from art_pipeline import bodies
 
-from . import files
+from . import files, uv_checks
 
 CHARACTERS = ("Male", "Female")
 BODIES = tuple(f"{label}_Body" for label in CHARACTERS)
@@ -51,6 +51,9 @@ SLIP_TOLERANCE = 0.015
 # From one frame to the next the hips' height may change its step by at most this much (m). A
 # smooth gait stays below 6 mm; a single frame that dips shows as a bounce in the game.
 JOLT_TOLERANCE = 0.015
+# Walk at 30 fps. A sideways snap during heel lift can leave foot slip unchanged.
+WALK_KNEE_STEP = 0.020
+WALK_KNEE_OFFSET = 0.045
 HEEL_BEHIND = 0.045
 # Closed, the lids' inner edges meet: at each place across the eye they lie at most LID_SLIT apart
 # around the eyeball, and one lies at most LID_STEP nearer to the eye's axis than the other, which
@@ -313,6 +316,17 @@ def _check_paint_uvs(label, parts, lines, failures):
         return
     mirrored = bodies.mirrored_materials(bodies.source_body(label).data)
     for material in sorted({m.name for o in parts for m in o.data.materials}):
+        triangles = []
+        for obj in parts:
+            mesh = obj.data
+            uv = np.array([item.uv for item in mesh.uv_layers[bodies.PAINT_UV].data])
+            for face in mesh.polygons:
+                if mesh.materials[face.material_index].name != material:
+                    continue
+                # Match the fan split used by the garment coverage checks and the client.
+                loops = list(face.loop_indices)
+                triangles.extend(uv[[loops[0], loops[k], loops[k + 1]]] for k in range(1, len(loops) - 1))
+        failures.extend(f"{label} {material} {bodies.PAINT_UV}: {problem}" for problem in uv_checks.problems(triangles))
         shared = bodies.shared_paint_texels([o.data for o in parts], material, material in mirrored)
         layout = "both sides apart, twice as wide" if material in mirrored else "as the skin UVs"
         lines.append(f"  paint UV map, {material}: {layout}, {shared} texels shared by both sides")
@@ -424,6 +438,7 @@ def rig(model_path, rigged_path, label, skeleton_path):
         found, broken = _lids_closed(label, skeleton.eyelids)
         lines += found
         failures += broken
+    _check_deformation(label, lines, failures)
     slip = _face_on_skull(label)
     lines.append(f"{label}: with the head turned and nodded on the neck, the face moves at most {slip * 1000:.2f} mm "
                  "against the skull")
@@ -431,6 +446,126 @@ def rig(model_path, rigged_path, label, skeleton_path):
         failures.append(f"{label}: the face moves {slip * 1000:.2f} mm against the skull when the head turns on the neck "
                         f"(at most {FACE_SLIP * 1000:.1f}): its skin follows the neck")
     return lines, failures
+
+
+def _crossings(points, triangles):
+    """Find non-adjacent triangles cutting through each other. Ignore tangency and contact."""
+    from mathutils.bvhtree import BVHTree
+
+    tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist(), all_triangles=True)
+    pairs = np.array([(i, j) for i, j in tree.overlap(tree) if i < j], dtype=int).reshape(-1, 2)
+    a, b = triangles[pairs[:, 0]], triangles[pairs[:, 1]]
+    pairs = pairs[~(a[:, :, None] == b[:, None, :]).any(axis=(1, 2))]
+    # Each face must straddle the other face's plane by more than a micron.
+    for first, second in ((0, 1), (1, 0)):
+        a, b = points[triangles[pairs[:, first]]], points[triangles[pairs[:, second]]]
+        normal = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
+        distance = np.einsum("ijk,ik->ij", b - a[:, :1], normal)
+        tolerance = np.linalg.norm(normal, axis=1) * 1e-6
+        pairs = pairs[(distance.min(axis=1) < -tolerance) & (distance.max(axis=1) > tolerance)]
+    return pairs
+
+
+def _section_depth(points, triangles, frame, offset):
+    """Front-to-back depth where the skin cuts a plane across a bone, in metres."""
+    local = (points - frame[:3, 3]) @ frame[:3, :3]
+    edges = triangles[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
+    y = local[:, 1] - offset
+    a, b = edges[(y[edges[:, 0]] <= 0) != (y[edges[:, 1]] <= 0)].T
+    if not len(a):
+        return 0.0
+    z = local[:, 2]
+    return float(np.ptp(z[a] + (z[b] - z[a]) * y[a] / (y[a] - y[b])))
+
+
+def _fold_regions(arm, rest, triangles, leg):
+    """Tag only the inside of each joint. Different limbs must never share a contact region."""
+    centres = rest[triangles].mean(axis=1)
+    tags = np.zeros(len(triangles), dtype=int)
+    for side, sign in (("R", 1), ("L", -1)):
+        joint = arm.data.bones[("LowerLeg_" if leg else "LowerArm_") + side]
+        frame = np.array(arm.matrix_world @ joint.matrix_local)
+        local = (centres - frame[:3, 3]) @ frame[:3, :3]
+        inside = local[:, 2] * (-1 if leg else 1) > 0
+        near = (local[:, 1] > -0.5 * joint.parent.length) & (local[:, 1] < 0.5 * joint.length)
+        tags[inside & near & (centres[:, 0] * sign > 0)] = sign
+    return tags
+
+
+def _check_profile(arm, rest, posed, triangles, leg, lines, failures):
+    """Check the calf and biceps where excessive blending used to hollow them out."""
+    part, segment = ("calf", "LowerLeg") if leg else ("biceps", "UpperArm")
+    for side, sign in (("R", 1), ("L", -1)):
+        bone = arm.pose.bones[f"{segment}_{side}"]
+        same_side = triangles[rest[triangles, 0].mean(axis=1) * sign > 0]
+        offset = 0.075 if leg else bone.length - 0.075
+        before = _section_depth(rest, same_side, np.array(arm.matrix_world @ bone.bone.matrix_local), offset)
+        after = _section_depth(posed, same_side, np.array(arm.matrix_world @ bone.matrix), offset)
+        description = f"{arm.name} {side} {part}: {before * 1000:.1f} mm at rest, {after * 1000:.1f} mm bent"
+        lines.append(description)
+        if not (before > 0 and 0.88 <= after / before <= 1.12):
+            failures.append(description + " (expected depth within 12% of rest)")
+
+
+def _check_deformation(label, lines, failures):
+    """Measure armpit stretch and hip compression, then check local folds in the review poses."""
+    from art_pipeline import poses
+
+    arm = bpy.data.objects[label]
+    body = bodies.source_body(label)
+    mesh = body.data
+    mesh.calc_loop_triangles()
+    vertices = np.array([tuple(t.vertices) for t in mesh.loop_triangles])
+    zones = np.array(bodies.ZONES)[bodies.zones_of(body)[[t.polygon_index for t in mesh.loop_triangles]]]
+    rest = bodies.world_positions(body)
+
+    def areas(points, triangles):
+        a, b, c = points[triangles].transpose(1, 0, 2)
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1)
+
+    tests = {name: pose for name, _, pose in poses.POSES}
+    try:
+        tests["knees"] = {"LowerLeg_s": (("X", -118),)}
+        tests["jaw"] = {"Jaw": (("X", -26),)}
+        tests["closing"] = poses._fist(0.75)
+        tests["right_angle"] = {"LowerArm_s": (("X", 90),)}
+        for name, parts in (
+                ("arms_up", ("UpperArms", "Torso")),
+                ("elbows", ("UpperArms", "Forearms")),
+                ("right_angle", ("UpperArms", "Forearms")),
+                ("knees", ("Thighs", "Shins")),
+                ("sit", ("Thighs", "Shins")),
+                ("sit", ("Pelvis", "Thighs")),
+                ("sit", ("Hands", "Thighs")),
+                ("jaw", ("Head", "Neck")),
+                ("closing", ("Hands",)),
+                ("fist", ("Hands",))):
+            poses.apply(arm, tests[name])
+            posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            triangles = vertices[np.isin(zones, parts)]
+            folds = np.zeros(len(triangles), dtype=int)
+            if name in ("knees", "elbows"):
+                folds = _fold_regions(arm, rest, triangles, name == "knees")
+            if name in ("arms_up", "knees", "sit", "elbows", "right_angle"):
+                ratio = areas(posed, triangles) / np.maximum(areas(rest, triangles), 1e-15)
+                low, high = np.where(folds != 0, 0.02, 0.1), 5.0 if name == "arms_up" else 3.0
+                lines.append(f"{label} {name} {parts}: triangle areas {ratio.min():.2f} to {ratio.max():.2f} times rest")
+                if not np.isfinite(ratio).all() or np.any(ratio < low) or ratio.max() > high:
+                    failures.append(f"{label} {name}: triangle area out of range in {parts}")
+            if name == "right_angle" or (name == "sit" and "Shins" in parts):
+                leg = name == "sit"
+                segment = vertices[zones == ("Shins" if leg else "UpperArms")]
+                _check_profile(arm, rest, posed, segment, leg, lines, failures)
+            pairs = _crossings(posed, triangles)
+            first, second = folds[pairs].T
+            internal = (first != 0) & (first == second)
+            count = int((~internal).sum())
+            lines.append(f"{label} {name}: {count} crossing triangle pairs in {parts}, "
+                         f"{internal.sum()} inside deep folds")
+            if count:
+                failures.append(f"{label} {name}: {count} crossing triangle pairs in {parts}")
+    finally:
+        poses.rest(arm)
 
 
 def _face_on_skull(label):
@@ -560,6 +695,13 @@ def hips_jolt(heights, loop):
     return max((abs(b - a) for a, b in zip(steps, steps[1:])), default=0.0)
 
 
+def knee_track(samples):
+    """Largest lateral step and offset from the hip-ankle midpoint on one side of a walk."""
+    step = max((abs(a[1] - b[1]) for a, b in zip(samples, samples[1:])), default=0.0)
+    offset = max((abs(knee - (hip + ankle) / 2) for hip, knee, ankle in samples), default=0.0)
+    return step, offset
+
+
 def clips(path, label):
     """Checks that a foot on the ground keeps its place in the Idle, Walk and Jog clips of an
     animation library on the armature label, when the character moves at the clip's speed, that
@@ -592,16 +734,28 @@ def clips(path, label):
         arm.animation_data.action_slot = action.slots[0]
         frames = int(action.frame_range[1])
         tracks = {}
+        knees = {"R": [], "L": []}
         hips = []
         for f in range(frames + 1):
             scene.frame_set(f)
             travelled = speed * f / animate.FPS
             hips.append((arm.matrix_world @ arm.pose.bones["Hips"].head).z)
             for side in ("R", "L"):
+                if name == "Walk":
+                    knees[side].append(tuple(arm.pose.bones[f"{part}_{side}"].head.x
+                                             for part in ("UpperLeg", "LowerLeg", "Foot")))
                 heel = arm.pose.bones[f"Foot_{side}"].matrix @ heels[side]
                 for point, where in (("ball", arm.pose.bones[f"Toes_{side}"].head), ("heel", heel)):
                     p = arm.matrix_world @ where
                     tracks.setdefault((side, point), []).append((p.z < ground[(side, point)], p.y + travelled))
+        if name == "Walk":
+            for side, samples in knees.items():
+                step, offset = knee_track(samples)
+                detail = (f"{label} {name} knee {side}: lateral step {step * 1000:.1f} mm, "
+                          f"offset from the hip-ankle midpoint {offset * 1000:.1f} mm")
+                lines.append(detail)
+                if step > WALK_KNEE_STEP or offset > WALK_KNEE_OFFSET:
+                    failures.append(f"{detail} exceeds the walking limits")
         slip = 0.0
         for track in tracks.values():
             run = []
