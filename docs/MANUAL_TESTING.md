@@ -4337,7 +4337,9 @@ Pick each body in turn in `Body`.
    the body. Expected result: the skirt and the cloak swing with the steps, the
    legs stay inside the skirt and in front of the cloak, the cloak is pushed
    back by legs that kick back, the cloak lies over the skirt, and its inside
-   shows from the front.
+   shows from the front. During `Jog`, watch the heel from behind. The
+   back of the robe should lift as the heel rises, with the cloak moving
+   over both legs and the hem hanging down beyond the heel.
    When the body falls, the legs swing up through the cloak and the skirt for a
    moment, as the art pipeline reports for `Death`, and then it lies in the
    robe and the cloak.

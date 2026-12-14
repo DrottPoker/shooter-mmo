@@ -1434,10 +1434,7 @@ namespace Mmorpg.Client.Cloth
                 followed.Dispose();
             }
 
-            // Shows a body's springs between their last two steps, faded in over its target, no
-            // nearer the body than the target, and laid with the target pose's collision as the body
-            // stands this frame, which leaves the target pose where it is, so a body in its target
-            // pose shows it.
+            // Collide the full swing against the current pose before fading it in over the target.
             private void Show(int handle, in ClothBodySlot slot, float scale, in ClothSpringBody body)
             {
                 var first = slot.ParticleStart;
@@ -1455,7 +1452,6 @@ namespace Mmorpg.Client.Cloth
                 for (var index = 0; index < count; index++)
                 {
                     targets[index] = Targets[first + index];
-                    followed[index] = math.lerp(targets[index], followed[index], body.Weight);
                 }
 
                 var free = new NativeArray<float3>(count, Allocator.Temp);
@@ -1472,6 +1468,24 @@ namespace Mmorpg.Client.Cloth
                     scale, Legs[handle], FrameCapsules, Chains, Particles, Capsules, Radii, Margins, Hanging, followed, first, Positions,
                     Directions, SpringSkips, false, Targets);
                 MeasurePushes(slot, free, first, Positions);
+                if (body.Weight < 1f)
+                {
+                    // Fade the resolved swings. A partial swing can hit a different surface and snap.
+                    for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
+                    {
+                        var chain = Chains[slot.ChainStart + chainIndex];
+                        var start = Positions[chain.ParticleStart];
+                        for (var index = 0; index < chain.BoneCount; index++)
+                        {
+                            var particle = chain.ParticleStart + index;
+                            var target = Targets[particle + 1] - Targets[particle];
+                            var swing = Positions[particle + 1] - start;
+                            start = Positions[particle + 1];
+                            Positions[particle + 1] = Positions[particle] + ClothMath.SlerpDirections(target, swing, body.Weight);
+                        }
+                    }
+                }
+
                 free.Dispose();
                 shown.Dispose();
                 followed.Dispose();

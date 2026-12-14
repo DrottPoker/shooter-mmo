@@ -157,6 +157,7 @@
         "placeSpan": 0.05,
         "limbShare": 0.9,
         "followReach": 0.3,
+        "heelLiftDot": 0.8,
         "layerGap": 0.01,
         "samples": 6,
         "maxSwingDegrees": 165,
