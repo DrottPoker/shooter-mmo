@@ -410,6 +410,26 @@ namespace Mmorpg.Client.Items
             return TryQueue(InventoryPredictedOperation.Use(item.DefinitionId), out error);
         }
 
+        // Uses one carried item of a definition without naming a stack, such as from a slot of
+        // the action bar: the same Use operation as TryUse, which the worker answers the same
+        // way. A definition the character carries none of, as the windows show the items, sends
+        // nothing.
+        public bool TryUseDefinition(string definitionId, out string error)
+        {
+            if (!CanStartOperation(out error))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(definitionId) || State.CarriedCount(definitionId) == 0)
+            {
+                error = Text("ui/items/use-not-carried");
+                return false;
+            }
+
+            return TryQueue(InventoryPredictedOperation.Use(definitionId), out error);
+        }
+
         public bool TryClaimRecovery(
             RecoveryDelivery delivery,
             Guid destinationContainerId,

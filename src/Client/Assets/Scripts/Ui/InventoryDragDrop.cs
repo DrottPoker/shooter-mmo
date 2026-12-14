@@ -599,7 +599,8 @@ namespace Mmorpg.Client.Ui
     }
 
     // A slot that takes drops. While an item is dragged or carried over it, its highlight shows
-    // whether the drop is valid.
+    // whether the drop is valid; it goes out when the pointer leaves, the slot takes the item, or
+    // the drag or carry ends any other way, such as by Escape.
     [DisallowMultipleComponent]
     public sealed class InventoryDropTarget : MonoBehaviour,
         IPointerEnterHandler,
@@ -626,7 +627,17 @@ namespace Mmorpg.Client.Ui
             Action<InventoryDragPayload> accepted,
             Action<ClientText> rejected)
         {
+            if (coordinator != null)
+            {
+                coordinator.DragEnded -= ClearHighlight;
+            }
+
             coordinator = dragCoordinator;
+            if (coordinator != null)
+            {
+                coordinator.DragEnded += ClearHighlight;
+            }
+
             highlight = highlightImage;
             validColor = valid;
             invalidColor = invalid;
@@ -705,6 +716,14 @@ namespace Mmorpg.Client.Ui
         private void OnDisable()
         {
             ClearHighlight();
+        }
+
+        private void OnDestroy()
+        {
+            if (coordinator != null)
+            {
+                coordinator.DragEnded -= ClearHighlight;
+            }
         }
 
         private bool Validate(InventoryDragPayload payload, out ClientText reason)

@@ -135,6 +135,7 @@ builder.Services.AddSingleton(combatRules);
 builder.Services.AddSingleton(appearanceCatalog);
 builder.Services.AddSingleton<CharacterLookStore>();
 builder.Services.AddSingleton(new CharacterAbilityBarStore(abilityCatalog));
+builder.Services.AddSingleton(new CharacterActionBarStore(abilityCatalog));
 builder.Services.AddSingleton(new DevelopmentBotLooks(appearanceCatalog, itemCatalog));
 builder.Services.AddSingleton<SimulationShardRules>();
 builder.Services.AddSingleton<CombatMetrics>();
@@ -173,6 +174,7 @@ builder.Services.AddSingleton(services => CharacterSessionStores.Create(
     services.GetRequiredService<CharacterItemStateStore>(),
     services.GetRequiredService<CharacterLookStore>(),
     services.GetRequiredService<CharacterAbilityBarStore>(),
+    services.GetRequiredService<CharacterActionBarStore>(),
     services.GetRequiredService<CharacterQuestLogStore>()));
 builder.Services.AddSingleton<QuestOperationExecutor>();
 builder.Services.AddSingleton<IWorldActorCapabilityHandler,

@@ -4,8 +4,8 @@ using Mmorpg.GameProtocol;
 namespace Mmorpg.Client.Networking
 {
     // The combat of the joined session: the attack and ability intents of the controlled
-    // character, its combat and ability state, its ability bar and the intents that change it,
-    // and the state and events of every combatant it sees.
+    // character, its combat and ability state, its ability bar and action bar and the intents
+    // that change them, and the state and events of every combatant it sees.
     public interface IRealtimeCombatChannel
     {
         event Action<RealtimeCombatIntentResult> CombatIntentCompleted;
@@ -28,11 +28,18 @@ namespace Mmorpg.Client.Networking
 
         event Action<RealtimeAbilityBarIntentResult> AbilityBarIntentCompleted;
 
+        // The controlled character's action bar, after the join and after every stored change.
+        event Action<RealtimeOwnerActionBar> OwnerActionBarReceived;
+
+        event Action<RealtimeActionBarIntentResult> ActionBarIntentCompleted;
+
         bool TrySendCombatIntent(RealtimeCombatIntent intent);
 
         bool TrySendAbilityIntent(RealtimeAbilityIntent intent);
 
         bool TrySendAbilityBarIntent(RealtimeAbilityBarIntent intent);
+
+        bool TrySendActionBarIntent(RealtimeActionBarIntent intent);
     }
 
     internal sealed class RealtimeCombatChannel : IRealtimeCombatChannel
@@ -45,6 +52,9 @@ namespace Mmorpg.Client.Networking
 
         private static readonly Func<RealtimeAbilityBarIntent, byte[]> EncodeAbilityBarIntent =
             RealtimeProtocol.EncodeAbilityBarIntent;
+
+        private static readonly Func<RealtimeActionBarIntent, byte[]> EncodeActionBarIntent =
+            RealtimeProtocol.EncodeActionBarIntent;
 
         private readonly RealtimeSession session;
         private readonly RealtimePresenceRegistry presence;
@@ -115,6 +125,20 @@ namespace Mmorpg.Client.Networking
                 RealtimeStates.Leaving,
                 "unexpected_ability_bar_intent_result",
                 "An ability bar intent result arrived without an active simulation session.");
+            messages.Register(
+                RealtimeMessageType.OwnerActionBar,
+                HandleOwnerActionBar,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_owner_action_bar",
+                "An owner action bar arrived without an active simulation session.");
+            messages.Register(
+                RealtimeMessageType.ActionBarIntentResult,
+                HandleActionBarIntentResult,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_action_bar_intent_result",
+                "An action bar intent result arrived without an active simulation session.");
         }
 
         public event Action<RealtimeCombatIntentResult> CombatIntentCompleted;
@@ -133,6 +157,10 @@ namespace Mmorpg.Client.Networking
 
         public event Action<RealtimeAbilityBarIntentResult> AbilityBarIntentCompleted;
 
+        public event Action<RealtimeOwnerActionBar> OwnerActionBarReceived;
+
+        public event Action<RealtimeActionBarIntentResult> ActionBarIntentCompleted;
+
         public bool TrySendCombatIntent(RealtimeCombatIntent intent)
         {
             return sender.TrySendIntent(intent, EncodeIntent, "Combat intent", RealtimeIntentKinds.Combat, intent?.OperationId ?? Guid.Empty);
@@ -147,6 +175,11 @@ namespace Mmorpg.Client.Networking
         public bool TrySendAbilityBarIntent(RealtimeAbilityBarIntent intent)
         {
             return sender.TrySendIntent(intent, EncodeAbilityBarIntent, "Ability bar intent", RealtimeIntentKinds.AbilityBar, intent?.OperationId ?? Guid.Empty);
+        }
+
+        public bool TrySendActionBarIntent(RealtimeActionBarIntent intent)
+        {
+            return sender.TrySendIntent(intent, EncodeActionBarIntent, "Action bar intent", RealtimeIntentKinds.ActionBar, intent?.OperationId ?? Guid.Empty);
         }
 
         private void HandleCombatIntentResult(byte[] packet)
@@ -271,6 +304,35 @@ namespace Mmorpg.Client.Networking
 
             sender.RecordIntentAnswered(result.OperationId);
             AbilityBarIntentCompleted?.Invoke(result);
+        }
+
+        private void HandleOwnerActionBar(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeOwnerActionBar(
+                    packet,
+                    out var bar,
+                    out var error))
+            {
+                session.FailProtocol("invalid_owner_action_bar", error);
+                return;
+            }
+
+            OwnerActionBarReceived?.Invoke(bar);
+        }
+
+        private void HandleActionBarIntentResult(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodeActionBarIntentResult(
+                    packet,
+                    out var result,
+                    out var error))
+            {
+                session.FailProtocol("invalid_action_bar_intent_result", error);
+                return;
+            }
+
+            sender.RecordIntentAnswered(result.OperationId);
+            ActionBarIntentCompleted?.Invoke(result);
         }
     }
 }

@@ -87,7 +87,7 @@ public sealed class SimulationSessionReleaseServiceTests
         var service = new SimulationSessionReleaseService(
             new GameServiceClient(httpClient),
             sessionStore,
-            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), questLogs),
+            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterActionBarStore(), questLogs),
             []);
         var session = CreateSession(Guid.NewGuid(), Guid.NewGuid(), "session-token", PlayerCarryState.Default);
         sessionStore.Register(session);

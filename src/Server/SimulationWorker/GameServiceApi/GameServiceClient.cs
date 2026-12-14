@@ -334,6 +334,20 @@ public sealed class GameServiceClient(
             cancellationToken);
     }
 
+    // Stores a session's whole action bar.
+    public Task<GameServiceResult<SimulationActionBar>> ChangeActionBarAsync(
+        Guid simulationSessionId,
+        SimulationActionBarChangeRequest request,
+        CancellationToken cancellationToken)
+    {
+        return PostAsync<SimulationActionBarChangeRequest, SimulationActionBar>(
+            "GameService.ChangeActionBar",
+            $"/api/simulation-sessions/{simulationSessionId}/action-bar",
+            request,
+            IsValidActionBar,
+            cancellationToken);
+    }
+
     public Task<GameServiceResult<SimulationSessionLeaseResponse>> ReleaseSimulationSessionAsync(
         Guid simulationSessionId,
         string workerRuntimeId,
@@ -755,6 +769,8 @@ public sealed class GameServiceClient(
             && (response.IsSyntheticBot ? response.Appearance is null : IsValidAppearance(response.Appearance))
             // Nor a stored ability bar.
             && (response.AbilityBar is null || (!response.IsSyntheticBot && IsValidAbilityBar(response.AbilityBar)))
+            // Nor a stored action bar.
+            && (response.ActionBar is null || (!response.IsSyntheticBot && IsValidActionBar(response.ActionBar)))
             // A development bot has no stored place or vitals.
             && (response.SavedState is null || (!response.IsSyntheticBot && IsValidSavedState(response.SavedState)))
             // Nor a level.
@@ -769,7 +785,18 @@ public sealed class GameServiceClient(
     // A whole bar of definition ids and empty slots, as GameService stores it.
     private static bool IsValidAbilityBar(SimulationAbilityBar? bar)
     {
-        return bar?.Slots is { Count: CharacterAbilityBarStore.SlotCount } slots
+        return IsValidSlotBar(bar?.Slots, CharacterAbilityBarStore.SlotCount);
+    }
+
+    private static bool IsValidActionBar(SimulationActionBar? bar)
+    {
+        return IsValidSlotBar(bar?.Slots, CharacterActionBarStore.SlotCount);
+    }
+
+    private static bool IsValidSlotBar(IReadOnlyList<string?>? slots, int slotCount)
+    {
+        return slots is not null
+            && slots.Count == slotCount
             && slots.All(slot => slot is null || ContentLayout.IsValidDefinitionId(slot));
     }
 

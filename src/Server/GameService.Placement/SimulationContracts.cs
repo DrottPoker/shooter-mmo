@@ -147,6 +147,10 @@ internal sealed record ConsumedSimulationJoinTicketResponse(
     // or a development bot; the worker then gives it the default bar.
     public SimulationAbilityBar? AbilityBar { get; init; }
 
+    // The character's stored action bar, or null when it never stored one, as for a new character
+    // or a development bot; the worker then gives it an empty bar.
+    public SimulationActionBar? ActionBar { get; init; }
+
     // The character's saved place and vitals, or null when it has none, as for a development bot.
     public SimulationSavedCharacterState? SavedState { get; init; }
 
@@ -278,6 +282,20 @@ internal sealed record SimulationAbilityBar(string?[] Slots)
 // The whole new ability bar of a session's character, whose abilities the worker checked against
 // its ability catalog.
 internal sealed record SimulationAbilityBarChangeRequest(
+    string? WorkerRuntimeId,
+    string? SessionToken,
+    string?[]? Slots);
+
+// A character's action bar: its slots in order, each an item definition id or null for an empty
+// slot.
+internal sealed record SimulationActionBar(string?[] Slots)
+{
+    public static SimulationActionBar From(CharacterActionBarState state) => new(state.Slots.ToArray());
+}
+
+// The whole new action bar of a session's character, whose items the worker found to be
+// consumables of its ability catalog.
+internal sealed record SimulationActionBarChangeRequest(
     string? WorkerRuntimeId,
     string? SessionToken,
     string?[]? Slots);

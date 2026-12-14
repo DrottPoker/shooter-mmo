@@ -23,6 +23,7 @@ internal sealed class ShardService(
     IQuestCatalogRevisionProvider questCatalogRevisionProvider,
     ICharacterAppearances characterAppearances,
     ICharacterAbilityBars characterAbilityBars,
+    ICharacterActionBars characterActionBars,
     ICharacterSimulationStates characterSimulationStates,
     ICharacterProgression characterProgression,
     PlacementMetrics metrics,
@@ -425,6 +426,10 @@ internal sealed class ShardService(
             new PostgresTransactionScope(connection, transaction),
             joinTicket.CharacterId,
             cancellationToken);
+        var actionBar = await characterActionBars.ReadAsync(
+            new PostgresTransactionScope(connection, transaction),
+            joinTicket.CharacterId,
+            cancellationToken);
         var savedState = await characterSimulationStates.ReadAsync(
             new PostgresTransactionScope(connection, transaction),
             joinTicket.CharacterId,
@@ -543,6 +548,7 @@ internal sealed class ShardService(
                 Equipment = carryState.Equipment,
                 Appearance = appearance is null ? null : SimulationAppearance.From(appearance),
                 AbilityBar = abilityBar is null ? null : SimulationAbilityBar.From(abilityBar),
+                ActionBar = actionBar is null ? null : SimulationActionBar.From(actionBar),
                 SavedState = savedState is null ? null : SimulationSavedCharacterState.From(savedState),
                 Progression = progression is null ? null : SimulationProgression.From(progression),
                 TransportKey = joinTicket.TransportKey

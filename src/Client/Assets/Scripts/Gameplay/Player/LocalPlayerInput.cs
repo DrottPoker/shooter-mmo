@@ -25,9 +25,12 @@ namespace Mmorpg.Client.Gameplay
         private const string ToggleAbilitiesActionName = "ToggleAbilities";
         private const string TargetNextActionName = "TargetNext";
 
-        // The keys 1 to 9 and 0 use the ability bar's slots 1 to 10.
+        // The keys 1 to 9 and 0 use the ability bar's slots 1 to 10, and Shift with them the
+        // action bar's slots 1 to 10.
         public const int AbilitySlotCount = 10;
+        public const int ActionSlotCount = 10;
         private const string AbilitySlotActionPrefix = "AbilitySlot";
+        private const string ActionSlotActionPrefix = "ActionSlot";
 
         private PlayerInput playerInput;
         private InputAction selectAction;
@@ -47,6 +50,7 @@ namespace Mmorpg.Client.Gameplay
         private InputAction toggleAbilitiesAction;
         private InputAction targetNextAction;
         private readonly InputAction[] abilitySlotActions = new InputAction[AbilitySlotCount];
+        private readonly InputAction[] actionSlotActions = new InputAction[ActionSlotCount];
 
         public bool IsConfigured { get; private set; }
 
@@ -148,13 +152,43 @@ namespace Mmorpg.Client.Gameplay
             return AbilitySlotActionPrefix + (slotIndex + 1);
         }
 
-        // The key of the slot at a zero-based index was pressed this frame.
+        // The name of the action of an action bar slot, ActionSlot1 to ActionSlot10, by its
+        // zero-based index.
+        public static string ActionSlotActionName(int slotIndex)
+        {
+            return ActionSlotActionPrefix + (slotIndex + 1);
+        }
+
+        // The key of the ability bar's slot at a zero-based index was pressed this frame without
+        // Shift. The plain digit's binding also fires while Shift is held, and then the digit is
+        // only the action bar's.
         public bool AbilitySlotPressedThisFrame(int slotIndex)
+        {
+            if (!IsConfigured || slotIndex < 0 || slotIndex >= AbilitySlotCount)
+            {
+                return false;
+            }
+
+            var action = abilitySlotActions[slotIndex];
+            return CountsAsAbilityPress(
+                action.WasPressedThisFrame(),
+                action.activeControl?.device as Keyboard ?? Keyboard.current);
+        }
+
+        // Shift and the key of the action bar's slot at a zero-based index were pressed this frame.
+        public bool ActionSlotPressedThisFrame(int slotIndex)
         {
             return IsConfigured
                 && slotIndex >= 0
-                && slotIndex < AbilitySlotCount
-                && abilitySlotActions[slotIndex].WasPressedThisFrame();
+                && slotIndex < ActionSlotCount
+                && actionSlotActions[slotIndex].WasPressedThisFrame();
+        }
+
+        // A digit's press counts for the ability bar only while Shift is up on the keyboard that
+        // pressed it.
+        internal static bool CountsAsAbilityPress(bool digitPressed, Keyboard keyboard)
+        {
+            return digitPressed && (keyboard == null || !keyboard.shiftKey.isPressed);
         }
 
         private void Awake()
@@ -178,8 +212,8 @@ namespace Mmorpg.Client.Gameplay
                 "LocalPlayerInput requires a PlayerInput actions asset containing "
                 + "Select, ContextMenu, PointerPosition, CameraOrbit, CameraOrbitDelta, CameraRotate, "
                 + "CameraZoom, Cancel, ToggleDebugMenu, ToggleAdminMenu, ToggleInventory, "
-                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, ToggleAbilities, TargetNext, and "
-                + "AbilitySlot1 to AbilitySlot10 actions.",
+                + "ToggleCharacterInventory, ToggleEquipmentInventory, ToggleQuestLog, ToggleAbilities, TargetNext, "
+                + "AbilitySlot1 to AbilitySlot10, and ActionSlot1 to ActionSlot10 actions.",
                 this);
         }
 
@@ -232,6 +266,12 @@ namespace Mmorpg.Client.Gameplay
             {
                 abilitySlotActions[index] = actions.FindAction(AbilitySlotActionName(index), false);
                 hasAbilitySlots = hasAbilitySlots && abilitySlotActions[index] != null;
+            }
+
+            for (var index = 0; index < ActionSlotCount; index++)
+            {
+                actionSlotActions[index] = actions.FindAction(ActionSlotActionName(index), false);
+                hasAbilitySlots = hasAbilitySlots && actionSlotActions[index] != null;
             }
 
             return hasAbilitySlots

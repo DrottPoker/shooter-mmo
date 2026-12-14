@@ -300,6 +300,13 @@ namespace Mmorpg.Client.Ui
                 PointerPosition());
         }
 
+        // The definition of a dragged or carried stack of any window, such as one dropped on the
+        // action bar.
+        internal bool TryGetDraggedDefinition(InventoryDragPayload payload, out string definitionId)
+        {
+            return TryFindStack(payload, out definitionId, out _);
+        }
+
         // The definition and quantity of a carried, equipped, or corpse stack.
         private bool TryFindStack(InventoryDragPayload payload, out string definitionId, out int stack)
         {

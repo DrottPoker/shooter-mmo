@@ -636,6 +636,22 @@ namespace Mmorpg.Client.Items
             NotifyChanged();
         }
 
+        // How many items of a definition the character carries in the shown state, pending
+        // predictions included, as the windows show them: the stacks in the inventory and in the
+        // equipped Bag, the carried containers of ItemContainerTypeIds.IsCarried. Allocates
+        // nothing.
+        public int CarriedCount(string definitionId)
+        {
+            var snapshot = FullSnapshot;
+            if (snapshot == null || string.IsNullOrEmpty(definitionId))
+            {
+                return 0;
+            }
+
+            return CountIn(snapshot.PermanentInventory, definitionId)
+                + CountIn(snapshot.EquippedBag?.Contents, definitionId);
+        }
+
         // Finds an item in the shown state.
         public bool TryFindItem(
             Guid itemInstanceId,
@@ -687,6 +703,27 @@ namespace Mmorpg.Client.Items
             return confirmedSnapshot == null
                 ? null
                 : new InventorySnapshotView(Catalog, WithEffectiveStorage(confirmedSnapshot), CharacterLevel);
+        }
+
+        private static int CountIn(InventoryContainer container, string definitionId)
+        {
+            if (container == null || !ItemContainerTypeIds.IsCarried(container.ContainerType))
+            {
+                return 0;
+            }
+
+            var count = 0;
+            var slots = container.Slots;
+            for (var index = 0; index < slots.Count; index++)
+            {
+                var item = slots[index].Item;
+                if (item != null && string.Equals(item.DefinitionId, definitionId, StringComparison.Ordinal))
+                {
+                    count += item.Quantity;
+                }
+            }
+
+            return count;
         }
 
         private static bool TryFindItem(

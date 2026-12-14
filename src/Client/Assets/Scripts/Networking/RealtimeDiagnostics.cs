@@ -62,6 +62,7 @@ namespace Mmorpg.Client.Networking
         public const string Admin = "admin";
         public const string Appearance = "appearance";
         public const string AbilityBar = "ability_bar";
+        public const string ActionBar = "action_bar";
     }
 
     // The counters, the owner snapshot sequence and its loss estimate, the newest server tick,

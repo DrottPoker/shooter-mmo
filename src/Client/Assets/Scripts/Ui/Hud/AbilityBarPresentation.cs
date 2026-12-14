@@ -6,12 +6,13 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // How a slot of the ability bar looks: the placeholder icon of an ability, a flat tile in its
-    // combat style's color with the initials of its name, and the texts and colors of its states.
-    // Only a Ready slot draws its tile at full brightness: a slot that cannot reach a target or
-    // lacks the mana dims its tile behind a bright edge, a cooldown darkens it under the sweep
-    // and its seconds in place of the initials, and an unavailable ability turns grey and dark.
-    // The slot whose ability the character casts wears a gold border over every state.
+    // How a slot of the ability bar or the action bar looks: the placeholder icon of an ability, a
+    // flat tile in its combat style's color with the initials of its name, and the texts and
+    // colors of the states that both bars share. Only a Ready slot draws its tile at full
+    // brightness: a slot that cannot reach a target or lacks the mana dims its tile behind a
+    // bright edge, a cooldown darkens it under the sweep and its seconds in place of the
+    // initials, and an unavailable ability, or an item the character does not carry, turns grey
+    // and dark. The slot whose ability the character casts wears a gold border over every state.
     public static class AbilityBarPresentation
     {
         public const float FlashSeconds = 0.3f;
@@ -33,8 +34,13 @@ namespace Mmorpg.Client.Ui
         public const float CooldownBrightness = 0.4f;
         public const float UnavailableBrightness = 0.3f;
 
+        // The counts an action bar slot shows most, made once.
+        private const int CachedCounts = 100;
+
         // The tenths below DecimalBelowSeconds, made once, so a running cooldown allocates no text.
         private static readonly string[] Tenths = BuildTenths();
+
+        private static readonly string[] Counts = BuildCounts();
 
         public static Color StyleColor(string combatStyle)
         {
@@ -87,6 +93,13 @@ namespace Mmorpg.Client.Ui
             }
 
             return Mathf.CeilToInt(remainingSeconds).ToString(CultureInfo.InvariantCulture);
+        }
+
+        // The carried count of an action bar slot, from texts made once below CachedCounts.
+        public static string CountText(int count)
+        {
+            var shown = Math.Max(0, count);
+            return shown < CachedCounts ? Counts[shown] : shown.ToString(CultureInfo.InvariantCulture);
         }
 
         // The edge of a slot: a bright red while it cannot reach a target, a bright blue without
@@ -170,6 +183,17 @@ namespace Mmorpg.Client.Ui
         private static Color Darker(Color color, float brightness)
         {
             return new Color(color.r * brightness, color.g * brightness, color.b * brightness, color.a);
+        }
+
+        private static string[] BuildCounts()
+        {
+            var texts = new string[CachedCounts];
+            for (var index = 0; index < CachedCounts; index++)
+            {
+                texts[index] = index.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return texts;
         }
 
         private static string[] BuildTenths()

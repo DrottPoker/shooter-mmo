@@ -25,7 +25,8 @@ public sealed class SimulationJoinService(
     ILogger<SimulationJoinService>? logger = null,
     SimulationSessionReleaseService? releaseService = null,
     PresenceMetrics? presenceMetrics = null,
-    CharacterAbilityBarStore? abilityBars = null)
+    CharacterAbilityBarStore? abilityBars = null,
+    CharacterActionBarStore? actionBars = null)
 {
     // One span covers the ticket consumption and any release a rejected join needs. The session
     // store counts the join as in flight until it registered its session or failed, because a
@@ -264,6 +265,13 @@ public sealed class SimulationJoinService(
             session.SimulationSessionId,
             session.SimulationSessionToken,
             consumedTicket.AbilityBar?.Slots);
+
+        // A character that never stored an action bar, and a development bot, gets an empty one.
+        actionBars?.Register(
+            session.CharacterId,
+            session.SimulationSessionId,
+            session.SimulationSessionToken,
+            consumedTicket.ActionBar?.Slots);
 
         if (keepsQuestLog)
         {

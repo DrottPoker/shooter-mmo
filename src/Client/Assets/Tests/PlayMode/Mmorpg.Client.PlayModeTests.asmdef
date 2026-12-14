@@ -18,7 +18,9 @@
     "Mmorpg.SharedTests",
     "LiteNetLib",
     "Unity.ResourceManager",
-    "Unity.TextMeshPro"
+    "Unity.TextMeshPro",
+    "Unity.InputSystem",
+    "Unity.InputSystem.TestFramework"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

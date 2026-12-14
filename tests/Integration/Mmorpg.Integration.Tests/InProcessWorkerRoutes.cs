@@ -8,6 +8,7 @@ using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Quests;
 using Mmorpg.GameService.Testing;
+using ServerActionBarRequest = Mmorpg.GameService.Placement.SimulationActionBarChangeRequest;
 using ServerCheckpointRequest = Mmorpg.GameService.Placement.SimulationCharacterCheckpointRequest;
 using ServerConsumeRequest = Mmorpg.GameService.Placement.ConsumeSimulationJoinTicketRequest;
 using ServerHeartbeatRequest = Mmorpg.GameService.Placement.SimulationSessionHeartbeatRequest;
@@ -20,8 +21,8 @@ using ServerReleaseRequest = Mmorpg.GameService.Placement.SimulationSessionRelea
 
 namespace Mmorpg.Integration.Tests;
 
-// Serves the worker's join ticket consume, session heartbeat, release, checkpoint, item
-// operations, quest log read, quest operations, quest drop read, and live Mob loot grants with the GameService
+// Serves the worker's join ticket consume, session heartbeat, release, checkpoint, action bar
+// change, item operations, quest log read, quest operations, quest drop read, and live Mob loot grants with the GameService
 // services, the routes' request types, and their HTTP result mapping, without a web host, so the
 // worker's own requests and response validation meet the real routes.
 internal sealed class InProcessWorkerRoutes(PostgresIntegrationTestContext context, string workerId)
@@ -73,6 +74,11 @@ internal sealed class InProcessWorkerRoutes(PostgresIntegrationTestContext conte
                 simulationSessionId,
                 workerId,
                 JsonSerializer.Deserialize<ServerReleaseRequest>(body, WebJson)!,
+                cancellationToken)).ToHttpResult(),
+            "action-bar" => (await scope.ServiceProvider.GetRequiredService<SimulationActionBarService>().ChangeAsync(
+                simulationSessionId,
+                workerId,
+                JsonSerializer.Deserialize<ServerActionBarRequest>(body, WebJson)!,
                 cancellationToken)).ToHttpResult(),
             "item-operations" => (await scope.ServiceProvider.GetRequiredService<SimulationItemMutationService>().ExecuteAsync(
                 workerId,

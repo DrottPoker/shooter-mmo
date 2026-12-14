@@ -164,6 +164,22 @@ namespace Mmorpg.GameProtocol
                 && HeaderSize + SizeOfOwnerAbilityBar(bar) <= MaximumPacketSize;
         }
 
+        // Whether the intent is valid and its packet fits the packet size, which ten long item ids
+        // can pass.
+        public static bool CanEncodeActionBarIntent(RealtimeActionBarIntent intent)
+        {
+            return IsValidActionBarIntent(intent)
+                && HeaderSize + SizeOfActionBarIntent(intent) <= MaximumPacketSize;
+        }
+
+        // Whether the bar is valid and its packet fits the packet size, which ten long item ids can
+        // pass.
+        public static bool CanEncodeOwnerActionBar(RealtimeOwnerActionBar bar)
+        {
+            return IsValidOwnerActionBar(bar)
+                && HeaderSize + SizeOfOwnerActionBar(bar) <= MaximumPacketSize;
+        }
+
         // The bytes that one event adds to a combat event batch, so the worker can split the
         // events of a tick into batches that each fit one packet.
         public static int CombatEventBatchEntrySize(RealtimeCombatEvent value)
@@ -267,5 +283,15 @@ namespace Mmorpg.GameProtocol
         public const string Unavailable = "ability_bar_unavailable";
         public const string Busy = "ability_bar_busy";
         public const string RateLimited = "ability_bar_rate_limited";
+    }
+
+    // The stable error codes of action bar intents, with the meanings of the ability bar's codes:
+    // an item on the bar that is not a consumable is Invalid.
+    public static class RealtimeActionBarErrorCodes
+    {
+        public const string Invalid = "action_bar_invalid";
+        public const string Unavailable = "action_bar_unavailable";
+        public const string Busy = "action_bar_busy";
+        public const string RateLimited = "action_bar_rate_limited";
     }
 }

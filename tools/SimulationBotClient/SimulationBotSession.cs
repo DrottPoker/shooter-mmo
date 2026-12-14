@@ -666,6 +666,12 @@ public sealed class SimulationBotSession
             case RealtimeMessageType.OwnerAbilityBar:
                 Decode<RealtimeOwnerAbilityBar>(packet, "invalid_owner_ability_bar", RealtimeProtocol.TryDecodeOwnerAbilityBar, out _);
                 break;
+            case RealtimeMessageType.ActionBarIntentResult:
+                Decode<RealtimeActionBarIntentResult>(packet, "invalid_action_bar_intent_result", RealtimeProtocol.TryDecodeActionBarIntentResult, out _);
+                break;
+            case RealtimeMessageType.OwnerActionBar:
+                Decode<RealtimeOwnerActionBar>(packet, "invalid_owner_action_bar", RealtimeProtocol.TryDecodeOwnerActionBar, out _);
+                break;
             default:
                 Fail(
                     "unexpected_message",

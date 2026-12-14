@@ -147,6 +147,10 @@ internal sealed record RealtimeTestCharacter(string Ticket, string Name)
     // the default bar.
     public SimulationAbilityBar? AbilityBar { get; init; }
 
+    // The action bar that GameService stored for the character, or none, so the worker gives it an
+    // empty bar.
+    public SimulationActionBar? ActionBar { get; init; }
+
     // The level and experience that the join ticket reads, or none, so a join sends no progression.
     public SimulationProgression? Progression { get; init; }
 }
@@ -171,6 +175,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
     {
         Options = options;
         AbilityBars = new CharacterAbilityBarStore(options.Abilities);
+        ActionBars = new CharacterActionBarStore(options.Abilities);
         Port = FindAvailableUdpPort();
         Config = CreateConfig(Port, options);
         GameService = new ScriptedGameServiceHandler();
@@ -255,7 +260,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
         ReleaseService = new SimulationSessionReleaseService(
             GameServiceClient,
             SessionStore,
-            CharacterSessionStores.Create(CharacterItemStateStore, Looks, AbilityBars, questLogStore),
+            CharacterSessionStores.Create(CharacterItemStateStore, Looks, AbilityBars, ActionBars, questLogStore),
             options.DetachedReleaseRetryDelays,
             Availability);
         Service = new RealtimeSimulationService(
@@ -273,7 +278,8 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                     options.EnableQuests ? options.QuestCatalog ?? QuestCatalog : null,
                     JoinLogger,
                     ReleaseService,
-                    abilityBars: AbilityBars),
+                    abilityBars: AbilityBars,
+                    actionBars: ActionBars),
                 ReleaseService,
                 SessionStore,
                 CharacterItemStateStore,
@@ -314,7 +320,8 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
                 CombatMetrics,
                 options.CombatRandom,
                 options.Abilities,
-                AbilityBars),
+                AbilityBars,
+                ActionBars),
             new AppearanceDependencies(
                 Looks,
                 AppearanceDependencies.SettingsFrom(AppearanceCatalog),
@@ -347,6 +354,9 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
 
     // The ability bars that the joins fill, of the options' ability catalog.
     public CharacterAbilityBarStore AbilityBars { get; }
+
+    // The action bars that the joins fill, of the options' ability catalog.
+    public CharacterActionBarStore ActionBars { get; }
 
     public WorldActorRuntime? WorldActorDocument { get; }
 
@@ -721,6 +731,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
         OnPlayerDeath = (_, request, _) => Task.FromResult(DefaultPlayerDeath(request));
         OnAppearanceChange = (sessionId, request, _) => Task.FromResult(DefaultAppearanceChange(sessionId, request));
         OnAbilityBarChange = (_, request, _) => Task.FromResult(Json(new SimulationAbilityBar(request.Slots)));
+        OnActionBarChange = (_, request, _) => Task.FromResult(Json(new SimulationActionBar(request.Slots)));
         OnQuestLog = (_, request, _) => Task.FromResult(QuestLog(request.CharacterId, 0));
         OnQuestOperation = (_, _, _) => Task.FromResult(
             Problem(HttpStatusCode.NotFound, "quest_not_found", "The quest catalog holds no such quest."));
@@ -946,6 +957,13 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
 
     public List<SimulationAbilityBarChangeRequest> AbilityBarChanges { get; } = [];
 
+    // Stores the bar as GameService would, unless a test answers otherwise.
+    public Func<Guid, SimulationActionBarChangeRequest, CancellationToken, Task<HttpResponseMessage>>
+        OnActionBarChange
+    { get; set; }
+
+    public List<SimulationActionBarChangeRequest> ActionBarChanges { get; } = [];
+
     public Func<Guid, SimulationAmmunitionConsumptionRequest, CancellationToken, Task<HttpResponseMessage>>
         OnAmmunitionConsumption
     { get; set; }
@@ -1140,6 +1158,7 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
             Equipment = character.Equipment,
             Appearance = character.IsSyntheticBot ? null : character.Appearance,
             AbilityBar = character.IsSyntheticBot ? null : character.AbilityBar,
+            ActionBar = character.IsSyntheticBot ? null : character.ActionBar,
             SavedState = character.SavedState,
             Progression = character.Progression,
             TransportKey = RealtimeTestTickets.TransportKeyOf(character.Ticket)
@@ -1416,6 +1435,18 @@ internal sealed class ScriptedGameServiceHandler : HttpMessageHandler
                 }
 
                 return await OnAbilityBarChange(simulationSessionId, change!, cancellationToken);
+            }
+
+            if (segments.Length == 4 && segments[3] == "action-bar")
+            {
+                var change = await request.Content!
+                    .ReadFromJsonAsync<SimulationActionBarChangeRequest>(cancellationToken);
+                lock (sync)
+                {
+                    ActionBarChanges.Add(change!);
+                }
+
+                return await OnActionBarChange(simulationSessionId, change!, cancellationToken);
             }
 
             if (segments.Length == 4 && segments[3] == "quest-log")

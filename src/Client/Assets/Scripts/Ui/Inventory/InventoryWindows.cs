@@ -466,10 +466,12 @@ namespace Mmorpg.Client.Ui
                 dragCoordinator.Cancel();
             }
 
+            // A closed window's slot gives up its tooltip; the HUD's slots share the view and
+            // keep theirs.
             refreshDeferred = false;
             if (tooltip != null && !IsAnyOpen)
             {
-                tooltip.Hide(null);
+                tooltip.HideTriggerTooltip();
             }
 
             if (equipment.Window.IsOpen)
@@ -493,6 +495,13 @@ namespace Mmorpg.Client.Ui
         }
 
         private void Start()
+        {
+            Begin();
+        }
+
+        // Start builds the windows and follows the states; a test that runs it by hand calls it
+        // itself.
+        internal void Begin()
         {
             if (controller != null)
             {

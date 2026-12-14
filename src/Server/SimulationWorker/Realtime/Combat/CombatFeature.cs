@@ -11,9 +11,9 @@ namespace Mmorpg.SimulationWorker.Realtime;
 
 // What combat needs beyond the realtime services. The item catalog always carries its stat
 // catalog, which gives every character its stats. The worker always loads the ability catalog;
-// without one, as in tests that leave it out, no ability exists. The ability bars are the store
-// that the join fills; without one, combat keeps an empty store of its own, and no bar holds an
-// ability.
+// without one, as in tests that leave it out, no ability exists. The ability and action bars are
+// the stores that the join fills; without one, combat keeps an empty store of its own, and no bar
+// holds anything.
 internal sealed record CombatDependencies(
     CombatRules Rules,
     ItemCatalogRuntimeDocument ItemCatalog,
@@ -23,7 +23,8 @@ internal sealed record CombatDependencies(
     CombatMetrics? Metrics,
     ICombatRandom? Random = null,
     AbilityCatalogRuntimeDocument? Abilities = null,
-    CharacterAbilityBarStore? AbilityBars = null)
+    CharacterAbilityBarStore? AbilityBars = null,
+    CharacterActionBarStore? ActionBars = null)
 {
     // Combat with the default rules, the given item catalog, no Mobs, and no GameService.
     public static CombatDependencies CreateDefault(ItemCatalogRuntimeDocument itemCatalog)
@@ -43,7 +44,8 @@ internal sealed record CombatDependencies(
             provider.GetRequiredService<CombatMetrics>(),
             provider.GetService<ICombatRandom>(),
             provider.GetRequiredService<AbilityCatalogRuntimeDocument>(),
-            provider.GetRequiredService<CharacterAbilityBarStore>()));
+            provider.GetRequiredService<CharacterAbilityBarStore>(),
+            provider.GetRequiredService<CharacterActionBarStore>()));
     }
 }
 
@@ -141,6 +143,7 @@ internal sealed class CombatFeature
             quests.DropRoller);
         var abilityCatalog = dependencies.Abilities ?? EmptyAbilityCatalog();
         var abilityBars = dependencies.AbilityBars ?? new CharacterAbilityBarStore(abilityCatalog);
+        var actionBars = dependencies.ActionBars ?? new CharacterActionBarStore(abilityCatalog);
         var lineOfSight = new CombatLineOfSight(core.CollisionWorld);
         Mobs = new MobSystem(
             core.Config,
@@ -199,6 +202,18 @@ internal sealed class CombatFeature
             core.Logger,
             core.GameServiceAvailability);
         AbilityBarIntentHandler.AddRoute(core.Registries.Routes, AbilityBars.HandleIntent);
+        ActionBars = new ActionBarIntentHandler(
+            core.Peers,
+            core.Sender,
+            actionBars,
+            core.OperationTracker,
+            core.Completions,
+            core.Teardown,
+            core.CompletionTargets,
+            dependencies.GameServiceClient,
+            core.Logger,
+            core.GameServiceAvailability);
+        ActionBarIntentHandler.AddRoute(core.Registries.Routes, ActionBars.HandleIntent);
         Mobs.AddTickPhase(core.Registries.TickPhases);
         Combat.AddTickPhase(core.Registries.TickPhases);
         var hooks = core.Registries.Hooks;
@@ -206,6 +221,7 @@ internal sealed class CombatFeature
         hooks.AddPlayerRemoved(Combat.OnPlayerEntityRemoved);
         hooks.AddPlayerJoined(Combat.OnPlayerJoined);
         hooks.AddPlayerJoined(AbilityBars.OnPlayerJoined);
+        hooks.AddPlayerJoined(ActionBars.OnPlayerJoined);
         hooks.AddConnectionEnded(Combat.OnConnectionEnded);
         hooks.AddPlayerChangedPlace(Combat.OnPlayerChangedPlace);
         core.Registries.ShutdownSteps.Add(RealtimeShutdownOrder.Combat, "combat", Combat.Clear);
@@ -218,6 +234,8 @@ internal sealed class CombatFeature
     public MobDeathProcessor MobDeaths { get; }
 
     public AbilityBarIntentHandler AbilityBars { get; }
+
+    public ActionBarIntentHandler ActionBars { get; }
 
     private static AbilityCatalogRuntimeDocument EmptyAbilityCatalog()
     {

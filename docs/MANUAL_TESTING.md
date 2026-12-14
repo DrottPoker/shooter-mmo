@@ -3703,6 +3703,63 @@ use behind another, a death or a reconnect while the spend is on its way, an
 answer of GameService that may hide a commit, a failed spend, and the
 equipment lockout. The cooldown is lost at a logout.
 
+### The Action Bar
+
+The action bar holds potions above the ability bar, as
+[Combat](GAME_FEATURES.md#combat) describes. Join with a new character, whose
+action bar is empty and which has 100 Gold, and the default ability bar. At
+Mira's `Trade` tab buy two Minor Healing Potions and one Minor Mana Potion,
+close the interaction, and press `I`.
+
+1. Look at the HUD. Expected result: a second row of ten empty slots of the
+   same size stands directly above the ability bar, with the keys `S1` to `S0`
+   in their corners.
+2. Drag the stack of Minor Healing Potions from Inventory onto slot `S1`, and
+   the Minor Mana Potion onto slot `S2`. Expected result: while you drag, the
+   slot under the pointer shows a green highlight; after each drop the slot
+   shows the potion's icon with `2` and `1` in its bottom right corner, and
+   both stacks stay where they were in Inventory.
+3. Drag an Iron Sword, or any item that is not a potion, onto slot `S3`.
+   Expected result: the slot shows a red highlight while you drag, the drop
+   changes nothing, the item stays, and the game messages say
+   `That item cannot be placed on the action bar.`
+4. Hover slot `S1`. Expected result: the Minor Healing Potion's tooltip shows
+   above the bars with `Carried 2`, its `Use:` line, and its cooldown, inside
+   the screen and over no slot.
+5. Close Inventory, select a Grey Wolf in the meadow south of the town, and let
+   it bite until about 20 health is missing. Press `Shift+1`. Expected result:
+   a green number rises over the character, the count on `S1` drops to `1`,
+   and both `S1` and `S2` darken with one sweep and count the shared cooldown
+   down in seconds in their upper right corner, clear of the count below and
+   of the key. `1` on the ability bar was not used.
+6. Press `Shift+2` while the cooldown runs. Expected result: the line above
+   the bars says `That is not ready yet.`, and `S2` still reads `1`.
+7. Press `1`. Expected result: Fire Bolt starts on the wolf, as before the
+   action bar; the action bar is not used.
+8. Once the cooldown ended, rest the pointer on `S1` and click it with the
+   left button while health is missing. Expected result: the last healing
+   potion is drunk, `S1` turns grey and dark with the count `0` and keeps the
+   potion's icon, and its tooltip stays with `Carried 0`. Click `S1`
+   again. Expected result: the line above the bars says
+   `You do not carry that item.` and nothing else happens.
+9. Press `I`, drag slot `S2` onto slot `S5`, then drag slot `S5` onto slot
+   `S1`. Expected result: the mana potion moves to `S5`, and then `S1` and
+   `S5` trade places. Drag slot `S5` onto the ground beside the bars. Expected
+   result: `S5` empties and the character does not walk.
+10. With Inventory open, try to drag slot `S1` onto the ability bar, and with
+    `K` open drag Fire Bolt's tile onto the action bar and an ability bar slot
+    onto the action bar. Expected result: no drop changes either bar, and no
+    message shows. Close Inventory and try to drag `S1`. Expected result: the
+    slot does not drag, and a click still uses it.
+11. Leave the Shard and join again. Expected result: the action bar is the one
+    stored last, with the counts of what the character carries.
+
+A drop while the last change still waits for the worker shows
+`Your action bar is still being saved.` on the line above the bars and changes
+nothing; the local worker answers within milliseconds, so the EditMode tests
+cover it. The worker's tests cover a bar with an item that is not a consumable,
+`action_bar_invalid`, and `action_bar_rate_limited`.
+
 ### The Combat HUD On Every Screen Size
 
 The HUD must fit every supported screen without overlap, as
@@ -3715,13 +3772,16 @@ Expected result at every size: the player frame in the top left corner with the
 name, `Level N`, health and mana bars with their outlined numbers, the attack
 status during an attack, and the arrow count; the target frame at the top
 center with the wolf's name, `Level 1`, health, and a thin red border on its
-dark plate; the ability bar centered above the experience bar; a refusal line,
-such as `You need a target.` after `2` without a target, just above the bar;
+dark plate; the ability bar centered above the experience bar and the action
+bar directly above it, as wide and with slots of the same size, its `S1` to
+`S0` keys and carried counts readable; a refusal line, such as
+`You need a target.` after `2` without a target, just above the action bar;
 the interaction panel above that line; the game messages panel at the bottom
 left, beside the interaction panel; and after a kill, a gained `+N XP` label
 right of the interaction panel, above the bar. Nothing overlaps or leaves the
-screen, the bar's slots keep their size, and the key labels and the refusal
-line still read clearly at 1024x768. With the interaction panel still open,
+screen, the bars' slots keep their size, and the key labels, the counts, and
+the refusal line still read clearly at 1024x768. Hover a slot of each bar: the
+tooltip stands above both bars and the refusal line, inside the screen. With the interaction panel still open,
 press `K`: the Abilities window stands right of the interaction panel, below
 the frames, and above the bar, its message line, and a rising `+N XP` label,
 clear of the game messages panel; its rows read clearly, and the tooltip of the

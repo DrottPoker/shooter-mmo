@@ -9,9 +9,10 @@ using Mmorpg.Testing;
 
 namespace Mmorpg.Integration.Tests;
 
-// The worker's own join, checkpoint, and release requests against GameService's routes: a
-// character joins, moves and is checkpointed, leaves with its final state, and joins again where
-// it left, with the health and mana it left with.
+// The worker's own join, checkpoint, action bar, and release requests against GameService's
+// routes: a character joins, moves and is checkpointed, stores its action bar, leaves with its
+// final state, and joins again where it left, with the health and mana it left with and the
+// action bar it stored.
 public sealed class CharacterStatePersistenceFlowIntegrationTests
 {
     private const string ShardId = "local-shard-1";
@@ -35,11 +36,21 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
         var releases = new SimulationSessionReleaseService(
             client,
             sessions,
-            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore()));
+            CharacterSessionStores.Create(new CharacterItemStateStore(), new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterActionBarStore(), new CharacterQuestLogStore()));
 
-        var first = await JoinAsync(context, client, player, cancellationToken);
+        var (first, firstTicket) = await JoinAsync(context, client, player, cancellationToken);
         Assert.Null(first.SavedState);
+        Assert.Null(firstTicket.ActionBar);
         sessions.Register(first);
+
+        // The player put two potions on the action bar; the worker stores the whole bar.
+        string?[] actionBar = ["potion.minor_healing", null, null, null, null, null, null, null, null, "potion.minor_mana"];
+        var storedBar = await client.ChangeActionBarAsync(
+            first.SimulationSessionId,
+            new SimulationActionBarChangeRequest(WorkerRuntimeId, first.SimulationSessionToken, actionBar),
+            cancellationToken);
+        Assert.True(storedBar.Succeeded, storedBar.Error?.Code + ": " + storedBar.Error?.Message);
+        Assert.Equal(actionBar, storedBar.Value!.Slots);
 
         // The character walked and took damage; the checkpoint saves it.
         var checkpoint = await client.CheckpointCharacterStatesAsync(
@@ -67,7 +78,8 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
             cancellationToken);
         Assert.Equal((0, 1), (late.Value!.Accepted, late.Value.Skipped));
 
-        var second = await JoinAsync(context, client, player, cancellationToken);
+        var (second, secondTicket) = await JoinAsync(context, client, player, cancellationToken);
+        Assert.Equal(actionBar, secondTicket.ActionBar!.Slots);
 
         var saved = second.SavedState;
         Assert.NotNull(saved);
@@ -82,7 +94,7 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
     }
 
     // Joins through the worker's consume request, as the worker's join service does.
-    private static async Task<ActiveSimulationSession> JoinAsync(
+    private static async Task<(ActiveSimulationSession Session, ConsumedSimulationJoinTicketResponse Ticket)> JoinAsync(
         PostgresIntegrationTestContext context,
         GameServiceClient client,
         IntegrationPlayer player,
@@ -101,6 +113,6 @@ public sealed class CharacterStatePersistenceFlowIntegrationTests
             ShardId,
             cancellationToken);
         Assert.True(consumed.Succeeded, consumed.Error?.Code + ": " + consumed.Error?.Message);
-        return ActiveSimulationSession.FromJoinTicket(consumed.Value!, DateTime.UtcNow);
+        return (ActiveSimulationSession.FromJoinTicket(consumed.Value!, DateTime.UtcNow), consumed.Value!);
     }
 }

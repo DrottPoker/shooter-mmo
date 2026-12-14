@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace Mmorpg.Client.Ui
 {
-    // How a slot of the ability bar shows a dragged ability: not at all, as a slot that takes the
+    // How a slot of a bar shows a dragged ability or slot: not at all, as a slot that takes the
     // drop, or as the slot under the pointer that takes it.
     public enum AbilityDropHighlight
     {
@@ -15,22 +15,28 @@ namespace Mmorpg.Client.Ui
         Hovered
     }
 
-    // What a drag of an ability carries: the ability, and the slot of the bar it left, or none
-    // for a row of the Abilities window.
+    // What a drag of the bars carries: the id a slot names, an ability or an item definition, the
+    // bar it belongs to, and the slot of that bar it left, or none for a row of the Abilities
+    // window, which drags an ability.
     public readonly struct AbilityDragPayload
     {
         public const int FromWindow = -1;
 
-        public AbilityDragPayload(string abilityId, int sourceSlotIndex)
+        public AbilityDragPayload(string id, int sourceSlotIndex, SlotBarKind bar = SlotBarKind.Ability)
         {
-            AbilityId = abilityId;
+            Id = id;
             SourceSlotIndex = sourceSlotIndex;
+            Bar = bar;
         }
 
-        public string AbilityId { get; }
+        // The ability, or for the action bar the item definition.
+        public string Id { get; }
 
-        // The zero-based slot of the bar the ability left, or FromWindow.
+        // The zero-based slot of the bar the id left, or FromWindow.
         public int SourceSlotIndex { get; }
+
+        // The bar the id belongs to: only that bar takes it.
+        public SlotBarKind Bar { get; }
 
         public bool IsFromBar
         {
@@ -46,28 +52,39 @@ namespace Mmorpg.Client.Ui
         {
             return new AbilityDragPayload(abilityId, slotIndex);
         }
+
+        public static AbilityDragPayload ForActionBarSlot(int slotIndex, string definitionId)
+        {
+            return new AbilityDragPayload(definitionId, slotIndex, SlotBarKind.Action);
+        }
     }
 
-    // What one drop asks the worker to store: the whole bar after it, since a change carries the
-    // whole bar, or nothing when it changes nothing. An ability from the window goes into the
-    // slot it lands on and replaces what was there, a bar slot dropped on another trades places
-    // with it, and a bar slot dropped anywhere that is not a slot empties. The bar the worker
-    // sent last decides, not the one drawn when the drag began, and a slot whose ability changed
-    // since the drag picked it up plans nothing.
+    // What one drop on a bar asks the worker to store: the whole bar after it, since a change
+    // carries the whole bar, or nothing when it changes nothing. An ability from the window goes
+    // into the slot of the ability bar it lands on and replaces what was there, a bar slot
+    // dropped on another of its bar trades places with it, and a bar slot dropped anywhere that
+    // is not a slot empties. A payload of the other bar, such as an ability on the action bar or
+    // an action bar slot on the ability bar, plans nothing. The bar the worker sent last decides,
+    // not the one drawn when the drag began, and a slot whose id changed since the drag picked it
+    // up plans nothing.
     public static class AbilityBarDrop
     {
         // A drop beside every slot of the bar.
         public const int Outside = -1;
 
-        public static bool TryPlan(AbilityBar bar, AbilityDragPayload payload, int targetSlotIndex, out AbilityBar changed)
+        public static bool TryPlan<TBar>(TBar bar, AbilityDragPayload payload, int targetSlotIndex, out TBar changed)
+            where TBar : SlotBar<TBar>, new()
         {
             changed = null;
-            if (bar == null || targetSlotIndex >= AbilityBar.SlotCount || payload.SourceSlotIndex >= AbilityBar.SlotCount)
+            if (bar == null
+                || payload.Bar != bar.Kind
+                || targetSlotIndex >= SlotBar<TBar>.SlotCount
+                || payload.SourceSlotIndex >= SlotBar<TBar>.SlotCount)
             {
                 return false;
             }
 
-            if (payload.IsFromBar && !string.Equals(bar[payload.SourceSlotIndex], payload.AbilityId, StringComparison.Ordinal))
+            if (payload.IsFromBar && !string.Equals(bar[payload.SourceSlotIndex], payload.Id, StringComparison.Ordinal))
             {
                 return false;
             }
@@ -78,9 +95,9 @@ namespace Mmorpg.Client.Ui
                     ? bar.With(payload.SourceSlotIndex, null)
                     : bar.Swapped(payload.SourceSlotIndex, targetSlotIndex);
             }
-            else if (targetSlotIndex >= 0 && !string.IsNullOrEmpty(payload.AbilityId))
+            else if (targetSlotIndex >= 0 && !string.IsNullOrEmpty(payload.Id))
             {
-                changed = bar.With(targetSlotIndex, payload.AbilityId);
+                changed = bar.With(targetSlotIndex, payload.Id);
             }
 
             if (changed == null || changed.HasSameSlots(bar))
@@ -93,13 +110,16 @@ namespace Mmorpg.Client.Ui
         }
     }
 
-    // Tells what a drag would carry from a source, or false when the source cannot be dragged
-    // now, such as an empty slot or a bar slot while the Abilities window is closed.
-    public delegate bool AbilityDragDescriber(out AbilityDragPayload payload, out string initials, out Color color);
+    // Tells what a drag would carry from a source and how its tile looks, or false when the
+    // source cannot be dragged now, such as an empty slot or a bar slot while the Abilities window
+    // is closed. The tile shows the icon, or without one the initials on the color.
+    public delegate bool AbilityDragDescriber(out AbilityDragPayload payload, out string initials, out Color color, out Sprite icon);
 
-    // The ability the player drags between the Abilities window and the bar with the left button
-    // held. A tile of the ability follows the pointer over every window and tooltip; Escape, a
-    // right click, or the end of its source cancels the drag. While a drag runs, in the frame it
+    // The ability the player drags between the Abilities window and the ability bar, or the slot
+    // of the action bar the player drags along that bar, with the left button held; both bars
+    // share the one drag, so one runs at a time. A tile of what is dragged follows the pointer
+    // over every window and tooltip; Escape, a right click, or the end of its source cancels the
+    // drag. While a drag runs, in the frame it
     // ended, and until the right button that cancelled it is released, the pointer belongs to
     // the drag, so that right click never opens the world menu or clicks a slot of a window, and
     // the release beside the bar never walks.
@@ -153,7 +173,14 @@ namespace Mmorpg.Client.Ui
         // source in canvas units. Only one drag runs at a time.
         public bool TryBegin(AbilityDragPayload payload, string initials, Color color, float size, PointerEventData eventData)
         {
-            if (IsDragging || string.IsNullOrEmpty(payload.AbilityId))
+            return TryBegin(payload, initials, color, null, size, eventData);
+        }
+
+        // Starts a drag with a tile of the icon, such as an item's, or without one of the
+        // initials on the color.
+        public bool TryBegin(AbilityDragPayload payload, string initials, Color color, Sprite icon, float size, PointerEventData eventData)
+        {
+            if (IsDragging || string.IsNullOrEmpty(payload.Id))
             {
                 return false;
             }
@@ -165,7 +192,15 @@ namespace Mmorpg.Client.Ui
             ghost = theme != null ? UiDragGhost.Create(shownRoot, GhostName, new Vector2(size, size), GhostPointerOffset) : null;
             if (ghost != null)
             {
-                AbilityTile.Create(theme, ghost.Rect, 1f, false).Show(initials ?? string.Empty, color, theme.TextColor);
+                var tile = AbilityTile.Create(theme, ghost.Rect, 1f, false);
+                if (icon != null)
+                {
+                    tile.ShowIcon(icon);
+                }
+                else
+                {
+                    tile.Show(initials ?? string.Empty, color, theme.TextColor);
+                }
             }
 
             Move(eventData);
@@ -317,7 +352,7 @@ namespace Mmorpg.Client.Ui
         // Whether a drag could start here now.
         public bool CanDrag
         {
-            get { return coordinator != null && describe != null && describe(out _, out _, out _); }
+            get { return coordinator != null && describe != null && describe(out _, out _, out _, out _); }
         }
 
         // Only the left button drags, and only what the source can drag now; any other press has
@@ -336,8 +371,8 @@ namespace Mmorpg.Client.Ui
                 || eventData.button != PointerEventData.InputButton.Left
                 || coordinator == null
                 || describe == null
-                || !describe(out var payload, out var initials, out var color)
-                || !coordinator.TryBegin(payload, initials, color, ((RectTransform)transform).rect.width, eventData))
+                || !describe(out var payload, out var initials, out var color, out var icon)
+                || !coordinator.TryBegin(payload, initials, color, icon, ((RectTransform)transform).rect.width, eventData))
             {
                 return;
             }
@@ -421,7 +456,7 @@ namespace Mmorpg.Client.Ui
         }
     }
 
-    // A slot of the bar that takes a dragged ability. It tells its owner when the pointer enters
+    // A slot of a bar that takes a dragged ability or slot. It tells its owner when the pointer enters
     // or leaves it, so the slot under the pointer shows the stronger highlight, and hands every
     // drop to its owner, which decides what the drop changes.
     [DisallowMultipleComponent]

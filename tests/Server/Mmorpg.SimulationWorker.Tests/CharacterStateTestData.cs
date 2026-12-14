@@ -24,7 +24,7 @@ internal static class CharacterStateTestData
     // The worker's per-character stores around the item state, with empty looks and quest logs.
     public static CharacterSessionStores SessionStores(CharacterItemStateStore itemStates)
     {
-        return CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore());
+        return CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterActionBarStore(), new CharacterQuestLogStore());
     }
 
     public static SimulationCharacterState Create(

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "8067be6966966681981c703b8325140cf3f6b0493d7a501858191823291ebd64",
+  "revision": "b8026ddaf2d53f9f6ecc5dac9aab0512d5f41e9ffb5f94e407152aabe29fa37e",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -99,6 +99,22 @@
     {
       "key": "message/account_session_replaced",
       "text": "This account logged in from another client."
+    },
+    {
+      "key": "message/action_bar_busy",
+      "text": "Your action bar is still being saved."
+    },
+    {
+      "key": "message/action_bar_invalid",
+      "text": "That item cannot go on your action bar."
+    },
+    {
+      "key": "message/action_bar_rate_limited",
+      "text": "You are changing your action bar too fast."
+    },
+    {
+      "key": "message/action_bar_unavailable",
+      "text": "Your action bar cannot be changed right now."
     },
     {
       "key": "message/ammunition_not_equipped",

@@ -271,7 +271,7 @@ The instruments of `Mmorpg.SimulationWorker.GameService`, which
 | `simulation_worker.game_service.available` | gauge | 1 while GameService answers the registry heartbeat, 0 while the worker counts it as unavailable. |
 | `simulation_worker.game_service.availability_changes` | counter | Changes of that state, labeled `state`: `unavailable` when an outage began, `available` when it ended. |
 | `simulation_worker.game_service.heartbeat_age` | gauge, s | Seconds since the last successful registry heartbeat; nothing before the first one. The worker stops in order once it passes `GameServiceOutageToleranceSeconds`, 120 by default. |
-| `simulation_worker.game_service.refused_intents` | counter | Durable client actions refused with `game_service_unavailable`, labeled `kind`: `item_operation`, `corpse_interaction`, `world_interaction`, `quest_intent`, `gathering`, `appearance`, `ability_bar`, or `admin_intent`. |
+| `simulation_worker.game_service.refused_intents` | counter | Durable client actions refused with `game_service_unavailable`, labeled `kind`: `item_operation`, `corpse_interaction`, `world_interaction`, `quest_intent`, `gathering`, `appearance`, `ability_bar`, `action_bar`, or `admin_intent`. |
 | `simulation_worker.game_service.abandoned_operations` | counter | Operations given up at the retry horizon, labeled `kind`: `player_death`, `mob_kill_credit`, or `mob_corpse`. Every one also writes an error line, so any value above zero needs a look. |
 
 The instruments of `Mmorpg.SimulationWorker.Presence`, which
@@ -301,7 +301,7 @@ describes, and when the worker holds its registration back:
 
 | Instrument | Type | Meaning |
 | --- | --- | --- |
-| `simulation_worker.game_service.call_failures` | counter | Calls that failed for a reason of the channel, labeled `route` and `reason`. `route` is the group of the call: `registry`, `session`, `join`, `checkpoint`, `item`, `corpse`, `quest`, `appearance`, or `ability_bar`. `reason` is `timeout`, `unreachable` when no connection came, `server_error` for a 5xx that GameService made, `no_problem` for an error status without a code, such as a proxy's error page, `invalid_response` for a success whose body failed its validation, or `authentication` for refused credentials. A refusal of the domain, such as a taken slot, is the call working and is not counted. |
+| `simulation_worker.game_service.call_failures` | counter | Calls that failed for a reason of the channel, labeled `route` and `reason`. `route` is the group of the call: `registry`, `session`, `join`, `checkpoint`, `item`, `corpse`, `quest`, `appearance`, `ability_bar`, or `action_bar`. `reason` is `timeout`, `unreachable` when no connection came, `server_error` for a 5xx that GameService made, `no_problem` for an error status without a code, such as a proxy's error page, `invalid_response` for a success whose body failed its validation, or `authentication` for refused credentials. A refusal of the domain, such as a taken slot, is the call working and is not counted. |
 | `simulation_worker.registry.renewals_withheld` | counter | Episodes in which the worker stopped renewing its registry lease because its realtime loop was silent for more than 5 seconds. Each also writes one error line, and any value above zero needs a restart of that worker. |
 
 ### GameService

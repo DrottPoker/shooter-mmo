@@ -122,6 +122,26 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(action.type, Is.EqualTo(InputActionType.Button), name);
                 Assert.That(action.bindings.Select(binding => binding.path), Is.EqualTo(new[] { "<Keyboard>/" + slotKeys[index] }), name);
             }
+
+            // Shift and the same keys use the action bar's slots 1 to 10, one Shift composite each
+            // that needs Shift held before the digit.
+            Assert.That(LocalPlayerInput.ActionSlotCount, Is.EqualTo(slotKeys.Length));
+            for (var index = 0; index < slotKeys.Length; index++)
+            {
+                var name = LocalPlayerInput.ActionSlotActionName(index);
+                Assert.That(name, Is.EqualTo("ActionSlot" + (index + 1)));
+                var action = actions.FindAction(name, false);
+                Assert.That(action, Is.Not.Null, name);
+                Assert.That(action.type, Is.EqualTo(InputActionType.Button), name);
+                var bindings = action.bindings;
+                Assert.That(bindings.Count, Is.EqualTo(3), name);
+                Assert.That(bindings[0].isComposite, Is.True, name);
+                Assert.That(bindings[0].path, Is.EqualTo("OneModifier(modifiersOrder=1)"), name);
+                Assert.That(bindings[1].name, Is.EqualTo("modifier"), name);
+                Assert.That(bindings[1].path, Is.EqualTo("<Keyboard>/shift"), name);
+                Assert.That(bindings[2].name, Is.EqualTo("binding"), name);
+                Assert.That(bindings[2].path, Is.EqualTo("<Keyboard>/" + slotKeys[index]), name);
+            }
         }
 
         [Test]

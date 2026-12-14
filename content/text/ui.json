@@ -111,6 +111,10 @@
       "text": "Abilities"
     },
     {
+      "key": "ui/action-bar/not-consumable",
+      "text": "That item cannot be placed on the action bar."
+    },
+    {
       "key": "ui/characters/body-in-world",
       "text": "This character is still in the world for about {seconds} more seconds. Enter World takes over its body where it stands."
     },
@@ -1049,6 +1053,14 @@
     {
       "key": "ui/inventory/tooltip-ammunition-damage",
       "text": "Adds {minimum}-{maximum} Damage"
+    },
+    {
+      "key": "ui/inventory/tooltip-carried",
+      "text": "Carried {quantity}"
+    },
+    {
+      "key": "ui/inventory/tooltip-category-carried",
+      "text": "{category}  ·  Carried {quantity}"
     },
     {
       "key": "ui/inventory/tooltip-category-quantity",

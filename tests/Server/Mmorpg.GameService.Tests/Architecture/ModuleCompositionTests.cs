@@ -36,6 +36,7 @@ public sealed class ModuleCompositionTests
         (typeof(ICharacterProgression), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterSimulationStates), "Mmorpg.GameService.Characters"),
         (typeof(ICharacterAbilityBars), "Mmorpg.GameService.Characters"),
+        (typeof(ICharacterActionBars), "Mmorpg.GameService.Characters"),
         (typeof(ISimulationSessionAuthority), "Mmorpg.GameService.Placement"),
         (typeof(ISimulationWorkerAuthority), "Mmorpg.GameService.Placement"),
         (typeof(ISimulationPresence), "Mmorpg.GameService.Placement"),

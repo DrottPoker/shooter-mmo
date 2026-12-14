@@ -75,7 +75,8 @@ public sealed partial class MigrationHistoryTests
         "202611281200_character_experience 2228ae4b10381e63d89d70822f358e16a2279e4942b759d0ff3e689b7b5026d4",
         "202612111200_iron_sword_off_hand 98e511adde9b9e5ac4ce30e241f84e2ee69911066681ef299df8fea476188592",
         "202612131200_admin_grant_currency 40342c82808b046fdd747f05f6437ff0bb0b17020e7197ccadd77b66dcb4a08a",
-        "202612131300_character_ability_bars bef28fc389f529615691675664a3cc0d155e6a1d606e723848f82fa46f2d2070"
+        "202612131300_character_ability_bars bef28fc389f529615691675664a3cc0d155e6a1d606e723848f82fa46f2d2070",
+        "202612141200_character_action_bars c622a5bff9c7f32290b3a94024c00e5f5b08c06af13d1f4fe35da6379d52b028"
     ];
 
     [Fact]
