@@ -95,6 +95,22 @@ class PoseTests(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(part, full / 2)
 
+    def test_gait_hands_keep_the_reviewed_fist_rotation_order(self):
+        # Inspect the turns before Blender converts them to mirrored quaternions.
+        hand_poses = types.SimpleNamespace(_fist=poses._fist, _turns=lambda _bone, turns, _side: turns)
+        gait = load("human_base/animate.py", "_hands", poses=hand_poses)
+        for closure in (0.0, animate.JOG.fist, 1.0):
+            local = {}
+            gait._hands(local, closure)
+            for bone, expected in poses._fist(closure).items():
+                for side, _ in animate.SIDES:
+                    turns = local[f"{bone[:-2]}_{side}"]
+                    self.assertEqual([axis for axis, _ in turns], [axis for axis, _ in expected])
+                    if closure == 1.0:
+                        self.assertEqual(turns, expected)
+        gait._hands(local, 0.5)
+        self.assertEqual(local["LittleProximal_R"], (("Z", 17.0), ("Y", -5.75), ("X", -37.0)))
+
     def test_the_fingers_of_the_pose_tables_are_the_fingers_of_the_skeleton(self):
         self.assertEqual(set(poses.FINGERS) | {"Thumb"}, set(cage.DIGITS))
 

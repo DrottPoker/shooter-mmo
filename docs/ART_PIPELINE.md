@@ -2060,7 +2060,9 @@ In the seated test the hands rest on the thighs. The checks include the
 clearance between the hands and the thighs, and between fingers both at
 three quarters of the curl and in a closed fist. The rig review keys
 both directions of the curl so the thumb moves clear of the index finger
-before folding across it. The animation library keeps its authored clips
+before folding across it. When generating a starting jog, the gait model
+applies finger spread and roll before bending each knuckle, in the same
+order as the reviewed fist. The animation library keeps its authored clips
 when the preview bodies are refreshed.
 
 ### Edit The Human Base Characters

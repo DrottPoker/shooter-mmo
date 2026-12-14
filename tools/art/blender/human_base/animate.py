@@ -278,11 +278,10 @@ def _hands(local, fist, curl=None):
                for segment, angle in zip(SEGMENTS, angles)}
     relaxed.update({f"Thumb{segment}_s": (("X", -angle),) for segment, angle in zip(SEGMENTS, RELAXED_THUMB)})
     for bone in relaxed:
-        turns = {}
+        # Blend the bend in place so spread and roll still precede it.
+        turns = dict(closed[bone])
         for axis, angle in relaxed[bone]:
             turns[axis] = turns.get(axis, 0.0) + angle * (1 - fist)
-        for axis, angle in closed[bone]:
-            turns[axis] = turns.get(axis, 0.0) + angle
         for side, _x in SIDES:
             more = 1.0 + (curl or {}).get(side, 0.0)
             local[f"{bone[:-2]}_{side}"] = _turn(f"{bone[:-2]}_{side}", tuple((a, v * more) for a, v in turns.items()))
