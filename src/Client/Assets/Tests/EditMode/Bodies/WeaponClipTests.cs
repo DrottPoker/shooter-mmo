@@ -570,10 +570,21 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // On both bodies the other hand takes the greataxe's haft where GreataxeSwing brings it near
-        // and holds it exactly there, and lets it be in the hold pose.
+        private static void AssertSwingArm(Animator animator, Vector3 spine, Vector3 axis,
+            HumanBodyBones lowerArm, HumanBodyBones hand, HumanBodyBones finger, string at)
+        {
+            var elbow = animator.GetBoneTransform(lowerArm).position;
+            var wrist = animator.GetBoneTransform(hand).position;
+            var knuckle = animator.GetBoneTransform(finger).position;
+            // Keep elbow centers outside the torso and wrists close to the line of the forearm.
+            var clearance = Vector3.ProjectOnPlane(elbow - spine, axis).magnitude;
+            Assert.That(clearance, Is.GreaterThan(0.18f), at + " " + lowerArm);
+            Assert.That(Vector3.Angle(wrist - elbow, knuckle - wrist), Is.LessThan(30f), at + " " + hand);
+        }
+
+        // The grip correction must preserve the turn of the wrist as the body turns through the swing.
         [Test]
-        public void TheOtherHandTakesTheGreataxeWhereItsSwingBringsItToTheHaft()
+        public void GreataxeSwingKeepsBothArmsClearAndTheOffHandOnTheHaft()
         {
             var scene = EditorSceneManager.NewPreviewScene();
             try
@@ -598,20 +609,30 @@ namespace Mmorpg.Client.Tests.EditMode
                         var hold = animator.GetLayerIndex(HumanLocomotion.MainHandHoldLayer);
                         var action = animator.GetLayerIndex(HumanLocomotion.ActionLayer);
 
-                        // The strike, GreataxeSwing's frame 15 of 40, has the other hand on the haft.
+                        var hand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+                        var spine = animator.GetBoneTransform(HumanBodyBones.Spine);
+                        var neck = animator.GetBoneTransform(HumanBodyBones.Neck);
                         animator.Play(HumanLocomotion.IdleState, 0, 0f);
                         animator.Play("HoldGreataxe", hold, 0f);
                         animator.SetLayerWeight(hold, 1f);
-                        animator.Play("GreataxeSwing", action, 15f / 40f);
                         animator.SetLayerWeight(action, 1f);
-                        animator.Update(0f);
-                        OffHandToolGrip.Target(socket, appearance.Weapon.OffHandGrip, out var grip, out _);
-                        var missed = (offSocket.position - grip).magnitude;
-                        Assert.That(missed, Is.LessThan(OffHandToolGrip.FarMeters), path + " brings the other hand near the haft");
-                        Assert.That(appearance.PinOffHand(1f), Is.GreaterThan(0f), path);
-                        Assert.That((offSocket.position - grip).magnitude, Is.LessThan(missed + 0.001f), path);
-                        TestContext.WriteLine(path + ": the swing brings the other hand " + (missed * 100f).ToString("F1")
-                            + " cm from the haft, the pin " + ((offSocket.position - grip).magnitude * 100f).ToString("F1") + " cm");
+                        const int lastFrame = 40;
+                        for (var frame = 0; frame <= lastFrame; frame++)
+                        {
+                            var at = path + " frame " + frame;
+                            animator.Play("GreataxeSwing", action, (float)frame / lastFrame);
+                            animator.Update(0f);
+                            var rotation = hand.rotation;
+                            OffHandToolGrip.Target(socket, appearance.Weapon.OffHandGrip, out var grip, out _);
+                            Assert.That(appearance.PinOffHand(1f), Is.GreaterThan(0.95f), at);
+                            Assert.That(Vector3.Distance(offSocket.position, grip), Is.LessThan(0.005f), at);
+                            Assert.That(Quaternion.Angle(rotation, hand.rotation), Is.LessThan(0.1f), at);
+                            var axis = neck.position - spine.position;
+                            AssertSwingArm(animator, spine.position, axis, HumanBodyBones.LeftLowerArm,
+                                HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, at);
+                            AssertSwingArm(animator, spine.position, axis, HumanBodyBones.RightLowerArm,
+                                HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, at);
+                        }
 
                         // In the hold pose the other hand hangs free.
                         animator.SetLayerWeight(action, 0f);

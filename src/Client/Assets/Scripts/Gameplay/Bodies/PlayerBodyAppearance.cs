@@ -643,7 +643,12 @@ namespace Mmorpg.Client.Gameplay
 
             if (both == weapon)
             {
-                weight *= OffHandToolGrip.NearWeight(handBones.Socket, both.OffHandGrip, handBones.OffSocket);
+                // Retarget the contact point without replacing the attack's wrist rotation with the tool pose.
+                var target = handBones.Socket.TransformPoint(both.OffHandGrip);
+                weight *= OffHandToolGrip.NearWeight(target, handBones.OffSocket.position);
+                OffHandToolGrip.Place(handBones.Shoulder, handBones.UpperArm, handBones.LowerArm, handBones.Hand,
+                    handBones.OffSocket, target, handBones.Hand.rotation, weight);
+                return weight;
             }
 
             OffHandToolGrip.Pin(handBones.Socket, both.OffHandGrip, handBones.Shoulder, handBones.UpperArm,

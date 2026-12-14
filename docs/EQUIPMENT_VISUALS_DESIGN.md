@@ -1240,12 +1240,11 @@ A weapon may name how its arm holds it and what its body does when it attacks:
   shield in the off hand makes no attack, and an attack of the off hand for a
   body that shows no weapon there plays nothing.
 - **The Iron Greataxe** names `HoldGreataxe`, the haft resting on the right
-  shoulder with the edge up, and `GreataxeSwing`, a cock, a two-handed swing
-  turning the torso, and a follow-through, 1.33 s, striking 0.6 s in. It names
-  where the other hand holds the haft. Clips are keyed on the male body and
-  retargeted, so while the swing plays, the other hand takes the haft wherever
-  the clip brings it within 6 cm of that point, and lets it be beyond 18 cm,
-  with the fingers of that hand closing as it takes it, like a pickaxe's.
+  shoulder with the edge up. In `GreataxeSwing` the character shifts weight,
+  steps forward with the left foot, turns through the swing and recovers over
+  1.33 s, striking 0.6 s in. Both hands stay on the haft throughout the clip.
+  Each wrist turns independently. The [off-hand correction](UNITY_CLIENT_ARCHITECTURE.md#player-bodies)
+  keeps the contact point when the animation plays on another body.
 - **The Training Shortbow** is held in the left hand: its item is a main-hand
   weapon that blocks the off hand, and its attachment's socket is `off_hand`. It
   names `HoldBow`, the left arm holding it down and forward, which the layer

@@ -2702,7 +2702,14 @@ tool's grip frame through a swing in a plane, with both hands reaching its haft
 by analytic two-bone IK, and the weapons' hold and attack clips are keyed with
 the same scripted arm and leg rig from searched grip frames that keep the wrists
 and forearms near their neutral range and every arm inside the humanoid muscle
-ranges. The library's review sheet shows every clip as eight frames on both
+ranges. To edit the two-handed attack, open
+`art/Animations/Human_Actions/Human_Actions.blend`, select `Humanoid` and choose
+`GreataxeSwing` in the Action Editor. The action keeps the editable rotation
+and hip curves at quarter-frame intervals. Its pose markers identify the start,
+wind-up, release, follow-through and recovery. Keep the release at frame 18
+when adjusting the motion to the existing attack timing.
+
+The library's review sheet shows every clip as eight frames on both
 bodies, from the front right and from the back left, with a tool held in the
 rows of the clip it is used with and a weapon in the rows of its hold and attack
 clips.
