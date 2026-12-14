@@ -515,10 +515,10 @@ namespace Mmorpg.Client.Tests.EditMode
         // The window stands right of the centre column, inside the screen at every supported
         // size: below the frames and the top at which the windows start, above the rise of a
         // gained experience label, and clear of the interaction panel, the game messages, the
-        // bar, and its message line, so the character, its fights, and the bar stay in view and a
+        // bar, its message line, and the cast bar, so the character, its fights, and the bar stay in view and a
         // drag to the bar is short. Its rows show whole at a readable size. The tooltip of the
         // first and the last row stands inside the screen, the gap from the window's edge on the
-        // side with room, never over the window, the bar, or the message line. Every root canvas
+        // side with room, never over the window, the bar, the message line, or the cast bar. Every root canvas
         // lays out on the size its own CanvasScaler gives that screen.
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
@@ -574,6 +574,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 ["target frame"] = CanvasRect(hud.TargetFrame.Root),
                 ["ability bar"] = CanvasRect(hud.Bar.Plate),
                 ["message line"] = CanvasRect(hud.MessageLine.Rect),
+                ["cast bar"] = CanvasRect(hud.CastBar.Rect),
                 ["interaction panel"] = CanvasRect(interaction),
                 ["game messages"] = CanvasRect(messagePanel),
                 ["experience gain"] = gainTravel
@@ -611,7 +612,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(tip.Overlaps(shown), Is.False, "The tooltip " + tip + " covers the window " + shown);
                 Assert.That(tip.Overlaps(pieces["ability bar"]), Is.False, "The tooltip covers the bar.");
                 Assert.That(tip.Overlaps(pieces["message line"]), Is.False, "The tooltip covers the message line.");
-                Assert.That(tip.yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax + AbilitiesWindow.TooltipGap - 0.01f));
+                Assert.That(tip.Overlaps(pieces["cast bar"]), Is.False, "The tooltip covers the cast bar.");
+                Assert.That(tip.yMin, Is.GreaterThanOrEqualTo(pieces["cast bar"].yMax + AbilitiesWindow.TooltipGap - 0.01f));
                 Assert.That(tip.xMax, Is.EqualTo(shown.xMin - AbilitiesWindow.TooltipGap).Within(0.01f), "Left of the window, the gap from its edge.");
                 tooltip.Hide(row);
             }

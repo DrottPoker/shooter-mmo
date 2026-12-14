@@ -25,9 +25,23 @@ tick, checks the [requirements](#requirements) there, refuses an ability out of 
 starts the ability's own cooldown and the global cooldown, deals the damage at
 once through the hit path of the auto attack, and answers. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
-to end; Fire Bolt, which has a cast time, and Mend, which heals, are refused as
-not available yet. A released ability plays the caster's attack clip as a
-placeholder. The messages are in [Realtime Protocol](REALTIME_PROTOCOL.md).
+to end; Mend, which heals, is refused as not available yet. A released ability
+plays the caster's attack clip as a placeholder, and a Magic or Ranged one
+flies the projectile of its weapon's attacks up to the impact tick that its
+release names. The messages are in
+[Realtime Protocol](REALTIME_PROTOCOL.md).
+
+Implemented as well: [casting](#casting) of a damage ability with a cast time,
+which Fire Bolt proves. The cast starts in the combat phase with the global
+cooldown and spends nothing, holds the auto attack, and releases at its release
+tick through the same code as an instant ability; it cancels on the causes of
+[Casting](#casting) as built. A Damage effect of a Magic or Ranged ability
+flies at the projectile speed of the caster's main-hand weapon and lands
+through the projectile path of the auto attack; this holds for an instant one
+too. The client shows the character's own cast in a cast bar above the message
+line, marks the slot of the cast, says that a press during the cast is not
+sent, and walks no approach while the cast runs, as
+[Combat](GAME_FEATURES.md#combat) describes.
 
 Implemented as well: [the target](#the-target) in the client. A click selects
 or attacks, `Tab` picks hostiles, a ring on the ground marks the target, and
@@ -74,9 +88,10 @@ the worker sends the stored bar. The Debug menu's Abilities tab keeps its bar
 section as a check. What the player sees is in [Combat](GAME_FEATURES.md#combat).
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
-casting with its cast bar, the Heal effect, the target rules for friendly
-targets, the action bar and its storage, the target frame's cast and status
-effects, and the icon of a definition.
+the Heal effect, the target rules for friendly targets, the action bar and its
+storage, the cast of other characters and of the target in the target frame,
+status effects, the Interrupt effect, cast animations and effects, and the icon
+of a definition.
 
 ## Goals
 
@@ -268,11 +283,26 @@ with the reason otherwise, which the client shows:
 - An instant ability releases at once.
 - An ability with a cast time starts its cast, shows a cast bar, and releases
   when the cast ends. The mana is spent and the cooldown starts at the release.
-- Starting to move cancels a cast, unless the ability is usable while moving.
-  So do a target that dies or becomes invalid, a lost line of sight at the
-  release, and an Interrupt effect. A cancelled cast costs no mana and starts no
-  cooldown of its own.
-- Taking damage neither delays nor cancels a cast.
+- A cast passes the same checks as an instant ability when it starts, and spends
+  neither mana nor ammunition then. A character that casts is refused every
+  ability, with "You are already casting."; that check comes directly after the
+  equipment change lockout.
+- SimulationWorker advances the casts in the combat phase after the projectiles
+  that land and before the ability intents, in entity id order. Each tick it
+  cancels a cast, in this order, when the caster died or left; when the caster
+  moves and the ability is not usable while moving; when the target died, left,
+  or is no longer a valid target; and when the caster's equipment changed, the
+  equipment change lockout holds it, or its weapons no longer meet the weapon
+  requirement. At the release tick it cancels the cast without line of sight to
+  the target or without the mana, and releases it otherwise. Range is not
+  checked again at the release.
+- An Interrupt effect will cancel a cast too. A cancelled cast costs no mana and
+  starts no cooldown of its own.
+- Taking damage neither delays nor cancels a cast. Changing the ability bar or
+  the selected target does not cancel it either.
+- A Damage effect of a Magic or Ranged ability flies like the auto attack of the
+  caster's main-hand weapon and lands after the flight; a Melee ability, and a
+  weapon without a projectile, hits at the release.
 
 ### Cooldowns
 

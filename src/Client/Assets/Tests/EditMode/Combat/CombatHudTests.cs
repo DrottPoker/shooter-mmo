@@ -17,8 +17,9 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // What the combat HUD shows: the message line's texts for every refusal and its fade, the
     // ability tooltip's numbers, how a slot draws each state, the HUD before a join, the slots
-    // that follow the worker's ability bar, and the layout of the frames, the bar, the message line, the experience bar, and the interaction
-    // panel at the screen sizes the client supports.
+    // that follow the worker's ability bar, the cast bar and the cast's slot, and the layout of
+    // the frames, the bar, the message line, the cast bar, the experience bar, and the
+    // interaction panel at the screen sizes the client supports.
     public sealed class CombatHudTests
     {
         private const string FireBolt = "ability.fire_bolt";
@@ -54,7 +55,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 .Concat(Codes(typeof(RealtimeCombatErrorCodes)))
                 .Where(code => code != RealtimeCombatErrorCodes.IntentInvalid)
                 .ToArray();
-            Assert.That(codes, Has.Length.EqualTo(23));
+            Assert.That(codes, Has.Length.EqualTo(24));
             foreach (var code in codes)
             {
                 var text = HudMessageLine.TextFor(texts, code, "diagnostic", null);
@@ -68,6 +69,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.NotEnoughMana, null, null), Is.EqualTo("Not enough mana."));
             Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.OnCooldown, null, null), Is.EqualTo("Not ready yet."));
             Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Moving, null, null), Is.EqualTo("You must stand still."));
+            Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, null), Is.EqualTo("You are already casting."));
         }
 
         // A weapon requirement names the weapon that the ability needs; a code without a text,
@@ -276,6 +278,165 @@ namespace Mmorpg.Client.Tests.EditMode
             flow.Update(Wolf + 1, false, true, AbilitySlotStatus.OutOfRange, 50.1f);
             Assert.That((flow.IsQueued, shown.Count), Is.EqualTo((false, 0)));
             Assert.That(texts.Get("ui/abilities/not-sent"), Does.Not.StartWith("["));
+        }
+
+        // While the character casts, the worker would refuse every ability: a press sends nothing,
+        // attacks nothing, and says so, and a waiting use that comes due during the cast is not
+        // sent either. After the cast a press sends again.
+        [Test]
+        public void APressWhileCastingIsNotSent()
+        {
+            var sent = new List<string>();
+            var shown = new List<string>();
+            var attacks = 0;
+            var casting = false;
+            var flow = new AbilityUseFlow(
+                () =>
+                {
+                    attacks++;
+                    return true;
+                },
+                abilityId =>
+                {
+                    sent.Add(abilityId);
+                    return true;
+                },
+                shown.Add,
+                texts,
+                () => casting);
+            const ulong Wolf = 42;
+            var castingText = "You are already casting.";
+
+            // A use waits to walk in, and the cast starts before it is due.
+            flow.Press(1, Ability(HeavyStrike), AbilitySlotStatus.OutOfRange, Wolf, true, 0f);
+            Assert.That((attacks, flow.IsQueued), Is.EqualTo((1, true)));
+            casting = true;
+            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 0.1f);
+            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 0.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            Assert.That((sent.Count, shown.Single(), flow.IsQueued), Is.EqualTo((0, castingText, false)));
+
+            shown.Clear();
+            flow.Press(2, Ability(FireBolt), AbilitySlotStatus.Ready, Wolf, true, 1f);
+            flow.Press(1, Ability(HeavyStrike), AbilitySlotStatus.OutOfRange, Wolf, true, 1f);
+            Assert.That((sent.Count, attacks, flow.IsQueued), Is.EqualTo((0, 1, false)));
+            Assert.That(shown, Is.EqualTo(new[] { castingText, castingText }));
+
+            casting = false;
+            flow.Press(2, Ability(FireBolt), AbilitySlotStatus.Ready, Wolf, true, 2f);
+            Assert.That(sent, Is.EqualTo(new[] { FireBolt }));
+        }
+
+        // The cast bar shows the ability's name, the seconds left as a cooldown shows them, and
+        // fills over the cast; a cancel fills it red and fades it out; a running cast changes its
+        // texts only when what they show does.
+        [Test]
+        public void TheCastBarFillsOverTheCastAndFlashesACancel()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<UiTheme>(UiThemeBuilder.ThemePath);
+            var host = new GameObject("Cast", typeof(RectTransform));
+            try
+            {
+                var bar = CastBarView.Create(theme, host.transform, CombatHud.CastBarBottom);
+                Assert.That(bar.IsVisible, Is.False);
+                Assert.That(bar.Rect.anchoredPosition.y, Is.EqualTo(CombatHud.CastBarBottom));
+                Assert.That(bar.Rect.sizeDelta, Is.EqualTo(new Vector2(CastBarView.Width, CastBarView.Height)));
+
+                bar.ShowCast("Fire Bolt", 0.25f, 1.5f);
+                Assert.That((bar.IsVisible, bar.NameText, bar.SecondsText), Is.EqualTo((true, "Fire Bolt", "1.5")));
+                Assert.That(bar.FillFraction, Is.EqualTo(0.25f).Within(0.001f));
+                Assert.That(bar.FillColorShown, Is.EqualTo(CastBarView.FillColor));
+                bar.ShowCast("Fire Bolt", 0.5f, 3.2f);
+                Assert.That(bar.SecondsText, Is.EqualTo("4"));
+                var fourSeconds = bar.SecondsText;
+                bar.ShowCast("Fire Bolt", 0.55f, 3.1f);
+                Assert.That(bar.SecondsText, Is.SameAs(fourSeconds), "A whole second keeps its text.");
+
+                Assert.That(
+                    ManagedAllocations.Of(() =>
+                    {
+                        for (var step = 0; step < 20; step++)
+                        {
+                            bar.ShowCast("Fire Bolt", step * 0.05f, 2.9f - (step * 0.1f));
+                        }
+                    }),
+                    Is.Zero);
+
+                bar.ShowCancelled("Fire Bolt", 10f);
+                Assert.That((bar.IsVisible, bar.IsCancelFlashing, bar.SecondsText), Is.EqualTo((true, true, string.Empty)));
+                Assert.That(bar.FillFraction, Is.EqualTo(1f));
+                Assert.That(bar.FillColorShown.r, Is.EqualTo(CastBarView.CancelledColor.r));
+                bar.Update(10f + (CastBarView.CancelFlashSeconds * 0.5f));
+                Assert.That(bar.FillColorShown.a, Is.EqualTo(0.5f).Within(0.01f));
+                bar.Update(10f + CastBarView.CancelFlashSeconds);
+                Assert.That((bar.IsVisible, bar.IsCancelFlashing), Is.EqualTo((false, false)));
+
+                bar.ShowCast("Fire Bolt", 0.9f, 0.2f);
+                bar.Update(20f);
+                Assert.That(bar.IsVisible, Is.False, "Without a cast and a cancel the bar hides.");
+                Assert.That(bar.Rect.gameObject.activeSelf, Is.True, "Its place stays reserved.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        // The HUD follows the character's cast: a cancel flashes the cast bar and says so on the
+        // message line, and the slot of the cast ability is marked while it runs.
+        [Test]
+        public void AHudCastCancelIsShownAndTheCastSlotMarked()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<UiTheme>(UiThemeBuilder.ThemePath);
+            var host = new GameObject("CombatHud");
+            var harness = new RealtimeHubHarness();
+            Sprite sprite = null;
+            try
+            {
+                var abilities = host.AddComponent<AbilityClientController>();
+                abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
+                harness.JoinSession();
+                var hud = host.AddComponent<CombatHud>();
+                hud.Initialize(theme, null, null, abilities, catalog, null, null, null, null, null, null, null, null, null, texts);
+                hud.Begin();
+                sprite = hud.Bar.SweepSprite;
+
+                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityStarted, FireBolt, 1360);
+                Assert.That(abilities.IsCasting, Is.True);
+                DeliverAbilityEvent(harness, RealtimeCombatEventKind.AbilityCancelled, FireBolt, 0);
+                Assert.That(abilities.IsCasting, Is.False);
+                Assert.That(hud.MessageText, Is.EqualTo("Cast cancelled."));
+                Assert.That((hud.IsCastBarVisible, hud.CastBar.IsCancelFlashing, hud.CastBar.NameText), Is.EqualTo((true, true, "Fire Bolt")));
+
+                var slot = hud.Bar[2];
+                Assert.That(slot.IsCastMarked, Is.False);
+                slot.SetCastMarked(true);
+                Assert.That(slot.IsCastMarked, Is.True);
+                var marks = slot.GetComponentsInChildren<RectTransform>(true)
+                    .Where(rect => rect.name.StartsWith("CastMark", System.StringComparison.Ordinal) && rect.gameObject.activeSelf)
+                    .ToArray();
+                Assert.That(marks, Has.Length.EqualTo(8), "Four sides and the dark line inside them.");
+                slot.SetCastMarked(false);
+                Assert.That(slot.IsCastMarked, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+                harness.Dispose();
+                DestroySprite(sprite);
+            }
+        }
+
+        private static void DeliverAbilityEvent(RealtimeHubHarness harness, RealtimeCombatEventKind kind, string abilityId, uint tick)
+        {
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                1300,
+                new[]
+                {
+                    new RealtimeCombatEvent(
+                        kind, RealtimeHubMessages.ControlledEntityId, RealtimeHubMessages.ActorEntityId, tick, 0,
+                        RealtimeCombatDamageType.Normal, 0, RealtimeCombatAttackStyle.Magic, RealtimeCombatAttackHand.MainHand,
+                        false, false, false, abilityId)
+                })));
         }
 
         // The tooltip is built again only when the weapon or the stat sheet changed.
@@ -610,11 +771,11 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The pieces at the edges of the screen never overlap and never leave it, from a 4:3
         // screen to an ultrawide and a 4K one: the player frame, the target frame with its detail
-        // line, the ability bar, the message line, the experience bar's plate, a gained
+        // line, the ability bar, the message line, the cast bar, the experience bar's plate, a gained
         // experience label where it starts, the interaction panel, and the game messages panel.
-        // The ability tooltip stays inside the screen with its bottom the gap above the bar, and
-        // the key labels and the message line draw at a readable pixel size. Every canvas lays out
-        // on the size its own CanvasScaler gives that screen.
+        // The ability tooltip stays inside the screen with its bottom the gap above the cast bar,
+        // and the key labels, the message line, and the cast bar draw at a readable pixel size.
+        // Every canvas lays out on the size its own CanvasScaler gives that screen.
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
         [TestCase(2560, 1080)]
@@ -684,6 +845,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     ["target frame"] = CanvasRect(hud.TargetFrame.Root),
                     ["ability bar"] = CanvasRect(hud.Bar.Plate),
                     ["message line"] = CanvasRect(hud.MessageLine.Rect),
+                    ["cast bar"] = CanvasRect(hud.CastBar.Rect),
                     ["experience bar"] = CanvasRect(experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Plate")),
                     ["experience gain"] = CanvasRect(gain),
                     ["interaction panel"] = CanvasRect(interaction),
@@ -715,9 +877,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(hud.Bar.SlotSize, Is.EqualTo(theme.SlotSize));
                 Assert.That(pieces["ability bar"].yMin, Is.GreaterThanOrEqualTo(pieces["experience bar"].yMax));
                 Assert.That(pieces["message line"].yMin, Is.GreaterThanOrEqualTo(pieces["ability bar"].yMax));
+                Assert.That(pieces["cast bar"].yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax));
+                Assert.That(pieces["cast bar"].yMax, Is.LessThanOrEqualTo(CombatHud.ReservedBottom));
+                Assert.That(pieces["cast bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
                 Assert.That(pieces["interaction panel"].yMin, Is.EqualTo(CombatHud.ReservedBottom).Within(0.01f));
                 Assert.That(pieces["game messages"].yMin, Is.EqualTo(CombatHud.ReservedBottom).Within(0.01f));
-                Assert.That(pieces["experience gain"].yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax));
+                Assert.That(pieces["experience gain"].yMin, Is.GreaterThanOrEqualTo(pieces["cast bar"].yMax));
                 Assert.That(pieces["player frame"].yMax, Is.EqualTo(canvasSize.y - theme.ScreenMargin).Within(0.01f));
                 Assert.That(pieces["target frame"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
                 Assert.That(pieces["ability bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
@@ -726,18 +891,20 @@ namespace Mmorpg.Client.Tests.EditMode
                 var pixels = screenWidth / canvasSize.x;
                 Assert.That(AbilitySlotView.KeySize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "key labels");
                 Assert.That(HudMessageLine.TextSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "message line");
+                Assert.That(CastBarView.TextSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "cast bar");
 
-                // The tooltip of the first and the last slot sits the gap above the message line, centred on
-                // its slot where the screen has room, and never leaves the screen.
+                // The tooltip of the first and the last slot sits the gap above the cast bar's place,
+                // centred on its slot where the screen has room, and never leaves the screen.
                 foreach (var slotIndex in new[] { 0, 1, AbilityBar.SlotCount - 1 })
                 {
                     var slot = hud.Bar[slotIndex];
-                    tooltip.ShowAbove(slot, AbilityTooltip.Text(catalog, Ability(HeavyStrike), default(AbilityTooltip.Inputs), theme), slot.Rect, hud.MessageLine.Rect, CombatHud.TooltipGap);
+                    tooltip.ShowAbove(slot, AbilityTooltip.Text(catalog, Ability(HeavyStrike), default(AbilityTooltip.Inputs), theme), slot.Rect, hud.TooltipFloor, CombatHud.TooltipGap);
                     var shown = CanvasRect(tooltip.TooltipRect);
-                    Assert.That(shown.yMin, Is.EqualTo(pieces["message line"].yMax + CombatHud.TooltipGap).Within(0.01f), slotIndex.ToString());
+                    Assert.That(shown.yMin, Is.EqualTo(pieces["cast bar"].yMax + CombatHud.TooltipGap).Within(0.01f), slotIndex.ToString());
                     Assert.That(Inside(screen, shown), Is.True, "Tooltip " + shown + " leaves the canvas " + canvasSize);
                     Assert.That(shown.Overlaps(pieces["ability bar"]), Is.False);
                     Assert.That(shown.Overlaps(pieces["message line"]), Is.False);
+                    Assert.That(shown.Overlaps(pieces["cast bar"]), Is.False);
                     tooltip.Hide(null);
                 }
             }

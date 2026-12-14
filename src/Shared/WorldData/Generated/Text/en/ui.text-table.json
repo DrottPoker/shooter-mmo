@@ -2,8 +2,12 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "211a819c3ab445b6f6236be1710a8428421804864ba9e7cea84fbccdb97206d3",
+  "revision": "7495387a94d92fce4a6775c81626bc263af74bcf55d3761d7bb0771e3e7e9b06",
   "entries": [
+    {
+      "key": "ui/abilities/cast-cancelled",
+      "text": "Cast cancelled."
+    },
     {
       "key": "ui/abilities/cast-time",
       "text": "{seconds} s cast"

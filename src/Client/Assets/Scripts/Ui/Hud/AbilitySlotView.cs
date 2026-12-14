@@ -14,7 +14,8 @@ namespace Mmorpg.Client.Ui
     // initials, the global cooldown sweeps without them, missing mana dims the icon behind a
     // bright blue edge, a target out of reach dims it behind a bright red edge, an unavailable
     // ability turns grey and dark, and an empty slot is its frame alone. A use flashes the icon
-    // under the seconds and the key. The frame takes the pointer: a left click presses the slot,
+    // under the seconds and the key. While the character casts the slot's ability, a gold border
+    // marks it over its state. The frame takes the pointer: a left click presses the slot,
     // and a hover with a mouse asks for its tooltip. While an ability is dragged, a slot that takes
     // it glows, and the slot under the pointer shows the drop highlight too.
     [DisallowMultipleComponent]
@@ -38,6 +39,7 @@ namespace Mmorpg.Client.Ui
 
         private Image frame;
         private HudEdge edge;
+        private HudEdge castMark;
         private Image icon;
         private TextMeshProUGUI initials;
         private Image sweep;
@@ -125,6 +127,12 @@ namespace Mmorpg.Client.Ui
             get { return flash.gameObject.activeSelf; }
         }
 
+        // Whether the slot is marked as the one whose ability the character casts.
+        public bool IsCastMarked
+        {
+            get { return castMark.Color.a > 0f; }
+        }
+
         public AbilityDropHighlight DropHighlight { get; private set; }
 
         // The sweep fills by its sprite, so the bar hands every slot one plain white sprite.
@@ -139,8 +147,8 @@ namespace Mmorpg.Client.Ui
             view.textColor = theme.TextColor;
 
             // Back to front: the frame, which is the slot's only raycast target, the icon with its
-            // initials, the sweep, the flash, the edge, the drop highlights, then the seconds and
-            // the key, which nothing hides.
+            // initials, the sweep, the flash, the edge, the cast mark, the drop highlights, then
+            // the seconds and the key, which nothing hides.
             var tile = AbilityTile.Create(theme, root, TextTop, true);
             view.frame = tile.Frame;
             view.icon = tile.Icon;
@@ -164,6 +172,7 @@ namespace Mmorpg.Client.Ui
             view.flash.gameObject.SetActive(false);
 
             view.edge = HudEdge.Create(root, "Edge", EdgeWidth, EdgeInnerWidth);
+            view.castMark = HudEdge.Create(root, "CastMark", EdgeWidth, EdgeInnerWidth);
 
             // While an ability is dragged, a slot that takes the drop glows as an equipment slot
             // does for a dragged item, and the slot under the pointer shows the drop highlight
@@ -240,6 +249,12 @@ namespace Mmorpg.Client.Ui
                 seconds.text = text;
                 SetActive(seconds.gameObject, text.Length > 0);
             }
+        }
+
+        // Marks the slot while the character casts its ability; changes nothing when it stays.
+        public void SetCastMarked(bool marked)
+        {
+            castMark.SetColor(marked ? AbilityBarPresentation.CastingEdgeColor : Color.clear);
         }
 
         public void Flash(float now)

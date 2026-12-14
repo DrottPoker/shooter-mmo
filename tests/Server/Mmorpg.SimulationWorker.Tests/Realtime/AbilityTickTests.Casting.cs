@@ -1,0 +1,512 @@
+using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
+using Mmorpg.SimulationWorker.Combat;
+using Mmorpg.SimulationWorker.Realtime;
+using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Items;
+using static Mmorpg.SimulationWorker.Tests.Realtime.LingeringBodyReconnectOrderTests;
+using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
+
+namespace Mmorpg.SimulationWorker.Tests.Realtime;
+
+// Abilities with a cast time tick by tick. Fire Bolt casts for 60 ticks, costs 12 mana at the
+// release, and has an own cooldown of 240 ticks; its bolt flies like the wand's, one tick at the
+// distance of the pair. A wand winds up for 6 ticks and attacks every 30; a rod has no projectile.
+// Slow Strike is a Melee ability that casts for 30 ticks.
+public sealed partial class AbilityTickTests
+{
+    private const uint FireBoltCast = 60;
+    private const uint FireBoltCooldown = 240;
+    private const uint SlowStrikeCast = 30;
+
+    // The cast starts in the phase of the intent: the global cooldown runs, the own cooldown does
+    // not, nothing is spent, the attack in its windup ends at no cost, and AbilityStarted names the
+    // release tick. The intent succeeded.
+    [Fact]
+    public void ACastStartsWithTheGlobalCooldownAndSpendsNothing()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        RunUntil(fixture, () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.AttackStarted), "the attack's start");
+        var attackStart = fixture.ServerTick;
+
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        AssertUsed(caster);
+        var combatant = fixture.CombatantOf(caster);
+        Assert.Equal(
+            (100, (uint?)(used + GlobalCooldown), false, (PendingAttack?)null, attackStart),
+            (combatant.Mana, combatant.AbilityCooldowns!.GlobalEndTick, combatant.AbilityCooldowns.IsRunning(FireBolt, used), combatant.Pending, combatant.NextAttackTick));
+        Assert.Equal(new ActiveCast(combatant.Cast!.Value.Ability, target.EntityId, used, used + FireBoltCast), combatant.Cast);
+        Assert.Equal(FireBolt, combatant.Cast.Value.Ability.Id);
+        var started = EventsOfTick(caster, used).ToArray();
+        Assert.Equal(
+            $"AttackCancelled@0 AbilityStarted@{used + FireBoltCast}",
+            Trace(started));
+        Assert.Equal(
+            (target.EntityId, RealtimeCombatAttackStyle.Magic, RealtimeCombatAttackHand.MainHand, FireBolt),
+            (started[1].TargetEntityId, started[1].AttackStyle, started[1].AttackHand, started[1].AbilityId));
+        var state = caster.AbilityStates()[^1];
+        Assert.Equal((used, used + GlobalCooldown, 0), (state.ServerTick, state.GlobalCooldownEndTick, state.Cooldowns.Length));
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+    }
+
+    // At exactly its release tick the cast spends its mana, starts its own cooldown, and sends
+    // AbilityReleased with the bolt's impact tick; the bolt lands then, after its flight, with 30
+    // damage, Fire Bolt's base, as the caster has no Magic Power. The global cooldown is not
+    // started a second time.
+    [Fact]
+    public void ACastReleasesAtItsReleaseTickAndItsBoltLandsAfterTheFlight()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        var combatant = fixture.CombatantOf(caster);
+
+        RunTicks(fixture, (int)FireBoltCast - 1);
+        Assert.Equal(used + FireBoltCast - 1, fixture.ServerTick);
+        Assert.NotNull(combatant.Cast);
+        Assert.Equal(100, combatant.Mana);
+        Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+
+        fixture.RunTick();
+        var release = fixture.ServerTick;
+        Assert.Equal(used + FireBoltCast, release);
+        Assert.Null(combatant.Cast);
+        Assert.Equal(88, combatant.Mana);
+        Assert.Null(combatant.AbilityCooldowns!.GlobalEndTick);
+        Assert.Equal([(FireBolt, release + FireBoltCooldown)], combatant.AbilityCooldowns.EndTicks.Select(value => (value.Key, value.Value)));
+        var released = Assert.Single(EventsOfTick(caster, release), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal((release + 1, RealtimeCombatAttackStyle.Magic, FireBolt), (released.Tick, released.AttackStyle, released.AbilityId));
+        Assert.DoesNotContain(EventsOfTick(caster, release), value => value.Kind == RealtimeCombatEventKind.Hit);
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+        var state = caster.AbilityStates()[^1];
+        Assert.Equal(
+            (release, release, release + FireBoltCooldown),
+            (state.ServerTick, state.GlobalCooldownEndTick, Assert.Single(state.Cooldowns).EndTick));
+
+        fixture.RunTick();
+        var hit = EventsOfTick(caster, release + 1).First(value => value.Kind == RealtimeCombatEventKind.Hit);
+        Assert.Equal((30, RealtimeCombatDamageType.Fire, 70), (hit.Damage, hit.DamageType, hit.HealthAfter));
+        Assert.Equal(70, fixture.CombatantOf(target).Health);
+    }
+
+    // AbilityReleased names the tick at which the ability's effects land, as AttackReleased names
+    // the impact of a shot: the release tick plus the flight for a bolt, at the tick of its Hit,
+    // and the release tick itself for an ability that hits at once, Melee or from a weapon without
+    // a projectile. A longer flight moves the tick with it.
+    [Fact]
+    public void TheReleaseNamesTheTickAtWhichTheEffectsLand()
+    {
+        var flights = new List<uint>();
+        foreach (var distance in new[] { 1f, 9f })
+        {
+            using var fixture = Fixture();
+            var (caster, target) = Pair(fixture, Wielded(Wand));
+            fixture.Teleport(caster, 0f, 0f, 0f);
+            fixture.Teleport(target, 0f, distance, 180f);
+            var used = Use(fixture, caster, FireBolt, target.EntityId);
+            var release = used + FireBoltCast;
+            RunTicks(fixture, (int)FireBoltCast);
+            var released = Assert.Single(EventsOfTick(caster, release), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+            Assert.True(released.Tick > release, $"A bolt at {distance} m flies.");
+
+            RunUntil(
+                fixture,
+                () => Events(caster).Any(value => value.Kind == RealtimeCombatEventKind.Hit && value.DamageType == RealtimeCombatDamageType.Fire),
+                "the bolt's hit");
+            Assert.Equal(released.Tick, fixture.ServerTick);
+            flights.Add(released.Tick - release);
+        }
+
+        Assert.True(flights[1] > flights[0], "A longer flight moves the tick with it.");
+
+        using var rodFixture = Fixture();
+        var (rodCaster, rodTarget) = Pair(rodFixture, Wielded(Rod));
+        var rodUsed = Use(rodFixture, rodCaster, FireBolt, rodTarget.EntityId);
+        RunTicks(rodFixture, (int)FireBoltCast);
+        Assert.Equal(
+            rodUsed + FireBoltCast,
+            Assert.Single(Events(rodCaster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased).Tick);
+
+        using var swordFixture = Fixture();
+        var (swordsman, swordTarget) = Pair(swordFixture, Wielded(Sword));
+        var struck = Use(swordFixture, swordsman, HeavyStrike, swordTarget.EntityId);
+        Assert.Equal(
+            struck,
+            Assert.Single(Events(swordsman), value => value.Kind == RealtimeCombatEventKind.AbilityReleased).Tick);
+    }
+
+    // A Magic ability from a weapon without a projectile, and a Melee ability, hit at the release,
+    // and the attacks begin again after it in the same phase.
+    [Fact]
+    public void ACastWithoutAProjectileHitsAtTheRelease()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Rod));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        RunTicks(fixture, (int)FireBoltCast);
+
+        var released = EventsOfTick(caster, used + FireBoltCast).ToArray();
+        Assert.Equal(
+            $"AbilityReleased@{used + FireBoltCast} Hit AttackStarted@{used + FireBoltCast} AttackReleased@{used + FireBoltCast} Hit",
+            Trace(released));
+        Assert.Equal((30, 70), (released[1].Damage, released[1].HealthAfter));
+
+        using var swordFixture = Fixture();
+        var (swordsman, swordTarget) = Pair(swordFixture, Wielded(Sword));
+        var struck = Use(swordFixture, swordsman, SlowStrike, swordTarget.EntityId);
+        RunTicks(swordFixture, (int)SlowStrikeCast);
+        Assert.Equal(
+            $"AbilityReleased@{struck + SlowStrikeCast} Hit AttackStarted@{struck + SlowStrikeCast + Windup}",
+            Trace(EventsOfTick(swordsman, struck + SlowStrikeCast)));
+        Assert.Equal(90, swordFixture.CombatantOf(swordTarget).Health);
+    }
+
+    // A step cancels the cast: nothing is spent, no own cooldown starts, and the global cooldown
+    // stays as the start set it.
+    [Fact]
+    public void AStepCancelsTheCast()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        RunTicks(fixture, 10);
+
+        Step(caster);
+        fixture.RunTick();
+
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+    }
+
+    // The target dies during the cast, or can no longer be attacked, as when the Shard stops
+    // allowing attacks on other characters.
+    [Fact]
+    public void ATargetThatDiesOrBecomesInvalidCancelsTheCast()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        fixture.RunTick();
+
+        fixture.CombatantOf(target).LifeState = RealtimeCombatLifeState.Dead;
+        fixture.RunTick();
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+
+        using var peacefulFixture = Fixture();
+        var (peacefulCaster, peacefulTarget) = Pair(peacefulFixture, Wielded(Wand));
+        var peacefulUsed = Use(peacefulFixture, peacefulCaster, FireBolt, peacefulTarget.EntityId);
+        peacefulFixture.ShardRules.Set(new ShardRuleSet("test", PlayerVersusPlayer: false));
+        peacefulFixture.RunTick();
+        AssertCancelledAt(peacefulFixture, peacefulCaster, peacefulTarget, peacefulUsed, peacefulFixture.ServerTick);
+    }
+
+    // A new item in an equipment slot starts the lockout, which cancels the cast.
+    [Fact]
+    public void AnEquipmentChangeCancelsTheCast()
+    {
+        using var fixture = Fixture();
+        var wand = Wielded(Wand);
+        var (caster, target) = Pair(fixture, wand);
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        Commit(fixture, caster, 2, wand, Wielded(Mail, BodySlot));
+        fixture.RunTick();
+
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+        Assert.NotNull(fixture.CombatantOf(caster).LockoutEndTick);
+    }
+
+    // Without a lockout, a main hand that no longer meets the weapon requirement cancels the cast.
+    [Fact]
+    public void AMainHandThatNoLongerFitsCancelsTheCast()
+    {
+        using var fixture = Fixture(rules: NoLockoutRules());
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        Commit(fixture, caster, 2, Wielded(Sword));
+        fixture.RunTick();
+
+        Assert.Null(fixture.CombatantOf(caster).LockoutEndTick);
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+    }
+
+    // At the release tick a wall between the two, or too little mana, cancels the cast.
+    [Fact]
+    public void ACastWithoutSightOrManaAtItsReleaseIsCancelled()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        fixture.Teleport(caster, 0f, 0f, 0f);
+        fixture.Teleport(target, 0f, 1.8f, 0f);
+        fixture.RunTick();
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        RunTicks(fixture, (int)FireBoltCast - 1);
+        fixture.DynamicCollision.Upsert(new CollisionBox(
+            999,
+            CollisionLayers.CombatQueries,
+            new SimulationVector3(0f, 1.3f, 0.9f),
+            new SimulationVector3(2f, 1.3f, 0.05f),
+            SimulationQuaternion.Identity));
+        fixture.RunTick();
+        AssertCancelledAt(fixture, caster, target, used, used + FireBoltCast);
+
+        using var manaFixture = Fixture();
+        var (manaCaster, manaTarget) = Pair(manaFixture, Wielded(Wand));
+        var manaUsed = Use(manaFixture, manaCaster, FireBolt, manaTarget.EntityId);
+        manaFixture.CombatantOf(manaCaster).Mana = 11;
+        RunTicks(manaFixture, (int)FireBoltCast - 1);
+        Assert.NotNull(manaFixture.CombatantOf(manaCaster).Cast);
+        manaFixture.RunTick();
+        AssertCancelledAt(manaFixture, manaCaster, manaTarget, manaUsed, manaUsed + FireBoltCast, mana: 11);
+    }
+
+    // A caster killed during the cast loses it with the death, which sends AbilityCancelled; one
+    // whose connection ended, a lingering body, has no view to cast in and loses it as well.
+    [Fact]
+    public void ACasterThatDiesOrLeavesLosesItsCast()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var killer = fixture.Join(3, "Killer", Wielded(Sword));
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        fixture.CombatantOf(caster).Health = 10;
+
+        var killed = Use(fixture, killer, HeavyStrike, caster.EntityId);
+
+        var combatant = fixture.CombatantOf(caster);
+        Assert.False(combatant.IsAlive);
+        Assert.Null(combatant.Cast);
+        Assert.Equal(
+            "AbilityCancelled@0",
+            Trace(EventsOfTick(caster, killed).Where(value => value.Kind == RealtimeCombatEventKind.AbilityCancelled)));
+        Assert.Equal((uint?)(used + GlobalCooldown), combatant.AbilityCooldowns!.GlobalEndTick);
+        Assert.False(combatant.AbilityCooldowns.IsRunning(FireBolt, killed));
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+
+        using var leftFixture = Fixture();
+        var (leaver, leftTarget) = Pair(leftFixture, Wielded(Wand));
+        Use(leftFixture, leaver, FireBolt, leftTarget.EntityId);
+        leftFixture.Leave(leaver);
+        leftFixture.RunTick();
+        Assert.Null(leftFixture.CombatantOf(leaver).Cast);
+        RunTicks(leftFixture, (int)FireBoltCast);
+        Assert.Equal(100, leftFixture.CombatantOf(leftTarget).Health);
+        Assert.Equal(100, leftFixture.CombatantOf(leaver).Mana);
+    }
+
+    // A caster that casts is refused every ability, instant or cast, with ability_casting, right
+    // after the equipment lockout: before the weapon, the cooldowns, and the target.
+    [Fact]
+    public void ACasterThatCastsIsRefusedEveryAbility()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        Use(fixture, caster, FireBolt, target.EntityId);
+
+        AssertRefused(fixture, caster, Jab, target.EntityId, RealtimeAbilityErrorCodes.Casting);
+        AssertRefused(fixture, caster, FireBolt, target.EntityId, RealtimeAbilityErrorCodes.Casting);
+        AssertRefused(fixture, caster, HeavyStrike, 0, RealtimeAbilityErrorCodes.Casting);
+        Assert.NotNull(fixture.CombatantOf(caster).Cast);
+    }
+
+    // No attack starts with either hand while the cast runs. After the release the main hand
+    // starts in the same phase and the off hand falls in half its interval behind it.
+    [Fact]
+    public void NoAttackStartsDuringTheCastAndTheRhythmBeginsAgainAfterIt()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword), Wielded(Sword, ItemEquipmentSlotIds.OffHand));
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        RunUntil(fixture, () => Events(caster).Count(value => value.Kind == RealtimeCombatEventKind.AttackReleased) >= 2, "an attack of each hand");
+
+        var used = Use(fixture, caster, SlowStrike, target.EntityId);
+        var before = Events(caster).Count;
+        RunTicks(fixture, (int)SlowStrikeCast - 1);
+        Assert.DoesNotContain(
+            Events(caster).Skip(before),
+            value => value.Kind is RealtimeCombatEventKind.AttackStarted or RealtimeCombatEventKind.AttackReleased);
+
+        fixture.RunTick();
+        var release = used + SlowStrikeCast;
+        RunTicks(fixture, 20);
+        var started = Events(caster)
+            .Skip(before)
+            .Where(value => value.Kind == RealtimeCombatEventKind.AttackStarted)
+            .Select(value => (value.AttackHand, value.Tick))
+            .Take(2);
+        Assert.Equal(
+            [(RealtimeCombatAttackHand.MainHand, release + Windup), (RealtimeCombatAttackHand.OffHand, release + 15 + Windup)],
+            started);
+    }
+
+    // The impacts land first, then the casts advance, then the intents take effect. A bolt of a
+    // second caster lands in the release tick of the first caster's cast, which releases after
+    // it, and the first caster's Jab of that tick succeeds, as its cast just ended.
+    [Fact]
+    public void AnImpactACastAndAnIntentOfOneTickResolveInTheirOrder()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var other = fixture.Join(3, "Other", Wielded(Wand));
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        fixture.SendCombatIntent(other, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        RunUntil(fixture, () => Events(other).Any(value => value.Kind == RealtimeCombatEventKind.AttackReleased), "the other's bolt");
+        var impact = Events(other).First(value => value.Kind == RealtimeCombatEventKind.AttackReleased).Tick;
+
+        // The other's bolts land every 30 ticks from the first impact; the cast releases on one.
+        RunUntil(fixture, () => (fixture.ServerTick + 1 + FireBoltCast - impact) % 30 == 0, "a tick in step");
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        var release = used + FireBoltCast;
+        RunTicks(fixture, (int)FireBoltCast - 1);
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), Jab, target.EntityId));
+        fixture.RunTick();
+        Assert.Equal(release, fixture.ServerTick);
+
+        AssertUsed(caster);
+        var ofTick = target.Received<RealtimeCombatEventBatch>(RealtimeMessageType.CombatEventBatch, RealtimeProtocol.TryDecodeCombatEventBatch)
+            .Where(batch => batch.ServerTick == release)
+            .SelectMany(batch => batch.Events)
+            .Select(value => (value.Kind, value.SourceEntityId, value.AbilityId))
+            .Take(4);
+        Assert.Equal(
+            [
+                (RealtimeCombatEventKind.Hit, other.EntityId, string.Empty),
+                (RealtimeCombatEventKind.AbilityReleased, caster.EntityId, FireBolt),
+                (RealtimeCombatEventKind.AbilityReleased, caster.EntityId, Jab),
+                (RealtimeCombatEventKind.Hit, caster.EntityId, string.Empty)
+            ],
+            ofTick);
+    }
+
+    // A change of the bar, a new attack target, or a cleared one leaves the cast on its own target.
+    [Fact]
+    public void TheBarAndTheAttackTargetDoNotTouchTheCast()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var other = fixture.Join(3, "Other");
+        fixture.ShowEveryoneToEveryone();
+        fixture.RunTick();
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        fixture.SetAbilityBar(caster, Jab, null, null, null, null, null, null, null, null, null);
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), other.EntityId));
+        fixture.RunTick();
+        Assert.Equal(other.EntityId, fixture.CombatantOf(caster).TargetEntityId);
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
+        fixture.RunTick();
+        Assert.Equal(0ul, fixture.CombatantOf(caster).TargetEntityId);
+        RunTicks(fixture, (int)(used + FireBoltCast - fixture.ServerTick) + 1);
+
+        Assert.Contains(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased && value.TargetEntityId == target.EntityId);
+        Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+        Assert.Equal(70, fixture.CombatantOf(target).Health);
+        Assert.Equal(100, fixture.CombatantOf(other).Health);
+    }
+
+    // A cast that starts before the wrap of the server tick releases at its tick after it.
+    [Fact]
+    public void ACastReleasesAtItsTickAcrossTheWrap()
+    {
+        using var fixture = Fixture(startTick: uint.MaxValue - 70);
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        var release = unchecked(used + FireBoltCast);
+        Assert.True(release < used);
+
+        RunTicks(fixture, (int)FireBoltCast - 1);
+        Assert.NotNull(fixture.CombatantOf(caster).Cast);
+        fixture.RunTick();
+
+        Assert.Equal(release, fixture.ServerTick);
+        Assert.Null(fixture.CombatantOf(caster).Cast);
+        Assert.Contains(EventsOfTick(caster, release), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal(
+            [(FireBolt, unchecked(release + FireBoltCooldown))],
+            fixture.CombatantOf(caster).AbilityCooldowns!.EndTicks.Select(value => (value.Key, value.Value)));
+    }
+
+    // A released cast that kills follows the death path of every hit: the hit and the death go out
+    // in one batch, and the player's death begins.
+    [Fact]
+    public void AReleasedCastThatKillsFollowsTheDeathPath()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        fixture.CombatantOf(target).Health = 10;
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+
+        RunTicks(fixture, (int)FireBoltCast + 1);
+
+        Assert.Equal(
+            [RealtimeCombatEventKind.Hit, RealtimeCombatEventKind.Died],
+            EventsOfTick(caster, used + FireBoltCast + 1).Select(value => value.Kind).Where(kind => kind is RealtimeCombatEventKind.Hit or RealtimeCombatEventKind.Died));
+        Assert.False(fixture.CombatantOf(target).IsAlive);
+        Assert.True(fixture.PlayerCombat.TryGet(target.Context.Session!.SimulationSessionId, out var session));
+        Assert.NotNull(session.Death);
+    }
+
+    // The cast was cancelled at the tick: AbilityCancelled went out with tick 0, nothing was spent,
+    // no own cooldown started, the global cooldown kept the end its start set, and the target was
+    // not hit.
+    private static void AssertCancelledAt(
+        CombatTickFixture fixture,
+        CombatTickPlayer caster,
+        CombatTickPlayer target,
+        uint used,
+        uint cancelled,
+        int mana = 100)
+    {
+        var combatant = fixture.CombatantOf(caster);
+        Assert.Null(combatant.Cast);
+        var cancel = Assert.Single(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+        Assert.Equal((0u, target.EntityId, FireBolt), (cancel.Tick, cancel.TargetEntityId, cancel.AbilityId));
+        Assert.Contains(EventsOfTick(caster, cancelled), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+        Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal(mana, combatant.Mana);
+        Assert.False(combatant.AbilityCooldowns!.IsRunning(FireBolt, cancelled));
+        Assert.Empty(combatant.AbilityCooldowns.EndTicks);
+        var global = used + GlobalCooldown;
+        Assert.True(
+            combatant.AbilityCooldowns.GlobalEndTick == global
+                || (combatant.AbilityCooldowns.GlobalEndTick is null && CombatTicks.IsReached(cancelled, global)));
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+    }
+
+    // The caster starts to walk two metres on.
+    private static void Step(CombatTickPlayer caster)
+    {
+        var position = caster.Entity.Movement.State;
+        Assert.Equal(
+            MovementInputAcceptance.Accepted,
+            caster.Entity.Movement.AcceptInputs(new RealtimeMovementInputBatch(
+                [new RealtimeMovementInput(1, 1, 1)],
+                new RealtimeMovementPath(1, [new RealtimeMovementPathWaypoint(position.PositionX + 2f, 0f, position.PositionZ)]))));
+    }
+
+    // The test rules without an equipment lockout.
+    private static CombatRules NoLockoutRules()
+    {
+        return CombatRules.FromDocument(new CombatRulesDocument
+        {
+            formatVersion = CombatRulesFormat.Version,
+            player = new PlayerCombatRulesDocument
+            {
+                respawnDelaySeconds = 0.5f,
+                combatTimeoutSeconds = 10f,
+                healthRegenerationPerSecond = 0,
+                manaRegenerationPerSecond = 0,
+                equipmentLockoutSeconds = 0f
+            },
+            ammunition = new AmmunitionRulesDocument { batchIntervalSeconds = 5f },
+            mobs = new MobRulesDocument { killCreditRangeMeters = 100f },
+            ruleSets = [new ShardRuleSetDocument { id = "test", playerVersusPlayer = true }]
+        });
+    }
+}

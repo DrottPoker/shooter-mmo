@@ -79,7 +79,7 @@ largest, is split by area:
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
 | `Ui/Progression` | The experience bar, the level-up banner and world effect, and their rules; see [Progression Client](#progression-client) |
-| `Ui/Hud` | The combat HUD: the player and target frames, the ability bar with its slots and tooltip, the message line, the health bars and damage numbers over the world, and the death overlay; see [Combat HUD](#combat-hud) |
+| `Ui/Hud` | The combat HUD: the player and target frames, the ability bar with its slots and tooltip, the message line, the cast bar, the health bars and damage numbers over the world, and the death overlay; see [Combat HUD](#combat-hud) |
 
 ### Editor
 
@@ -5575,6 +5575,19 @@ cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, an
 `CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
 allocating, for the [ability bar](#combat-hud), which uses it for every press.
 
+It also follows the character's cast from the `CombatEventBatch` events of the
+controlled entity and never predicts one: an `AbilityStarted` of the character
+sets `IsCasting` and `Cast`, an `AbilityCast` of the ability, its target, the
+batch's tick as the start, and the event's release tick. An `AbilityReleased`
+or `AbilityCancelled` of the character for that ability ends it, a cancel also
+raises `CastCancelled`, and the character's `Died` event, an owner state that
+says dead, and `SessionJoined` and `SessionEnded` end it silently.
+`AbilityCast.SecondsLeft` and `Progress` read it by `CombatServerClock`, across
+the wrap of the tick; while the clock is unknown the cast shows as just started.
+`CastText` writes it for the Debug menu's Abilities tab. The controller is the
+`IAbilityCastSource` that the bootstrap hands `CombatTargetingController` with
+`SetCastSource`.
+
 `ClientAbilityCatalog` holds the compiled ability catalog that the bootstrap
 resolved with the content set: the definitions in ordinal id order, the global
 cooldown, and the names and descriptions from the ability text table. It
@@ -5691,6 +5704,9 @@ The approach follows the attack target. Its decisions live in pure classes:
   planned. It never walks while the worker reports `Attacking`, and it starts at
   most one approach per `RetrySeconds` (1 s) by itself. Losing the target stops
   only the planner's own approach, never a walk that a newer option started.
+  While the cast source says that the character casts, a step would cancel the
+  cast, so the planner starts no approach and stops its own walk, and a walk
+  that the player ordered goes on; after the cast it carries on as before.
 
 On `Died` the controller drops its requests, releases the selected target,
 and stops the navigator, and on
@@ -5758,6 +5774,15 @@ so they read on any tile or bar.
 - `HudMessageLine`, centered above the ability bar: the newest refusal of an
   ability or an attack for 2.5 seconds, then a fade of 0.5 seconds, at
   `HudMessageLine.TextSize`.
+- `CastBarView`, centered above the message line at `CombatHud.CastBarBottom`,
+  `CastBarView.Width` by `CastBarView.Height` canvas units: a `HudMeter` that
+  fills in `CastBarView.FillColor` by `AbilityCast.Progress`, the ability's name
+  on its left and the seconds left on its right at `CastBarView.TextSize`, in
+  the texts of a cooldown, which it writes only when they change. It shows only
+  while `AbilityClientController.IsCasting`. On `CastCancelled` it fills in
+  `CastBarView.CancelledColor` and fades over `CastBarView.CancelFlashSeconds`,
+  and the message line says `ui/abilities/cast-cancelled`. Its root keeps its
+  place while the bar hides.
   `HudMessageLine.TextFor` names the weapon style that a `ability_weapon_required`
   ability needs, shows the messages text of a listed code through
   `ClientMessages.Text`, and shows `ui/combat/failed` for any other code, with
@@ -5796,13 +5821,15 @@ radial sweep with the seconds left of the ability's own cooldown in place of
 the initials, at up to `AbilitySlotView.SecondsSize` and one decimal below 3
 seconds, a sweep without a number for the global cooldown, a blue border
 without mana, a red border without a fitting target or out of range, a grey,
-much darker tile when unavailable, only the frame when empty, and a short flash
-after a use, which lies under the seconds. Only Ready and the global cooldown
+much darker tile when unavailable, only the frame when empty, a short flash
+after a use, which lies under the seconds, and, over every state, a gold
+`HudEdge` in `AbilityBarPresentation.CastingEdgeColor` on the slot of the
+running cast, which `AbilitySlotView.SetCastMarked` sets. Only Ready and the global cooldown
 keep the tile fully bright; every state with a border also dims it. The border
 is a `HudEdge` of `AbilitySlotView.EdgeWidth` canvas units with a dark inner
 line, so it shows on a tile of its own color. Back to front, a slot holds the
-icon with its initials, the sweep, the flash, the border, the seconds, and the
-key. `AbilityBarPresentation` holds these rules and the tenths' texts, made
+icon with its initials, the sweep, the flash, the border, the cast mark, the
+drop highlights, the seconds, and the key. `AbilityBarPresentation` holds these rules and the tenths' texts, made
 once; a slot keeps its whole-second text while
 that second lasts and writes its look only where the state changed, so the bar
 allocates at most one short text a second while a cooldown runs. The bar owns
@@ -5852,8 +5879,11 @@ for `QueuedAbilityUse.SettleSeconds`, drops it silently when the target changes,
 which a walk click also does, another slot is pressed, or the character dies,
 and after 5 seconds drops it with the `ability_out_of_range` text. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
-drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. The keys
-rest while `WorldInputFocus` says that the interface holds the keyboard and
+drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. While
+`AbilityClientController.IsCasting`, which the HUD hands the flow, every worker
+answer would be `ability_casting`, so a press, and a queued use that comes due,
+sends nothing and shows that code's text, and a press drops a waiting use. The
+keys rest while `WorldInputFocus` says that the interface holds the keyboard and
 while the character is dead. Every answer reaches the message line, and a used
 ability flashes its slots.
 
@@ -5861,7 +5891,8 @@ ability flashes its slots.
 inventory's own `InventoryTooltipView`, which `InventoryWindows.Tooltip` hands
 the HUD, so it draws in the `Tooltips` layer over every window.
 `InventoryTooltipView.ShowAbove` places it centered on the hovered slot with its
-bottom `CombatHud.TooltipGap` above the message line, clamped inside the screen,
+bottom `CombatHud.TooltipGap` above `CombatHud.TooltipFloor`, the cast bar's
+place, clamped inside the screen,
 and `PlaceAbove` keeps it there every frame, so it never covers a slot or a key.
 It shows the name, the mana
 cost, the range, the cast time or `Instant`, the cooldown, the description, and
@@ -5875,8 +5906,9 @@ sheet changes.
 
 The HUD's bottom pieces stand on one stack of constants: the experience bar keeps
 `ExperienceBar.ReservedBottom`, the bar stands at `CombatHud.BarBottom`, the
-message line at `CombatHud.MessageBottom`, and `CombatHud.ReservedBottom` is
-the height they keep together. `TemporaryWorldInteractionPanel` and
+message line at `CombatHud.MessageBottom`, the cast bar at
+`CombatHud.CastBarBottom`, and `CombatHud.ReservedBottom` is the height they
+keep together, also while the cast bar hides. `TemporaryWorldInteractionPanel` and
 `TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`: the
 interaction panel centered, `TemporaryWorldInteractionPanel.PanelWidth` wide,
 and the game messages panel at the left edge, as wide as the canvas leaves it
@@ -5906,8 +5938,9 @@ with the cost, cast, and cooldown texts of `AbilityTooltip`. A hover with a
 mouse shows the ability's tooltip through `InventoryTooltipView.ShowBeside`:
 `AbilitiesWindow.TooltipGap` from the window's edge on the side with more room,
 left of the window in its default place, its top level with the row's top,
-lifted so its bottom stays the gap above the message line, and clamped inside
-the screen, so it never covers the window, the bar, or the line. The window
+lifted so its bottom stays the gap above `CombatHud.TooltipFloor`, the cast
+bar's place, and clamped inside the screen, so it never covers the window, the
+bar, the line, or the cast bar. The window
 places it again with `PlaceBeside` every frame, so it follows a canvas resize.
 Escape at the pointer level cancels a dragged ability before it closes the
 window.
@@ -5949,20 +5982,21 @@ there too. Nothing changes the slots before the worker's bar.
 
 The EditMode test `CombatHudTests.TheHudPiecesFitWithoutOverlapAt` lays out at
 1280x720, 1920x1080, 2560x1080, 3840x2160, and 1024x768 the player frame, the
-target frame with its detail line, the ability bar, the message line, the
-experience bar's plate, a gained-experience label where it starts, the
+target frame with its detail line, the ability bar, the message line, the cast
+bar, the experience bar's plate, a gained-experience label where it starts, the
 interaction panel, and the game messages panel, each canvas on the size that
 its own `CanvasScaler` gives the screen, and checks that none leaves the canvas
 or overlaps another. It also checks that the tooltip of the first, the second,
-and the last slot stands the gap above the bar inside the canvas, and that the
-keys and the message line draw at 12 screen pixels or more.
+and the last slot stands the gap above the cast bar inside the canvas, and that
+the keys, the message line, and the cast bar draw at 12 screen pixels or more.
 `AbilitiesWindowTests.TheWindowFitsBesideTheCentreColumnAt` checks at the same
 sizes that the open window stands right of the column inside the canvas, below
 `UiTheme.WindowTop`, and clear of the frames, the bar, the message line, the
-interaction panel, the game messages, and the full rise of a gained-experience
-label, that its rows show whole at 12 screen pixels or more, and that the
-tooltip of the first and the last row stands inside the canvas, the gap left of
-the window, and clear of the window, the bar, and the message line.
+cast bar, the interaction panel, the game messages, and the full rise of a
+gained-experience label, that its rows show whole at 12 screen pixels or more,
+and that the tooltip of the first and the last row stands inside the canvas,
+the gap left of the window, and clear of the window, the bar, the message line,
+and the cast bar.
 
 ### Combat Presentation
 
@@ -5999,8 +6033,14 @@ looses it waits there for its release, briefly. `AttackCancelled` ends the clip
 and takes the arrow away. For `AbilityReleased`, as a placeholder until
 abilities have presentations of their own, `CombatProjectileRules.PlayAbility`
 plays the caster's attack clip of the event's style with the main hand,
-unmirrored, striking at once, whatever ability the event names; `AbilityStarted`
-and `AbilityCancelled` play nothing yet. For `AttackReleased` the body looses, a
+unmirrored, striking at once, whatever ability the event names, and a `Magic` or
+`Ranged` ability whose impact tick lies after its batch tick, the release, flies
+the projectile of an attack of that style as below, always from the weapon's
+launch point, since an arrow on the string belongs to the attack's shot, until
+its impact tick; a `Melee` ability flies nothing. `AbilityStarted` and
+`AbilityCancelled` play nothing here; the caster's own cast bar follows them, and
+the cast ends as the `AbilityReleased` arrives, not at its impact tick. For
+`AttackReleased` the body looses, a
 creature with clips of its own bites, and for an event whose impact tick lies
 after its batch tick, so not for a Mob bite, a projectile flies from the
 attacker to the target: for a `Ranged` attack the arrow, from the string where
@@ -6218,7 +6258,7 @@ never for a level that an admin tool lowered.
   The ability bar of the [combat HUD](#combat-hud) stands just above the
   row, and `TemporaryWorldInteractionPanel` at the bottom centre and
   `TemporaryGameMessagePanel` at the bottom left stand above the ability bar
-  and its message line, at `CombatHud.ReservedBottom`, so none covers the
+  with its message line and cast bar, at `CombatHud.ReservedBottom`, so none covers the
   plate, also on a 4:3 screen where the plate reaches the message panel's
   width; `ClientBootstrapPlayModeTests` pins both.
 - `LevelUpBanner` is the canvas of the `LevelUpBanner` layer: `Level up` in the

@@ -688,8 +688,10 @@ wall and leaves the lake through its south wall. See
     `ability.fire_bolt`, and `ability.mend`, which uses it on that target, as
     [Combat](#combat) describes. `Last result` shows the worker's answer, such
     as `ability.heavy_strike: used` or
-    `ability.fire_bolt: ability_not_available`, and `Cooldowns` the running
-    cooldowns in seconds, the global cooldown as `global`. The client checks
+    `ability.mend: ability_not_available`, `Cast` the character's running cast,
+    such as `ability.fire_bolt until tick 1360, 1.2 s left`, or `none`, and
+    `Cooldowns` the running cooldowns in seconds, the global cooldown as
+    `global`. The client checks
     nothing itself, so every refusal shows its code there. Its `Ability bar`
     section stays as a check beside the Abilities window: `Bar` lists the filled slots as the worker sent them, `Slot` steps
     through the ten slots, one button per development ability places it in the
@@ -1446,7 +1448,24 @@ Combat is target based and server authoritative:
   seconds, starts the 1.5 second global cooldown, and starts the attack on its
   target when the character was not attacking it. It does not touch an attack
   that winds up or the weapon's cooldown. The caster plays its weapon's attack
-  at once. Fire Bolt and Mend are refused as not available yet.
+  at once. Mend is refused as not available yet.
+- Fire Bolt needs a Magic weapon in the main hand and a hostile target within
+  10 m and in sight, and the character must stand still. It has a 2 second
+  cast: the cast starts the 1.5 second global cooldown at once but spends
+  nothing, and while it runs the character makes no attack. At the end of the
+  cast it costs 12 mana, cannot be used again for 8 seconds, and hurls a bolt
+  that flies at the speed of the staff's own bolts and deals 30 fire damage plus
+  80 percent of Magic Power when it lands, twice that on a critical hit. After
+  the cast the attack goes on in its rhythm. Walking, a target that dies or can
+  no longer be attacked, a change of equipment, and a weapon that no longer
+  fits cancel the cast, and so does, at its end, a target out of sight or too
+  little mana; a cancelled cast costs nothing and starts no cooldown of its own,
+  but the global cooldown runs on. Changing the ability bar or the target does
+  not cancel it. A character that casts can use no other ability. The caster
+  plays its weapon's attack at the release as a placeholder, and the bolt, the
+  same as the staff's own bolts, flies from the weapon to the target and lands
+  with the damage. Other characters' casts do not show yet, only their release
+  and bolt.
 - The ability bar at the bottom center, above the experience bar, has ten
   slots, used with the keys 1 to 9 and 0 or with a left click. The bar is
   stored with the character, so it follows the character to every Shard and
@@ -1484,8 +1503,17 @@ Combat is target based and server authoritative:
   `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee
   weapon.`, for 2.5 seconds before it fades. A reason without a text of its own
   shows `That did not work.`
-- Hovering a slot with the mouse shows the ability's tooltip above the message
-  line, never over a slot or a key, and inside the screen: its name, mana
+- While the character casts, a cast bar centred above that line shows the
+  ability's name and the seconds left, with one decimal below 3 seconds, and
+  fills in gold over the cast; the slot of the cast wears a gold border. A press
+  of any slot during the cast sends nothing and says `You are already casting.`
+  A cancelled cast flashes the bar red as it fades and says `Cast cancelled.`
+  on the line. While the cast runs the character walks to no target by itself,
+  neither for an attack nor for a waiting ability, and stops such a walk; a
+  walk the player orders still walks, and cancels the cast.
+- Hovering a slot with the mouse shows the ability's tooltip above the cast
+  bar's place, never over a slot, a key, the line, or the cast bar, and inside
+  the screen: its name, mana
   cost, range, cast time or `Instant`, cooldown, description, and what it deals
   or heals for the character, such as `Deals 17 to 29 damage` for Heavy Strike
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
@@ -1501,7 +1529,8 @@ Combat is target based and server authoritative:
   `Instant`, and cooldown, such as `12 Mana, 2 s cast, 8 s cooldown` for Fire
   Bolt. Hovering a row with the mouse shows the ability's tooltip beside the
   window, on the side with room, level with the row and never lower than just
-  above the bar, so it covers neither the window nor the bar. The list scrolls when the screen is too short for it. `Escape`, `K`, or
+  above the cast bar's place, so it covers neither the window, the bar, nor the
+  cast bar. The list scrolls when the screen is too short for it. `Escape`, `K`, or
   the close button closes the window, and a click on it brings it to the front.
 - The bar changes by drag and drop with the left button. A tile dragged from
   the window onto a slot goes there and replaces what the slot held. While the

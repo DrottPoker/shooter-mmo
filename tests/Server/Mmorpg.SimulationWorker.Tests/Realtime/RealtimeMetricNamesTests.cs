@@ -176,6 +176,7 @@ public sealed class RealtimeMetricNamesTests
                 "simulation_worker.combat.active_combatants",
                 "simulation_worker.combat.ammunition_batches",
                 "simulation_worker.combat.attacks",
+                "simulation_worker.combat.casts",
                 "simulation_worker.combat.death_partitions",
                 "simulation_worker.combat.deaths",
                 "simulation_worker.combat.dropped_shots",

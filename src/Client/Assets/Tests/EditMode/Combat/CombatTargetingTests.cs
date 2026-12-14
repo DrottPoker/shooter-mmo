@@ -913,6 +913,40 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EqualTo(CombatApproachAction.Approach));
         }
 
+        // A step cancels a cast, so while the character casts the approach starts no walk and
+        // stops its own; a walk the player ordered is not the approach's and goes on. After the
+        // cast the approach walks again when the target is out of reach.
+        [Test]
+        public void ACastHoldsTheApproach()
+        {
+            var planner = new CombatApproachPlanner();
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 20f, false, false, null, 0f, isCasting: true)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "No first approach during a cast.");
+
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 20f, false, false, null, 0.1f)).Action,
+                Is.EqualTo(CombatApproachAction.Approach));
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 15f, true, true, RealtimeCombatAttackStatus.Moving, 3f, targetX: 30f, isCasting: true)).Action,
+                Is.EqualTo(CombatApproachAction.Stop),
+                "The approach's own walk stops, even toward a target that moved away.");
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 15f, true, false, RealtimeCombatAttackStatus.Moving, 3.1f, isCasting: true)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "A walk the player ordered goes on.");
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 15f, false, true, RealtimeCombatAttackStatus.OutOfRange, 6f, isCasting: true)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "Out of range during the cast, no walk.");
+
+            Assert.That(
+                planner.Update(Input(MobId, 10f, 15f, false, true, RealtimeCombatAttackStatus.OutOfRange, 6.1f)).Action,
+                Is.EqualTo(CombatApproachAction.Approach),
+                "After the cast the approach goes on.");
+        }
+
         [Test]
         public void ApproachWaitsForTheTargetPresentation()
         {
@@ -946,7 +980,8 @@ namespace Mmorpg.Client.Tests.EditMode
             bool ownsNavigation,
             RealtimeCombatAttackStatus? status,
             float time,
-            float? targetX = null)
+            float? targetX = null,
+            bool isCasting = false)
         {
             return new CombatApproachInput(
                 target,
@@ -956,7 +991,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 isMoving,
                 ownsNavigation,
                 status,
-                time);
+                time,
+                isCasting);
         }
 
         private static CharacterCollisionSettings CollisionSettings()

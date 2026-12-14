@@ -2063,10 +2063,11 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   answer. A dead character gets `combat_character_dead`. Then the checks run in
   this order, and the first that fails answers: an id the catalog lacks is
   `ability_unknown`; an ability that is not on the character's ability bar, as
-  the combat phase reads the bar, is `ability_not_on_bar`; an ability with a cast time, a target rule other than
-  hostile, or an effect other than Damage on the target is
-  `ability_not_available` for now; the equipment lockout or a
-  pending equipment change is `ability_equipment_lockout`; a main hand weapon of
+  the combat phase reads the bar, is `ability_not_on_bar`; an ability with a
+  target rule other than hostile, or an effect other than Damage on the target,
+  is `ability_not_available` for now; the equipment lockout or a pending
+  equipment change is `ability_equipment_lockout`; a character with a running
+  cast is `ability_casting`, for every ability; a main hand weapon of
   another combat style or family than the ability requires is
   `ability_weapon_required`; a Ranged ability with a share of the weapon's damage
   without an arrow of the bow's family is `ability_ammunition_missing`; a running
@@ -2079,21 +2080,53 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   `ability_out_of_range`; a fresh line of sight check that fails is
   `ability_line_of_sight_blocked`; and too little mana is
   `ability_not_enough_mana`. A refused ability spends nothing.
-- A used ability spends its mana and, for a Ranged ability, one arrow for each
-  Damage effect with a weapon share, as a shot does, starts its own cooldown
-  and, when it obeys it, the global cooldown from the tick of the use, makes its
-  target the character's target when it was another, which starts the attack on
-  it, and puts both sides in combat. A target that stays the same leaves the
-  swing timers and an attack in its windup as they were. It sends
-  `AbilityReleased` and deals every Damage effect at once, each through the hit
+- A used instant ability spends its mana and, for a Ranged ability, one arrow
+  for each Damage effect with a weapon share, as a shot does, starts its own
+  cooldown and, when it obeys it, the global cooldown from the tick of the use,
+  makes its target the character's target when it was another, which starts the
+  attack on it, and puts both sides in combat. A target that stays the same
+  leaves the swing timers and an attack in its windup as they were. It sends
+  `AbilityReleased` with the tick at which its effects land, the tick of the use
+  for a strike that resolves at once and the impact tick after the flight for
+  one that flies, as `AttackReleased` names its impact, and rolls every Damage
+  effect at once, each through the hit
   path of an attack: the main hand's weapon roll for an amount with a weapon
   share, then the arrow's roll for a Ranged ability, the amount by
   `AbilityAmounts.Roll` with the attacker's stat, then the critical roll; an
-  ability's amount takes no Power and no off-hand share, and the strike resolves
-  at the target as any strike. A strike that kills ends the ability: a later
-  effect still makes its rolls in order but deals nothing, and the death follows
-  in the same phase as a kill by an attack, so the `Hit` and the `Died` go out
-  in one batch. The cooldowns live on the character's combatant, so a death, a
+  ability's amount takes no Power and no off-hand share. The strike of a Melee
+  ability, and of a main hand weapon without a projectile speed, resolves at the
+  target at once; the strike of a Magic or Ranged ability flies at the main hand
+  weapon's projectile speed and lands through the projectile queue of the
+  attacks, after the flight, in the combat phase of its tick. A strike that
+  kills ends the ability: a later effect still makes its rolls in order but
+  deals nothing, and the death follows in the same phase as a kill by an
+  attack, so the `Hit` and the `Died` go out in one batch.
+- An ability with a cast time starts a cast in the combat phase instead,
+  after the same checks: the cast holds the ability, its target, and the
+  release tick, the start tick plus the cast time in whole ticks, at least one.
+  The start starts the global cooldown when the ability obeys it, but not the
+  ability's own cooldown, spends no mana and no arrow, makes the target the
+  character's target and puts both sides in combat as an instant use does,
+  cancels an attack in its windup at no cost for both hands, sends
+  `AbilityStarted` with the release tick, and answers the intent as succeeded.
+  While the cast runs no attack starts and the attack status stays as it was;
+  after it the attack starts again with the dual wield rhythm of an
+  interruption. The casts advance in the combat phase after the projectiles
+  that land and before the ability intents, in entity id order. A cast is
+  cancelled, in this order, when the caster is dead or gone; when the caster
+  moves and the ability is not usable while moving; when the caster has no peer,
+  or its target is dead, gone, or refused as the attack would refuse it; when
+  the caster's combat session or items are missing; and when its equipment
+  changed, the equipment lockout or a pending equipment change holds it, or its
+  main hand weapon no longer meets the requirement. At the release tick a cast
+  without line of sight, without the mana, or, for a Ranged ability with a
+  weapon share, without the arrows is cancelled; otherwise it spends the mana
+  and arrows, starts the ability's own cooldown, and releases as an instant use
+  does from the tick of the release. Range is not checked again. A cancel spends
+  nothing, starts no own cooldown, keeps the global cooldown, and sends
+  `AbilityCancelled`. A death, a respawn, a removal of the caster, and the reset
+  of the combat system drop the cast; a death sends `AbilityCancelled`. A change
+  of the ability bar or the attack target leaves the cast running. The cooldowns live on the character's combatant, so a death, a
   respawn, a place change, an equipment change, and a reconnect of the same
   session keep them. The owner gets `OwnerAbilityState` after every join, also a
   reconnect, and after every use that started a cooldown, at the end of the
@@ -3151,7 +3184,7 @@ variable, and codes composed at run time are not seen by it.
 | World interaction notices | For a committed operation, in `WorldInteractionResult.NoticeCode`: `interaction_opened` with the capability's name as the argument `capability`, `gathering_started` with the same argument, `insurance_applied`, `insurance_removed`, `vendor_purchased`, `vendor_sold`, `quest_accepted`, `quest_abandoned`, `quest_items_regranted`, `quest_objective_completed`, `quest_items_delivered`, `quest_completed`, `quest_kill_counted` |
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
-| Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
+| Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_casting`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
 | Ability bar | `ability_bar_invalid`, `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`, `ability_bar_change_failed`, `invalid_ability_bar_intent`, `game_service_unavailable`, and the GameService rejection of a bar |
 | Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level, experience, or currency tool |
 | Looks | `appearance_unavailable`, `appearance_change_in_flight`, `appearance_change_failed`, `invalid_appearance_intent` |

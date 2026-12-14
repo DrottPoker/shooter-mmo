@@ -27,6 +27,10 @@
       "text": "Your ability bar cannot be changed right now."
     },
     {
+      "key": "message/ability_casting",
+      "text": "You are already casting."
+    },
+    {
       "key": "message/ability_equipment_lockout",
       "text": "Your equipment just changed. Try again in a moment."
     },

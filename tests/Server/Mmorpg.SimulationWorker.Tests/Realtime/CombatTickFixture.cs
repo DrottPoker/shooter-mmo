@@ -76,6 +76,7 @@ internal sealed class CombatTickFixture : IDisposable
         var client = new GameServiceClient(httpClient, availability);
         var shardRules = new SimulationShardRules();
         shardRules.Set(new ShardRuleSet("test", PlayerVersusPlayer: true));
+        ShardRules = shardRules;
         var identity = new SimulationWorkerIdentity(RealtimeServerHarness.RuntimeId, DateTime.UtcNow);
         WorldActors = worldActors is null ? null : new WorldActorStore(worldActors, Entities);
         ReleaseService = new SimulationSessionReleaseService(
@@ -248,6 +249,9 @@ internal sealed class CombatTickFixture : IDisposable
 
     // The quest logs that the quest executor keeps, with quests.
     public CharacterQuestLogStore QuestLogs { get; } = new();
+
+    // The Shard's rules, which a test may change while the World runs.
+    public SimulationShardRules ShardRules { get; }
 
     public ICollisionWorld CollisionWorld { get; }
 

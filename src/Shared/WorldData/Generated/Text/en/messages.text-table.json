@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "f2aed29a5a16a2e26ca8c0eb58ea00f4db2c15d7d250753ecbc61282b01d7378",
+  "revision": "94c9d28a03d690b49a043b425fd71d9811bc5169ccbbaceec81537b9222fb2df",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -27,6 +27,10 @@
     {
       "key": "message/ability_bar_unavailable",
       "text": "Your ability bar cannot be changed right now."
+    },
+    {
+      "key": "message/ability_casting",
+      "text": "You are already casting."
     },
     {
       "key": "message/ability_equipment_lockout",

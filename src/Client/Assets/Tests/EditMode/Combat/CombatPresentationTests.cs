@@ -449,6 +449,27 @@ namespace Mmorpg.Client.Tests.EditMode
 
         }
 
+        // A released Magic or Ranged ability whose impact tick lies after its batch, the release,
+        // flies the projectile of an attack of its weapon until that tick; one that lands with the
+        // release, a Melee ability, and the start or cancel of a cast fly nothing.
+        [Test]
+        public void OnlyReleasedMagicOrRangedAbilitiesThatLandLaterShowAProjectile()
+        {
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Magic, 110), 100), Is.True);
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Ranged, 101), 100), Is.True);
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Magic, 5), uint.MaxValue - 2), Is.True);
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Magic, 100), 100), Is.False);
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Ranged, 100), 100), Is.False);
+            Assert.That(CombatProjectileRules.IsProjectile(Released(RealtimeCombatAttackStyle.Melee, 110), 100), Is.False);
+            Assert.That(CombatProjectileRules.IsProjectile(Ability(RealtimeCombatEventKind.AbilityStarted, "ability.fire_bolt"), 100), Is.False);
+            Assert.That(CombatProjectileRules.IsProjectile(Ability(RealtimeCombatEventKind.AbilityCancelled, "ability.fire_bolt"), 0), Is.False);
+
+            // Fire Bolt's flight from the batch of its release to its impact tick.
+            Assert.That(
+                CombatProjectileRules.RemainingFlightSeconds(default(CombatServerClock), 115, 100, 30),
+                Is.EqualTo(0.5f).Within(0.0001f));
+        }
+
         // A started attack releases at its release tick, counted from its own batch, so its clip
         // strikes or looses as the batch of the release arrives.
         [Test]
@@ -543,6 +564,24 @@ namespace Mmorpg.Client.Tests.EditMode
                 false,
                 false,
                 abilityId);
+        }
+
+        private static RealtimeCombatEvent Released(RealtimeCombatAttackStyle style, uint impactTick)
+        {
+            return new RealtimeCombatEvent(
+                RealtimeCombatEventKind.AbilityReleased,
+                5,
+                7,
+                impactTick,
+                0,
+                RealtimeCombatDamageType.Normal,
+                0,
+                style,
+                RealtimeCombatAttackHand.MainHand,
+                false,
+                false,
+                false,
+                "ability.fire_bolt");
         }
 
         private static RealtimeCombatEvent Started(RealtimeCombatAttackHand hand)

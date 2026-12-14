@@ -225,6 +225,7 @@ namespace Mmorpg.GameProtocol
         public const string Moving = "ability_moving";
         public const string EquipmentLockout = "ability_equipment_lockout";
         public const string NotOnBar = "ability_not_on_bar";
+        public const string Casting = "ability_casting";
     }
 
     // The stable error codes of ability bar intents.

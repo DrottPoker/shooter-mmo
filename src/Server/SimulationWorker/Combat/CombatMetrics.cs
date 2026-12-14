@@ -17,6 +17,7 @@ public sealed class CombatMetrics : IDisposable
     private readonly Meter meter = new(MeterName);
     private readonly Counter<long> attacks;
     private readonly Counter<long> abilities;
+    private readonly Counter<long> casts;
     private readonly Counter<long> hits;
     private readonly Counter<long> deaths;
     private readonly Counter<long> ammunitionBatches;
@@ -36,6 +37,7 @@ public sealed class CombatMetrics : IDisposable
     {
         attacks = meter.CreateCounter<long>("simulation_worker.combat.attacks");
         abilities = meter.CreateCounter<long>("simulation_worker.combat.abilities");
+        casts = meter.CreateCounter<long>("simulation_worker.combat.casts");
         hits = meter.CreateCounter<long>("simulation_worker.combat.hits");
         deaths = meter.CreateCounter<long>("simulation_worker.combat.deaths");
         ammunitionBatches = meter.CreateCounter<long>("simulation_worker.combat.ammunition_batches");
@@ -71,6 +73,12 @@ public sealed class CombatMetrics : IDisposable
     public void RecordAbility(string outcome)
     {
         abilities.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    }
+
+    // Outcome is started, released, or cancelled.
+    public void RecordCast(string outcome)
+    {
+        casts.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
     }
 
     internal void RecordHit(CombatantKind targetKind)

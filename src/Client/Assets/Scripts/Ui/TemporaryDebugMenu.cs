@@ -129,6 +129,7 @@ namespace Mmorpg.Client.Ui
 
         private TextMeshProUGUI abilityTarget;
         private TextMeshProUGUI abilityResult;
+        private TextMeshProUGUI abilityCast;
         private TextMeshProUGUI abilityCooldowns;
         private TemporaryDebugAbilityBarSection abilityBar;
 
@@ -365,6 +366,7 @@ namespace Mmorpg.Client.Ui
 
             TemporaryMenuWindow.AddSection(page, "Worker answer");
             abilityResult = TemporaryMenuWindow.AddValue(page, "Last result");
+            abilityCast = TemporaryMenuWindow.AddValue(page, "Cast");
             abilityCooldowns = TemporaryMenuWindow.AddValue(page, "Cooldowns");
             TemporaryMenuWindow.AddNote(
                 page,
@@ -617,6 +619,7 @@ namespace Mmorpg.Client.Ui
             {
                 Set(abilityTarget, "-", WorldDebugHealth.Unavailable);
                 Set(abilityResult, "-", WorldDebugHealth.Unavailable);
+                Set(abilityCast, "-", WorldDebugHealth.Unavailable);
                 Set(abilityCooldowns, "-", WorldDebugHealth.Unavailable);
                 abilityBar?.Refresh();
                 return;
@@ -646,6 +649,10 @@ namespace Mmorpg.Client.Ui
             var clock = CombatServerClock.FromDiagnostics(
                 realtimeDiagnostics,
                 realtimeMovement != null ? realtimeMovement.MovementSession : null);
+            Set(
+                abilityCast,
+                AbilityClientController.CastText(abilities.IsCasting, abilities.Cast, clock),
+                abilities.IsCasting ? WorldDebugHealth.Neutral : WorldDebugHealth.Unavailable);
             var remaining = AbilityClientController.RemainingCooldowns(abilities.State, clock, "global");
             if (remaining.Count == 0)
             {
