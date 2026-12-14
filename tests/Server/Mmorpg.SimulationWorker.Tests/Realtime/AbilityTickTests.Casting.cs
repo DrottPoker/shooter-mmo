@@ -1,6 +1,7 @@
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Combat;
+using Mmorpg.SimulationWorker.GameServiceApi;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Combat;
@@ -13,12 +14,15 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // Abilities with a cast time tick by tick. Fire Bolt casts for 60 ticks, costs 12 mana at the
 // release, and has an own cooldown of 240 ticks; its bolt flies like the wand's, one tick at the
 // distance of the pair. A wand winds up for 6 ticks and attacks every 30; a rod has no projectile.
-// Slow Strike is a Melee ability that casts for 30 ticks.
+// Slow Strike is a Melee ability that casts for 30 ticks, and so does Walking Cast, which may be
+// used while moving. Twin Shot is a Ranged ability with two shots of the bow's damage that casts
+// for 30 ticks.
 public sealed partial class AbilityTickTests
 {
     private const uint FireBoltCast = 60;
     private const uint FireBoltCooldown = 240;
     private const uint SlowStrikeCast = 30;
+    private const uint TwinShotCast = 30;
 
     // The cast starts in the phase of the intent: the global cooldown runs, the own cooldown does
     // not, nothing is spent, the attack in its windup ends at no cost, and AbilityStarted names the
@@ -555,6 +559,139 @@ public sealed partial class AbilityTickTests
         Assert.NotNull(session.Death);
     }
 
+    // A cast of an ability that is usable while moving goes on while the caster walks, and ends
+    // when the caster changes place, here through a transition next to where it stood: the
+    // relocation cancels it at once, and AbilityCancelled goes out with the next phase.
+    [Fact]
+    public void AChangeOfPlaceCancelsACastThatIsUsableWhileMoving()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+        fixture.SetAbilityBar(caster, WalkingCast, null, null, null, null, null, null, null, null, null);
+        var used = Use(fixture, caster, WalkingCast, target.EntityId);
+        AssertUsed(caster);
+        Step(caster);
+        RunTicks(fixture, 5);
+        Assert.False(caster.Entity.Movement.IsStandingStill);
+        Assert.NotNull(fixture.CombatantOf(caster).Cast);
+
+        var position = caster.Entity.Movement.State;
+        fixture.Core.Relocation.Move(
+            caster.Entity,
+            PlayerMovementSimulation.CreateInitialState(
+                fixture.Config.MovementSimulation,
+                fixture.CollisionWorld,
+                position.PositionX,
+                0f,
+                position.PositionZ,
+                position.YawDegrees),
+            "transition",
+            throughTransition: true);
+        Assert.Null(fixture.CombatantOf(caster).Cast);
+        fixture.RunTick();
+
+        AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick, abilityId: WalkingCast);
+    }
+
+    // Twin Shot casts for 30 ticks and spends one arrow for each of its two shots. Its start
+    // checks the arrows without spending them, and its release spends them.
+    [Fact]
+    public void ARangedCastChecksItsArrowsAtTheStartAndSpendsThemAtTheRelease()
+    {
+        using var shortFixture = Fixture();
+        var (shortOfArrows, shortTarget) = Pair(shortFixture, Wielded(Test.Bow), Quiver(1));
+        shortFixture.SetAbilityBar(shortOfArrows, TwinShot, null, null, null, null, null, null, null, null, null);
+        AssertRefused(shortFixture, shortOfArrows, TwinShot, shortTarget.EntityId, RealtimeAbilityErrorCodes.AmmunitionMissing);
+
+        using var fixture = Fixture();
+        var (archer, target) = Pair(fixture, Wielded(Test.Bow), Quiver(2));
+        fixture.SetAbilityBar(archer, TwinShot, null, null, null, null, null, null, null, null, null);
+        var used = Use(fixture, archer, TwinShot, target.EntityId);
+        AssertUsed(archer);
+        StopAttacking(fixture, archer);
+        Assert.True(fixture.PlayerCombat.TryGet(archer.Context.Session!.SimulationSessionId, out var session));
+        var combatant = fixture.CombatantOf(archer);
+        RunTicks(fixture, (int)TwinShotCast - 1);
+        Assert.NotNull(combatant.Cast);
+        Assert.Equal((0, 2), (session.PendingShots, fixture.Combat.GetLiveAmmunition(combatant).Quantity));
+
+        fixture.RunTick();
+
+        Assert.Single(EventsOfTick(archer, used + TwinShotCast), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal((2, 0), (session.PendingShots, fixture.Combat.GetLiveAmmunition(combatant).Quantity));
+    }
+
+    // GameService commits one arrow less in the same stack during the cast, as when one went
+    // elsewhere: the release finds too few and cancels, and spends nothing.
+    [Fact]
+    public void ARangedCastWhoseArrowsRanOutIsCancelledAtTheRelease()
+    {
+        using var fixture = Fixture();
+        var bow = Wielded(Test.Bow);
+        var quiver = Quiver(2);
+        var (archer, target) = Pair(fixture, bow, quiver);
+        fixture.SetAbilityBar(archer, TwinShot, null, null, null, null, null, null, null, null, null);
+        var used = Use(fixture, archer, TwinShot, target.EntityId);
+        AssertUsed(archer);
+        StopAttacking(fixture, archer);
+        Commit(fixture, archer, 2, bow, quiver with { Quantity = 1, Revision = 2 });
+
+        RunTicks(fixture, (int)TwinShotCast);
+
+        AssertCancelledAt(fixture, archer, target, used, used + TwinShotCast, abilityId: TwinShot);
+        Assert.Null(fixture.CombatantOf(archer).LockoutEndTick);
+        Assert.True(fixture.PlayerCombat.TryGet(archer.Context.Session!.SimulationSessionId, out var session));
+        Assert.Equal((0, 1), (session.PendingShots, fixture.Combat.GetLiveAmmunition(fixture.CombatantOf(archer)).Quantity));
+    }
+
+    // A hostile cast ends when its target leaves the caster's view, or leaves the simulation.
+    [Fact]
+    public void AHostileCastEndsWhenItsTargetIsLost()
+    {
+        AssertHostileTargetLost(LeaveTheView, targetRemains: true);
+        AssertHostileTargetLost(
+            (fixture, caster, target) =>
+            {
+                fixture.Core.Registries.Hooks.RaisePlayerRemoved(target.Context, target.Context.Session!, target.EntityId);
+                Assert.False(fixture.Combat.TryGetCombatant(target.EntityId, out _));
+            },
+            targetRemains: false);
+    }
+
+    // The caster and its target stand where the loss leaves the caster, so only the target goes.
+    private static void AssertHostileTargetLost(Action<CombatTickFixture, CombatTickPlayer, CombatTickPlayer> lose, bool targetRemains)
+    {
+        using var fixture = Fixture(interestManager: NarrowInterest());
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        fixture.Teleport(caster, 0f, 0f, 0f);
+        fixture.Teleport(target, 0f, 1.8f, 180f);
+        fixture.RunTick();
+        var used = Use(fixture, caster, FireBolt, target.EntityId);
+        AssertUsed(caster);
+        RunTicks(fixture, 10);
+
+        lose(fixture, caster, target);
+        fixture.RunTick();
+
+        if (targetRemains)
+        {
+            AssertCancelledAt(fixture, caster, target, used, fixture.ServerTick);
+        }
+        else
+        {
+            var combatant = fixture.CombatantOf(caster);
+            Assert.Null(combatant.Cast);
+            var cancel = Assert.Single(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+            Assert.Equal((target.EntityId, FireBolt), (cancel.TargetEntityId, cancel.AbilityId));
+            Assert.Contains(EventsOfTick(caster, fixture.ServerTick), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
+            Assert.Equal(100, combatant.Mana);
+            Assert.Empty(combatant.AbilityCooldowns!.EndTicks);
+        }
+
+        RunTicks(fixture, (int)FireBoltCast);
+        Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
+    }
+
     // The cast was cancelled at the tick: AbilityCancelled went out with tick 0, nothing was spent,
     // no own cooldown started, the global cooldown kept the end its start set, and the target was
     // not hit.
@@ -564,22 +701,29 @@ public sealed partial class AbilityTickTests
         CombatTickPlayer target,
         uint used,
         uint cancelled,
-        int mana = 100)
+        int mana = 100,
+        string abilityId = FireBolt)
     {
         var combatant = fixture.CombatantOf(caster);
         Assert.Null(combatant.Cast);
         var cancel = Assert.Single(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
-        Assert.Equal((0u, target.EntityId, FireBolt), (cancel.Tick, cancel.TargetEntityId, cancel.AbilityId));
+        Assert.Equal((0u, target.EntityId, abilityId), (cancel.Tick, cancel.TargetEntityId, cancel.AbilityId));
         Assert.Contains(EventsOfTick(caster, cancelled), value => value.Kind == RealtimeCombatEventKind.AbilityCancelled);
         Assert.DoesNotContain(Events(caster), value => value.Kind == RealtimeCombatEventKind.AbilityReleased);
         Assert.Equal(mana, combatant.Mana);
-        Assert.False(combatant.AbilityCooldowns!.IsRunning(FireBolt, cancelled));
+        Assert.False(combatant.AbilityCooldowns!.IsRunning(abilityId, cancelled));
         Assert.Empty(combatant.AbilityCooldowns.EndTicks);
         var global = used + GlobalCooldown;
         Assert.True(
             combatant.AbilityCooldowns.GlobalEndTick == global
                 || (combatant.AbilityCooldowns.GlobalEndTick is null && CombatTicks.IsReached(cancelled, global)));
         Assert.Equal(100, fixture.CombatantOf(target).Health);
+    }
+
+    // A stack of the given number of arrows in the ammunition slot.
+    private static SimulationEquippedItem Quiver(int arrows)
+    {
+        return new SimulationEquippedItem(ItemEquipmentSlotIds.Ammunition, Guid.NewGuid(), Test.Arrow, arrows, 1);
     }
 
     // The caster starts to walk the given distance on, two metres by default.

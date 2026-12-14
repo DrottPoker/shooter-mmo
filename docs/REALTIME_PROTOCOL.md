@@ -827,7 +827,7 @@ characters, body models, options, and definitions at most
   the consumable to use, and no item: the worker picks the stack, and its
   result fails with a code of `RealtimeConsumableErrorCodes`
   (`consumable_unknown`, `consumable_busy`, `consumable_on_cooldown`,
-  `consumable_no_effect`, `item_not_carried`), `character_dead`, or an item
+  `consumable_no_effect`, `item_not_carried`), `combat_character_dead`, or an item
   code, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
   lists them. `CorpseInteractionIntent`
   `LootToEquipment` likewise carries a `Quantity` last, 0 for the whole stack.
@@ -1259,8 +1259,9 @@ item-state revision that holds the yield.
   every use that started a cooldown, at the end of the combat phase with the
   `OwnerCombatState` of the same tick; a cooldown that ends sends nothing. The
   message can exceed the packet limit with every text at its limit, so it sets
-  `runtimeSizeCheck`, and the worker leaves out the cooldowns last in the order
-  that would not fit. `ConsumableCooldowns` follows, 0 to
+  `runtimeSizeCheck`, and the worker leaves out the cooldowns that would not
+  fit, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
+  describes. `ConsumableCooldowns` follows, 0 to
   `MaximumConsumableCooldowns` (16) `ConsumableCooldown` structs of a cooldown
   `Group` of up to 64 characters and its `EndTick`, by the same rules: each
   group at most once, in ordinal order, only running ones, and sent with the
@@ -1273,11 +1274,12 @@ item-state revision that holds the yield.
   slot. An ability may stand in more than one slot. The bar is whole, so a
   change of one slot sends every slot. It has a per-peer budget of its own,
   two changes a second with a burst of four, and the worker keeps one change
-  per peer in flight. `AbilityBarIntentResult` (55) answers every one with its
-  `OperationId`, `Succeeded`, and on failure an `Error` with one of the codes
-  in `RealtimeAbilityBarErrorCodes` (`ability_bar_invalid`,
+  per simulation session in flight. `AbilityBarIntentResult` (55) answers every
+  one with its `OperationId`, `Succeeded`, and on failure an `Error` with one of
+  the codes in `RealtimeAbilityBarErrorCodes` (`ability_bar_invalid`,
   `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`),
-  `game_service_unavailable`, or a code of GameService, as
+  the worker's own `ability_bar_change_failed` and `game_service_unavailable`,
+  or a code of a GameService call, as
   [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat) lists them.
 - `OwnerAbilityBar` (56) sends the owner its ability bar: `Slots`, the same ten
   strings as the intent. The worker sends it after every `JoinAccepted`, also of
@@ -1293,10 +1295,11 @@ item-state revision that holds the yield.
   `MaximumDefinitionIdLength` (128) characters or an empty string. An item may
   stand in more than one slot. The intent has its own per-peer budget, two
   changes a second with a burst of four, and the worker keeps one action bar
-  change per peer in flight beside one ability bar change. A refusal carries one
-  of the codes in `RealtimeActionBarErrorCodes` (`action_bar_invalid`,
-  `action_bar_unavailable`, `action_bar_busy`, `action_bar_rate_limited`),
-  `game_service_unavailable`, or a code of GameService. A character without a
+  change per simulation session in flight beside one ability bar change. A
+  refusal carries one of the codes in `RealtimeActionBarErrorCodes`
+  (`action_bar_invalid`, `action_bar_unavailable`, `action_bar_busy`,
+  `action_bar_rate_limited`), the worker's own `action_bar_change_failed` and
+  `game_service_unavailable`, or a code of a GameService call. A character without a
   stored bar, and a development bot, gets an empty bar after its join. The
   messages set `runtimeSizeCheck`, with `RealtimeProtocol.CanEncodeActionBarIntent`
   and `CanEncodeOwnerActionBar` to check a bar first.

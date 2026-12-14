@@ -30,9 +30,11 @@ internal sealed class CombatReplicator(
     EntityPresenceReplicator presence,
     CombatantRegistry combatants,
     RealtimeSimulationClock clock,
+    CharacterAbilityBarStore abilityBars,
     int healthRegenerationPerSecond)
 {
     private readonly List<RealtimeCombatEvent> events = [];
+    private readonly List<KeyValuePair<string, uint>> cooldownBuffer = [];
     private readonly List<Combatant> combatantBuffer = [];
     private readonly List<Combatant> retargeted = [];
     private readonly List<int> recipients = [];
@@ -364,8 +366,10 @@ internal sealed class CombatReplicator(
     // The owner's ability cooldowns at the server tick: the end of the global cooldown, or the
     // server tick itself when none runs, every ability cooldown that runs, and every consumable
     // cooldown group that runs, each in ordinal order. A player without a peer gets none; its next
-    // join sends it. The lists stop at their count limits and at the packet size, which only many
-    // long ability ids could reach.
+    // join sends it. The groups stop at their count limit. When more ability cooldowns run than the
+    // message carries, by its count limit or by the packet size, which only many long ability ids
+    // could reach, those of the abilities on the owner's stored ability bar are kept first and the
+    // others fill what is left, each in ordinal order; the ones sent stay in ordinal order.
     private void SendAbilityState(Combatant player, uint serverTick)
     {
         var cooldowns = player.AbilityCooldowns;
@@ -375,23 +379,76 @@ internal sealed class CombatReplicator(
         }
 
         cooldowns.Prune(serverTick);
-        var running = cooldowns.EndTicks
-            .Take(RealtimeProtocolLimits.MaximumAbilityCooldowns)
-            .Select(cooldown => new RealtimeAbilityCooldown(cooldown.Key, cooldown.Value))
-            .ToArray();
         var groups = cooldowns.GroupEndTicks
             .Take(RealtimeProtocolLimits.MaximumConsumableCooldowns)
             .Select(cooldown => new RealtimeConsumableCooldown(cooldown.Key, cooldown.Value))
             .ToArray();
         var global = cooldowns.GlobalEndTick ?? serverTick;
-        var state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
-        while (!RealtimeProtocol.CanEncodeOwnerAbilityState(state) && running.Length > 0)
+        var running = cooldowns.EndTicks;
+        RealtimeOwnerAbilityState? state = null;
+        if (running.Count <= RealtimeProtocolLimits.MaximumAbilityCooldowns)
         {
-            running = running[..^1];
-            state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
+            state = new RealtimeOwnerAbilityState(
+                serverTick,
+                global,
+                running.Select(cooldown => new RealtimeAbilityCooldown(cooldown.Key, cooldown.Value)).ToArray(),
+                groups);
+        }
+
+        if (state is null || !RealtimeProtocol.CanEncodeOwnerAbilityState(state))
+        {
+            PrioritizeBarCooldowns(player, running);
+            var count = Math.Min(cooldownBuffer.Count, RealtimeProtocolLimits.MaximumAbilityCooldowns);
+            state = new RealtimeOwnerAbilityState(serverTick, global, KeptCooldowns(count), groups);
+            while (!RealtimeProtocol.CanEncodeOwnerAbilityState(state) && count > 0)
+            {
+                count--;
+                state = new RealtimeOwnerAbilityState(serverTick, global, KeptCooldowns(count), groups);
+            }
         }
 
         sender.SendControl(peer, RealtimeProtocol.EncodeOwnerAbilityState(state));
+    }
+
+    // Fills the buffer with the running cooldowns in the order they are kept: those of the
+    // abilities on the owner's stored bar first, then the others, each in ordinal order.
+    private void PrioritizeBarCooldowns(Combatant player, IReadOnlyDictionary<string, uint> running)
+    {
+        cooldownBuffer.Clear();
+        string?[] bar = [];
+        if (player.Player is { } entity)
+        {
+            abilityBars.TryGet(entity.Session.CharacterId, entity.Session.SimulationSessionId, out bar);
+        }
+
+        foreach (var cooldown in running)
+        {
+            if (Array.IndexOf(bar, cooldown.Key) >= 0)
+            {
+                cooldownBuffer.Add(cooldown);
+            }
+        }
+
+        foreach (var cooldown in running)
+        {
+            if (Array.IndexOf(bar, cooldown.Key) < 0)
+            {
+                cooldownBuffer.Add(cooldown);
+            }
+        }
+    }
+
+    // The first count cooldowns of the buffer, in ordinal order of their ability ids.
+    private RealtimeAbilityCooldown[] KeptCooldowns(int count)
+    {
+        var kept = new RealtimeAbilityCooldown[count];
+        for (var index = 0; index < count; index++)
+        {
+            kept[index] = new RealtimeAbilityCooldown(cooldownBuffer[index].Key, cooldownBuffer[index].Value);
+        }
+
+        Array.Sort(kept, static (left, right) => string.CompareOrdinal(left.AbilityId, right.AbilityId));
+        return kept;
     }
 
     // The peer that controls a player now, or false for a Mob or a player without one.

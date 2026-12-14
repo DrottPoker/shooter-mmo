@@ -442,6 +442,173 @@ public sealed class ConsumableTickTests
         Assert.Equal(SimulationItemInteractionService.MaximumUseAttempts + 1, requests.Count);
     }
 
+    // A server error with a Problem body may hide a commit as well as a bare one: three of them end
+    // the use as uncertain, with the refresh, no cooldown, and no effect.
+    [Fact]
+    public async Task AUseGivesUpAfterThreeServerErrorsWithAProblemBody()
+    {
+        using var fixture = Fixture();
+        var requests = Scripted(fixture, ServerError, ServerError, ServerError);
+        var player = Player(fixture);
+        var combatant = fixture.CombatantOf(player);
+        Assert.True(fixture.PlayerCombat.TryGet(player.Context.Session!.SimulationSessionId, out var combatSession));
+        combatant.Health = 50;
+
+        await UseAsync(fixture, player, HealingPotion);
+        fixture.RunTick();
+
+        Assert.Equal(SimulationItemInteractionService.MaximumUseAttempts, requests.Count);
+        var result = ItemResults(player)[^1];
+        Assert.Equal((false, "internal_server_error", true), (result.Succeeded, result.Error?.Code, result.RequiresInventoryRefresh));
+        Assert.False(combatSession.ConsumableUseInFlight);
+        Assert.True(combatant.AbilityCooldowns!.IsEmpty);
+        Assert.Equal(50, combatant.Health);
+    }
+
+    // After an uncertain answer, a rollback for concurrent database work, such as a lock timeout
+    // while the first attempt still commits, asks again too; the third call replays the commit, so
+    // the potion gives its effect and its cooldown.
+    [Fact]
+    public async Task ARollbackAfterAnUncertainAnswerAsksAgain()
+    {
+        using var fixture = Fixture();
+        var requests = Scripted(fixture, Unavailable, RolledBack, Committed);
+        var player = Player(fixture);
+        var combatant = fixture.CombatantOf(player);
+        combatant.Health = 50;
+
+        await UseAsync(fixture, player, HealingPotion);
+        AssertSucceeded(player);
+        fixture.RunTick();
+
+        Assert.Equal(3, requests.Count);
+        Assert.Single(requests.Select(request => request.OperationId).Distinct());
+        Assert.Equal(90, combatant.Health);
+        Assert.Single(Groups(combatant));
+    }
+
+    // An uncertain answer and two rollbacks use up the calls, and the first attempt may still
+    // have committed: the use is uncertain, with the refresh, no cooldown, and no effect.
+    [Fact]
+    public async Task RollbacksAfterAnUncertainAnswerLeaveTheUseUncertain()
+    {
+        using var fixture = Fixture();
+        var requests = Scripted(fixture, Unavailable, RolledBack, RolledBack);
+        var player = Player(fixture);
+        var combatant = fixture.CombatantOf(player);
+        Assert.True(fixture.PlayerCombat.TryGet(player.Context.Session!.SimulationSessionId, out var combatSession));
+        combatant.Health = 50;
+
+        await UseAsync(fixture, player, HealingPotion);
+        fixture.RunTick();
+
+        Assert.Equal(3, requests.Count);
+        var result = ItemResults(player)[^1];
+        Assert.Equal((false, "item_transaction_timeout", true), (result.Succeeded, result.Error?.Code, result.RequiresInventoryRefresh));
+        Assert.False(combatSession.ConsumableUseInFlight);
+        Assert.True(combatant.AbilityCooldowns!.IsEmpty);
+        Assert.Equal(50, combatant.Health);
+    }
+
+    // A rollback as the first answer says that nothing committed: the use fails at once, without
+    // the refresh.
+    [Fact]
+    public async Task ARollbackAsTheFirstAnswerIsFinal()
+    {
+        using var fixture = Fixture();
+        var requests = Scripted(fixture, RolledBack, Committed);
+        var player = Player(fixture);
+        var combatant = fixture.CombatantOf(player);
+        combatant.Health = 50;
+
+        await UseAsync(fixture, player, HealingPotion);
+        fixture.RunTick();
+
+        Assert.Single(requests);
+        var result = ItemResults(player)[^1];
+        Assert.Equal((false, "item_transaction_timeout", false), (result.Succeeded, result.Error?.Code, result.RequiresInventoryRefresh));
+        Assert.True(combatant.AbilityCooldowns!.IsEmpty);
+        Assert.Equal(50, combatant.Health);
+    }
+
+    // A reconnect sends the owner's ability state again, with the potion group that still runs.
+    [Fact]
+    public async Task TheAbilityStateAfterAReconnectCarriesTheRunningGroup()
+    {
+        using var fixture = Fixture();
+        Answer(fixture);
+        var player = Player(fixture);
+        fixture.CombatantOf(player).Health = 50;
+        await UseAsync(fixture, player, HealingPotion);
+        var end = fixture.ServerTick + PotionCooldown;
+        RunTicks(fixture, 10);
+        var states = player.AbilityStates().Count;
+
+        fixture.Core.Registries.Hooks.RaisePlayerJoined(player.Context, player.Entity);
+        fixture.RunTick();
+
+        Assert.Equal(states + 1, player.AbilityStates().Count);
+        var state = player.AbilityStates()[^1];
+        Assert.Equal(fixture.ServerTick, state.ServerTick);
+        Assert.Equal([(PotionGroup, end)], state.ConsumableCooldowns.Select(value => (value.Group, value.EndTick)));
+    }
+
+    // The character changes place inside the worker, here through a transition, while the spend is
+    // on its way: the committed potion still gives its effect and its cooldown.
+    [Fact]
+    public async Task AChangeOfPlaceWhileTheSpendIsOnItsWayKeepsTheEffect()
+    {
+        using var fixture = Fixture();
+        var gate = new TestGate();
+        var requests = Gated(fixture, gate);
+        var player = Player(fixture);
+        var combatant = fixture.CombatantOf(player);
+        combatant.Health = 50;
+
+        fixture.SendItemIntent(player, RealtimeItemOperationIntent.CreateUse(Guid.NewGuid(), 0, HealingPotion));
+        await WaitUntilAsync(() => gate.HasEntered, "the use to reach GameService");
+        var position = player.Entity.Movement.State;
+        fixture.Core.Relocation.Move(
+            player.Entity,
+            PlayerMovementSimulation.CreateInitialState(
+                fixture.Config.MovementSimulation,
+                fixture.CollisionWorld,
+                position.PositionX + 3f,
+                0f,
+                position.PositionZ,
+                position.YawDegrees),
+            "transition",
+            throughTransition: true);
+        fixture.RunTick();
+
+        gate.Release();
+        await WaitUntilAsync(() => fixture.Core.Completions.Count > 0, "the spend to commit");
+        fixture.ProcessCompletions();
+        fixture.RunTick();
+
+        Assert.Single(requests);
+        AssertSucceeded(player);
+        Assert.Equal(90, combatant.Health);
+        Assert.Single(Groups(combatant));
+    }
+
+    // Combat checks first that it holds the character: a session whose combatant left the
+    // simulation is refused with combat_unavailable, also when the character died.
+    [Fact]
+    public void AUseOfACharacterThatCombatNoLongerHoldsIsRefusedBeforeTheDeadCheck()
+    {
+        using var fixture = Fixture();
+        var player = Player(fixture);
+        var session = player.Context.Session!;
+        Assert.True(fixture.PlayerCombat.TryGet(session.SimulationSessionId, out var combatSession));
+        combatSession.Death = new PlayerDeathAttempt(Guid.NewGuid(), null, 0f, 0f, 0f, 0f);
+        Assert.Equal(RealtimeCombatErrorCodes.CharacterDead, fixture.Combat.CheckUse(combatSession, HealingPotion)?.Code);
+
+        fixture.Combat.OnPlayerEntityRemoved(player.Context, session, player.EntityId);
+
+        Assert.Equal(PlayerCombatAuthority.CombatUnavailableCode, fixture.Combat.CheckUse(combatSession, HealingPotion)?.Code);
+    }
+
     // The character dies while the spend is on its way and is alive again when it commits: the
     // potion stays spent and its cooldown runs, but it restores nothing. Today the lane holds the
     // commit of the death, and so the respawn, behind the use, so the test brings the character
@@ -555,6 +722,50 @@ public sealed class ConsumableTickTests
             return ScriptedGameServiceHandler.CommittedItemOperation(request, request.ExpectedCharacterRevision + 1, 0, 200);
         };
         return requests;
+    }
+
+    // GameService answers the calls in turn with the given answers, and with the last one after
+    // them, and keeps the requests.
+    private static ConcurrentQueue<SimulationItemOperationRequest> Scripted(
+        CombatTickFixture fixture,
+        params Func<SimulationItemOperationRequest, HttpResponseMessage>[] answers)
+    {
+        var requests = new ConcurrentQueue<SimulationItemOperationRequest>();
+        fixture.GameService.OnItemOperation = (_, request, _) =>
+        {
+            requests.Enqueue(request);
+            return Task.FromResult(answers[Math.Min(requests.Count, answers.Length) - 1](request));
+        };
+        return requests;
+    }
+
+    // A server error whose Problem body names its code.
+    private static HttpResponseMessage ServerError(SimulationItemOperationRequest _)
+    {
+        return ScriptedGameServiceHandler.Problem(
+            HttpStatusCode.InternalServerError,
+            "internal_server_error",
+            "An unexpected error occurred.");
+    }
+
+    // A bare 503, as from a proxy in front of GameService.
+    private static HttpResponseMessage Unavailable(SimulationItemOperationRequest _)
+    {
+        return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+    }
+
+    // The item kernel rolled the transaction back for concurrent database work.
+    private static HttpResponseMessage RolledBack(SimulationItemOperationRequest _)
+    {
+        return ScriptedGameServiceHandler.Problem(
+            HttpStatusCode.Conflict,
+            "item_transaction_timeout",
+            "The item transaction timed out.");
+    }
+
+    private static HttpResponseMessage Committed(SimulationItemOperationRequest request)
+    {
+        return ScriptedGameServiceHandler.CommittedItemOperation(request, request.ExpectedCharacterRevision + 1, 0, 200);
     }
 
     // A killer whose every bolt kills.

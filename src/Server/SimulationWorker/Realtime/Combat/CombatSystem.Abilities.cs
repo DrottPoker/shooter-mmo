@@ -21,9 +21,11 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // other case, which needs no range and no sight. An instant ability releases at once. An ability
 // with a cast time starts its cast instead: the global cooldown starts, a hostile target becomes
 // the attack target, an attack in its windup is cancelled, and no attack starts until the cast
-// ends. Every phase advances the casts and cancels one whose caster moved or left its place,
-// whose target is no longer valid, or whose caster's equipment changed; at its release tick it
-// releases when the target is in sight and the mana is there. A release spends the mana, starts
+// ends. A cast is cancelled at once when its caster's client joins again, which never saw it
+// start, and when its caster changes place. Every phase advances the casts and cancels one whose
+// caster moved or left its place, whose target is no longer valid, or whose caster's equipment
+// changed; at its release tick it releases when the target is in sight, the mana is there, and
+// the arrows of a Ranged ability with a weapon share are there. A release spends the mana, starts
 // the ability's own cooldown, and deals its damage through the hit of the attacks, at once or,
 // for a Magic or Ranged ability from a weapon with a projectile, after the flight, or heals at
 // once. An instant ability leaves an attack in its windup on the same target as it was.
@@ -124,7 +126,7 @@ internal sealed partial class CombatSystem
             return (RealtimeAbilityErrorCodes.NotOnBar, "The ability is not on the character's ability bar.");
         }
 
-        if (!IsSupportedAbility(ability))
+        if (!SupportedAbilities.IsSupported(ability))
         {
             return (RealtimeAbilityErrorCodes.NotAvailable, "The ability cannot be used yet.");
         }
@@ -616,48 +618,9 @@ internal sealed partial class CombatSystem
             : 0u;
     }
 
-    // What this slice of the ability system uses: an ability, instant or with a cast time, on a
-    // hostile target whose every effect damages that target, or on a friendly target with the
-    // caster as the fallback whose every effect heals that target. Later slices widen this until
-    // every catalog ability is supported.
-    private static bool IsSupportedAbility(AbilityDefinition ability)
-    {
-        string effectKind;
-        if (IsHostile(ability))
-        {
-            effectKind = AbilityEffectKindIds.Damage;
-        }
-        else if (string.Equals(ability.TargetRule, AbilityTargetRuleIds.FriendlyOrSelf, StringComparison.Ordinal))
-        {
-            effectKind = AbilityEffectKindIds.Heal;
-        }
-        else
-        {
-            return false;
-        }
-
-        if (ability.Effects is not { Length: > 0 })
-        {
-            return false;
-        }
-
-        foreach (var effect in ability.Effects)
-        {
-            if (!string.Equals(effect.Kind, effectKind, StringComparison.Ordinal)
-                || !string.Equals(effect.Recipient, AbilityEffectRecipientIds.Target, StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // Whether the ability is used on a hostile target, which it engages; every other supported
-    // ability is used on a friend or the caster.
     private static bool IsHostile(AbilityDefinition ability)
     {
-        return string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
+        return SupportedAbilities.IsHostile(ability);
     }
 
     // An ability without a requirement needs no weapon; one with a requirement needs a weapon in

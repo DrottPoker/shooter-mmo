@@ -15,8 +15,8 @@ internal sealed record AppearanceChangeCompleted(
 
 // Lowers or raises a player's headwear, or in Development gives it another body model and look:
 // GameService stores the change, the result answers the intent, and the appearance replicator
-// sends the new look to everyone who sees the player. One change per peer runs at a time.
-// Loop-confined; the GameService call runs off the loop.
+// sends the new look to everyone who sees the player. One change per simulation session runs at a
+// time. Loop-confined; the GameService call runs off the loop.
 internal sealed class AppearanceIntentHandler(
     RealtimePeerRegistry peers,
     RealtimePeerSender sender,
@@ -36,7 +36,9 @@ internal sealed class AppearanceIntentHandler(
         "invalid_appearance_delivery",
         "Appearance intents require the reliable ordered control channel.");
 
-    private readonly HashSet<int> inFlight = [];
+    // The simulation sessions with a change in flight. The transport reuses peer ids, so a new
+    // connection never inherits the change of one that left.
+    private readonly HashSet<Guid> inFlight = [];
 
     public static void AddRoute(RealtimeMessageRoutes routes, RealtimeMessageHandler handler)
     {
@@ -73,7 +75,7 @@ internal sealed class AppearanceIntentHandler(
             return;
         }
 
-        if (!inFlight.Add(context.PeerId))
+        if (!inFlight.Add(session.SimulationSessionId))
         {
             SendResult(peer, intent, "appearance_change_in_flight", "Another change of the look is waiting for GameService.");
             return;
@@ -85,7 +87,7 @@ internal sealed class AppearanceIntentHandler(
     public void Complete(RealtimeOperationResult completion)
     {
         var completed = (AppearanceChangeCompleted)completion;
-        inFlight.Remove(completed.Context.PeerId);
+        inFlight.Remove(completed.Session.SimulationSessionId);
         var session = completed.Session;
         var stored = completed.Result is { Succeeded: true, Value: { } appearance }
             && looks.TryApply(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, appearance);
@@ -122,12 +124,7 @@ internal sealed class AppearanceIntentHandler(
 
     public void OnCompletionFailed(RealtimeOperationResult completion)
     {
-        inFlight.Remove(completion.Context.PeerId);
-    }
-
-    public void ForgetPeer(int peerId)
-    {
-        inFlight.Remove(peerId);
+        inFlight.Remove(((AppearanceChangeCompleted)completion).Session.SimulationSessionId);
     }
 
     private async Task RunAsync(

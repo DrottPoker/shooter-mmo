@@ -10,8 +10,10 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
 {
     // The use of a consumable predicts nothing and gives its effect only on a commit, so an answer
     // that may hide a commit, a timeout, a lost connection, or a server error, asks again with the
-    // same operation id, whose stored result GameService replays. Three attempts in all, half a
-    // second apart, the first step of the arrow batches' backoff.
+    // same operation id, whose stored result GameService replays. After such an answer, a rollback
+    // for concurrent database work, such as a lock timeout while the first attempt still commits,
+    // asks again too, as it says nothing of whether the first attempt committed. Three attempts in
+    // all, half a second apart, the first step of the arrow batches' backoff.
     public const int MaximumUseAttempts = 3;
     public static readonly TimeSpan UseRetryDelay = TimeSpan.FromMilliseconds(500);
 
@@ -43,6 +45,7 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
             ExpectedCharacterRevision = expectedCharacterRevision ?? intent.ExpectedCharacterRevision
         };
         var attempts = 0;
+        var earlierUncertain = false;
         GameServiceResult<SimulationItemTransactionResponse> result;
         while (true)
         {
@@ -51,11 +54,12 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
                 session.SimulationSessionId,
                 request,
                 cancellationToken);
-            if (!AsksAgain(intent, result, attempts))
+            if (!AsksAgain(intent, result, attempts, earlierUncertain))
             {
                 break;
             }
 
+            earlierUncertain |= GameServiceOutcome.MayHaveCommitted(result.Error!.Code, result.StatusCode);
             await Task.Delay(UseRetryDelay, time, cancellationToken);
         }
 
@@ -65,28 +69,40 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
         }
 
         var error = result.Error!;
+        var uncertain = IsUncertain(error.Code, result.StatusCode, earlierUncertain);
         return SimulationItemInteractionResult.Rejected(
             intent,
             error.Code,
             error.Message,
-            RequiresInventoryRefresh(error.Code),
+            uncertain || RequiresInventoryRefresh(error.Code),
             GameServiceOutcome.EndsItemSession(error.Code) || GameServiceOutcome.EndsAccountSession(error.Code)) with
         {
             Attempts = attempts,
-            Uncertain = GameServiceOutcome.MayHaveCommitted(error.Code, result.StatusCode)
+            Uncertain = uncertain
         };
     }
 
-    // Only a use asks again, and only while an answer may hide a commit.
+    // Only a use asks again: while an answer may hide a commit, and after such an answer also on
+    // a rollback.
     private static bool AsksAgain(
         RealtimeItemOperationIntent intent,
         GameServiceResult<SimulationItemTransactionResponse> result,
-        int attempts)
+        int attempts,
+        bool earlierUncertain)
     {
         return intent.OperationKind == RealtimeItemOperationKind.Use
             && attempts < MaximumUseAttempts
             && !result.Succeeded
-            && GameServiceOutcome.MayHaveCommitted(result.Error!.Code, result.StatusCode);
+            && IsUncertain(result.Error!.Code, result.StatusCode, earlierUncertain);
+    }
+
+    // Whether a failed answer leaves the outcome unknown: it may hide a commit itself, or it is a
+    // rollback after an earlier attempt whose answer may have hidden one, which may have committed
+    // since.
+    private static bool IsUncertain(string code, int statusCode, bool earlierUncertain)
+    {
+        return GameServiceOutcome.MayHaveCommitted(code, statusCode)
+            || (earlierUncertain && GameServiceOutcome.IsRolledBack(code));
     }
 
     private static SimulationItemOperationRequest CreateRequest(
@@ -164,10 +180,11 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
         };
     }
 
+    // A refusal whose code says the client's inventory is stale; an uncertain outcome asks for the
+    // reload as well, whatever its code.
     private static bool RequiresInventoryRefresh(string code)
     {
-        return GameServiceOutcome.IsUncertain(code)
-            || code is "item_state_conflict"
+        return code is "item_state_conflict"
             or "item_operation_conflict"
             or "item_quantity_changed"
             or "bag_state_changed"
@@ -189,7 +206,8 @@ public sealed record SimulationItemInteractionResult(
     // The calls to GameService that the operation took; a use asks again after an uncertain answer.
     public int Attempts { get; init; } = 1;
 
-    // The last answer may hide a commit, such as a timeout, so the outcome is unknown.
+    // The last answer may hide a commit, such as a timeout, or is a rollback after an answer that
+    // may have hidden one, so the outcome is unknown.
     public bool Uncertain { get; init; }
 
     public static SimulationItemInteractionResult Committed(

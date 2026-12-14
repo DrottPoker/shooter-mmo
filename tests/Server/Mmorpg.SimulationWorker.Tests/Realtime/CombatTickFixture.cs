@@ -2,6 +2,7 @@ using LiteNetLib;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
+using Mmorpg.SimulationWorker.Appearance;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.Corpses;
@@ -31,7 +32,9 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // GameService, and the test decides when the loop processes the completed operations. With
 // quests, the combat authority credits kills through the quest executor of the fixture catalog.
 // Every roll of combat takes its lowest value unless the test gives its own random source. With
-// an ability catalog, the characters can use its abilities; the clock may start at any tick.
+// an ability catalog, the characters can use its abilities; the clock may start at any tick. A bar
+// clock paces the repeat of a bar change, and with appearance changes a look change asks the
+// scripted GameService.
 internal sealed class CombatTickFixture : IDisposable
 {
     private readonly HttpClient httpClient;
@@ -57,7 +60,9 @@ internal sealed class CombatTickFixture : IDisposable
         bool quests = false,
         ICombatRandom? random = null,
         AbilityCatalogRuntimeDocument? abilities = null,
-        uint startTick = 0)
+        uint startTick = 0,
+        TimeProvider? barClock = null,
+        bool appearanceChanges = false)
     {
         SessionStore = new ActiveSimulationSessionStore(metrics: Presence);
         Config = RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions
@@ -139,8 +144,13 @@ internal sealed class CombatTickFixture : IDisposable
             random ?? new RealtimeCombatTests.LowestRoll(),
             abilities,
             AbilityBars,
-            ActionBars);
-        var appearance = new AppearanceFeature(Core, AppearanceDependencies.CreateDefault());
+            ActionBars,
+            barClock);
+        var appearance = new AppearanceFeature(
+            Core,
+            appearanceChanges
+                ? new AppearanceDependencies(Looks, AppearanceReplicationSettings.Default, client)
+                : AppearanceDependencies.CreateDefault());
         var questDependencies = QuestDependencies.CreateDefault();
         if (quests)
         {
@@ -248,6 +258,9 @@ internal sealed class CombatTickFixture : IDisposable
 
     // The action bars of the players. Every player that joins gets an empty bar.
     public CharacterActionBarStore ActionBars { get; }
+
+    // The looks that a look change applies to, with appearance changes; a join registers none.
+    public CharacterLookStore Looks { get; } = new();
 
     // The kept progression of the characters, as the features apply it.
     public ProgressionReplicator Progression { get; }
@@ -404,6 +417,18 @@ internal sealed class CombatTickFixture : IDisposable
             player.Context,
             RealtimeMessageType.ActionBarIntent,
             RealtimeProtocol.EncodeActionBarIntent(intent),
+            route.Channel,
+            route.Delivery));
+    }
+
+    public void SendAppearanceIntent(CombatTickPlayer player, RealtimeAppearanceIntent intent)
+    {
+        var route = Core.Registries.Routes.Authenticated.Single(value => value.Type == RealtimeMessageType.AppearanceIntent);
+        route.Handler(new RealtimeInboundMessage(
+            player.Peer,
+            player.Context,
+            RealtimeMessageType.AppearanceIntent,
+            RealtimeProtocol.EncodeAppearanceIntent(intent),
             route.Channel,
             route.Delivery));
     }

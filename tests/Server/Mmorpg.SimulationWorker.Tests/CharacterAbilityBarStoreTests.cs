@@ -4,8 +4,8 @@ using Mmorpg.WorldData.Abilities;
 namespace Mmorpg.SimulationWorker.Tests;
 
 // The ability bars of the active characters: the default bar of a character without a stored
-// one, the stored bar with what left the catalog emptied, and the fence of the session and its
-// token that a change and a removal pass.
+// one, the stored bar with what left the catalog emptied, the bar a change stores, which keeps what
+// left the catalog, and the fence of the session and its token that a change and a removal pass.
 public sealed class CharacterAbilityBarStoreTests
 {
     private static readonly Guid CharacterId = Guid.NewGuid();
@@ -55,6 +55,41 @@ public sealed class CharacterAbilityBarStoreTests
         Assert.False(store.IsOnBar(CharacterId, Guid.NewGuid(), "ability.mend"));
         Assert.True(store.IsInCatalog("ability.fire_bolt"));
         Assert.False(store.IsInCatalog("ability.removed"));
+    }
+
+    // A slot that the change leaves empty keeps a stored id outside the catalog; a slot it fills
+    // replaces it, and a stored id of the catalog that the change leaves out goes.
+    [Fact]
+    public void TheBarToStoreKeepsAStoredIdThatTheCatalogLacksInASlotTheChangeLeavesEmpty()
+    {
+        var store = new CharacterAbilityBarStore(Catalog("ability.a", "ability.b", "ability.c", "ability.d"));
+        store.Register(CharacterId, SessionId, Token, ["ability.a", "ability.x", "ability.b", null, null, null, null, null, null, null]);
+
+        Assert.Equal(
+            ["ability.a", "ability.x", "ability.c", null, null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, ["ability.a", null, "ability.c", null, null, null, null, null, null, null]));
+        Assert.Equal(
+            ["ability.a", "ability.d", "ability.b", null, null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, ["ability.a", "ability.d", "ability.b", null, null, null, null, null, null, null]));
+        Assert.Equal(
+            [null, "ability.x", null, null, null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, new string?[10]));
+
+        // The bar the worker runs and sends never holds it.
+        Assert.True(store.TryGet(CharacterId, SessionId, out var bar));
+        Assert.Equal(["ability.a", null, "ability.b", null, null, null, null, null, null, null], bar);
+
+        // The bar GameService returned is the stored bar from then on.
+        Assert.True(store.TryApply(CharacterId, SessionId, Token, ["ability.a", null, "ability.c", "ability.y", null, null, null, null, null, null]));
+        Assert.Equal(
+            [null, null, null, "ability.y", null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, new string?[10]));
+
+        // Another session's change, or one of a session the store does not hold, is stored as
+        // asked.
+        string?[] requested = ["ability.a", null, null, null, null, null, null, null, null, null];
+        Assert.Equal(requested, store.ToStore(CharacterId, Guid.NewGuid(), requested));
+        Assert.Equal(requested, store.ToStore(Guid.NewGuid(), SessionId, requested));
     }
 
     [Fact]

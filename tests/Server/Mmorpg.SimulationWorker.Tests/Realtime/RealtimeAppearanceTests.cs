@@ -1,6 +1,8 @@
 using System.Net;
 using Mmorpg.GameProtocol;
+using Mmorpg.SimulationWorker.Appearance;
 using Mmorpg.SimulationWorker.GameServiceApi;
+using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
@@ -142,6 +144,41 @@ public sealed class RealtimeAppearanceTests
         Assert.Empty(Results(second));
     }
 
+    // The transport reuses the id of a peer that left. A new connection with that id and another
+    // session changes its look while the change of the session that left still waits; a second
+    // change of that session is still in flight. The tick fixture decides the peer ids.
+    [Fact]
+    public async Task ANewConnectionWithThePeerIdOfOneThatLeftDuringAChangeIsNotInFlight()
+    {
+        using var fixture = new CombatTickFixture(TestRules(), TestCatalog(), appearanceChanges: true);
+        var first = fixture.Join(1, "First Look");
+        var firstSessionId = first.Context.Session!.SimulationSessionId;
+        var answer = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.GameService.OnAppearanceChange = (sessionId, request, _) => sessionId == firstSessionId
+            ? answer.Task
+            : Task.FromResult(ScriptedGameServiceHandler.Json(WovenLook with { HeadwearLowered = request.HeadwearLowered!.Value }));
+        fixture.SendAppearanceIntent(first, RealtimeAppearanceIntent.CreateLowerHeadwear(Guid.NewGuid()));
+        var again = RealtimeAppearanceIntent.CreateRaiseHeadwear(Guid.NewGuid());
+        fixture.SendAppearanceIntent(first, again);
+        var inFlight = Assert.Single(AppearanceResults(first));
+        Assert.Equal((again.OperationId, "appearance_change_in_flight"), (inFlight.OperationId, inFlight.Error!.Code));
+
+        fixture.Leave(first);
+        var second = fixture.Join(1, "Second Look");
+        var secondSession = second.Context.Session!;
+        fixture.Looks.Register(secondSession.CharacterId, secondSession.SimulationSessionId, secondSession.SimulationSessionToken, new CharacterLook(WovenLook));
+        var change = RealtimeAppearanceIntent.CreateLowerHeadwear(Guid.NewGuid());
+        fixture.SendAppearanceIntent(second, change);
+        Assert.Empty(AppearanceResults(second));
+
+        answer.SetResult(ScriptedGameServiceHandler.Json(WovenLook with { HeadwearLowered = true }));
+        await fixture.WaitForOperationsAsync();
+        fixture.ProcessCompletions();
+        var result = Assert.Single(AppearanceResults(second));
+        Assert.Equal((change.OperationId, true), (result.OperationId, result.Succeeded));
+        Assert.Equal(2, fixture.GameService.AppearanceChanges.Count);
+    }
+
     [Fact]
     public async Task ADevelopmentBotShowsALookAndOutfitOfItsOwnAndCannotChangeIt()
     {
@@ -192,6 +229,13 @@ public sealed class RealtimeAppearanceTests
         return client.Decode<RealtimeEntityAppearanceChanged>(
             RealtimeMessageType.EntityAppearanceChanged,
             RealtimeProtocol.TryDecodeEntityAppearanceChanged);
+    }
+
+    private static IReadOnlyList<RealtimeAppearanceIntentResult> AppearanceResults(CombatTickPlayer player)
+    {
+        return player.Received<RealtimeAppearanceIntentResult>(
+            RealtimeMessageType.AppearanceIntentResult,
+            RealtimeProtocol.TryDecodeAppearanceIntentResult);
     }
 
     private static IReadOnlyList<RealtimeAppearanceIntentResult> Results(RealtimeRecordingClient client)

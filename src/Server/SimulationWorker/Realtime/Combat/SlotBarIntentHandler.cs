@@ -30,10 +30,10 @@ internal sealed record SlotBarTexts(
 
 // Stores a player's whole bar of slots: every id on it must be in the bar's catalog, GameService
 // stores the bar, the store takes it, and the owner receives the new bar before the result. One
-// change per peer runs at a time, under a budget of the bar's own. A change touches no cooldown and
-// waits for no combat state, so it runs in combat and while dead too. Every join sends the bar
-// after its JoinAccepted. The ability bar and the action bar each derive their messages and their
-// GameService route. Loop-confined; the GameService call runs off the loop.
+// change per simulation session runs at a time, under a budget of the bar's own. A change touches
+// no cooldown and waits for no combat state, so it runs in combat and while dead too. Every join
+// sends the bar after its JoinAccepted. The ability bar and the action bar each derive their
+// messages and their GameService route. Loop-confined; the GameService call runs off the loop.
 internal abstract class SlotBarIntentHandler(
     RealtimePeerRegistry peers,
     RealtimePeerSender sender,
@@ -45,9 +45,19 @@ internal abstract class SlotBarIntentHandler(
     GameServiceClient? gameServiceClient,
     ILogger logger,
     SlotBarTexts texts,
-    GameServiceAvailability? availability = null) : IRealtimeCompletionHandler
+    GameServiceAvailability? availability = null,
+    TimeProvider? timeProvider = null) : IRealtimeCompletionHandler
 {
-    private readonly HashSet<int> inFlight = [];
+    // Storing a whole bar is idempotent, so an answer that may hide a commit, a timeout, a lost
+    // connection, or a server error, sends the same bar once more, half a second later.
+    public const int MaximumChangeAttempts = 2;
+    public static readonly TimeSpan ChangeRetryDelay = TimeSpan.FromMilliseconds(500);
+
+    private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
+
+    // The simulation sessions with a change in flight. The transport reuses peer ids, so a new
+    // connection never inherits the change of one that left.
+    private readonly HashSet<Guid> inFlight = [];
 
     public void HandleIntent(in RealtimeInboundMessage message)
     {
@@ -94,19 +104,21 @@ internal abstract class SlotBarIntentHandler(
             return;
         }
 
-        if (!inFlight.Add(context.PeerId))
+        if (!inFlight.Add(session.SimulationSessionId))
         {
             SendResult(peer, operationId, texts.BusyCode, $"Another change of the {texts.Name} is waiting for GameService.");
             return;
         }
 
-        operationTracker.Track(RunAsync(context, session, operationId, gameServiceClient, slots));
+        // An id that this worker's catalog lacks stays stored in a slot the change leaves empty.
+        var stored = bars.ToStore(session.CharacterId, session.SimulationSessionId, slots);
+        operationTracker.Track(RunAsync(context, session, operationId, gameServiceClient, stored));
     }
 
     public void Complete(RealtimeOperationResult completion)
     {
         var completed = (SlotBarChangeCompleted)completion;
-        inFlight.Remove(completed.Context.PeerId);
+        inFlight.Remove(completed.Session.SimulationSessionId);
         var session = completed.Session;
         var stored = completed.Result is { Succeeded: true, Value: { } bar }
             && bars.TryApply(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, bar);
@@ -140,7 +152,7 @@ internal abstract class SlotBarIntentHandler(
 
     public void OnCompletionFailed(RealtimeOperationResult completion)
     {
-        inFlight.Remove(completion.Context.PeerId);
+        inFlight.Remove(((SlotBarChangeCompleted)completion).Session.SimulationSessionId);
     }
 
     // The owner learns its bar after every JoinAccepted, also after a reconnect, whose join
@@ -193,6 +205,16 @@ internal abstract class SlotBarIntentHandler(
         try
         {
             var result = await ChangeAsync(client, session, slots);
+            for (var attempt = 1;
+                 attempt < MaximumChangeAttempts
+                 && result.Error is { } error
+                 && GameServiceOutcome.IsTransient(error.Code, result.StatusCode);
+                 attempt++)
+            {
+                await Task.Delay(ChangeRetryDelay, time, CancellationToken.None);
+                result = await ChangeAsync(client, session, slots);
+            }
+
             completions.Post(this, new SlotBarChangeCompleted(context, session, operationId, result));
         }
         catch (Exception exception)

@@ -76,6 +76,11 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private readonly uint lockoutTicks;
     private long projectileSequence;
 
+    // The Shard's rules as the combat phase read them at its start. The heartbeat thread may
+    // change them at any time, so the phase and the intents that arrive before the next phase
+    // judge every target by this one reading.
+    private ShardRuleSet phaseShardRules;
+
     public CombatSystem(
         SimulationWorkerConfig config,
         CombatRules rules,
@@ -129,6 +134,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         this.lineOfSight = lineOfSight;
         this.random = random;
         this.shardRules = shardRules;
+        phaseShardRules = shardRules.Current;
         this.corpseViewers = corpseViewers;
         this.corpseViews = corpseViews;
         this.metrics = metrics;
@@ -180,6 +186,8 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     // the saved vitals of a new entity; a reconnect keeps its state. Its stats follow the items
     // that the join registered, so saved vitals above the base maximums come back as they were.
     // The owner gets its stat sheet after every join, also a reconnect, with the owner state.
+    // A reconnect, also a takeover by another client, ends a running cast as any cancel ends it:
+    // the new client never got its start, so it could neither show it nor wait for its end.
     // A synthetic bot has no durable character to die, so it is never a combatant.
     public void OnPlayerJoined(RealtimePeerContext context, PlayerSimulationEntity entity)
     {
@@ -195,6 +203,10 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             combatant.ApplyGearPower(ResolveGearPowerTenths(entity));
             combatants.Add(combatant);
             metrics?.SetActiveCombatants(combatants.Count);
+        }
+        else
+        {
+            EndCast(combatant, cancelled: true);
         }
 
         if (combatSession.Death is not null && combatant.IsAlive)
@@ -226,17 +238,21 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     }
 
     // A player-changed-place hook: the relocation moved the player into another place, through a
-    // transition, a respawn, or an admin teleport, and it leaves the fights of its old place. It
-    // loses its target, as a ClearTarget intent clears it, and every combatant that attacks it,
-    // player or Mob, loses its target, as when the player died. The Mobs also forget the damage
-    // it dealt. Projectiles in flight fly on and still hit, but a Mob takes as its target only a
-    // player in its own place.
+    // transition, a respawn, or an admin teleport, and it leaves the fights of its old place. Its
+    // running cast is cancelled, also of an ability usable while moving. It loses its target, as a
+    // ClearTarget intent clears it, and every combatant that attacks it, player or Mob, loses its
+    // target, as when the player died. The Mobs also forget the damage it dealt. Projectiles in
+    // flight fly on and still hit, but a Mob takes as its target only a player in its own place.
     public void OnPlayerChangedPlace(PlayerSimulationEntity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        if (combatants.TryGet(entity.NetworkEntityId, out var combatant) && combatant.IsAlive)
+        if (combatants.TryGet(entity.NetworkEntityId, out var combatant))
         {
-            SetTarget(combatant, 0);
+            EndCast(combatant, cancelled: true);
+            if (combatant.IsAlive)
+            {
+                SetTarget(combatant, 0);
+            }
         }
 
         combatants.ClearTargetsOn(entity.NetworkEntityId);
@@ -435,6 +451,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     {
         var phaseStarted = Stopwatch.GetTimestamp();
         var serverTick = clock.ServerTick;
+        phaseShardRules = shardRules.Current;
         authority.ProcessTick();
         mobDeaths.ProcessTick();
         ResolveDueImpacts(serverTick);
@@ -548,10 +565,10 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     }
 
     // Whether the rules of the Shard let a combatant be attacked: a Mob always, and a character
-    // where the Shard allows player versus player.
+    // where the Shard allows player versus player, by the reading of the last combat phase.
     private bool MayBeAttacked(Combatant target)
     {
-        return target.Kind != CombatantKind.Player || shardRules.Current.PlayerVersusPlayer;
+        return target.Kind != CombatantKind.Player || phaseShardRules.PlayerVersusPlayer;
     }
 
     private void SetTarget(Combatant attacker, ulong targetEntityId)
