@@ -3161,7 +3161,7 @@ function Update-ArtContentRecord([string]$Blender, $Manifest, [string[]]$Results
     # SourceSha256Before the file's hash before that run, or else of a content run. A file saved
     # while Blender read it is refused.
     $read = $null
-    if (@($Results).Count -gt 0) {
+    if ($null -ne $Results -and $Results.Count -gt 0) {
         Assert-ArtFileUnchanged $Manifest $SourceSha256Before "was saved while it was read"
         $read = Read-ArtContentLine $Results
     }
