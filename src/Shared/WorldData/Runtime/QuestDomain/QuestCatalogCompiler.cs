@@ -153,9 +153,9 @@ namespace Mmorpg.WorldData.Quests
         // the catalog, and steps and objectives within the content limits.
         private static void ValidateRuntimeStructure(QuestCatalogRuntimeDocument runtime, List<string> errors)
         {
-            if (!IsIdentifier(runtime.CatalogId))
+            if (!ContentLayout.IsValidCatalogId(runtime.CatalogId))
             {
-                errors.Add("runtime quest catalog catalogId must be a content identifier.");
+                errors.Add("runtime quest catalog catalogId must be " + ContentLayout.CatalogIdRule + ".");
             }
 
             if (runtime.MaximumActiveQuests < QuestContentRules.MinimumActiveQuestLimit
@@ -356,9 +356,9 @@ namespace Mmorpg.WorldData.Quests
                 errors.Add("formatVersion must be " + QuestCatalogFormat.Version + ".");
             }
 
-            if (!IsIdentifier(authoring.CatalogId))
+            if (!ContentLayout.IsValidCatalogId(authoring.CatalogId))
             {
-                errors.Add("catalogId must be a content identifier.");
+                errors.Add("catalogId must be " + ContentLayout.CatalogIdRule + ".");
             }
 
             if (authoring.MaximumActiveQuests < QuestContentRules.MinimumActiveQuestLimit

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Mmorpg.WorldData.Combat;
+using Mmorpg.WorldData.Content;
 
 namespace Mmorpg.WorldData.Items
 {
@@ -194,7 +195,11 @@ namespace Mmorpg.WorldData.Items
                 errors.Add("formatVersion is unsupported.");
             }
 
-            ValidateIdentifier(authoring.CatalogId, "catalogId", errors);
+            if (!ContentLayout.IsValidCatalogId(authoring.CatalogId))
+            {
+                errors.Add("catalogId must be " + ContentLayout.CatalogIdRule + ".");
+            }
+
             ValidateCharacterSettings(authoring.Character, errors);
             ValidateEconomySettings(authoring.Economy, errors);
             ValidateTexts(authoring, compiled, errors);

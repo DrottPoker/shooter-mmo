@@ -120,6 +120,22 @@ public sealed class AbilityContentTests
         Assert.Equal(30, mana.Amount.Base);
     }
 
+    // Pace in the ability design: no ability exists only to fill the time between others, so no
+    // damage ability is free of a cooldown. Content holds this rule, not the compiler, because
+    // test catalogs and later Mob abilities may need a cooldown of 0.
+    [Fact]
+    public void EveryDamageAbilityHasACooldown()
+    {
+        var damaging = Catalog.Value.Abilities
+            .Where(ability => ability.Effects.Any(effect => effect.Kind == AbilityEffectKindIds.Damage))
+            .ToArray();
+
+        Assert.NotEmpty(damaging);
+        Assert.All(damaging, ability => Assert.True(
+            ability.CooldownSeconds > 0f,
+            ability.Id + " deals damage and has no cooldown."));
+    }
+
     [Fact]
     public void EveryAbilityHasItsNameAndDescriptionInTheTextTable()
     {

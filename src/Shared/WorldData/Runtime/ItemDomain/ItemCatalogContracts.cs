@@ -123,6 +123,10 @@ namespace Mmorpg.WorldData.Items
 
         // A protected quest item cannot be destroyed by the player.
         public const string QuestItem = "quest_item";
+
+        // A consumable of the ability catalog names an item of one of these two categories.
+        public const string Food = "food";
+        public const string Potion = "potion";
     }
 
     public static class ItemEquipmentSlotIds
