@@ -4,7 +4,7 @@
     "garment": "art/Garments/Trousers",
     "content": {
         "version": 1,
-        "sourceSha256": "b5672a4f252121e5becafa857a259d6d24ac9f1b96f7cb488053b190c1677b4b",
+        "sourceSha256": "01c101f49b5dffdcfa8c7108435d065bc5bd93e8812075be1d28569dae18e9e3",
         "stages": {
             "texture": "13ead42fc5ba5754827c934ed56860f41fe0557daa40e5ce4bc6ebaa62cd888f"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "13ead42fc5ba5754827c934ed56860f41fe0557daa40e5ce4bc6ebaa62cd888f",
-        "garmentContentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640",
+        "garmentContentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd",
         "materials": [
             {
                 "name": "M_Garment_WoolTrousers",

@@ -4,7 +4,7 @@
     "garment": "art/Garments/Shirt",
     "content": {
         "version": 1,
-        "sourceSha256": "7edbe18b1c72d5fd1ffae474103a3b33a4531c390028c8717344bdfa5cef2077",
+        "sourceSha256": "d066ed99b838538dd484011cbac3807a3fc76842c2cc572919e29681599f1d66",
         "stages": {
             "texture": "8ba64faf0b63b5bd4eda4711cb1eee9a7845421ace0fb0d71dd0b7fe254e44d8"
         },
@@ -22,14 +22,14 @@
     },
     "export": {
         "contentSha256": "8ba64faf0b63b5bd4eda4711cb1eee9a7845421ace0fb0d71dd0b7fe254e44d8",
-        "garmentContentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc",
+        "garmentContentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e",
         "masks": [
-            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Male.json", "dataSha256": "d243b5667297d6fd7465eb1762e0c925fdc9b52cf6b7361a02af5b919863733c" },
-            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Female.json", "dataSha256": "7905c7f1cdebb764889b1f2d1222f9416950368f44a88980e4064b30de32ab76" }
+            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Male.json", "dataSha256": "d9b73d8579d03897031cb843b0e5089587b1503086da886ca67fcf737d5c0757" },
+            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/LeatherJerkin_Female.json", "dataSha256": "434c26b876d17b39adb3ba6917b7fb980632873dc0454f070a630e6083d6a207" }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" },
-            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
+            { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" },
+            { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
         ],
         "materials": [
             {

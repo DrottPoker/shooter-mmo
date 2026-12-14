@@ -1244,8 +1244,9 @@ A weapon may name how its arm holds it and what its body does when it attacks:
   starts to show, false for the main hand. No clip of its own is needed. A
   shield in the off hand makes no attack, and an attack of the off hand for a
   body that shows no weapon there plays nothing.
-- **The Iron Greataxe** names `HoldGreataxe`, the haft resting on the right
-  shoulder with the edge up. In `GreataxeSwing` the character shifts weight,
+- **The Iron Greataxe** names `HoldGreataxe`. The right hand rests just
+  forward of the hip with the wrist in line with the forearm. The left arm
+  follows locomotion. In `GreataxeSwing` the character shifts weight,
   steps forward with the left foot, turns through the swing and recovers over
   1.33 s, striking 0.6 s in. Both hands stay on the haft throughout the clip.
   Each wrist turns independently. The [off-hand correction](UNITY_CLIENT_ARCHITECTURE.md#player-bodies)

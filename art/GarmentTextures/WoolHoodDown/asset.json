@@ -4,7 +4,7 @@
     "garment": "art/Garments/HoodDown",
     "content": {
         "version": 1,
-        "sourceSha256": "575530fd9f2c18247f3739c38374a6405889300b50e1392f0426c20ade7f76bf",
+        "sourceSha256": "eb14a74b81b601e0d306ebea6aea6a0e4aba4b8cd9d4e030254dc48df695abdf",
         "stages": {
             "texture": "09f85a52acd57b4adce9d90b8fb1ff0bce2541c85cbf02bb622dfe7fe52143d4"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "09f85a52acd57b4adce9d90b8fb1ff0bce2541c85cbf02bb622dfe7fe52143d4",
-        "garmentContentSha256": "4ddd70fb67b3d9c069d0d5b90b538b0e6fc67f4d6df1e764d2e24e92fe9ca9d3",
+        "garmentContentSha256": "06d863fec939a4e77249237efeecfaa041cf29c73b78a697038ad913e054d003",
         "materials": [
             {
                 "name": "M_Garment_WoolHoodDown",

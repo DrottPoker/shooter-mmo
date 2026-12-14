@@ -3264,7 +3264,8 @@ to run.
    left foot and turns through the swing as the damage number rises. Both
    hands stay on the haft during the swing. The elbows clear the torso and
    the wrists stay in line with the forearms through recovery. The left hand
-   lets go as the axe returns to the right shoulder.
+   lets go on the return to idle. The right wrist stays relaxed in front
+   of the hip.
 4. Equip the Iron Sword and attack a wolf. Expected result: the character walks
    up to the wolf, into the sword's 2.5 m reach, and hits without an arrow;
    every attack is a cut with a step in, landing as the damage number rises,
@@ -4505,13 +4506,28 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    covering layer. Inspect hair and headwear again with the head turned.
    In the Unity Wardrobe, layer the lowered hood over the cloak and robe.
    Check the nape and the lower corners of the cloak from behind at rest,
-   then play the walk and jog on both bodies.
+   then play the walk and jog on both bodies. In the Blender game views,
+   inspect `CloakRobe` at frame 7 of `OneHandStrike` from behind. Both
+   corners of the cloak should remain outside the robe. Check `Net` at frame
+   12 of `GreataxeSwing` for gaps in the net across the shoulder.
 5. Scrub a complete `Walk` and `Jog` cycle on each body in Blender with
    boots on. Watch from the front through heel lift and toe off. Knees
    should track the stride without snapping sideways and the boots should
    clear each other. Check the folded knee again from the side in `Jog`.
    Complete the [art review](ART_PIPELINE.md#review-approve-and-export-an-asset)
    before exporting.
+6. In `MMORPG > Tools > Art Pipeline > Wardrobe`, select each body in turn
+   without outer clothing. Play `Idle` for four seconds from the front,
+   side and back. The heels stay down and the knees stay soft as the weight
+   shifts. The male torso narrows below the ribs. Check both armpits and
+   elbow creases for pinching, then repeat with `LinenLongShirt` and gloves.
+   Toggle `IronGreataxe` and watch the right wrist and elbow from above.
+   The hand follows the forearm and the upper arm keeps its width.
+7. On level ground, watch a Feral Wolf patrol, run and fall. The paws should
+   roll through each step and the legs should settle on the ground during
+   the fall. For a repeatable check in the open Editor run
+   `./tools/Run-UnityEditorTests.ps1 -Filter CreaturePresentationTests`.
+   The imported mesh stays within 12 mm of the floor at its deepest contact.
 
 ### Human Bodies And Clips
 

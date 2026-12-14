@@ -13,35 +13,35 @@
     ],
     "content": {
         "version": 1,
-        "sourceSha256": "fceb88650bd43b0ec869d4fded15d07e65583520a3b3216785a1203f90d57360",
+        "sourceSha256": "b7f6e46d4c1f66b6b02dfd8222f625e23171f3b96f19b4e89d733aeca38d9527",
         "stages": {
-            "model": "435c1b6171f67545305eab38bc0e7aacf2f431d32ce51090a57bcdce32200bb5",
-            "rig": "ed4d6df0cae57e5fffacd8c12229f52d97759ec46acfc480377ebb7407d2e1e1"
+            "model": "3d2b6ea61d3f0b4f0eb64c47ac7ab64ca46ff4097950a6799b0be58e7083fc4a",
+            "rig": "073edb55fffbda987a0dfbd3cc0351bfbd9eaba49895e51e9fc61d73ade3ab71"
         },
         "parts": {
             "materials": "1687f543ad711cbbdd0126de53cf7ebac4fa1eff43c2e32c5daeccd77b869e34",
-            "shape": "755e7ef870edd632f4e5cb8e5523a503b1f5a3b1729f680ab6369461e60b1fbb",
-            "skeleton": "a16bd115ef62b9ea3ff2f4a9d395ac750f3c1778145758a4a4f215d0d0ff84af",
+            "shape": "fe9dc2901fd3858e56b23c66a9053dccb81d823d58baf7f22ad448ee43424a47",
+            "skeleton": "6fbcaf206cc038ce5ae1f5f3d220ddab2fa3446ee1f34430512e44110593b4c6",
             "uv": "4088bec565d0e17f877b03880e59bbba5469565ef03deece13858dc062867135",
-            "weights": "ddad94884f5591596766b8573ed21a05480b4b504b88746d5240b36bf10a6a68"
+            "weights": "7ad517ec20d39337c743eea1de2d73bef1845f85ecf4dee7d0f2d95a451af082"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-14",
-            "contentSha256": "435c1b6171f67545305eab38bc0e7aacf2f431d32ce51090a57bcdce32200bb5"
+            "contentSha256": "3d2b6ea61d3f0b4f0eb64c47ac7ab64ca46ff4097950a6799b0be58e7083fc4a"
         },
         "rig": {
             "date": "2026-12-14",
-            "contentSha256": "ed4d6df0cae57e5fffacd8c12229f52d97759ec46acfc480377ebb7407d2e1e1"
+            "contentSha256": "073edb55fffbda987a0dfbd3cc0351bfbd9eaba49895e51e9fc61d73ade3ab71"
         }
     },
     "export": {
-        "contentSha256": "ed4d6df0cae57e5fffacd8c12229f52d97759ec46acfc480377ebb7407d2e1e1",
-        "targetSha256": "5ef2f2c976fef60982e4e75e349cc167ba0150c6f25d1cb1a6a111fbe04d5768",
-        "dataSha256": "e117315138f6b22ee6f0c57324eed4c7d3222a247712a6591e5f5cc22d321fa9",
-        "fitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09",
-        "paintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b",
+        "contentSha256": "073edb55fffbda987a0dfbd3cc0351bfbd9eaba49895e51e9fc61d73ade3ab71",
+        "targetSha256": "7ad52db837763e46fa9622b083514fc3edf1a572d8d6a118eb2abb182fac5da0",
+        "dataSha256": "4028f80ae45d0740863f7f34f5b4de5605b20441ffe5f0360fbadde91966a9e9",
+        "fitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
+        "paintSha256": "b2992aaf88e7346134cd484e8deae37085c7b680b17ce58e0b2237af19651ac2",
         "materials": [
             {
                 "name": "M_Body_Male",

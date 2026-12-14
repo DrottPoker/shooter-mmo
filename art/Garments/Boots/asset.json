@@ -25,51 +25,51 @@
     "triangleBudget": 1500,
     "content": {
         "version": 1,
-        "sourceSha256": "c29705304e2e55504855a7e506f7860038f2c0346f923e21f82dd78876a9ef03",
+        "sourceSha256": "f2b469b0cbe768436fbd677f4d3df63f0f0e047829f245afc14de6ae1165f79d",
         "stages": {
-            "model": "9900838bcdbe1ea331e92e99fd21f3ea803d70c6feeaea18257b7142967cd13f",
-            "rig": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e"
+            "model": "923f4fd623e2fcd807d0c9a15f2e5c2307a477d84a48b80de70d560c815511b1",
+            "rig": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd"
         },
         "parts": {
             "materials": "cfc687e29c7cefb45dee424de90d8c5389551698e5941ab46092a7447f8014c9",
-            "shape": "5c353349c28526f9ef5322e881c6bf65919810cc905a01efae96d4e0c4b50bff",
+            "shape": "d42169e1a6e7a59624c403ce9ceb6c491dbcc2e710de26b11b89e28958ed5835",
             "uv": "031dcc2dc7cbfd37536d1cfb3893a583a9350ea24c5fb3c533f09089ae305523",
-            "weights": "da17c62b6faf38755f2a3c93d5acb5b714901a7f0e71758e885388eb97a41a62"
+            "weights": "d494754f254348c30875872f54e28ca364381ce294038d22b084c6b34954f08e"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-14",
-            "contentSha256": "9900838bcdbe1ea331e92e99fd21f3ea803d70c6feeaea18257b7142967cd13f"
+            "contentSha256": "923f4fd623e2fcd807d0c9a15f2e5c2307a477d84a48b80de70d560c815511b1"
         },
         "rig": {
             "date": "2026-12-14",
-            "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e"
+            "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd"
         }
     },
     "export": {
-        "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09",
+                "bodyFitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
                 "target": "src/Client/Assets/Art/Models/Garments/Boots_Male.fbx",
-                "sha256": "e4d923ab57c58ca75cb847f04c574aa5c1c72cc98e9dff8cf830f2f26d77f2b0",
+                "sha256": "659e878c9af62b9a358001356147068d12eda6264c47a0b7f97d7577c1c07162",
                 "data": "src/Client/Assets/Art/Models/Garments/Boots_Male.json",
                 "dataSha256": "85e62eeb2521a5780861daad028bcab7a124eced67e0fdd455ccc9b7a13c7368"
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e",
+                "bodyFitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
                 "target": "src/Client/Assets/Art/Models/Garments/Boots_Female.fbx",
-                "sha256": "7d60e2be39e67074e6e1c9be9d2918a29215cc62b56f00915d6edbf220dc7956",
+                "sha256": "353ffe6fcf0934843d350cc801ab772ecd4f4d6eaa8f4feb387a83771fc7d3f8",
                 "data": "src/Client/Assets/Art/Models/Garments/Boots_Female.json",
-                "dataSha256": "b2c8e4adaacf520310ddf2206450e5cdeb6133d3b3597a51a7cb04065f9e2e44"
+                "dataSha256": "7226daec8f78eca8af74fd4bb1ba5eb95f4aa0ad51c8fca6ca200465a1426ce6"
             }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
+            { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
         ],
         "materials": [
             {

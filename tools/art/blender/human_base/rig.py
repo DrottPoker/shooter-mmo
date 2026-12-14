@@ -999,10 +999,26 @@ def biceps_weights(points, index, weights, column, arm, scale):
         rows = rows[points[rows, 0] * sign > 0]
         along = (points[rows] - elbow) @ toward / scale
         support = 1 - _smooth(0.080, 0.200, along)
+        # The inside of the upper arm used to stay on the ribs and hollow out below
+        # the armpit. Carry it with the arm while leaving the shoulder cut flexible.
+        frame = np.array(upper.matrix_local)
+        local = (points[rows] - frame[:3, 3]) @ frame[:3, :3]
+        inner = _smooth(0.004, 0.064, -sign * local[:, 0])
+        carry = 0.63 * inner * _smooth(0.048, 0.146, local[:, 1])
+        support += (1.0 - support) * carry
         for pivot in ("UpperChest", f"Shoulder_{side}"):
             shift = weights[rows, column[pivot]] * support
             weights[rows, column[pivot]] -= shift
             weights[rows, column[key]] += shift
+
+
+def forearm_roll(local):
+    """The inside forearm follows the bend sooner, with a soft transition to the rigid shaft."""
+    along, depth = local[:, 1], local[:, 2]
+    reach = _smooth(0.005, 0.034, along) * (1 - _smooth(0.099, 0.125, along))
+    correction = np.interp(along, [0.0, 0.028, 0.052, 0.075, 0.096, 0.117],
+                          [0.005, 0.018, 0.052, 0.044, -0.035, 0.0])
+    return correction * reach * _smooth(0.004, 0.045, depth)
 
 
 def hinge_weights(points, index, weights, column, arm, s):
@@ -1038,6 +1054,9 @@ def hinge_weights(points, index, weights, column, arm, s):
             if not leg:
                 # A small share of the forearm rounds the biceps as the two surfaces meet.
                 share = np.maximum(share, 0.075 * _smooth(0.035, 0.068, inside))
+                frame = np.array(bone.matrix_local)
+                local = (points[selected] - joint) @ frame[:3, :3]
+                share = np.clip(share + forearm_roll(local), 0.0, 1.0)
             # Ease into the shoulder field. Keep the forearm rigid beyond the crease.
             fade = np.ones_like(along) if leg else 1 - _smooth(0.080, reach, -along)
             weights[selected] *= 1 - fade[:, None]

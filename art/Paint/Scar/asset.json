@@ -7,13 +7,13 @@
     "layer": 100,
     "content": {
         "version": 1,
-        "sourceSha256": "eb7a1dbf9d3c68f9586d0471cf53f5456ffa26bc1f8035640eba3f57753f8e56",
+        "sourceSha256": "110a177d57ecbec531a3227a8e20988982dccbbf2fd166a85eaa0620f9240905",
         "stages": {
-            "paint": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601"
+            "paint": "bbcb723c26ebfdb93e99c2d5ee0413a5daaa4fc5bcaec0320d4bd18373077e01"
         },
         "parts": {
             "body:Female": "de60bdf141de4f409885d8320b15978cb3cdd1c348128aa08e14b12718c361a8",
-            "body:Male": "133c7756cfeb405126c050fa574888022812557efe2742b525a41a599ec97630",
+            "body:Male": "1d226e050951bf38e55e9f4b2861a344d3d177ceba60998ee5c37d8fb64f9d56",
             "canvas": "7f3c60c176d4dd7296fa4498ed1e6ce5e2f45a2707d504177d843a2bdb90fd44",
             "paint": "ed27379f16a656f930dc3d7b57deedc57d73e35fd565d632a66188312df2de10"
         }
@@ -21,21 +21,21 @@
     "approvals": {
         "paint": {
             "date": "2026-12-14",
-            "contentSha256": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601"
+            "contentSha256": "bbcb723c26ebfdb93e99c2d5ee0413a5daaa4fc5bcaec0320d4bd18373077e01"
         }
     },
     "export": {
-        "contentSha256": "7b453dcd85f3f94865753701fce7f1b2e994b0514c607784a359bc76e1b68601",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "bbcb723c26ebfdb93e99c2d5ee0413a5daaa4fc5bcaec0320d4bd18373077e01",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "textures": [
             {
                 "name": "T_Paint_Scar_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Scar_Male.png",
-                "sha256": "9fbf78ee31e68b7edfd9150910afa3b94cb5c9bee209766d8ba16869309bdac6",
+                "sha256": "6911d566fa56fb426fafbb190534982bfbf450feabac27f7d161aca6f9154bf4",
                 "layout": [2048, 2048],
                 "rect": [640, 8, 272, 1324],
                 "move": "cage",
-                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
+                "bodyPaintSha256": "b2992aaf88e7346134cd484e8deae37085c7b680b17ce58e0b2237af19651ac2"
             },
             {
                 "name": "T_Paint_Scar_Female",
@@ -44,7 +44,7 @@
                 "layout": [2048, 2048],
                 "rect": [612, 0, 288, 1332],
                 "move": "cage",
-                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
+                "bodyPaintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c"
             }
         ],
         "smoothness": 0.5,

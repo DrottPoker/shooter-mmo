@@ -4,7 +4,7 @@
     "garment": "art/Garments/Robe",
     "content": {
         "version": 1,
-        "sourceSha256": "e991cec5d6d7ef81104d6a8a0ed0c2d0969d8170bf7b3bff8ba14ce3f9b0a89c",
+        "sourceSha256": "ab6a04a913a877ff28b25dc34d672197b13e012a55cf093bf329f0e2d4d1e876",
         "stages": {
             "texture": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c",
-        "garmentContentSha256": "68bc4ce590ef8ef6fa2d766d956ec1ab4d26d646982a4208f909c4ddcd16810c",
+        "garmentContentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc",
         "materials": [
             {
                 "name": "M_Garment_WoolRobe",

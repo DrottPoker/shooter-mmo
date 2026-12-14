@@ -4,7 +4,7 @@
     "garment": "art/Garments/NasalHelm",
     "content": {
         "version": 1,
-        "sourceSha256": "a15d8ceb227aa4c74a171f87d2ae2494c6b4786002b634b910a200996c71c9d0",
+        "sourceSha256": "77a6f59291c3144074a86266dfae329e95e758c93bb3b1a8f5a733ce2031b823",
         "stages": {
             "texture": "9631ab439d809d27b68471426796da22d56223973310dcac8f9a319ca98fde89"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "9631ab439d809d27b68471426796da22d56223973310dcac8f9a319ca98fde89",
-        "garmentContentSha256": "87007a52b6f9a46e64bf5d7c3dfb8bdb2d6347cd52e171adac678218a95bf54a",
+        "garmentContentSha256": "8dae0a55b4cada85cad65f2eec5c1fa1a225fd71bbbd8dda744bf04a6ca7f7d8",
         "materials": [
             {
                 "name": "M_Garment_IronNasalHelm",
