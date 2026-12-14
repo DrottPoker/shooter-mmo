@@ -1172,11 +1172,22 @@ item-state revision that holds the yield.
     `AttackStyle` is the ability's combat style, `Melee` for an ability without
     one, its hand `MainHand`, and its damage, damage type, health afterwards, and
     outcome are 0, `Normal`, 0, and none; the damage comes as a normal `Hit`
-    after it. An instant ability sends only `AbilityReleased`; an ability with
+    after it, and the healing as `Healed`. An instant ability sends only `AbilityReleased`; an ability with
     a cast time sends `AbilityStarted` when its cast starts and then either
     `AbilityReleased` in its release tick or `AbilityCancelled` when the cast
     ends before it. The hand-written `SatisfiesRules` overload enforces these
     rules.
+  - Since protocol 55, `Healed` (9) tells of a heal that landed: the healer as
+    its source, at least 1, the healed combatant as its target, which may be
+    the healer itself, in `Damage` the health actually restored, at least 0 and
+    0 for a combatant on full health, and in `HealthAfter` its health
+    afterwards, at least 1. Its `Tick` is 0, its damage type `Normal`, its
+    attack style `Melee`, its hand `MainHand`, and it has no outcome and no
+    ability id: a heal is never critical, blocked, or dodged. It comes in the
+    same tick as the `AbilityReleased` of the healing ability and after it, but
+    not necessarily in the same batch. A recipient that
+    died or left before the heal landed gets no event. The hand-written
+    `SatisfiesRules` overload enforces these rules.
   - Since protocol 51, `AttackHand` follows `AttackStyle`: a
     `CombatAttackHand` of `MainHand` (1) or `OffHand` (2), the hand of a
     started, released, or cancelled attack, so a client plays the attack of a

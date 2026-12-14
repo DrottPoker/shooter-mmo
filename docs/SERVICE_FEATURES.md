@@ -2063,8 +2063,9 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   answer. A dead character gets `combat_character_dead`. Then the checks run in
   this order, and the first that fails answers: an id the catalog lacks is
   `ability_unknown`; an ability that is not on the character's ability bar, as
-  the combat phase reads the bar, is `ability_not_on_bar`; an ability with a
-  target rule other than hostile, or an effect other than Damage on the target,
+  the combat phase reads the bar, is `ability_not_on_bar`; an ability other
+  than a hostile one whose every effect is Damage on the target or a friendly
+  one with the caster as the fallback whose every effect is Heal on the target
   is `ability_not_available` for now; the equipment lockout or a pending
   equipment change is `ability_equipment_lockout`; a character with a running
   cast is `ability_casting`, for every ability; a main hand weapon of
@@ -2072,14 +2073,19 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   `ability_weapon_required`; a Ranged ability with a share of the weapon's damage
   without an arrow of the bow's family is `ability_ammunition_missing`; a running
   cooldown of the ability is `ability_on_cooldown`, and then the global cooldown,
-  for an ability that obeys it, `ability_global_cooldown`; no target is
-  `ability_target_required`, and a target that the attack would refuse gets the
-  attack's code, such as `combat_target_dead`; a moving character is
+  for an ability that obeys it, `ability_global_cooldown`; for a hostile
+  ability no target is `ability_target_required`, and a target that the attack
+  would refuse gets the attack's code, such as `combat_target_dead`, while a
+  friendly ability resolves its recipient there and is never refused for it:
+  the named target when it is another living character, visible to the
+  caster's peer, that the caster may not attack by the rule that refuses an
+  attack on a player, and the caster otherwise; a moving character is
   `ability_moving` unless the ability is usable while moving; a target whose
   bounds lie beyond the weapon's range or the ability's fixed range is
   `ability_out_of_range`; a fresh line of sight check that fails is
   `ability_line_of_sight_blocked`; and too little mana is
-  `ability_not_enough_mana`. A refused ability spends nothing.
+  `ability_not_enough_mana`. Range and line of sight are not checked for a
+  recipient that is the caster. A refused ability spends nothing.
 - A used instant ability spends its mana and, for a Ranged ability, one arrow
   for each Damage effect with a weapon share, as a shot does, starts its own
   cooldown and, when it obeys it, the global cooldown from the tick of the use,
@@ -2103,6 +2109,20 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   kills ends the ability: a later effect still makes its rolls in order but
   deals nothing, and the death follows in the same phase as a kill by an
   attack, so the `Hit` and the `Died` go out in one batch.
+- A friendly ability never engages: its use and its cast leave the attack
+  target, start and stop no attack, and put neither side in combat; a cast
+  still holds the attack and cancels a windup as any cast does. A Heal effect
+  lands at the release, never as a projectile: `AbilityAmounts.Roll` with the
+  caster's Healing Power gives the amount, with a weapon roll only for a
+  weapon share and no critical roll, no dodge, block, or defense, so a heal
+  without a weapon share draws no random number. The recipient gains the
+  amount up to its maximum health and its state counts as changed; a recipient
+  that is dead or gone gets nothing and no event. Every heal that reaches a
+  living recipient sends `Healed` with the health restored, also 0 on full
+  health, counts in `simulation_worker.combat.heals` and
+  `simulation_worker.combat.health_restored`, and puts the healer in combat
+  when another recipient is in combat at that tick; the recipient's own
+  combat stays as it was, also when it is the healer itself.
 - An ability with a cast time starts a cast in the combat phase instead,
   after the same checks: the cast holds the ability, its target, and the
   release tick, the start tick plus the cast time in whole ticks, at least one.
@@ -2122,11 +2142,14 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   `PlayerMovementSimulation.WaypointArrivalDistance` (1 cm), which catches a
   walk that started and stopped between two combat phases and a relocation such
   as a teleport or a fall; when the caster has no peer,
-  or its target is dead, gone, or refused as the attack would refuse it; when
+  or its target is dead, gone, or refused as the attack would refuse it, or,
+  for a friendly cast on another character, no longer the recipient that the
+  rule above resolves for its id, because it died, left the caster's view or
+  the simulation, or may now be attacked; when
   the caster's combat session or items are missing; and when its equipment
   changed, the equipment lockout or a pending equipment change holds it, or its
   main hand weapon no longer meets the requirement. At the release tick a cast
-  without line of sight, without the mana, or, for a Ranged ability with a
+  without line of sight to a recipient other than the caster, without the mana, or, for a Ranged ability with a
   weapon share, without the arrows is cancelled; otherwise it spends the mana
   and arrows, starts the ability's own cooldown, and releases as an instant use
   does from the tick of the release. Range is not checked again. A cancel spends

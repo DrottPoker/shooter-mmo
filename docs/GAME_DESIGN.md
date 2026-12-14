@@ -295,15 +295,14 @@ Everything else in this section is planned.
 
 ### Gear Stats
 
-Implemented, except Healing Power and Movement Speed, which arrive with healing
-abilities and with mounts: the stat
+Implemented, except Movement Speed, which arrives with mounts: the stat
 catalog and the stats on items exist in the item catalog, as
 [Item Catalog Authoring](../content/items/README.md#authoring-contract)
 describes, today's items carry the first values below, and an item's tooltip
 lists its stats, as
 [Player Inventory Foundation](GAME_FEATURES.md#player-inventory-foundation)
 describes. The server gives every character the base values plus the stats of
-the gear it wears, and every hit uses them, as
+the gear it wears, and every hit and heal uses them, as
 [Combat](GAME_FEATURES.md#combat) describes with the values that hold. The
 character window, the Equipment window, shows the character's stats with the
 Armor and Magic Defense example, as
@@ -337,7 +336,7 @@ describes. Gear gives a character its strength through stats.
   | Melee Power | 0.1 damage per second with Melee weapons | 0 | none | 2 |
   | Ranged Power | 0.1 damage per second with Ranged weapons | 0 | none | 2 |
   | Magic Power | 0.1 damage per second with Magic weapons | 0 | none | 2 |
-  | Healing Power | Stronger healing, as [Healing](#healing) describes; arrives with healing abilities | 0 | none | 2 |
+  | Healing Power | Stronger healing, as [Healing](#healing) describes | 0 | none | 2 |
   | Critical Chance | 1 % chance that an attack is a critical hit, which deals 100 % more damage | 0 % | 40 % | 3 |
   | Armor | Less physical damage, which Melee and Ranged deal | 0 | none | 2 |
   | Magic Defense | Less magic damage | 0 | none | 2 |
@@ -1026,7 +1025,10 @@ becomes invalid turns to the attacker that dealt it the most damage, as
 
 ### Healing
 
-Implemented: only regeneration out of combat. No healing abilities exist yet.
+Implemented: regeneration out of combat, and Mend, the first healing ability,
+which heals a friendly character or the caster by an amount that grows with
+Healing Power, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md#status)
+describes.
 
 #### Decided
 

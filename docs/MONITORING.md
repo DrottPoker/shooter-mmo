@@ -246,6 +246,8 @@ The instruments of `Mmorpg.SimulationWorker.Combat`:
 | `simulation_worker.combat.attacks` | counter | Released attacks, labeled `kind`: `player` or `mob`. |
 | `simulation_worker.combat.abilities` | counter | Answered ability intents, labeled `outcome`: `used`, or the refusal's error code, such as `ability_on_cooldown`, or `combat_unavailable` and `combat_intent_invalid` for an intent the worker rejected before it read the ability. |
 | `simulation_worker.combat.casts` | counter | Casts of an ability with a cast time, labeled `outcome`: `started`, `released`, or `cancelled`. A started cast also counts as `used` in `simulation_worker.combat.abilities`. |
+| `simulation_worker.combat.heals` | counter | Heals that landed, labeled `kind` of the healed combatant, `player` or `mob`, also a heal on full health that restored nothing. |
+| `simulation_worker.combat.health_restored` | counter | Health that heals restored, labeled `kind` of the healed combatant, `player` or `mob`. |
 | `simulation_worker.combat.hits` | counter | Hits that dealt damage, labeled `kind` of the target. |
 | `simulation_worker.combat.deaths` | counter | Combatants that died, labeled `kind`. |
 | `simulation_worker.combat.ammunition_batches` | counter | Finished arrow batches, labeled `outcome`: `committed`, `retried` when the outcome was uncertain and the batch repeats with the same operation id, `rejected`, or `session_ended` when the rejection ended the item session. |

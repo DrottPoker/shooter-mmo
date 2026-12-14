@@ -29,7 +29,7 @@ attack: a Melee ability's at once, and a Magic or Ranged ability's when its
 projectile lands after the flight; the target enters combat when the hit
 reaches it. It sends the owner
 its running cooldowns on the join and after every change. Heavy Strike works end
-to end; Mend, which heals, is refused as not available yet. A released ability
+to end. A released ability
 plays the caster's attack clip as a placeholder, and a Magic or Ranged one
 flies the projectile of its weapon's attacks up to the impact tick that its
 release names. The messages are in
@@ -46,6 +46,28 @@ too. The client shows the character's own cast in a cast bar above the message
 line, marks the slot of the cast, says that a press during the cast is not
 sent, and walks no approach while the cast runs, as
 [Combat](GAME_FEATURES.md#combat) describes.
+
+Implemented as well: the Heal effect and the friendly target rule with the
+caster as the fallback, which Mend proves. SimulationWorker resolves the
+recipient at the target step of the [requirements](#requirements) and never
+refuses a heal for its target: the named target when it is another living
+character in the caster's view that the caster may not attack, by the same
+rule that refuses an attack on it, and the caster in every other case, such as
+no target, a Mob, a character that may be attacked, or a dead or unseen one.
+Range and line of sight hold only toward another character. A heal needs no
+weapon and never engages: it neither changes the attack target nor starts or
+stops an attack, and it never changes its recipient's combat; it puts the
+caster in combat only when another recipient is in combat as the heal lands,
+and a heal on the caster itself leaves the caster's combat as it was. Its cast
+holds the auto attack like any cast. The heal lands at the release, never as a
+projectile, restores its amount up to the maximum health, and is never
+critical, dodged, blocked, or reduced; it makes no random roll, so the damage
+rolls after it stay as they were. `Healed` tells every viewer the health
+restored, and the client shows it as a green number over the recipient. The
+client sends a heal on a friend with the friend's id and every other heal
+with no target, walks to a friend out of the range first, and never walks for
+a heal on the character itself, as [Combat](GAME_FEATURES.md#combat)
+describes.
 
 Implemented as well: [the target](#the-target) in the client. A click selects
 or attacks, `Tab` picks hostiles, a ring on the ground marks the target, and
@@ -92,7 +114,7 @@ the worker sends the stored bar. The Debug menu's Abilities tab keeps its bar
 section as a check. What the player sees is in [Combat](GAME_FEATURES.md#combat).
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
-the Heal effect, the target rules for friendly targets, the action bar and its
+the target rules of the caster only and of no target, the action bar and its
 storage, the cast of other characters and of the target in the target frame,
 status effects, the Interrupt effect, cast animations and effects, and the icon
 of a definition.
@@ -269,7 +291,9 @@ with the reason otherwise, which the client shows:
   [equipment change lockout](GAME_DESIGN.md#equipment-changes).
 - The weapon requirement is met and the mana is there.
 - The ability's cooldown and, when it obeys it, the global cooldown are over.
-- The target fits the target rule and is in line of sight.
+- The target fits the target rule and is in line of sight. A friendly ability
+  has no refusal of its target: it lands on the caster when the target is not
+  a friend, and an ability on the caster needs neither range nor sight.
 - The character stands still, or the ability is usable while moving.
 
 ### Range
@@ -278,7 +302,10 @@ with the reason otherwise, which the client shows:
   is not usable while moving while the character moves. It never walks for an
   ability.
 - The client walks into range first, as it does for the auto attack, and sends
-  the intent on arrival. A new move order from the player cancels it.
+  the intent on arrival. A new move order from the player cancels it. For a
+  hostile ability the walk is the auto attack's approach; for a friendly ability
+  on a friend it walks toward the friend into the ability's range without an
+  attack and without changing the target, and on the caster it never walks.
 - An ability that is usable while moving does not walk. Out of range, it is
   refused.
 
@@ -304,6 +331,12 @@ with the reason otherwise, which the client shows:
   requirement. At the release tick it cancels the cast without line of sight to
   the target or without the mana, and releases it otherwise. Range is not
   checked again at the release.
+- A friendly cast keeps the recipient it started with, whatever the client
+  selects since. A recipient that is another character ends the cast when it
+  died, left the caster's view, left the simulation, or may now be attacked,
+  such as when the Shard starts to allow player versus player; a cast on the
+  caster itself has no recipient to lose. At the release only a recipient that
+  is another character needs line of sight.
 - An Interrupt effect will cancel a cast too. A cancelled cast costs no mana and
   starts no cooldown of its own.
 - Taking damage neither delays nor cancels a cast. Changing the ability bar or
@@ -335,6 +368,9 @@ with the reason otherwise, which the client shows:
   [Dual Wield](GAME_DESIGN.md#dual-wield).
 - An ability used on a hostile target starts the auto attack on it, when the
   character was not attacking it already.
+- A friendly ability never engages: it keeps the attack target and starts no
+  attack. An attack on a hostile goes on after the heal's cast as after any
+  cast.
 
 ## The Target
 
@@ -448,15 +484,15 @@ The target frame shows the target's name, health, cast, and status effects.
 - Channeled abilities.
 - A weapon special attack with its own energy, as
   [Attacks And Abilities](GAME_DESIGN.md#attacks-and-abilities) mentions.
-- Walking into an ability's own range: the client walks in through the auto
-  attack's approach, which stops at the weapon's range, so an ability whose
-  fixed range is shorter than the weapon's stops short and its queued use drops
-  after five seconds.
+- Walking into a hostile ability's own range: the client walks in through the
+  auto attack's approach, which stops at the weapon's range, so a hostile
+  ability whose fixed range is shorter than the weapon's stops short and its
+  queued use drops after five seconds.
 
 ## Open Questions
 
 - Which abilities exist beyond the first three?
-- Can a heal be a critical hit?
+- Can a heal be a critical hit? As built, none is.
 - Which keys do the action bar's slots use?
 - Does a Mob's cast show the same cast bar and obey the same interrupt rules as
   a player's?

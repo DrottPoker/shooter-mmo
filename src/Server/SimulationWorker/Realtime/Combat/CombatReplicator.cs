@@ -71,8 +71,8 @@ internal sealed class CombatReplicator(
 
     // An ability released; the tick is the one at which its effects land, the release tick for a
     // hit at once and the impact tick for a projectile, as for a released attack. The damage it
-    // deals follows in Hit events. A caster that uses an ability without a target is its own
-    // target.
+    // deals follows in Hit events and its healing in Healed events. A caster that uses an ability
+    // on itself, or without a target, is its own target.
     public void AbilityReleased(ulong casterEntityId, ulong targetEntityId, uint impactTick, string combatStyle, string abilityId)
     {
         AddAbilityEvent(RealtimeCombatEventKind.AbilityReleased, casterEntityId, targetEntityId, impactTick, combatStyle, abilityId);
@@ -149,6 +149,25 @@ internal sealed class CombatReplicator(
             (outcome & CombatHitOutcome.Critical) != 0,
             (outcome & CombatHitOutcome.Blocked) != 0,
             (outcome & CombatHitOutcome.Dodged) != 0,
+            string.Empty));
+    }
+
+    // A heal and the health it restored, 0 on full health, with the health afterwards.
+    public void Healed(ulong healerEntityId, ulong targetEntityId, int restored, int healthAfter)
+    {
+        events.Add(new RealtimeCombatEvent(
+            RealtimeCombatEventKind.Healed,
+            healerEntityId,
+            targetEntityId,
+            0,
+            restored,
+            RealtimeCombatDamageType.Normal,
+            healthAfter,
+            RealtimeCombatAttackStyle.Melee,
+            RealtimeCombatAttackHand.MainHand,
+            false,
+            false,
+            false,
             string.Empty));
     }
 

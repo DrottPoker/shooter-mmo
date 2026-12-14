@@ -14,17 +14,19 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // the worker checks it in a fixed order and answers it: the ability exists, it stands on the
 // caster's ability bar as the bar is in that phase, this slice supports it, no equipment lockout
 // holds, the caster is not casting, the main hand carries the weapon it asks for with arrows for a
-// Ranged ability with a weapon share, its own and the global cooldown ended, the target can be
-// attacked, the caster stands still unless the ability allows moving, the target is in range and
-// in sight, and the mana is there. An instant ability releases at once. An ability with a cast
-// time starts its cast instead: the global cooldown starts and the target becomes the attack
-// target, an attack in its windup is cancelled, and no attack starts until the cast ends. Every
-// phase advances the casts and cancels one whose caster moved or left its place, whose target is
-// no longer valid, or whose caster's equipment changed; at its release tick it releases when the
-// target is in sight and the mana is there. A release spends the mana, starts the ability's own
-// cooldown, and deals its damage through the hit of the attacks, at once or, for a Magic or Ranged ability
-// from a weapon with a projectile, after the flight. An instant ability leaves an attack in its
-// windup on the same target as it was.
+// Ranged ability with a weapon share, its own and the global cooldown ended, the target fits the
+// target rule, the caster stands still unless the ability allows moving, the target is in range
+// and in sight, and the mana is there. A hostile ability needs a target that may be attacked; a
+// friendly one lands on a friendly character the caster names, and on the caster itself in every
+// other case, which needs no range and no sight. An instant ability releases at once. An ability
+// with a cast time starts its cast instead: the global cooldown starts, a hostile target becomes
+// the attack target, an attack in its windup is cancelled, and no attack starts until the cast
+// ends. Every phase advances the casts and cancels one whose caster moved or left its place,
+// whose target is no longer valid, or whose caster's equipment changed; at its release tick it
+// releases when the target is in sight and the mana is there. A release spends the mana, starts
+// the ability's own cooldown, and deals its damage through the hit of the attacks, at once or,
+// for a Magic or Ranged ability from a weapon with a projectile, after the flight, or heals at
+// once. An instant ability leaves an attack in its windup on the same target as it was.
 internal sealed partial class CombatSystem
 {
     // A cast's caster may move this far along the ground, squared, the distance at which a walk
@@ -172,18 +174,29 @@ internal sealed partial class CombatSystem
             return (RealtimeAbilityErrorCodes.GlobalCooldown, "The global cooldown runs.");
         }
 
-        if (intent.TargetEntityId == 0)
+        // A hostile ability needs a target that may be attacked; a friendly one has no refusal of
+        // its target and lands on the caster when the target is not a friend.
+        Combatant target;
+        if (IsHostile(ability))
         {
-            return (RealtimeAbilityErrorCodes.TargetRequired, "The ability needs a target.");
-        }
+            if (intent.TargetEntityId == 0)
+            {
+                return (RealtimeAbilityErrorCodes.TargetRequired, "The ability needs a target.");
+            }
 
-        if (ValidateTarget(context, caster, intent.TargetEntityId) is { } targetRefusal)
+            if (ValidateTarget(context, caster, intent.TargetEntityId) is { } targetRefusal)
+            {
+                return targetRefusal;
+            }
+
+            // ValidateTarget found the target as a living combatant.
+            combatants.TryGet(intent.TargetEntityId, out var hostile);
+            target = hostile!;
+        }
+        else
         {
-            return targetRefusal;
+            target = FriendlyRecipient(context, caster, intent.TargetEntityId);
         }
-
-        // ValidateTarget found the target as a living combatant.
-        combatants.TryGet(intent.TargetEntityId, out var target);
 
         var movement = player.Movement;
         if (!ability.UsableWhileMoving && !movement.IsStandingStill)
@@ -191,21 +204,28 @@ internal sealed partial class CombatSystem
             return (RealtimeAbilityErrorCodes.Moving, "The ability needs the character to stand still.");
         }
 
-        // The range of a weapon is the loadout's, the shorter of a dual wielder's two.
-        var range = string.Equals(ability.Range.Kind, AbilityRangeKindIds.Weapon, StringComparison.Ordinal)
-            ? loadout.Attack!.Range
-            : ability.Range.Distance;
+        // Range and sight hold toward another combatant; an ability on the caster itself needs
+        // neither.
         var origin = movement.State.Position;
-        var bounds = BoundsOf(target);
-        var distance = bounds.DistanceFrom(origin);
-        if (distance > range)
+        var distance = 0f;
+        if (!ReferenceEquals(target, caster))
         {
-            return (RealtimeAbilityErrorCodes.OutOfRange, "The target is out of range.");
-        }
+            // The range of a weapon is the loadout's, the shorter of a dual wielder's two; a weapon
+            // range needs a weapon requirement, which the check above met.
+            var range = string.Equals(ability.Range.Kind, AbilityRangeKindIds.Weapon, StringComparison.Ordinal)
+                ? loadout.Attack!.Range
+                : ability.Range.Distance;
+            var bounds = BoundsOf(target);
+            distance = bounds.DistanceFrom(origin);
+            if (distance > range)
+            {
+                return (RealtimeAbilityErrorCodes.OutOfRange, "The target is out of range.");
+            }
 
-        if (!lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), bounds.Center))
-        {
-            return (RealtimeAbilityErrorCodes.LineOfSightBlocked, "The target is out of sight.");
+            if (!lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), bounds.Center))
+            {
+                return (RealtimeAbilityErrorCodes.LineOfSightBlocked, "The target is out of sight.");
+            }
         }
 
         if (caster.Mana < ability.ManaCost)
@@ -227,7 +247,11 @@ internal sealed partial class CombatSystem
             return (RealtimeAbilityErrorCodes.AmmunitionMissing, "The ability needs matching arrows.");
         }
 
-        EngageAbilityTarget(caster, target, serverTick);
+        if (IsHostile(ability))
+        {
+            EngageAbilityTarget(caster, target, serverTick);
+        }
+
         ReleaseAbility(caster, ability, loadout, target, distance, serverTick, startGlobalCooldown: true);
         return null;
     }
@@ -260,7 +284,9 @@ internal sealed partial class CombatSystem
     }
 
     // The cast starts: the global cooldown runs from now, the ability's own cooldown waits for the
-    // release, and an attack in its windup ends at no cost, as any interruption ends it.
+    // release, and an attack in its windup ends at no cost, as any interruption ends it. A hostile
+    // cast takes its target as the attack target; a friendly one leaves the attack target, the
+    // combat state of both, and the attacks after the cast as they are.
     private void StartCast(
         Combatant caster,
         AbilityDefinition ability,
@@ -274,7 +300,11 @@ internal sealed partial class CombatSystem
             caster.MarkAbilityStateChanged();
         }
 
-        EngageAbilityTarget(caster, target, serverTick);
+        if (IsHostile(ability))
+        {
+            EngageAbilityTarget(caster, target, serverTick);
+        }
+
         CancelPendingAttack(caster);
         caster.OffHandStaggerDue = true;
         var releaseTick = unchecked(serverTick + castTicks);
@@ -330,8 +360,7 @@ internal sealed partial class CombatSystem
         // A caster without a peer, such as a lingering body, has no view to check the target in.
         if (!connectionBindings.TryGetConnectionId(caster.EntityId, out var connectionId)
             || !peers.TryGetContext(connectionId, out var context)
-            || ValidateTarget(context, caster, cast.TargetEntityId) is not null
-            || !combatants.TryGet(cast.TargetEntityId, out var target))
+            || !TryGetCastTarget(context, caster, cast, out var target))
         {
             EndCast(caster, cancelled: true);
             return;
@@ -363,11 +392,13 @@ internal sealed partial class CombatSystem
             return;
         }
 
-        // The range is not checked again: a target that walked out of it is still hit.
+        // The range is not checked again: a target that walked out of it is still hit. A cast on
+        // the caster itself needs no sight.
         var origin = movement.State.Position;
+        var onCaster = ReferenceEquals(target, caster);
         var bounds = BoundsOf(target);
         var arrows = ArrowsSpentBy(ability);
-        if (!lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), bounds.Center)
+        if ((!onCaster && !lineOfSight.HasLineOfSight(CombatLineOfSight.EyeOf(origin), bounds.Center))
             || caster.Mana < ability.ManaCost
             || (arrows > 0
                 && (loadout.Status != CombatLoadoutStatus.Ready
@@ -386,7 +417,32 @@ internal sealed partial class CombatSystem
 
         EndCast(caster, cancelled: false);
         metrics?.RecordCast("released");
-        ReleaseAbility(caster, ability, loadout, target, bounds.DistanceFrom(origin), serverTick, startGlobalCooldown: false);
+        ReleaseAbility(caster, ability, loadout, target, onCaster ? 0f : bounds.DistanceFrom(origin), serverTick, startGlobalCooldown: false);
+    }
+
+    // The combatant a running cast still lands on. A hostile cast's target must still be one that
+    // may be attacked. A friendly cast keeps the recipient it started with, whatever the client
+    // selects since: the caster itself has no reason to lose, and another character is lost when
+    // it died, left the caster's view or the simulation, or may now be attacked.
+    private bool TryGetCastTarget(RealtimePeerContext context, Combatant caster, ActiveCast cast, out Combatant target)
+    {
+        if (IsHostile(cast.Ability))
+        {
+            if (ValidateTarget(context, caster, cast.TargetEntityId) is null
+                && combatants.TryGet(cast.TargetEntityId, out var hostile))
+            {
+                target = hostile;
+                return true;
+            }
+
+            target = null!;
+            return false;
+        }
+
+        target = cast.TargetEntityId == caster.EntityId
+            ? caster
+            : FriendlyRecipient(context, caster, cast.TargetEntityId);
+        return target.EntityId == cast.TargetEntityId;
     }
 
     // Whether the caster left the place where its cast started: along the ground or up or down by
@@ -429,9 +485,11 @@ internal sealed partial class CombatSystem
     }
 
     // The ability takes effect: its mana, its own cooldown, and the global cooldown of an instant
-    // ability, whose cast did not start it already, then its effects in order. A Damage effect of
-    // a Magic or Ranged ability flies like the bolt or arrow of the main hand's weapon when that
-    // weapon has a projectile, with its amount rolled now; any other lands at once.
+    // ability, whose cast did not start it already, then its effects in order. A hostile ability
+    // puts the caster in combat. A Damage effect of a Magic or Ranged ability flies like the bolt
+    // or arrow of the main hand's weapon when that weapon has a projectile, with its amount rolled
+    // now; any other lands at once. A Heal effect always lands at once and makes no roll of its
+    // own, so it leaves the random sequence of the damage as it was.
     private void ReleaseAbility(
         Combatant caster,
         AbilityDefinition ability,
@@ -457,9 +515,14 @@ internal sealed partial class CombatSystem
             caster.MarkAbilityStateChanged();
         }
 
-        EnterCombat(caster, serverTick);
+        var hostile = IsHostile(ability);
+        if (hostile)
+        {
+            EnterCombat(caster, serverTick);
+        }
+
         var ranged = string.Equals(ability.CombatStyle, CombatStyleIds.Ranged, StringComparison.Ordinal);
-        var travels = ranged || string.Equals(ability.CombatStyle, CombatStyleIds.Magic, StringComparison.Ordinal);
+        var travels = hostile && (ranged || string.Equals(ability.CombatStyle, CombatStyleIds.Magic, StringComparison.Ordinal));
         var flightTicks = travels && loadout.Attack is { } mainHand
             ? CombatTicks.FlightTicks(distance, mainHand.ProjectileSpeed, tickRate)
             : 0u;
@@ -471,7 +534,8 @@ internal sealed partial class CombatSystem
         foreach (var effect in ability.Effects)
         {
             // The rolls in their fixed order: the weapon, the arrow of a Ranged ability, the
-            // critical hit, and then the dodge and block of the hit, at once or at the impact.
+            // critical hit, and then the dodge and block of the hit, at once or at the impact. An
+            // amount without a weapon share rolls nothing for it.
             var weaponRoll = 0;
             if (effect.Amount.WeaponPercent > 0)
             {
@@ -486,6 +550,12 @@ internal sealed partial class CombatSystem
 
             var statValue = string.IsNullOrEmpty(effect.Amount.Stat) ? 0 : caster.Stats.ValueOf(effect.Amount.Stat);
             var amount = AbilityAmounts.Roll(effect.Amount, weaponRoll, statValue);
+            if (string.Equals(effect.Kind, AbilityEffectKindIds.Heal, StringComparison.Ordinal))
+            {
+                ApplyHeal(caster, target, amount, serverTick);
+                continue;
+            }
+
             var strike = CombatDamageCalculator.AbilityStrike(
                 amount,
                 ability.CombatStyle,
@@ -506,6 +576,37 @@ internal sealed partial class CombatSystem
         }
     }
 
+    // A heal restores its amount up to the recipient's maximum health; the event says what it
+    // restored, 0 on full health, and a changed health replicates as after a hit. It is never
+    // critical, dodged, blocked, or reduced, and it never changes the recipient's combat. A
+    // healer joins the fight of another recipient that is in combat when the heal lands, and only
+    // then; a heal on the healer itself leaves its combat as it was. A recipient that died or left
+    // in the meantime gets nothing.
+    private void ApplyHeal(Combatant healer, Combatant recipient, long amount, uint serverTick)
+    {
+        if (!recipient.IsAlive
+            || !combatants.TryGet(recipient.EntityId, out var registered)
+            || !ReferenceEquals(registered, recipient))
+        {
+            return;
+        }
+
+        var restored = (int)Math.Clamp(amount, 0L, Math.Max(0, recipient.MaximumHealth - recipient.Health));
+        if (restored > 0)
+        {
+            recipient.Health += restored;
+            recipient.MarkStateChanged();
+        }
+
+        if (!ReferenceEquals(healer, recipient) && IsInCombatAt(recipient, serverTick))
+        {
+            EnterCombat(healer, serverTick);
+        }
+
+        metrics?.RecordHeal(recipient.Kind, restored);
+        replicator.Healed(healer.EntityId, recipient.EntityId, restored, recipient.Health);
+    }
+
     // An ability's cast in whole ticks: 0 for an instant ability, and at least 1 for any cast
     // time, so a cast shorter than half a tick still casts.
     private uint CastTicks(AbilityDefinition ability)
@@ -516,19 +617,33 @@ internal sealed partial class CombatSystem
     }
 
     // What this slice of the ability system uses: an ability, instant or with a cast time, on a
-    // hostile target whose every effect damages that target. Later slices widen this until every
-    // catalog ability is supported.
+    // hostile target whose every effect damages that target, or on a friendly target with the
+    // caster as the fallback whose every effect heals that target. Later slices widen this until
+    // every catalog ability is supported.
     private static bool IsSupportedAbility(AbilityDefinition ability)
     {
-        if (!string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal)
-            || ability.Effects is not { Length: > 0 })
+        string effectKind;
+        if (IsHostile(ability))
+        {
+            effectKind = AbilityEffectKindIds.Damage;
+        }
+        else if (string.Equals(ability.TargetRule, AbilityTargetRuleIds.FriendlyOrSelf, StringComparison.Ordinal))
+        {
+            effectKind = AbilityEffectKindIds.Heal;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (ability.Effects is not { Length: > 0 })
         {
             return false;
         }
 
         foreach (var effect in ability.Effects)
         {
-            if (!string.Equals(effect.Kind, AbilityEffectKindIds.Damage, StringComparison.Ordinal)
+            if (!string.Equals(effect.Kind, effectKind, StringComparison.Ordinal)
                 || !string.Equals(effect.Recipient, AbilityEffectRecipientIds.Target, StringComparison.Ordinal))
             {
                 return false;
@@ -536,6 +651,13 @@ internal sealed partial class CombatSystem
         }
 
         return true;
+    }
+
+    // Whether the ability is used on a hostile target, which it engages; every other supported
+    // ability is used on a friend or the caster.
+    private static bool IsHostile(AbilityDefinition ability)
+    {
+        return string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
     }
 
     // An ability without a requirement needs no weapon; one with a requirement needs a weapon in

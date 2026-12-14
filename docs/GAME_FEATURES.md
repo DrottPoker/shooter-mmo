@@ -688,8 +688,8 @@ wall and leaves the lake through its south wall. See
     `ability.fire_bolt`, and `ability.mend`, which uses it on that target, as
     [Combat](#combat) describes. `Last result` shows the worker's answer, such
     as `ability.heavy_strike: used` or
-    `ability.mend: ability_not_available`, `Cast` the character's running cast,
-    such as `ability.fire_bolt until tick 1360, 1.2 s left`, or `none`, and
+    `ability.fire_bolt: ability_weapon_required`, `Cast` the character's
+    running cast, such as `ability.fire_bolt until tick 1360, 1.2 s left`, or `none`, and
     `Cooldowns` the running cooldowns in seconds, the global cooldown as
     `global`. The client checks
     nothing itself, so every refusal shows its code there. Its `Ability bar`
@@ -1448,7 +1448,7 @@ Combat is target based and server authoritative:
   seconds, starts the 1.5 second global cooldown, and starts the attack on its
   target when the character was not attacking it. It does not touch an attack
   that winds up or the weapon's cooldown. The caster plays its weapon's attack
-  at once. Mend is refused as not available yet.
+  at once.
 - Fire Bolt needs a Magic weapon in the main hand and a hostile target within
   10 m and in sight, and the character must stand still. It has a 2 second
   cast: the cast starts the 1.5 second global cooldown at once but spends
@@ -1466,6 +1466,25 @@ Combat is target based and server authoritative:
   same as the staff's own bolts, flies from the weapon to the target and lands
   with the damage. Other characters' casts do not show yet, only their release
   and bolt.
+- Mend needs no weapon and no target. It heals a friendly character that is the
+  target, a living character that cannot be attacked, within 10 m and in sight,
+  and the character itself with every other target or with none, such as a
+  hostile, a Mob, or a dead character; a heal on the character itself needs
+  neither range nor sight. It has a 2 second cast, which holds the attack and
+  starts the global cooldown like Fire Bolt's, and the character must stand
+  still. At the end of the cast it costs 15 mana, cannot be used again for 10
+  seconds, and heals 25 plus 100 percent of Healing Power at once, never more
+  than the missing health; it is never critical, dodged, blocked, or reduced.
+  Every character in view sees the health restored as a green number with a
+  plus sign, such as `+25`, that rises over the healed one like a damage
+  number; a heal on full health shows none. Mend never touches the attack: the
+  attack target stays, an attack on a hostile goes on after the cast, and no
+  attack starts. The healed character's combat stays as it was, and the healer
+  enters combat only when another character it heals is in combat. The cast keeps the
+  character it heals, also when the target changes; walking, a change of
+  equipment, a friend that dies, leaves the view, or can be attacked, and at
+  its end a friend out of sight or too little mana cancel it, like Fire Bolt's.
+  The caster plays its weapon's attack at the release as a placeholder.
 - The ability bar at the bottom center, above the experience bar, has ten
   slots, used with the keys 1 to 9 and 0 or with a left click. The bar is
   stored with the character, so it follows the character to every Shard and
@@ -1486,7 +1505,9 @@ Combat is target based and server authoritative:
   bright blue border without enough mana, a dimmed tile with a bright red border
   without a fitting target or out of range, and a grey, much darker tile for a
   weapon of the wrong style, while dead, or for an ability that the worker
-  answered it cannot use yet, until the next join. An empty slot shows only its
+  answered it cannot use yet, until the next join or until the worker uses it.
+  Mend's slot never lacks a target: it lands on the character itself, and only
+  a friendly target beyond 10 m makes it Out of range. An empty slot shows only its
   frame, and a used ability flashes its slot without hiding the number. The bar measures
   the range from the character to the target's body, which can differ from the
   worker's measure by a few centimeters at the edge; the worker decides.
@@ -1497,7 +1518,13 @@ Combat is target based and server authoritative:
   the character walks elsewhere, another slot is pressed, the character dies,
   or after 5 seconds, which shows `Out of range.` When the attack cannot be
   sent, nothing waits and the line says
-  `The ability could not be used right now.` The keys rest
+  `The ability could not be used right now.` Mend out of range of a friendly
+  target walks toward the friend into its 10 m instead, without an attack and
+  without changing the target, follows the friend when it moves, and casts
+  once the character stands still in range. The same causes drop that use, and
+  so does a friend that dies, leaves the view, or can be attacked; a dropped
+  use stops the walk where the character stands, but a walk the player ordered
+  since goes on. A heal on the character itself never walks. The keys rest
   while a text field holds the keyboard and while the character is dead.
 - A refused ability or attack shows its reason on a line above the bar, such as
   `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee
@@ -1519,6 +1546,9 @@ Combat is target based and server authoritative:
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
   the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
   weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
+  Mend's tooltip adds `On yourself or a friendly target` below its range and
+  shows its heal with its parts, such as
+  `Heals 35 (25 + 100% of Healing Power)` with 10 Healing Power.
 - `K` opens the Abilities window at the bottom of the screen, right of the
   center column, so the character, its fights, the bar, its messages, and the
   interaction panel stay in view and a drag to the bar is short. Its bottom

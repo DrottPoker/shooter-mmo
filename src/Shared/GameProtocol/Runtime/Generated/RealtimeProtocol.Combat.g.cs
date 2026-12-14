@@ -74,7 +74,8 @@ namespace Mmorpg.GameProtocol
         AttackCancelled = 5,
         AbilityStarted = 6,
         AbilityReleased = 7,
-        AbilityCancelled = 8
+        AbilityCancelled = 8,
+        Healed = 9
     }
 
     /// <summary>
@@ -130,7 +131,7 @@ namespace Mmorpg.GameProtocol
         public RealtimeCombatEventKind Kind { get; }
 
         /// <summary>
-        /// The attacker, caster, or killer, or 0 when none is known.
+        /// The attacker, caster, healer, or killer, or 0 when none is known.
         /// </summary>
         public ulong SourceEntityId { get; }
 
@@ -145,7 +146,7 @@ namespace Mmorpg.GameProtocol
         public uint Tick { get; }
 
         /// <summary>
-        /// For a hit, the damage dealt.
+        /// For a hit, the damage dealt; for a heal, the health restored, 0 on full health.
         /// </summary>
         public int Damage { get; }
 
@@ -155,7 +156,7 @@ namespace Mmorpg.GameProtocol
         public RealtimeCombatDamageType DamageType { get; }
 
         /// <summary>
-        /// For a hit, the target's health afterwards.
+        /// For a hit or a heal, the target's health afterwards.
         /// </summary>
         public int HealthAfter { get; }
 
@@ -2393,7 +2394,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeCombatEventKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 8;
+            return (byte)value >= 1 && (byte)value <= 9;
         }
 
         private static bool IsDefined(RealtimeCombatDamageType value)

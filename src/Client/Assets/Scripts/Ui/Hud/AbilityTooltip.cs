@@ -10,10 +10,11 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // The tooltip of an ability on the bar: its name, mana cost, range, cast time, and cooldown,
-    // its description, and what each effect deals or heals. The amount comes from AbilityAmounts,
-    // the worker's own formula, with the equipped weapon's damage range and the character's stat
-    // from its stat sheet; without the weapon or the sheet it names the formula in words. A main
+    // The tooltip of an ability on the bar: its name, mana cost, range, whom a friendly ability
+    // lands on, cast time, and cooldown, its description, and what each effect deals or heals. The
+    // amount comes from AbilityAmounts, the worker's own formula, with the equipped weapon's
+    // damage range and the character's stat from its stat sheet; without the weapon or the sheet
+    // it names the formula in words. A heal names its formula beside its amount. A main
     // hand that does not meet the ability's weapon requirement counts as no weapon, since the
     // worker refuses the ability with it. The tooltip shows in the inventory tooltip's look,
     // above the bar, on hover only.
@@ -72,6 +73,12 @@ namespace Mmorpg.Client.Ui
             if (range.Length > 0)
             {
                 AppendLine(builder, range);
+            }
+
+            var recipients = TargetText(ability, texts);
+            if (recipients.Length > 0)
+            {
+                AppendLine(builder, recipients);
             }
 
             AppendLine(builder, CastText(ability, texts));
@@ -134,8 +141,17 @@ namespace Mmorpg.Client.Ui
                 : texts.Get("ui/abilities/no-cooldown");
         }
 
+        // Whom the ability lands on, for a friendly ability; empty for every other.
+        public static string TargetText(AbilityDefinition ability, TextCatalog texts)
+        {
+            return string.Equals(ability.TargetRule, AbilityTargetRuleIds.FriendlyOrSelf, StringComparison.Ordinal)
+                ? texts.Get("ui/abilities/target-friendly-or-self")
+                : string.Empty;
+        }
+
         // One effect: the amount as a range of whole numbers, or one number when the range is
-        // one, or the formula in words when the client lacks the weapon or the stat it needs.
+        // one, or the formula in words when the client lacks the weapon or the stat it needs. A
+        // heal of one number adds its formula in parentheses.
         public static string EffectText(
             AbilityDefinition ability,
             AbilityEffectDefinition effect,
@@ -149,9 +165,12 @@ namespace Mmorpg.Client.Ui
             {
                 if (range.Minimum == range.Maximum)
                 {
-                    return texts.Format(
-                        heal ? "ui/abilities/heal" : "ui/abilities/damage",
-                        Number("amount", range.Minimum));
+                    return heal
+                        ? texts.Format(
+                            "ui/abilities/heal-parts",
+                            Number("amount", range.Minimum),
+                            MessageArgument.Text("formula", Formula(amount, texts)))
+                        : texts.Format("ui/abilities/damage", Number("amount", range.Minimum));
                 }
 
                 return texts.Format(

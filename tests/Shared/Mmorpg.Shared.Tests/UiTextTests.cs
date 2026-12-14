@@ -74,9 +74,10 @@ public sealed partial class UiTextTests
         Assert.Equal(
             "Ábándón Wolves? Íts prógréss ánd íts qúést ítéms áré lóst.",
             pseudo.Format("ui/quests/abandon-question", MessageArgument.Text("quest", "Wolves")));
+        // A text whose only vowels are in its placeholders, such as "+{amount}", has nothing to alter.
         Assert.All(
-            CommittedUiTable().Entries.Where(entry => entry.Text.IndexOfAny(['a', 'e', 'i', 'o', 'u']) >= 0
-                && !entry.Text.StartsWith('{')),
+            CommittedUiTable().Entries.Where(entry => Regex.Replace(entry.Text, @"\{[^}]*\}", string.Empty)
+                .IndexOfAny(['a', 'e', 'i', 'o', 'u']) >= 0),
             entry => Assert.NotEqual(entry.Text, pseudo.Get(entry.Key)));
     }
 

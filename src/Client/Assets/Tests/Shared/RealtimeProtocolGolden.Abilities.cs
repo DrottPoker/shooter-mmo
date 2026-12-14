@@ -10,6 +10,7 @@ namespace Mmorpg.SharedTests
     {
         private const string HeavyStrike = "ability.heavy_strike";
         private const string FireBolt = "ability.fire_bolt";
+        private const string Mend = "ability.mend";
 
         private static void RegisterAbilities(Registry r)
         {
@@ -74,6 +75,16 @@ namespace Mmorpg.SharedTests
                     {
                         AbilityModel(RealtimeCombatEventKind.AbilityReleased, 0x01020304),
                         HitModel(damage: 31, healthAfter: 19)
+                    })));
+            r.Vector(
+                "Combat/CombatEventBatch/ability release and heal",
+                events,
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    0x01020304,
+                    new[]
+                    {
+                        AbilityModel(RealtimeCombatEventKind.AbilityReleased, 0x01020304, abilityId: Mend),
+                        HealedModel(restored: 25, healthAfter: 44)
                     })));
             r.Vector(
                 "Combat/CombatEventBatch/ability start and cancel",
@@ -240,6 +251,30 @@ namespace Mmorpg.SharedTests
             r.Rejects("Combat/CombatEventBatch/ability with a damage type", CombatEventBatchWire(AbilityEventWire(7, damageType: 2)));
             r.Rejects("Combat/CombatEventBatch/ability with an outcome", CombatEventBatchWire(AbilityEventWire(7, outcome: 1)));
             r.Rejects("Combat/CombatEventBatch/off-hand ability", CombatEventBatchWire(AbilityEventWire(7, attackHand: 2)));
+            r.Accepts("Combat/CombatEventBatch/heal", CombatEventBatchWire(HealedWire()));
+            r.Accepts("Combat/CombatEventBatch/heal of the healer itself", CombatEventBatchWire(HealedWire(target: CombatAttackerEntityId)));
+            r.Accepts("Combat/CombatEventBatch/heal on full health", CombatEventBatchWire(HealedWire(restored: 0)));
+            r.Accepts("Combat/CombatEventBatch/heal to 1 health", CombatEventBatchWire(HealedWire(restored: 1, healthAfter: 1)));
+            r.Accepts(
+                "Combat/CombatEventBatch/ability release and heal",
+                CombatEventBatchWire(AbilityEventWire(7, tick: 0x01020304, abilityId: Mend), HealedWire()));
+            r.Rejects("Combat/CombatEventBatch/heal without a healer", CombatEventBatchWire(HealedWire(source: 0)));
+            r.Rejects("Combat/CombatEventBatch/heal without a target", CombatEventBatchWire(HealedWire(target: 0)));
+            r.Rejects("Combat/CombatEventBatch/heal with a tick", CombatEventBatchWire(HealedWire(tick: 1)));
+            r.Rejects("Combat/CombatEventBatch/heal with a negative amount", CombatEventBatchWire(HealedWire(restored: -1)));
+            r.Rejects("Combat/CombatEventBatch/heal with a damage type", CombatEventBatchWire(HealedWire(damageType: 2)));
+            r.Rejects("Combat/CombatEventBatch/heal to no health", CombatEventBatchWire(HealedWire(healthAfter: 0)));
+            r.Rejects("Combat/CombatEventBatch/heal with a combat style", CombatEventBatchWire(HealedWire(attackStyle: 3)));
+            r.Rejects("Combat/CombatEventBatch/off-hand heal", CombatEventBatchWire(HealedWire(attackHand: 2)));
+            r.Rejects("Combat/CombatEventBatch/critical heal", CombatEventBatchWire(HealedWire(outcome: 1)));
+            r.Rejects("Combat/CombatEventBatch/blocked heal", CombatEventBatchWire(HealedWire(outcome: 2)));
+            r.Rejects("Combat/CombatEventBatch/dodged heal", CombatEventBatchWire(HealedWire(outcome: 4)));
+            r.Rejects("Combat/CombatEventBatch/heal with an ability id", CombatEventBatchWire(HealedWire(abilityId: Mend)));
+            r.RejectsEncode(
+                "Combat/CombatEventBatch/heal to no health",
+                () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                    1,
+                    new[] { HealedModel(restored: 0, healthAfter: 0) })));
             r.RejectsEncode(
                 "Combat/CombatEventBatch/ability without an id",
                 () => RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
@@ -429,6 +464,40 @@ namespace Mmorpg.SharedTests
                 false,
                 false,
                 abilityId);
+        }
+
+        private static RealtimeCombatEvent HealedModel(int restored, int healthAfter)
+        {
+            return new RealtimeCombatEvent(
+                RealtimeCombatEventKind.Healed,
+                CombatAttackerEntityId,
+                CombatTargetEntityId,
+                0,
+                restored,
+                RealtimeCombatDamageType.Normal,
+                healthAfter,
+                RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
+                false,
+                false,
+                false,
+                string.Empty);
+        }
+
+        private static Wire HealedWire(
+            byte kind = 9,
+            ulong source = CombatAttackerEntityId,
+            ulong target = CombatTargetEntityId,
+            uint tick = 0,
+            int restored = 25,
+            byte damageType = 1,
+            int healthAfter = 44,
+            byte attackStyle = 1,
+            byte outcome = 0,
+            byte attackHand = 1,
+            WireText abilityId = null)
+        {
+            return CombatEventWire(kind, source, target, tick, restored, damageType, healthAfter, attackStyle, outcome, attackHand, abilityId);
         }
 
         private static Wire AbilityEventWire(

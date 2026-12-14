@@ -5799,13 +5799,18 @@ so they read on any tile or bar.
   states with the health of `HealthAt` every frame, so the bar of a
   regenerating player rises and goes once the player is whole, without a new
   state. Mobs show their health on their nameplates instead.
-- `FloatingDamageNumbers`, one at the hit target for every `Hit` event, rising
-  and fading over 1.1 seconds; on a Mob above the nameplate, at
+- `FloatingDamageNumbers`, one at the target of every `Hit` event and of every
+  `Healed` event that restored health, rising and fading over 1.1 seconds; on a
+  Mob above the nameplate, at
   `WorldNameplates.AnchorLift` over the head plus `WorldNameplates.Height` at the
-  nameplate's scale. `CombatHudPresentation.DamageNumber` turns the outcome into
+  nameplate's scale. `CombatHudPresentation.RisingNumber` picks the look, or
+  none for every other event. `DamageNumber` turns a hit's outcome into
   the text, color, and scale: a dodge shows `ui/combat/hit-dodged` in
   `DodgedColor`, a critical hit adds `!` and draws at `CriticalDamageScale`,
-  and a block wraps the number in `ui/combat/hit-blocked`.
+  and a block wraps the number in `ui/combat/hit-blocked`. `HealNumber` writes a
+  heal as `ui/combat/healed`, such as `+25`, in `HealColor`, a green, at the
+  normal scale, and shows nothing for a heal on full health. Health itself
+  still comes from the combatant and owner states, never from an event.
 - `DeathOverlay` while the owner state says dead, with a countdown from
   `RespawnTick` and `CombatServerClock` that rounds up to whole seconds and
   changes its text only when its second changes. It is a nested canvas in the
@@ -5862,7 +5867,12 @@ The model is in `Mmorpg.Client.Combat`:
   `CombatLoadoutRules.TryGetMainHandWeapon` does not meet, or an ability that
   `AbilityClientController.IsKnownNotAvailable` names), OnCooldown,
   GlobalCooldown, NoMana, NoTarget or WrongTarget for a hostile ability, OutOfRange,
-  and Ready. It measures the range only to a target that the target rule takes,
+  and Ready. It measures the range only to a target that the target rule takes:
+  a hostile one for a hostile ability, and a friend, `TargetIsFriend` of the
+  context, for a friendly ability, which otherwise lands on the character and is
+  never out of range or without a target. `AbilityRecipientRules` holds that
+  choice: `LandsOnFriend` and `IntentTarget`, the target id for a hostile
+  ability or a friend and 0 for a heal on the character itself. It measures
   with `AbilityTargetDistance` from the character's authoritative position to an
   upright cylinder of the view's radius and height. The worker measures to a
   player's capsule and a Mob's interaction box, so at the edge the two can
@@ -5871,13 +5881,15 @@ The model is in `Mmorpg.Client.Combat`:
   walk into range, and tells a drop, after a target change or a death, from a
   timeout.
 - `AbilityClientController` remembers every ability that the worker answered
-  with `ability_not_available` until the session joins or ends, so its slot
+  with `ability_not_available` until the session joins or ends, or until the
+  worker answers a use of it as succeeded, so its slot
   draws Unavailable instead of inviting the same press again. It never decides
   that itself: the first press always asks the worker.
 
 `CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click, hands the press to
 `AbilityUseFlow` in `Ui/Hud`, which sends
-`AbilityClientController.TryUseAbility` on the selected target and never
+`AbilityClientController.TryUseAbility` on the target that
+`AbilityRecipientRules.IntentTarget` names and never
 predicts a refusal such as `ability_not_available`. A slot that shows
 OutOfRange with a hostile target attacks it instead through
 `CombatTargetingController.AttackSelectedTarget`, whose approach walks the
@@ -5888,7 +5900,28 @@ for `QueuedAbilityUse.SettleSeconds`, drops it silently when the target changes,
 which a walk click also does, another slot is pressed, or the character dies,
 and after 5 seconds drops it with the `ability_out_of_range` text. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
-drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. While
+drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. A
+friendly ability that shows OutOfRange with a friend as the target walks
+instead through `CombatTargetingController.WalkTowardFriend`, an approach to
+the friend's view that stops inside the ability's fixed range, without an
+attack and without a change of the target, and queues the use the same way;
+`CombatTargetingController.IsFriend` names a friend, a living player that the
+character may not attack. `FriendWalkPlanner` in `Mmorpg.Client.Combat` owns
+that walk beside `CombatApproachPlanner` and apart from it, by the navigation
+intent id of its request: while the character's newest request is its own, it
+plans the walk again when the friend moved more than
+`CombatApproachPlanner.ReplanDistance` from the goal, or walked out of range
+after the character arrived, at most once per
+`CombatApproachPlanner.RetrySeconds`, and a cast stops it. Any other request,
+such as a move the player orders, takes the walk over, and the planner never
+stops it. When the waiting use drops for any reason but its send, because the
+friend died, left the view, or may be attacked, the target changed or was
+released, another slot was pressed, the time ran out, or the use could not be
+sent, `AbilityUseFlow` ends the walk through
+`CombatTargetingController.EndFriendWalk`, which halts it only while it is
+still its own request and runs; a sent use ends it without a halt. The attack
+approach stops only its own walk, so it never halts the walk to a friend. A
+heal on the character itself never walks. While
 `AbilityClientController.IsCasting`, which the HUD hands the flow, every worker
 answer would be `ability_casting`, so a press, and a queued use that comes due,
 sends nothing and shows that code's text, and a press drops a waiting use. The
@@ -5904,9 +5937,11 @@ bottom `CombatHud.TooltipGap` above `CombatHud.TooltipFloor`, the cast bar's
 place, clamped inside the screen,
 and `PlaceAbove` keeps it there every frame, so it never covers a slot or a key.
 It shows the name, the mana
-cost, the range, the cast time or `Instant`, the cooldown, the description, and
+cost, the range, for a friendly ability the line `ui/abilities/target-friendly-or-self`
+from `TargetText`, the cast time or `Instant`, the cooldown, the description, and
 each effect's amount from `AbilityAmounts.Range`, the worker's own formula, over
 the main hand's damage range and the stat from `CharacterStatsClientState`.
+A heal of one number adds its parts, as `ui/abilities/heal-parts` writes it.
 Without the weapon or the stat, and for a Ranged ability, whose roll adds the
 arrow's, it names the formula in words; a main hand that
 `AbilitySlotRules.MeetsWeaponRequirement` rejects, such as a bow for Heavy

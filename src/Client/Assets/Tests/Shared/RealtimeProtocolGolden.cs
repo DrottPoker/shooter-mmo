@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 54;
+        public const ushort PinnedVersion = 55;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -364,12 +364,12 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeCombatEventKind>(
                 failures,
                 "AttackReleased=1 Hit=2 Died=3 AttackStarted=4 AttackCancelled=5 AbilityStarted=6 AbilityReleased=7 "
-                + "AbilityCancelled=8");
+                + "AbilityCancelled=8 Healed=9");
             ExpectEnum<RealtimeCombatDamageType>(failures, "Normal=1 Fire=2 Cold=3 Nature=4 Shadow=5");
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 36 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 37 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);
