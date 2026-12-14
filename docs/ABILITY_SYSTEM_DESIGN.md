@@ -99,7 +99,9 @@ stands in for [ability progression](#deferred-work), which decides later which
 abilities a character has. SimulationWorker refuses an ability that is not on
 the bar, right after the check that the ability exists, and stores a change
 that names only abilities of its catalog; the bar can change at any time, also
-in combat, and a change leaves the cooldowns as they are. How the servers
+in combat, and a change leaves the cooldowns as they are. A stored ability that
+the worker's catalog lacks shows as an empty slot and stays stored until the
+player puts something else in that slot. How the servers
 implement it is in
 [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
 

@@ -768,9 +768,11 @@ public sealed class GameServiceClient(
             // A person's character always has a look; a development bot is dressed by the worker.
             && (response.IsSyntheticBot ? response.Appearance is null : IsValidAppearance(response.Appearance))
             // Nor a stored ability bar.
-            && (response.AbilityBar is null || (!response.IsSyntheticBot && IsValidAbilityBar(response.AbilityBar)))
+            && (response.AbilityBar is null
+                || (!response.IsSyntheticBot && HasSlotCount(response.AbilityBar.Slots, CharacterAbilityBarStore.SlotCount)))
             // Nor a stored action bar.
-            && (response.ActionBar is null || (!response.IsSyntheticBot && IsValidActionBar(response.ActionBar)))
+            && (response.ActionBar is null
+                || (!response.IsSyntheticBot && HasSlotCount(response.ActionBar.Slots, CharacterActionBarStore.SlotCount)))
             // A development bot has no stored place or vitals.
             && (response.SavedState is null || (!response.IsSyntheticBot && IsValidSavedState(response.SavedState)))
             // Nor a level.
@@ -782,7 +784,8 @@ public sealed class GameServiceClient(
                         response.Progression.ExperienceToNextLevel)));
     }
 
-    // A whole bar of definition ids and empty slots, as GameService stores it.
+    // A whole bar of definition ids and empty slots, as GameService returns it after a change of
+    // the bar that the worker sent.
     private static bool IsValidAbilityBar(SimulationAbilityBar? bar)
     {
         return IsValidSlotBar(bar?.Slots, CharacterAbilityBarStore.SlotCount);
@@ -795,9 +798,15 @@ public sealed class GameServiceClient(
 
     private static bool IsValidSlotBar(IReadOnlyList<string?>? slots, int slotCount)
     {
-        return slots is not null
-            && slots.Count == slotCount
-            && slots.All(slot => slot is null || ContentLayout.IsValidDefinitionId(slot));
+        return HasSlotCount(slots, slotCount)
+            && slots!.All(slot => slot is null || ContentLayout.IsValidDefinitionId(slot));
+    }
+
+    // The stored bar of a join ticket needs only its slot count: the join empties a slot that holds
+    // no definition id, so one unreadable slot never keeps the character out of every Shard.
+    private static bool HasSlotCount(IReadOnlyList<string?>? slots, int slotCount)
+    {
+        return slots is not null && slots.Count == slotCount;
     }
 
     // A level and experience that the realtime protocol carries to the owner.

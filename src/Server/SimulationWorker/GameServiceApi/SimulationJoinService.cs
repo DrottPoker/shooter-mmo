@@ -8,6 +8,7 @@ using Mmorpg.SimulationWorker.Quests;
 using Mmorpg.SimulationWorker.Registry;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.Telemetry;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Quests;
 
 namespace Mmorpg.SimulationWorker.GameServiceApi;
@@ -259,19 +260,31 @@ public sealed class SimulationJoinService(
             lookStore?.Register(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, look);
         }
 
+        // A stored slot that holds no definition id becomes empty, in the bar the worker runs and
+        // in the bar it stores back, so one unreadable slot never keeps the character out.
+        var abilityBar = ReadableSlots(consumedTicket.AbilityBar?.Slots, out var abilityBarEmptied);
+        var actionBar = ReadableSlots(consumedTicket.ActionBar?.Slots, out var actionBarEmptied);
+        if (abilityBarEmptied || actionBarEmptied)
+        {
+            logger?.LogWarning(
+                "Emptied the slots that hold no definition id in the stored {Bars} of character {CharacterId}.",
+                abilityBarEmptied && actionBarEmptied ? "ability bar and action bar" : abilityBarEmptied ? "ability bar" : "action bar",
+                session.CharacterId);
+        }
+
         // A character that never stored a bar, and a development bot, gets the default bar.
         abilityBars?.Register(
             session.CharacterId,
             session.SimulationSessionId,
             session.SimulationSessionToken,
-            consumedTicket.AbilityBar?.Slots);
+            abilityBar);
 
         // A character that never stored an action bar, and a development bot, gets an empty one.
         actionBars?.Register(
             session.CharacterId,
             session.SimulationSessionId,
             session.SimulationSessionToken,
-            consumedTicket.ActionBar?.Slots);
+            actionBar);
 
         if (keepsQuestLog)
         {
@@ -286,6 +299,16 @@ public sealed class SimulationJoinService(
 
         // The caller adds the transport keys.
         return new SimulationJoinResult<ActiveSimulationSession>(registeredSession!, null, 200);
+    }
+
+    // The stored bar with every slot that holds no definition id emptied; emptied says whether one
+    // did.
+    private static IReadOnlyList<string?>? ReadableSlots(IReadOnlyList<string?>? slots, out bool emptied)
+    {
+        emptied = slots is not null && slots.Any(slot => slot is not null && !ContentLayout.IsValidDefinitionId(slot));
+        return emptied
+            ? slots!.Select(slot => slot is not null && ContentLayout.IsValidDefinitionId(slot) ? slot : null).ToArray()
+            : slots;
     }
 
     // A join that cannot go on releases the session it consumed. A body of the session that went

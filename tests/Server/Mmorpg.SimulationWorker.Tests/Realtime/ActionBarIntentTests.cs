@@ -7,8 +7,9 @@ using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
 // A change of the action bar: the worker refuses an item that is not a consumable of its ability
-// catalog without asking GameService, keeps one change per peer in flight under a budget of its
-// own apart from the ability bar's, and once GameService stored the bar takes it and sends the
+// catalog without asking GameService, keeps one change per simulation session in flight under a
+// budget of its own apart from the ability bar's, keeps a stored item that its catalog lacks in a
+// slot the change leaves empty, and once GameService stored the bar takes it and sends the
 // owner the new bar before the result. A refused or failed change leaves the bar as it was. A
 // character without a stored bar has an empty one.
 public sealed class ActionBarIntentTests
@@ -110,12 +111,60 @@ public sealed class ActionBarIntentTests
         await fixture.WaitForOperationsAsync();
         fixture.ProcessCompletions();
 
+        // A refusal is final, so the worker asks once.
+        Assert.Single(fixture.GameService.ActionBarChanges);
         var result = Assert.Single(player.ActionBarResults());
         Assert.Equal((false, "invalid_action_bar"), (result.Succeeded, result.Error!.Code));
         Assert.Single(player.ActionBars());
         var session = player.Context.Session!;
         Assert.True(fixture.ActionBars.TryGet(session.CharacterId, session.SimulationSessionId, out var bar));
         Assert.Equal(new string?[10], bar);
+    }
+
+    // GameService holds an item that is no consumable of this worker's catalog. The owner never
+    // sees it, and a change that leaves its slot empty stores it again.
+    [Fact]
+    public async Task AChangeKeepsAStoredItemThatTheCatalogLacksInASlotItLeavesEmpty()
+    {
+        using var fixture = Fixture();
+        var player = fixture.Join(1, "Bar Hero");
+        var session = player.Context.Session!;
+        fixture.ActionBars.Register(
+            session.CharacterId,
+            session.SimulationSessionId,
+            session.SimulationSessionToken,
+            [Healing, "potion.removed", Mana, null, null, null, null, null, null, null]);
+        var intent = Intent(Healing, "", "", Mana, "", "", "", "", "", "");
+
+        fixture.SendActionBarIntent(player, intent);
+        await fixture.WaitForOperationsAsync();
+        fixture.ProcessCompletions();
+
+        var request = Assert.Single(fixture.GameService.ActionBarChanges);
+        Assert.Equal([Healing, "potion.removed", null, Mana, null, null, null, null, null, null], request.Slots);
+        Assert.True(Assert.Single(player.ActionBarResults()).Succeeded);
+        Assert.Equal(intent.Slots, player.ActionBars()[^1].Slots);
+        Assert.True(fixture.ActionBars.TryGet(session.CharacterId, session.SimulationSessionId, out var bar));
+        Assert.Equal([Healing, null, null, Mana, null, null, null, null, null, null], bar);
+    }
+
+    // The worker already knows that GameService does not answer, so it refuses at once.
+    [Fact]
+    public void AChangeWhileGameServiceIsUnavailableIsRefusedWithoutACall()
+    {
+        using var fixture = Fixture();
+        var player = fixture.Join(1, "Bar Hero");
+        fixture.Availability.HeartbeatFailed("auth_service_unavailable");
+        var intent = Intent(Healing, "", "", "", "", "", "", "", "", "");
+
+        fixture.SendActionBarIntent(player, intent);
+
+        var result = Assert.Single(player.ActionBarResults());
+        Assert.Equal(
+            (intent.OperationId, GameServiceAvailability.UnavailableCode),
+            (result.OperationId, result.Error!.Code));
+        Assert.Empty(fixture.GameService.ActionBarChanges);
+        Assert.Single(player.ActionBars());
     }
 
     [Fact]
