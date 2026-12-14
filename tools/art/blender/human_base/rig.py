@@ -155,8 +155,8 @@ CROTCH_SMOOTHING = 6
 # moves.
 CROTCH_MIDDLE_REBUILT = (0.015, 0.03)
 # Upper and lower bones, zones, sign of local Z toward the fold, outer and maximum half widths.
-HINGES = (("UpperLeg", "LowerLeg", ("Thighs", "Shins"), -1, 0.040, 0.19),
-          ("UpperArm", "LowerArm", ("UpperArms", "Forearms"), 1, 0.05, 0.134))
+HINGES = (("UpperLeg", "LowerLeg", ("Thighs", "Shins"), -1, 0.054, 0.19),
+          ("UpperArm", "LowerArm", ("UpperArms", "Forearms"), 1, 0.045, 0.134))
 SMOOTH_ITERATIONS = 6
 # The cloth chains. Skirt chains around the hips, by their angle from the front toward the right
 # side; their tops sit this far above the hip joints and this far out from the body, and they hang
@@ -970,11 +970,28 @@ def rib_weights(points, index, weights, column):
         weights[rows, column["UpperChest"]] += transfer
 
 
+def biceps_weights(points, index, weights, column, arm, scale):
+    """Keep the muscle belly with the upper arm as the shoulder turns."""
+    for side, sign in SIDES:
+        key = f"UpperArm_{side}"
+        upper = arm.data.bones[key]
+        elbow = np.array(upper.tail_local)
+        toward = np.array(upper.head_local) - elbow
+        toward /= np.linalg.norm(toward)
+        rows = index["UpperArms"]
+        rows = rows[points[rows, 0] * sign > 0]
+        along = (points[rows] - elbow) @ toward / scale
+        support = 1 - _smooth(0.080, 0.200, along)
+        for pivot in ("UpperChest", f"Shoulder_{side}"):
+            shift = weights[rows, column[pivot]] * support
+            weights[rows, column[pivot]] -= shift
+            weights[rows, column[key]] += shift
+
+
 def hinge_weights(points, index, weights, column, arm, s):
-    """Blend along the bisector of the two bones. The inner fold needs enough length to
-    compress without reversing the order of its rings. Keep the outside round and firm."""
+    """Bend at the joint. Let the muscles touch inside a deep fold instead of flattening them."""
     for upper, lower, zones, direction, outer, reach in HINGES:
-        rows = np.union1d(*(index[z] for z in zones))
+        ids = np.union1d(*(index[z] for z in zones))
         for side, sign in SIDES:
             name = f"{lower}_{side}"
             bone = arm.data.bones[name]
@@ -986,28 +1003,25 @@ def hinge_weights(points, index, weights, column, arm, s):
             fold = np.array(bone.matrix_local)[:3, 2] * direction
             fold -= axis * (axis @ fold)
             fold /= np.linalg.norm(fold)
+            rows = ids[points[ids, 0] * sign > 0]
             offset = (points[rows] - joint) / s
             along, inside = offset @ axis, offset @ fold
-            if lower == "LowerLeg":
-                # A short transition at the kneecap widens only behind the hinge. Ease the ends
-                # into the calf and hamstring so the crease does not pull the entire calf inward.
-                near = (points[rows, 0] * sign > 0) & (np.abs(along) < reach)
-                depth = inside[near]
-                width = np.maximum(outer, 2.15 * depth + 0.004)
-                r = np.abs(along[near]) / width
-                turn = np.where(r < 0.65, r, 1 - np.maximum(1.35 - r, 0.0) ** 2 / 1.4)
-                linear = (1 + np.sign(along[near]) * turn) / 2
-                blend = 0.97 * _smooth(0.0, 0.022, depth)
-            else:
-                width = np.minimum(outer + 2.0 * np.maximum(inside + 0.007, 0.0), reach)
-                near = (points[rows, 0] * sign > 0) & (np.abs(along) < width)
-                linear = (along[near] / width[near] + 1) / 2
-                blend = 0.54 * _smooth(0.0, 0.04, inside[near])
+            near = np.abs(along) < reach
             selected = rows[near]
-            share = linear * blend + (1 - blend) * _smooth(0.0, 1.0, linear)
-            weights[selected] = 0.0
-            weights[selected, column[f"{upper}_{side}"]] = 1.0 - share
-            weights[selected, column[name]] = share
+            along, inside = along[near], inside[near]
+            leg = lower == "LowerLeg"
+            # The front of the knee follows the shin sooner than the sides.
+            mid = along + (0.022 if leg else 0.003) * _smooth(0.0, 0.05, -inside)
+            width = outer + (0.39 if leg else 0.91) * np.maximum(inside, 0.0)
+            share = _smooth(-width, width, mid)
+            if not leg:
+                # A small share of the forearm rounds the biceps as the two surfaces meet.
+                share = np.maximum(share, 0.075 * _smooth(0.035, 0.068, inside))
+            # Ease into the shoulder field. Keep the forearm rigid beyond the crease.
+            fade = np.ones_like(along) if leg else 1 - _smooth(0.080, reach, -along)
+            weights[selected] *= 1 - fade[:, None]
+            weights[selected, column[f"{upper}_{side}"]] += fade * (1 - share)
+            weights[selected, column[name]] += fade * share
     return weights
 
 
@@ -1273,6 +1287,7 @@ def solve_weights(label, arm, skeleton, digit_verts):
     weights = hinge_weights(points, index, weights, column, arm, scale)
     if rebuilt(bpy.data.objects[label]):
         arm_transition(points, faces, index, weights, scale)
+        biceps_weights(points, index, weights, column, arm, scale)
         if label == "Male":
             rib_weights(points, index, weights, column)
     # The face stays on the head: what bone heat gave the neck beyond the cut goes to the head.

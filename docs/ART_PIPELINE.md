@@ -1974,11 +1974,15 @@ one Blender process per step:
    like the client. A shared edge or corner is legal. The rig check measures
    triangle areas against the bind pose. The range is 0.1 to 5 times the
    original area on the torso and upper arms with the arms overhead, and
-   0.1 to 3 on the pelvis and thighs while seated and on the thighs and
-   shins at 118 degrees of knee flexion. It also checks for
-   intersecting triangle pairs inside those regions, at the elbows in full
-   flexion, in the closed hands, at 118 degrees of knee flexion and with the
-   jaw open 26 degrees. Shared vertices and contact do not count as crossings.
+   0.1 to 3 on the seated legs and pelvis, the arms bent 90 or 125 degrees
+   and the legs bent 118 degrees. Only inside the deepest elbow and knee
+   folds may the area fall to 0.02 times rest. The check reports intersections
+   separately there. Both triangles must be on the inside of the same joint,
+   within half the length of the adjoining bone on each side. Other crossings
+   fail, including those in the closed hands and with the jaw open 26 degrees.
+   Shared vertices and contact do not count as crossings. Across the seated
+   calf and the biceps at 90 degrees of elbow flexion, skin depth measured
+   75 mm from the joint along the bone must stay within 12% of the bind pose.
 4. `compare`: the content of each updated character against the committed file
    (objects with their modifiers, constraints, and visibility, the evaluated
    meshes with UVs, normals, and edge flags, vertex weights, the armature with
@@ -2022,7 +2026,9 @@ The knees and elbows have
 an extra ring on each side of the joint. The blend follows the bisector of
 the two bones and spreads farther along the inside of the bend. On the rebuilt
 bodies the knee pivot sits 8.5 mm behind the cut centre at reference height.
-The weights ease back to a rigid shin below the fold. The finger
+The kneecap follows the shin before the sides of the knee do. The calf
+and biceps follow their own bones beyond the fold so the limb keeps its
+outline when bent. The shoulder influence fades toward the elbow. The finger
 joints have individual blends and the web of the thumb shares the movement
 of the palm. The jaw releases the underside of the chin toward the throat.
 The eyelid margins have matching points across the eye and meet at the same

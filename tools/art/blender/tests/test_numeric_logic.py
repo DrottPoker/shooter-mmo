@@ -12,6 +12,7 @@ import pathlib
 import sys
 import unittest
 import zlib
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -61,6 +62,29 @@ coverage = load("art_pipeline/coverage.py", "Coverage", "summary", garment=garme
 #   0 1 2
 GRID = [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6), (4, 5, 8, 7)]
 GRID_CO = np.array([(col, row, 0.0) for row in range(3) for col in range(3)])
+
+
+joint = load("human_base/checks.py", "_section_depth", "_fold_regions", numpy=True)
+
+
+class SectionTests(unittest.TestCase):
+    def test_only_the_inner_face_near_the_same_joint_allows_contact(self):
+        bone = SimpleNamespace(matrix_local=np.eye(4), length=0.25, parent=SimpleNamespace(length=0.3))
+        bones = {part + side: bone for part in ("LowerLeg_", "LowerArm_") for side in ("R", "L")}
+        arm = SimpleNamespace(data=SimpleNamespace(bones=bones), matrix_world=np.eye(4))
+        centres = np.array([(1, 0, -0.02), (-1, 0, -0.02), (1, 0, 0.02), (-1, 0.2, -0.02), (1, -0.2, 0.02)])
+        points = np.repeat(centres, 3, axis=0)
+        faces = np.arange(len(points)).reshape(-1, 3)
+        self.assertEqual(joint._fold_regions(arm, points, faces, True).tolist(), [1, -1, 0, 0, 0])
+        self.assertEqual(joint._fold_regions(arm, points, faces, False).tolist(), [0, 0, 1, 0, 0])
+
+    def test_interpolates_both_surfaces_between_rings_in_the_bone_frame(self):
+        points = np.array([(0, 0, -2), (0, 2, -4), (1, 0, -2), (0, 0, 1), (0, 2, 3), (1, 0, 1)])
+        faces = np.array([(0, 1, 2), (3, 4, 5)])
+        frame = np.array([[0, -1, 0, 2], [1, 0, 0, 3], [0, 0, 1, 4], [0, 0, 0, 1]])
+        world = points @ frame[:3, :3].T + frame[:3, 3]
+        self.assertAlmostEqual(joint._section_depth(world, faces, frame, 0.5), 4.0)
+        self.assertEqual(joint._section_depth(world, faces, frame, 2.5), 0.0)
 
 
 class NetTests(unittest.TestCase):

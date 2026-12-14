@@ -4309,10 +4309,12 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
 1. Run `tools/art/Sync-HumanBase.ps1` on a clean art checkout after a model
    edit. Open `artifacts/human-base/Human_Base_Rig.blend` and play the
    timeline. Check both bodies from the front, back and side. The armpits
-   should open gradually, the elbows and knees should bend without folding
-   through themselves, and the thigh should blend into the seated pelvis.
-   From the side, check that the seated calf keeps its volume below the
-   crease. From the front, look for a pinched centre seam and check both
+   should open gradually and the thigh should blend into the seated pelvis.
+   From the side, compare the calf just below the knee and the biceps above
+   the elbow with their shape at rest. Look for an abrupt notch in the calf
+   or a hollow across the upper arm. Contact inside a deep fold is expected.
+   The outside of the joint should stay rounded as it bends. Repeat with
+   trousers and short sleeves. From the front, check the centre seam and both
    sides of the shirt hem. From behind, check the outline below each
    shoulder blade with the arms lowered and swinging.
 2. Zoom in on the hands and the face. The curled fingers should stay apart.

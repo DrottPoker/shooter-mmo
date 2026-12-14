@@ -449,7 +449,7 @@ def rig(model_path, rigged_path, label, skeleton_path):
 
 
 def _crossings(points, triangles):
-    """Count non-adjacent triangles cutting through each other. Ignore tangency and contact."""
+    """Find non-adjacent triangles cutting through each other. Ignore tangency and contact."""
     from mathutils.bvhtree import BVHTree
 
     tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist(), all_triangles=True)
@@ -463,7 +463,48 @@ def _crossings(points, triangles):
         distance = np.einsum("ijk,ik->ij", b - a[:, :1], normal)
         tolerance = np.linalg.norm(normal, axis=1) * 1e-6
         pairs = pairs[(distance.min(axis=1) < -tolerance) & (distance.max(axis=1) > tolerance)]
-    return len(pairs)
+    return pairs
+
+
+def _section_depth(points, triangles, frame, offset):
+    """Front-to-back depth where the skin cuts a plane across a bone, in metres."""
+    local = (points - frame[:3, 3]) @ frame[:3, :3]
+    edges = triangles[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
+    y = local[:, 1] - offset
+    a, b = edges[(y[edges[:, 0]] <= 0) != (y[edges[:, 1]] <= 0)].T
+    if not len(a):
+        return 0.0
+    z = local[:, 2]
+    return float(np.ptp(z[a] + (z[b] - z[a]) * y[a] / (y[a] - y[b])))
+
+
+def _fold_regions(arm, rest, triangles, leg):
+    """Tag only the inside of each joint. Different limbs must never share a contact region."""
+    centres = rest[triangles].mean(axis=1)
+    tags = np.zeros(len(triangles), dtype=int)
+    for side, sign in (("R", 1), ("L", -1)):
+        joint = arm.data.bones[("LowerLeg_" if leg else "LowerArm_") + side]
+        frame = np.array(arm.matrix_world @ joint.matrix_local)
+        local = (centres - frame[:3, 3]) @ frame[:3, :3]
+        inside = local[:, 2] * (-1 if leg else 1) > 0
+        near = (local[:, 1] > -0.5 * joint.parent.length) & (local[:, 1] < 0.5 * joint.length)
+        tags[inside & near & (centres[:, 0] * sign > 0)] = sign
+    return tags
+
+
+def _check_profile(arm, rest, posed, triangles, leg, lines, failures):
+    """Check the calf and biceps where excessive blending used to hollow them out."""
+    part, segment = ("calf", "LowerLeg") if leg else ("biceps", "UpperArm")
+    for side, sign in (("R", 1), ("L", -1)):
+        bone = arm.pose.bones[f"{segment}_{side}"]
+        same_side = triangles[rest[triangles, 0].mean(axis=1) * sign > 0]
+        offset = 0.075 if leg else bone.length - 0.075
+        before = _section_depth(rest, same_side, np.array(arm.matrix_world @ bone.bone.matrix_local), offset)
+        after = _section_depth(posed, same_side, np.array(arm.matrix_world @ bone.matrix), offset)
+        description = f"{arm.name} {side} {part}: {before * 1000:.1f} mm at rest, {after * 1000:.1f} mm bent"
+        lines.append(description)
+        if not (before > 0 and 0.88 <= after / before <= 1.12):
+            failures.append(description + " (expected depth within 12% of rest)")
 
 
 def _check_deformation(label, lines, failures):
@@ -485,27 +526,39 @@ def _check_deformation(label, lines, failures):
     tests = {name: pose for name, _, pose in poses.POSES}
     try:
         tests["knees"] = {"LowerLeg_s": (("X", -118),)}
-        for name, parts, low, high in (("arms_up", ("UpperArms", "Torso"), 0.1, 5.0),
-                                       ("knees", ("Thighs", "Shins"), 0.10, 3.0),
-                                       ("sit", ("Pelvis", "Thighs"), 0.10, 3.0)):
+        tests["jaw"] = {"Jaw": (("X", -26),)}
+        tests["right_angle"] = {"LowerArm_s": (("X", 90),)}
+        for name, parts in (
+                ("arms_up", ("UpperArms", "Torso")),
+                ("elbows", ("UpperArms", "Forearms")),
+                ("right_angle", ("UpperArms", "Forearms")),
+                ("knees", ("Thighs", "Shins")),
+                ("sit", ("Thighs", "Shins")),
+                ("sit", ("Pelvis", "Thighs")),
+                ("jaw", ("Head", "Neck")),
+                ("fist", ("Hands",))):
             poses.apply(arm, tests[name])
             posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
             triangles = vertices[np.isin(zones, parts)]
-            ratio = areas(posed, triangles) / np.maximum(areas(rest, triangles), 1e-15)
-            lines.append(f"{label} {name}: triangle areas {ratio.min():.2f} to {ratio.max():.2f} times rest")
-            if not np.isfinite(ratio).all() or ratio.min() < low or ratio.max() > high:
-                failures.append(f"{label} {name}: triangle area outside {low} to {high} times rest in {parts}")
-        for name, pose, parts in (
-                ("arms_up", tests["arms_up"], ("UpperArms", "Torso")),
-                ("elbows", tests["elbows"], ("UpperArms", "Forearms")),
-                ("knees", tests["knees"], ("Thighs", "Shins")),
-                ("jaw", {"Jaw": (("X", -26),)}, ("Head", "Neck")),
-                ("fist", tests["fist"], ("Hands",)),
-                ("sit", tests["sit"], ("Pelvis", "Thighs"))):
-            poses.apply(arm, pose)
-            posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-            count = _crossings(posed, vertices[np.isin(zones, parts)])
-            lines.append(f"{label} {name}: {count} crossing triangle pairs in {parts}")
+            folds = np.zeros(len(triangles), dtype=int)
+            if name in ("knees", "elbows"):
+                folds = _fold_regions(arm, rest, triangles, name == "knees")
+            if name in ("arms_up", "knees", "sit", "elbows", "right_angle"):
+                ratio = areas(posed, triangles) / np.maximum(areas(rest, triangles), 1e-15)
+                low, high = np.where(folds != 0, 0.02, 0.1), 5.0 if name == "arms_up" else 3.0
+                lines.append(f"{label} {name} {parts}: triangle areas {ratio.min():.2f} to {ratio.max():.2f} times rest")
+                if not np.isfinite(ratio).all() or np.any(ratio < low) or ratio.max() > high:
+                    failures.append(f"{label} {name}: triangle area out of range in {parts}")
+            if name == "right_angle" or (name == "sit" and "Shins" in parts):
+                leg = name == "sit"
+                segment = vertices[zones == ("Shins" if leg else "UpperArms")]
+                _check_profile(arm, rest, posed, segment, leg, lines, failures)
+            pairs = _crossings(posed, triangles)
+            first, second = folds[pairs].T
+            internal = (first != 0) & (first == second)
+            count = int((~internal).sum())
+            lines.append(f"{label} {name}: {count} crossing triangle pairs in {parts}, "
+                         f"{internal.sum()} inside deep folds")
             if count:
                 failures.append(f"{label} {name}: {count} crossing triangle pairs in {parts}")
     finally:

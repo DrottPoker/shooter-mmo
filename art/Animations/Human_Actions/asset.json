@@ -11,7 +11,7 @@
     "clips": ["Death", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
     "content": {
         "version": 1,
-        "sourceSha256": "98acf4272d844134d1082656b4899a6a7fb6d36a5de56522e70411986c725672",
+        "sourceSha256": "82770eb0acbab10c3efedca85126e0dc04596fce5e8e8dd8867a34cda85b76e6",
         "stages": {
             "animation": "96f64ba46c65b601e87fdcafdb6d708d0c223afe720a39da1bf96e8562ea6efc"
         },
