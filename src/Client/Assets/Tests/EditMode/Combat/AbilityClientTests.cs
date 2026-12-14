@@ -365,6 +365,13 @@ namespace Mmorpg.Client.Tests.EditMode
             harness.Deliver(RealtimeProtocol.EncodeOwnerCombatState(DeadOwnerState()));
             Assert.That(abilities.IsCasting, Is.False, "Dead owner state");
 
+            // The worker sends the dead owner state before the batch with the cancel of the
+            // cast, so a death raises no cancel.
+            var cancelled = 0;
+            abilities.CastCancelled += _ => cancelled++;
+            DeliverAbilityEvent(1325, RealtimeCombatEventKind.AbilityCancelled, ControlledEntityId, FireBolt, 0);
+            Assert.That(cancelled, Is.Zero, "A death ends the cast silently.");
+
             DeliverAbilityEvent(1330, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1390);
             Assert.That(harness.BeginLeave(), Is.True);
             harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));

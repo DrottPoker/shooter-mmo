@@ -5580,12 +5580,11 @@ controlled entity and never predicts one: an `AbilityStarted` of the character
 sets `IsCasting` and `Cast`, an `AbilityCast` of the ability, its target, the
 batch's tick as the start, and the event's release tick. An `AbilityReleased`
 or `AbilityCancelled` of the character for that ability ends it, and a cancel
-also raises `CastCancelled`. A death of the caster during a cast comes with the
-worker's `AbilityCancelled` before the `Died` in the same batch, so the player
-sees the cancel flash and `Cast cancelled.`. The character's `Died` event and an
-owner state that says dead only end a cast that is still running, a safety net
-for a missed event, and `SessionJoined` and `SessionEnded` end it; those end it
-silently.
+also raises `CastCancelled`. A death of the caster ends the cast silently: the
+worker sends the owner state that says dead before the batch that holds its
+`AbilityCancelled`, so the cast is already over when the cancel arrives, and
+the death overlay is what the player sees. The character's `Died` event,
+`SessionJoined`, and `SessionEnded` end a cast silently as well.
 `AbilityCast.SecondsLeft` and `Progress` read it by `CombatServerClock`, across
 the wrap of the tick; while the clock is unknown the cast shows as just started.
 `CastText` writes it for the Debug menu's Abilities tab. The controller is the
