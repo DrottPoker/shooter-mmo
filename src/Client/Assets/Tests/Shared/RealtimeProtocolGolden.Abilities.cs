@@ -58,14 +58,28 @@ namespace Mmorpg.SharedTests
                     {
                         new RealtimeAbilityCooldown(FireBolt, 0x010203f4),
                         new RealtimeAbilityCooldown(HeavyStrike, 0x01020468)
-                    })));
+                    },
+                    new RealtimeConsumableCooldown[0])));
             r.Vector(
                 "Combat/OwnerAbilityState/none",
                 state,
                 () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
                     uint.MaxValue,
                     0,
-                    new RealtimeAbilityCooldown[0])));
+                    new RealtimeAbilityCooldown[0],
+                    new RealtimeConsumableCooldown[0])));
+            r.Vector(
+                "Combat/OwnerAbilityState/consumable cooldowns",
+                state,
+                () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
+                    0x01020304,
+                    0,
+                    new[] { new RealtimeAbilityCooldown(HeavyStrike, 0x01020468) },
+                    new[]
+                    {
+                        new RealtimeConsumableCooldown("elixir", 0x01020400),
+                        new RealtimeConsumableCooldown("potion", 0x01021234)
+                    })));
             r.Vector(
                 "Combat/CombatEventBatch/ability release and hit",
                 events,
@@ -184,13 +198,15 @@ namespace Mmorpg.SharedTests
                 () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
                     1,
                     0,
-                    new[] { new RealtimeAbilityCooldown(HeavyStrike, 1), new RealtimeAbilityCooldown(FireBolt, 2) })));
+                    new[] { new RealtimeAbilityCooldown(HeavyStrike, 1), new RealtimeAbilityCooldown(FireBolt, 2) },
+                    new RealtimeConsumableCooldown[0])));
             r.RejectsEncode(
                 "Combat/OwnerAbilityState/a duplicate ability",
                 () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
                     1,
                     0,
-                    new[] { new RealtimeAbilityCooldown(HeavyStrike, 1), new RealtimeAbilityCooldown(HeavyStrike, 2) })));
+                    new[] { new RealtimeAbilityCooldown(HeavyStrike, 1), new RealtimeAbilityCooldown(HeavyStrike, 2) },
+                    new RealtimeConsumableCooldown[0])));
             r.RejectsEncode(
                 "Combat/OwnerAbilityState/too many cooldowns",
                 () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
@@ -198,7 +214,8 @@ namespace Mmorpg.SharedTests
                     0,
                     Enumerable.Range(0, RealtimeProtocolLimits.MaximumAbilityCooldowns + 1)
                         .Select(index => new RealtimeAbilityCooldown("a." + index.ToString("D2"), 1))
-                        .ToArray())));
+                        .ToArray(),
+                    new RealtimeConsumableCooldown[0])));
             r.RejectsOversize(
                 "Combat/OwnerAbilityState/cooldowns above the packet size",
                 () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
@@ -208,7 +225,42 @@ namespace Mmorpg.SharedTests
                         .Select(index => new RealtimeAbilityCooldown(
                             index.ToString("D2") + Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength - 2),
                             1))
-                        .ToArray())));
+                        .ToArray(),
+                    new RealtimeConsumableCooldown[0])));
+
+            // The running consumable cooldown groups follow the ability cooldowns, each group once
+            // in the ordinal order of the groups.
+            r.Accepts("Combat/OwnerAbilityState/consumable baseline", ConsumableStateWire(("elixir", 1), ("potion", 2)));
+            r.Accepts(
+                "Combat/OwnerAbilityState/the most consumable cooldowns",
+                ConsumableStateWire(Enumerable.Range(0, RealtimeProtocolLimits.MaximumConsumableCooldowns)
+                    .Select(index => ("g" + index.ToString("D2"), (uint)index))
+                    .ToArray()));
+            r.Accepts(
+                "Combat/OwnerAbilityState/the longest cooldown group",
+                ConsumableStateWire((Repeat("g", RealtimeProtocolLimits.MaximumCooldownGroupLength), 1)));
+            r.Rejects(
+                "Combat/OwnerAbilityState/too many consumable cooldowns",
+                ConsumableStateWire(Enumerable.Range(0, RealtimeProtocolLimits.MaximumConsumableCooldowns + 1)
+                    .Select(index => ("g" + index.ToString("D2"), (uint)index))
+                    .ToArray()));
+            r.Rejects("Combat/OwnerAbilityState/a duplicate cooldown group", ConsumableStateWire(("potion", 1), ("potion", 2)));
+            r.Rejects("Combat/OwnerAbilityState/cooldown groups out of order", ConsumableStateWire(("potion", 1), ("elixir", 2)));
+            r.Rejects("Combat/OwnerAbilityState/an empty cooldown group", ConsumableStateWire((string.Empty, 1)));
+            r.Rejects("Combat/OwnerAbilityState/a blank cooldown group", ConsumableStateWire((" ", 1)));
+            r.Rejects(
+                "Combat/OwnerAbilityState/a cooldown group above its limit",
+                ConsumableStateWire((Repeat("g", RealtimeProtocolLimits.MaximumCooldownGroupLength + 1), 1)));
+            r.Rejects(
+                "Combat/OwnerAbilityState/without the consumable cooldown count",
+                Wire.Message(RealtimeMessageType.OwnerAbilityState).U32(0x01020304).U32(0).U8(0));
+            r.RejectsEncode(
+                "Combat/OwnerAbilityState/cooldown groups out of ordinal order",
+                () => RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
+                    1,
+                    0,
+                    new RealtimeAbilityCooldown[0],
+                    new[] { new RealtimeConsumableCooldown("potion", 1), new RealtimeConsumableCooldown("elixir", 2) })));
         }
 
         private static void RegisterAbilityEventCases(Registry r)
@@ -554,6 +606,22 @@ namespace Mmorpg.SharedTests
             foreach (var cooldown in cooldowns)
             {
                 wire.Text(cooldown.AbilityId).U32(cooldown.EndTick);
+            }
+
+            return wire.U8(0);
+        }
+
+        // An owner ability state with no ability cooldown and the given consumable cooldowns.
+        private static Wire ConsumableStateWire(params (string Group, uint EndTick)[] cooldowns)
+        {
+            var wire = Wire.Message(RealtimeMessageType.OwnerAbilityState)
+                .U32(0x01020304)
+                .U32(0)
+                .U8(0)
+                .U8((byte)cooldowns.Length);
+            foreach (var cooldown in cooldowns)
+            {
+                wire.Text(cooldown.Group).U32(cooldown.EndTick);
             }
 
             return wire;

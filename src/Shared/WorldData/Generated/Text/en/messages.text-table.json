@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "94c9d28a03d690b49a043b425fd71d9811bc5169ccbbaceec81537b9222fb2df",
+  "revision": "8067be6966966681981c703b8325140cf3f6b0493d7a501858191823291ebd64",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -203,6 +203,22 @@
     {
       "key": "message/connection_lost",
       "text": "The connection to the shard was lost. Try again shortly."
+    },
+    {
+      "key": "message/consumable_busy",
+      "text": "You are already using an item."
+    },
+    {
+      "key": "message/consumable_no_effect",
+      "text": "That would have no effect."
+    },
+    {
+      "key": "message/consumable_on_cooldown",
+      "text": "That is not ready yet."
+    },
+    {
+      "key": "message/consumable_unknown",
+      "text": "That item cannot be used."
     },
     {
       "key": "message/corpse_emptied",
@@ -411,6 +427,10 @@
     {
       "key": "message/item_destroy_forbidden",
       "text": "That item cannot be destroyed."
+    },
+    {
+      "key": "message/item_not_carried",
+      "text": "You do not carry that item."
     },
     {
       "key": "message/item_not_found",

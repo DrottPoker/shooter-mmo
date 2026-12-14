@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "items",
   "locale": "en",
-  "revision": "dc016280c343d2063bcae3a08bf5d4c463f7d87000302c91d45d5bfc764b80b5",
+  "revision": "9cc2e12d3f4ec6b24efe2fceb497d028df903387013e7c5dc4221b6b14a38658",
   "entries": [
     {
       "key": "ammunition-family/arrow/name",
@@ -235,6 +235,10 @@
     {
       "key": "item/potion.minor_healing/name",
       "text": "Minor Healing Potion"
+    },
+    {
+      "key": "item/potion.minor_mana/name",
+      "text": "Minor Mana Potion"
     },
     {
       "key": "item/quest_item.alpha_fang/name",

@@ -72,6 +72,25 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, null), Is.EqualTo("You are already casting."));
         }
 
+        // Every refusal of a potion's use says why in its own words on the message line.
+        [Test]
+        public void EveryConsumableRefusalHasItsOwnText()
+        {
+            var generic = texts.Get("ui/combat/failed");
+            var codes = Codes(typeof(RealtimeConsumableErrorCodes)).ToArray();
+            Assert.That(codes, Has.Length.EqualTo(5));
+            foreach (var code in codes)
+            {
+                var text = HudMessageLine.TextFor(texts, code, "diagnostic", null);
+                Assert.That(text, Is.Not.Empty, code);
+                Assert.That(text, Is.Not.EqualTo(generic), code);
+                Assert.That(text, Does.Not.Contain(code), code);
+            }
+
+            Assert.That(HudMessageLine.TextFor(texts, RealtimeConsumableErrorCodes.OnCooldown, null, null), Is.EqualTo("That is not ready yet."));
+            Assert.That(HudMessageLine.TextFor(texts, RealtimeConsumableErrorCodes.NoEffect, null, null), Is.EqualTo("That would have no effect."));
+        }
+
         // A weapon requirement names the weapon that the ability needs; a code without a text,
         // or none at all, shows the plain failure and never the code.
         [Test]

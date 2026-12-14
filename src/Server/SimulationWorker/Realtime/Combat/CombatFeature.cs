@@ -227,7 +227,8 @@ internal sealed class CombatFeature
             CatalogId = "empty",
             Revision = string.Empty,
             GlobalCooldownSeconds = 0f,
-            Abilities = []
+            Abilities = [],
+            Consumables = []
         };
     }
 }

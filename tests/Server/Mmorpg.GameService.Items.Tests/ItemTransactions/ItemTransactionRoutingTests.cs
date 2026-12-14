@@ -58,9 +58,9 @@ public sealed class ItemTransactionRoutingTests
 
         await using var composition = new OfflineItemComposition();
         var registrations = composition.RegistrationsOf(GameServiceAssemblies.Items);
-        Assert.Equal(30, registrations.Count);
-        Assert.Equal(30, registrations.Select(registration => registration.CommandType).Distinct().Count());
-        Assert.Equal(30, Routes.Count);
+        Assert.Equal(31, registrations.Count);
+        Assert.Equal(31, registrations.Select(registration => registration.CommandType).Distinct().Count());
+        Assert.Equal(31, Routes.Count);
         Assert.Equal(
             registrations.Select(registration => registration.OperationKind).Order(StringComparer.Ordinal),
             Routes.Keys.Order(StringComparer.Ordinal));
@@ -126,6 +126,11 @@ public sealed class ItemTransactionRoutingTests
                 service,
                 actor,
                 new ConsumeEquippedAmmunitionCommand(Id, 1, Id, 1, 1),
+                (target, request) => target.ExecuteAsync(request, CancellationToken.None)),
+            [ItemOperationKinds.ConsumeCarriedItem] = (service, actor) => Run(
+                service,
+                actor,
+                new ConsumeCarriedItemCommand(Id, 1, "routing.item"),
                 (target, request) => target.ExecuteAsync(request, CancellationToken.None)),
             [ItemOperationKinds.Destroy] = (service, actor) => Run(
                 service,

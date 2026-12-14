@@ -24,7 +24,8 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // respawns after the respawn delay at the World spawn, and a character out of combat
 // regenerates health and mana. A Mob attacks the target its brain chose once the brain stands ready in range,
 // takes damage, dies, leaves loot, and respawns. A character also uses abilities beside its
-// attacks, as CombatSystem.Abilities.cs describes.
+// attacks, as CombatSystem.Abilities.cs describes, and consumables, as
+// CombatSystem.Consumables.cs describes.
 // Every change reaches clients at the end of the tick. Loop-confined.
 internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 {
@@ -136,10 +137,13 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         ArgumentNullException.ThrowIfNull(abilityCatalog);
         abilities = (abilityCatalog.Abilities ?? []).ToDictionary(ability => ability.Id, StringComparer.Ordinal);
         globalCooldownTicks = AbilityTicks.GlobalCooldown(abilityCatalog, tickRate);
+        consumables = (abilityCatalog.Consumables ?? []).ToDictionary(consumable => consumable.ItemId, StringComparer.Ordinal);
+        consumableCooldownTicks = ConsumableCooldownTicks(consumables.Values, tickRate);
         combatTimeoutTicks = CombatTicks.FromSeconds(rules.CombatTimeoutSeconds, tickRate);
         respawnDelayTicks = CombatTicks.FromSeconds(rules.RespawnDelaySeconds, tickRate);
         lockoutTicks = CombatTicks.FromSeconds(rules.EquipmentLockoutSeconds, tickRate);
         authority.OwnerStateChanged = OnOwnerStateChanged;
+        authority.Consumables = this;
         replicator.Ammunition = this;
         mobDeaths.Respawned = OnMobRespawned;
         mobDeaths.Despawned = mobs.Remove;
@@ -436,6 +440,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         ResolveDueImpacts(serverTick);
         AdvanceCasts(serverTick);
         ProcessAbilityIntents();
+        ApplyConsumableEffects(serverTick);
         combatants.CopyTo(combatantBuffer);
         foreach (var combatant in combatantBuffer)
         {
@@ -484,6 +489,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         combatants.Clear();
         projectiles.Clear();
         abilityIntents.Clear();
+        consumableEffects.Clear();
         casters.Clear();
         deaths.Clear();
         replicator.Clear();

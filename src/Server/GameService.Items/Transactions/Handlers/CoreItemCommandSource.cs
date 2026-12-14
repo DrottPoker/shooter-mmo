@@ -2,8 +2,8 @@ using Mmorpg.GameService.Items.Contracts;
 
 namespace Mmorpg.GameService.Items.Transactions.Handlers;
 
-// The core item commands: grants, moves and container swaps, equipment, stacks, quantity and
-// ammunition consumption, destruction, and Bag aggregate swaps.
+// The core item commands: grants, moves and container swaps, equipment, stacks, quantity,
+// ammunition, and carried item consumption, destruction, and Bag aggregate swaps.
 internal sealed class CoreItemCommandSource : IItemCommandSource
 {
     public CoreItemCommandSource()
@@ -52,6 +52,10 @@ internal sealed class CoreItemCommandSource : IItemCommandSource
             {
                 MayRunAfterAccountSessionEnd = true
             },
+            new ItemCommandRegistration<ConsumeCarriedItemCommand>(
+                ItemOperationKinds.ConsumeCarriedItem,
+                static command => command.CharacterId,
+                new CarriedItemConsumptionCommandHandler()),
             new ItemCommandRegistration<DestroyItemCommand>(
                 ItemOperationKinds.Destroy,
                 static command => command.CharacterId,

@@ -87,7 +87,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(ClientAbilityCatalog.TryLoad("{", texts, out _, out error), Is.False);
             Assert.That(error, Is.Not.Empty);
             Assert.That(
-                ClientAbilityCatalog.TryLoad(json.Replace("\"formatVersion\": 1", "\"formatVersion\": 99"), texts, out _, out error),
+                ClientAbilityCatalog.TryLoad(json.Replace("\"formatVersion\": 2", "\"formatVersion\": 99"), texts, out _, out error),
                 Is.False);
             Assert.That(error, Does.Contain("99"));
             Assert.That(
@@ -227,7 +227,8 @@ namespace Mmorpg.Client.Tests.EditMode
             var state = new RealtimeOwnerAbilityState(
                 100,
                 110,
-                new[] { new RealtimeAbilityCooldown(HeavyStrike, 140), new RealtimeAbilityCooldown(FireBolt, 90) });
+                new[] { new RealtimeAbilityCooldown(HeavyStrike, 140), new RealtimeAbilityCooldown(FireBolt, 90) },
+                new RealtimeConsumableCooldown[0]);
             var clock = new CombatServerClock(100, 0f, 20);
 
             Assert.That(AbilityClientController.GlobalCooldownSecondsLeft(state, clock), Is.EqualTo(0.5f).Within(1e-5f));

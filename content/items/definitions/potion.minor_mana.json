@@ -1,0 +1,21 @@
+{
+  "ammunition": null,
+  "bag": null,
+  "blockedEquipmentSlots": [ ],
+  "category": "potion",
+  "defaultPolicies": [ ],
+  "displayName": "Minor Mana Potion",
+  "equipmentSlots": [ ],
+  "id": "potion.minor_mana",
+  "maximumStackSize": 10,
+  "playerDestroyable": true,
+  "requiredCharacterLevel": 1,
+  "stats": [ ],
+  "tags": [
+    "potion"
+  ],
+  "toolKinds": [ ],
+  "unitWeight": 20,
+  "value": 25,
+  "weapon": null
+}

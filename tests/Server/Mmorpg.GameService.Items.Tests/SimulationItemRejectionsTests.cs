@@ -53,6 +53,7 @@ public sealed class SimulationItemRejectionsTests
         ["equipment_slot_blocked"] = 422,
         ["equipment_level_requirement_not_met"] = 422,
         ["ammunition_not_equipped"] = 422,
+        ["item_not_carried"] = 422,
         ["recovery_delivery_not_expired"] = 422,
         ["death_event_conflict"] = 422,
         ["mob_corpse_invalid"] = 422,

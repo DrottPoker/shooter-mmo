@@ -21,6 +21,7 @@ public sealed class SimulationItemOperationHandlersTests
             {
                 ItemOperationKinds.ApplyItemPolicy,
                 ItemOperationKinds.ClaimRecoveryDelivery,
+                ItemOperationKinds.ConsumeCarriedItem,
                 ItemOperationKinds.Destroy,
                 ItemOperationKinds.Equip,
                 ItemOperationKinds.MergeStacks,

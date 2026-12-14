@@ -65,6 +65,9 @@ internal sealed class PlayerCombatAuthority(
 
     // The kinds of the operations that the retry horizon gives up, as logs and metrics name them.
     public const string PlayerDeathOperationKind = "player_death";
+
+    // Combat does not hold the character, as an ability intent answers it too.
+    public const string CombatUnavailableCode = "combat_unavailable";
     public const string MobKillCreditOperationKind = "mob_kill_credit";
 
     // An uncertain batch gives up after this many attempts; its arrows stay with the player.
@@ -76,6 +79,9 @@ internal sealed class PlayerCombatAuthority(
 
     // Tells the combat system that a death committed or a batch changed the arrow count.
     public Action<PlayerCombatSession>? OwnerStateChanged { get; set; }
+
+    // Combat's checks and effects of a consumable's use; set by the combat system.
+    public IConsumableUses? Consumables { get; set; }
 
     public int SessionCount => sessions.Count;
 
@@ -162,6 +168,51 @@ internal sealed class PlayerCombatAuthority(
         return chain[^1] == state!.ItemStateRevision && chain.Contains(expectedCharacterRevision)
             ? state.ItemStateRevision
             : expectedCharacterRevision;
+    }
+
+    public (string Code, string Message)? StartConsumableUse(RealtimePeerContext context, string definitionId)
+    {
+        (string Code, string Message)? refusal = TryGetAttached(context, out var combatSession) && Consumables is { } uses
+            ? uses.CheckUse(combatSession, definitionId)
+            : (CombatUnavailableCode, "Combat is not active for this character.");
+        if (refusal is { } value)
+        {
+            metrics?.RecordConsumable("refused");
+            return value;
+        }
+
+        combatSession.ConsumableUseInFlight = true;
+        combatSession.ConsumableUseVoided = false;
+        return null;
+    }
+
+    // By the session, since a reconnect may have moved it to another peer while the use ran. A
+    // death while the spend was on its way voids the effects, not the cooldown.
+    public void ConsumableUseFinished(
+        ActiveSimulationSession session,
+        string definitionId,
+        bool committed,
+        int attempts,
+        bool uncertain)
+    {
+        for (var retry = 1; retry < attempts; retry++)
+        {
+            metrics?.RecordConsumable("retried");
+        }
+
+        metrics?.RecordConsumable(committed ? "used" : uncertain ? "uncertain" : "refused");
+        if (!sessions.TryGetValue(session.SimulationSessionId, out var combatSession))
+        {
+            return;
+        }
+
+        var voided = combatSession.ConsumableUseVoided;
+        combatSession.ConsumableUseInFlight = false;
+        combatSession.ConsumableUseVoided = false;
+        if (committed)
+        {
+            Consumables?.Used(combatSession, definitionId, applyEffects: !voided);
+        }
     }
 
     // The committed stack minus every shot that GameService has not committed yet.
@@ -251,6 +302,12 @@ internal sealed class PlayerCombatAuthority(
         SimulationDeathKillerRequest? killer,
         PlayerMovementState position)
     {
+        // A use on its way to GameService restores nothing once it finishes, even after a respawn.
+        if (combatSession.ConsumableUseInFlight)
+        {
+            combatSession.ConsumableUseVoided = true;
+        }
+
         if (combatSession.Death is not null)
         {
             return;

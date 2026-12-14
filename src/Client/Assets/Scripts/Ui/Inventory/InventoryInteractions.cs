@@ -351,6 +351,14 @@ namespace Mmorpg.Client.Ui
             return true;
         }
 
+        // Uses one carried item of the stack's definition, such as a potion.
+        public InventoryInteractionResult Use(InventoryItem item)
+        {
+            return InventoryInteractionResult.From(
+                inventory.TryUse(item, out var error),
+                error);
+        }
+
         public InventoryInteractionResult Destroy(InventoryItem item)
         {
             if (!CanDestroy(item, out var reason))

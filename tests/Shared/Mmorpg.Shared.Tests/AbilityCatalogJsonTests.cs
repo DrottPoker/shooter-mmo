@@ -28,6 +28,7 @@ public sealed class AbilityCatalogJsonTests
 
         AbilityCatalogCompiler.ValidateRuntime(runtime);
         Assert.NotEmpty(runtime.Abilities);
+        Assert.NotEmpty(runtime.Consumables);
         // The compiled catalog carries no text.
         Assert.DoesNotContain("displayName", json, StringComparison.Ordinal);
         Assert.DoesNotContain("description", json, StringComparison.Ordinal);

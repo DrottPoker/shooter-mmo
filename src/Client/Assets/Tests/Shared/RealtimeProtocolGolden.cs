@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 55;
+        public const ushort PinnedVersion = 56;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -291,6 +291,8 @@ namespace Mmorpg.SharedTests
             Expect(failures, "Limits.MaximumCorpseSectionSlotCapacity", RealtimeProtocolLimits.MaximumCorpseSectionSlotCapacity, 512);
             Expect(failures, "Limits.MaximumCombatEventsPerBatch", RealtimeProtocolLimits.MaximumCombatEventsPerBatch, 32);
             Expect(failures, "Limits.MaximumAbilityCooldowns", RealtimeProtocolLimits.MaximumAbilityCooldowns, 64);
+            Expect(failures, "Limits.MaximumConsumableCooldowns", RealtimeProtocolLimits.MaximumConsumableCooldowns, 16);
+            Expect(failures, "Limits.MaximumCooldownGroupLength", RealtimeProtocolLimits.MaximumCooldownGroupLength, 64);
             Expect(failures, "Limits.MaximumAppearanceKindLength", RealtimeProtocolLimits.MaximumAppearanceKindLength, 32);
             Expect(failures, "Limits.MaximumAppearanceSlotLength", RealtimeProtocolLimits.MaximumAppearanceSlotLength, 32);
             Expect(failures, "Limits.MaximumAppearanceNameLength", RealtimeProtocolLimits.MaximumAppearanceNameLength, 64);
@@ -323,7 +325,7 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeEntityKind>(failures, "Player=1");
             ExpectEnum<RealtimeItemOperationKind>(
                 failures,
-                "Relocate=1 Equip=2 Unequip=3 SplitStack=4 MergeStacks=5 Destroy=6 ClaimRecoveryDelivery=7 SwapContainerItems=8");
+                "Relocate=1 Equip=2 Unequip=3 SplitStack=4 MergeStacks=5 Destroy=6 ClaimRecoveryDelivery=7 SwapContainerItems=8 Use=9");
             ExpectEnum<RealtimeCorpseInteractionKind>(
                 failures,
                 "Open=1 Close=2 Refresh=3 LootItem=4 LootPartialStack=5 SwapBag=6 DepositItem=7 DepositPartialStack=8 "
@@ -369,7 +371,7 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 37 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 38 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);

@@ -2897,8 +2897,8 @@ for 40 percent of the value, rounded down on the total, without buyback.
    `Trade is open while this interaction stays open.`, and the storage window
    opens beside Inventory on its `Trade` tab, titled `GENERAL STORE`, with
    `You have 100 Gold`. The offers are listed in the profile's order: the Bronze Arrow,
-   the Minor Healing Potion, the Cooked Trout, the Starter Pickaxe, the
-   Woodcutting Axe, the clothes, the wool robe and hood in their three colors,
+   the Minor Healing Potion, the Minor Mana Potion, the Cooked Trout, the
+   Starter Pickaxe, the Woodcutting Axe, the clothes, the wool robe and hood in their three colors,
    the Nasal Helm, and then the Iron Sword, the Oak Staff, the Iron
    Greataxe, and the Heater Shield, each with its icon and unit price, such as
    `50 Gold each` for the Starter Pickaxe. Each offer has a quantity field, `1`
@@ -3649,6 +3649,59 @@ A drop while the last change still waits for the worker shows
 `Your ability bar is still being saved.` on the line above the bar and changes
 nothing; the local worker answers within milliseconds, so the EditMode tests
 cover it, and a change the worker refuses shows its reason on that line.
+
+### Drinking A Potion
+
+A right-click on a carried potion drinks it, as
+[Combat](GAME_FEATURES.md#combat) describes. Join with a new character, which
+has 100 Gold, 50 health, and 100 mana, and the default bar with `ME` on slot 3.
+At Mira's `Trade` tab buy one Minor Healing Potion and two Minor Mana Potions,
+25 Gold each, close the interaction, open the Debug menu (F2) on its
+`Abilities` tab beside the game, and press `I`.
+
+1. Hover the Minor Healing Potion, then a Minor Mana Potion. Expected result:
+   the tooltips add `Use: Restores 40 health.` and `Use: Restores 30 mana.`,
+   each with `Cooldown: 1 min`.
+2. With full health and mana, right-click the Minor Healing Potion. Expected
+   result: the line above the bar says `That would have no effect.`, the
+   potion stays, nothing is marked red, `Item cooldowns` reads `none`, and the
+   Inventory window shows no refusal text and its grid does not move.
+3. Mana regenerates only out of combat, so spend it in a fight. Select a Grey
+   Wolf in the meadow south of the town and attack it. While the fight goes on,
+   press `3`, wait out Mend's 10 second cooldown, and press `3` again, so Mend
+   spends its 15 mana twice; if the wolf dies first, attack the next one. Note
+   the mana and, while the status still reads `Attacking` or the wolf still
+   bites, right-click a Minor Mana Potion. Expected result: within a tick the
+   mana rises by at most 30 and never above its maximum, whatever it was
+   before, the stack drops by one, `Item cooldowns` reads about `potion 60.0 s`
+   and counts down, and both potions' tooltips add `Ready in 60 s`, which
+   counts down while the tooltip shows.
+4. Right-click the other Minor Mana Potion while the cooldown runs. Expected
+   result: the line says `That is not ready yet.`, the potion stays, and the
+   Inventory window shows no refusal text and its grid does not move.
+5. Select a Grey Wolf, attack it, and let it bite until about 20 health is
+   missing. Once `Item cooldowns` reads `none`, right-click the Minor Healing
+   Potion while the sword swings. Expected result: a green number rises over
+   the character, never more than the missing health and at most `+40`, the
+   health rises by it, the potion is gone, and the attack goes on with the
+   status `Attacking`. The global cooldown of the bar does not start.
+6. Wait out the cooldown while out of combat. Attack a Grey Wolf again and
+   press `3`, so Mend spends 15 mana in the fight, wait out its cooldown, press
+   `3` once more, and right-click the last Minor Mana Potion during the 2
+   second cast. Expected result: the cast goes on and lands, the potion is
+   gone, and the mana rose by at most 30 and never above its maximum before
+   Mend spent its 15 at the end of the cast.
+7. Buy one more potion and open Mira's `Trade` tab. Right-click the potion.
+   Expected result: it goes into the `Sell` slot instead of being drunk. A
+   Shift+right-click on a stack of two moves half of it, as before. With
+   Mira's Bank tab shown after `Open Character Bank`, a right-click moves the
+   potion to the Bank, and neither the Inventory window nor the Bank window
+   shows a refusal text from the earlier steps.
+
+The worker's `ConsumableTickTests` cover what is hard to bring about here: a
+use behind another, a death or a reconnect while the spend is on its way, an
+answer of GameService that may hide a commit, a failed spend, and the
+equipment lockout. The cooldown is lost at a logout.
 
 ### The Combat HUD On Every Screen Size
 

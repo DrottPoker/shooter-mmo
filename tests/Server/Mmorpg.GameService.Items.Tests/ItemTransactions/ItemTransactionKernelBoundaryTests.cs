@@ -58,7 +58,7 @@ public sealed partial class ItemTransactionKernelBoundaryTests
                 .Select(field => $"{type.Name}.{field.Name}"))
             .ToArray();
 
-        Assert.Equal(24, HandlerTypes.Count);
+        Assert.Equal(25, HandlerTypes.Count);
         Assert.Equal(
             new[] { "Mmorpg.GameService.Economy", "Mmorpg.GameService.Items", "Mmorpg.GameService.Quests" },
             HandlerTypes.Select(type => type.Assembly.GetName().Name!).Distinct().Order(StringComparer.Ordinal));

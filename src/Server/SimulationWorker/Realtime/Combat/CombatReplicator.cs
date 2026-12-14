@@ -362,9 +362,10 @@ internal sealed class CombatReplicator(
     }
 
     // The owner's ability cooldowns at the server tick: the end of the global cooldown, or the
-    // server tick itself when none runs, and every ability cooldown that runs, in ordinal order.
-    // A player without a peer gets none; its next join sends it. The list stops at the count
-    // limit and at the packet size, which only many long ability ids could reach.
+    // server tick itself when none runs, every ability cooldown that runs, and every consumable
+    // cooldown group that runs, each in ordinal order. A player without a peer gets none; its next
+    // join sends it. The lists stop at their count limits and at the packet size, which only many
+    // long ability ids could reach.
     private void SendAbilityState(Combatant player, uint serverTick)
     {
         var cooldowns = player.AbilityCooldowns;
@@ -378,12 +379,16 @@ internal sealed class CombatReplicator(
             .Take(RealtimeProtocolLimits.MaximumAbilityCooldowns)
             .Select(cooldown => new RealtimeAbilityCooldown(cooldown.Key, cooldown.Value))
             .ToArray();
+        var groups = cooldowns.GroupEndTicks
+            .Take(RealtimeProtocolLimits.MaximumConsumableCooldowns)
+            .Select(cooldown => new RealtimeConsumableCooldown(cooldown.Key, cooldown.Value))
+            .ToArray();
         var global = cooldowns.GlobalEndTick ?? serverTick;
-        var state = new RealtimeOwnerAbilityState(serverTick, global, running);
+        var state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
         while (!RealtimeProtocol.CanEncodeOwnerAbilityState(state) && running.Length > 0)
         {
             running = running[..^1];
-            state = new RealtimeOwnerAbilityState(serverTick, global, running);
+            state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
         }
 
         sender.SendControl(peer, RealtimeProtocol.EncodeOwnerAbilityState(state));

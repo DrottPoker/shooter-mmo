@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // The line centred above the ability bar that says why the newest ability or attack was
-    // refused. It shows the newest refusal for VisibleSeconds and fades out over FadeSeconds, in
+    // The line centred above the ability bar that says why the newest ability, attack, or use of
+    // an item was refused. It shows the newest refusal for VisibleSeconds and fades out over FadeSeconds, in
     // bold text with a heavy outline and a shadow, so it reads on bright ground at 1024x768.
     internal sealed class HudMessageLine
     {

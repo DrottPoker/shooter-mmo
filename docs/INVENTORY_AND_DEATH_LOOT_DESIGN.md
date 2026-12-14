@@ -16,9 +16,9 @@ nodes, and generic world interaction are in
 
 Every rule in this document is implemented unless it is marked as planned or
 listed in [Planned](#planned), [Proposed](#proposed), or
-[Open Questions](#open-questions). The main planned work is consume and use
-intents for potions and food and combat data for armor, resistances, and
-healing.
+[Open Questions](#open-questions). The main planned work is food, drink, and
+other consumables beyond the potions, and combat data for armor, resistances,
+and healing.
 
 ## Canonical Item Terminology
 
@@ -354,6 +354,23 @@ one idempotent transaction:
 
 The retry limits are in
 [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
+
+### Using A Consumable
+
+A use names an item definition, never a stack, and spends one item of it as
+one idempotent transaction, unlike the batched ammunition. The
+[consumable rules](ABILITY_SYSTEM_DESIGN.md#consumables) decide what it does
+and when it may happen:
+
+- The use is an item operation of the character, so it waits behind the
+  character's other item operations, and SimulationWorker checks it before it
+  forwards it to GameService.
+- GameService takes the item from the first carried stack of the definition:
+  the Permanent Inventory before the equipped Bag, each in slot order. The
+  Bank, Recovery Storage, and equipment never give one. Without a carried
+  stack the use is refused with `item_not_carried` and changes nothing.
+- A stack that reaches 0 is removed, and the use moves the carry weight like
+  any other removal.
 
 ## Bag Rules
 
@@ -970,8 +987,8 @@ These rules are decided and wait for later work, mostly the combat work in
 
 - Combat item data on definitions: the stats of
   [Gear Stats](GAME_DESIGN.md#gear-stats), and later elemental resistances.
-- Consume and use intents for potions, food, and other consumables, with the
-  consumable cooldowns from the combat design.
+- Food, drink, and other consumables beyond the potions, through the same
+  [use](#using-a-consumable).
 - Saved equipment loadouts, proposed in
   [Attacks And Abilities](GAME_DESIGN.md#attacks-and-abilities), which swap as
   one equipment change.
@@ -980,7 +997,7 @@ These rules are decided and wait for later work, mostly the combat work in
 ## Proposed
 
 - **Batched potion and food consumption.** Consumables could use the same
-  worker-batched consumption as arrows once consume and use intents exist.
+  worker-batched consumption as arrows, instead of one transaction per use.
 - **Insurance price as content.** The insurance price moves from GameService
   configuration into content and can derive from the insured item's value.
 

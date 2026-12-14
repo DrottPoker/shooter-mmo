@@ -103,6 +103,9 @@ namespace Mmorpg.Client.Items
 
         public RecoveryDelivery RecoveryDelivery { get; }
 
+        // The item definition a use spends one of; empty for every other kind.
+        public string DefinitionId { get; private set; } = string.Empty;
+
         public Guid PredictedItemInstanceId { get; }
 
         // The ids the prediction invents for items the server creates, which nothing may act
@@ -262,6 +265,30 @@ namespace Mmorpg.Client.Items
                 0,
                 string.Empty,
                 null);
+        }
+
+        // The use of a consumable names its definition, not a stack: the worker spends one from the
+        // first carried stack. The client shows nothing ahead, since the stack is the server's
+        // choice; the committed change shows it.
+        public static InventoryPredictedOperation Use(string definitionId)
+        {
+            if (string.IsNullOrWhiteSpace(definitionId))
+            {
+                throw new ArgumentException("A definition id is required.", nameof(definitionId));
+            }
+
+            return new InventoryPredictedOperation(
+                RealtimeItemOperationKind.Use,
+                Guid.Empty,
+                Guid.Empty,
+                Guid.Empty,
+                -1,
+                0,
+                string.Empty,
+                null)
+            {
+                DefinitionId = definitionId
+            };
         }
 
         public static InventoryPredictedOperation ClaimRecovery(RecoveryDelivery delivery, Guid destinationContainerId)
@@ -429,7 +456,9 @@ namespace Mmorpg.Client.Items
                     ? operation.TryPredictExternal(edit, out reason)
                     : operation.Kind == RealtimeItemOperationKind.ClaimRecoveryDelivery
                         ? TryClaim(edit, operation, out reason)
-                        : TryApplyItemOperation(edit, operation, out reason);
+                        : operation.Kind == RealtimeItemOperationKind.Use
+                            ? TryUse(edit, operation, out reason)
+                            : TryApplyItemOperation(edit, operation, out reason);
                 if (!applied)
                 {
                     return false;
@@ -452,6 +481,19 @@ namespace Mmorpg.Client.Items
                 reason = ClientText.Of("ui/items/weight-invalid");
                 return false;
             }
+        }
+
+        // A use needs a carried stack of its definition and changes nothing ahead.
+        private static bool TryUse(InventoryPredictionEdit edit, InventoryPredictedOperation operation, out ClientText reason)
+        {
+            if (!edit.Editor.CarriesDefinition(operation.DefinitionId))
+            {
+                reason = ClientText.Of("ui/items/use-not-carried");
+                return false;
+            }
+
+            reason = ClientText.None;
+            return true;
         }
 
         private static bool TryApplyItemOperation(

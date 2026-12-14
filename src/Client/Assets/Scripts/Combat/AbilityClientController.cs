@@ -108,7 +108,8 @@ namespace Mmorpg.Client.Combat
             get { return pendingBarOperationId != Guid.Empty; }
         }
 
-        // The newest cooldowns of the controlled character, or null before the first.
+        // The newest cooldowns of the controlled character, its consumable cooldown groups
+        // included, or null before the first.
         public RealtimeOwnerAbilityState State { get; private set; }
 
         // The newest answer, or null before the first of the session.
@@ -296,6 +297,50 @@ namespace Mmorpg.Client.Combat
             }
 
             return remaining;
+        }
+
+        // The running consumable cooldown groups by the client's server clock, in the state's
+        // order, with the seconds each has left; a group whose end the clock has passed is left out.
+        public static IReadOnlyList<KeyValuePair<string, float>> RemainingConsumableCooldowns(
+            RealtimeOwnerAbilityState state,
+            CombatServerClock clock)
+        {
+            var remaining = new List<KeyValuePair<string, float>>();
+            if (state == null || !clock.IsKnown || state.ConsumableCooldowns == null)
+            {
+                return remaining;
+            }
+
+            foreach (var cooldown in state.ConsumableCooldowns)
+            {
+                Add(remaining, cooldown.Group, clock.SecondsUntil(cooldown.EndTick));
+            }
+
+            return remaining;
+        }
+
+        // The seconds left of a consumable cooldown group by the client's server clock, or 0 when
+        // it does not run.
+        public static float ConsumableCooldownSecondsLeft(
+            RealtimeOwnerAbilityState state,
+            CombatServerClock clock,
+            string group)
+        {
+            if (state == null || !clock.IsKnown || state.ConsumableCooldowns == null)
+            {
+                return 0f;
+            }
+
+            var cooldowns = state.ConsumableCooldowns;
+            for (var index = 0; index < cooldowns.Length; index++)
+            {
+                if (string.Equals(cooldowns[index].Group, group, StringComparison.Ordinal))
+                {
+                    return Mathf.Max(0f, clock.SecondsUntil(cooldowns[index].EndTick));
+                }
+            }
+
+            return 0f;
         }
 
         // The running cast for the Debug menu: the ability, its release tick, and the seconds left

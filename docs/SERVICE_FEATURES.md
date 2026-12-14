@@ -2164,6 +2164,38 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   combat phase of the use with the owner state of the same tick; a cooldown that
   ends sends nothing. A development bot, a lingering body without a peer, and
   every viewer get none.
+- A consumable's use is the item operation `Use`, which names an item
+  definition and runs in the character's authority lane like every item
+  operation. When it starts there, `PlayerCombatAuthority` checks it, in this
+  order: the character's combat is active (`combat_unavailable`, as for an
+  ability intent), the character lives (`character_dead`), the ability catalog names the
+  item as a consumable (`consumable_unknown`), no other use of the session is
+  on its way (`consumable_busy`), its cooldown group does not run at the
+  current tick (`consumable_on_cooldown`), and at least one effect would
+  restore something, health below the maximum for a heal or mana below the
+  maximum for a mana restore (`consumable_no_effect`). A refused use answers
+  at once, never reaches GameService, frees the lane, and starts the next
+  operation. A passed use marks the session's `PlayerCombatSession`, which
+  outlives a reconnect, and forwards `consume_carried_item` with the worker's
+  item-state revision. A committed spend starts the cooldown group on the
+  combatant for at least one tick, sends `OwnerAbilityState` like an ability's
+  cooldown, and queues the effects, which land in the next combat phase after
+  the ability intents and before the attacks: a heal through the same path as
+  an ability's heal with the user as healer and recipient, and a mana restore
+  up to the maximum mana, which reaches the owner as a changed owner state. A
+  user that is dead or gone at that phase gets nothing, and the item stays
+  spent. A death that begins while the spend is on its way marks the use as
+  void on the `PlayerCombatSession`, so the spend still starts the cooldown but
+  queues no effect, also when the character lives again by the time the spend
+  commits; a reconnect or a place change keeps the effects. A failed spend
+  starts no cooldown. Either way both marks clear. An answer that may hide a
+  commit (`GameServiceOutcome.MayHaveCommitted`) asks again off the loop with
+  the same operation id, at most three calls in all, 500 ms apart, and
+  GameService replays the stored result of a committed first call. When every call ends so, the use ends as not committed
+  with an inventory refresh, and the item may be spent without an effect.
+  `simulation_worker.combat.consumables` counts each use with the outcome
+  `used`, `refused`, or `uncertain`, and each repeated call as `retried`. The cooldown groups live beside the ability cooldowns
+  and ride `OwnerAbilityState`, in ordinal group order and at most 16.
 - Each character has an ability bar of ten slots, each empty or holding one
   ability of the catalog, which GameService stores in `character_ability_bars`
   and checks only for its shape. A character without a stored bar, such as a
@@ -2709,6 +2741,11 @@ Seen from outside:
   state, active simulation session, active account session, online worker
   runtime, and current assignment inside the same transaction that runs the
   command.
+- A consumable's use goes through the combat checks of
+  [Target-Based Combat](#target-based-combat) before it is forwarded, and
+  GameService spends one item from the first carried stack of the definition,
+  the Permanent Inventory before the equipped Bag, or refuses with
+  `item_not_carried`, which makes the client refresh its inventory.
 - A committed operation returns its item changes, which the worker sends to the
   owner as `OwnerItemStateChanged` when one packet can describe them, as
   [Owner Item State Changes](REALTIME_PROTOCOL.md#owner-item-state-changes)

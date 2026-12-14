@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Mmorpg.Client.Items;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 
@@ -485,12 +486,13 @@ namespace Mmorpg.Client.Ui
         }
 
         // mainHand is the item the character holds in the main hand, which decides the Gear Power
-        // that ammunition shows.
+        // that ammunition shows. useLines tell what a consumable does, from ConsumableLines.
         public static string BuildItemTooltip(
             ClientItemCatalog catalog,
             InventoryItem item,
             string slotDescription,
-            InventoryItem mainHand = null)
+            InventoryItem mainHand = null,
+            string useLines = null)
         {
             if (catalog == null || item == null)
             {
@@ -587,6 +589,11 @@ namespace Mmorpg.Client.Ui
                 AppendLine(text, ammunitionGearPower);
             }
 
+            if (!string.IsNullOrEmpty(useLines))
+            {
+                AppendLine(text, useLines);
+            }
+
             foreach (var policy in item.Policies.Where(IsActive))
             {
                 AppendLine(
@@ -604,6 +611,64 @@ namespace Mmorpg.Client.Ui
 
             AppendSlot(text, slotDescription);
             return text.ToString();
+        }
+
+        // What a consumable does when it is used, one line an effect, such as "Use: Restores 40
+        // health.", then its cooldown, such as "Cooldown: 1 min", and the time left while its
+        // group cools down, such as "Ready in 42 s".
+        public static string ConsumableLines(TextCatalog texts, ConsumableDefinition consumable, float secondsLeft)
+        {
+            if (texts == null || consumable == null)
+            {
+                return string.Empty;
+            }
+
+            var text = new StringBuilder();
+            foreach (var effect in consumable.Effects ?? Array.Empty<AbilityEffectDefinition>())
+            {
+                var key = string.Equals(effect.Kind, AbilityEffectKindIds.Heal, StringComparison.Ordinal)
+                    ? "ui/inventory/tooltip-use-heal"
+                    : string.Equals(effect.Kind, AbilityEffectKindIds.RestoreMana, StringComparison.Ordinal)
+                        ? "ui/inventory/tooltip-use-mana"
+                        : null;
+                if (key != null && effect.Amount != null)
+                {
+                    AppendTooltipLine(text, texts.Format(key, Number("amount", effect.Amount.Base)));
+                }
+            }
+
+            AppendTooltipLine(
+                text,
+                texts.Format("ui/inventory/tooltip-cooldown", MessageArgument.Text("duration", DurationText(texts, consumable.CooldownSeconds))));
+            if (secondsLeft > 0f)
+            {
+                AppendTooltipLine(
+                    text,
+                    texts.Format("ui/inventory/tooltip-cooldown-left", MessageArgument.Text("duration", DurationText(texts, secondsLeft))));
+            }
+
+            return text.ToString();
+        }
+
+        // A span of time in whole seconds, rounded up: "42 s", "1 min", or "1 min 30 s".
+        public static string DurationText(TextCatalog texts, float seconds)
+        {
+            var whole = (long)Math.Ceiling(Math.Max(0f, seconds));
+            var minutes = whole / 60;
+            var rest = whole % 60;
+            if (minutes == 0)
+            {
+                return texts.Format("ui/common/duration-seconds", Number("seconds", rest));
+            }
+
+            return rest == 0
+                ? texts.Format("ui/common/duration-minutes", Number("minutes", minutes))
+                : texts.Format("ui/common/duration-minutes-seconds", Number("minutes", minutes), Number("seconds", rest));
+        }
+
+        private static void AppendTooltipLine(StringBuilder text, string line)
+        {
+            text.Append(text.Length > 0 ? "\n" : string.Empty).Append(line);
         }
 
         // A weapon's damage range, such as "11-19 Damage".

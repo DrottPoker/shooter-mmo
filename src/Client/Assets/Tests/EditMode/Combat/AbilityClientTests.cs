@@ -299,7 +299,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     new RealtimeAbilityCooldown("ability.heavy_strike", 1660),
                     new RealtimeAbilityCooldown("ability.quick", 1310)
-                });
+                },
+                new[] { new RealtimeConsumableCooldown("potion", 1900) });
 
             var remaining = AbilityClientController.RemainingCooldowns(state, new CombatServerClock(1300, 0.5f, 30), "global");
 
@@ -308,6 +309,30 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(remaining[1].Value, Is.EqualTo(11.5f).Within(0.001f));
             Assert.That(AbilityClientController.RemainingCooldowns(state, default(CombatServerClock), "global"), Is.Empty);
             Assert.That(AbilityClientController.RemainingCooldowns(null, new CombatServerClock(1300, 0f, 30), "global"), Is.Empty);
+        }
+
+        // The consumable groups count down by the same clock, apart from the ability cooldowns: the
+        // potion group ends at 1900, 20 s after tick 1300, and an elixir group that ended at 1310
+        // is over.
+        [Test]
+        public void TheConsumableCooldownsCountDownByTheServerClock()
+        {
+            var state = new RealtimeOwnerAbilityState(
+                1300,
+                1300,
+                new RealtimeAbilityCooldown[0],
+                new[] { new RealtimeConsumableCooldown("elixir", 1310), new RealtimeConsumableCooldown("potion", 1900) });
+            var clock = new CombatServerClock(1300, 0.5f, 30);
+
+            var remaining = AbilityClientController.RemainingConsumableCooldowns(state, clock);
+
+            Assert.That(remaining.Select(cooldown => cooldown.Key), Is.EqualTo(new[] { "potion" }));
+            Assert.That(remaining[0].Value, Is.EqualTo(19.5f).Within(0.001f));
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, clock, "potion"), Is.EqualTo(19.5f).Within(0.001f));
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, clock, "elixir"), Is.Zero);
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, default(CombatServerClock), "potion"), Is.Zero);
+            Assert.That(AbilityClientController.RemainingCooldowns(state, clock, "global"), Is.Empty);
+            Assert.That(AbilityClientController.RemainingConsumableCooldowns(null, clock), Is.Empty);
         }
 
         // The character's AbilityStarted starts its cast with the release tick and the batch's

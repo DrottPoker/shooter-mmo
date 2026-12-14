@@ -814,10 +814,17 @@ characters, body models, options, and definitions at most
   sends it before the newer state affects movement.
 - `ItemOperationIntent` (13) carries an operation id, an `ItemOperationKind`
   (`Relocate`, `Equip`, `Unequip`, `SplitStack`, `MergeStacks`, `Destroy`,
-  `ClaimRecoveryDelivery`, or `SwapContainerItems`), the expected character
-  revision, and the variant fields of its kind. `Equip` and `MergeStacks` carry
-  a `Quantity` last, the part of the stack they move, or 0 for the whole stack;
-  `SplitStack` requires one of at least 1. `CorpseInteractionIntent`
+  `ClaimRecoveryDelivery`, `SwapContainerItems`, or `Use`), the expected
+  character revision, and the variant fields of its kind. `Equip` and
+  `MergeStacks` carry a `Quantity` last, the part of the stack they move, or 0
+  for the whole stack; `SplitStack` requires one of at least 1. `Use` carries
+  only a `DefinitionId` of up to `MaximumDefinitionIdLength` (128) characters,
+  the consumable to use, and no item: the worker picks the stack, and its
+  result fails with a code of `RealtimeConsumableErrorCodes`
+  (`consumable_unknown`, `consumable_busy`, `consumable_on_cooldown`,
+  `consumable_no_effect`, `item_not_carried`), `character_dead`, or an item
+  code, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
+  lists them. `CorpseInteractionIntent`
   `LootToEquipment` likewise carries a `Quantity` last, 0 for the whole stack.
   `ItemOperationResult` (14)
   correlates it by operation id and carries success, whether the client must
@@ -1248,8 +1255,12 @@ item-state revision that holds the yield.
   `OwnerCombatState` of the same tick; a cooldown that ends sends nothing. The
   message can exceed the packet limit with every text at its limit, so it sets
   `runtimeSizeCheck`, and the worker leaves out the cooldowns last in the order
-  that would not fit. The hand-written `SatisfiesRules` overload enforces the
-  order.
+  that would not fit. `ConsumableCooldowns` follows, 0 to
+  `MaximumConsumableCooldowns` (16) `ConsumableCooldown` structs of a cooldown
+  `Group` of up to 64 characters and its `EndTick`, by the same rules: each
+  group at most once, in ordinal order, only running ones, and sent with the
+  ability cooldowns after a use that started one. The hand-written
+  `SatisfiesRules` overload enforces both orders.
 - `AbilityBarIntent` (54) asks to store the character's whole ability bar: a
   non-empty `OperationId` and `Slots`, exactly `AbilityBarSlotCount` (10)
   strings in slot order, each an `AbilityId` of up to

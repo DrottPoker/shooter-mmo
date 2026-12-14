@@ -1,7 +1,7 @@
 {
   "formatVersion": 16,
   "catalogId": "core",
-  "revision": "f2bed1322e12d24cf4b96ff4e20c91d4f1382f9067d934b46624106345ba8935",
+  "revision": "25c749187228d3ea879cab4d6dc0ef00e8fbad79a9c7cfc37bfadfaa957fa559",
   "character": {
     "baseCarryCapacity": 2000,
     "inventorySlotCount": 20,
@@ -899,6 +899,25 @@
       "structuralFingerprint": "18e8cf6b700e269bdf5c485fa5e2d60623be81928cc02c4928b590989e519863"
     },
     {
+      "id": "potion.minor_mana",
+      "category": "potion",
+      "tags": [
+        "potion"
+      ],
+      "toolKinds": [],
+      "unitWeight": 20,
+      "value": 25,
+      "maximumStackSize": 10,
+      "equipmentSlots": [],
+      "blockedEquipmentSlots": [],
+      "playerDestroyable": true,
+      "defaultPolicies": [],
+      "requiredCharacterLevel": 1,
+      "stats": [],
+      "gearPowerTenths": 0,
+      "structuralFingerprint": "9c314f0a193f744da3a5021e7a69fc4cbf537e495d20fe4fa0d2367e57092aae"
+    },
+    {
       "id": "quest_item.alpha_fang",
       "category": "quest_item",
       "tags": [],
@@ -1126,6 +1145,9 @@
         },
         {
           "definitionId": "potion.minor_healing"
+        },
+        {
+          "definitionId": "potion.minor_mana"
         },
         {
           "definitionId": "food.cooked_trout"

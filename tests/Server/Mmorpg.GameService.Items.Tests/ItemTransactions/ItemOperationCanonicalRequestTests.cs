@@ -97,6 +97,13 @@ public sealed class ItemOperationCanonicalRequestTests
         await AssertStoredAsync(
             context,
             await service.ExecuteAsync(
+                Request(new ConsumeCarriedItemCommand(A, 1, "potion.minor_healing")),
+                CancellationToken.None),
+            ItemOperationKinds.ConsumeCarriedItem,
+            $$"""{"characterId":"{{A}}","expectedCharacterRevision":1,"definitionId":"potion.minor_healing"}""");
+        await AssertStoredAsync(
+            context,
+            await service.ExecuteAsync(
                 Request(new DestroyItemCommand(A, 1, B, 2, "salvage")),
                 CancellationToken.None),
             ItemOperationKinds.Destroy,

@@ -1205,15 +1205,19 @@ Weapon families and their feel:
 
 ## Magic And Mana
 
-Implemented: the Oak Staff with its mana cost, mana regeneration, and the
-magic bolt. Mana potions and drinking are planned.
+Implemented: the Oak Staff with its mana cost, mana regeneration, the magic
+bolt, and the Minor Mana Potion, which shares the potion cooldown with the
+Minor Healing Potion, as [Consumables](ABILITY_SYSTEM_DESIGN.md#consumables)
+describes; its numbers are in [Abilities](../content/README.md#abilities).
+Drinking while resting is planned.
 
 ### Decided
 
 - Magic auto attacks cost mana instead of materials. Each magic weapon sets the
   mana of one attack, and a character's mana pool is fixed; both are content.
 - Mana regenerates slowly and only out of combat.
-- Mana potions restore mana.
+- Mana potions restore mana. Every potion shares one potion cooldown, which
+  never starts or obeys the global cooldown.
 - The cost of magic is time and risk: a caster has to stop and drink, and deals
   no damage while doing so.
 - The first staff deals Normal damage. Elemental staffs are special weapons.

@@ -88,6 +88,13 @@ internal sealed record ConsumeEquippedAmmunitionCommand(
     long ExpectedItemRevision,
     int Quantity);
 
+// Spends one carried item of a definition, the first stack in carried order: the permanent
+// inventory, then the equipped Bag, each by slot.
+internal sealed record ConsumeCarriedItemCommand(
+    Guid CharacterId,
+    long? ExpectedCharacterRevision,
+    string DefinitionId);
+
 internal sealed record DestroyItemCommand(
     Guid CharacterId,
     long? ExpectedCharacterRevision,
@@ -344,6 +351,7 @@ internal static partial class ItemOperationKinds
     public const string SwapContainerItems = "swap_container_items";
     public const string ConsumeQuantity = "consume_quantity";
     public const string ConsumeEquippedAmmunition = "consume_equipped_ammunition";
+    public const string ConsumeCarriedItem = "consume_carried_item";
     public const string Destroy = "destroy";
     public const string SwapBagAggregates = "swap_bag_aggregates";
     public const string AddRecoveryDelivery = "add_recovery_delivery";

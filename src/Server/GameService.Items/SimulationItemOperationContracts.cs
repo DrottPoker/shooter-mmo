@@ -45,6 +45,9 @@ internal sealed record SimulationItemOperationRequest(
     public Dictionary<string, JsonElement>? Fields { get; init; }
 }
 
+// The field of a consume_carried_item operation: the definition of the carried item it spends.
+internal sealed record ConsumeCarriedItemFields(string? DefinitionId = null);
+
 // One batch of shots from the character's equipped ammunition stack. The operation id is
 // the worker's batch id, so a retry after a lost response replays the stored result.
 internal sealed record SimulationAmmunitionConsumptionRequest(
