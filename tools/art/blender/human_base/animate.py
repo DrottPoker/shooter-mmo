@@ -66,7 +66,7 @@ class Gait:
 WALK = Gait(speed=WALK_SPEED, step=0.85, stance=0.60, heel_off=0.40, land=0.40, hip_height=0.95, bob=0.015,
             lift=0.07, lift_peak=0.4, strike_pitch=18.0, push_pitch=-55.0, pelvis_yaw=8.0, pelvis_drop=4.5,
             pelvis_tilt=2.0, sway=0.02, lean=2.0, arm_swing=20.0, arm_angle=7.0, elbow=14.0, elbow_swing=16.0,
-            arm_cross=6.0, wrist_swing=10.0, finger_swing=0.15, fist=0.0, wrist=22.0, track=0.10,
+            arm_cross=6.0, wrist_swing=10.0, finger_swing=0.15, fist=0.0, wrist=22.0, track=0.125,
             counter_twist=12.0, lift_off=0.2, landing=1.0)
 JOG = Gait(speed=JOG_SPEED, step=2.0, stance=0.26, heel_off=0.40, land=0.30, hip_height=0.92, bob=-0.03,
            lift=0.20, lift_peak=0.45, strike_pitch=6.0, push_pitch=-60.0, pelvis_yaw=14.0, pelvis_drop=4.0,
@@ -197,10 +197,17 @@ def _leg_ik(rig, hip, ankle, knee_dir):
     return frames
 
 
+def _foot_heading(rig, side):
+    """Turn the foot from its splayed bind angle to a small outward toe angle."""
+    ball = rig.ball[side]
+    yaw = math.atan2(ball.x, ball.y) - math.copysign(math.radians(8.0), ball.x)
+    return Matrix.Rotation(yaw, 3, "Z")
+
+
 def _foot_rotation(rig, side, pitch):
     """World rotation of the foot: its rest rotation turned toes up (positive pitch)."""
     rest = rig.rest[f"Foot_{side}"].to_3x3()
-    return Quaternion(Vector((1.0, 0.0, 0.0)), math.radians(pitch)).to_matrix() @ rest
+    return Matrix.Rotation(math.radians(pitch), 3, "X") @ _foot_heading(rig, side) @ rest
 
 
 def _foot(rig, side, gait, cycle, phase):
@@ -234,7 +241,7 @@ def _foot(rig, side, gait, cycle, phase):
         pitch = gait.push_pitch + (gait.strike_pitch - gait.push_pitch) * _ease(min(1.0, u * 1.3))
         toes = -gait.push_pitch * (1 - _ease(min(1.0, u * 2.0)))
     # The foot turns about its heel when turned up and about its ball when turned down.
-    pivot = Vector((0.0, -0.06 * rig.leg, -rest_ankle.z)) if pitch > 0 else rig.ball[side]
+    pivot = Vector((0.0, -0.06 * rig.leg, -rest_ankle.z)) if pitch > 0 else _foot_heading(rig, side) @ rig.ball[side]
     turn = Matrix.Rotation(math.radians(pitch), 3, "X")
     track = math.copysign(gait.track * rig.leg, rest_ankle.x)
     ankle = Vector((track, rest_ankle.y + y, rest_ankle.z + lift)) + (pivot - turn @ pivot)
@@ -244,11 +251,13 @@ def _foot(rig, side, gait, cycle, phase):
 
 
 def _legs(rig, local, hips_pose, feet):
-    for side, _x in SIDES:
+    for side, sign in SIDES:
         ankle, pitch, toes, _contact, _landing = feet[side]
         joint = (hips_pose @ rig.rest["Hips"].inverted() @ rig.rest[f"UpperLeg_{side}"]).translation
         foot = _foot_rotation(rig, side, pitch)
-        thigh, shin = _leg_ik(rig, joint, ankle, foot.col[1].normalized())
+        # The knee follows the line of travel. Rolling off the ball must not twist the thigh.
+        pole = Vector((0.08 * sign, 1.0, 0.0))
+        thigh, shin = _leg_ik(rig, joint, ankle, pole)
         local[f"UpperLeg_{side}"] = rig.local(f"UpperLeg_{side}", hips_pose, thigh)
         thigh_pose = rig.pose(f"UpperLeg_{side}", hips_pose, local[f"UpperLeg_{side}"])
         local[f"LowerLeg_{side}"] = rig.local(f"LowerLeg_{side}", thigh_pose, shin)

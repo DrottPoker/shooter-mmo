@@ -7,13 +7,13 @@
     "layer": 200,
     "content": {
         "version": 1,
-        "sourceSha256": "e9953ba4f7cd7c7d7499eb17487160dafcef55e0e841fac0a4eb08676df46c25",
+        "sourceSha256": "5f1c90f4752b1967064d11dbbdc48389bbdf439dcec27f147f17f61601adaf60",
         "stages": {
-            "paint": "c9c9729a313d0a9ccf92f99510940ca1c16e8735bdb4820e39624694261899db"
+            "paint": "3897afe2ede961da2d6e9a97f548a100150de9c8541e70fe114472c8864d1c5a"
         },
         "parts": {
             "body:Female": "533ec7ef5e4851b90ab4649878c5f581594e72aad0a23bfa88fa9b2448de647a",
-            "body:Male": "a356326483f8b2cbfcc4399d3bb0106d12b60057da1b4aaca03da64048f4a38e",
+            "body:Male": "8a342e83299e6a9ed2c8f0825d848d256ea50de4d5439f3e0ccddc344bc3acc6",
             "canvas": "ded6c23962bbc22fcda2d192abb382381a3dc7494feed88c2afa67e098cbbc34",
             "paint": "7c28f4d10d350486fcedcdec991bad0b915a75fd223c028520ae565bd6efa8b5"
         }

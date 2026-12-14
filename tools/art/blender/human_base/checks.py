@@ -51,6 +51,9 @@ SLIP_TOLERANCE = 0.015
 # From one frame to the next the hips' height may change its step by at most this much (m). A
 # smooth gait stays below 6 mm; a single frame that dips shows as a bounce in the game.
 JOLT_TOLERANCE = 0.015
+# Walk at 30 fps. A sideways snap during heel lift can leave foot slip unchanged.
+WALK_KNEE_STEP = 0.020
+WALK_KNEE_OFFSET = 0.045
 HEEL_BEHIND = 0.045
 # Closed, the lids' inner edges meet: at each place across the eye they lie at most LID_SLIT apart
 # around the eyeball, and one lies at most LID_STEP nearer to the eye's axis than the other, which
@@ -481,7 +484,9 @@ def _check_deformation(label, lines, failures):
 
     tests = {name: pose for name, _, pose in poses.POSES}
     try:
+        tests["knees"] = {"LowerLeg_s": (("X", -118),)}
         for name, parts, low, high in (("arms_up", ("UpperArms", "Torso"), 0.1, 5.0),
+                                       ("knees", ("Thighs", "Shins"), 0.10, 3.0),
                                        ("sit", ("Pelvis", "Thighs"), 0.10, 3.0)):
             poses.apply(arm, tests[name])
             posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -493,7 +498,7 @@ def _check_deformation(label, lines, failures):
         for name, pose, parts in (
                 ("arms_up", tests["arms_up"], ("UpperArms", "Torso")),
                 ("elbows", tests["elbows"], ("UpperArms", "Forearms")),
-                ("knees", {"LowerLeg_s": (("X", -118),)}, ("Thighs", "Shins")),
+                ("knees", tests["knees"], ("Thighs", "Shins")),
                 ("jaw", {"Jaw": (("X", -26),)}, ("Head", "Neck")),
                 ("fist", tests["fist"], ("Hands",)),
                 ("sit", tests["sit"], ("Pelvis", "Thighs"))):
@@ -634,6 +639,13 @@ def hips_jolt(heights, loop):
     return max((abs(b - a) for a, b in zip(steps, steps[1:])), default=0.0)
 
 
+def knee_track(samples):
+    """Largest lateral step and offset from the hip-ankle midpoint on one side of a walk."""
+    step = max((abs(a[1] - b[1]) for a, b in zip(samples, samples[1:])), default=0.0)
+    offset = max((abs(knee - (hip + ankle) / 2) for hip, knee, ankle in samples), default=0.0)
+    return step, offset
+
+
 def clips(path, label):
     """Checks that a foot on the ground keeps its place in the Idle, Walk and Jog clips of an
     animation library on the armature label, when the character moves at the clip's speed, that
@@ -666,16 +678,28 @@ def clips(path, label):
         arm.animation_data.action_slot = action.slots[0]
         frames = int(action.frame_range[1])
         tracks = {}
+        knees = {"R": [], "L": []}
         hips = []
         for f in range(frames + 1):
             scene.frame_set(f)
             travelled = speed * f / animate.FPS
             hips.append((arm.matrix_world @ arm.pose.bones["Hips"].head).z)
             for side in ("R", "L"):
+                if name == "Walk":
+                    knees[side].append(tuple(arm.pose.bones[f"{part}_{side}"].head.x
+                                             for part in ("UpperLeg", "LowerLeg", "Foot")))
                 heel = arm.pose.bones[f"Foot_{side}"].matrix @ heels[side]
                 for point, where in (("ball", arm.pose.bones[f"Toes_{side}"].head), ("heel", heel)):
                     p = arm.matrix_world @ where
                     tracks.setdefault((side, point), []).append((p.z < ground[(side, point)], p.y + travelled))
+        if name == "Walk":
+            for side, samples in knees.items():
+                step, offset = knee_track(samples)
+                detail = (f"{label} {name} knee {side}: lateral step {step * 1000:.1f} mm, "
+                          f"offset from the hip-ankle midpoint {offset * 1000:.1f} mm")
+                lines.append(detail)
+                if step > WALK_KNEE_STEP or offset > WALK_KNEE_OFFSET:
+                    failures.append(f"{detail} exceeds the walking limits")
         slip = 0.0
         for track in tracks.values():
             run = []

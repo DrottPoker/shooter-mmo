@@ -31,10 +31,10 @@ def _fist(curl=1.0):
     # Align each knuckle with the palm before curling, with room for the thumb.
     pose = {}
     for finger, bend, roll, spread, middle, tip in (
-            ("Index", 41.8, -7.9, -12, 100.3, 40),
-            ("Middle", 58.8, -4.1, -1.6, 88.3, 65.2),
-            ("Ring", 51.7, 3.2, 2.9, 80, 60.1),
-            ("Little", 27.4, -1, 20.1, 94.8, 40)):
+            ("Index", 43, -7.9, -8, 94, 46),
+            ("Middle", 55, -4.1, 0, 88, 58),
+            ("Ring", 51, 3.2, 3, 82, 56),
+            ("Little", 34, -1, 14, 82, 50)):
         pose[f"{finger}Proximal_s"] = (("Z", spread * curl), ("Y", roll * curl), ("X", -bend * curl))
         pose[f"{finger}Intermediate_s"] = (("X", -middle * curl),)
         pose[f"{finger}Distal_s"] = (("X", -tip * curl),)
@@ -54,17 +54,17 @@ POSES = (
                                   "LowerArm_s": (("X", 15),)}),
     ("arms_forward", "Arms forward, elbows bent", {"UpperArm_s": (("X", 80), ("Z", -10)),
                                                    "LowerArm_s": (("X", 70),)}),
-    ("elbows", "Elbows fully bent", {"UpperArm_s": (("X", 25), ("Z", -10)), "LowerArm_s": (("X", 125),),
+    ("elbows", "Elbows fully bent", {"UpperArm_s": (("X", 25), ("Z", -10), ("Y", 15)), "LowerArm_s": (("X", 125),),
                                      "Hand_s": (("X", -20),)}),
     ("stride", "Long stride", {"UpperLeg_R": (("X", 55),), "LowerLeg_R": (("X", -60),),
                                "UpperLeg_L": (("X", -30),), "LowerLeg_L": (("X", -35),),
                                "Foot_L": (("X", 25),), "Toes_L": (("X", 30),)}),
     # Sitting tilts the pelvis back and rounds the lower back, so the hips bend less than the
     # thighs turn.
-    ("sit", "Sitting on a chair, hands on the thighs",
+    ("sit", "Sitting on a chair, hands beside the thighs",
      {PLANT_FEET: True, "Hips": (("X", -18),), "Spine": (("X", 12),), "Chest": (("X", 8),), "UpperChest": (("X", 4),),
-      "UpperLeg_s": (("X", 70), ("Z", 4)), "LowerLeg_s": (("X", -92),), "Foot_s": (("X", 4),),
-      "UpperArm_s": (("X", 18), ("Z", 4)), "LowerArm_s": (("X", 32),), "Hand_s": (("X", -20),)}),
+      "UpperLeg_s": (("X", 70), ("Z", -3), ("Y", 4)), "LowerLeg_s": (("X", -83),), "Foot_s": (("X", -3),),
+      "UpperArm_s": (("X", 18), ("Z", 6)), "LowerArm_s": (("X", 32),), "Hand_s": (("X", -10),)}),
     ("fist", "Hands closed to fists", _fist()),
     ("face", "Jaw open, eyes to the right", {"Jaw": (("X", -14),), "Eye_R": (("Z", -25),), "Eye_L": (("Z", -25),)}),
     ("torso", "Bend and twist, head turned", {"Spine": (("X", 15),), "Chest": (("X", 10), ("Y", 12)),

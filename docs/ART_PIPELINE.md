@@ -1974,7 +1974,8 @@ one Blender process per step:
    like the client. A shared edge or corner is legal. The rig check measures
    triangle areas against the bind pose. The range is 0.1 to 5 times the
    original area on the torso and upper arms with the arms overhead, and
-   0.1 to 3 on the pelvis and thighs while seated. It also checks for
+   0.1 to 3 on the pelvis and thighs while seated and on the thighs and
+   shins at 118 degrees of knee flexion. It also checks for
    intersecting triangle pairs inside those regions, at the elbows in full
    flexion, in the closed hands, at 118 degrees of knee flexion and with the
    jaw open 26 degrees. Shared vertices and contact do not count as crossings.
@@ -2015,9 +2016,13 @@ placed by these rules, and leaves every other bone as it is. Bone heat gives the
 first weights, limited per body zone and per digit, and anatomical rules shape
 them at the joints. The upper arm, collarbone and upper chest share the
 armpit fold. The front of the thigh blends into the pelvis along the groin
-crease with a gradual transition at the midline. The knees and elbows have
+crease. Both thighs lift the central strip below the abdomen when seated.
+The lateral rib cage stays with the upper chest as the male arm swings.
+The knees and elbows have
 an extra ring on each side of the joint. The blend follows the bisector of
-the two bones and spreads farther along the inside of the bend. The finger
+the two bones and spreads farther along the inside of the bend. On the rebuilt
+bodies the knee pivot sits 8.5 mm behind the cut centre at reference height.
+The weights ease back to a rigid shin below the fold. The finger
 joints have individual blends and the web of the thumb shares the movement
 of the palm. The jaw releases the underside of the chin toward the throat.
 The eyelid margins have matching points across the eye and meet at the same
@@ -2670,8 +2675,14 @@ than its neighbours, which showed as a bounce in the game. The pelvis turns, dro
 tilts with the steps, the lower back takes up the tilt, the shoulders turn
 against the pelvis, and the arms, forearms, hands, and fingers follow the swing a
 little later. A planted foot slips a little, as the library's sync reports per
-clip. In `Human_Actions`, `Idle` and `Walk` come from this model. The
-approved `Jog` is a custom 20-frame run keyed at quarter-frame intervals, with
+clip. The knee points along the stride with a small outward bias that stays
+constant as the heel lifts. The foot points eight degrees out when flat. The
+library checks the authored `Walk` at 30 fps. For each knee, lateral movement
+between successive frames must stay within 20 mm and lateral distance from
+the midpoint between hip and ankle within 45 mm. Inspect both bodies in motion
+as the ankle track changes with retargeting. In `Human_Actions`, `Idle` and
+`Walk` come from this model. The custom `Jog` is a 20-frame run keyed at
+quarter-frame intervals, with
 a forward lean, a narrower knee track, a push through the toes and a higher
 heel recovery. The FBX export samples it at 30 fps. Keep the action when
 syncing the rig. Generating `Jog` with `-Replace` would restore the model's

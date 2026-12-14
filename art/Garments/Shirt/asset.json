@@ -27,16 +27,16 @@
     "triangleBudget": 3000,
     "content": {
         "version": 1,
-        "sourceSha256": "c8db6206be11983266d7d074b963df2e808685f5a395e24f09879d6e25527e1f",
+        "sourceSha256": "02d48fbf530bff292874393365641ba588ea6d95a27309fc8373735621419120",
         "stages": {
-            "model": "438698dad361bab71d3e3b94f7766252cff5d90743bc148ce9eed3e6fbaf2e11",
-            "rig": "4f477eba7d05b882a190cc9300b4f6987638ea2e56c0e2098dc4a900706453f7"
+            "model": "97b6b3cacf6707f6afe6cf34c3a84c46e13b93b28f2815f3b80c732596a441e8",
+            "rig": "534ad64f2132ff3d086724c825f29cd367f714af70e7ceb59e08d256da361315"
         },
         "parts": {
             "materials": "79ee4467f75428bdebabdb632c84b4bd5583f7282ee23266f433f36d49e12212",
-            "shape": "595c07bd92c818600edf48e5cfb98e42d35288166292da8e1e13b29d37f41224",
+            "shape": "654a8c4b92e0094393ca95363d79123b697099e2922b82e7048f3503d67f4fcc",
             "uv": "ede52ba0341d2d7287d47f29f3e1f16fcf7449a2b2221c8224b9b226aed1237b",
-            "weights": "15124d72e6812d115344df7b9fe2f50ce2f6bc45ed4b39f3fc29b0afeaa5884c"
+            "weights": "73c52f2b15a97dc52359ee68fb93d376a57e81a54a14d250e5f32f956817ac4a"
         }
     },
     "approvals": {

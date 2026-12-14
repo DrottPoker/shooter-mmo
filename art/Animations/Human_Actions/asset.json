@@ -11,26 +11,26 @@
     "clips": ["Death", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
     "content": {
         "version": 1,
-        "sourceSha256": "677d15252fa2172e0e33fd1df6d37d28059e99e26f0433d62c1aeb12ed236fed",
+        "sourceSha256": "98acf4272d844134d1082656b4899a6a7fb6d36a5de56522e70411986c725672",
         "stages": {
-            "animation": "01c6507f06f9d0bd23229673e16222075472444791ff11001935312c2accbaf6"
+            "animation": "96f64ba46c65b601e87fdcafdb6d708d0c223afe720a39da1bf96e8562ea6efc"
         },
         "parts": {
-            "clip:BowShot": "d4bc357d35dcc89f5a5dcb23b3f0fc99749c312b93742a30177e087f8e2357a3",
-            "clip:Cast": "ec2b24d493a69efa163c388e43265fd97a16af96cf8e7801b1b33e903b22aff3",
-            "clip:Chop": "66ea884581425a95e79b67c3eba72be778d2e1fed03e34bd9bd3e01c37873bdf",
+            "clip:BowShot": "6e80ee925416cff5d23d7b37cace015425570cf9f20134a64c5e49cd5600b492",
+            "clip:Cast": "0749901830c105c6057d2ce65ae781155e1c300157f6e32228365299b74d50aa",
+            "clip:Chop": "d4a9b0338d41b878e590dc0d415afc5980c060782197589bba0c31734556e76d",
             "clip:Death": "07684c2d303cefbe889441d88d5da563a1bf70fe0e2ec68802e52a570b0f1931",
-            "clip:GreataxeSwing": "c55135b365494b76f98f1e23a798e35de28548064ecd13389e23a43ff1304aef",
-            "clip:Grip": "84f581579dac14ca427dc61dedc86ce8698d586707197d3d6a88587096ec6b23",
-            "clip:HoldBow": "e6376b2d48ef42c97367472e728c69354192d0df4a7741b2b146af90ff018812",
-            "clip:HoldGreataxe": "203b1db23a7e17082325281afce17d9f9bc47c474f23001a4391a6c635b5c375",
-            "clip:HoldStaff": "5c41631eb4b73039481f72dd4bc7afabc31b32c1e4fe683926778bc7d9bdedb2",
-            "clip:Idle": "e8a5f0090c5f082c3a34be9314bae806800af85e8634ab30c23d8f20f92ba9af",
-            "clip:Jog": "ae116718bc0ce1ee5898cc4952d2e1d364e6b36156adb98b7f0cd8e23ed2c8a8",
-            "clip:Mine": "4a15ed2922d9302a01b949a55639e925452ce4e7bfbb17a9ea75f8d6ffca2d24",
-            "clip:OneHandStrike": "bdc0816f6607ee966a7722cf7209aaa1b497957fe2cdfd12d1d1574e982b66b1",
-            "clip:SwordSlash": "0c87d95843e3e75d3ac8824960f0dc272baf94b0dd2f82ed83fce8388597bda0",
-            "clip:Walk": "7892899742b375fb88fd34f256b95373cc2163811dfe86db5565f4cac2461f18",
+            "clip:GreataxeSwing": "27b72074b3b006bb6ba7e96cb1e78f29b151dcff1bda73c749d789ad36a5c978",
+            "clip:Grip": "4a7667515785fd895eda55245d7d7061d21c9efd1ccd976eb6428e4953addf29",
+            "clip:HoldBow": "7cb7634b90921852b92fa0d588854a13618049df0f8af5cec853d3da1e16d838",
+            "clip:HoldGreataxe": "c0cc075b0c4be38df3fd1a67a9c497deaed7f686739ea1f1a1191345857ab3f6",
+            "clip:HoldStaff": "04b19e10d4abaeddafda64d8b896a97d15d1f46c8f63db050fd35d948a71fc63",
+            "clip:Idle": "dc2d4874addbb81896d528e6532bf952c0f6105b679943c80d0ca689afa1ed08",
+            "clip:Jog": "efbfe92a18ea3192a660339458c5f76ea5c26cf162570d2422fb0de68d92eb3f",
+            "clip:Mine": "2541ff96280be14d76e0c532bf79e7d5271ec82a64bbb8fbdc2a1d3b5f54a35a",
+            "clip:OneHandStrike": "f0336664ef30110033a0a5d934af9d83ddd87c95afee6b7695b6c74fa0b990e6",
+            "clip:SwordSlash": "6636cee41b83290ba7fe7a2074e019f713c17dd126a50ad111e31f700ac9247d",
+            "clip:Walk": "b5660f862e17422b486c1167696332097fb6f2e0a2625be99447a4138d562260",
             "skeleton": "6735f9155d074ae1a0bd463ff9eb23f1ebbc327c96247f6c2b5e1188035b0ec6"
         }
     },

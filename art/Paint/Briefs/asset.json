@@ -8,13 +8,13 @@
     "layer": 900,
     "content": {
         "version": 1,
-        "sourceSha256": "ac751854b567288ce0e35400422b38e2793ab22b2068aa6a076edc551a2e6e3a",
+        "sourceSha256": "dc76c8a2d275a85024b15206649be50a6b7310314dbf58d3148da36abd9f2923",
         "stages": {
-            "paint": "64a5f67aaabcf5c44dd6f96e0335f341108b93a2d15d59bdbad2b65d5c10f807"
+            "paint": "5bc70a8bcbd3b0e4660b2d18191446be6491ca6ec22c229287c9ebf211de5092"
         },
         "parts": {
-            "body:Female": "13fdd8d1f5aaf8c444d1c101d898ebd909cda7a3801e94b7a85a27bafd220b96",
-            "body:Male": "e6261b4fa4a5e6a0d92f01c7528bea7d15bcc7656af47d944c4442b4d7a6e278",
+            "body:Female": "bd159716ded8961410bcd844b386e93f10c1ba63c22c764fae849bebc18a19c3",
+            "body:Male": "17e4b5a5639298c3f9dc9917379d8fbd3ea84dffff86c4884d477278be4ad459",
             "canvas": "ee0fda49ed8eba2803f12d11caa5378b5071e4383f70c6cbd2dda010ea453c6b",
             "paint": "ab049808ceda8078c1917c9c2d235b714d548345eb07a41d934e806d168088af"
         }
