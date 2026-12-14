@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "b776acaa00b01d301c3f43bd62d3086bcdc2aa0105de47f08a8cfee37c0e7755",
-        "garmentContentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e",
+        "garmentContentSha256": "8703b8d320285c8481f5d5540a4123b93f7f627e2e764c1d3c1377a1dd4b8e57",
         "materials": [
             {
                 "name": "M_Garment_LinenShirt",

@@ -150,6 +150,40 @@ class RigTableTests(unittest.TestCase):
         self.assertEqual(rig.SEGMENTS, animate.SEGMENTS)
         self.assertEqual(rig.SIDES, animate.SIDES)
 
+    def test_lowered_arms_allow_contact_but_reject_a_gap_on_either_side(self):
+        sections = load("human_base/checks.py", "_section_values", "_check_armpit", numpy=True)
+        np = __import__("numpy")
+
+        class Identity:
+            def __matmul__(self, vector):
+                return vector
+
+        bone = types.SimpleNamespace(head=types.SimpleNamespace(z=1.0), length=0.3)
+        pose = types.SimpleNamespace(bones={"UpperArm_R": bone, "UpperArm_L": bone})
+        arm = types.SimpleNamespace(name="Human", pose=pose, matrix_world=Identity())
+        # Three strips with a 2 mm overlap in front view.
+        points = np.array([(x, 0, z) for x in (-0.25, -0.148, -0.15, 0.15, 0.148, 0.25) for z in (0.8, 1.0)])
+        faces = np.array([[0, 1, 2], [1, 2, 3]])
+        triangles = np.vstack([faces, faces + 4, faces + 8])
+        zones = np.repeat(["UpperArms", "Torso", "UpperArms"], 2)
+        for shift, expected in ((0, None), (0.006, "R"), (-0.006, "L")):
+            with self.subTest(shift=shift):
+                posed = points.copy()
+                posed[np.unique(triangles[zones == "UpperArms"]), 0] += shift
+                failures = []
+                sections._check_armpit(arm, posed, triangles, zones, [], failures)
+                self.assertEqual(len(failures), int(expected is not None))
+                if expected:
+                    self.assertIn(f"{expected} largest armpit gap: 4.0 mm", failures[0])
+
+        # The opening at the top drops below tolerance at the next 1% section.
+        tilted = points.copy()
+        tilted[8:, 0] += 0.003 + (points[8:, 2] - 0.91) * 0.2
+        failures = []
+        sections._check_armpit(arm, tilted, triangles, zones, [], failures)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("R largest armpit gap: 1.0 mm", failures[0])
+
     def test_the_elbow_roll_is_local_to_the_inner_forearm(self):
         weights = load("human_base/rig.py", "forearm_roll", numpy=True)
         np = __import__("numpy")

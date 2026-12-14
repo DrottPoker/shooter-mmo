@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "3eda612c46e22af397b7739eefd2433e6840bc0330fb4fefa8a638d555e791ec",
-        "garmentContentSha256": "fab33536326624a95c37d00b79348813098a93e5a0c3b430e7f926ddf8ea7baa",
+        "garmentContentSha256": "dc2284848ac85fa7fc04855aa40d998117c1d7eab00de0b2996e01baad1915aa",
         "masks": [
             { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/WoolCloak_Male.json", "dataSha256": "41ed75fcbf423c455ae24628d52671a26be68fff8279ea845e71ebae7717d9d9" },
             { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/WoolCloak_Female.json", "dataSha256": "7cf1ad125cb6604b63837e895726978828e3966c7494abcc18a92d6467793615" }
@@ -30,9 +30,9 @@
         "pairSources": [
             { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" },
             { "garment": "art/Garments/Gloves", "contentSha256": "ecf028fd1e499e5cbf927aaf8bd9b5a30f54ab9bc5249bda647b2367907a439f" },
-            { "garment": "art/Garments/LongShirt", "contentSha256": "acb4b3a221089373a535752faa22a5add9d81eee7083aea24e76b4d5ef6130c3" },
-            { "garment": "art/Garments/Robe", "contentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc" },
-            { "garment": "art/Garments/Shirt", "contentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e" },
+            { "garment": "art/Garments/LongShirt", "contentSha256": "e331a1bc3f57916e4d2f59d93302412b69346c83b2f28bbe32521270df5b1552" },
+            { "garment": "art/Garments/Robe", "contentSha256": "505ec6385b33c35ea0341546250cb4e2a02243810b8346fb5906f713a641f4f8" },
+            { "garment": "art/Garments/Shirt", "contentSha256": "8703b8d320285c8481f5d5540a4123b93f7f627e2e764c1d3c1377a1dd4b8e57" },
             { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
         ],
         "materials": [

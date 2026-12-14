@@ -13,17 +13,17 @@
     ],
     "content": {
         "version": 1,
-        "sourceSha256": "f060fed2ef8c5e8cb6ad9cb3e3a24505d8fe6c53109d736e4f2aa69558d26ae1",
+        "sourceSha256": "084565e69a2660f5660963137b3912a7c057b7e1a1b2c6cd5ea228a9bb91a593",
         "stages": {
             "model": "01391e0242b7d2caebedf2393f22687821295a49d28a3c288e01956c60703131",
-            "rig": "985752ff9c109738a113af248a13b31161c1663a8ddba7ba12eaa2858b96b69d"
+            "rig": "87b3879556ecf1453874b4bea8cb4da493e7976f97d18a66c2491dca5fc46112"
         },
         "parts": {
             "materials": "08a9e13a9d9824dc5514c37d95d98cd926abeefbf9077a64dd5544fd104cdd16",
             "shape": "557df6b177cca2740bca50825eeb69bdd6c3cd893e6001fe5719176003ccf4b3",
             "skeleton": "cddd7e15ee00cccd3edb813f2e68804b778266811bb2d3b84cf80883587b3e16",
             "uv": "5b104033b511f95a42d3faaae07e954a08faf805fa5fbcfe00e5db471f345b54",
-            "weights": "5accf76969583102ccee148e288ecbbfdf5832c80bf3e4ec5c9f25759aa67e65"
+            "weights": "777483363a1154a3aa95618225d19010f4c4fe60b5485cdf6e5dd190acff9fe7"
         }
     },
     "approvals": {
@@ -32,15 +32,15 @@
             "contentSha256": "01391e0242b7d2caebedf2393f22687821295a49d28a3c288e01956c60703131"
         },
         "rig": {
-            "date": "2026-12-14",
-            "contentSha256": "985752ff9c109738a113af248a13b31161c1663a8ddba7ba12eaa2858b96b69d"
+            "date": "2026-12-15",
+            "contentSha256": "87b3879556ecf1453874b4bea8cb4da493e7976f97d18a66c2491dca5fc46112"
         }
     },
     "export": {
-        "contentSha256": "985752ff9c109738a113af248a13b31161c1663a8ddba7ba12eaa2858b96b69d",
-        "targetSha256": "dd750bcf86777b6cc5d1034d10e9be50da8bd0c4a54180bf0dccac3461f0bad2",
+        "contentSha256": "87b3879556ecf1453874b4bea8cb4da493e7976f97d18a66c2491dca5fc46112",
+        "targetSha256": "41d85d05a214716aca7ac717ec06d9e29ab930db6ac993f78c1d32fd2aef3d49",
         "dataSha256": "bbbe6729c23e494237305af85074d7715fc3c9301bef6561b5e119b812c1fb96",
-        "fitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
+        "fitSha256": "79ce38d8d3067dd0049ec29921be591cfc3ec16102d3a10bcf90b1f161789b04",
         "paintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c",
         "materials": [
             {

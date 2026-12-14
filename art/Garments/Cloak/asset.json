@@ -30,16 +30,16 @@
     "triangleBudget": 1500,
     "content": {
         "version": 1,
-        "sourceSha256": "db4bd21ea0828c5feb2e06eaa96a74aa93a000a637e74e36003a595b75bde4bb",
+        "sourceSha256": "8d0af908498ddf921d15b2af2e8cedb24201dfd4b1dfe1d7a60c2c75a167057e",
         "stages": {
             "model": "c29d65f05abc0be5b7a2352b785aadc8396296124714c4df23bafe0c6b21dde0",
-            "rig": "fab33536326624a95c37d00b79348813098a93e5a0c3b430e7f926ddf8ea7baa"
+            "rig": "dc2284848ac85fa7fc04855aa40d998117c1d7eab00de0b2996e01baad1915aa"
         },
         "parts": {
             "materials": "102dca580e61576c806c9b9a40b623ed7ede0bd7a742d0627c045401f74e3ee9",
             "shape": "a916f90c40ede0751a7f2b2dbd62f9bb70cb51f485f439ccc7b731d41db5c903",
             "uv": "e9921a9a0744bc0628fc1ae695798a7c50f6414ccda0ab3c76e12656140a9dc5",
-            "weights": "e4292f7a26d81ae41d86e04dd6f3c3f133143d9d78edb2fa26c60422841650fb"
+            "weights": "637361d9439fea3b31df2a7e7c88830c100e84eaaf82bd0d98906860d162b4aa"
         }
     },
     "approvals": {
@@ -48,17 +48,17 @@
             "contentSha256": "c29d65f05abc0be5b7a2352b785aadc8396296124714c4df23bafe0c6b21dde0"
         },
         "rig": {
-            "date": "2026-12-14",
-            "contentSha256": "fab33536326624a95c37d00b79348813098a93e5a0c3b430e7f926ddf8ea7baa"
+            "date": "2026-12-15",
+            "contentSha256": "dc2284848ac85fa7fc04855aa40d998117c1d7eab00de0b2996e01baad1915aa"
         }
     },
     "export": {
-        "contentSha256": "fab33536326624a95c37d00b79348813098a93e5a0c3b430e7f926ddf8ea7baa",
+        "contentSha256": "dc2284848ac85fa7fc04855aa40d998117c1d7eab00de0b2996e01baad1915aa",
         "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
+                "bodyFitSha256": "6789bad741f9926aa6e121f705e99aa85620b233b9a497e63b4ca8e23c1e2a7c",
                 "target": "src/Client/Assets/Art/Models/Garments/Cloak_Male.fbx",
                 "sha256": "6c2dfc499792149bd8f42f44c3ba1063ae48b0da36dd189430cce2392ddfd1a2",
                 "data": "src/Client/Assets/Art/Models/Garments/Cloak_Male.json",
@@ -66,9 +66,9 @@
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
+                "bodyFitSha256": "79ce38d8d3067dd0049ec29921be591cfc3ec16102d3a10bcf90b1f161789b04",
                 "target": "src/Client/Assets/Art/Models/Garments/Cloak_Female.fbx",
-                "sha256": "435cee74529528960339b831d1abd9a8a52c0fcad49a25444eee634310df1908",
+                "sha256": "8cd5ea0b3d671c21326d9869e657575fb56df826e7e3b4aeeeb961d39a462bbe",
                 "data": "src/Client/Assets/Art/Models/Garments/Cloak_Female.json",
                 "dataSha256": "e139365b5f0d655e4691f467420a672b4eacfce9d626bb4c357564ef21097a5b"
             }
@@ -76,9 +76,9 @@
         "pairSources": [
             { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" },
             { "garment": "art/Garments/Gloves", "contentSha256": "ecf028fd1e499e5cbf927aaf8bd9b5a30f54ab9bc5249bda647b2367907a439f" },
-            { "garment": "art/Garments/LongShirt", "contentSha256": "acb4b3a221089373a535752faa22a5add9d81eee7083aea24e76b4d5ef6130c3" },
-            { "garment": "art/Garments/Robe", "contentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc" },
-            { "garment": "art/Garments/Shirt", "contentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e" },
+            { "garment": "art/Garments/LongShirt", "contentSha256": "e331a1bc3f57916e4d2f59d93302412b69346c83b2f28bbe32521270df5b1552" },
+            { "garment": "art/Garments/Robe", "contentSha256": "505ec6385b33c35ea0341546250cb4e2a02243810b8346fb5906f713a641f4f8" },
+            { "garment": "art/Garments/Shirt", "contentSha256": "8703b8d320285c8481f5d5540a4123b93f7f627e2e764c1d3c1377a1dd4b8e57" },
             { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
         ],
         "materials": [
