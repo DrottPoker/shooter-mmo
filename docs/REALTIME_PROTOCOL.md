@@ -827,7 +827,7 @@ characters, body models, options, and definitions at most
   the consumable to use, and no item: the worker picks the stack, and its
   result fails with a code of `RealtimeConsumableErrorCodes`
   (`consumable_unknown`, `consumable_busy`, `consumable_on_cooldown`,
-  `consumable_no_effect`, `item_not_carried`), `character_dead`, or an item
+  `consumable_no_effect`, `item_not_carried`), `combat_character_dead`, or an item
   code, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
   lists them. `CorpseInteractionIntent`
   `LootToEquipment` likewise carries a `Quantity` last, 0 for the whole stack.
@@ -1259,8 +1259,9 @@ item-state revision that holds the yield.
   every use that started a cooldown, at the end of the combat phase with the
   `OwnerCombatState` of the same tick; a cooldown that ends sends nothing. The
   message can exceed the packet limit with every text at its limit, so it sets
-  `runtimeSizeCheck`, and the worker leaves out the cooldowns last in the order
-  that would not fit. `ConsumableCooldowns` follows, 0 to
+  `runtimeSizeCheck`, and the worker leaves out the cooldowns that would not
+  fit, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
+  describes. `ConsumableCooldowns` follows, 0 to
   `MaximumConsumableCooldowns` (16) `ConsumableCooldown` structs of a cooldown
   `Group` of up to 64 characters and its `EndTick`, by the same rules: each
   group at most once, in ordinal order, only running ones, and sent with the

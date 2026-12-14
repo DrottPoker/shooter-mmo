@@ -341,6 +341,51 @@ public sealed partial class AbilityTickTests
         AssertHealCancelled(fixture, caster, caster.EntityId, used, fixture.ServerTick);
     }
 
+    // The same session joins again on a new client, which never got the cast's start. The join
+    // cancels the heal at once, as any cancel: AbilityCancelled reaches the new client with the
+    // next phase, nothing is spent, the global cooldown stays, and no heal lands. The new client's
+    // next ability is refused for the global cooldown, not for a cast it cannot see, and once the
+    // global cooldown ended its Mend casts.
+    [Fact]
+    public async Task AReconnectCancelsTheCast()
+    {
+        using var fixture = Fixture(sessions: true);
+        var (caster, _) = Pair(fixture);
+        var combatant = fixture.CombatantOf(caster);
+        combatant.Health = 40;
+        var session = caster.Context.Session!;
+        var used = Use(fixture, caster, Mend, 0);
+        AssertUsed(caster);
+        RunTicks(fixture, 10);
+        Assert.NotNull(combatant.Cast);
+
+        var position = caster.Entity.Movement.State;
+        fixture.GameService.OnConsume = (_, _) => Task.FromResult(
+            Reconnect(fixture, session, position.PositionX, position.PositionZ, health: 40, mana: 100, itemStateRevision: 0));
+        var (context, peer) = fixture.Connect(3);
+        fixture.RequestJoin(context, peer, ReconnectTicket);
+        await WaitUntilAsync(() => fixture.Core.Completions.Count == 1, "the reconnect's join");
+        fixture.ProcessCompletions();
+        Assert.Equal(caster.EntityId, JoinAccepted(peer).ControlledEntityId);
+        Assert.Null(combatant.Cast);
+
+        var rejoined = new CombatTickPlayer(context, peer, caster.Entity);
+        fixture.SendAbilityIntent(rejoined, new RealtimeAbilityIntent(Guid.NewGuid(), Mend, 0));
+        fixture.RunTick();
+
+        var refused = rejoined.AbilityResults()[^1];
+        Assert.Equal((false, RealtimeAbilityErrorCodes.GlobalCooldown), (refused.Succeeded, refused.Error?.Code));
+        AssertHealCancelled(fixture, rejoined, caster.EntityId, used, fixture.ServerTick);
+        Assert.Equal((uint?)(used + GlobalCooldown), combatant.AbilityCooldowns!.GlobalEndTick);
+        RunTicks(fixture, (int)MendCast);
+        Assert.Equal(40, combatant.Health);
+        Assert.DoesNotContain(AllEvents(rejoined), value => value.Kind == RealtimeCombatEventKind.Healed);
+
+        Use(fixture, rejoined, Mend, 0);
+        AssertUsed(rejoined);
+        Assert.NotNull(combatant.Cast);
+    }
+
     // A heal makes no roll, so the random sequence of the damage after it is the one without it.
     [Fact]
     public void AHealDrawsNoRandomNumber()

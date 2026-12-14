@@ -114,6 +114,9 @@ internal sealed class CombatFeature
         var combatants = new CombatantRegistry();
         var random = dependencies.Random
             ?? new SeededCombatRandom(core.WorkerIdentity?.RuntimeId.GetHashCode() ?? Environment.TickCount);
+        var abilityCatalog = dependencies.Abilities ?? EmptyAbilityCatalog();
+        var abilityBars = dependencies.AbilityBars ?? new CharacterAbilityBarStore(abilityCatalog);
+        var actionBars = dependencies.ActionBars ?? new CharacterActionBarStore(abilityCatalog);
         var replicator = new CombatReplicator(
             core.Peers,
             core.Sender,
@@ -121,6 +124,7 @@ internal sealed class CombatFeature
             core.Presence,
             combatants,
             core.Clock,
+            abilityBars,
             dependencies.Rules.HealthRegenerationPerSecond);
 
         // Presence sends a combatant's newest state to a viewer that missed it.
@@ -141,9 +145,6 @@ internal sealed class CombatFeature
             core.Logger,
             core.GameServiceAvailability,
             quests.DropRoller);
-        var abilityCatalog = dependencies.Abilities ?? EmptyAbilityCatalog();
-        var abilityBars = dependencies.AbilityBars ?? new CharacterAbilityBarStore(abilityCatalog);
-        var actionBars = dependencies.ActionBars ?? new CharacterActionBarStore(abilityCatalog);
         var lineOfSight = new CombatLineOfSight(core.CollisionWorld);
         Mobs = new MobSystem(
             core.Config,

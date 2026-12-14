@@ -1932,7 +1932,10 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
 - A `CombatIntent` `AttackTarget` selects a target that the peer sees, that is a
   combatant, alive, and not the attacker itself, and that is a character only
   when the rule set allows it. `ClearTarget` clears the target. The target stays
-  selected until it dies or leaves, or the rule set no longer allows it. Combat
+  selected until it dies or leaves, or the rule set no longer allows it. The
+  combat phase reads the rule set once at its start, so a rule set that a
+  heartbeat changed takes effect from the next combat phase, and an intent that
+  arrives before that phase is judged by the reading of the last one. Combat
   intents and ability intents share a per-peer budget of 8 per second with a
   burst of 12; more return `combat_intent_rate_limited`.
 - On every tick, a character with a target attacks on its weapon's cooldown when
@@ -2155,7 +2158,12 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   and arrows, starts the ability's own cooldown, and releases as an instant use
   does from the tick of the release. Range is not checked again. A cancel spends
   nothing, starts no own cooldown, keeps the global cooldown, and sends
-  `AbilityCancelled`. A death, a respawn, a removal of the caster, and the reset
+  `AbilityCancelled`. Outside the combat phase a cast is cancelled at once, also
+  of an ability usable while moving, when the caster's session joins again,
+  also on another client, since the new connection never saw the cast start,
+  and when the caster changes place through a transition or an admin teleport;
+  the next ability intent of the new client is then not refused with
+  `ability_casting`. A death, a respawn, a removal of the caster, and the reset
   of the combat system drop the cast; a death sends `AbilityCancelled`. A change
   of the ability bar or the attack target leaves the cast running. The
   cooldowns live on the character's combatant, so a death, a
@@ -2163,13 +2171,17 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   session keep them. The owner gets `OwnerAbilityState` after every join, also a
   reconnect, and after every use that started a cooldown, at the end of the
   combat phase of the use with the owner state of the same tick; a cooldown that
-  ends sends nothing. A development bot, a lingering body without a peer, and
-  every viewer get none.
+  ends sends nothing. When more cooldowns run than the message carries, by its
+  count of 64 or by the packet size, the cooldowns of the abilities on the
+  owner's stored ability bar are kept first and the others fill what is left,
+  each group in ordinal id order, and the message lists the kept ones in ordinal
+  order. A development bot, a lingering body without a peer, and every viewer
+  get none.
 - A consumable's use is the item operation `Use`, which names an item
   definition and runs in the character's authority lane like every item
   operation. When it starts there, `PlayerCombatAuthority` checks it, in this
   order: the character's combat is active (`combat_unavailable`, as for an
-  ability intent), the character lives (`character_dead`), the ability catalog names the
+  ability intent), the character lives (`combat_character_dead`), the ability catalog names the
   item as a consumable (`consumable_unknown`), no other use of the session is
   on its way (`consumable_busy`), its cooldown group does not run at the
   current tick (`consumable_on_cooldown`), and at least one effect would
@@ -2192,8 +2204,14 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   starts no cooldown. Either way both marks clear. An answer that may hide a
   commit (`GameServiceOutcome.MayHaveCommitted`) asks again off the loop with
   the same operation id, at most three calls in all, 500 ms apart, and
-  GameService replays the stored result of a committed first call. When every call ends so, the use ends as not committed
-  with an inventory refresh, and the item may be spent without an effect.
+  GameService replays the stored result of a committed first call. After such
+  an answer, a rollback for concurrent database work
+  (`GameServiceOutcome.IsRolledBack`) asks again too, since the earlier call
+  may still commit; a rollback as the first answer is a final refusal. The use
+  ends as uncertain when the last answer may hide a commit, or when an earlier
+  one did and the last is a rollback: it is not committed, starts no cooldown,
+  queues no effect, and asks for an inventory refresh, and the item may be
+  spent without an effect.
   `simulation_worker.combat.consumables` counts each use with the outcome
   `used`, `refused`, or `uncertain`, and each repeated call as `retried`. The cooldown groups live beside the ability cooldowns
   and ride `OwnerAbilityState`, in ordinal group order and at most 16.
@@ -2766,6 +2784,9 @@ Seen from outside:
   GameService spends one item from the first carried stack of the definition,
   the Permanent Inventory before the equipped Bag, or refuses with
   `item_not_carried`, which makes the client refresh its inventory.
+- A rejected operation of every kind whose answer may hide a commit
+  (`GameServiceOutcome.MayHaveCommitted`), such as a timeout or a server error
+  with or without a Problem body, makes the client refresh its inventory too.
 - A committed operation returns its item changes, which the worker sends to the
   owner as `OwnerItemStateChanged` when one packet can describe them, as
   [Owner Item State Changes](REALTIME_PROTOCOL.md#owner-item-state-changes)
