@@ -56,6 +56,10 @@ development Worlds themselves, their scenes, and their layouts are described in
   characters, use lowercase letters, digits, `.`, `_`, and `-`, start and end
   with a letter or digit, and never use a Windows device name such as `con` or
   `nul` before the first dot.
+- The `catalogId` of the item, quest, and ability catalogs is a lowercase
+  letter followed by at most 63 lowercase letters, digits, `.`, `_`, or `-`,
+  because GameService serves each catalog under its id below `/api/content`.
+  The compilers reject any other catalog id.
 - A definitions directory contains only `<id>.json` files. Hidden files are
   ignored; any other file or subdirectory fails compilation. `items/vendors`
   follows the same rules: `vendors/vendor.city_general_store.json` must contain
@@ -1210,6 +1214,8 @@ whole numbers `base`, 0 to 100,000, `weaponPercent` and `statPercent`, 0 to
 - Damage on the target without `hostile`, a heal on the target without
   `friendly_or_self`, and an effect on the target of a `self` or `none`
   ability.
+- Damage on `self` under every target rule: an ability never damages its
+  caster. A heal on `self` is allowed under every target rule.
 
 The checked-in abilities are the first three of the ability system:
 
@@ -1220,9 +1226,13 @@ The checked-in abilities are the first three of the ability system:
 | `ability.mend`, "Mend" | No weapon, a friend or the caster within 10 m, 15 mana, a 2 s cast, 10 s cooldown | 25 + 100 % of Healing Power, a heal |
 
 All three obey the global cooldown and cannot be used while moving.
-`AbilityContentTests` pins them. The compiled catalog holds no `null`: an
-absent weapon requirement, damage type, or stat is written empty, and an
-ability without a target has the range kind `none`.
+`AbilityContentTests` pins them, and checks that every ability with a
+`damage` effect has a `cooldownSeconds` above 0, as
+[Pace](../docs/ABILITY_SYSTEM_DESIGN.md#pace) requires; the compiler allows a
+cooldown of 0. The compiled catalog lists its abilities in ordinal id order,
+which the default ability bar follows, and holds no `null`: an absent weapon
+requirement, damage type, or stat is written empty, and an ability without a
+target has the range kind `none`.
 
 Every file in `abilities/consumables` is one consumable of
 [Consumables](../docs/ABILITY_SYSTEM_DESIGN.md#consumables): what using one
@@ -1231,7 +1241,7 @@ is required:
 
 | Field | Meaning |
 | --- | --- |
-| `itemId` | The item definition id, which the item catalog has, and the file's name; one consumable per item |
+| `itemId` | The item definition id, which the item catalog has, and the file's name; one consumable per item. A use spends one carried item, so the item has the category `food` or `potion` and is no bag, weapon, ammunition, or equipment |
 | `cooldownGroup` | A lower_snake name of at most 64 characters; every consumable of a group shares one cooldown, and the catalog has at most 16 groups, because the owner's ability state carries every running group and both limits are the realtime protocol's |
 | `cooldownSeconds` | Above 0 and at most 3600, the cooldown that a use starts for the whole group |
 | `effects` | 1 to 4 effects of the ability effect shape |
@@ -1249,7 +1259,8 @@ and `statPercent` 0 and `stat` `null`. An ability's effect is never a
 
 `AbilityContentTests` pins them. The compiled catalog lists its consumables in
 ordinal item id order, and a worker checks at start that its item catalog has
-every consumable's item, as it checks the weapon families.
+every consumable's item, still of a consumable kind, as it checks the weapon
+families.
 
 ## Combat Rules
 

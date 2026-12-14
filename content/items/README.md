@@ -231,8 +231,10 @@ stackable definition may only be compatible with equipment slots that hold more
 than one unit, and one equipment slot holds at most the smaller of its own
 maximum quantity and the definition's stack size.
 
-Catalog ids, definition ids, tag ids, category ids, equipment slot ids, tool
-kind ids, stat ids, vendor ids, and policy ids use canonical lowercase identifiers. They must not be reused for a different meaning.
+Definition ids, tag ids, category ids, equipment slot ids, tool kind ids, stat
+ids, vendor ids, and policy ids use canonical lowercase identifiers. They must
+not be reused for a different meaning. The catalog id follows the `catalogId`
+rule under [Rules](../README.md#rules).
 
 Every authoring field is validated. Unknown JSON properties, duplicate JSON
 properties, missing required values, unknown references, duplicate ids, reused

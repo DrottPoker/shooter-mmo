@@ -40,7 +40,7 @@ namespace Mmorpg.WorldData.Abilities
 
             var errors = new List<string>();
             var familyStyles = WeaponFamilyStyles(items);
-            var itemIds = ItemIds(items);
+            var itemDefinitions = ItemDefinitions(items);
             ValidateCatalog(authoring, errors);
             var abilities = authoring.Abilities ?? Array.Empty<AbilityAuthoringEntry>();
             ValidateIds(abilities, errors);
@@ -58,7 +58,7 @@ namespace Mmorpg.WorldData.Abilities
             {
                 if (consumables[index] != null)
                 {
-                    ValidateConsumable(consumables[index], ConsumablePath(index), itemIds, errors);
+                    ValidateConsumable(consumables[index], ConsumablePath(index), itemDefinitions, errors);
                 }
             }
 
@@ -99,7 +99,8 @@ namespace Mmorpg.WorldData.Abilities
 
         // A loaded catalog must be exactly what the compiler wrote: its format and every rule of
         // the compiler that needs no other catalog are checked, and the revision is computed again
-        // and compared. AbilityItemReferences checks the weapon families against an item catalog.
+        // and compared. AbilityItemReferences checks the weapon families and the consumables' items
+        // against an item catalog.
         public static void ValidateRuntime(AbilityCatalogRuntimeDocument runtime)
         {
             if (runtime == null)
@@ -123,7 +124,8 @@ namespace Mmorpg.WorldData.Abilities
 
         // Checks a valid loaded catalog against the item catalog that a service loads: every
         // weapon family that a requirement names exists, its combat style still fits the
-        // abilities that deal a share of its damage, and every consumable's item exists.
+        // abilities that deal a share of its damage, and every consumable's item exists and is
+        // still a consumable item.
         internal static void ValidateItemReferences(
             AbilityCatalogRuntimeDocument runtime,
             ItemCatalogRuntimeDocument items)
@@ -140,7 +142,7 @@ namespace Mmorpg.WorldData.Abilities
 
             var errors = new List<string>();
             ValidateRuntimeAbilities(runtime, WeaponFamilyStyles(items), errors);
-            ValidateRuntimeConsumables(runtime, ItemIds(items), errors);
+            ValidateRuntimeConsumables(runtime, ItemDefinitions(items), errors);
             if (errors.Count > 0)
             {
                 throw new AbilityValidationException(errors);
@@ -157,9 +159,9 @@ namespace Mmorpg.WorldData.Abilities
                 errors.Add("runtime ability catalog formatVersion must be " + AbilityCatalogFormat.Version + ".");
             }
 
-            if (!IsIdentifier(runtime.CatalogId))
+            if (!ContentLayout.IsValidCatalogId(runtime.CatalogId))
             {
-                errors.Add("runtime ability catalog catalogId must be a content identifier.");
+                errors.Add("runtime ability catalog catalogId must be " + ContentLayout.CatalogIdRule + ".");
             }
 
             if (!IsValidGlobalCooldown(runtime.GlobalCooldownSeconds))
@@ -179,7 +181,9 @@ namespace Mmorpg.WorldData.Abilities
                 errors.Add("runtime ability catalog must hold at most " + AbilityContentRules.MaximumAbilities + " abilities.");
             }
 
+            // The abilities are in ordinal id order, which the default ability bar relies on.
             var ids = new HashSet<string>(StringComparer.Ordinal);
+            string previous = null;
             foreach (var ability in runtime.Abilities)
             {
                 if (ability == null || !IsAbilityId(ability.Id) || !ids.Add(ability.Id))
@@ -189,6 +193,12 @@ namespace Mmorpg.WorldData.Abilities
                 }
 
                 var path = "runtime ability " + ability.Id;
+                if (previous != null && string.CompareOrdinal(previous, ability.Id) > 0)
+                {
+                    errors.Add(path + " is out of id order.");
+                }
+
+                previous = ability.Id;
                 if (!HasRuntimeFields(ability))
                 {
                     errors.Add(path + " is missing a field or a list entry.");
@@ -200,10 +210,10 @@ namespace Mmorpg.WorldData.Abilities
             }
         }
 
-        // itemIds holds every item of the item catalog; without it the items are not checked.
+        // itemDefinitions holds every item of the item catalog; without it the items are not checked.
         private static void ValidateRuntimeConsumables(
             AbilityCatalogRuntimeDocument runtime,
-            HashSet<string> itemIds,
+            IReadOnlyDictionary<string, ItemDefinition> itemDefinitions,
             List<string> errors)
         {
             if (runtime.Consumables == null)
@@ -240,7 +250,7 @@ namespace Mmorpg.WorldData.Abilities
                     continue;
                 }
 
-                ValidateConsumable(ToAuthoring(consumable), path, itemIds, errors);
+                ValidateConsumable(ToAuthoring(consumable), path, itemDefinitions, errors);
             }
 
             ValidateCooldownGroupCount(runtime.Consumables.Select(consumable => consumable?.CooldownGroup), errors);
@@ -382,9 +392,9 @@ namespace Mmorpg.WorldData.Abilities
                 errors.Add("formatVersion must be " + AbilityCatalogFormat.Version + ".");
             }
 
-            if (!IsIdentifier(authoring.CatalogId))
+            if (!ContentLayout.IsValidCatalogId(authoring.CatalogId))
             {
-                errors.Add("catalogId must be a content identifier.");
+                errors.Add("catalogId must be " + ContentLayout.CatalogIdRule + ".");
             }
 
             if (authoring.GlobalCooldownSeconds == null)
@@ -434,17 +444,24 @@ namespace Mmorpg.WorldData.Abilities
         }
 
         // A consumable uses its item on the one who uses it: every effect heals or restores mana
-        // of the user by a base amount alone. itemIds holds every item of the item catalog; without
-        // it the item is not checked.
+        // of the user by a base amount alone. itemDefinitions holds every item of the item catalog;
+        // without it the item is not checked.
         private static void ValidateConsumable(
             ConsumableAuthoringEntry consumable,
             string path,
-            HashSet<string> itemIds,
+            IReadOnlyDictionary<string, ItemDefinition> itemDefinitions,
             List<string> errors)
         {
-            if (itemIds != null && IsIdentifier(consumable.ItemId) && !itemIds.Contains(consumable.ItemId))
+            if (itemDefinitions != null && IsIdentifier(consumable.ItemId))
             {
-                errors.Add(path + ".itemId names unknown item '" + consumable.ItemId + "'.");
+                if (itemDefinitions.TryGetValue(consumable.ItemId, out var item))
+                {
+                    ValidateConsumableItem(item, path + ".itemId", errors);
+                }
+                else
+                {
+                    errors.Add(path + ".itemId names unknown item '" + consumable.ItemId + "'.");
+                }
             }
 
             if (!IsCooldownGroup(consumable.CooldownGroup))
@@ -477,6 +494,40 @@ namespace Mmorpg.WorldData.Abilities
             for (var index = 0; index < consumable.Effects.Length; index++)
             {
                 ValidateConsumableEffect(consumable.Effects[index], path + ".effects[" + Index(index) + "]", errors);
+            }
+        }
+
+        // A use spends one carried item of the definition, so the item is one that is used up: of
+        // a consumable category, and no bag, weapon, ammunition, or equipment. A bag, weapon, or
+        // ammunition counts as present the way ItemCatalogRuntimeVerifier reads it, so an item
+        // catalog that Unity's JsonUtility loaded, with empty nested objects, reads the same.
+        private static void ValidateConsumableItem(ItemDefinition item, string path, List<string> errors)
+        {
+            var named = path + " names item '" + item.Id + "' of category '" + item.Category + "'";
+            if (!AbilityContentRules.IsConsumableItemCategory(item.Category))
+            {
+                errors.Add(named + ", which a consumable cannot name; its category must be one of "
+                    + string.Join(", ", AbilityContentRules.ConsumableItemCategories) + ".");
+            }
+
+            if (item.Bag != null && item.Bag.Slots != null && item.Bag.Slots.Length > 0)
+            {
+                errors.Add(named + ", which is a bag.");
+            }
+
+            if (item.Weapon != null && !string.IsNullOrEmpty(item.Weapon.WeaponFamily))
+            {
+                errors.Add(named + ", which is a weapon.");
+            }
+
+            if (item.Ammunition != null && !string.IsNullOrEmpty(item.Ammunition.AmmunitionFamily))
+            {
+                errors.Add(named + ", which is ammunition.");
+            }
+
+            if (item.EquipmentSlots != null && item.EquipmentSlots.Length > 0)
+            {
+                errors.Add(named + ", which is equipment.");
             }
         }
 
@@ -853,6 +904,14 @@ namespace Mmorpg.WorldData.Abilities
             string path,
             List<string> errors)
         {
+            // No target rule lets an ability damage its own caster.
+            if (damage && string.Equals(effect.Recipient, AbilityEffectRecipientIds.Self, StringComparison.Ordinal))
+            {
+                errors.Add(path + " damages the caster; damage lands only on the target of a '"
+                    + AbilityTargetRuleIds.Hostile + "' ability.");
+                return;
+            }
+
             if (!string.Equals(effect.Recipient, AbilityEffectRecipientIds.Target, StringComparison.Ordinal))
             {
                 return;
@@ -1091,18 +1150,19 @@ namespace Mmorpg.WorldData.Abilities
             return styles;
         }
 
-        private static HashSet<string> ItemIds(ItemCatalogRuntimeDocument items)
+        // Every item definition of the item catalog by id.
+        private static Dictionary<string, ItemDefinition> ItemDefinitions(ItemCatalogRuntimeDocument items)
         {
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var definitions = new Dictionary<string, ItemDefinition>(StringComparer.Ordinal);
             foreach (var definition in items.Definitions ?? Array.Empty<ItemDefinition>())
             {
                 if (definition?.Id != null)
                 {
-                    ids.Add(definition.Id);
+                    definitions[definition.Id] = definition;
                 }
             }
 
-            return ids;
+            return definitions;
         }
 
         // A lower_snake name: lowercase letters, digits, and underscores, starting and ending with

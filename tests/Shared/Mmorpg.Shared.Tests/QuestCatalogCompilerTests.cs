@@ -662,6 +662,29 @@ public sealed class QuestCatalogCompilerTests
         Assert.Contains(errors, error => error == "quest quest.test_wolves reward names unknown item definition 'weapon.iron_sword'.");
     }
 
+    // GameService serves the catalog under its id, so the id follows the rule of that route: a
+    // lowercase letter first and at most 64 characters.
+    [Fact]
+    public void TheCatalogIdIsOneThatGameServiceServes()
+    {
+        const string Error = "catalogId must be a lowercase letter followed by at most 63 lowercase letters, digits, '-', '_', or '.'.";
+        var digitFirst = Catalog(KillQuest());
+        digitFirst.CatalogId = "1core";
+        var tooLong = Catalog(KillQuest());
+        tooLong.CatalogId = new string('a', 65);
+        var longest = Catalog(KillQuest());
+        longest.CatalogId = new string('a', 64);
+        var runtime = Compile(KillQuest());
+        runtime.CatalogId = "1core";
+
+        Assert.Contains(Error, Assert.Throws<QuestValidationException>(() => Compile(digitFirst)).Errors);
+        Assert.Contains(Error, Assert.Throws<QuestValidationException>(() => Compile(tooLong)).Errors);
+        Assert.Equal(longest.CatalogId, Compile(longest).CatalogId);
+        Assert.Contains(
+            "runtime quest catalog " + Error,
+            Assert.Throws<QuestValidationException>(() => QuestCatalogCompiler.ValidateRuntime(runtime)).Errors);
+    }
+
     // The catalog size bounds every list of a character's quests, such as a reset of all of them.
     [Fact]
     public void ACatalogHoldsAtMostTenThousandQuests()

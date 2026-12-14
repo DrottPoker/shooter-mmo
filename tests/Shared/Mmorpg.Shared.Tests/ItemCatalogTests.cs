@@ -282,6 +282,29 @@ public sealed class ItemCatalogTests
         Assert.Contains(errors, error => error.StartsWith("economy.currencyDisplayName is required", StringComparison.Ordinal));
     }
 
+    // GameService serves the catalog under its id, so the id follows the rule of that route: a
+    // lowercase letter first and at most 64 characters.
+    [Fact]
+    public void TheCatalogIdIsOneThatGameServiceServes()
+    {
+        const string Error = "catalogId must be a lowercase letter followed by at most 63 lowercase letters, digits, '-', '_', or '.'.";
+        var digitFirst = ItemCatalogTestData.LoadAuthoring();
+        digitFirst.CatalogId = "1core";
+        var tooLong = ItemCatalogTestData.LoadAuthoring();
+        tooLong.CatalogId = new string('a', 65);
+        var longest = ItemCatalogTestData.LoadAuthoring();
+        longest.CatalogId = new string('a', 64);
+        var runtime = ItemCatalogTestData.Compile();
+        runtime.CatalogId = "1core";
+
+        Assert.Contains(Error, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(digitFirst)).Errors);
+        Assert.Contains(Error, Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogCompiler.Compile(tooLong)).Errors);
+        Assert.Equal(longest.CatalogId, ItemCatalogCompiler.Compile(longest).CatalogId);
+        Assert.Contains(
+            Error,
+            Assert.Throws<ItemCatalogValidationException>(() => ItemCatalogRuntimeVerifier.VerifyAndCanonicalize(runtime)).Errors);
+    }
+
     [Fact]
     public void StructuralChangeChangesDefinitionFingerprint()
     {

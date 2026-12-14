@@ -8,6 +8,9 @@ namespace Mmorpg.Shared.Tests;
 // sword, the Ranged bow, and the Magic staff. Every validation rule has a test here.
 public sealed class AbilityCatalogCompilerTests
 {
+    private const string CatalogIdError =
+        "catalogId must be a lowercase letter followed by at most 63 lowercase letters, digits, '-', '_', or '.'.";
+
     private static readonly Lazy<ItemCatalogRuntimeDocument> Items = new(ItemCatalogTestData.Compile);
 
     [Fact]
@@ -127,16 +130,32 @@ public sealed class AbilityCatalogCompilerTests
         Assert.Contains(error, CatalogErrors(catalog));
     }
 
+    // GameService serves the catalog under its id, so the id follows the rule of that route.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("Core")]
-    public void TheCatalogNeedsAnIdentifier(string? catalogId)
+    [InlineData("1core")]
+    [InlineData("-core")]
+    [InlineData("core/abilities")]
+    public void TheCatalogNeedsACatalogId(string? catalogId)
     {
         var catalog = Catalog(Strike());
         catalog.CatalogId = catalogId;
 
-        Assert.Contains("catalogId must be a content identifier.", CatalogErrors(catalog));
+        Assert.Contains(CatalogIdError, CatalogErrors(catalog));
+    }
+
+    [Fact]
+    public void TheCatalogIdHasAtMostSixtyFourCharacters()
+    {
+        var longest = Catalog(Strike());
+        longest.CatalogId = new string('a', 64);
+        var tooLong = Catalog(Strike());
+        tooLong.CatalogId = new string('a', 65);
+
+        Assert.Equal(longest.CatalogId, AbilityCatalogCompiler.Compile(longest, Items.Value).CatalogId);
+        Assert.Contains(CatalogIdError, CatalogErrors(tooLong));
     }
 
     [Fact]
@@ -712,6 +731,28 @@ public sealed class AbilityCatalogCompilerTests
         Assert.Equal(2, Assert.Single(Compile(strike).Abilities).Effects.Length);
     }
 
+    // No target rule lets an ability damage its own caster.
+    [Theory]
+    [InlineData(AbilityTargetRuleIds.Hostile)]
+    [InlineData(AbilityTargetRuleIds.FriendlyOrSelf)]
+    [InlineData(AbilityTargetRuleIds.Self)]
+    [InlineData(AbilityTargetRuleIds.None)]
+    public void NoAbilityDamagesItsCaster(string targetRule)
+    {
+        var strike = Strike();
+        strike.TargetRule = targetRule;
+        if (AbilityTargetRuleIds.UsesCasterOnly(targetRule))
+        {
+            strike.Range = null;
+        }
+
+        strike.Effects[0].Recipient = AbilityEffectRecipientIds.Self;
+
+        Assert.Contains(
+            "abilities[0].effects[0] damages the caster; damage lands only on the target of a 'hostile' ability.",
+            Errors(strike));
+    }
+
     [Fact]
     public void AWeaponShareOfDamageTakesTheAbilitysOwnStyle()
     {
@@ -789,14 +830,27 @@ public sealed class AbilityCatalogCompilerTests
     {
         var catalog = Compile(Strike());
         catalog.FormatVersion = 1;
+        catalog.CatalogId = "1core";
         catalog.GlobalCooldownSeconds = 0f;
         catalog.Abilities = [catalog.Abilities[0], catalog.Abilities[0]];
 
         var errors = RuntimeErrors(catalog);
 
         Assert.Contains("runtime ability catalog formatVersion must be 2.", errors);
+        Assert.Contains("runtime ability catalog " + CatalogIdError, errors);
         Assert.Contains("runtime ability catalog globalCooldownSeconds must be above 0 and at most 10.", errors);
         Assert.Contains("runtime ability catalog holds a missing, invalid, or duplicate ability 'ability.test_strike'.", errors);
+    }
+
+    // The default ability bar takes the abilities in the order of the loaded catalog.
+    [Fact]
+    public void ARuntimeCatalogListsItsAbilitiesInIdOrder()
+    {
+        var catalog = Compile(Strike(), Bolt());
+        catalog.Abilities = [catalog.Abilities[1], catalog.Abilities[0]];
+        AbilityCatalogCompiler.Stamp(catalog);
+
+        Assert.Contains("runtime ability ability.test_bolt is out of id order.", RuntimeErrors(catalog));
     }
 
     [Fact]
@@ -866,6 +920,70 @@ public sealed class AbilityCatalogCompilerTests
         Assert.Contains("consumables[0].itemId must be a content identifier.", ConsumableErrors(invalid));
         Assert.Contains("consumables contains duplicate itemId 'potion.minor_healing'.", ConsumableErrors(Potion(), Potion()));
         Assert.Contains("consumables[1] is required.", ConsumableErrors(Potion(), null!));
+    }
+
+    [Theory]
+    [InlineData("food.cooked_trout")]
+    [InlineData("potion.minor_mana")]
+    public void AConsumableNamesAFoodOrAPotion(string itemId)
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion(itemId)];
+
+        Assert.Equal(itemId, Assert.Single(AbilityCatalogCompiler.Compile(catalog, Items.Value).Consumables).ItemId);
+    }
+
+    // A use spends one carried item of the definition, so a consumable never names an item that
+    // is kept, such as a weapon, a piece of armor, or a quest item.
+    [Theory]
+    [InlineData("bag.travelers_pack", "bag", ", which is a bag.")]
+    [InlineData("weapon.iron_sword", "weapon", ", which is a weapon.")]
+    [InlineData("ammunition.bronze_arrow", "ammunition", ", which is ammunition.")]
+    [InlineData("armor.leather_boots", "armor", ", which is equipment.")]
+    [InlineData("clothing.wool_hood", "clothing", ", which is equipment.")]
+    [InlineData("quest_item.wolf_fang", "quest_item", null)]
+    [InlineData("material.iron_ore", "material", null)]
+    public void AConsumableNamesNoItemOfAnotherKind(string itemId, string category, string? kindError)
+    {
+        var errors = ConsumableErrors(Potion(itemId));
+
+        var named = "consumables[0].itemId names item '" + itemId + "' of category '" + category + "'";
+        Assert.Contains(named + ", which a consumable cannot name; its category must be one of food, potion.", errors);
+        if (kindError != null)
+        {
+            Assert.Contains(named + kindError, errors);
+        }
+    }
+
+    // Each kind is refused on its own, also for an item of a consumable category, and an empty
+    // nested object, as Unity's JsonUtility loads an absent one, is no such kind.
+    [Fact]
+    public void AConsumableItemIsNoBagWeaponAmmunitionOrEquipment()
+    {
+        var items = ItemCatalogTestData.Compile();
+        var potion = items.Definitions.Single(definition => definition.Id == "potion.minor_healing");
+        potion.Bag = items.Definitions.Single(definition => definition.Id == "bag.travelers_pack").Bag;
+        potion.Weapon = items.Definitions.Single(definition => definition.Id == "weapon.iron_sword").Weapon;
+        potion.Ammunition = items.Definitions.Single(definition => definition.Id == "ammunition.bronze_arrow").Ammunition;
+        potion.EquipmentSlots = [ItemEquipmentSlotIds.MainHand];
+        var mana = items.Definitions.Single(definition => definition.Id == "potion.minor_mana");
+        mana.Bag = new BagDefinition { Slots = [] };
+        mana.Weapon = new ItemWeaponEntry();
+        mana.Ammunition = new ItemAmmunitionEntry();
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion(), Potion("potion.minor_mana", AbilityEffectKindIds.RestoreMana, 30)];
+
+        var errors = Assert.Throws<AbilityValidationException>(() => AbilityCatalogCompiler.Compile(catalog, items)).Errors;
+
+        const string Named = "consumables[0].itemId names item 'potion.minor_healing' of category 'potion'";
+        Assert.Equal(
+            [
+                Named + ", which is a bag.",
+                Named + ", which is a weapon.",
+                Named + ", which is ammunition.",
+                Named + ", which is equipment."
+            ],
+            errors);
     }
 
     [Theory]
@@ -1070,6 +1188,22 @@ public sealed class AbilityCatalogCompilerTests
 
         Assert.Contains(
             "runtime consumable potion.minor_healing.itemId names unknown item 'potion.minor_healing'.",
+            Assert.Throws<AbilityValidationException>(() => AbilityItemReferences.Validate(compiled, items)).Errors);
+    }
+
+    // The item catalog that a service loads may have changed the item since the ability catalog
+    // was compiled.
+    [Fact]
+    public void ALoadedCatalogNeedsAConsumableItemForEveryConsumable()
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion()];
+        var compiled = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        var items = ItemCatalogTestData.Compile();
+        items.Definitions.Single(definition => definition.Id == "potion.minor_healing").Category = "material";
+
+        Assert.Contains(
+            "runtime consumable potion.minor_healing.itemId names item 'potion.minor_healing' of category 'material', which a consumable cannot name; its category must be one of food, potion.",
             Assert.Throws<AbilityValidationException>(() => AbilityItemReferences.Validate(compiled, items)).Errors);
     }
 

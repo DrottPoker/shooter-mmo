@@ -41,6 +41,14 @@ namespace Mmorpg.WorldData.Content
 
         public const int MaximumDefinitionIdLength = 128;
 
+        // GameService serves a catalog below /api/content under its catalog id, so a catalog id
+        // follows the id rule of that route. A GameService test pins the two rules to each other.
+        public const int MaximumCatalogIdLength = 64;
+
+        // The catalog id rule as the compilers state it in their errors.
+        public const string CatalogIdRule =
+            "a lowercase letter followed by at most 63 lowercase letters, digits, '-', '_', or '.'";
+
         private const string DefinitionFileExtension = ".json";
 
         // Every World directory holds these authored files. The SimulationWorker needs the
@@ -322,6 +330,31 @@ namespace Mmorpg.WorldData.Content
 
             var baseName = definitionId.Split('.')[0];
             return !ReservedFileNames.Contains(baseName);
+        }
+
+        // The id of the item, quest, or ability catalog: a lowercase ASCII letter, then lowercase
+        // letters, digits, '-', '_', or '.', at most MaximumCatalogIdLength characters.
+        public static bool IsValidCatalogId(string catalogId)
+        {
+            if (string.IsNullOrEmpty(catalogId)
+                || catalogId.Length > MaximumCatalogIdLength
+                || !(catalogId[0] >= 'a' && catalogId[0] <= 'z'))
+            {
+                return false;
+            }
+
+            foreach (var character in catalogId)
+            {
+                if (!IsLowerAsciiLetterOrDigit(character)
+                    && character != '-'
+                    && character != '_'
+                    && character != '.')
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Lists definition files in id order. Hidden files are ignored; anything else that

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.WorldData.Abilities
 {
@@ -40,6 +41,21 @@ namespace Mmorpg.WorldData.Abilities
         // MaximumConsumableCooldowns, which a test pins.
         public const int MaximumCooldownGroupLength = 64;
         public const int MaximumCooldownGroups = 16;
+
+        // The item categories whose items a consumable may name. The item is also no bag, weapon,
+        // ammunition, or equipment, because a use spends one carried item of its definition.
+        private static readonly string[] ConsumableItemCategoryValues =
+        {
+            ItemCategoryIds.Food,
+            ItemCategoryIds.Potion
+        };
+
+        public static IReadOnlyList<string> ConsumableItemCategories => ConsumableItemCategoryValues;
+
+        public static bool IsConsumableItemCategory(string category)
+        {
+            return category != null && Array.IndexOf(ConsumableItemCategoryValues, category) >= 0;
+        }
     }
 
     // The combat style of an ability: one of CombatStyleIds, or none for an ability that deals no
