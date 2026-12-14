@@ -28,15 +28,19 @@ ARM_TOLERANCE = 10.0
 
 
 def _fist(curl=1.0):
+    # Align each knuckle with the palm before curling, with room for the thumb.
     pose = {}
-    for finger in FINGERS:
-        pose[f"{finger}Proximal_s"] = (("X", -75 * curl),)
-        pose[f"{finger}Intermediate_s"] = (("X", -95 * curl),)
-        pose[f"{finger}Distal_s"] = (("X", -60 * curl),)
-    # The thumb lies over the middle segments of the index and middle fingers.
-    pose["ThumbProximal_s"] = (("X", -18 * curl), ("Z", 10 * curl), ("Y", -5 * curl))
-    pose["ThumbIntermediate_s"] = (("X", -20 * curl),)
-    pose["ThumbDistal_s"] = (("X", -35 * curl),)
+    for finger, bend, roll, spread, middle, tip in (
+            ("Index", 41.8, -7.9, -12, 100.3, 40),
+            ("Middle", 58.8, -4.1, -1.6, 88.3, 65.2),
+            ("Ring", 51.7, 3.2, 2.9, 80, 60.1),
+            ("Little", 27.4, -1, 20.1, 94.8, 40)):
+        pose[f"{finger}Proximal_s"] = (("Z", spread * curl), ("Y", roll * curl), ("X", -bend * curl))
+        pose[f"{finger}Intermediate_s"] = (("X", -middle * curl),)
+        pose[f"{finger}Distal_s"] = (("X", -tip * curl),)
+    pose["ThumbProximal_s"] = (("Z", 6 * curl), ("X", -10 * curl))
+    pose["ThumbIntermediate_s"] = (("X", -13 * curl),)
+    pose["ThumbDistal_s"] = (("X", -15 * curl),)
     return pose
 
 
@@ -50,7 +54,7 @@ POSES = (
                                   "LowerArm_s": (("X", 15),)}),
     ("arms_forward", "Arms forward, elbows bent", {"UpperArm_s": (("X", 80), ("Z", -10)),
                                                    "LowerArm_s": (("X", 70),)}),
-    ("elbows", "Elbows fully bent", {"UpperArm_s": (("X", 25),), "LowerArm_s": (("X", 125),),
+    ("elbows", "Elbows fully bent", {"UpperArm_s": (("X", 25), ("Z", -10)), "LowerArm_s": (("X", 125),),
                                      "Hand_s": (("X", -20),)}),
     ("stride", "Long stride", {"UpperLeg_R": (("X", 55),), "LowerLeg_R": (("X", -60),),
                                "UpperLeg_L": (("X", -30),), "LowerLeg_L": (("X", -35),),

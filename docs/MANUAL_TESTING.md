@@ -4304,6 +4304,26 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    crown included, opens it. A felled tree shows the stump and returns whole
    about 30 seconds later.
 
+### Human Bodies In Blender
+
+1. Run `tools/art/Sync-HumanBase.ps1` on a clean art checkout after a model
+   edit. Open `artifacts/human-base/Human_Base_Rig.blend` and play the
+   timeline. Check both bodies from the front, back and side. The armpits
+   should open gradually, the elbows and knees should bend without folding
+   through themselves, and the thigh should blend into the seated pelvis.
+2. Zoom in on the hands and the face. The curled fingers should stay apart.
+   The eyelids should meet across the eye without exposing a strip of the
+   eyeball. Inspect the jaw and underside of the chin as the mouth opens.
+3. Check `artifacts/human-base/report.txt` for the deformation ranges and
+   matching part boundaries. Inspect the toe islands in the UV Editor on
+   both feet. Every toe should have room for paint on either side of the seam.
+4. Review the fitted shirt with trousers and boots, long sleeves with gloves,
+   and the robe with boots. Look along the hems, cuffs and waistband in the
+   seated and overhead poses. No skin or inner layer should show through a
+   covering layer. Inspect hair and headwear again with the head turned.
+   Complete the [art review](ART_PIPELINE.md#review-approve-and-export-an-asset)
+   before exporting.
+
 ### Human Bodies And Clips
 
 1. In Unity, open `Assets/Prefabs/Player/HumanMaleBody.prefab`. Expected

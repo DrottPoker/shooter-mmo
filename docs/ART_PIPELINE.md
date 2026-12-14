@@ -1968,8 +1968,16 @@ one Blender process per step:
    symmetry, identical topology of both bodies and of every part, at most 15,400
    triangles per character, the upper end of its budget of about 14,000,
    matching cuts and normals between the parts, no texel of `UVMap_Paint` that
-   both sides of a body share, and a report of the color difference across the
-   UV seams.
+   both sides of a body share, no overlapping or collapsed UV triangles within
+   a paint material, and a report of the color difference across the UV seams.
+   The UV check combines the parts and splits faces from their first corner
+   like the client. A shared edge or corner is legal. The rig check measures
+   triangle areas against the bind pose. The range is 0.1 to 5 times the
+   original area on the torso and upper arms with the arms overhead, and
+   0.1 to 3 on the pelvis and thighs while seated. It also checks for
+   intersecting triangle pairs inside those regions, at the elbows in full
+   flexion, in the closed hands, at 118 degrees of knee flexion and with the
+   jaw open 26 degrees. Shared vertices and contact do not count as crossings.
 4. `compare`: the content of each updated character against the committed file
    (objects with their modifiers, constraints, and visibility, the evaluated
    meshes with UVs, normals, and edge flags, vertex weights, the armature with
@@ -2005,18 +2013,21 @@ landmarks, and the cloth chains from the body's surface, so they fit every body.
 The sync adds bones the skeleton has and a rig lacks, such as new cloth chains,
 placed by these rules, and leaves every other bone as it is. Bone heat gives the
 first weights, limited per body zone and per digit, and anatomical rules shape
-them where it matters: the shoulder blends over the deltoid and leaves the chest
-in place; the thigh takes the skin below a boundary that runs through the groin
-crease, over the hip, along the gluteal fold, and through the crotch, with wide
-blends over the buttock and the underwear line and a radial fade at the crotch,
-so a raised thigh leaves no notch; and the knee and elbow blend across the
-joint. The jaw takes the lower face, the eyelids' bones take the lids on a
-skeleton that has them, the eyes, the upper teeth, the lower teeth, and the
-tongue are rigid on their bones, and the weights are mirrored so both sides
-match exactly. Solving the weights again on an unchanged character gives the
-same weights. The tools tell a body's vertices apart by their places, and two
-vertices of one part at one place, such as the bodies' lips where they meet, by
-their order.
+them at the joints. The upper arm, collarbone and upper chest share the
+armpit fold. The front of the thigh blends into the pelvis along the groin
+crease with a gradual transition at the midline. The knees and elbows have
+an extra ring on each side of the joint. The blend follows the bisector of
+the two bones and spreads farther along the inside of the bend. The finger
+joints have individual blends and the web of the thumb shares the movement
+of the palm. The jaw releases the underside of the chin toward the throat.
+The eyelid margins have matching points across the eye and meet at the same
+depth when closed. The eyeballs, upper teeth, lower teeth and tongue are rigid
+on their bones. Weights are mirrored across the body. The two current meshes
+have the same topology and 15,308 triangles each, including those rigid parts.
+A repeat solve on the same input is deterministic. A new solve replaces any
+weights edited directly on the source mesh. The tools tell vertices apart
+by position. When two vertices of a part share a position, as they do where
+the lips meet, the tools distinguish them by their order.
 
 The test poses of the rig review turn the bones from the bind pose. Their upper
 arms were made for arms that hang about 68 degrees below the horizontal, as the

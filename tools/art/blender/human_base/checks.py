@@ -29,7 +29,7 @@ from mathutils.kdtree import KDTree
 
 from art_pipeline import bodies
 
-from . import files
+from . import files, uv_checks
 
 CHARACTERS = ("Male", "Female")
 BODIES = tuple(f"{label}_Body" for label in CHARACTERS)
@@ -313,6 +313,17 @@ def _check_paint_uvs(label, parts, lines, failures):
         return
     mirrored = bodies.mirrored_materials(bodies.source_body(label).data)
     for material in sorted({m.name for o in parts for m in o.data.materials}):
+        triangles = []
+        for obj in parts:
+            mesh = obj.data
+            uv = np.array([item.uv for item in mesh.uv_layers[bodies.PAINT_UV].data])
+            for face in mesh.polygons:
+                if mesh.materials[face.material_index].name != material:
+                    continue
+                # Match the fan split used by the garment coverage checks and the client.
+                loops = list(face.loop_indices)
+                triangles.extend(uv[[loops[0], loops[k], loops[k + 1]]] for k in range(1, len(loops) - 1))
+        failures.extend(f"{label} {material} {bodies.PAINT_UV}: {problem}" for problem in uv_checks.problems(triangles))
         shared = bodies.shared_paint_texels([o.data for o in parts], material, material in mirrored)
         layout = "both sides apart, twice as wide" if material in mirrored else "as the skin UVs"
         lines.append(f"  paint UV map, {material}: {layout}, {shared} texels shared by both sides")
@@ -424,6 +435,7 @@ def rig(model_path, rigged_path, label, skeleton_path):
         found, broken = _lids_closed(label, skeleton.eyelids)
         lines += found
         failures += broken
+    _check_deformation(label, lines, failures)
     slip = _face_on_skull(label)
     lines.append(f"{label}: with the head turned and nodded on the neck, the face moves at most {slip * 1000:.2f} mm "
                  "against the skull")
@@ -431,6 +443,68 @@ def rig(model_path, rigged_path, label, skeleton_path):
         failures.append(f"{label}: the face moves {slip * 1000:.2f} mm against the skull when the head turns on the neck "
                         f"(at most {FACE_SLIP * 1000:.1f}): its skin follows the neck")
     return lines, failures
+
+
+def _crossings(points, triangles):
+    """Count non-adjacent triangles cutting through each other. Ignore tangency and contact."""
+    from mathutils.bvhtree import BVHTree
+
+    tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist(), all_triangles=True)
+    pairs = np.array([(i, j) for i, j in tree.overlap(tree) if i < j], dtype=int).reshape(-1, 2)
+    a, b = triangles[pairs[:, 0]], triangles[pairs[:, 1]]
+    pairs = pairs[~(a[:, :, None] == b[:, None, :]).any(axis=(1, 2))]
+    # Each face must straddle the other face's plane by more than a micron.
+    for first, second in ((0, 1), (1, 0)):
+        a, b = points[triangles[pairs[:, first]]], points[triangles[pairs[:, second]]]
+        normal = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
+        distance = np.einsum("ijk,ik->ij", b - a[:, :1], normal)
+        tolerance = np.linalg.norm(normal, axis=1) * 1e-6
+        pairs = pairs[(distance.min(axis=1) < -tolerance) & (distance.max(axis=1) > tolerance)]
+    return len(pairs)
+
+
+def _check_deformation(label, lines, failures):
+    """Measure armpit stretch and hip compression, then check local folds in the review poses."""
+    from art_pipeline import poses
+
+    arm = bpy.data.objects[label]
+    body = bodies.source_body(label)
+    mesh = body.data
+    mesh.calc_loop_triangles()
+    vertices = np.array([tuple(t.vertices) for t in mesh.loop_triangles])
+    zones = np.array(bodies.ZONES)[bodies.zones_of(body)[[t.polygon_index for t in mesh.loop_triangles]]]
+    rest = bodies.world_positions(body)
+
+    def areas(points, triangles):
+        a, b, c = points[triangles].transpose(1, 0, 2)
+        return np.linalg.norm(np.cross(b - a, c - a), axis=1)
+
+    tests = {name: pose for name, _, pose in poses.POSES}
+    try:
+        for name, parts, low, high in (("arms_up", ("UpperArms", "Torso"), 0.1, 5.0),
+                                       ("sit", ("Pelvis", "Thighs"), 0.10, 3.0)):
+            poses.apply(arm, tests[name])
+            posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            triangles = vertices[np.isin(zones, parts)]
+            ratio = areas(posed, triangles) / np.maximum(areas(rest, triangles), 1e-15)
+            lines.append(f"{label} {name}: triangle areas {ratio.min():.2f} to {ratio.max():.2f} times rest")
+            if not np.isfinite(ratio).all() or ratio.min() < low or ratio.max() > high:
+                failures.append(f"{label} {name}: triangle area outside {low} to {high} times rest in {parts}")
+        for name, pose, parts in (
+                ("arms_up", tests["arms_up"], ("UpperArms", "Torso")),
+                ("elbows", tests["elbows"], ("UpperArms", "Forearms")),
+                ("knees", {"LowerLeg_s": (("X", -118),)}, ("Thighs", "Shins")),
+                ("jaw", {"Jaw": (("X", -26),)}, ("Head", "Neck")),
+                ("fist", tests["fist"], ("Hands",)),
+                ("sit", tests["sit"], ("Pelvis", "Thighs"))):
+            poses.apply(arm, pose)
+            posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            count = _crossings(posed, vertices[np.isin(zones, parts)])
+            lines.append(f"{label} {name}: {count} crossing triangle pairs in {parts}")
+            if count:
+                failures.append(f"{label} {name}: {count} crossing triangle pairs in {parts}")
+    finally:
+        poses.rest(arm)
 
 
 def _face_on_skull(label):
