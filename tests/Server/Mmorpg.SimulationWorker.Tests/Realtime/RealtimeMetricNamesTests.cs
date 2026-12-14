@@ -181,6 +181,8 @@ public sealed class RealtimeMetricNamesTests
                 "simulation_worker.combat.deaths",
                 "simulation_worker.combat.dropped_shots",
                 "simulation_worker.combat.engaged_mobs",
+                "simulation_worker.combat.heals",
+                "simulation_worker.combat.health_restored",
                 "simulation_worker.combat.hits",
                 "simulation_worker.combat.mob_path_plans",
                 "simulation_worker.combat.mob_path_queue",

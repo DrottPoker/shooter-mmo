@@ -376,10 +376,11 @@ namespace Mmorpg.Client.Ui
             return owner != null && views != null && views.LocalPlayer != null;
         }
 
-        // A press uses the slot's ability on the selected target, as AbilityUseFlow decides: a
+        // A press uses the slot's ability on the target it lands on, as AbilityUseFlow decides: a
         // hostile target out of the ability's range is attacked first, which walks the character
-        // in, and the ability waits until it is in range and standing still. While the character
-        // casts, a press sends nothing and says so, as AbilityUseFlow describes.
+        // in, a friend out of a friendly ability's range is walked to, and the ability waits until
+        // it is in range and standing still. While the character casts, a press sends nothing and
+        // says so, as AbilityUseFlow describes.
         internal void PressSlot(int slotIndex)
         {
             if (bar == null || useFlow == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
@@ -400,6 +401,7 @@ namespace Mmorpg.Client.Ui
                 slotStates[slotIndex].Status,
                 target,
                 target != 0 && targetingController.IsHostile(target),
+                target != 0 && targetingController.IsFriend(target),
                 Time.unscaledTime);
         }
 
@@ -408,14 +410,20 @@ namespace Mmorpg.Client.Ui
             return targetingController != null && targetingController.AttackSelectedTarget();
         }
 
-        private bool TrySend(string abilityId)
+        private bool WalkTowardFriend(ulong friend, float range)
+        {
+            return targetingController != null && targetingController.WalkTowardFriend(friend, range);
+        }
+
+        // Sends the ability on the entity the flow names, 0 for the character itself.
+        private bool TrySend(string abilityId, ulong targetEntityId)
         {
             if (abilityController == null)
             {
                 return false;
             }
 
-            if (!abilityController.TryUseAbility(abilityId, out _, out var error))
+            if (!abilityController.TryUseAbility(abilityId, targetEntityId, out _, out var error))
             {
                 ClientLog.Warning(ClientLogCategory.Client, "The ability was not sent: " + error);
                 return false;
@@ -542,7 +550,8 @@ namespace Mmorpg.Client.Ui
                 abilityCatalog != null ? abilityCatalog.GlobalCooldownSeconds : 0f,
                 target,
                 target != 0 && targetingController.IsHostile(target),
-                TargetDistance(target));
+                TargetDistance(target),
+                target != 0 && targetingController.IsFriend(target));
             for (var index = 0; index < slotStates.Length; index++)
             {
                 var ability = slotAbilities[index];
@@ -837,7 +846,7 @@ namespace Mmorpg.Client.Ui
             deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
 
             barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
-            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting);
+            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting, WalkTowardFriend);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
                 var slot = barView[index];

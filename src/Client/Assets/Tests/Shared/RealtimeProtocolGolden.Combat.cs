@@ -272,7 +272,7 @@ namespace Mmorpg.SharedTests
                 "Combat/CombatEventBatch/33 events",
                 CombatEventBatchWire(Enumerable.Range(0, 33).Select(_ => HitWire()).ToArray()));
             r.Rejects("Combat/CombatEventBatch/kind 0", CombatEventBatchWire(CombatEventWire(0)));
-            r.Rejects("Combat/CombatEventBatch/kind 9", CombatEventBatchWire(CombatEventWire(9, abilityId: "ability.heavy_strike")));
+            r.Rejects("Combat/CombatEventBatch/kind 10", CombatEventBatchWire(CombatEventWire(10, abilityId: "ability.heavy_strike")));
             r.Accepts("Combat/CombatEventBatch/attack started", CombatEventBatchWire(AttackStartedWire()));
             r.Accepts("Combat/CombatEventBatch/attack cancelled", CombatEventBatchWire(AttackCancelledWire()));
             r.Rejects("Combat/CombatEventBatch/cancel with a tick", CombatEventBatchWire(AttackCancelledWire(tick: 1)));

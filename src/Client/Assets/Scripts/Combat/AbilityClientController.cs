@@ -161,7 +161,8 @@ namespace Mmorpg.Client.Combat
         }
 
         // Whether the worker answered a use of the ability with ability_not_available in this
-        // session. The client never guesses it; the next session asks again.
+        // session and has not used it since. The client never guesses it; the next session asks
+        // again.
         public bool IsKnownNotAvailable(string abilityId)
         {
             return abilityId != null && notAvailable.Contains(abilityId);
@@ -366,6 +367,11 @@ namespace Mmorpg.Client.Combat
                 && string.Equals(result.Error?.Code, RealtimeAbilityErrorCodes.NotAvailable, StringComparison.Ordinal))
             {
                 notAvailable.Add(result.AbilityId);
+            }
+            else if (result != null && result.Succeeded && !string.IsNullOrEmpty(result.AbilityId))
+            {
+                // A worker that runs the ability now has the last word.
+                notAvailable.Remove(result.AbilityId);
             }
 
             LastResult = result;

@@ -10,7 +10,9 @@ namespace Mmorpg.GameProtocol
         // a death, and an ability name the main hand. Only a hit has an outcome: a dodged hit
         // deals nothing and is neither critical nor blocked, and any other hit deals at least 1.
         // Only an ability event names an ability, and its target is the caster itself when the
-        // ability has no target; the damage it deals comes in Hit events.
+        // ability lands on the caster; the damage it deals comes in Hit events and its healing in
+        // Healed events. A heal names its healer, restores at least 0, leaves at least 1 health,
+        // and is never critical, blocked, or dodged.
         private static bool SatisfiesRules(RealtimeCombatEvent value)
         {
             var hasOutcome = value.Critical || value.Blocked || value.Dodged;
@@ -55,6 +57,14 @@ namespace Mmorpg.GameProtocol
                         && (value.Dodged
                             ? value.Damage == 0 && !value.Critical && !value.Blocked
                             : value.Damage >= 1);
+                case RealtimeCombatEventKind.Healed:
+                    return value.SourceEntityId != 0
+                        && value.Tick == 0
+                        && value.DamageType == RealtimeCombatDamageType.Normal
+                        && value.HealthAfter >= 1
+                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && value.AttackHand == RealtimeCombatAttackHand.MainHand
+                        && !hasOutcome;
                 case RealtimeCombatEventKind.Died:
                     return value.Tick == 0
                         && value.Damage == 0

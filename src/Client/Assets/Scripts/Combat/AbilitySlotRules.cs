@@ -19,7 +19,8 @@ namespace Mmorpg.Client.Combat
         GlobalCooldown,
         NoMana,
 
-        // A hostile ability without a selected target.
+        // A hostile ability without a selected target. A friendly ability never has no target,
+        // since it lands on the character itself without a friend.
         NoTarget,
 
         // A hostile ability whose selected target is not hostile.
@@ -64,7 +65,8 @@ namespace Mmorpg.Client.Combat
             float globalCooldownSeconds,
             ulong targetEntityId,
             bool targetIsHostile,
-            float targetDistance)
+            float targetDistance,
+            bool targetIsFriend = false)
         {
             IsDead = isDead;
             Mana = mana;
@@ -75,6 +77,7 @@ namespace Mmorpg.Client.Combat
             TargetEntityId = targetEntityId;
             TargetIsHostile = targetIsHostile;
             TargetDistance = targetDistance;
+            TargetIsFriend = targetIsFriend;
         }
 
         public bool IsDead { get; }
@@ -93,6 +96,10 @@ namespace Mmorpg.Client.Combat
         public ulong TargetEntityId { get; }
 
         public bool TargetIsHostile { get; }
+
+        // Whether the target is another living character that cannot be attacked, whom a friendly
+        // ability lands on; a friendly ability lands on the character itself otherwise.
+        public bool TargetIsFriend { get; }
 
         // The distance from the character to the target's bounds, or a negative value when the
         // target has no presentation to measure.
@@ -201,9 +208,9 @@ namespace Mmorpg.Client.Combat
         }
 
         // Only a target that the ability can take is measured: a hostile one for a hostile
-        // ability, and another friendly one for a friendly ability. An ability on the caster
-        // alone, a target without a presentation, or a range the client cannot tell is never
-        // out of range here.
+        // ability, and a friend for a friendly ability. An ability on the caster alone, a friendly
+        // ability that lands on the caster, a target without a presentation, or a range the
+        // client cannot tell is never out of range here.
         private static bool IsOutOfRange(AbilityDefinition ability, in AbilitySlotContext context)
         {
             if (AbilityTargetRuleIds.UsesCasterOnly(ability.TargetRule)
@@ -214,7 +221,7 @@ namespace Mmorpg.Client.Combat
             }
 
             var hostile = string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal);
-            if (hostile != context.TargetIsHostile)
+            if (hostile ? !context.TargetIsHostile : !context.TargetIsFriend)
             {
                 return false;
             }
@@ -226,6 +233,34 @@ namespace Mmorpg.Client.Combat
         private static float Share(float remaining, float total)
         {
             return total > 0f ? Mathf.Clamp01(remaining / total) : 1f;
+        }
+    }
+
+    // Who an ability lands on, as the worker resolves it. A hostile ability takes the selected
+    // target. A friendly ability takes the selected target when it is a friend, another living
+    // character that cannot be attacked, and the character itself in every other case; its intent
+    // names the friend, or 0 for the character itself. An ability of the caster alone names 0.
+    public static class AbilityRecipientRules
+    {
+        // The entity id the intent of the ability names.
+        public static ulong IntentTarget(AbilityDefinition ability, ulong targetEntityId, bool targetIsFriend)
+        {
+            if (ability == null
+                || string.Equals(ability.TargetRule, AbilityTargetRuleIds.Hostile, StringComparison.Ordinal))
+            {
+                return targetEntityId;
+            }
+
+            return LandsOnFriend(ability, targetEntityId, targetIsFriend) ? targetEntityId : 0;
+        }
+
+        // Whether a friendly ability lands on another character, whom it may have to walk to.
+        public static bool LandsOnFriend(AbilityDefinition ability, ulong targetEntityId, bool targetIsFriend)
+        {
+            return ability != null
+                && targetEntityId != 0
+                && targetIsFriend
+                && string.Equals(ability.TargetRule, AbilityTargetRuleIds.FriendlyOrSelf, StringComparison.Ordinal);
         }
     }
 

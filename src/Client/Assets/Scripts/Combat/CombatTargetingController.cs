@@ -120,6 +120,39 @@ namespace Mmorpg.Client.Combat
             return entityId != 0 && CombatClickRules.IsHostile(KindOf(entityId), PlayerVersusPlayer);
         }
 
+        // Whether the entity is a friend, whom a friendly ability lands on: another living
+        // character that cannot be attacked, as the worker's rule has it.
+        public bool IsFriend(ulong entityId)
+        {
+            return entityId != 0
+                && combatController != null
+                && (views == null || entityId != views.ControlledEntityId)
+                && KindOf(entityId) == CombatClickTargetKind.Player
+                && !IsHostile(entityId)
+                && combatController.State.TryGetCombatant(entityId, out var state)
+                && state.LifeState == RealtimeCombatLifeState.Alive;
+        }
+
+        // Walks the character toward the friend until it is within the range, as the ability bar
+        // does for a friendly ability out of range. It neither selects, attacks, nor changes the
+        // attack target. True when the walk started; false while the character is dead or casts,
+        // or when the friend has no view to walk to.
+        public bool WalkTowardFriend(ulong entityId, float range)
+        {
+            if (localPlayer == null
+                || !IsFriend(entityId)
+                || CombatClickRules.IsDead(combatController.State.Owner)
+                || (castSource != null && castSource.IsCasting)
+                || views == null
+                || !views.TryGetView(entityId, out var view))
+            {
+                return false;
+            }
+
+            localPlayer.Approach(view.Position, CombatApproachPlanner.ApproachRange(range));
+            return true;
+        }
+
         private bool PlayerVersusPlayer
         {
             get

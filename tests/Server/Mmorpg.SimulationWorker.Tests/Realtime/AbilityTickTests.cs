@@ -31,10 +31,12 @@ public sealed partial class AbilityTickTests
     private const string Cleave = "ability.test_cleave";
     private const string Flurry = "ability.test_flurry";
     private const string SlowStrike = "ability.test_slow_strike";
+    private const string Renew = "ability.test_renew";
     private const string Sword = "test.sword";
     private const string Wand = "test.wand";
     private const string Rod = "test.rod";
     private const string Mail = "test.mail";
+    private const string Robe = "test.robe";
     private const string BodySlot = "body";
     private const uint GlobalCooldown = 45;
     private const uint HeavyStrikeCooldown = 360;
@@ -151,14 +153,16 @@ public sealed partial class AbilityTickTests
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
     }
 
-    // Mend heals, which this slice does not use yet.
+    // An ability of the caster only, which this slice does not use yet.
     [Fact]
     public void AnAbilityOfALaterSliceIsNotAvailable()
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Sword));
+        fixture.SetAbilityBar(caster, Renew, null, null, null, null, null, null, null, null, null);
 
-        AssertRefused(fixture, caster, Mend, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
+        AssertRefused(fixture, caster, Renew, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
+        AssertRefused(fixture, caster, Renew, 0, RealtimeAbilityErrorCodes.NotAvailable);
     }
 
     // The lockout holds to the tick before its end, and is cleared once it ended.
@@ -626,7 +630,8 @@ public sealed partial class AbilityTickTests
         uint startTick = 0,
         CombatRules? rules = null,
         WorldActorRuntime? worldActors = null,
-        bool quests = false)
+        bool quests = false,
+        SimulationInterestManager? interestManager = null)
     {
         var catalog = TestCatalog();
         catalog.WeaponFamilies =
@@ -687,6 +692,12 @@ public sealed partial class AbilityTickTests
                     new ItemStatValueEntry { StatId = GearStatIds.MeleePower, Value = 50 },
                     new ItemStatValueEntry { StatId = GearStatIds.CriticalChance, Value = 25 }
                 ]
+            },
+            new ItemDefinition
+            {
+                Id = Robe,
+                Category = "armor",
+                Stats = [new ItemStatValueEntry { StatId = GearStatIds.HealingPower, Value = 20 }]
             }
         ];
         var fixture = new CombatTickFixture(
@@ -696,7 +707,8 @@ public sealed partial class AbilityTickTests
             quests: quests,
             random: random ?? new LowestRoll(),
             abilities: Abilities(),
-            startTick: startTick);
+            startTick: startTick,
+            interestManager: interestManager);
         Assert.Equal(30, fixture.TickRateHz);
         return fixture;
     }
@@ -713,9 +725,33 @@ public sealed partial class AbilityTickTests
             Ability(Drain, CombatStyleIds.Magic, Requirement(), FixedRange(10f), 200, 0f, false, false, Damage(5, 0)),
             Ability(Cleave, CombatStyleIds.Melee, Requirement(families: ["axe"]), WeaponRange(), 0, 0f, true, false, Damage(0, 100)),
             Ability(Flurry, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100), Damage(0, 100)),
-            Cast(Ability(SlowStrike, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100)), 1f)
+            Cast(Ability(SlowStrike, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100)), 1f),
+            OnTheCasterOnly(Ability(Renew, AbilityCombatStyleIds.None, null!, FixedRange(0f), 0, 0f, true, false, Heal(10)))
         ];
         return catalog;
+    }
+
+    // The ability of the self target rule, whose heal lands on the caster.
+    private static AbilityDefinition OnTheCasterOnly(AbilityDefinition ability)
+    {
+        ability.TargetRule = AbilityTargetRuleIds.Self;
+        foreach (var effect in ability.Effects)
+        {
+            effect.Recipient = AbilityEffectRecipientIds.Self;
+        }
+
+        return ability;
+    }
+
+    private static AbilityEffectDefinition Heal(int baseAmount)
+    {
+        return new AbilityEffectDefinition
+        {
+            Kind = AbilityEffectKindIds.Heal,
+            Recipient = AbilityEffectRecipientIds.Target,
+            DamageType = string.Empty,
+            Amount = new AbilityAmountDefinition { Base = baseAmount, WeaponPercent = 0, Stat = GearStatIds.HealingPower, StatPercent = 100 }
+        };
     }
 
     private static AbilityDefinition Cast(AbilityDefinition ability, float castTimeSeconds)

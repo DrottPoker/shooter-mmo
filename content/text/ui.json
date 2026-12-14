@@ -39,12 +39,12 @@
       "text": "{percent}% of weapon damage"
     },
     {
-      "key": "ui/abilities/heal",
-      "text": "Heals {amount}"
-    },
-    {
       "key": "ui/abilities/heal-formula",
       "text": "Heals {formula}"
+    },
+    {
+      "key": "ui/abilities/heal-parts",
+      "text": "Heals {amount} ({formula})"
     },
     {
       "key": "ui/abilities/heal-range",
@@ -85,6 +85,10 @@
     {
       "key": "ui/abilities/range",
       "text": "{range} m range"
+    },
+    {
+      "key": "ui/abilities/target-friendly-or-self",
+      "text": "On yourself or a friendly target"
     },
     {
       "key": "ui/abilities/weapon-range",
@@ -305,6 +309,10 @@
     {
       "key": "ui/combat/failed",
       "text": "That did not work."
+    },
+    {
+      "key": "ui/combat/healed",
+      "text": "+{amount}"
     },
     {
       "key": "ui/combat/hit-blocked",
