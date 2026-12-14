@@ -31,6 +31,33 @@ namespace Mmorpg.Client.Tests.EditMode
             ItemPresentationCatalogLoader.ResetCache();
         }
 
+        // A potion's tooltip tells what it restores and its cooldown, and the time left while its
+        // group cools down, from the real catalog and texts.
+        [Test]
+        public void APotionTooltipTellsWhatItRestoresAndItsCooldown()
+        {
+            var texts = TextCatalog.Create(new[] { FixtureTexts.UiTable() });
+            var abilities = AbilityBarTests.Load(texts);
+            Assert.That(abilities.TryGetConsumable("potion.minor_healing", out var healing), Is.True);
+            Assert.That(abilities.TryGetConsumable("potion.minor_mana", out var mana), Is.True);
+            Assert.That(abilities.TryGetConsumable("fixture.ore", out _), Is.False);
+
+            Assert.That(
+                InventorySlotPresentation.ConsumableLines(texts, healing, 0f),
+                Is.EqualTo("Use: Restores 40 health.\nCooldown: 1 min"));
+            Assert.That(
+                InventorySlotPresentation.ConsumableLines(texts, mana, 41.2f),
+                Is.EqualTo("Use: Restores 30 mana.\nCooldown: 1 min\nReady in 42 s"));
+            Assert.That(InventorySlotPresentation.DurationText(texts, 90f), Is.EqualTo("1 min 30 s"));
+            Assert.That(InventorySlotPresentation.DurationText(texts, 0.2f), Is.EqualTo("1 s"));
+            Assert.That(InventorySlotPresentation.ConsumableLines(texts, null, 0f), Is.Empty);
+
+            var potion = new InventoryItem(Guid.NewGuid(), "fixture.potion", 2, 1, Array.Empty<InventoryPolicy>());
+            var tooltip = InventorySlotPresentation.BuildItemTooltip(catalog, potion, "Slot", null, "Use: Restores 40 health.");
+            Assert.That(tooltip, Does.Contain("\nUse: Restores 40 health.\n"));
+            Assert.That(tooltip, Does.EndWith("Slot"));
+        }
+
         [Test]
         public void PaperDollPutsTheSlotsAroundTheCharacterAndTheHandsBelow()
         {

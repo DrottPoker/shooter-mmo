@@ -108,7 +108,8 @@ namespace Mmorpg.Client.Combat
             get { return pendingBarOperationId != Guid.Empty; }
         }
 
-        // The newest cooldowns of the controlled character, or null before the first.
+        // The newest cooldowns of the controlled character, its consumable cooldown groups
+        // included, or null before the first.
         public RealtimeOwnerAbilityState State { get; private set; }
 
         // The newest answer, or null before the first of the session.
@@ -161,7 +162,8 @@ namespace Mmorpg.Client.Combat
         }
 
         // Whether the worker answered a use of the ability with ability_not_available in this
-        // session. The client never guesses it; the next session asks again.
+        // session and has not used it since. The client never guesses it; the next session asks
+        // again.
         public bool IsKnownNotAvailable(string abilityId)
         {
             return abilityId != null && notAvailable.Contains(abilityId);
@@ -297,6 +299,50 @@ namespace Mmorpg.Client.Combat
             return remaining;
         }
 
+        // The running consumable cooldown groups by the client's server clock, in the state's
+        // order, with the seconds each has left; a group whose end the clock has passed is left out.
+        public static IReadOnlyList<KeyValuePair<string, float>> RemainingConsumableCooldowns(
+            RealtimeOwnerAbilityState state,
+            CombatServerClock clock)
+        {
+            var remaining = new List<KeyValuePair<string, float>>();
+            if (state == null || !clock.IsKnown || state.ConsumableCooldowns == null)
+            {
+                return remaining;
+            }
+
+            foreach (var cooldown in state.ConsumableCooldowns)
+            {
+                Add(remaining, cooldown.Group, clock.SecondsUntil(cooldown.EndTick));
+            }
+
+            return remaining;
+        }
+
+        // The seconds left of a consumable cooldown group by the client's server clock, or 0 when
+        // it does not run.
+        public static float ConsumableCooldownSecondsLeft(
+            RealtimeOwnerAbilityState state,
+            CombatServerClock clock,
+            string group)
+        {
+            if (state == null || !clock.IsKnown || state.ConsumableCooldowns == null)
+            {
+                return 0f;
+            }
+
+            var cooldowns = state.ConsumableCooldowns;
+            for (var index = 0; index < cooldowns.Length; index++)
+            {
+                if (string.Equals(cooldowns[index].Group, group, StringComparison.Ordinal))
+                {
+                    return Mathf.Max(0f, clock.SecondsUntil(cooldowns[index].EndTick));
+                }
+            }
+
+            return 0f;
+        }
+
         // The running cast for the Debug menu: the ability, its release tick, and the seconds left
         // by the client's server clock, or "none".
         public static string CastText(bool isCasting, AbilityCast cast, CombatServerClock clock)
@@ -366,6 +412,11 @@ namespace Mmorpg.Client.Combat
                 && string.Equals(result.Error?.Code, RealtimeAbilityErrorCodes.NotAvailable, StringComparison.Ordinal))
             {
                 notAvailable.Add(result.AbilityId);
+            }
+            else if (result != null && result.Succeeded && !string.IsNullOrEmpty(result.AbilityId))
+            {
+                // A worker that runs the ability now has the last word.
+                notAvailable.Remove(result.AbilityId);
             }
 
             LastResult = result;

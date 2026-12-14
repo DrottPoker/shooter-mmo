@@ -154,6 +154,14 @@ internal sealed class PlayerCombatSession(ActiveSimulationSession session, Realt
     // A client operation that may change an equipment slot is in flight, so attacks wait.
     public bool EquipmentChangePending { get; set; }
 
+    // A use of a consumable started and has not finished, so no other use starts. It outlives a
+    // reconnect and clears when the use finishes, committed or not.
+    public bool ConsumableUseInFlight { get; set; }
+
+    // The character died while its use was in flight, so a committed spend starts the cooldown
+    // group but restores nothing, also after a respawn. Clears with the use.
+    public bool ConsumableUseVoided { get; set; }
+
     // Item-state revisions that only this session's own batches produced, in order. A
     // client intent computed on one of them is forwarded with the newest.
     public List<long> BatchRevisionChain { get; } = [];

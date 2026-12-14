@@ -4,6 +4,7 @@ using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Security;
 using Mmorpg.Server.Common.Identity;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Items;
 using HttpJsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
@@ -41,6 +42,8 @@ internal sealed class SimulationItemMutationService(
                 route.ExecuteSwapAsync(actor, request, token),
             [ItemOperationKinds.Destroy] = static (route, actor, request, token) =>
                 route.ExecuteDestroyAsync(actor, request, token),
+            [ItemOperationKinds.ConsumeCarriedItem] = static (route, actor, request, token) =>
+                route.ExecuteConsumeCarriedAsync(actor, request, token),
             [ItemOperationKinds.ClaimRecoveryDelivery] = static (route, actor, request, token) =>
                 route.ExecuteRecoveryClaimAsync(actor, request, token),
             [ItemOperationKinds.ApplyItemPolicy] = static (route, actor, request, token) =>
@@ -338,6 +341,29 @@ internal sealed class SimulationItemMutationService(
                         request.ItemInstanceId!.Value,
                         request.ExpectedItemRevision!.Value,
                         "player_destroyed")),
+                cancellationToken)
+            : null;
+    }
+
+    // A use: the worker started it after its own checks and spends one carried item of the
+    // definition, which the request names in its fields.
+    private Task<ItemTransactionResult>? ExecuteConsumeCarriedAsync(
+        ItemTransactionActor actor,
+        SimulationItemOperationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var fields = SimulationItemOperationBinding.Read<ConsumeCarriedItemFields>(
+            request.Fields,
+            jsonOptions.Value.SerializerOptions);
+        return ContentLayout.IsValidDefinitionId(fields.DefinitionId!)
+            ? transactionService.ExecuteAsync(
+                new ItemTransactionRequest<ConsumeCarriedItemCommand>(
+                    request.OperationId,
+                    actor,
+                    new ConsumeCarriedItemCommand(
+                        request.CharacterId,
+                        request.ExpectedCharacterRevision,
+                        fields.DefinitionId!)),
                 cancellationToken)
             : null;
     }

@@ -5,9 +5,12 @@ namespace Mmorpg.WorldData.Abilities
 {
     public static class AbilityCatalogFormat
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public const string AbilitiesDirectoryName = "abilities";
         public const string CatalogFileName = "core.ability-catalog.json";
+
+        // One file per consumable below the abilities directory, named after its item id.
+        public const string ConsumablesDirectoryName = "consumables";
 
         // Every ability id starts with this, followed by a lower_snake name.
         public const string IdPrefix = "ability.";
@@ -29,6 +32,14 @@ namespace Mmorpg.WorldData.Abilities
         public const float MaximumGlobalCooldownSeconds = 10f;
         public const int MaximumBaseAmount = 100_000;
         public const int MaximumPercent = 1000;
+        public const int MaximumConsumables = 500;
+
+        // A cooldown group is a lower_snake name, which the owner's ability state carries. Every
+        // group of the catalog can run at once, and the owner's ability state carries them all, so
+        // both limits equal RealtimeProtocolLimits.MaximumCooldownGroupLength and
+        // MaximumConsumableCooldowns, which a test pins.
+        public const int MaximumCooldownGroupLength = 64;
+        public const int MaximumCooldownGroups = 16;
     }
 
     // The combat style of an ability: one of CombatStyleIds, or none for an ability that deals no
@@ -87,7 +98,10 @@ namespace Mmorpg.WorldData.Abilities
         public const string Damage = "damage";
         public const string Heal = "heal";
 
-        private static readonly string[] Values = { Damage, Heal };
+        // Restores an amount of mana. For now only a consumable has it.
+        public const string RestoreMana = "restore_mana";
+
+        private static readonly string[] Values = { Damage, Heal, RestoreMana };
 
         public static IReadOnlyList<string> All => Values;
 
@@ -120,6 +134,20 @@ namespace Mmorpg.WorldData.Abilities
         public string CatalogId;
         public float? GlobalCooldownSeconds;
         public AbilityAuthoringEntry[] Abilities;
+
+        // Null for none.
+        public ConsumableAuthoringEntry[] Consumables;
+    }
+
+    // What using one item of a definition does: its effects on the one who uses it, and the
+    // cooldown group that the use starts. A consumable has no text of its own; the item has its name.
+    [Serializable]
+    public sealed class ConsumableAuthoringEntry
+    {
+        public string ItemId;
+        public string CooldownGroup;
+        public float? CooldownSeconds;
+        public AbilityEffectAuthoringEntry[] Effects;
     }
 
     [Serializable]
@@ -195,6 +223,19 @@ namespace Mmorpg.WorldData.Abilities
         public string Revision;
         public float GlobalCooldownSeconds;
         public AbilityDefinition[] Abilities;
+
+        // In ordinal order of the item ids.
+        public ConsumableDefinition[] Consumables;
+    }
+
+    // Every effect lands on the one who uses the item, with a base amount only.
+    [Serializable]
+    public sealed class ConsumableDefinition
+    {
+        public string ItemId;
+        public string CooldownGroup;
+        public float CooldownSeconds;
+        public AbilityEffectDefinition[] Effects;
     }
 
     [Serializable]
@@ -235,7 +276,7 @@ namespace Mmorpg.WorldData.Abilities
         public string Kind;
         public string Recipient;
 
-        // Empty for a heal.
+        // Empty for a heal and a mana restore.
         public string DamageType;
         public AbilityAmountDefinition Amount;
     }

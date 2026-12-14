@@ -9,6 +9,9 @@
       "definitionId": "potion.minor_healing"
     },
     {
+      "definitionId": "potion.minor_mana"
+    },
+    {
       "definitionId": "food.cooked_trout"
     },
     {

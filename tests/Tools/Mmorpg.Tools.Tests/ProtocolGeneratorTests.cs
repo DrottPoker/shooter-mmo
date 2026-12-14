@@ -32,7 +32,7 @@ public sealed class ProtocolGeneratorTests
     {
         var result = ProtocolGeneration.Run(ProtocolGeneratorOptions.Create(RepositoryPaths.Root, verifyOnly: true));
 
-        Assert.Equal(54, result.Model.Version);
+        Assert.Equal(56, result.Model.Version);
         Assert.Equal(56, result.Model.Messages.Count);
     }
 

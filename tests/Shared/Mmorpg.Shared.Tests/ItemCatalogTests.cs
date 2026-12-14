@@ -36,6 +36,7 @@ public sealed class ItemCatalogTests
         "material.oak_log",
         "material.wolf_pelt",
         "potion.minor_healing",
+        "potion.minor_mana",
         "quest_item.alpha_fang",
         "quest_item.sealed_letter",
         "quest_item.wolf_fang",

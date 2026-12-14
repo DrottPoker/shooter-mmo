@@ -271,7 +271,7 @@ namespace Mmorpg.GameProtocol
         AbilityIntentResult = 52,
 
         /// <summary>
-        /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+        /// The owner's ability cooldowns: the end of the global cooldown, every ability cooldown, and every consumable cooldown group that still runs. The worker sends it after every JoinAccepted and whenever one of them changed.
         /// </summary>
         OwnerAbilityState = 53,
 
@@ -436,6 +436,16 @@ namespace Mmorpg.GameProtocol
         public const int MaximumAbilityCooldowns = 64;
 
         /// <summary>
+        /// Running consumable cooldown groups in one owner ability state.
+        /// </summary>
+        public const int MaximumConsumableCooldowns = 16;
+
+        /// <summary>
+        /// Characters in a consumable cooldown group.
+        /// </summary>
+        public const int MaximumCooldownGroupLength = 64;
+
+        /// <summary>
         /// Slots of an ability bar, each empty or one ability.
         /// </summary>
         public const int AbilityBarSlotCount = 10;
@@ -482,7 +492,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 54;
+        public const ushort Version = 56;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -569,6 +579,8 @@ namespace Mmorpg.GameProtocol
         private const int MaximumCorpseSectionSlotCapacity = RealtimeProtocolLimits.MaximumCorpseSectionSlotCapacity;
         private const int MaximumCombatEventsPerBatch = RealtimeProtocolLimits.MaximumCombatEventsPerBatch;
         private const int MaximumAbilityCooldowns = RealtimeProtocolLimits.MaximumAbilityCooldowns;
+        private const int MaximumConsumableCooldowns = RealtimeProtocolLimits.MaximumConsumableCooldowns;
+        private const int MaximumCooldownGroupLength = RealtimeProtocolLimits.MaximumCooldownGroupLength;
         private const int AbilityBarSlotCount = RealtimeProtocolLimits.AbilityBarSlotCount;
         private const int MinimumAdminSpeedPercent = RealtimeProtocolLimits.MinimumAdminSpeedPercent;
         private const int MaximumAdminSpeedPercent = RealtimeProtocolLimits.MaximumAdminSpeedPercent;

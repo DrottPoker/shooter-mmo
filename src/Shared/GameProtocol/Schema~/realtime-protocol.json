@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 54,
+    "version": 56,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -282,6 +282,18 @@
       "description": "Running ability cooldowns in one owner ability state."
     },
     {
+      "name": "MaximumConsumableCooldowns",
+      "value": 16,
+      "visibility": "public",
+      "description": "Running consumable cooldown groups in one owner ability state."
+    },
+    {
+      "name": "MaximumCooldownGroupLength",
+      "value": 64,
+      "visibility": "public",
+      "description": "Characters in a consumable cooldown group."
+    },
+    {
       "name": "AbilityBarSlotCount",
       "value": 10,
       "visibility": "public",
@@ -349,7 +361,8 @@
         { "name": "MergeStacks", "value": 5 },
         { "name": "Destroy", "value": 6 },
         { "name": "ClaimRecoveryDelivery", "value": 7 },
-        { "name": "SwapContainerItems", "value": 8 }
+        { "name": "SwapContainerItems", "value": 8 },
+        { "name": "Use", "value": 9 }
       ]
     },
     {
@@ -527,7 +540,8 @@
         { "name": "AttackCancelled", "value": 5 },
         { "name": "AbilityStarted", "value": 6 },
         { "name": "AbilityReleased", "value": 7 },
-        { "name": "AbilityCancelled", "value": 8 }
+        { "name": "AbilityCancelled", "value": 8 },
+        { "name": "Healed", "value": 9 }
       ]
     },
     {
@@ -1256,7 +1270,7 @@
         {
           "name": "SourceEntityId",
           "type": "u64",
-          "description": "The attacker, caster, or killer, or 0 when none is known."
+          "description": "The attacker, caster, healer, or killer, or 0 when none is known."
         },
         { "name": "TargetEntityId", "type": "u64", "minimum": 1, "description": "The combatant the event is about." },
         {
@@ -1264,9 +1278,9 @@
           "type": "u32",
           "description": "For a started attack or ability, the server tick at which it releases; for a released attack, the server tick at which it hits, and for a released ability, the server tick at which its effects land."
         },
-        { "name": "Damage", "type": "i32", "minimum": 0, "description": "For a hit, the damage dealt." },
+        { "name": "Damage", "type": "i32", "minimum": 0, "description": "For a hit, the damage dealt; for a heal, the health restored, 0 on full health." },
         { "name": "DamageType", "type": "CombatDamageType", "description": "For a hit, the damage type; Normal otherwise." },
-        { "name": "HealthAfter", "type": "i32", "minimum": 0, "description": "For a hit, the target's health afterwards." },
+        { "name": "HealthAfter", "type": "i32", "minimum": 0, "description": "For a hit or a heal, the target's health afterwards." },
         {
           "name": "AttackStyle",
           "type": "CombatAttackStyle",
@@ -1307,6 +1321,20 @@
           "type": "string",
           "maxLength": "MaximumDefinitionIdLength",
           "description": "The ability, by its id in the ability catalog."
+        },
+        { "name": "EndTick", "type": "u32", "description": "The server tick at which the cooldown is over." }
+      ]
+    },
+    {
+      "name": "ConsumableCooldown",
+      "family": "Combat",
+      "description": "One running cooldown group of the owner's consumables: the group and the server tick at which it ends.",
+      "fields": [
+        {
+          "name": "Group",
+          "type": "string",
+          "maxLength": "MaximumCooldownGroupLength",
+          "description": "The cooldown group, by its name in the ability catalog."
         },
         { "name": "EndTick", "type": "u32", "description": "The server tick at which the cooldown is over." }
       ]
@@ -1806,6 +1834,12 @@
             "minCount": 1,
             "maxCount": "MaximumItemOperationItems",
             "description": "The claimed items and their expected revisions."
+          },
+          {
+            "name": "DefinitionId",
+            "type": "string",
+            "maxLength": "MaximumDefinitionIdLength",
+            "description": "The item definition of which a use spends one carried item."
           }
         ],
         "cases": [
@@ -1871,6 +1905,10 @@
               { "field": "DestinationContainerId", "nonEmpty": true },
               { "field": "Items" }
             ]
+          },
+          {
+            "kinds": [ { "kind": "Use", "factory": "CreateUse" } ],
+            "fields": [ { "field": "DefinitionId" } ]
           }
         ]
       }
@@ -3671,7 +3709,7 @@
       "direction": "serverToClient",
       "channel": "WorldChannel",
       "delivery": "reliableOrdered",
-      "description": "The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.",
+      "description": "The owner's ability cooldowns: the end of the global cooldown, every ability cooldown, and every consumable cooldown group that still runs. The worker sends it after every JoinAccepted and whenever one of them changed.",
       "parameter": "state",
       "rules": true,
       "runtimeSizeCheck": true,
@@ -3689,6 +3727,14 @@
           "minCount": 0,
           "maxCount": "MaximumAbilityCooldowns",
           "description": "Every ability cooldown that is not over at ServerTick, in the ordinal order of the ability ids, each ability at most once."
+        },
+        {
+          "name": "ConsumableCooldowns",
+          "type": "array",
+          "items": "ConsumableCooldown",
+          "minCount": 0,
+          "maxCount": "MaximumConsumableCooldowns",
+          "description": "Every consumable cooldown group that is not over at ServerTick, in the ordinal order of the groups, each group at most once."
         }
       ]
     },

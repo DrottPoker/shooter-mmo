@@ -8,12 +8,13 @@ using UnityEngine;
 namespace Mmorpg.Client.Combat
 {
     // The compiled ability catalog that the client resolved at start, the same one SimulationWorker
-    // runs with. It gives the definitions by id, in ordinal id order, and the global cooldown; the
-    // names and descriptions are in the ability text table.
+    // runs with. It gives the definitions by id, in ordinal id order, the global cooldown, and the
+    // consumables by item id; the names and descriptions are in the ability text table.
     public sealed class ClientAbilityCatalog
     {
         private readonly Dictionary<string, AbilityDefinition> definitions;
         private readonly AbilityDefinition[] ordered;
+        private readonly Dictionary<string, ConsumableDefinition> consumables;
 
         private ClientAbilityCatalog(AbilityCatalogRuntimeDocument runtime, TextCatalog texts)
         {
@@ -25,6 +26,13 @@ namespace Mmorpg.Client.Combat
             for (var index = 0; index < ordered.Length; index++)
             {
                 definitions.Add(ordered[index].Id, ordered[index]);
+            }
+
+            var runtimeConsumables = runtime.Consumables ?? Array.Empty<ConsumableDefinition>();
+            consumables = new Dictionary<string, ConsumableDefinition>(runtimeConsumables.Length, StringComparer.Ordinal);
+            for (var index = 0; index < runtimeConsumables.Length; index++)
+            {
+                consumables.Add(runtimeConsumables[index].ItemId, runtimeConsumables[index]);
             }
         }
 
@@ -149,6 +157,13 @@ namespace Mmorpg.Client.Combat
         public bool TryGetDefinition(string abilityId, out AbilityDefinition definition)
         {
             return definitions.TryGetValue(abilityId ?? string.Empty, out definition);
+        }
+
+        // The consumable of an item definition, such as a potion, or false for an item that cannot
+        // be used.
+        public bool TryGetConsumable(string itemId, out ConsumableDefinition consumable)
+        {
+            return consumables.TryGetValue(itemId ?? string.Empty, out consumable);
         }
 
         // The ability's name from the text table, or its id when the catalog does not know it.

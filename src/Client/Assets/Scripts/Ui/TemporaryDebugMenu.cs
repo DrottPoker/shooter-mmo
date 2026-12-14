@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using Mmorpg.Client.Combat;
@@ -131,6 +132,7 @@ namespace Mmorpg.Client.Ui
         private TextMeshProUGUI abilityResult;
         private TextMeshProUGUI abilityCast;
         private TextMeshProUGUI abilityCooldowns;
+        private TextMeshProUGUI consumableCooldowns;
         private TemporaryDebugAbilityBarSection abilityBar;
 
         public bool IsOpen
@@ -368,6 +370,7 @@ namespace Mmorpg.Client.Ui
             abilityResult = TemporaryMenuWindow.AddValue(page, "Last result");
             abilityCast = TemporaryMenuWindow.AddValue(page, "Cast");
             abilityCooldowns = TemporaryMenuWindow.AddValue(page, "Cooldowns");
+            consumableCooldowns = TemporaryMenuWindow.AddValue(page, "Item cooldowns");
             TemporaryMenuWindow.AddNote(
                 page,
                 "The worker checks every rule and answers with an error code; the client checks "
@@ -621,6 +624,7 @@ namespace Mmorpg.Client.Ui
                 Set(abilityResult, "-", WorldDebugHealth.Unavailable);
                 Set(abilityCast, "-", WorldDebugHealth.Unavailable);
                 Set(abilityCooldowns, "-", WorldDebugHealth.Unavailable);
+                Set(consumableCooldowns, "-", WorldDebugHealth.Unavailable);
                 abilityBar?.Refresh();
                 return;
             }
@@ -653,10 +657,16 @@ namespace Mmorpg.Client.Ui
                 abilityCast,
                 AbilityClientController.CastText(abilities.IsCasting, abilities.Cast, clock),
                 abilities.IsCasting ? WorldDebugHealth.Neutral : WorldDebugHealth.Unavailable);
-            var remaining = AbilityClientController.RemainingCooldowns(abilities.State, clock, "global");
+            SetCooldowns(abilityCooldowns, AbilityClientController.RemainingCooldowns(abilities.State, clock, "global"));
+            SetCooldowns(consumableCooldowns, AbilityClientController.RemainingConsumableCooldowns(abilities.State, clock));
+        }
+
+        // One running cooldown a line, with its seconds left, or "none".
+        private void SetCooldowns(TextMeshProUGUI value, IReadOnlyList<KeyValuePair<string, float>> remaining)
+        {
             if (remaining.Count == 0)
             {
-                Set(abilityCooldowns, "none", WorldDebugHealth.Unavailable);
+                Set(value, "none", WorldDebugHealth.Unavailable);
                 return;
             }
 
@@ -670,7 +680,7 @@ namespace Mmorpg.Client.Ui
                     .Append(" s");
             }
 
-            Set(abilityCooldowns, text.ToString());
+            Set(value, text.ToString());
         }
 
         private void RefreshPosition()

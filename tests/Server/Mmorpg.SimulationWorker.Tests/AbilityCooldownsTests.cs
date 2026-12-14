@@ -2,8 +2,8 @@ using Mmorpg.SimulationWorker.Combat;
 
 namespace Mmorpg.SimulationWorker.Tests;
 
-// A character's ability cooldowns: each ends at the tick its end tick names, also across the wrap
-// of the server tick, and pruning drops exactly the ended ones.
+// A character's ability cooldowns and consumable cooldown groups: each ends at the tick its end
+// tick names, also across the wrap of the server tick, and pruning drops exactly the ended ones.
 public sealed class AbilityCooldownsTests
 {
     [Fact]
@@ -60,6 +60,34 @@ public sealed class AbilityCooldownsTests
         Assert.Null(cooldowns.GlobalEndTick);
         Assert.Equal(["ability.B", "ability.a"], cooldowns.EndTicks.Keys);
         cooldowns.Prune(130);
+        Assert.True(cooldowns.IsEmpty);
+    }
+
+    // A group runs for at least one tick, beside the ability cooldowns and without the global
+    // cooldown, and pruning drops it once it ended.
+    [Fact]
+    public void AConsumableGroupRunsAtLeastOneTickAndIsPrunedInOrdinalOrder()
+    {
+        var cooldowns = new AbilityCooldowns();
+
+        cooldowns.StartGroup("potion", 1800, 100);
+        cooldowns.StartGroup("elixir", 0, 100);
+        cooldowns.StartGroup("Potion", 10, uint.MaxValue);
+
+        Assert.Null(cooldowns.GlobalEndTick);
+        Assert.Empty(cooldowns.EndTicks);
+        Assert.Equal(["Potion", "elixir", "potion"], cooldowns.GroupEndTicks.Keys);
+        Assert.Equal(9u, cooldowns.GroupEndTicks["Potion"]);
+        Assert.True(cooldowns.IsGroupRunning("elixir", 100));
+        Assert.False(cooldowns.IsGroupRunning("elixir", 101));
+        Assert.True(cooldowns.IsGroupRunning("potion", 1899));
+        Assert.False(cooldowns.IsGroupRunning("potion", 1900));
+        Assert.False(cooldowns.IsGroupRunning("other", 100));
+
+        cooldowns.Prune(101);
+
+        Assert.Equal(["potion"], cooldowns.GroupEndTicks.Keys);
+        cooldowns.Prune(1900);
         Assert.True(cooldowns.IsEmpty);
     }
 }

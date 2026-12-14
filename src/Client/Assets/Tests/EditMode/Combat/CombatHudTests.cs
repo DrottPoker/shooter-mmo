@@ -72,6 +72,25 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, null), Is.EqualTo("You are already casting."));
         }
 
+        // Every refusal of a potion's use says why in its own words on the message line.
+        [Test]
+        public void EveryConsumableRefusalHasItsOwnText()
+        {
+            var generic = texts.Get("ui/combat/failed");
+            var codes = Codes(typeof(RealtimeConsumableErrorCodes)).ToArray();
+            Assert.That(codes, Has.Length.EqualTo(5));
+            foreach (var code in codes)
+            {
+                var text = HudMessageLine.TextFor(texts, code, "diagnostic", null);
+                Assert.That(text, Is.Not.Empty, code);
+                Assert.That(text, Is.Not.EqualTo(generic), code);
+                Assert.That(text, Does.Not.Contain(code), code);
+            }
+
+            Assert.That(HudMessageLine.TextFor(texts, RealtimeConsumableErrorCodes.OnCooldown, null, null), Is.EqualTo("That is not ready yet."));
+            Assert.That(HudMessageLine.TextFor(texts, RealtimeConsumableErrorCodes.NoEffect, null, null), Is.EqualTo("That would have no effect."));
+        }
+
         // A weapon requirement names the weapon that the ability needs; a code without a text,
         // or none at all, shows the plain failure and never the code.
         [Test]
@@ -153,9 +172,15 @@ namespace Mmorpg.Client.Tests.EditMode
                 AbilityTooltip.Text(catalog, Ability(FireBolt), new AbilityTooltip.Inputs(true, Staff, stats), null),
                 Is.EqualTo("<b>Fire Bolt</b>\n12 Mana\n10 m range\n2 s cast\n8 s cooldown\n\n"
                     + "Hurls a bolt of fire at your target.\nDeals 50 damage"));
+            // A heal names its parts beside its amount, and a friendly ability whom it lands on.
             Assert.That(
-                AbilityTooltip.EffectText(Ability(Mend), Ability(Mend).Effects[0], new AbilityTooltip.Inputs(false, default(MainHandWeapon), stats), texts),
-                Is.EqualTo("Heals 35"));
+                AbilityTooltip.Text(catalog, Ability(Mend), new AbilityTooltip.Inputs(false, default(MainHandWeapon), stats), null),
+                Is.EqualTo("<b>Mend</b>\n15 Mana\n10 m range\nOn yourself or a friendly target\n2 s cast\n10 s cooldown\n\n"
+                    + "Closes the wounds of a friend, or your own.\nHeals 35 (25 + 100% of Healing Power)"));
+            Assert.That(
+                AbilityTooltip.EffectText(Ability(Mend), Ability(Mend).Effects[0], new AbilityTooltip.Inputs(true, Sword, Stats(("healing_power", 0))), texts),
+                Is.EqualTo("Heals 25 (25 + 100% of Healing Power)"));
+            Assert.That(AbilityTooltip.TargetText(strike, texts), Is.Empty, "A hostile ability names no recipients.");
 
             // Without a weapon or a stat sheet the tooltip names the formula and the weapon range.
             Assert.That(
@@ -231,7 +256,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     attacks++;
                     return attackSent;
                 },
-                abilityId =>
+                (abilityId, target) =>
                 {
                     sent.Add(abilityId);
                     return sendSucceeds;
@@ -251,14 +276,14 @@ namespace Mmorpg.Client.Tests.EditMode
             sent.Clear();
             flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 10f);
             Assert.That((attacks, flow.IsQueued, flow.QueuedSlotIndex, sent.Count), Is.EqualTo((1, true, 1, 0)));
-            flow.Update(Wolf, false, true, AbilitySlotStatus.OutOfRange, 11f);
-            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 11.1f);
-            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 11.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            flow.Update(Wolf, false, false, true, AbilitySlotStatus.OutOfRange, 11f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 11.1f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 11.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
             Assert.That((sent.Single(), flow.IsQueued), Is.EqualTo((HeavyStrike, false)));
 
             // A waiting use that never reaches the range says so when it times out.
             flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 20f);
-            flow.Update(Wolf, false, false, AbilitySlotStatus.OutOfRange, 20f + QueuedAbilityUse.TimeoutSeconds + 0.01f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.OutOfRange, 20f + QueuedAbilityUse.TimeoutSeconds + 0.01f);
             Assert.That((shown.Single(), flow.IsQueued), Is.EqualTo(("Out of range.", false)));
 
             // An attack that could not be sent keeps nothing waiting and says that it was not sent.
@@ -275,9 +300,188 @@ namespace Mmorpg.Client.Tests.EditMode
             shown.Clear();
             attackSent = true;
             flow.Press(1, strike, AbilitySlotStatus.OutOfRange, Wolf, true, 50f);
-            flow.Update(Wolf + 1, false, true, AbilitySlotStatus.OutOfRange, 50.1f);
+            flow.Update(Wolf + 1, false, false, true, AbilitySlotStatus.OutOfRange, 50.1f);
             Assert.That((flow.IsQueued, shown.Count), Is.EqualTo((false, 0)));
             Assert.That(texts.Get("ui/abilities/not-sent"), Does.Not.StartWith("["));
+        }
+
+        // A friendly ability lands on a friend, named in the intent, and on the character itself
+        // for every other target, named as 0. Out of range of a friend the press walks toward the
+        // friend into the ability's range, never attacks, and sends on arrival with the same use;
+        // on the character itself it never walks.
+        [Test]
+        public void AFriendlyAbilityLandsOnAFriendOrTheCharacterAndWalksOnlyToAFriend()
+        {
+            var sent = new List<(string AbilityId, ulong Target)>();
+            var walks = new List<(ulong Target, float Range)>();
+            var shown = new List<string>();
+            var attacks = 0;
+            var walkStarts = true;
+            var flow = new AbilityUseFlow(
+                () =>
+                {
+                    attacks++;
+                    return true;
+                },
+                (abilityId, target) =>
+                {
+                    sent.Add((abilityId, target));
+                    return true;
+                },
+                shown.Add,
+                texts,
+                walk: (target, range) =>
+                {
+                    walks.Add((target, range));
+                    return walkStarts;
+                });
+            const ulong Friend = 7;
+            const ulong Wolf = 42;
+            var mend = Ability(Mend);
+
+            // A friend, no target, and a hostile target.
+            flow.Press(1, mend, AbilitySlotStatus.Ready, Friend, false, true, 0f);
+            flow.Press(1, mend, AbilitySlotStatus.Ready, 0, false, false, 0f);
+            flow.Press(1, mend, AbilitySlotStatus.Ready, Wolf, true, false, 0f);
+            Assert.That(sent, Is.EqualTo(new[] { (Mend, Friend), (Mend, 0ul), (Mend, 0ul) }));
+
+            // A hostile target out of a hostile ability's range never makes a heal walk or attack.
+            sent.Clear();
+            flow.Press(1, mend, AbilitySlotStatus.OutOfRange, Wolf, true, false, 1f);
+            Assert.That((sent.Single(), attacks, walks.Count, flow.IsQueued), Is.EqualTo(((Mend, 0ul), 0, 0, false)));
+
+            // Out of range of a friend: the walk goes to the ability's range, the use waits, and it
+            // is sent once in range and still.
+            sent.Clear();
+            flow.Press(2, mend, AbilitySlotStatus.OutOfRange, Friend, false, true, 10f);
+            Assert.That((walks.Single(), attacks, flow.IsQueued, flow.QueuedSlotIndex, sent.Count), Is.EqualTo(((Friend, 10f), 0, true, 2, 0)));
+            flow.Update(Friend, true, false, true, AbilitySlotStatus.OutOfRange, 11f);
+            flow.Update(Friend, true, false, false, AbilitySlotStatus.Ready, 11.1f);
+            flow.Update(Friend, true, false, false, AbilitySlotStatus.Ready, 11.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            Assert.That((sent.Single(), flow.IsQueued, attacks), Is.EqualTo(((Mend, Friend), false, 0)));
+
+            // A walk that cannot start keeps nothing waiting and says that it was not sent.
+            walkStarts = false;
+            flow.Press(2, mend, AbilitySlotStatus.OutOfRange, Friend, false, true, 20f);
+            Assert.That((flow.IsQueued, shown.Single()), Is.EqualTo((false, texts.Get("ui/abilities/not-sent"))));
+        }
+
+        // The walk toward a friend is the flow's: a use that drops for any reason but its send ends
+        // the walk and halts it, while a sent use ends it without halting. A walk that never
+        // started, and a heal on the character itself, have nothing to end.
+        [Test]
+        public void AWaitingHealThatDropsHaltsItsWalkToTheFriend()
+        {
+            const ulong Friend = 7;
+            var mend = Ability(Mend);
+            var ends = new List<bool>();
+            var casting = false;
+            var sendSucceeds = true;
+            var flow = new AbilityUseFlow(
+                () => true,
+                (abilityId, target) => sendSucceeds,
+                text => { },
+                texts,
+                () => casting,
+                (target, range) => true,
+                ends.Add);
+            void Walk(float now)
+            {
+                flow.Press(2, mend, AbilitySlotStatus.OutOfRange, Friend, false, true, now);
+                Assert.That(flow.IsQueued, Is.True);
+            }
+
+            void AssertHalted(string reason)
+            {
+                Assert.That((flow.IsQueued, ends.Count, ends.LastOrDefault()), Is.EqualTo((false, 1, true)), reason);
+                ends.Clear();
+            }
+
+            Walk(0f);
+            flow.Update(Friend, false, false, true, AbilitySlotStatus.OutOfRange, 1f);
+            AssertHalted("The friend died, left the view, or may be attacked.");
+
+            Walk(0f);
+            flow.Update(Friend + 1, true, false, true, AbilitySlotStatus.OutOfRange, 1f);
+            AssertHalted("Another target.");
+
+            Walk(0f);
+            flow.Update(0, false, false, true, AbilitySlotStatus.OutOfRange, 1f);
+            AssertHalted("The target was released.");
+
+            Walk(0f);
+            flow.Update(Friend, true, true, false, AbilitySlotStatus.OutOfRange, 1f);
+            AssertHalted("The character died.");
+
+            Walk(0f);
+            flow.Update(Friend, true, false, true, AbilitySlotStatus.OutOfRange, QueuedAbilityUse.TimeoutSeconds + 0.01f);
+            AssertHalted("The time ran out.");
+
+            Walk(0f);
+            flow.Press(1, Ability(HeavyStrike), AbilitySlotStatus.NoTarget, Friend, false, true, 1f);
+            AssertHalted("Another slot was pressed.");
+
+            Walk(0f);
+            flow.Clear();
+            AssertHalted("The HUD dropped the use.");
+
+            Walk(0f);
+            casting = true;
+            ArriveAndSettle(flow, Friend);
+            AssertHalted("A cast runs when the use comes due, so it is not sent.");
+            casting = false;
+
+            Walk(0f);
+            sendSucceeds = false;
+            ArriveAndSettle(flow, Friend);
+            AssertHalted("The use could not be sent.");
+            sendSucceeds = true;
+
+            // A sent use ends the walk that brought the character there without halting anything.
+            Walk(0f);
+            ArriveAndSettle(flow, Friend);
+            Assert.That((flow.IsQueued, ends.Single()), Is.EqualTo((false, false)));
+            ends.Clear();
+
+            // No walk, nothing to end: a heal on the character itself and a hostile walk-in.
+            flow.Press(2, mend, AbilitySlotStatus.Ready, 0, false, false, 0f);
+            flow.Press(1, Ability(HeavyStrike), AbilitySlotStatus.OutOfRange, 42, true, false, 0f);
+            flow.Update(0, false, false, false, AbilitySlotStatus.Ready, 1f);
+            flow.Clear();
+            Assert.That(ends, Is.Empty);
+        }
+
+        private static void ArriveAndSettle(AbilityUseFlow flow, ulong friend)
+        {
+            flow.Update(friend, true, false, false, AbilitySlotStatus.Ready, 1f);
+            flow.Update(friend, true, false, false, AbilitySlotStatus.Ready, 1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+        }
+
+        // A friendly ability's slot never says No target: without a friend it lands on the
+        // character itself, which is always in range. Only a friend beyond the range is out of it.
+        [Test]
+        public void AFriendlySlotIsOutOfRangeOnlyForAFriendBeyondIt()
+        {
+            var mend = Ability(Mend);
+            AbilitySlotStatus StatusOf(ulong target, bool hostile, bool friend, float distance)
+            {
+                var context = new AbilitySlotContext(false, 100, false, default(MainHandWeapon), 0f, 1.5f, target, hostile, distance, friend);
+                return AbilitySlotRules.Evaluate(mend, context, 0f, false).Status;
+            }
+
+            Assert.That(StatusOf(0, false, false, -1f), Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(StatusOf(42, true, false, 30f), Is.EqualTo(AbilitySlotStatus.Ready), "A hostile target makes the character the recipient.");
+            Assert.That(StatusOf(9, false, false, 30f), Is.EqualTo(AbilitySlotStatus.Ready), "A dead or unattackable non-friend does too.");
+            Assert.That(StatusOf(7, false, true, 9.5f), Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(StatusOf(7, false, true, 10.5f), Is.EqualTo(AbilitySlotStatus.OutOfRange));
+            Assert.That(
+                AbilitySlotRules.Evaluate(mend, new AbilitySlotContext(false, 14, false, default(MainHandWeapon), 0f, 1.5f, 0, false, -1f), 0f, false).Status,
+                Is.EqualTo(AbilitySlotStatus.NoMana));
+
+            Assert.That(AbilityRecipientRules.IntentTarget(mend, 7, true), Is.EqualTo(7ul));
+            Assert.That(AbilityRecipientRules.IntentTarget(mend, 42, false), Is.Zero);
+            Assert.That(AbilityRecipientRules.IntentTarget(Ability(HeavyStrike), 42, false), Is.EqualTo(42ul));
+            Assert.That(AbilityRecipientRules.IntentTarget(Ability(HeavyStrike), 7, true), Is.EqualTo(7ul));
         }
 
         // While the character casts, the worker would refuse every ability: a press sends nothing,
@@ -296,7 +500,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     attacks++;
                     return true;
                 },
-                abilityId =>
+                (abilityId, target) =>
                 {
                     sent.Add(abilityId);
                     return true;
@@ -311,8 +515,8 @@ namespace Mmorpg.Client.Tests.EditMode
             flow.Press(1, Ability(HeavyStrike), AbilitySlotStatus.OutOfRange, Wolf, true, 0f);
             Assert.That((attacks, flow.IsQueued), Is.EqualTo((1, true)));
             casting = true;
-            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 0.1f);
-            flow.Update(Wolf, false, false, AbilitySlotStatus.Ready, 0.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 0.1f);
+            flow.Update(Wolf, false, false, false, AbilitySlotStatus.Ready, 0.1f + QueuedAbilityUse.SettleSeconds + 0.01f);
             Assert.That((sent.Count, shown.Single(), flow.IsQueued), Is.EqualTo((0, castingText, false)));
 
             shown.Clear();

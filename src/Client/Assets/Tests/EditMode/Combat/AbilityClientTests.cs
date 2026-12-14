@@ -92,8 +92,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // An ability that the worker answered as not available stays known as such for the rest
-        // of the session, so the bar draws it unavailable; another answer or another ability does
-        // not, and a new session forgets it.
+        // of the session, so the bar draws it unavailable, until the worker uses it; another
+        // answer or another ability does not, and a new session forgets it.
         [Test]
         public void AnAbilityTheWorkerCannotRunYetIsRememberedForTheSession()
         {
@@ -110,6 +110,16 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.True);
             Assert.That(abilities.IsKnownNotAvailable("ability.heavy_strike"), Is.False, "Its cooldown says nothing of it.");
             Assert.That(abilities.IsKnownNotAvailable(null), Is.False);
+
+            // A use the worker accepts later wins over the earlier answer.
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(G(3), "ability.mend", true, null)));
+            Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.False);
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(
+                G(4),
+                "ability.mend",
+                false,
+                new RealtimeError(RealtimeAbilityErrorCodes.NotAvailable, "The ability is not available."))));
+            Assert.That(abilities.IsKnownNotAvailable("ability.mend"), Is.True);
 
             Assert.That(harness.BeginLeave(), Is.True);
             harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
@@ -289,7 +299,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     new RealtimeAbilityCooldown("ability.heavy_strike", 1660),
                     new RealtimeAbilityCooldown("ability.quick", 1310)
-                });
+                },
+                new[] { new RealtimeConsumableCooldown("potion", 1900) });
 
             var remaining = AbilityClientController.RemainingCooldowns(state, new CombatServerClock(1300, 0.5f, 30), "global");
 
@@ -298,6 +309,30 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(remaining[1].Value, Is.EqualTo(11.5f).Within(0.001f));
             Assert.That(AbilityClientController.RemainingCooldowns(state, default(CombatServerClock), "global"), Is.Empty);
             Assert.That(AbilityClientController.RemainingCooldowns(null, new CombatServerClock(1300, 0f, 30), "global"), Is.Empty);
+        }
+
+        // The consumable groups count down by the same clock, apart from the ability cooldowns: the
+        // potion group ends at 1900, 20 s after tick 1300, and an elixir group that ended at 1310
+        // is over.
+        [Test]
+        public void TheConsumableCooldownsCountDownByTheServerClock()
+        {
+            var state = new RealtimeOwnerAbilityState(
+                1300,
+                1300,
+                new RealtimeAbilityCooldown[0],
+                new[] { new RealtimeConsumableCooldown("elixir", 1310), new RealtimeConsumableCooldown("potion", 1900) });
+            var clock = new CombatServerClock(1300, 0.5f, 30);
+
+            var remaining = AbilityClientController.RemainingConsumableCooldowns(state, clock);
+
+            Assert.That(remaining.Select(cooldown => cooldown.Key), Is.EqualTo(new[] { "potion" }));
+            Assert.That(remaining[0].Value, Is.EqualTo(19.5f).Within(0.001f));
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, clock, "potion"), Is.EqualTo(19.5f).Within(0.001f));
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, clock, "elixir"), Is.Zero);
+            Assert.That(AbilityClientController.ConsumableCooldownSecondsLeft(state, default(CombatServerClock), "potion"), Is.Zero);
+            Assert.That(AbilityClientController.RemainingCooldowns(state, clock, "global"), Is.Empty);
+            Assert.That(AbilityClientController.RemainingConsumableCooldowns(null, clock), Is.Empty);
         }
 
         // The character's AbilityStarted starts its cast with the release tick and the batch's
@@ -323,6 +358,34 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(abilities.IsCasting, Is.True, "Only the release of the cast ends it.");
 
             DeliverAbilityEvent(1360, RealtimeCombatEventKind.AbilityReleased, ControlledEntityId, FireBolt, 1360);
+            Assert.That(abilities.IsCasting, Is.False);
+        }
+
+        // Mend casts on the character itself like any cast: its AbilityStarted names the caster
+        // as the target, and its release, followed by the Healed of the same batch, ends it. The
+        // intent of a heal on itself names no target.
+        [Test]
+        public void MendOnTheCharacterItselfRunsAsACast()
+        {
+            harness.JoinSession();
+            Assert.That(abilities.TryUseAbility(Mend, 0, out _, out var error), Is.True, error);
+            Assert.That(SentAbilityIntents().Single().TargetEntityId, Is.Zero);
+
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                1300,
+                new[] { MendEvent(RealtimeCombatEventKind.AbilityStarted, 1360, 0, 0, Mend) })));
+            Assert.That(abilities.IsCasting, Is.True);
+            Assert.That(
+                (abilities.Cast.AbilityId, abilities.Cast.TargetEntityId, abilities.Cast.ReleaseTick),
+                Is.EqualTo((Mend, ControlledEntityId, 1360u)));
+
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                1360,
+                new[]
+                {
+                    MendEvent(RealtimeCombatEventKind.AbilityReleased, 1360, 0, 0, Mend),
+                    MendEvent(RealtimeCombatEventKind.Healed, 0, 25, 65, string.Empty)
+                })));
             Assert.That(abilities.IsCasting, Is.False);
         }
 
@@ -412,6 +475,14 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         private const string FireBolt = "ability.fire_bolt";
+        private const string Mend = "ability.mend";
+
+        private static RealtimeCombatEvent MendEvent(RealtimeCombatEventKind kind, uint tick, int damage, int healthAfter, string abilityId)
+        {
+            return new RealtimeCombatEvent(
+                kind, ControlledEntityId, ControlledEntityId, tick, damage, RealtimeCombatDamageType.Normal, healthAfter,
+                RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false, abilityId);
+        }
 
         private void DeliverAbilityEvent(uint batchTick, RealtimeCombatEventKind kind, ulong caster, string abilityId, uint tick)
         {

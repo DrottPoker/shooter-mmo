@@ -17,7 +17,10 @@ public sealed class CombatMetrics : IDisposable
     private readonly Meter meter = new(MeterName);
     private readonly Counter<long> attacks;
     private readonly Counter<long> abilities;
+    private readonly Counter<long> consumables;
     private readonly Counter<long> casts;
+    private readonly Counter<long> heals;
+    private readonly Counter<long> healthRestored;
     private readonly Counter<long> hits;
     private readonly Counter<long> deaths;
     private readonly Counter<long> ammunitionBatches;
@@ -37,7 +40,10 @@ public sealed class CombatMetrics : IDisposable
     {
         attacks = meter.CreateCounter<long>("simulation_worker.combat.attacks");
         abilities = meter.CreateCounter<long>("simulation_worker.combat.abilities");
+        consumables = meter.CreateCounter<long>("simulation_worker.combat.consumables");
         casts = meter.CreateCounter<long>("simulation_worker.combat.casts");
+        heals = meter.CreateCounter<long>("simulation_worker.combat.heals");
+        healthRestored = meter.CreateCounter<long>("simulation_worker.combat.health_restored");
         hits = meter.CreateCounter<long>("simulation_worker.combat.hits");
         deaths = meter.CreateCounter<long>("simulation_worker.combat.deaths");
         ammunitionBatches = meter.CreateCounter<long>("simulation_worker.combat.ammunition_batches");
@@ -75,10 +81,29 @@ public sealed class CombatMetrics : IDisposable
         abilities.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
     }
 
+    // Outcome is used, a spent consumable; refused, a use that a check or its spend refused;
+    // retried, one more call after an answer that may hide a commit; or uncertain, a use whose
+    // every call ended so, which may have spent the item without an effect.
+    public void RecordConsumable(string outcome)
+    {
+        consumables.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    }
+
     // Outcome is started, released, or cancelled.
     public void RecordCast(string outcome)
     {
         casts.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    }
+
+    // A heal that landed, by the kind of its recipient, and the health it restored, 0 on full
+    // health.
+    internal void RecordHeal(CombatantKind recipientKind, int restored)
+    {
+        heals.Add(1, Kind(recipientKind));
+        if (restored > 0)
+        {
+            healthRestored.Add(restored, Kind(recipientKind));
+        }
     }
 
     internal void RecordHit(CombatantKind targetKind)

@@ -121,7 +121,8 @@ public sealed class CharacterAbilityBarStoreTests
             CatalogId = "test",
             Revision = string.Empty,
             GlobalCooldownSeconds = 0f,
-            Abilities = abilityIds.Select(id => new AbilityDefinition { Id = id }).ToArray()
+            Abilities = abilityIds.Select(id => new AbilityDefinition { Id = id }).ToArray(),
+            Consumables = []
         };
     }
 }

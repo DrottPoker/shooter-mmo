@@ -399,6 +399,45 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(CombatHudPresentation.DamageNumber(null, texts).Text, Is.Empty);
         }
 
+        // A heal that restored health rises as a green number with a plus sign, as large as a
+        // plain hit; a heal on full health shows nothing, and neither does any event but a hit or
+        // a heal.
+        [Test]
+        public void AHealRisesAsAGreenNumberOnlyWhenItRestoredHealth()
+        {
+            var texts = FixtureTexts.Ui();
+
+            var heal = CombatHudPresentation.RisingNumber(Healed(25), texts);
+            Assert.That(heal.HasValue, Is.True);
+            Assert.That(heal.Value.Text, Is.EqualTo("+25"));
+            Assert.That(heal.Value.Color, Is.EqualTo(CombatHudPresentation.HealColor));
+            Assert.That(heal.Value.Scale, Is.EqualTo(CombatHudPresentation.NormalDamageScale));
+            Assert.That(CombatHudPresentation.HealColor.g, Is.GreaterThan(CombatHudPresentation.HealColor.r));
+
+            Assert.That(CombatHudPresentation.RisingNumber(Healed(0), texts).HasValue, Is.False);
+            Assert.That(CombatHudPresentation.RisingNumber(Hit(12, false, false, false), texts).Value.Text, Is.EqualTo("12"));
+            Assert.That(CombatHudPresentation.RisingNumber(Released(RealtimeCombatAttackStyle.Melee, 1), texts).HasValue, Is.False);
+            Assert.That(CombatHudPresentation.RisingNumber(null, texts).HasValue, Is.False);
+        }
+
+        private static RealtimeCombatEvent Healed(int restored)
+        {
+            return new RealtimeCombatEvent(
+                RealtimeCombatEventKind.Healed,
+                5,
+                7,
+                0,
+                restored,
+                RealtimeCombatDamageType.Normal,
+                60,
+                RealtimeCombatAttackStyle.Melee,
+                RealtimeCombatAttackHand.MainHand,
+                false,
+                false,
+                false,
+                string.Empty);
+        }
+
         private static RealtimeCombatEvent Hit(int damage, bool critical, bool blocked, bool dodged)
         {
             return new RealtimeCombatEvent(

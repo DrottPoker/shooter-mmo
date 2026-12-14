@@ -8,7 +8,8 @@ using UnityEngine;
 namespace Mmorpg.Client.Ui
 {
     // Damage numbers that rise from every hit in view and fade: a critical hit's number is larger,
-    // and a block or a dodge shows its word. A Mob's numbers rise from above its nameplate, at the
+    // and a block or a dodge shows its word. A heal that restored health rises as a green number
+    // with a plus sign. A Mob's numbers rise from above its nameplate, at the
     // nameplate's size, so they never cover its health. The texts are pooled TextMesh Pro world
     // labels, like the nameplates.
     internal sealed class FloatingDamageNumbers
@@ -44,13 +45,13 @@ namespace Mmorpg.Client.Ui
             for (var index = 0; index < batch.Events.Length; index++)
             {
                 var combatEvent = batch.Events[index];
-                if (combatEvent.Kind != RealtimeCombatEventKind.Hit
-                    || !views.TryGetView(combatEvent.TargetEntityId, out var view))
+                var look = CombatHudPresentation.RisingNumber(combatEvent, texts);
+                if (look == null || !views.TryGetView(combatEvent.TargetEntityId, out var view))
                 {
                     continue;
                 }
 
-                Show(combatEvent.TargetEntityId, view.Top, CombatHudPresentation.DamageNumber(combatEvent, texts));
+                Show(combatEvent.TargetEntityId, view.Top, look.Value);
             }
         }
 

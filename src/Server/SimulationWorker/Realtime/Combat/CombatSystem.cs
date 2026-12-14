@@ -24,7 +24,8 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // respawns after the respawn delay at the World spawn, and a character out of combat
 // regenerates health and mana. A Mob attacks the target its brain chose once the brain stands ready in range,
 // takes damage, dies, leaves loot, and respawns. A character also uses abilities beside its
-// attacks, as CombatSystem.Abilities.cs describes.
+// attacks, as CombatSystem.Abilities.cs describes, and consumables, as
+// CombatSystem.Consumables.cs describes.
 // Every change reaches clients at the end of the tick. Loop-confined.
 internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 {
@@ -136,10 +137,13 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         ArgumentNullException.ThrowIfNull(abilityCatalog);
         abilities = (abilityCatalog.Abilities ?? []).ToDictionary(ability => ability.Id, StringComparer.Ordinal);
         globalCooldownTicks = AbilityTicks.GlobalCooldown(abilityCatalog, tickRate);
+        consumables = (abilityCatalog.Consumables ?? []).ToDictionary(consumable => consumable.ItemId, StringComparer.Ordinal);
+        consumableCooldownTicks = ConsumableCooldownTicks(consumables.Values, tickRate);
         combatTimeoutTicks = CombatTicks.FromSeconds(rules.CombatTimeoutSeconds, tickRate);
         respawnDelayTicks = CombatTicks.FromSeconds(rules.RespawnDelaySeconds, tickRate);
         lockoutTicks = CombatTicks.FromSeconds(rules.EquipmentLockoutSeconds, tickRate);
         authority.OwnerStateChanged = OnOwnerStateChanged;
+        authority.Consumables = this;
         replicator.Ammunition = this;
         mobDeaths.Respawned = OnMobRespawned;
         mobDeaths.Despawned = mobs.Remove;
@@ -436,6 +440,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         ResolveDueImpacts(serverTick);
         AdvanceCasts(serverTick);
         ProcessAbilityIntents();
+        ApplyConsumableEffects(serverTick);
         combatants.CopyTo(combatantBuffer);
         foreach (var combatant in combatantBuffer)
         {
@@ -484,6 +489,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         combatants.Clear();
         projectiles.Clear();
         abilityIntents.Clear();
+        consumableEffects.Clear();
         casters.Clear();
         deaths.Clear();
         replicator.Clear();
@@ -516,12 +522,36 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
                 : (RealtimeCombatErrorCodes.TargetNotAttackable, "The target cannot be attacked now.");
         }
 
-        if (target.Kind == CombatantKind.Player && !shardRules.Current.PlayerVersusPlayer)
+        if (!MayBeAttacked(target))
         {
             return (RealtimeCombatErrorCodes.PlayerVersusPlayerDisabled, "This Shard does not allow attacking other characters.");
         }
 
         return null;
+    }
+
+    // Who an ability of the friendly target rule lands on: the named target when it is another
+    // living character in the caster's view that may not be attacked, the fact ValidateTarget
+    // refuses an attack with, and the caster itself in every other case: no target, a Mob, a
+    // character that may be attacked, a dead or unseen one, or the caster itself.
+    private Combatant FriendlyRecipient(RealtimePeerContext context, Combatant caster, ulong targetEntityId)
+    {
+        return targetEntityId != 0
+            && targetEntityId != caster.EntityId
+            && presence.IsVisibleTo(context.PeerId, targetEntityId)
+            && combatants.TryGet(targetEntityId, out var target)
+            && target.Kind == CombatantKind.Player
+            && target.IsAlive
+            && !MayBeAttacked(target)
+                ? target
+                : caster;
+    }
+
+    // Whether the rules of the Shard let a combatant be attacked: a Mob always, and a character
+    // where the Shard allows player versus player.
+    private bool MayBeAttacked(Combatant target)
+    {
+        return target.Kind != CombatantKind.Player || shardRules.Current.PlayerVersusPlayer;
     }
 
     private void SetTarget(Combatant attacker, ulong targetEntityId)
@@ -568,7 +598,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
         if (!combatants.TryGet(attacker.TargetEntityId, out var target)
             || !target.IsAlive
-            || (target.Kind == CombatantKind.Player && !shardRules.Current.PlayerVersusPlayer))
+            || !MayBeAttacked(target))
         {
             SetTarget(attacker, 0);
             return;
@@ -1118,7 +1148,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
     private void UpdateCombatFlag(Combatant combatant, uint serverTick)
     {
-        var inCombat = combatant.IsAlive && !CombatTicks.IsReached(serverTick, combatant.InCombatUntilTick);
+        var inCombat = IsInCombatAt(combatant, serverTick);
         if (inCombat == combatant.InCombat)
         {
             return;
@@ -1155,6 +1185,13 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private void EnterCombat(Combatant combatant, uint serverTick)
     {
         combatant.InCombatUntilTick = serverTick + Math.Max(1u, combatTimeoutTicks);
+    }
+
+    // Whether a combatant is in combat at the tick, also within the phase that put it there, before
+    // its combat flag follows at the phase's end.
+    private static bool IsInCombatAt(Combatant combatant, uint serverTick)
+    {
+        return combatant.IsAlive && !CombatTicks.IsReached(serverTick, combatant.InCombatUntilTick);
     }
 
     // A new committed item state can change the arrow count, so the owner state follows it.

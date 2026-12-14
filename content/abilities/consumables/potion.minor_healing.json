@@ -1,0 +1,17 @@
+{
+    "itemId": "potion.minor_healing",
+    "cooldownGroup": "potion",
+    "cooldownSeconds": 60,
+    "effects": [
+        {
+            "kind": "heal",
+            "recipient": "self",
+            "amount": {
+                "base": 40,
+                "weaponPercent": 0,
+                "stat": null,
+                "statPercent": 0
+            }
+        }
+    ]
+}

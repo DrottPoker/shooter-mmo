@@ -1,7 +1,7 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "catalogId": "core",
-  "revision": "2dd2a23125c82153bbd495903afcf27d0aea52c996ea8f82daf8a3761cac2e4f",
+  "revision": "319ccaa8d660caa775de612ed879cdf5bb9cd755357bc3a3721998436578b1d7",
   "globalCooldownSeconds": 1.5,
   "abilities": [
     {
@@ -93,6 +93,44 @@
             "weaponPercent": 0,
             "stat": "healing_power",
             "statPercent": 100
+          }
+        }
+      ]
+    }
+  ],
+  "consumables": [
+    {
+      "itemId": "potion.minor_healing",
+      "cooldownGroup": "potion",
+      "cooldownSeconds": 60,
+      "effects": [
+        {
+          "kind": "heal",
+          "recipient": "self",
+          "damageType": "",
+          "amount": {
+            "base": 40,
+            "weaponPercent": 0,
+            "stat": "",
+            "statPercent": 0
+          }
+        }
+      ]
+    },
+    {
+      "itemId": "potion.minor_mana",
+      "cooldownGroup": "potion",
+      "cooldownSeconds": 60,
+      "effects": [
+        {
+          "kind": "restore_mana",
+          "recipient": "self",
+          "damageType": "",
+          "amount": {
+            "base": 30,
+            "weaponPercent": 0,
+            "stat": "",
+            "statPercent": 0
           }
         }
       ]

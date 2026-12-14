@@ -17,15 +17,16 @@ namespace Mmorpg.Client.Combat
         TimedOut
     }
 
-    // At most one ability that waits for the character to walk into range of a hostile target:
-    // pressing a slot that shows Out of range attacks the target, whose approach walks the
-    // character in, and the ability is used once it is in range and standing still. The use is
-    // dropped when the target changes, which a click that walks also does since it releases the
-    // target, when another slot is pressed, when the character dies, or after TimeoutSeconds.
+    // At most one ability that waits for the character to walk into range of its target:
+    // pressing a slot that shows Out of range attacks a hostile target, whose approach walks the
+    // character in, or walks toward a friend for a friendly ability, and the ability is used once
+    // it is in range and standing still. The use is dropped when the target changes, which a
+    // click that walks also does since it releases the target, when another slot is pressed, when
+    // the character dies, or after TimeoutSeconds.
     //
-    // The approach walks to the weapon's range. An ability whose fixed range is shorter than
-    // the weapon's stops short: the slot stays Out of range, and the queued use drops at the
-    // timeout without being sent.
+    // The attack's approach walks to the weapon's range. A hostile ability whose fixed range is
+    // shorter than the weapon's stops short: the slot stays Out of range, and the queued use drops
+    // at the timeout without being sent.
     public sealed class QueuedAbilityUse
     {
         public const float TimeoutSeconds = 5f;

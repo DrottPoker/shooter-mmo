@@ -98,6 +98,11 @@ namespace Mmorpg.SharedTests
                     Enumerable.Range(0, 24)
                         .Select(index => new RealtimeItemRevisionExpectation(G(6 + (index % 9)), index))
                         .ToArray())));
+            r.Vector(
+                "Items/ItemOperationIntent/use",
+                intent,
+                () => RealtimeProtocol.EncodeItemOperationIntent(
+                    RealtimeItemOperationIntent.CreateUse(G(1), 5, "potion.minor_healing")));
 
             r.Vector(
                 "Items/ItemOperationResult/success with revisions",
@@ -170,8 +175,8 @@ namespace Mmorpg.SharedTests
             r.Rejects("Items/ItemOperationIntent/negative character revision", DestinationIntentWire(relocate, characterRevision: -1));
             r.Accepts("Items/ItemOperationIntent/character revision 0", DestinationIntentWire(relocate, characterRevision: 0));
             r.Rejects("Items/ItemOperationIntent/kind 0 with a relocate payload", DestinationIntentWire(0));
-            r.Rejects("Items/ItemOperationIntent/kind 9 with a relocate payload", DestinationIntentWire(9));
-            r.Rejects("Items/ItemOperationIntent/kind 9 without payload", ItemIntentWire(9));
+            r.Rejects("Items/ItemOperationIntent/kind 10 with a relocate payload", DestinationIntentWire(10));
+            r.Rejects("Items/ItemOperationIntent/kind 10 without payload", ItemIntentWire(10));
             r.Rejects("Items/ItemOperationIntent/equip kind with a relocate payload", DestinationIntentWire(equip));
 
             r.Accepts("Items/ItemOperationIntent/equip baseline", EquipIntentWire("main_hand"));
@@ -181,6 +186,19 @@ namespace Mmorpg.SharedTests
             r.Rejects("Items/ItemOperationIntent/equip empty slot", EquipIntentWire(""));
             r.Accepts("Items/ItemOperationIntent/equip part", EquipIntentWire("ammunition", 1));
             r.Rejects("Items/ItemOperationIntent/equip negative quantity", EquipIntentWire("ammunition", -1));
+
+            // A use names only the definition of the carried item it spends.
+            r.Accepts("Items/ItemOperationIntent/use baseline", UseIntentWire("potion.minor_healing"));
+            r.Accepts(
+                "Items/ItemOperationIntent/use the longest definition id",
+                UseIntentWire(Repeat("d", RealtimeProtocolLimits.MaximumDefinitionIdLength)));
+            r.Rejects(
+                "Items/ItemOperationIntent/use a definition id above its limit",
+                UseIntentWire(Repeat("d", RealtimeProtocolLimits.MaximumDefinitionIdLength + 1)));
+            r.Rejects("Items/ItemOperationIntent/use a blank definition id", UseIntentWire(" "));
+            r.Rejects("Items/ItemOperationIntent/use an empty definition id", UseIntentWire(""));
+            r.Rejects("Items/ItemOperationIntent/use without payload", ItemIntentWire(9));
+            r.Rejects("Items/ItemOperationIntent/use with an item payload", UseIntentWire("potion.minor_healing").Guid(G(2)));
 
             r.Accepts("Items/ItemOperationIntent/split baseline", SplitIntentWire(3));
             r.Accepts("Items/ItemOperationIntent/split to any slot", SplitIntentWire(1, slot: -1));
@@ -322,7 +340,8 @@ namespace Mmorpg.SharedTests
                 ItemResultWire(requiresRefresh: 1));
             r.Rejects("Items/ItemOperationResult/empty operation id", ItemResultWire(operationId: Guid.Empty));
             r.Rejects("Items/ItemOperationResult/kind 0", ItemResultWire(kind: 0));
-            r.Rejects("Items/ItemOperationResult/kind 9", ItemResultWire(kind: 9));
+            r.Accepts("Items/ItemOperationResult/kind 9", ItemResultWire(kind: 9));
+            r.Rejects("Items/ItemOperationResult/kind 10", ItemResultWire(kind: 10));
             r.Rejects("Items/ItemOperationResult/invalid carry state", ItemResultWire(carry: CarryStateWire(carriedWeight: -5)));
             r.Rejects(
                 "Items/ItemOperationResult/failure with item revisions",
@@ -893,6 +912,11 @@ namespace Mmorpg.SharedTests
         private static Wire EquipIntentWire(WireText slot, int quantity = 0)
         {
             return ItemIntentWire(2).Append(ItemExpectationWire(G(2), 6)).Text(slot).I32(quantity);
+        }
+
+        private static Wire UseIntentWire(WireText definitionId)
+        {
+            return ItemIntentWire(9).Text(definitionId);
         }
 
         private static Wire SplitIntentWire(int quantity, Guid? destination = null, int slot = 0)

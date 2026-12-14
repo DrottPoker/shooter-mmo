@@ -166,7 +166,8 @@ namespace Mmorpg.Client.Ui
                     state.Catalog,
                     pendingItem,
                     owner.Text("ui/vendor/offered-to", vendorArgument),
-                    InventorySlotPresentation.MainHandItem(state.FullSnapshot))
+                    InventorySlotPresentation.MainHandItem(state.FullSnapshot),
+                    owner.UseLines(pendingItem.DefinitionId))
                 : "<b>" + owner.Text("ui/vendor/sell") + "</b>\n" + owner.Text("ui/vendor/sell-hint", vendorArgument);
             sellGrid.Bind(new[] { sellSpec });
 
@@ -258,6 +259,7 @@ namespace Mmorpg.Client.Ui
             var unitPrice = owner.Text(
                 "ui/vendor/unit-price",
                 MessageArgument.Text("price", owner.Text(VendorClientRules.FormatAmount(offer.UnitPrice))));
+            var useLines = owner.UseLines(offer.DefinitionId);
             var spec = new ItemSlotSpec
             {
                 Key = "vendor:offer:" + offer.DefinitionId,
@@ -265,7 +267,7 @@ namespace Mmorpg.Client.Ui
                 DisplayName = name,
                 Icon = state.Catalog.LoadIcon(offer.DefinitionId),
                 FrameColor = ItemRarityPresentation.FrameColor(theme, state.Catalog, offer.DefinitionId),
-                Tooltip = "<b>" + name + "</b>\n" + unitPrice
+                Tooltip = "<b>" + name + "</b>\n" + unitPrice + (string.IsNullOrEmpty(useLines) ? string.Empty : "\n" + useLines)
             };
             row.Slot.Bind(new[] { spec });
             row.Label.text = name + "\n<size=85%><color=" + UiFactory.ColorTag(theme.MutedTextColor) + ">"

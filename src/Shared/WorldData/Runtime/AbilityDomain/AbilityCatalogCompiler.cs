@@ -11,8 +11,8 @@ using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.WorldData.Abilities
 {
-    // Compiles the authored abilities against the compiled item catalog, whose weapon families a
-    // weapon requirement may name. It collects every problem before it fails, so one run shows them
+    // Compiles the authored abilities and consumables against the compiled item catalog, whose
+    // weapon families a weapon requirement may name and whose items the consumables are. It collects every problem before it fails, so one run shows them
     // all, and equal input compiles to byte-for-byte equal output. The errors name their field by
     // index, such as abilities[2].effects[0].amount.base, so the content tools can point at it.
     public static class AbilityCatalogCompiler
@@ -40,6 +40,7 @@ namespace Mmorpg.WorldData.Abilities
 
             var errors = new List<string>();
             var familyStyles = WeaponFamilyStyles(items);
+            var itemIds = ItemIds(items);
             ValidateCatalog(authoring, errors);
             var abilities = authoring.Abilities ?? Array.Empty<AbilityAuthoringEntry>();
             ValidateIds(abilities, errors);
@@ -48,6 +49,16 @@ namespace Mmorpg.WorldData.Abilities
                 if (abilities[index] != null)
                 {
                     ValidateAbility(abilities[index], Path(index), familyStyles, true, errors);
+                }
+            }
+
+            var consumables = authoring.Consumables ?? Array.Empty<ConsumableAuthoringEntry>();
+            ValidateConsumableIds(consumables, errors);
+            for (var index = 0; index < consumables.Length; index++)
+            {
+                if (consumables[index] != null)
+                {
+                    ValidateConsumable(consumables[index], ConsumablePath(index), itemIds, errors);
                 }
             }
 
@@ -64,6 +75,10 @@ namespace Mmorpg.WorldData.Abilities
                 Abilities = abilities
                     .Select(CompileAbility)
                     .OrderBy(ability => ability.Id, StringComparer.Ordinal)
+                    .ToArray(),
+                Consumables = consumables
+                    .Select(CompileConsumable)
+                    .OrderBy(consumable => consumable.ItemId, StringComparer.Ordinal)
                     .ToArray()
             };
             Stamp(runtime);
@@ -94,6 +109,7 @@ namespace Mmorpg.WorldData.Abilities
 
             var errors = new List<string>();
             ValidateRuntimeAbilities(runtime, null, errors);
+            ValidateRuntimeConsumables(runtime, null, errors);
             if (errors.Count == 0 && !string.Equals(runtime.Revision, ComputeRevision(runtime), StringComparison.Ordinal))
             {
                 errors.Add("runtime ability catalog revision does not match its content.");
@@ -106,8 +122,8 @@ namespace Mmorpg.WorldData.Abilities
         }
 
         // Checks a valid loaded catalog against the item catalog that a service loads: every
-        // weapon family that a requirement names exists, and its combat style still fits the
-        // abilities that deal a share of its damage.
+        // weapon family that a requirement names exists, its combat style still fits the
+        // abilities that deal a share of its damage, and every consumable's item exists.
         internal static void ValidateItemReferences(
             AbilityCatalogRuntimeDocument runtime,
             ItemCatalogRuntimeDocument items)
@@ -124,6 +140,7 @@ namespace Mmorpg.WorldData.Abilities
 
             var errors = new List<string>();
             ValidateRuntimeAbilities(runtime, WeaponFamilyStyles(items), errors);
+            ValidateRuntimeConsumables(runtime, ItemIds(items), errors);
             if (errors.Count > 0)
             {
                 throw new AbilityValidationException(errors);
@@ -181,6 +198,104 @@ namespace Mmorpg.WorldData.Abilities
                 ValidateRuntimeCanonicalForm(ability, path, errors);
                 ValidateAbility(ToAuthoring(ability), path, familyStyles, false, errors);
             }
+        }
+
+        // itemIds holds every item of the item catalog; without it the items are not checked.
+        private static void ValidateRuntimeConsumables(
+            AbilityCatalogRuntimeDocument runtime,
+            HashSet<string> itemIds,
+            List<string> errors)
+        {
+            if (runtime.Consumables == null)
+            {
+                errors.Add("runtime ability catalog must list its consumables.");
+                return;
+            }
+
+            if (runtime.Consumables.Length > AbilityContentRules.MaximumConsumables)
+            {
+                errors.Add("runtime ability catalog must hold at most " + AbilityContentRules.MaximumConsumables + " consumables.");
+            }
+
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            string previous = null;
+            foreach (var consumable in runtime.Consumables)
+            {
+                if (consumable == null || !IsIdentifier(consumable.ItemId) || !ids.Add(consumable.ItemId))
+                {
+                    errors.Add("runtime ability catalog holds a missing, invalid, or duplicate consumable '" + consumable?.ItemId + "'.");
+                    continue;
+                }
+
+                var path = "runtime consumable " + consumable.ItemId;
+                if (previous != null && string.CompareOrdinal(previous, consumable.ItemId) > 0)
+                {
+                    errors.Add(path + " is out of item id order.");
+                }
+
+                previous = consumable.ItemId;
+                if (!HasRuntimeFields(consumable))
+                {
+                    errors.Add(path + " is missing a field or a list entry.");
+                    continue;
+                }
+
+                ValidateConsumable(ToAuthoring(consumable), path, itemIds, errors);
+            }
+
+            ValidateCooldownGroupCount(runtime.Consumables.Select(consumable => consumable?.CooldownGroup), errors);
+        }
+
+        // Every group of the catalog may run at once, and the owner's ability state carries every
+        // running group, so a catalog never has more groups than it can carry.
+        private static void ValidateCooldownGroupCount(IEnumerable<string> groups, List<string> errors)
+        {
+            var count = groups.Where(group => group != null).Distinct(StringComparer.Ordinal).Count();
+            if (count > AbilityContentRules.MaximumCooldownGroups)
+            {
+                errors.Add("consumables must use at most " + AbilityContentRules.MaximumCooldownGroups
+                    + " cooldown groups, not " + count + ".");
+            }
+        }
+
+        private static bool HasRuntimeFields(ConsumableDefinition consumable)
+        {
+            return consumable.CooldownGroup != null
+                && consumable.Effects != null
+                && consumable.Effects.All(effect => effect != null
+                    && effect.Kind != null
+                    && effect.Recipient != null
+                    && effect.DamageType != null
+                    && effect.Amount != null
+                    && effect.Amount.Stat != null);
+        }
+
+        private static ConsumableAuthoringEntry ToAuthoring(ConsumableDefinition consumable)
+        {
+            return new ConsumableAuthoringEntry
+            {
+                ItemId = consumable.ItemId,
+                CooldownGroup = consumable.CooldownGroup,
+                CooldownSeconds = consumable.CooldownSeconds,
+                Effects = consumable.Effects.Select(ToAuthoring).ToArray()
+            };
+        }
+
+        private static AbilityEffectAuthoringEntry ToAuthoring(AbilityEffectDefinition effect)
+        {
+            return new AbilityEffectAuthoringEntry
+            {
+                Kind = effect.Kind,
+                Recipient = effect.Recipient,
+                DamageType = effect.DamageType.Length > 0 ? effect.DamageType : null,
+                Amount = new AbilityAmountAuthoringEntry
+                {
+                    Base = effect.Amount.Base,
+                    WeaponPercent = effect.Amount.WeaponPercent,
+                    Stat = effect.Amount.Stat.Length > 0 ? effect.Amount.Stat : null,
+                    StatPercent = effect.Amount.StatPercent
+                }
+            };
         }
 
         // Every nested object, list, and text field is present; an absent value is its empty form.
@@ -256,21 +371,7 @@ namespace Mmorpg.WorldData.Abilities
                 CooldownSeconds = ability.CooldownSeconds,
                 GlobalCooldown = ability.GlobalCooldown,
                 UsableWhileMoving = ability.UsableWhileMoving,
-                Effects = ability.Effects
-                    .Select(effect => new AbilityEffectAuthoringEntry
-                    {
-                        Kind = effect.Kind,
-                        Recipient = effect.Recipient,
-                        DamageType = effect.DamageType.Length > 0 ? effect.DamageType : null,
-                        Amount = new AbilityAmountAuthoringEntry
-                        {
-                            Base = effect.Amount.Base,
-                            WeaponPercent = effect.Amount.WeaponPercent,
-                            Stat = effect.Amount.Stat.Length > 0 ? effect.Amount.Stat : null,
-                            StatPercent = effect.Amount.StatPercent
-                        }
-                    })
-                    .ToArray()
+                Effects = ability.Effects.Select(ToAuthoring).ToArray()
             };
         }
 
@@ -299,6 +400,125 @@ namespace Mmorpg.WorldData.Abilities
             if (authoring.Abilities != null && authoring.Abilities.Length > AbilityContentRules.MaximumAbilities)
             {
                 errors.Add("abilities must hold at most " + AbilityContentRules.MaximumAbilities + " abilities.");
+            }
+
+            if (authoring.Consumables != null && authoring.Consumables.Length > AbilityContentRules.MaximumConsumables)
+            {
+                errors.Add("consumables must hold at most " + AbilityContentRules.MaximumConsumables + " consumables.");
+            }
+        }
+
+        private static void ValidateConsumableIds(ConsumableAuthoringEntry[] consumables, List<string> errors)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            for (var index = 0; index < consumables.Length; index++)
+            {
+                var consumable = consumables[index];
+                if (consumable == null)
+                {
+                    errors.Add(ConsumablePath(index) + " is required.");
+                    continue;
+                }
+
+                if (!IsIdentifier(consumable.ItemId))
+                {
+                    errors.Add(ConsumablePath(index) + ".itemId must be a content identifier.");
+                }
+                else if (!ids.Add(consumable.ItemId))
+                {
+                    errors.Add("consumables contains duplicate itemId '" + consumable.ItemId + "'.");
+                }
+            }
+
+            ValidateCooldownGroupCount(consumables.Select(consumable => consumable?.CooldownGroup), errors);
+        }
+
+        // A consumable uses its item on the one who uses it: every effect heals or restores mana
+        // of the user by a base amount alone. itemIds holds every item of the item catalog; without
+        // it the item is not checked.
+        private static void ValidateConsumable(
+            ConsumableAuthoringEntry consumable,
+            string path,
+            HashSet<string> itemIds,
+            List<string> errors)
+        {
+            if (itemIds != null && IsIdentifier(consumable.ItemId) && !itemIds.Contains(consumable.ItemId))
+            {
+                errors.Add(path + ".itemId names unknown item '" + consumable.ItemId + "'.");
+            }
+
+            if (!IsCooldownGroup(consumable.CooldownGroup))
+            {
+                errors.Add(path + ".cooldownGroup must be a lower_snake name of at most "
+                    + AbilityContentRules.MaximumCooldownGroupLength + " characters.");
+            }
+
+            if (consumable.CooldownSeconds == null)
+            {
+                errors.Add(path + ".cooldownSeconds is required.");
+            }
+            else if (!CombatContentRules.IsFinite(consumable.CooldownSeconds.Value)
+                || consumable.CooldownSeconds.Value <= 0f
+                || consumable.CooldownSeconds.Value > AbilityContentRules.MaximumCooldownSeconds)
+            {
+                errors.Add(path + ".cooldownSeconds must be above 0 and at most "
+                    + Number(AbilityContentRules.MaximumCooldownSeconds) + ".");
+            }
+
+            if (consumable.Effects == null
+                || consumable.Effects.Length < AbilityContentRules.MinimumEffects
+                || consumable.Effects.Length > AbilityContentRules.MaximumEffects)
+            {
+                errors.Add(path + ".effects must hold between " + AbilityContentRules.MinimumEffects + " and "
+                    + AbilityContentRules.MaximumEffects + " effects.");
+                return;
+            }
+
+            for (var index = 0; index < consumable.Effects.Length; index++)
+            {
+                ValidateConsumableEffect(consumable.Effects[index], path + ".effects[" + Index(index) + "]", errors);
+            }
+        }
+
+        private static void ValidateConsumableEffect(AbilityEffectAuthoringEntry effect, string path, List<string> errors)
+        {
+            if (effect == null)
+            {
+                errors.Add(path + " is required.");
+                return;
+            }
+
+            if (!string.Equals(effect.Kind, AbilityEffectKindIds.Heal, StringComparison.Ordinal)
+                && !string.Equals(effect.Kind, AbilityEffectKindIds.RestoreMana, StringComparison.Ordinal))
+            {
+                errors.Add(path + ".kind must be " + AbilityEffectKindIds.Heal + " or "
+                    + AbilityEffectKindIds.RestoreMana + " for a consumable.");
+            }
+
+            if (!string.Equals(effect.Recipient, AbilityEffectRecipientIds.Self, StringComparison.Ordinal))
+            {
+                errors.Add(path + ".recipient must be 'self' for a consumable.");
+            }
+
+            if (effect.DamageType != null)
+            {
+                errors.Add(path + ".damageType must be left out for a consumable.");
+            }
+
+            var amount = ValidateAmount(effect.Amount, path + ".amount", errors);
+            if (amount == null)
+            {
+                return;
+            }
+
+            if (amount.Base < 1)
+            {
+                errors.Add(path + ".amount.base must be at least 1 for a consumable.");
+            }
+
+            if (amount.WeaponPercent != 0 || amount.Stat != null || amount.StatPercent != 0)
+            {
+                errors.Add(path + ".amount must be a base alone for a consumable: no weaponPercent, stat, or statPercent.");
             }
         }
 
@@ -544,7 +764,11 @@ namespace Mmorpg.WorldData.Abilities
 
             var damage = string.Equals(effect.Kind, AbilityEffectKindIds.Damage, StringComparison.Ordinal);
             var heal = string.Equals(effect.Kind, AbilityEffectKindIds.Heal, StringComparison.Ordinal);
-            if (!damage && !heal)
+            if (string.Equals(effect.Kind, AbilityEffectKindIds.RestoreMana, StringComparison.Ordinal))
+            {
+                errors.Add(path + ".kind '" + AbilityEffectKindIds.RestoreMana + "' is only for a consumable.");
+            }
+            else if (!damage && !heal)
             {
                 errors.Add(path + ".kind " + Unsupported(effect.Kind));
             }
@@ -750,21 +974,35 @@ namespace Mmorpg.WorldData.Abilities
                 CooldownSeconds = ability.CooldownSeconds.Value,
                 GlobalCooldown = ability.GlobalCooldown.Value,
                 UsableWhileMoving = ability.UsableWhileMoving.Value,
-                Effects = ability.Effects
-                    .Select(effect => new AbilityEffectDefinition
-                    {
-                        Kind = effect.Kind,
-                        Recipient = effect.Recipient,
-                        DamageType = effect.DamageType ?? string.Empty,
-                        Amount = new AbilityAmountDefinition
-                        {
-                            Base = effect.Amount.Base.Value,
-                            WeaponPercent = effect.Amount.WeaponPercent.Value,
-                            Stat = effect.Amount.Stat ?? string.Empty,
-                            StatPercent = effect.Amount.StatPercent.Value
-                        }
-                    })
-                    .ToArray()
+                Effects = ability.Effects.Select(CompileEffect).ToArray()
+            };
+        }
+
+        private static ConsumableDefinition CompileConsumable(ConsumableAuthoringEntry consumable)
+        {
+            return new ConsumableDefinition
+            {
+                ItemId = consumable.ItemId,
+                CooldownGroup = consumable.CooldownGroup,
+                CooldownSeconds = consumable.CooldownSeconds.Value,
+                Effects = consumable.Effects.Select(CompileEffect).ToArray()
+            };
+        }
+
+        private static AbilityEffectDefinition CompileEffect(AbilityEffectAuthoringEntry effect)
+        {
+            return new AbilityEffectDefinition
+            {
+                Kind = effect.Kind,
+                Recipient = effect.Recipient,
+                DamageType = effect.DamageType ?? string.Empty,
+                Amount = new AbilityAmountDefinition
+                {
+                    Base = effect.Amount.Base.Value,
+                    WeaponPercent = effect.Amount.WeaponPercent.Value,
+                    Stat = effect.Amount.Stat ?? string.Empty,
+                    StatPercent = effect.Amount.StatPercent.Value
+                }
             };
         }
 
@@ -783,6 +1021,15 @@ namespace Mmorpg.WorldData.Abilities
                     foreach (var ability in runtime.Abilities)
                     {
                         WriteAbility(writer, ability);
+                    }
+
+                    writer.Write(runtime.Consumables.Length);
+                    foreach (var consumable in runtime.Consumables)
+                    {
+                        writer.Write(consumable.ItemId);
+                        writer.Write(consumable.CooldownGroup);
+                        writer.Write(consumable.CooldownSeconds);
+                        WriteEffects(writer, consumable.Effects);
                     }
                 }
 
@@ -811,8 +1058,13 @@ namespace Mmorpg.WorldData.Abilities
             writer.Write(ability.CooldownSeconds);
             writer.Write(ability.GlobalCooldown);
             writer.Write(ability.UsableWhileMoving);
-            writer.Write(ability.Effects.Length);
-            foreach (var effect in ability.Effects)
+            WriteEffects(writer, ability.Effects);
+        }
+
+        private static void WriteEffects(BinaryWriter writer, AbilityEffectDefinition[] effects)
+        {
+            writer.Write(effects.Length);
+            foreach (var effect in effects)
             {
                 writer.Write(effect.Kind);
                 writer.Write(effect.Recipient);
@@ -837,6 +1089,33 @@ namespace Mmorpg.WorldData.Abilities
             }
 
             return styles;
+        }
+
+        private static HashSet<string> ItemIds(ItemCatalogRuntimeDocument items)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var definition in items.Definitions ?? Array.Empty<ItemDefinition>())
+            {
+                if (definition?.Id != null)
+                {
+                    ids.Add(definition.Id);
+                }
+            }
+
+            return ids;
+        }
+
+        // A lower_snake name: lowercase letters, digits, and underscores, starting and ending with
+        // a letter or digit.
+        private static bool IsCooldownGroup(string value)
+        {
+            return !string.IsNullOrEmpty(value)
+                && value.Length <= AbilityContentRules.MaximumCooldownGroupLength
+                && value.All(character => (character >= 'a' && character <= 'z')
+                    || (character >= '0' && character <= '9')
+                    || character == '_')
+                && value[0] != '_'
+                && value[value.Length - 1] != '_';
         }
 
         private static void ValidateText(string value, int maximumLength, string path, List<string> errors)
@@ -905,6 +1184,11 @@ namespace Mmorpg.WorldData.Abilities
         private static string Path(int index)
         {
             return "abilities[" + Index(index) + "]";
+        }
+
+        private static string ConsumablePath(int index)
+        {
+            return "consumables[" + Index(index) + "]";
         }
 
         private static string Index(int index)

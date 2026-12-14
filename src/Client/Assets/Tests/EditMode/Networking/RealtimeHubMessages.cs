@@ -439,7 +439,8 @@ namespace Mmorpg.Client.Tests.EditMode
             return new RealtimeOwnerAbilityState(
                 1300,
                 1345,
-                new[] { new RealtimeAbilityCooldown("ability.heavy_strike", 1660) });
+                new[] { new RealtimeAbilityCooldown("ability.heavy_strike", 1660) },
+                new RealtimeConsumableCooldown[0]);
         }
 
         public static RealtimeOwnerAbilityBar OwnerAbilityBar()

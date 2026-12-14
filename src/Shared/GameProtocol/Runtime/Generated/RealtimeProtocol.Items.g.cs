@@ -18,7 +18,8 @@ namespace Mmorpg.GameProtocol
         MergeStacks = 5,
         Destroy = 6,
         ClaimRecoveryDelivery = 7,
-        SwapContainerItems = 8
+        SwapContainerItems = 8,
+        Use = 9
     }
 
     /// <summary>
@@ -279,7 +280,8 @@ namespace Mmorpg.GameProtocol
             string equipmentSlotId,
             Guid recoveryDeliveryId,
             long expectedRecoveryDeliveryRevision,
-            RealtimeItemRevisionExpectation[] items)
+            RealtimeItemRevisionExpectation[] items,
+            string definitionId)
         {
             OperationId = operationId;
             OperationKind = operationKind;
@@ -295,6 +297,7 @@ namespace Mmorpg.GameProtocol
             RecoveryDeliveryId = recoveryDeliveryId;
             ExpectedRecoveryDeliveryRevision = expectedRecoveryDeliveryRevision;
             Items = items;
+            DefinitionId = definitionId;
         }
 
         /// <summary>
@@ -367,6 +370,11 @@ namespace Mmorpg.GameProtocol
         /// </summary>
         public RealtimeItemRevisionExpectation[] Items { get; }
 
+        /// <summary>
+        /// The item definition of which a use spends one carried item.
+        /// </summary>
+        public string DefinitionId { get; }
+
         public static RealtimeItemOperationIntent CreateRelocate(
             Guid operationId,
             long expectedCharacterRevision,
@@ -389,7 +397,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateUnequip(
@@ -414,7 +423,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateEquip(
@@ -439,7 +449,8 @@ namespace Mmorpg.GameProtocol
                 equipmentSlotId,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateSplitStack(
@@ -465,7 +476,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateMergeStacks(
@@ -491,7 +503,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateSwapContainerItems(
@@ -516,7 +529,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateDestroy(
@@ -539,7 +553,8 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 Guid.Empty,
                 0,
-                Array.Empty<RealtimeItemRevisionExpectation>());
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                string.Empty);
         }
 
         public static RealtimeItemOperationIntent CreateClaimRecoveryDelivery(
@@ -564,7 +579,31 @@ namespace Mmorpg.GameProtocol
                 string.Empty,
                 recoveryDeliveryId,
                 expectedRecoveryDeliveryRevision,
-                items);
+                items,
+                string.Empty);
+        }
+
+        public static RealtimeItemOperationIntent CreateUse(
+            Guid operationId,
+            long expectedCharacterRevision,
+            string definitionId)
+        {
+            return new RealtimeItemOperationIntent(
+                operationId,
+                RealtimeItemOperationKind.Use,
+                expectedCharacterRevision,
+                Guid.Empty,
+                0,
+                Guid.Empty,
+                0,
+                Guid.Empty,
+                -1,
+                0,
+                string.Empty,
+                Guid.Empty,
+                0,
+                Array.Empty<RealtimeItemRevisionExpectation>(),
+                definitionId);
         }
     }
 
@@ -921,6 +960,11 @@ namespace Mmorpg.GameProtocol
                     }
                     break;
                 }
+                case RealtimeItemOperationKind.Use:
+                {
+                    writer.WriteString(value.DefinitionId);
+                    break;
+                }
                 default:
                 {
                     throw new ArgumentException("Item operation intent is invalid.", nameof(value));
@@ -971,6 +1015,11 @@ namespace Mmorpg.GameProtocol
                     size += 1 + (value.Items.Length * 24);
                     break;
                 }
+                case RealtimeItemOperationKind.Use:
+                {
+                    size += StringSize(value.DefinitionId);
+                    break;
+                }
                 default:
                 {
                     throw new ArgumentException("Item operation intent is invalid.", nameof(value));
@@ -1011,6 +1060,7 @@ namespace Mmorpg.GameProtocol
             Guid recoveryDeliveryId = Guid.Empty;
             long expectedRecoveryDeliveryRevision = 0;
             RealtimeItemRevisionExpectation[] items = Array.Empty<RealtimeItemRevisionExpectation>();
+            string definitionId = string.Empty;
 
             switch (operationKind)
             {
@@ -1200,6 +1250,15 @@ namespace Mmorpg.GameProtocol
 
                     break;
                 }
+                case RealtimeItemOperationKind.Use:
+                {
+                    if (!reader.TryReadString(MaximumDefinitionIdLength, out definitionId, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+                }
                 default:
                 {
                     error = "Item operation intent operation kind is invalid.";
@@ -1207,7 +1266,7 @@ namespace Mmorpg.GameProtocol
                 }
             }
 
-            value = new RealtimeItemOperationIntent(operationId, operationKind, expectedCharacterRevision, itemInstanceId, expectedItemRevision, targetItemInstanceId, expectedTargetItemRevision, destinationContainerId, destinationSlotIndex, quantity, equipmentSlotId, recoveryDeliveryId, expectedRecoveryDeliveryRevision, items);
+            value = new RealtimeItemOperationIntent(operationId, operationKind, expectedCharacterRevision, itemInstanceId, expectedItemRevision, targetItemInstanceId, expectedTargetItemRevision, destinationContainerId, destinationSlotIndex, quantity, equipmentSlotId, recoveryDeliveryId, expectedRecoveryDeliveryRevision, items, definitionId);
             return true;
         }
 
@@ -1315,6 +1374,16 @@ namespace Mmorpg.GameProtocol
                         {
                             return false;
                         }
+                    }
+
+                    break;
+                }
+                case RealtimeItemOperationKind.Use:
+                {
+                    if (string.IsNullOrWhiteSpace(value.DefinitionId)
+                        || value.DefinitionId.Length > MaximumDefinitionIdLength)
+                    {
+                        return false;
                     }
 
                     break;
@@ -2288,7 +2357,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeItemOperationKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 8;
+            return (byte)value >= 1 && (byte)value <= 9;
         }
 
         private static bool IsDefined(RealtimeItemQuantityChangeReason value)

@@ -74,7 +74,8 @@ namespace Mmorpg.GameProtocol
         AttackCancelled = 5,
         AbilityStarted = 6,
         AbilityReleased = 7,
-        AbilityCancelled = 8
+        AbilityCancelled = 8,
+        Healed = 9
     }
 
     /// <summary>
@@ -130,7 +131,7 @@ namespace Mmorpg.GameProtocol
         public RealtimeCombatEventKind Kind { get; }
 
         /// <summary>
-        /// The attacker, caster, or killer, or 0 when none is known.
+        /// The attacker, caster, healer, or killer, or 0 when none is known.
         /// </summary>
         public ulong SourceEntityId { get; }
 
@@ -145,7 +146,7 @@ namespace Mmorpg.GameProtocol
         public uint Tick { get; }
 
         /// <summary>
-        /// For a hit, the damage dealt.
+        /// For a hit, the damage dealt; for a heal, the health restored, 0 on full health.
         /// </summary>
         public int Damage { get; }
 
@@ -155,7 +156,7 @@ namespace Mmorpg.GameProtocol
         public RealtimeCombatDamageType DamageType { get; }
 
         /// <summary>
-        /// For a hit, the target's health afterwards.
+        /// For a hit or a heal, the target's health afterwards.
         /// </summary>
         public int HealthAfter { get; }
 
@@ -207,6 +208,30 @@ namespace Mmorpg.GameProtocol
         /// The ability, by its id in the ability catalog.
         /// </summary>
         public string AbilityId { get; }
+
+        /// <summary>
+        /// The server tick at which the cooldown is over.
+        /// </summary>
+        public uint EndTick { get; }
+    }
+
+    /// <summary>
+    /// One running cooldown group of the owner's consumables: the group and the server tick at which it ends.
+    /// </summary>
+    public sealed partial class RealtimeConsumableCooldown
+    {
+        public RealtimeConsumableCooldown(
+            string group,
+            uint endTick)
+        {
+            Group = group;
+            EndTick = endTick;
+        }
+
+        /// <summary>
+        /// The cooldown group, by its name in the ability catalog.
+        /// </summary>
+        public string Group { get; }
 
         /// <summary>
         /// The server tick at which the cooldown is over.
@@ -653,18 +678,20 @@ namespace Mmorpg.GameProtocol
     }
 
     /// <summary>
-    /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+    /// The owner's ability cooldowns: the end of the global cooldown, every ability cooldown, and every consumable cooldown group that still runs. The worker sends it after every JoinAccepted and whenever one of them changed.
     /// </summary>
     public sealed partial class RealtimeOwnerAbilityState
     {
         public RealtimeOwnerAbilityState(
             uint serverTick,
             uint globalCooldownEndTick,
-            RealtimeAbilityCooldown[] cooldowns)
+            RealtimeAbilityCooldown[] cooldowns,
+            RealtimeConsumableCooldown[] consumableCooldowns)
         {
             ServerTick = serverTick;
             GlobalCooldownEndTick = globalCooldownEndTick;
             Cooldowns = cooldowns;
+            ConsumableCooldowns = consumableCooldowns;
         }
 
         /// <summary>
@@ -681,6 +708,11 @@ namespace Mmorpg.GameProtocol
         /// Every ability cooldown that is not over at ServerTick, in the ordinal order of the ability ids, each ability at most once.
         /// </summary>
         public RealtimeAbilityCooldown[] Cooldowns { get; }
+
+        /// <summary>
+        /// Every consumable cooldown group that is not over at ServerTick, in the ordinal order of the groups, each group at most once.
+        /// </summary>
+        public RealtimeConsumableCooldown[] ConsumableCooldowns { get; }
     }
 
     /// <summary>
@@ -1742,7 +1774,7 @@ namespace Mmorpg.GameProtocol
         }
 
         /// <summary>
-        /// The owner's ability cooldowns: the end of the global cooldown and every ability cooldown that still runs. The worker sends it after every JoinAccepted and whenever either changed.
+        /// The owner's ability cooldowns: the end of the global cooldown, every ability cooldown, and every consumable cooldown group that still runs. The worker sends it after every JoinAccepted and whenever one of them changed.
         /// </summary>
         public static byte[] EncodeOwnerAbilityState(RealtimeOwnerAbilityState state)
         {
@@ -1785,6 +1817,11 @@ namespace Mmorpg.GameProtocol
             {
                 WriteAbilityCooldown(ref writer, item);
             }
+            writer.WriteByte((byte)value.ConsumableCooldowns.Length);
+            foreach (var item in value.ConsumableCooldowns)
+            {
+                WriteConsumableCooldown(ref writer, item);
+            }
         }
 
         private static int SizeOfOwnerAbilityState(RealtimeOwnerAbilityState value)
@@ -1794,6 +1831,12 @@ namespace Mmorpg.GameProtocol
             foreach (var item in value.Cooldowns)
             {
                 size += SizeOfAbilityCooldown(item);
+            }
+
+            size += 1;
+            foreach (var item in value.ConsumableCooldowns)
+            {
+                size += SizeOfConsumableCooldown(item);
             }
 
             return size;
@@ -1834,7 +1877,29 @@ namespace Mmorpg.GameProtocol
                 cooldowns[index] = element;
             }
 
-            value = new RealtimeOwnerAbilityState(serverTick, globalCooldownEndTick, cooldowns);
+            if (!reader.TryReadByte(out var consumableCooldownsCount, out error))
+            {
+                return false;
+            }
+
+            if (consumableCooldownsCount > MaximumConsumableCooldowns)
+            {
+                error = "Owner ability state consumable cooldowns count is invalid.";
+                return false;
+            }
+
+            var consumableCooldowns = new RealtimeConsumableCooldown[consumableCooldownsCount];
+            for (var index = 0; index < consumableCooldowns.Length; index++)
+            {
+                if (!TryReadConsumableCooldown(ref reader, out var element, out error))
+                {
+                    return false;
+                }
+
+                consumableCooldowns[index] = element;
+            }
+
+            value = new RealtimeOwnerAbilityState(serverTick, globalCooldownEndTick, cooldowns, consumableCooldowns);
             return true;
         }
 
@@ -1842,7 +1907,9 @@ namespace Mmorpg.GameProtocol
         {
             if (value == null
                 || value.Cooldowns == null
-                || value.Cooldowns.Length > MaximumAbilityCooldowns)
+                || value.Cooldowns.Length > MaximumAbilityCooldowns
+                || value.ConsumableCooldowns == null
+                || value.ConsumableCooldowns.Length > MaximumConsumableCooldowns)
             {
                 return false;
             }
@@ -1850,6 +1917,14 @@ namespace Mmorpg.GameProtocol
             foreach (var item in value.Cooldowns)
             {
                 if (!IsValidAbilityCooldown(item))
+                {
+                    return false;
+                }
+            }
+
+            foreach (var item in value.ConsumableCooldowns)
+            {
+                if (!IsValidConsumableCooldown(item))
                 {
                     return false;
                 }
@@ -2349,6 +2424,48 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        private static void WriteConsumableCooldown(ref PacketWriter writer, RealtimeConsumableCooldown value)
+        {
+            writer.WriteString(value.Group);
+            writer.WriteUInt32(value.EndTick);
+        }
+
+        private static int SizeOfConsumableCooldown(RealtimeConsumableCooldown value)
+        {
+            var size = 4;
+            size += StringSize(value.Group);
+            return size;
+        }
+
+        private static bool TryReadConsumableCooldown(ref PacketReader reader, out RealtimeConsumableCooldown value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadString(MaximumCooldownGroupLength, out var group, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadUInt32(out var endTick, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeConsumableCooldown(group, endTick);
+            return true;
+        }
+
+        private static bool IsValidConsumableCooldown(RealtimeConsumableCooldown value)
+        {
+            if (value == null
+                || string.IsNullOrWhiteSpace(value.Group)
+                || value.Group.Length > MaximumCooldownGroupLength)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private static void WriteCharacterStat(ref PacketWriter writer, RealtimeCharacterStat value)
         {
             writer.WriteString(value.StatId);
@@ -2393,7 +2510,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeCombatEventKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 8;
+            return (byte)value >= 1 && (byte)value <= 9;
         }
 
         private static bool IsDefined(RealtimeCombatDamageType value)

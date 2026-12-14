@@ -103,6 +103,7 @@ public sealed partial class MessageCoverageTests
     [InlineData(typeof(RealtimeCombatErrorCodes))]
     [InlineData(typeof(RealtimeAbilityErrorCodes))]
     [InlineData(typeof(RealtimeAbilityBarErrorCodes))]
+    [InlineData(typeof(RealtimeConsumableErrorCodes))]
     [InlineData(typeof(RealtimeCorpseViewClosureCodes))]
     public void EveryCodeOfPlayHasATextInTheMessagesTable(Type codes)
     {

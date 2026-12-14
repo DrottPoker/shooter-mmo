@@ -12,7 +12,8 @@ public sealed class AbilityCatalogHeaderDocument
     public float? GlobalCooldownSeconds;
 }
 
-// Assembles ability authoring from catalog.json and one file per ability definition.
+// Assembles ability authoring from catalog.json, one file per ability definition, and one file per
+// consumable, named after its item id.
 public static class AbilityContent
 {
     public static AbilityCatalogAuthoringDocument LoadCatalog(string abilitiesDirectory)
@@ -27,8 +28,23 @@ public static class AbilityContent
             GlobalCooldownSeconds = header.GlobalCooldownSeconds,
             Abilities = ContentLayout.ListDefinitionFiles(abilitiesDirectory)
                 .Select(LoadDefinition)
+                .ToArray(),
+            Consumables = ContentLayout.ListConsumableFiles(abilitiesDirectory)
+                .Select(LoadConsumable)
                 .ToArray()
         };
+    }
+
+    private static ConsumableAuthoringEntry LoadConsumable(ContentDefinitionFile file)
+    {
+        var consumable = StrictContentJson.DeserializeFile<ConsumableAuthoringEntry>(file.Path, "Consumable");
+        if (!string.Equals(consumable.ItemId, file.Id, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"Consumable file '{file.Path}' must contain itemId '{file.Id}'.");
+        }
+
+        return consumable;
     }
 
     private static AbilityAuthoringEntry LoadDefinition(ContentDefinitionFile file)

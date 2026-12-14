@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "7495387a94d92fce4a6775c81626bc263af74bcf55d3761d7bb0771e3e7e9b06",
+  "revision": "d1f33ffbf8b17fbd88dae4eb49178b1ae63c1f78e4e92842c1c54d89adf42044",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -41,12 +41,12 @@
       "text": "{percent}% of weapon damage"
     },
     {
-      "key": "ui/abilities/heal",
-      "text": "Heals {amount}"
-    },
-    {
       "key": "ui/abilities/heal-formula",
       "text": "Heals {formula}"
+    },
+    {
+      "key": "ui/abilities/heal-parts",
+      "text": "Heals {amount} ({formula})"
     },
     {
       "key": "ui/abilities/heal-range",
@@ -87,6 +87,10 @@
     {
       "key": "ui/abilities/range",
       "text": "{range} m range"
+    },
+    {
+      "key": "ui/abilities/target-friendly-or-self",
+      "text": "On yourself or a friendly target"
     },
     {
       "key": "ui/abilities/weapon-range",
@@ -309,6 +313,10 @@
       "text": "That did not work."
     },
     {
+      "key": "ui/combat/healed",
+      "text": "\u002B{amount}"
+    },
+    {
       "key": "ui/combat/hit-blocked",
       "text": "{damage} (Blocked)"
     },
@@ -415,6 +423,18 @@
     {
       "key": "ui/common/currency-amount",
       "text": "{amount} {currency}"
+    },
+    {
+      "key": "ui/common/duration-minutes",
+      "text": "{minutes} min"
+    },
+    {
+      "key": "ui/common/duration-minutes-seconds",
+      "text": "{minutes} min {seconds} s"
+    },
+    {
+      "key": "ui/common/duration-seconds",
+      "text": "{seconds} s"
     },
     {
       "key": "ui/common/either",
@@ -1037,6 +1057,14 @@
       "text": "{category}  \u00B7  Quantity {quantity} / {maximum}"
     },
     {
+      "key": "ui/inventory/tooltip-cooldown",
+      "text": "Cooldown: {duration}"
+    },
+    {
+      "key": "ui/inventory/tooltip-cooldown-left",
+      "text": "Ready in {duration}"
+    },
+    {
       "key": "ui/inventory/tooltip-equips",
       "text": "Equips to {slots}"
     },
@@ -1071,6 +1099,14 @@
     {
       "key": "ui/inventory/tooltip-stat-percent",
       "text": "{sign}{value} % {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-use-heal",
+      "text": "Use: Restores {amount} health."
+    },
+    {
+      "key": "ui/inventory/tooltip-use-mana",
+      "text": "Use: Restores {amount} mana."
     },
     {
       "key": "ui/inventory/tooltip-weapon-damage",
@@ -1395,6 +1431,10 @@
     {
       "key": "ui/items/unequip-over-carry-cap",
       "text": "Unequipping this item would exceed the 140 percent carry cap."
+    },
+    {
+      "key": "ui/items/use-not-carried",
+      "text": "You do not carry that item."
     },
     {
       "key": "ui/items/wait-for-bag",

@@ -72,6 +72,29 @@ namespace Mmorpg.Client.Items
             return delivery != null;
         }
 
+        // Whether a carried container, the Permanent Inventory or the equipped Bag, holds a stack
+        // of the definition.
+        public bool CarriesDefinition(string definitionId)
+        {
+            foreach (var container in containers)
+            {
+                if (!ItemContainerTypeIds.IsCarried(container.Source.ContainerType))
+                {
+                    continue;
+                }
+
+                foreach (var entry in container.Items)
+                {
+                    if (string.Equals(entry.Value.DefinitionId, definitionId, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public bool TryFind(Guid itemInstanceId, out InventoryItem item, out InventoryItemLocation location)
         {
             foreach (var container in containers)

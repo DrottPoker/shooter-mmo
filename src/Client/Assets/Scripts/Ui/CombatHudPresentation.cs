@@ -18,6 +18,9 @@ namespace Mmorpg.Client.Ui
         public const float NormalDamageScale = 1f;
         public const float CriticalDamageScale = 1.4f;
 
+        // A heal's number rises in green, as health does.
+        public static readonly Color HealColor = new Color(0.35f, 0.9f, 0.4f, 1f);
+
         // A short label for every attack status the worker reports. An idle character shows
         // none: it does nothing worth a word, whether a target is selected or not.
         public static string AttackStatusLabel(RealtimeCombatAttackStatus status, TextCatalog texts)
@@ -151,6 +154,41 @@ namespace Mmorpg.Client.Ui
         }
 
         // Normal damage is white; the elements have their own tint until final art.
+        // The number that rises over an event's target: a hit's damage, a heal's restored
+        // health, or none for every other event and for a heal that restored nothing.
+        public static DamageNumberLook? RisingNumber(RealtimeCombatEvent combatEvent, TextCatalog texts)
+        {
+            if (combatEvent == null)
+            {
+                return null;
+            }
+
+            switch (combatEvent.Kind)
+            {
+                case RealtimeCombatEventKind.Hit:
+                    return DamageNumber(combatEvent, texts);
+                case RealtimeCombatEventKind.Healed:
+                    return HealNumber(combatEvent, texts);
+                default:
+                    return null;
+            }
+        }
+
+        // How the number of a heal reads: the health restored with a plus sign, in green. A heal
+        // that restored nothing, as on full health, shows no number, so the look is null.
+        public static DamageNumberLook? HealNumber(RealtimeCombatEvent heal, TextCatalog texts)
+        {
+            if (heal == null || heal.Kind != RealtimeCombatEventKind.Healed || heal.Damage <= 0)
+            {
+                return null;
+            }
+
+            return new DamageNumberLook(
+                texts.Format("ui/combat/healed", MessageArgument.Text("amount", heal.Damage.ToString(CultureInfo.InvariantCulture))),
+                HealColor,
+                NormalDamageScale);
+        }
+
         public static Color DamageColor(RealtimeCombatDamageType damageType)
         {
             switch (damageType)

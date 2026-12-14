@@ -10,7 +10,9 @@ namespace Mmorpg.GameProtocol
         // a death, and an ability name the main hand. Only a hit has an outcome: a dodged hit
         // deals nothing and is neither critical nor blocked, and any other hit deals at least 1.
         // Only an ability event names an ability, and its target is the caster itself when the
-        // ability has no target; the damage it deals comes in Hit events.
+        // ability lands on the caster; the damage it deals comes in Hit events and its healing in
+        // Healed events. A heal names its healer, restores at least 0, leaves at least 1 health,
+        // and is never critical, blocked, or dodged.
         private static bool SatisfiesRules(RealtimeCombatEvent value)
         {
             var hasOutcome = value.Critical || value.Blocked || value.Dodged;
@@ -55,6 +57,14 @@ namespace Mmorpg.GameProtocol
                         && (value.Dodged
                             ? value.Damage == 0 && !value.Critical && !value.Blocked
                             : value.Damage >= 1);
+                case RealtimeCombatEventKind.Healed:
+                    return value.SourceEntityId != 0
+                        && value.Tick == 0
+                        && value.DamageType == RealtimeCombatDamageType.Normal
+                        && value.HealthAfter >= 1
+                        && value.AttackStyle == RealtimeCombatAttackStyle.Melee
+                        && value.AttackHand == RealtimeCombatAttackHand.MainHand
+                        && !hasOutcome;
                 case RealtimeCombatEventKind.Died:
                     return value.Tick == 0
                         && value.Damage == 0
@@ -107,12 +117,21 @@ namespace Mmorpg.GameProtocol
                     || value.AmmunitionQuantity == 0);
         }
 
-        // Each running cooldown names a different ability, in the ordinal order of the ids.
+        // Each running cooldown names a different ability, in the ordinal order of the ids, and
+        // each running consumable cooldown a different group, in the ordinal order of the groups.
         private static bool SatisfiesRules(RealtimeOwnerAbilityState value)
         {
             for (var index = 1; index < value.Cooldowns.Length; index++)
             {
                 if (string.CompareOrdinal(value.Cooldowns[index - 1].AbilityId, value.Cooldowns[index].AbilityId) >= 0)
+                {
+                    return false;
+                }
+            }
+
+            for (var index = 1; index < value.ConsumableCooldowns.Length; index++)
+            {
+                if (string.CompareOrdinal(value.ConsumableCooldowns[index - 1].Group, value.ConsumableCooldowns[index].Group) >= 0)
                 {
                     return false;
                 }
@@ -226,6 +245,19 @@ namespace Mmorpg.GameProtocol
         public const string EquipmentLockout = "ability_equipment_lockout";
         public const string NotOnBar = "ability_not_on_bar";
         public const string Casting = "ability_casting";
+    }
+
+    // The stable error codes that refuse the use of a consumable item. A use is an item operation,
+    // so they come in its item operation result.
+    public static class RealtimeConsumableErrorCodes
+    {
+        public const string Unknown = "consumable_unknown";
+        public const string OnCooldown = "consumable_on_cooldown";
+        public const string Busy = "consumable_busy";
+        public const string NoEffect = "consumable_no_effect";
+
+        // GameService found no carried item of the definition to spend.
+        public const string NotCarried = "item_not_carried";
     }
 
     // The stable error codes of ability bar intents.

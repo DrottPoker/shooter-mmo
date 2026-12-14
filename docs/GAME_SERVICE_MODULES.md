@@ -673,6 +673,7 @@ system services.
 | `split_stack`, `merge_stacks` | `SplitItemStackCommand`, `MergeItemStacksCommand`, whose optional quantity merges part of the source | `ItemStackCommandHandler` | Account and worker routes |
 | `consume_quantity` | `ConsumeItemQuantityCommand` | `ItemStackCommandHandler` | No caller outside tests yet |
 | `consume_equipped_ammunition` | `ConsumeEquippedAmmunitionCommand` | `AmmunitionConsumptionCommandHandler` | Worker ammunition route |
+| `consume_carried_item` | `ConsumeCarriedItemCommand`, which spends one carried item of a definition from the first carried stack: the permanent inventory before the equipped Bag, each by slot, never the Bank, Recovery Storage, or equipment; `item_not_carried` when none is carried | `CarriedItemConsumptionCommandHandler` | Worker route, for the use of a consumable, with the definition id in its `definitionId` field |
 | `destroy` | `DestroyItemCommand` | `ItemDestructionCommandHandler` | Account and worker routes |
 | `swap_bag_aggregates` | `SwapBagAggregatesCommand` | `BagAggregateCommandHandler` | No caller outside tests yet; it swaps complete Bag aggregates, also between characters |
 | `add_recovery_delivery`, `claim_recovery_delivery` | `AddRecoveryDeliveryCommand`, `ClaimRecoveryDeliveryCommand` | `RecoveryDeliveryCommandHandler` | Development item packages add deliveries; the worker route claims them |
@@ -1626,7 +1627,7 @@ and `ItemAuditTests` requires every kind to have exactly one:
 | --- | --- | --- |
 | Moves | Relocations, container and Bag swaps, equips and unequips, splits and merges, adding and claiming Recovery deliveries, policy changes, and every corpse loot, deposit, move, Bag swap, and Loot all | Every definition keeps its total |
 | Creates | `grant`, `create_persistent_mob_corpse`, `grant_mob_loot`, `grant_mob_loot_all` | No total falls |
-| Removes | `destroy`, `consume_quantity`, `consume_equipped_ammunition`, `expire_corpse`, `expire_recovery_delivery`, and `process_player_death`, which spends the shots that were not committed yet | No total rises |
+| Removes | `destroy`, `consume_quantity`, `consume_equipped_ammunition`, `consume_carried_item`, `expire_corpse`, `expire_recovery_delivery`, and `process_player_death`, which spends the shots that were not committed yet | No total rises |
 
 The quest, vendor, and gathering kinds belong to Quests and Economy, which the
 Items module does not name, so the check leaves them out.

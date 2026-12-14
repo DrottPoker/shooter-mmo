@@ -71,8 +71,8 @@ internal sealed class CombatReplicator(
 
     // An ability released; the tick is the one at which its effects land, the release tick for a
     // hit at once and the impact tick for a projectile, as for a released attack. The damage it
-    // deals follows in Hit events. A caster that uses an ability without a target is its own
-    // target.
+    // deals follows in Hit events and its healing in Healed events. A caster that uses an ability
+    // on itself, or without a target, is its own target.
     public void AbilityReleased(ulong casterEntityId, ulong targetEntityId, uint impactTick, string combatStyle, string abilityId)
     {
         AddAbilityEvent(RealtimeCombatEventKind.AbilityReleased, casterEntityId, targetEntityId, impactTick, combatStyle, abilityId);
@@ -149,6 +149,25 @@ internal sealed class CombatReplicator(
             (outcome & CombatHitOutcome.Critical) != 0,
             (outcome & CombatHitOutcome.Blocked) != 0,
             (outcome & CombatHitOutcome.Dodged) != 0,
+            string.Empty));
+    }
+
+    // A heal and the health it restored, 0 on full health, with the health afterwards.
+    public void Healed(ulong healerEntityId, ulong targetEntityId, int restored, int healthAfter)
+    {
+        events.Add(new RealtimeCombatEvent(
+            RealtimeCombatEventKind.Healed,
+            healerEntityId,
+            targetEntityId,
+            0,
+            restored,
+            RealtimeCombatDamageType.Normal,
+            healthAfter,
+            RealtimeCombatAttackStyle.Melee,
+            RealtimeCombatAttackHand.MainHand,
+            false,
+            false,
+            false,
             string.Empty));
     }
 
@@ -343,9 +362,10 @@ internal sealed class CombatReplicator(
     }
 
     // The owner's ability cooldowns at the server tick: the end of the global cooldown, or the
-    // server tick itself when none runs, and every ability cooldown that runs, in ordinal order.
-    // A player without a peer gets none; its next join sends it. The list stops at the count
-    // limit and at the packet size, which only many long ability ids could reach.
+    // server tick itself when none runs, every ability cooldown that runs, and every consumable
+    // cooldown group that runs, each in ordinal order. A player without a peer gets none; its next
+    // join sends it. The lists stop at their count limits and at the packet size, which only many
+    // long ability ids could reach.
     private void SendAbilityState(Combatant player, uint serverTick)
     {
         var cooldowns = player.AbilityCooldowns;
@@ -359,12 +379,16 @@ internal sealed class CombatReplicator(
             .Take(RealtimeProtocolLimits.MaximumAbilityCooldowns)
             .Select(cooldown => new RealtimeAbilityCooldown(cooldown.Key, cooldown.Value))
             .ToArray();
+        var groups = cooldowns.GroupEndTicks
+            .Take(RealtimeProtocolLimits.MaximumConsumableCooldowns)
+            .Select(cooldown => new RealtimeConsumableCooldown(cooldown.Key, cooldown.Value))
+            .ToArray();
         var global = cooldowns.GlobalEndTick ?? serverTick;
-        var state = new RealtimeOwnerAbilityState(serverTick, global, running);
+        var state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
         while (!RealtimeProtocol.CanEncodeOwnerAbilityState(state) && running.Length > 0)
         {
             running = running[..^1];
-            state = new RealtimeOwnerAbilityState(serverTick, global, running);
+            state = new RealtimeOwnerAbilityState(serverTick, global, running, groups);
         }
 
         sender.SendControl(peer, RealtimeProtocol.EncodeOwnerAbilityState(state));

@@ -34,6 +34,7 @@ content/
   abilities/
     catalog.json                    the catalog id and the global cooldown
     definitions/<ability-id>.json   one ability definition per file
+    consumables/<item-id>.json      what using one item does: its effects and cooldown group
   worlds/<world-id>/
     world.json                      World manifest read by both services: id, display name,
                                     client scene, ground height, bounds, places, transitions,
@@ -1222,6 +1223,33 @@ All three obey the global cooldown and cannot be used while moving.
 `AbilityContentTests` pins them. The compiled catalog holds no `null`: an
 absent weapon requirement, damage type, or stat is written empty, and an
 ability without a target has the range kind `none`.
+
+Every file in `abilities/consumables` is one consumable of
+[Consumables](../docs/ABILITY_SYSTEM_DESIGN.md#consumables): what using one
+item of a definition does. The file is named after the item, and every field
+is required:
+
+| Field | Meaning |
+| --- | --- |
+| `itemId` | The item definition id, which the item catalog has, and the file's name; one consumable per item |
+| `cooldownGroup` | A lower_snake name of at most 64 characters; every consumable of a group shares one cooldown, and the catalog has at most 16 groups, because the owner's ability state carries every running group and both limits are the realtime protocol's |
+| `cooldownSeconds` | Above 0 and at most 3600, the cooldown that a use starts for the whole group |
+| `effects` | 1 to 4 effects of the ability effect shape |
+
+A consumable's effect is a `heal` or a `restore_mana`, which restores an
+amount of mana, on the `self` recipient, the one who uses the item, with no
+`damageType` and an `amount` of a `base` of at least 1 alone: `weaponPercent`
+and `statPercent` 0 and `stat` `null`. An ability's effect is never a
+`restore_mana`. The checked-in consumables are the two potions:
+
+| Item | Effect | Cooldown |
+| --- | --- | --- |
+| `potion.minor_healing`, "Minor Healing Potion" | Restores 40 health | 60 s, group `potion` |
+| `potion.minor_mana`, "Minor Mana Potion" | Restores 30 mana | 60 s, group `potion` |
+
+`AbilityContentTests` pins them. The compiled catalog lists its consumables in
+ordinal item id order, and a worker checks at start that its item catalog has
+every consumable's item, as it checks the weapon families.
 
 ## Combat Rules
 

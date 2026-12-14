@@ -5,6 +5,7 @@ using Mmorpg.Client.Api;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 using UnityEngine;
 
@@ -70,6 +71,10 @@ namespace Mmorpg.Client.Items
         private Guid lastCompletedOperationId;
 
         public InventoryClientState State { get; } = new InventoryClientState();
+
+        // The worker's answer to the use of a consumable that this client sent, such as a refusal
+        // because the item's cooldown runs.
+        public event Action<RealtimeItemOperationResult> UseCompleted;
 
         public bool IsInitialized
         {
@@ -386,6 +391,25 @@ namespace Mmorpg.Client.Items
                 && TryQueue(InventoryPredictedOperation.Destroy(item.ItemInstanceId), out error);
         }
 
+        // Uses one carried item of the stack's definition, such as a potion: the worker decides
+        // whether it may and spends one from the first carried stack, which need not be this one.
+        public bool TryUse(InventoryItem item, out string error)
+        {
+            if (!TryPrepareItemOperation(item, out var location, out error))
+            {
+                return false;
+            }
+
+            if (location.Kind != InventoryItemLocationKind.Container
+                || !ItemContainerTypeIds.IsCarried(location.ContainerType))
+            {
+                error = Text("ui/items/use-not-carried");
+                return false;
+            }
+
+            return TryQueue(InventoryPredictedOperation.Use(item.DefinitionId), out error);
+        }
+
         public bool TryClaimRecovery(
             RecoveryDelivery delivery,
             Guid destinationContainerId,
@@ -575,6 +599,13 @@ namespace Mmorpg.Client.Items
                 return true;
             }
 
+            if (operation.Kind == RealtimeItemOperationKind.Use)
+            {
+                // The worker forwards its own item-state revision, so the use never waits on it.
+                intent = RealtimeItemOperationIntent.CreateUse(operationId, revision, operation.DefinitionId);
+                return true;
+            }
+
             if (!State.TryFindConfirmedItem(operation.ItemInstanceId, out var item, out var location))
             {
                 return false;
@@ -667,6 +698,13 @@ namespace Mmorpg.Client.Items
         private void OnItemOperationCompleted(RealtimeItemOperationResult result)
         {
             var operation = State.PendingOperations.FirstOrDefault();
+            if (result.OperationKind == RealtimeItemOperationKind.Use && !result.Succeeded)
+            {
+                CompleteRefusedUse(result, operation);
+                UseCompleted?.Invoke(result);
+                return;
+            }
+
             Complete(
                 result.OperationId,
                 operation != null
@@ -678,6 +716,52 @@ namespace Mmorpg.Client.Items
                 result.Succeeded ? null : InventoryClientError.FromServer(result.Error, messageTexts),
                 result.RequiresInventoryRefresh,
                 result.CarryState.ItemStateRevision);
+            if (result.OperationKind == RealtimeItemOperationKind.Use)
+            {
+                UseCompleted?.Invoke(result);
+            }
+        }
+
+        // A refused use predicted nothing, so it leaves the operations behind it as they are, which
+        // go on in their order, and sets no inventory error: the HUD line says why. A refusal
+        // that asks for a refresh reloads the inventory as any other does.
+        private void CompleteRefusedUse(RealtimeItemOperationResult result, InventoryPredictedOperation head)
+        {
+            var revision = result.CarryState.ItemStateRevision;
+            var matchesHead = head != null
+                && !head.IsExternal
+                && head.IsSent
+                && head.OperationId == result.OperationId
+                && head.Kind == RealtimeItemOperationKind.Use;
+            if (!matchesHead && result.OperationId != sentOperationId)
+            {
+                Complete(result.OperationId, false, false, InventoryClientError.FromServer(result.Error, messageTexts), true, revision);
+                return;
+            }
+
+            sentOperationId = Guid.Empty;
+            lastCompletedOperationId = result.OperationId;
+            if (!matchesHead)
+            {
+                // An error discarded the use while the server worked on it.
+                if (!refreshInProgress)
+                {
+                    State.EndOperationWait();
+                }
+
+                EnsureFullState(revision);
+                SendNextPendingOperation();
+                return;
+            }
+
+            State.DropRefusedPendingHead();
+            if (result.RequiresInventoryRefresh)
+            {
+                BeginRefresh(InventoryRefreshScope.Full, true, revision);
+                return;
+            }
+
+            SendNextPendingOperation();
         }
 
         // The result of a corpse or vendor operation that this controller sent for the

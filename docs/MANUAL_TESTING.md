@@ -2897,8 +2897,8 @@ for 40 percent of the value, rounded down on the total, without buyback.
    `Trade is open while this interaction stays open.`, and the storage window
    opens beside Inventory on its `Trade` tab, titled `GENERAL STORE`, with
    `You have 100 Gold`. The offers are listed in the profile's order: the Bronze Arrow,
-   the Minor Healing Potion, the Cooked Trout, the Starter Pickaxe, the
-   Woodcutting Axe, the clothes, the wool robe and hood in their three colors,
+   the Minor Healing Potion, the Minor Mana Potion, the Cooked Trout, the
+   Starter Pickaxe, the Woodcutting Axe, the clothes, the wool robe and hood in their three colors,
    the Nasal Helm, and then the Iron Sword, the Oak Staff, the Iron
    Greataxe, and the Heater Shield, each with its icon and unit price, such as
    `50 Gold each` for the Starter Pickaxe. Each offer has a quantity field, `1`
@@ -3366,7 +3366,9 @@ back at its end.
    tooltip's look reads `Heavy Strike`, `No cost`, `2.5 m range`, `Instant`,
    `12 s cooldown`, the description in grey, and `Deals 17 to 29 damage`.
    Slot 1 reads `12 Mana`, `10 m range`, `2 s cast`, `8 s cooldown`, and
-   `Deals 30 damage`, and slot 3 `15 Mana` and `Heals 25`. Each tooltip stands
+   `Deals 30 damage`, and slot 3 `15 Mana`, `10 m range`,
+   `On yourself or a friendly target`, `2 s cast`, `10 s cooldown`, and
+   `Heals 25 (25 + 100% of Healing Power)`. Each tooltip stands
    above the bar with a small gap, centered on its slot, covers no slot or key,
    and stays inside the screen, also for slot 1 and slot 10. Unequip the sword:
    slot 2's tooltip reads `Weapon range` and `Deals 150% of weapon damage + 40%
@@ -3386,11 +3388,10 @@ back at its end.
    hides the number. Slot 3 shows a sweep without a number for the 1.5 seconds
    of the global cooldown.
 6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
-7. Press `1` and `3`. Expected result: `You need a magic weapon.` for `1`,
-   Fire Bolt, whose slot stays grey for the sword, and
-   `That is not available yet.` for `3`, Mend, whose slot stays grey and much
-   darker until the next join; nothing else happens.
-   [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff.
+7. Press `1`. Expected result: `You need a magic weapon.`, and Fire Bolt's
+   slot stays grey for the sword; nothing else happens.
+   [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff, and
+   [Casting Mend](#casting-mend) uses Mend.
 8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
    Arrows and attack a Grey Wolf, which the character shoots from a distance.
    Expected result: slot 2 is grey and much darker. Press `2`. Expected result:
@@ -3490,6 +3491,61 @@ wielder's attack rhythm after a cast, and a cast that crosses the wrap of the
 worker's tick are hard to bring about on purpose here; the worker's
 `AbilityTickTests` cover them, and the EditMode tests cover the cast bar's
 layout on every supported screen size.
+
+### Casting Mend
+
+Mend heals the character or a friendly target after a 2 second cast, as
+[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, `ME` on
+slot 3, an Iron Sword in `Main Hand`, and no gear that adds Healing Power, so
+the Equipment window shows `Healing Power 0`, and open the Debug menu (F2) on
+its `Abilities` tab beside the game.
+
+1. Without a target and with full health, look at slot 3 and press `3`.
+   Expected result: slot 3 is fully bright, never with a red border. The cast
+   bar reads `Mend` and fills in gold over 2 seconds, slot 3 wears the gold
+   border, and the global cooldown starts at once. At the release the mana
+   drops by 15, slot 3 starts its 10 second cooldown, and no number rises, since
+   nothing was missing. The Debug menu's `Last result` reads
+   `ability.mend: used`.
+2. Attack a Grey Wolf with the sword and let it bite until the player frame
+   shows about 20 health missing, then press `3` with the wolf still the
+   target. Expected result: the character stops swinging during the cast while
+   the ring stays under the wolf. At the release a green `+25`, or less when
+   less was missing, rises over the character, never more than the missing
+   health, and the player frame and the health bar over the character rise by
+   it at once. After the cast the sword's attack on the wolf goes on in its
+   rhythm with the status `Attacking`; the heal neither ended nor changed it.
+3. Wait until slot 3's 10 second cooldown has run out, let another wolf hurt
+   the character, and kill it. Close the Debug menu when it is open, because
+   `Escape` closes it first, then release the target with `Escape` and press
+   `3` with no target. Expected result: the heal lands on the character as in
+   step 2. A wolf that is left alive keeps biting, and its bites can kill the
+   character.
+4. Once Mend's cooldown ended, press `3` and walk with a click on the ground or
+   a movement key during the cast. Expected result: the cast bar flashes red,
+   `Cast cancelled.` shows, no mana is spent, and slot 3 starts no cooldown.
+5. Join a second client with another character on the same Shard. Every local
+   Shard allows player versus player, so the other character is hostile, and a
+   click on it attacks it and walks into the sword's range. Click it, wait
+   until the walk ends and the character swings at it, and once Mend's
+   cooldown has run out press `3`. Expected result: the cast holds the sword,
+   the ring stays under the other character, and Mend heals the first
+   character itself, not the other one; after the cast the attack on the other
+   character goes on. A press during the walk answers `You must stand still.`
+   instead. Press `Escape` to end the attack.
+
+A friendly target needs a Shard whose rule set does not allow player versus
+player, a rule set with `"playerVersusPlayer": false` in
+`content/combat/combat-rules.json` that GameService names for the Shard; no
+local Shard has one. On such a Shard, a click on the other character selects it
+with a green ring, slot 3 shows a red border while that character is more than
+10 m away, and a press walks toward it into 10 m without attacking and casts
+there; the heal lands on the other character, both clients see its green
+number, and the cast is cancelled when that character dies or leaves the view.
+Until such a Shard exists, the worker's `AbilityTickTests` cover the friendly
+recipient, its range and sight, and every cancel, and the EditMode tests
+`CombatHudTests` and `AbilityBarTests` cover the walk to a friend, the intent
+target, and the slot's states.
 
 ### The Stored Ability Bar
 
@@ -3593,6 +3649,59 @@ A drop while the last change still waits for the worker shows
 `Your ability bar is still being saved.` on the line above the bar and changes
 nothing; the local worker answers within milliseconds, so the EditMode tests
 cover it, and a change the worker refuses shows its reason on that line.
+
+### Drinking A Potion
+
+A right-click on a carried potion drinks it, as
+[Combat](GAME_FEATURES.md#combat) describes. Join with a new character, which
+has 100 Gold, 50 health, and 100 mana, and the default bar with `ME` on slot 3.
+At Mira's `Trade` tab buy one Minor Healing Potion and two Minor Mana Potions,
+25 Gold each, close the interaction, open the Debug menu (F2) on its
+`Abilities` tab beside the game, and press `I`.
+
+1. Hover the Minor Healing Potion, then a Minor Mana Potion. Expected result:
+   the tooltips add `Use: Restores 40 health.` and `Use: Restores 30 mana.`,
+   each with `Cooldown: 1 min`.
+2. With full health and mana, right-click the Minor Healing Potion. Expected
+   result: the line above the bar says `That would have no effect.`, the
+   potion stays, nothing is marked red, `Item cooldowns` reads `none`, and the
+   Inventory window shows no refusal text and its grid does not move.
+3. Mana regenerates only out of combat, so spend it in a fight. Select a Grey
+   Wolf in the meadow south of the town and attack it. While the fight goes on,
+   press `3`, wait out Mend's 10 second cooldown, and press `3` again, so Mend
+   spends its 15 mana twice; if the wolf dies first, attack the next one. Note
+   the mana and, while the status still reads `Attacking` or the wolf still
+   bites, right-click a Minor Mana Potion. Expected result: within a tick the
+   mana rises by at most 30 and never above its maximum, whatever it was
+   before, the stack drops by one, `Item cooldowns` reads about `potion 60.0 s`
+   and counts down, and both potions' tooltips add `Ready in 60 s`, which
+   counts down while the tooltip shows.
+4. Right-click the other Minor Mana Potion while the cooldown runs. Expected
+   result: the line says `That is not ready yet.`, the potion stays, and the
+   Inventory window shows no refusal text and its grid does not move.
+5. Select a Grey Wolf, attack it, and let it bite until about 20 health is
+   missing. Once `Item cooldowns` reads `none`, right-click the Minor Healing
+   Potion while the sword swings. Expected result: a green number rises over
+   the character, never more than the missing health and at most `+40`, the
+   health rises by it, the potion is gone, and the attack goes on with the
+   status `Attacking`. The global cooldown of the bar does not start.
+6. Wait out the cooldown while out of combat. Attack a Grey Wolf again and
+   press `3`, so Mend spends 15 mana in the fight, wait out its cooldown, press
+   `3` once more, and right-click the last Minor Mana Potion during the 2
+   second cast. Expected result: the cast goes on and lands, the potion is
+   gone, and the mana rose by at most 30 and never above its maximum before
+   Mend spent its 15 at the end of the cast.
+7. Buy one more potion and open Mira's `Trade` tab. Right-click the potion.
+   Expected result: it goes into the `Sell` slot instead of being drunk. A
+   Shift+right-click on a stack of two moves half of it, as before. With
+   Mira's Bank tab shown after `Open Character Bank`, a right-click moves the
+   potion to the Bank, and neither the Inventory window nor the Bank window
+   shows a refusal text from the earlier steps.
+
+The worker's `ConsumableTickTests` cover what is hard to bring about here: a
+use behind another, a death or a reconnect while the spend is on its way, an
+answer of GameService that may hide a commit, a failed spend, and the
+equipment lockout. The cooldown is lost at a logout.
 
 ### The Combat HUD On Every Screen Size
 

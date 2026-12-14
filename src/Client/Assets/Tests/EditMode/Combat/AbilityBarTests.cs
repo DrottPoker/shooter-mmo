@@ -87,7 +87,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(ClientAbilityCatalog.TryLoad("{", texts, out _, out error), Is.False);
             Assert.That(error, Is.Not.Empty);
             Assert.That(
-                ClientAbilityCatalog.TryLoad(json.Replace("\"formatVersion\": 1", "\"formatVersion\": 99"), texts, out _, out error),
+                ClientAbilityCatalog.TryLoad(json.Replace("\"formatVersion\": 2", "\"formatVersion\": 99"), texts, out _, out error),
                 Is.False);
             Assert.That(error, Does.Contain("99"));
             Assert.That(
@@ -166,16 +166,19 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Evaluate(Ability(FireBolt), Context(weapon: Staff, distance: 10.5f)), Is.EqualTo(AbilitySlotStatus.OutOfRange));
         }
 
-        // A friendly ability needs no target and measures only a friendly one; an ability on the
-        // caster alone is never out of range, and one without the global cooldown ignores it.
+        // A friendly ability needs no target and measures only a friend, whom it lands on; a
+        // target that is neither hostile nor a friend, such as a dead character, leaves it on the
+        // caster. An ability on the caster alone is never out of range, and one without the
+        // global cooldown ignores it.
         [Test]
         public void TheTargetRuleDecidesWhatIsMeasured()
         {
             var mend = Ability(Mend);
             Assert.That(Evaluate(mend, Context(hasWeapon: false, target: 0)), Is.EqualTo(AbilitySlotStatus.Ready));
             Assert.That(Evaluate(mend, Context(hasWeapon: false, distance: 20f)), Is.EqualTo(AbilitySlotStatus.Ready));
-            Assert.That(Evaluate(mend, Context(hasWeapon: false, hostile: false, distance: 20f)), Is.EqualTo(AbilitySlotStatus.OutOfRange));
-            Assert.That(Evaluate(mend, Context(hasWeapon: false, hostile: false, distance: 9f)), Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(Evaluate(mend, Context(hasWeapon: false, hostile: false, distance: 20f)), Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(Evaluate(mend, Context(hasWeapon: false, hostile: false, friend: true, distance: 20f)), Is.EqualTo(AbilitySlotStatus.OutOfRange));
+            Assert.That(Evaluate(mend, Context(hasWeapon: false, hostile: false, friend: true, distance: 9f)), Is.EqualTo(AbilitySlotStatus.Ready));
 
             var shout = new AbilityDefinition
             {
@@ -224,7 +227,8 @@ namespace Mmorpg.Client.Tests.EditMode
             var state = new RealtimeOwnerAbilityState(
                 100,
                 110,
-                new[] { new RealtimeAbilityCooldown(HeavyStrike, 140), new RealtimeAbilityCooldown(FireBolt, 90) });
+                new[] { new RealtimeAbilityCooldown(HeavyStrike, 140), new RealtimeAbilityCooldown(FireBolt, 90) },
+                new RealtimeConsumableCooldown[0]);
             var clock = new CombatServerClock(100, 0f, 20);
 
             Assert.That(AbilityClientController.GlobalCooldownSecondsLeft(state, clock), Is.EqualTo(0.5f).Within(1e-5f));
@@ -342,9 +346,10 @@ namespace Mmorpg.Client.Tests.EditMode
             float gcd = 0f,
             ulong target = Wolf,
             bool hostile = true,
-            float distance = 1f)
+            float distance = 1f,
+            bool friend = false)
         {
-            return new AbilitySlotContext(isDead, mana, hasWeapon, weapon, gcd, 1.5f, target, hostile, distance);
+            return new AbilitySlotContext(isDead, mana, hasWeapon, weapon, gcd, 1.5f, target, hostile, distance, friend);
         }
     }
 }

@@ -814,10 +814,17 @@ characters, body models, options, and definitions at most
   sends it before the newer state affects movement.
 - `ItemOperationIntent` (13) carries an operation id, an `ItemOperationKind`
   (`Relocate`, `Equip`, `Unequip`, `SplitStack`, `MergeStacks`, `Destroy`,
-  `ClaimRecoveryDelivery`, or `SwapContainerItems`), the expected character
-  revision, and the variant fields of its kind. `Equip` and `MergeStacks` carry
-  a `Quantity` last, the part of the stack they move, or 0 for the whole stack;
-  `SplitStack` requires one of at least 1. `CorpseInteractionIntent`
+  `ClaimRecoveryDelivery`, `SwapContainerItems`, or `Use`), the expected
+  character revision, and the variant fields of its kind. `Equip` and
+  `MergeStacks` carry a `Quantity` last, the part of the stack they move, or 0
+  for the whole stack; `SplitStack` requires one of at least 1. `Use` carries
+  only a `DefinitionId` of up to `MaximumDefinitionIdLength` (128) characters,
+  the consumable to use, and no item: the worker picks the stack, and its
+  result fails with a code of `RealtimeConsumableErrorCodes`
+  (`consumable_unknown`, `consumable_busy`, `consumable_on_cooldown`,
+  `consumable_no_effect`, `item_not_carried`), `character_dead`, or an item
+  code, as [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
+  lists them. `CorpseInteractionIntent`
   `LootToEquipment` likewise carries a `Quantity` last, 0 for the whole stack.
   `ItemOperationResult` (14)
   correlates it by operation id and carries success, whether the client must
@@ -1172,11 +1179,22 @@ item-state revision that holds the yield.
     `AttackStyle` is the ability's combat style, `Melee` for an ability without
     one, its hand `MainHand`, and its damage, damage type, health afterwards, and
     outcome are 0, `Normal`, 0, and none; the damage comes as a normal `Hit`
-    after it. An instant ability sends only `AbilityReleased`; an ability with
+    after it, and the healing as `Healed`. An instant ability sends only `AbilityReleased`; an ability with
     a cast time sends `AbilityStarted` when its cast starts and then either
     `AbilityReleased` in its release tick or `AbilityCancelled` when the cast
     ends before it. The hand-written `SatisfiesRules` overload enforces these
     rules.
+  - Since protocol 55, `Healed` (9) tells of a heal that landed: the healer as
+    its source, at least 1, the healed combatant as its target, which may be
+    the healer itself, in `Damage` the health actually restored, at least 0 and
+    0 for a combatant on full health, and in `HealthAfter` its health
+    afterwards, at least 1. Its `Tick` is 0, its damage type `Normal`, its
+    attack style `Melee`, its hand `MainHand`, and it has no outcome and no
+    ability id: a heal is never critical, blocked, or dodged. It comes in the
+    same tick as the `AbilityReleased` of the healing ability and after it, but
+    not necessarily in the same batch. A recipient that
+    died or left before the heal landed gets no event. The hand-written
+    `SatisfiesRules` overload enforces these rules.
   - Since protocol 51, `AttackHand` follows `AttackStyle`: a
     `CombatAttackHand` of `MainHand` (1) or `OffHand` (2), the hand of a
     started, released, or cancelled attack, so a client plays the attack of a
@@ -1237,8 +1255,12 @@ item-state revision that holds the yield.
   `OwnerCombatState` of the same tick; a cooldown that ends sends nothing. The
   message can exceed the packet limit with every text at its limit, so it sets
   `runtimeSizeCheck`, and the worker leaves out the cooldowns last in the order
-  that would not fit. The hand-written `SatisfiesRules` overload enforces the
-  order.
+  that would not fit. `ConsumableCooldowns` follows, 0 to
+  `MaximumConsumableCooldowns` (16) `ConsumableCooldown` structs of a cooldown
+  `Group` of up to 64 characters and its `EndTick`, by the same rules: each
+  group at most once, in ordinal order, only running ones, and sent with the
+  ability cooldowns after a use that started one. The hand-written
+  `SatisfiesRules` overload enforces both orders.
 - `AbilityBarIntent` (54) asks to store the character's whole ability bar: a
   non-empty `OperationId` and `Slots`, exactly `AbilityBarSlotCount` (10)
   strings in slot order, each an `AbilityId` of up to
