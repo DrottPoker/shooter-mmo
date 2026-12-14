@@ -2021,6 +2021,8 @@ first weights, limited per body zone and per digit, and anatomical rules shape
 them at the joints. The upper arm, collarbone and upper chest share the
 armpit fold. The front of the thigh blends into the pelvis along the groin
 crease. Both thighs lift the central strip below the abdomen when seated.
+The lower part of the crease follows the nearer thigh more as it leaves
+the centre line. The lift fades toward the back and the inner legs.
 The lateral rib cage stays with the upper chest as the male arm swings.
 The knees and elbows have
 an extra ring on each side of the joint. The blend follows the bisector of
@@ -2028,9 +2030,13 @@ the two bones and spreads farther along the inside of the bend. On the rebuilt
 bodies the knee pivot sits 8.5 mm behind the cut centre at reference height.
 The kneecap follows the shin before the sides of the knee do. The calf
 and biceps follow their own bones beyond the fold so the limb keeps its
-outline when bent. The shoulder influence fades toward the elbow. The finger
-joints have individual blends and the web of the thumb shares the movement
-of the palm. The jaw releases the underside of the chin toward the throat.
+outline when bent. The shoulder influence fades toward the elbow. The
+inside of the elbow folds slightly toward the forearm with a wider blend
+at the sides. Each digit has its own blend at the finger joints. The
+palm supports the web as the thumb crosses the hand. The gloves have
+painted weights at the thumb web and near the little finger. The trousers
+share the lift of the thighs with a lighter blend under the centre seam.
+The jaw releases the underside of the chin toward the throat.
 The eyelid margins have matching points across the eye and meet at the same
 depth when closed. The eyeballs, upper teeth, lower teeth and tongue are rigid
 on their bones. Weights are mirrored across the body. The two current meshes
@@ -2049,6 +2055,13 @@ body. With
 the arms overhead the collarbones rise 38 degrees, about a third of the way, as
 a shoulder girdle does; with them low, the arms would rise out of a flat shelf
 beside the neck.
+
+In the seated test the hands rest on the thighs. The checks include the
+clearance between the hands and the thighs, and between fingers both at
+three quarters of the curl and in a closed fist. The rig review keys
+both directions of the curl so the thumb moves clear of the index finger
+before folding across it. The animation library keeps its authored clips
+when the preview bodies are refreshed.
 
 ### Edit The Human Base Characters
 

@@ -31,16 +31,27 @@ def _fist(curl=1.0):
     # Align each knuckle with the palm before curling, with room for the thumb.
     pose = {}
     for finger, bend, roll, spread, middle, tip in (
-            ("Index", 43, -7.9, -8, 94, 46),
-            ("Middle", 55, -4.1, 0, 88, 58),
-            ("Ring", 51, 3.2, 3, 82, 56),
-            ("Little", 34, -1, 14, 82, 50)):
+            ("Index", 58, -5, -9, 98, 63),
+            ("Middle", 63, -4.8, 2, 90, 63),
+            ("Ring", 60, 1.2, 10, 83, 65),
+            ("Little", 52, -11.5, 34, 94, 63)):
         pose[f"{finger}Proximal_s"] = (("Z", spread * curl), ("Y", roll * curl), ("X", -bend * curl))
         pose[f"{finger}Intermediate_s"] = (("X", -middle * curl),)
         pose[f"{finger}Distal_s"] = (("X", -tip * curl),)
-    pose["ThumbProximal_s"] = (("Z", 6 * curl), ("X", -10 * curl))
-    pose["ThumbIntermediate_s"] = (("X", -13 * curl),)
-    pose["ThumbDistal_s"] = (("X", -15 * curl),)
+    # Move the thumb out of the index finger's path before folding its tip across the fingers.
+    sweep = curl * (1 + 0.75 * (1 - curl))
+    pose["ThumbProximal_s"] = (("Z", 25 * sweep), ("X", -7 * curl))
+    pose["ThumbIntermediate_s"] = (("X", -37 * curl * curl),)
+    pose["ThumbDistal_s"] = (("X", -43 * curl * curl),)
+    return pose
+
+
+def _resting_hand():
+    """Relax the fingers against a thigh, keeping the knuckles together."""
+    pose = _fist(0.13)
+    for finger, spread in zip(FINGERS, (-6, 1, 7, 23)):
+        key = f"{finger}Proximal_s"
+        pose[key] = (("Z", spread),) + pose[key][1:]
     return pose
 
 
@@ -61,10 +72,12 @@ POSES = (
                                "Foot_L": (("X", 25),), "Toes_L": (("X", 30),)}),
     # Sitting tilts the pelvis back and rounds the lower back, so the hips bend less than the
     # thighs turn.
-    ("sit", "Sitting on a chair, hands beside the thighs",
-     {PLANT_FEET: True, "Hips": (("X", -18),), "Spine": (("X", 12),), "Chest": (("X", 8),), "UpperChest": (("X", 4),),
+    ("sit", "Sitting on a chair, hands resting on the thighs",
+     {**_resting_hand(), PLANT_FEET: True, "Hips": (("X", -18),), "Spine": (("X", 12),),
+      "Chest": (("X", 8),), "UpperChest": (("X", 4),),
       "UpperLeg_s": (("X", 70), ("Z", -3), ("Y", 4)), "LowerLeg_s": (("X", -83),), "Foot_s": (("X", -3),),
-      "UpperArm_s": (("X", 18), ("Z", 6)), "LowerArm_s": (("X", 32),), "Hand_s": (("X", -10),)}),
+      "UpperArm_s": (("X", 24), ("Z", 7), ("Y", -34)), "LowerArm_s": (("X", 35), ("Y", -21)),
+      "Hand_s": (("X", 16), ("Y", -10), ("Z", -2))}),
     ("fist", "Hands closed to fists", _fist()),
     ("face", "Jaw open, eyes to the right", {"Jaw": (("X", -14),), "Eye_R": (("Z", -25),), "Eye_L": (("Z", -25),)}),
     ("torso", "Bend and twist, head turned", {"Spine": (("X", 15),), "Chest": (("X", 10), ("Y", 12)),

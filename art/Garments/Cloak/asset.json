@@ -30,7 +30,7 @@
     "triangleBudget": 1500,
     "content": {
         "version": 1,
-        "sourceSha256": "fd7acec7e0d674c70920b0dcd21047dd0efb91119352f60a0974f3d4e5f23fb5",
+        "sourceSha256": "302b9b1664f9349aa4ce14114d90bb61af69b6ab2b3fdc6dc8ec152f58a72c6e",
         "stages": {
             "model": "253e7e6485436bbaf9f7b731ab6be3db0db38b5a21c4e657f4ddce19ab012fdc",
             "rig": "97101a4bb39a87da82ba35a53ef95e7b7ce4e9524de8ec7c857185d3a43a48c9"

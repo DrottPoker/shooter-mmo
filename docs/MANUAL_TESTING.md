@@ -4315,11 +4315,16 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    or a hollow across the upper arm. Contact inside a deep fold is expected.
    The outside of the joint should stay rounded as it bends. Repeat with
    trousers and short sleeves. From the front, check the centre seam and both
-   sides of the shirt hem. From behind, check the outline below each
+   sides of the shirt hem. The seam should rise with the thighs without a
+   sharp central pinch. Check the hands against the thighs as the hips lower.
+   Compare the inside of the elbow at a right angle and in the full bend.
+   From behind, check the outline below each
    shoulder blade with the arms lowered and swinging.
 2. Zoom in on the hands and the face. The curled fingers should stay apart.
    Compare the open hand, fist and grip from the palm and knuckle sides.
-   Check the finger taper, webbing and thumb clearance with and without gloves.
+   Scrub the closing and opening strokes. The little finger should curl
+   toward the palm and the thumb should clear the index finger in both
+   directions. Check the finger taper and webbing with and without gloves.
    The eyelids should meet across the eye without exposing a strip of the
    eyeball. Inspect the jaw and underside of the chin as the mouth opens.
 3. Check `artifacts/human-base/report.txt` for the deformation ranges and

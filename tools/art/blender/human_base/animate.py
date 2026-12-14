@@ -273,7 +273,7 @@ def _upper(local, turns):
 
 def _hands(local, fist, curl=None):
     """Both hands relaxed, or closed that far toward a fist, each closing a share more by curl."""
-    closed = poses._fist(1.0)
+    closed = poses._fist(fist)
     relaxed = {f"{finger}{segment}_s": (("X", -angle),) for finger, angles in RELAXED_FINGERS.items()
                for segment, angle in zip(SEGMENTS, angles)}
     relaxed.update({f"Thumb{segment}_s": (("X", -angle),) for segment, angle in zip(SEGMENTS, RELAXED_THUMB)})
@@ -282,7 +282,7 @@ def _hands(local, fist, curl=None):
         for axis, angle in relaxed[bone]:
             turns[axis] = turns.get(axis, 0.0) + angle * (1 - fist)
         for axis, angle in closed[bone]:
-            turns[axis] = turns.get(axis, 0.0) + angle * fist
+            turns[axis] = turns.get(axis, 0.0) + angle
         for side, _x in SIDES:
             more = 1.0 + (curl or {}).get(side, 0.0)
             local[f"{bone[:-2]}_{side}"] = _turn(f"{bone[:-2]}_{side}", tuple((a, v * more) for a, v in turns.items()))

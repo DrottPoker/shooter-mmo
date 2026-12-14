@@ -88,7 +88,12 @@ class PoseTests(unittest.TestCase):
         for bone, turns in fist.items():
             for (axis, full), (half_axis, part) in zip(turns, half[bone]):
                 self.assertEqual(axis, half_axis)
-                self.assertAlmostEqual(part, full / 2)
+                if bone == "ThumbProximal_s" and axis == "Z":
+                    self.assertGreater(part / full, 0.5)
+                elif bone in ("ThumbIntermediate_s", "ThumbDistal_s"):
+                    self.assertTrue(0 < part / full < 0.5)
+                else:
+                    self.assertAlmostEqual(part, full / 2)
 
     def test_the_fingers_of_the_pose_tables_are_the_fingers_of_the_skeleton(self):
         self.assertEqual(set(poses.FINGERS) | {"Thumb"}, set(cage.DIGITS))

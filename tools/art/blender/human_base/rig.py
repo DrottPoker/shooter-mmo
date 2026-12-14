@@ -913,6 +913,23 @@ def front_hip_weights(points, faces, index, weights, column, arm, scale):
     weights[both, left] += delta * (1 - split)
     weights[both, right] += delta * split
     weights[both] = np.maximum(weights[both], 0)
+    seat_support(points, both, weights, column, hip, scale)
+
+
+def seat_support(points, rows, weights, column, hip, scale):
+    """Carry the lower end of the crease with both thighs without pulling the seat forward."""
+    x, y, z = (points[rows] / scale).T
+    depth = hip / scale - z
+    band = (1 - _smooth(0.023, 0.075, np.abs(x))) * _smooth(0.041, 0.088, depth)
+    band *= (1 - _smooth(0.145, 0.201, depth)) * _smooth(-0.032, 0.031, y)
+    left, right = column["UpperLeg_L"], column["UpperLeg_R"]
+    target = np.interp(y, [0.0, 0.048, 0.08, 0.125], [0.27, 0.39, 0.425, 0.43])
+    target += 0.116 * _smooth(0.002, 0.052, np.abs(x))
+    delta = band * np.clip(target - weights[rows, left] - weights[rows, right], 0, weights[rows, column["Hips"]])
+    split = _smooth(-0.052, 0.052, x)
+    weights[rows, column["Hips"]] -= delta
+    weights[rows, left] += delta * (1 - split)
+    weights[rows, right] += delta * split
 
 
 def arm_transition(points, faces, index, weights, scale):
@@ -1013,6 +1030,10 @@ def hinge_weights(points, index, weights, column, arm, s):
             # The front of the knee follows the shin sooner than the sides.
             mid = along + (0.022 if leg else 0.003) * _smooth(0.0, 0.05, -inside)
             width = outer + (0.39 if leg else 0.91) * np.maximum(inside, 0.0)
+            if not leg:
+                # The inside fold rolls toward the forearm. Soften its edges at the sides.
+                mid -= 0.012 * _smooth(0.0, 0.048, inside)
+                width += 0.015 * _smooth(-0.04, 0.0, inside) - 0.017 * _smooth(0.0, 0.056, inside)
             share = _smooth(-width, width, mid)
             if not leg:
                 # A small share of the forearm rounds the biceps as the two surfaces meet.
@@ -1082,7 +1103,7 @@ def finger_weights(points, index, weights, column, arm, scale):
                 along = offset @ (axis / np.linalg.norm(axis))
                 inner = -offset @ np.array(bone.matrix_local)[:3, 2]
                 size = length * (1.15 if digit == "Thumb" else 1.0)
-                width = size * (0.6 + 0.6 * _smooth(-0.004, 0.007, inner))
+                width = size * (0.74 + 0.28 * _smooth(-0.004, 0.007, inner))
                 bends.append(_smooth(-width, width, along))
             first, last = bends
             last = np.minimum(first, last)
@@ -1098,6 +1119,15 @@ def finger_weights(points, index, weights, column, arm, scale):
         kernel = np.exp(-(distances / (0.021 * scale)) ** 2)
         target = kernel @ weights[rows] / kernel.sum(1, keepdims=True)
         weights[web] += (target - weights[web]) * support[support > 0, None]
+
+        # Keep the web on the palm as the thumb moves across the fingers.
+        offset = (points[rows] - (thumb + knuckle) * 0.5) / scale
+        anchor = 0.6 * (1 - _smooth(0.010, 0.029, np.linalg.norm(offset, axis=1)))
+        for segment in ("Proximal", "Intermediate"):
+            col = column[f"Thumb{segment}_{side}"]
+            delta = weights[rows, col] * anchor
+            weights[rows, col] -= delta
+            weights[rows, column[f"Hand_{side}"]] += delta
 
 
 def _segment_distance(points, a, b):

@@ -377,7 +377,9 @@ def review_file(male_path, female_path, skeleton_path, out):
     through the test poses, and closes the eyes when the skeleton has eyelids, for the reviewer to
     play in Blender."""
     lids = skeleton_definition.load(skeleton_path).eyelids
-    steps = [pose for _name, _description, pose in poses.POSES[1:]] + ([poses.eyelids(lids)] if lids else [])
+    steps = [(name, pose) for name, _description, pose in poses.POSES[1:]]
+    if lids:
+        steps.append(("blink", poses.eyelids(lids)))
     files.open_both(male_path, female_path, REVIEW_OFFSET)
     scene = bpy.context.scene
     for label in files.LABELS:
@@ -386,8 +388,16 @@ def review_file(male_path, female_path, skeleton_path, out):
         arm.animation_data_create()
         arm.animation_data.action = action
         frame = 0
-        for pose in steps:
-            for f, p in ((frame, {}), (frame + POSE_FRAMES // 2, pose), (frame + POSE_FRAMES, pose)):
+        half = POSE_FRAMES // 2
+        for name, pose in steps:
+            keys = [(frame, {}), (frame + half, pose), (frame + POSE_FRAMES, pose)]
+            if name == "fist":
+                # A direct blend cuts the thumb through the index finger on both strokes.
+                for step in range(1, half):
+                    t = step / half
+                    curl = poses._fist(t * t * (3 - 2 * t))
+                    keys.extend(((frame + step, curl), (frame + POSE_FRAMES + half - step, curl)))
+            for f, p in sorted(keys):
                 poses.apply(arm, p)
                 for pb in arm.pose.bones:
                     pb.keyframe_insert("rotation_quaternion", frame=f)

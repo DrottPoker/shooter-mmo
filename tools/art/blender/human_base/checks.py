@@ -527,6 +527,7 @@ def _check_deformation(label, lines, failures):
     try:
         tests["knees"] = {"LowerLeg_s": (("X", -118),)}
         tests["jaw"] = {"Jaw": (("X", -26),)}
+        tests["closing"] = poses._fist(0.75)
         tests["right_angle"] = {"LowerArm_s": (("X", 90),)}
         for name, parts in (
                 ("arms_up", ("UpperArms", "Torso")),
@@ -535,7 +536,9 @@ def _check_deformation(label, lines, failures):
                 ("knees", ("Thighs", "Shins")),
                 ("sit", ("Thighs", "Shins")),
                 ("sit", ("Pelvis", "Thighs")),
+                ("sit", ("Hands", "Thighs")),
                 ("jaw", ("Head", "Neck")),
+                ("closing", ("Hands",)),
                 ("fist", ("Hands",))):
             poses.apply(arm, tests[name])
             posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))

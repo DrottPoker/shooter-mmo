@@ -13,17 +13,17 @@
     ],
     "content": {
         "version": 1,
-        "sourceSha256": "87cfe5c3a3492052b8a909ea6ef68d21b0c891b657306fc3d4cbca9cb1c13d34",
+        "sourceSha256": "fceb88650bd43b0ec869d4fded15d07e65583520a3b3216785a1203f90d57360",
         "stages": {
             "model": "435c1b6171f67545305eab38bc0e7aacf2f431d32ce51090a57bcdce32200bb5",
-            "rig": "1f08491dbb43d01bdfc10bbf26022b530b72711d544877f40009ab861f5bac11"
+            "rig": "ed4d6df0cae57e5fffacd8c12229f52d97759ec46acfc480377ebb7407d2e1e1"
         },
         "parts": {
             "materials": "1687f543ad711cbbdd0126de53cf7ebac4fa1eff43c2e32c5daeccd77b869e34",
             "shape": "755e7ef870edd632f4e5cb8e5523a503b1f5a3b1729f680ab6369461e60b1fbb",
             "skeleton": "a16bd115ef62b9ea3ff2f4a9d395ac750f3c1778145758a4a4f215d0d0ff84af",
             "uv": "4088bec565d0e17f877b03880e59bbba5469565ef03deece13858dc062867135",
-            "weights": "313db79f8cb45db02f734c6d572b45ed6f8c5503b9969f11c7c52cb277688a6a"
+            "weights": "ddad94884f5591596766b8573ed21a05480b4b504b88746d5240b36bf10a6a68"
         }
     },
     "approvals": {
