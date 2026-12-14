@@ -638,6 +638,15 @@ namespace Mmorpg.Client.Tests.EditMode
                         animator.SetLayerWeight(action, 0f);
                         animator.Update(0f);
                         Assert.That(appearance.PinOffHand(1f), Is.Zero, path + " pins the free hand on the haft");
+
+                        // The arm layer also needs a neutral wrist when the action is no longer driving it.
+                        for (var frame = 0; frame < 12; frame++)
+                        {
+                            animator.Play(HumanLocomotion.IdleState, 0, frame / 12f);
+                            animator.Update(0f);
+                            AssertSwingArm(animator, spine.position, neck.position - spine.position, HumanBodyBones.RightLowerArm,
+                                HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, path + " idle frame " + frame);
+                        }
                     }
                 }
             }

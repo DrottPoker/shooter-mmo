@@ -927,8 +927,11 @@ in the assembly `Mmorpg.Client.Cloth`:
   than out of it, and every sample may lie as deep in a collider as it lies in
   the target pose. When switching detail, each bone turns between its target
   and this resolved swing. Fading before collision could make a raised heel
-  push a partly faded chain farther out than either endpoint. The contact
-  band and an arm's lift are not idempotent, so collision fed back into the
+  push a partly faded chain farther out than either endpoint. A skirt joint
+  can still cross a leg on the arc between two clear positions. During the
+  fade the solver projects the joint away from the leg by the depth beyond
+  the deeper endpoint and restores the bone length. The correction affects
+  only the displayed pose. The contact band and an arm's lift are not idempotent, so collision fed back into the
   springs would push the cloth on and on. A chain with a broken value starts
   again on its target, and a body whose cloth lay within 1 mm of its target for
   half a second sleeps on it until a step would move it farther.
@@ -1244,8 +1247,9 @@ A weapon may name how its arm holds it and what its body does when it attacks:
   starts to show, false for the main hand. No clip of its own is needed. A
   shield in the off hand makes no attack, and an attack of the off hand for a
   body that shows no weapon there plays nothing.
-- **The Iron Greataxe** names `HoldGreataxe`, the haft resting on the right
-  shoulder with the edge up. In `GreataxeSwing` the character shifts weight,
+- **The Iron Greataxe** names `HoldGreataxe`. The right hand rests just
+  forward of the hip with the wrist in line with the forearm. The left arm
+  follows locomotion. In `GreataxeSwing` the character shifts weight,
   steps forward with the left foot, turns through the swing and recovers over
   1.33 s, striking 0.6 s in. Both hands stay on the haft throughout the clip.
   Each wrist turns independently. The [off-hand correction](UNITY_CLIENT_ARCHITECTURE.md#player-bodies)

@@ -4,7 +4,7 @@
     "garment": "art/Garments/Gloves",
     "content": {
         "version": 1,
-        "sourceSha256": "f9620762dc9652fedfe7710112b5919cedc2fde95ec745a504a9b27e7a555dd9",
+        "sourceSha256": "7bb7eeb90f471632d7bd512ddd497056244131c53315dc6022303b5b1efa1b2a",
         "stages": {
             "texture": "d5db1a5966f71099801ad6859549e3af089a7e4f9328c9d3f4ff4a782a045528"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "d5db1a5966f71099801ad6859549e3af089a7e4f9328c9d3f4ff4a782a045528",
-        "garmentContentSha256": "af55e2382ccc61a904161098908715676273c9a50485a3aa61e17dafe295fdaa",
+        "garmentContentSha256": "ecf028fd1e499e5cbf927aaf8bd9b5a30f54ab9bc5249bda647b2367907a439f",
         "materials": [
             {
                 "name": "M_Garment_LeatherGloves",

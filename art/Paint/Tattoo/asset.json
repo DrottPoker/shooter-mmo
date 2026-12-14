@@ -7,13 +7,13 @@
     "layer": 200,
     "content": {
         "version": 1,
-        "sourceSha256": "d8419b558db0f5654ae2e4fb71d885b240cdb8ff223bf88a6891e1985b12a1a3",
+        "sourceSha256": "dc10f1e58f70ccb320f1e67f5e881c6010dbd50c4c002607d451f61783f80985",
         "stages": {
-            "paint": "3897afe2ede961da2d6e9a97f548a100150de9c8541e70fe114472c8864d1c5a"
+            "paint": "55e17f2df467ab731efc4c8604abdfd632876b7cd5cfe431196b4c63ffb929a5"
         },
         "parts": {
-            "body:Female": "533ec7ef5e4851b90ab4649878c5f581594e72aad0a23bfa88fa9b2448de647a",
-            "body:Male": "8a342e83299e6a9ed2c8f0825d848d256ea50de4d5439f3e0ccddc344bc3acc6",
+            "body:Female": "e215d3fc6e1b5a78b489eb1b823732bd095461a9e0933531784311a39b6eaf37",
+            "body:Male": "e864523301c36ccba53875b242988c95d71fa3cc4f83fc5400765f5fd874a01e",
             "canvas": "ded6c23962bbc22fcda2d192abb382381a3dc7494feed88c2afa67e098cbbc34",
             "paint": "7c28f4d10d350486fcedcdec991bad0b915a75fd223c028520ae565bd6efa8b5"
         }
@@ -21,30 +21,30 @@
     "approvals": {
         "paint": {
             "date": "2026-12-14",
-            "contentSha256": "3897afe2ede961da2d6e9a97f548a100150de9c8541e70fe114472c8864d1c5a"
+            "contentSha256": "55e17f2df467ab731efc4c8604abdfd632876b7cd5cfe431196b4c63ffb929a5"
         }
     },
     "export": {
-        "contentSha256": "3897afe2ede961da2d6e9a97f548a100150de9c8541e70fe114472c8864d1c5a",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "55e17f2df467ab731efc4c8604abdfd632876b7cd5cfe431196b4c63ffb929a5",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "textures": [
             {
                 "name": "T_Paint_Tattoo_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Tattoo_Male.png",
-                "sha256": "2f95dda93d9a73bbeb4632b586803766c1501eef201dcad9d29a16cacb1fcf6c",
+                "sha256": "47264566fa8aa8f685f678c5a4b536af925ad36e644f4e3a64743eabcfeddee0",
                 "layout": [4096, 2048],
-                "rect": [1372, 568, 2164, 1356],
+                "rect": [1380, 568, 2148, 1356],
                 "move": "cage",
-                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
+                "bodyPaintSha256": "b2992aaf88e7346134cd484e8deae37085c7b680b17ce58e0b2237af19651ac2"
             },
             {
                 "name": "T_Paint_Tattoo_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Tattoo_Female.png",
-                "sha256": "1385e14880e367032a9c9af736764fef85aa81c809f0e1beaa581b9f9d0ba63f",
+                "sha256": "ae880d87136ce27dbffa026f4cd17a450ee1dbe08096de7b3d17c73cbc7ee545",
                 "layout": [4096, 2048],
-                "rect": [896, 616, 1360, 1392],
+                "rect": [892, 616, 1360, 1392],
                 "move": "cage",
-                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
+                "bodyPaintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c"
             }
         ],
         "smoothness": 0.4,

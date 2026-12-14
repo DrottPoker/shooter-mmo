@@ -4,7 +4,7 @@
     "garment": "art/Garments/HoodUp",
     "content": {
         "version": 1,
-        "sourceSha256": "348045a6363bfee5163d383b6e0c136148452090c033a2c13f6d356b0d606d19",
+        "sourceSha256": "3cd7cec83e00a894d60ed8453449b6dbbd2ade15263067a73c5741f452d62268",
         "stages": {
             "texture": "5ab884ce658bac32a222bfd65368ae36feee900a0bd584cc98bcb7d4bb46b9b6"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "5ab884ce658bac32a222bfd65368ae36feee900a0bd584cc98bcb7d4bb46b9b6",
-        "garmentContentSha256": "5b1e41baa730141a5d0f419dac2f53c6ef5a1a7cb91481a36b8ffc8d86a4ccc8",
+        "garmentContentSha256": "98c72d49890c061e3da1eddb54ca5ab16f7fad26134d2dc117042d26002ecb77",
         "materials": [
             {
                 "name": "M_Garment_WoolHoodUp",

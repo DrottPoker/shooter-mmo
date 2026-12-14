@@ -7,13 +7,13 @@
     "layer": 210,
     "content": {
         "version": 1,
-        "sourceSha256": "34d678fdcbd172a2cfedc515fa83f8828c00f1da944b61bdafc00e2afae480fb",
+        "sourceSha256": "5d6b2052de28d2717eea8b0bb6b26dbe2b2454432767e4590f09d66b8c6e1abc",
         "stages": {
-            "paint": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0"
+            "paint": "4ae58c241fac9ae7a4313dcab1b4210983d528a985a5c38f75ada38e5650e4b0"
         },
         "parts": {
-            "body:Female": "acfe4c5fff97c75840210ee69e916c7af7eb4119c218ddc1c4098e2830bc4394",
-            "body:Male": "e335ac22db11d0befa5bbe951d1ab7e7cb60b3b11d8a910b3c436eb1eb633b7a",
+            "body:Female": "84eeecc433da28b89ec01a6917f1d7350be44a15de687833b6f5f1bddc4d90d0",
+            "body:Male": "afe8750fbceff34759203b2d0543246ed02ad3930c8a00c5517ca50fd3674f46",
             "canvas": "409a0882e0cff1cc0fbf283fdde007fac08252141802c4cb1b7a5276df71f3d4",
             "paint": "957f5f0b82cd2ec4cc2a7ec5a3103c438b42c99e46b37e4c0ec415557889faea"
         }
@@ -21,30 +21,30 @@
     "approvals": {
         "paint": {
             "date": "2026-12-14",
-            "contentSha256": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0"
+            "contentSha256": "4ae58c241fac9ae7a4313dcab1b4210983d528a985a5c38f75ada38e5650e4b0"
         }
     },
     "export": {
-        "contentSha256": "2fa4c5e33171edfbbc3874d4ff874d9e88ce7cd907e512049e5bcc17bfc3c7f0",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "4ae58c241fac9ae7a4313dcab1b4210983d528a985a5c38f75ada38e5650e4b0",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "textures": [
             {
                 "name": "T_Paint_ForearmRunes_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_ForearmRunes_Male.png",
-                "sha256": "fcc0996ce4f2a76a321d60b5198c12f3c62cfe398db15c81bb06260d5c7e1bb5",
+                "sha256": "b6a090de3f935a51de6a248f911507701f0739faad3490e362f58a33b156a6a9",
                 "layout": [4096, 2048],
                 "rect": [1752, 1452, 264, 80],
                 "move": "cage",
-                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
+                "bodyPaintSha256": "b2992aaf88e7346134cd484e8deae37085c7b680b17ce58e0b2237af19651ac2"
             },
             {
                 "name": "T_Paint_ForearmRunes_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_ForearmRunes_Female.png",
-                "sha256": "68f7ffb4a062122334a52b62aa010ce44d3eb3049a458d7b7a5742f1d4158f78",
+                "sha256": "fd6886c2a3cef40587decb7e8f730819b25a224ece502b08690544a413721342",
                 "layout": [4096, 2048],
                 "rect": [2016, 1424, 260, 76],
                 "move": "cage",
-                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
+                "bodyPaintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c"
             }
         ],
         "smoothness": 0.4,

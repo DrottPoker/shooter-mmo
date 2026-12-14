@@ -4,7 +4,7 @@
     "garment": "art/Garments/ShoulderHair",
     "content": {
         "version": 1,
-        "sourceSha256": "eea6bab086dcbd5d91beed45e712b66889242a79e9b30d7f20c7829905ac57d9",
+        "sourceSha256": "3b5cefb64580267902ad52d7351c0f281486501fa3cd86a6054bc4400d1824f6",
         "stages": {
             "texture": "b79d7eee9882d0731c15d54003b5fe13ab99b2cad7e9f6e0afbc455e2ab73a15"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "b79d7eee9882d0731c15d54003b5fe13ab99b2cad7e9f6e0afbc455e2ab73a15",
-        "garmentContentSha256": "04ed2dfe5fd07f2be17e67ed80c06538ed34867c860e8d39e7c7e2ee5e07d62d",
+        "garmentContentSha256": "afd64b79f38b910bd6b62c6930172b67c679e39acea8cca80f9e02cca24f9fcf",
         "materials": [
             {
                 "name": "M_Garment_DarkBrownHair",

@@ -31,51 +31,51 @@
     "triangleBudget": 4000,
     "content": {
         "version": 1,
-        "sourceSha256": "ce182ffb7104efd9c0e9ebf6ead4b4f3f9f542ccbe317c57160c0f61fc6e175a",
+        "sourceSha256": "eb37d572a74ae08aee1aeb607107fbc53b038cb4bf9db2ec16b11a876298ad60",
         "stages": {
-            "model": "d4cd32eec435ddacc5baaf955d5a7d3ec170ce32d0062ea83f1a4f1a1dd429aa",
-            "rig": "68bc4ce590ef8ef6fa2d766d956ec1ab4d26d646982a4208f909c4ddcd16810c"
+            "model": "3f0f3ebdac3170b9dae708a1b0bc00c6630fbdf1b2fe54de5a5ec8284f58c0ad",
+            "rig": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc"
         },
         "parts": {
             "materials": "62858d224264310423b72fa24674be7d96a44f1ca38a6a9c75ee0cd1e637ebdd",
-            "shape": "e0ac35a34f7a9bda97492b924ebaecad87a7723012e91fe3fa0267cc681b6764",
+            "shape": "499118b4eb124be40e014a26158670c779eec12d397016ed103dc1fd7eb76286",
             "uv": "e21868f5edaa464924a08e5e57209be350ee37fe82a0b3337b67e72b921cb061",
-            "weights": "5a395ec8fcab0e184767ff4d1153289cab2011b22d310ee22c32ebe84530f88e"
+            "weights": "d7c17b202ce82d47a85ae74e89a8de34ada760586954a818105b74e2671481bb"
         }
     },
     "approvals": {
         "model": {
             "date": "2026-12-14",
-            "contentSha256": "d4cd32eec435ddacc5baaf955d5a7d3ec170ce32d0062ea83f1a4f1a1dd429aa"
+            "contentSha256": "3f0f3ebdac3170b9dae708a1b0bc00c6630fbdf1b2fe54de5a5ec8284f58c0ad"
         },
         "rig": {
             "date": "2026-12-14",
-            "contentSha256": "68bc4ce590ef8ef6fa2d766d956ec1ab4d26d646982a4208f909c4ddcd16810c"
+            "contentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc"
         }
     },
     "export": {
-        "contentSha256": "68bc4ce590ef8ef6fa2d766d956ec1ab4d26d646982a4208f909c4ddcd16810c",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "d653b544862b71bb5e6a4da9bb6891566bf71d6cdd26e734f15016c9e1781ebc",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "e6f30fb3b4c0cfb226fa570b0095e0a9299b163c375ee6496d1ec236bc909e09",
+                "bodyFitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
                 "target": "src/Client/Assets/Art/Models/Garments/Robe_Male.fbx",
-                "sha256": "25da78cf6f388eb6657968be095f31531edcda71dacb355c90f8bf040a448293",
+                "sha256": "2deca4cf399cd16e5250c99555d471ecd4a5ab5f9fe52ac6ef31c3a3db89f93e",
                 "data": "src/Client/Assets/Art/Models/Garments/Robe_Male.json",
-                "dataSha256": "bbf9ce410e996e41eabcd78da3a9f99898edc91e189343d9b2c52ab6f8b1829a"
+                "dataSha256": "31c5fed11eb0c88f48af3dcc5120e0a31de2c4218671cfe8cf3431b6f2a0610c"
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "29d9ad8145a4d8a3fe575b82b065213ef0a91b86dadb1e516bb8fb0b3166b58e",
+                "bodyFitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
                 "target": "src/Client/Assets/Art/Models/Garments/Robe_Female.fbx",
-                "sha256": "11c4517815e309afdfe0dca8c173121478570b060770cd7703ebea5dfe0684c5",
+                "sha256": "69aaa2a5c3e2527126115e7f9fb9233166bd03c792b3fc9bede829168023bb92",
                 "data": "src/Client/Assets/Art/Models/Garments/Robe_Female.json",
-                "dataSha256": "721984145c4a4bc29fb43fc8ca69272f1141cef59f563f0b8f6560820babd1fc"
+                "dataSha256": "4709acd1bdc4520490251b59c741b037480a5472b0c481768f1f8b6e7e223ffb"
             }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" }
+            { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" }
         ],
         "materials": [
             {

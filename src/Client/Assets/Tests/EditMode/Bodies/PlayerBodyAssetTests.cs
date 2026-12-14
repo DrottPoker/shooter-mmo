@@ -29,6 +29,50 @@ namespace Mmorpg.Client.Tests.EditMode
             "Assets/Prefabs/Player/RemotePlayer.prefab",
         };
 
+        [TestCase(MaleBodyPrefabPath)]
+        [TestCase(FemaleBodyPrefabPath)]
+        public void IdleKeepsBothFeetPlantedAndTheKneesSoft(string bodyPath)
+        {
+            var body = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(bodyPath));
+            try
+            {
+                var animator = body.GetComponent<Animator>();
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                var clip = animator.runtimeAnimatorController.animationClips.First(c => c.name == HumanLocomotion.IdleClip);
+                var frames = Mathf.RoundToInt(clip.length * clip.frameRate);
+                Assert.That(frames, Is.Positive);
+                foreach (var (upper, lower, foot) in new[]
+                {
+                    (HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot),
+                    (HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot),
+                })
+                {
+                    var hip = animator.GetBoneTransform(upper);
+                    var knee = animator.GetBoneTransform(lower);
+                    var ankle = animator.GetBoneTransform(foot);
+                    var planted = Vector3.zero;
+                    for (var frame = 0; frame <= frames; frame++)
+                    {
+                        animator.Play(HumanLocomotion.IdleState, 0, (float)frame / frames);
+                        animator.Update(0f);
+                        if (frame == 0)
+                        {
+                            planted = ankle.position;
+                        }
+
+                        var at = $"{foot} at frame {frame}";
+                        var bend = Vector3.Angle(knee.position - hip.position, ankle.position - knee.position);
+                        Assert.That(bend, Is.InRange(2f, 14f), at);
+                        Assert.That(Vector3.Distance(ankle.position, planted), Is.LessThan(0.005f), at);
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(body);
+            }
+        }
+
         [TestCase(MaleBodyPrefabPath, "Human_Male", "Male")]
         [TestCase(FemaleBodyPrefabPath, "Human_Female", "Female")]
         public void TheBodyIsAVariantOfItsModelWithItsAnimatorAndLook(string bodyPath, string modelName, string materialSuffix)

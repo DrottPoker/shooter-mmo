@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
@@ -25,6 +26,44 @@ namespace Mmorpg.Client.Tests.EditMode
             if (instance != null)
             {
                 Object.DestroyImmediate(instance);
+            }
+        }
+
+        [TestCase(CreatureLocomotion.WalkClip)]
+        [TestCase(CreatureLocomotion.RunClip)]
+        [TestCase(CreatureLocomotion.DeathClip)]
+        public void TheWolfClearsTheGroundBetweenFootfallsAndDuringTheFall(string name)
+        {
+            var model = CreaturePresentationBuilder.WolfModel;
+            var clip = AssetDatabase.LoadAllAssetsAtPath(model).OfType<AnimationClip>().Single(c => c.name == name);
+            instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = new Mesh();
+            var vertices = new List<Vector3>();
+            try
+            {
+                // Check the pads between keys too. The toes can swing through the floor on lift-off.
+                var samples = Mathf.RoundToInt(2f * clip.length * clip.frameRate);
+                Assert.That(samples, Is.Positive);
+                for (var sample = 0; sample <= samples; sample++)
+                {
+                    clip.SampleAnimation(instance, clip.length * sample / samples);
+                    skin.BakeMesh(mesh);
+                    mesh.GetVertices(vertices);
+                    Assert.That(vertices, Is.Not.Empty);
+                    var toModel = instance.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                    var lowest = float.PositiveInfinity;
+                    foreach (var vertex in vertices)
+                    {
+                        lowest = Mathf.Min(lowest, toModel.MultiplyPoint3x4(vertex).y);
+                    }
+
+                    Assert.That(lowest, Is.GreaterThan(-0.012f), $"{name} at sample {sample}");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
             }
         }
 

@@ -4,7 +4,7 @@
     "garment": "art/Garments/Shirt",
     "content": {
         "version": 1,
-        "sourceSha256": "19b96b4c8d3bcb0002b36e65c3aa5c34bde36ad4ffc11a59b9149a8ffef02d54",
+        "sourceSha256": "c533dfb2e9e64daaced5325998b4ec6a8322b90576e9cc877b42ac76a4ac7600",
         "stages": {
             "texture": "b776acaa00b01d301c3f43bd62d3086bcdc2aa0105de47f08a8cfee37c0e7755"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "b776acaa00b01d301c3f43bd62d3086bcdc2aa0105de47f08a8cfee37c0e7755",
-        "garmentContentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc",
+        "garmentContentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e",
         "materials": [
             {
                 "name": "M_Garment_LinenShirt",

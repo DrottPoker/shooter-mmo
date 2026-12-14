@@ -8,13 +8,13 @@
     "layer": 900,
     "content": {
         "version": 1,
-        "sourceSha256": "4716757c8e931d7adc8fa0518f5898ae9d4d63aa3eb9983f274cadd187847e07",
+        "sourceSha256": "b10ab261b24f70c216262f4ec7c563437fe00ab7259ebd8aab24fa4b34eb5193",
         "stages": {
-            "paint": "5bc70a8bcbd3b0e4660b2d18191446be6491ca6ec22c229287c9ebf211de5092"
+            "paint": "e9eec326540aef4332ce843f739ed78a6b5e81b8d0f09ab1d8cda5ac986436e9"
         },
         "parts": {
-            "body:Female": "bd159716ded8961410bcd844b386e93f10c1ba63c22c764fae849bebc18a19c3",
-            "body:Male": "17e4b5a5639298c3f9dc9917379d8fbd3ea84dffff86c4884d477278be4ad459",
+            "body:Female": "f5cfe5196818e4ca49841e9c364c97cc82720df272607348cfaf7e9cce6ea96d",
+            "body:Male": "69dcd2b417b6fc8e7706d2ae1391fb79f362ecbd9ea59f6e3d16655c27ae12b7",
             "canvas": "ee0fda49ed8eba2803f12d11caa5378b5071e4383f70c6cbd2dda010ea453c6b",
             "paint": "ab049808ceda8078c1917c9c2d235b714d548345eb07a41d934e806d168088af"
         }
@@ -22,30 +22,30 @@
     "approvals": {
         "paint": {
             "date": "2026-12-14",
-            "contentSha256": "5bc70a8bcbd3b0e4660b2d18191446be6491ca6ec22c229287c9ebf211de5092"
+            "contentSha256": "e9eec326540aef4332ce843f739ed78a6b5e81b8d0f09ab1d8cda5ac986436e9"
         }
     },
     "export": {
-        "contentSha256": "5bc70a8bcbd3b0e4660b2d18191446be6491ca6ec22c229287c9ebf211de5092",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "e9eec326540aef4332ce843f739ed78a6b5e81b8d0f09ab1d8cda5ac986436e9",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "textures": [
             {
                 "name": "T_Paint_Briefs_Male",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Briefs_Male.png",
-                "sha256": "de526ee3ed36c65ce8f1425ff7e4f02f656f559789f2016e178accb494471e8a",
+                "sha256": "95a53a06418367e212f7ad229b2109fb72619930b1148b4e9595d38d342067c3",
                 "layout": [4096, 2048],
-                "rect": [16, 0, 1396, 1060],
+                "rect": [20, 0, 1424, 1060],
                 "move": "cage",
-                "bodyPaintSha256": "ab81593729f3a66d7267cde0d96eb478e9a4f25b0c5e6db087e659c03091b27b"
+                "bodyPaintSha256": "b2992aaf88e7346134cd484e8deae37085c7b680b17ce58e0b2237af19651ac2"
             },
             {
                 "name": "T_Paint_Briefs_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Briefs_Female.png",
-                "sha256": "30544a7b7cceb68c942d4422598715d7e45d981182be225a8c790bb2d756cb2b",
+                "sha256": "4c5f54e7e676fe8c0e922d183489c4ae78877df823d5efecd922dc36ffc7f50c",
                 "layout": [4096, 2048],
                 "rect": [32, 16, 1420, 1152],
                 "move": "cage",
-                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
+                "bodyPaintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c"
             }
         ],
         "smoothness": 0.2,

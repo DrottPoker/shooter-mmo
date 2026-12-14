@@ -150,6 +150,17 @@ class RigTableTests(unittest.TestCase):
         self.assertEqual(rig.SEGMENTS, animate.SEGMENTS)
         self.assertEqual(rig.SIDES, animate.SIDES)
 
+    def test_the_elbow_roll_is_local_to_the_inner_forearm(self):
+        weights = load("human_base/rig.py", "forearm_roll", numpy=True)
+        np = __import__("numpy")
+        points = np.array([[0, -0.02, 0.05], [0, 0.052, -0.05], [0, 0.052, 0.05],
+                           [0, 0.096, 0.05], [0, 0.13, 0.05]])
+        above, outside, crease, below, shaft = weights.forearm_roll(points)
+        self.assertEqual((above, outside, shaft), (0, 0, 0))
+        self.assertGreater(crease, 0)
+        self.assertLess(below, 0)
+        self.assertLess(max(abs(crease), abs(below)), 0.06)
+
     def test_the_hinges_name_the_bones_and_zones_of_a_limb(self):
         for upper, lower, zones, _fold, *widths in rig.HINGES:
             with self.subTest(hinge=upper):

@@ -466,16 +466,16 @@ def _crossings(points, triangles):
     return pairs
 
 
-def _section_depth(points, triangles, frame, offset):
-    """Front-to-back depth where the skin cuts a plane across a bone, in metres."""
+def _section_depth(points, triangles, frame, offset, axis=2):
+    """Extent along a local axis where the skin cuts a plane across a bone, in metres."""
     local = (points - frame[:3, 3]) @ frame[:3, :3]
     edges = triangles[:, ((0, 1), (1, 2), (2, 0))].reshape(-1, 2)
     y = local[:, 1] - offset
     a, b = edges[(y[edges[:, 0]] <= 0) != (y[edges[:, 1]] <= 0)].T
     if not len(a):
         return 0.0
-    z = local[:, 2]
-    return float(np.ptp(z[a] + (z[b] - z[a]) * y[a] / (y[a] - y[b])))
+    values = local[:, axis]
+    return float(np.ptp(values[a] + (values[b] - values[a]) * y[a] / (y[a] - y[b])))
 
 
 def _fold_regions(arm, rest, triangles, leg):
@@ -507,6 +507,20 @@ def _check_profile(arm, rest, posed, triangles, leg, lines, failures):
             failures.append(description + " (expected depth within 12% of rest)")
 
 
+def _check_upper_arm_width(arm, rest, posed, triangles, lines, failures):
+    """Catch the pinch high on the arm that an elbow depth check cannot see."""
+    for side, sign in (("R", 1), ("L", -1)):
+        bone = arm.pose.bones[f"UpperArm_{side}"]
+        same_side = triangles[rest[triangles, 0].mean(axis=1) * sign > 0]
+        offset = 0.42 * bone.length
+        before = _section_depth(rest, same_side, np.array(arm.matrix_world @ bone.bone.matrix_local), offset, axis=0)
+        after = _section_depth(posed, same_side, np.array(arm.matrix_world @ bone.matrix), offset, axis=0)
+        description = f"{arm.name} {side} upper arm width: {before * 1000:.1f} mm at rest, {after * 1000:.1f} mm lowered"
+        lines.append(description)
+        if not (before > 0 and 0.8 <= after / before <= 1.15):
+            failures.append(description + " (expected 80 to 115% of rest width)")
+
+
 def _check_deformation(label, lines, failures):
     """Measure armpit stretch and hip compression, then check local folds in the review poses."""
     from art_pipeline import poses
@@ -525,11 +539,13 @@ def _check_deformation(label, lines, failures):
 
     tests = {name: pose for name, _, pose in poses.POSES}
     try:
+        tests["arms_down"] = {"UpperArm_s": (("Z", 13.7), ("X", -6), ("Y", -9))}
         tests["knees"] = {"LowerLeg_s": (("X", -118),)}
         tests["jaw"] = {"Jaw": (("X", -26),)}
         tests["closing"] = poses._fist(0.75)
         tests["right_angle"] = {"LowerArm_s": (("X", 90),)}
         for name, parts in (
+                ("arms_down", ("UpperArms",)),
                 ("arms_up", ("UpperArms", "Torso")),
                 ("elbows", ("UpperArms", "Forearms")),
                 ("right_angle", ("UpperArms", "Forearms")),
@@ -543,6 +559,8 @@ def _check_deformation(label, lines, failures):
             poses.apply(arm, tests[name])
             posed = bodies.world_positions(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
             triangles = vertices[np.isin(zones, parts)]
+            if name == "arms_down":
+                _check_upper_arm_width(arm, rest, posed, triangles, lines, failures)
             folds = np.zeros(len(triangles), dtype=int)
             if name in ("knees", "elbows"):
                 folds = _fold_regions(arm, rest, triangles, name == "knees")

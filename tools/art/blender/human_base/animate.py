@@ -80,9 +80,9 @@ ARM_LAG = 0.02
 FOREARM_LAG = 0.06
 HAND_LAG = 0.11
 # Standing, each ankle is this far from the centre line, over leg length: about the width of the hips.
-IDLE_TRACK = 0.145
-IDLE_ARM_ANGLE = 5.0
-IDLE_WRIST = 26.0
+IDLE_TRACK = 0.154
+IDLE_ARM_ANGLE = 8.7
+IDLE_REACH = 0.9988
 # A relaxed hand: each finger curls a little more than the one before it, toward the little finger,
 # and the thumb rests along the index finger. Degrees per segment.
 RELAXED_FINGERS = {"Index": (10, 16, 8), "Middle": (14, 20, 10), "Ring": (18, 24, 12), "Little": (22, 28, 14)}
@@ -356,37 +356,51 @@ def gait_frame(rig, gait, frames, frame):
 
 
 def idle_frame(rig, frames, frame):
-    """A relaxed stand with the feet planted: breathing, a slow weight shift and a look around."""
-    t = frame / frames
-    breath = math.sin(2 * math.pi * t * 3)
-    shift = math.sin(2 * math.pi * t)
-    look = math.sin(2 * math.pi * t + 1.0)
-    rotation = Matrix.Rotation(math.radians(-1.5 * shift), 3, "Y")
-    offset = Vector((0.012 * shift, 0.0, -0.015 + 0.002 * breath))
+    """Stand tall with a small weight shift, one slow breath and a quiet change of gaze."""
+    phase = 2.0 * math.pi * frame / frames
+    breath = math.sin(phase - 0.3)
+    shift = math.sin(phase + 0.8)
+    follow = math.sin(phase - 0.65)
+    glance = math.sin(phase + 1.5)
+    feet = {}
+    for side, sign in SIDES:
+        ankle = rig.ankle[side].copy()
+        ankle.x = sign * IDLE_TRACK * rig.leg
+        ankle.y = rig.hip_joint[side].y - rig.leg * (0.055 + sign * 0.024)
+        feet[side] = (ankle, 0.0, 0.0, 1.0, ankle)
+
+    # Fit the pelvis to the shorter available reach. A little slack on each side keeps
+    # the knees soft without lowering both hips into a crouch.
+    rotation = (Matrix.Rotation(math.radians(1.6 + 0.45 * shift), 3, "Z")
+                @ Matrix.Rotation(math.radians(-0.15 * shift), 3, "Y"))
+    offset = Vector((0.009 * shift, 0.0015 * follow, 0.0))
+    _, _, pelvis = rig.hips(rotation, offset)
+    reach = (rig.thigh + rig.shin) * IDLE_REACH
+    heights = []
+    for side, _ in SIDES:
+        hip = rig.child_base(f"UpperLeg_{side}", pelvis).translation
+        delta = hip - feet[side][0]
+        heights.append(math.sqrt(reach ** 2 - delta.x ** 2 - delta.y ** 2) - delta.z)
+    offset.z = _soft_min(heights, 0.0004)
     hips_q, hips_loc, hips_pose = rig.hips(rotation, offset)
     local = {"Hips": hips_q}
-    gaze = math.sin(2 * math.pi * t * 2)
     turns = {
-        "Spine": (("X", 1.0), ("Z", 1.0 * shift)),
-        "Chest": (("X", 0.8 * breath),),
-        "UpperChest": (("X", 0.6 * breath),),
-        "Neck": (("Y", 3.0 * look), ("Z", -0.8 * shift)),
-        "Head": (("X", 1.5 * math.sin(4 * math.pi * t + 0.5)), ("Y", 4.0 * look)),
-        "Eye_R": (("Z", -8.0 * gaze),),
-        "Eye_L": (("Z", -8.0 * gaze),),
+        "Spine": (("X", -0.6), ("Z", 0.55 * shift)),
+        "Chest": (("X", -0.52 * breath), ("Y", -0.75)),
+        "UpperChest": (("X", -0.35 * follow), ("Y", -0.85 - 0.4 * shift)),
+        "Neck": (("X", 0.45 * breath), ("Z", -0.45 * shift)),
+        "Head": (("X", 0.55 * follow), ("Y", 1.8 * glance)),
+        "Eye_R": (("Z", -3.0 * math.sin(phase + 1.9)),),
+        "Eye_L": (("Z", -3.0 * math.sin(phase + 1.9)),),
     }
-    for side, _x in SIDES:
-        turns[f"Shoulder_{side}"] = (("X", 1.5 * breath),)
-        turns[f"UpperArm_{side}"] = (("Z", rig.arm_angle - IDLE_ARM_ANGLE), ("X", -2.0 + 1.0 * breath))
-        turns[f"LowerArm_{side}"] = (("X", 10.0 + 1.5 * breath),)
-        turns[f"Hand_{side}"] = (("Z", -IDLE_WRIST), ("X", -4.0))
+    for side, sign in SIDES:
+        turns[f"Shoulder_{side}"] = (("Z", 0.65 * breath + 0.4 * sign),)
+        turns[f"UpperArm_{side}"] = (("Z", rig.arm_angle - IDLE_ARM_ANGLE + 0.55 * sign),
+                                     ("X", -6.0 + sign + 0.55 * follow), ("Y", -9.0))
+        turns[f"LowerArm_{side}"] = (("X", 2.5 + 1.25 * sign + 0.8 * follow), ("Z", 8.0))
+        turns[f"Hand_{side}"] = (("Z", -8.0), ("X", -5.0 + 0.6 * follow))
     _upper(local, turns)
     _hands(local, 0.0)
-    feet = {}
-    for side, _x in SIDES:
-        ankle = rig.ankle[side].copy()
-        ankle.x = math.copysign(IDLE_TRACK * rig.leg, ankle.x)
-        feet[side] = (ankle, 0.0, 0.0, 1.0, ankle)
     _legs(rig, local, hips_pose, feet)
     return local, hips_loc
 

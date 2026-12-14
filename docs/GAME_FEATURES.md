@@ -1318,7 +1318,7 @@ Combat is target based and server authoritative:
 | --- | --- | --- | --- | --- | --- |
 | Training Shortbow | Both | 10 m | 10 to 18 | 2.4 s | Needs arrows, which fly at 30 m/s; a Bronze Arrow adds 1 to 3, so a shot hits for 11 to 21 |
 | Iron Sword | Main hand or off hand | 2.5 m | 11 to 19 | 2.4 s | A cut with a step in; a second one in the off hand makes a dual wielder |
-| Iron Greataxe | Both | 2.5 m | 16 to 27 | 3 s | Rests on the right shoulder; a two-handed swing |
+| Iron Greataxe | Both | 2.5 m | 16 to 27 | 3 s | Carried by the right hip and swung with both hands |
 | Oak Staff | Both | 10 m | 10 to 18 | 2.4 s | 5 mana per bolt; the bolt flies at 20 m/s |
 
 - The Training Shortbow is held in the left hand and drawn with the right. Every

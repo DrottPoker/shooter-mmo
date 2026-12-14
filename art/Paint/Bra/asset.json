@@ -8,12 +8,12 @@
     "layer": 910,
     "content": {
         "version": 1,
-        "sourceSha256": "9006f1363b52e78e4902ba93f707e2dfb80e4e82c7ab124300a5a762ab043506",
+        "sourceSha256": "aded67ebd127fe14b157c462b055d43cceb8abd1b54b30981c1c62056c571e6d",
         "stages": {
-            "paint": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4"
+            "paint": "6486096cc189c697d4a2ccf4fc29001743f3f436cb64bb39964ed20333b72370"
         },
         "parts": {
-            "body:Female": "de34c5e0eaffaeef978b5f942df10216453d4130834bca95a20ec6e0d552e44a",
+            "body:Female": "fe9ef4d13b215c634c9c9639bd7972500b082e054af9e0e3778346fd1fd9b6ba",
             "canvas": "8e9afad4d4b88e72e7f4d8ca7e47948f09bf3b2a8d195968e474c6216ea19125",
             "paint": "2b6a332346fac45891c18f706765b404dc01d338b1802989be9e005b1de167c2"
         }
@@ -21,21 +21,21 @@
     "approvals": {
         "paint": {
             "date": "2026-12-14",
-            "contentSha256": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4"
+            "contentSha256": "6486096cc189c697d4a2ccf4fc29001743f3f436cb64bb39964ed20333b72370"
         }
     },
     "export": {
-        "contentSha256": "cf7974667eff57c1d546e5f5e022c15eac8f17fabbd2b8290324e615679204c4",
-        "cageContentSha256": "c5f71e781fbef0241d7bdf34a82c75f4eb05e38360a37fa497387a8b004ff9da",
+        "contentSha256": "6486096cc189c697d4a2ccf4fc29001743f3f436cb64bb39964ed20333b72370",
+        "cageContentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480",
         "textures": [
             {
                 "name": "T_Paint_Bra_Female",
                 "target": "src/Client/Assets/Art/Textures/Paint/T_Paint_Bra_Female.png",
-                "sha256": "2a349717a1b28abfb43562f8a523e0b9f81addd78c704ae8377717343c23b83c",
+                "sha256": "e1174dcf6abce647f1d9b4f78fdd92c16fe503a0841b3a1533bc6fdf037b7a7a",
                 "layout": [4096, 2048],
-                "rect": [172, 284, 2220, 1232],
+                "rect": [172, 280, 2220, 1236],
                 "move": "cage",
-                "bodyPaintSha256": "3834d7eca8c555bd81af626e54d1b9972bb71de21ee241a04adb309fd1be9677"
+                "bodyPaintSha256": "2593e1d87552733dafc28c5f34be5798a24075cfe5b4be8364ad5ebdfd9a508c"
             }
         ],
         "smoothness": 0.2,

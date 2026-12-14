@@ -1474,14 +1474,21 @@ namespace Mmorpg.Client.Cloth
                     for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
                     {
                         var chain = Chains[slot.ChainStart + chainIndex];
-                        var start = Positions[chain.ParticleStart];
+                        var swingStart = Positions[chain.ParticleStart];
                         for (var index = 0; index < chain.BoneCount; index++)
                         {
                             var particle = chain.ParticleStart + index;
                             var target = Targets[particle + 1] - Targets[particle];
-                            var swing = Positions[particle + 1] - start;
-                            start = Positions[particle + 1];
-                            Positions[particle + 1] = Positions[particle] + ClothMath.SlerpDirections(target, swing, body.Weight);
+                            var swingEnd = Positions[particle + 1];
+                            var origin = Positions[particle];
+                            var end = origin + ClothMath.SlerpDirections(target, swingEnd - swingStart, body.Weight);
+                            if (chain.Kind == ClothKind.Skirt && (chain.Collides & ClothRoles.Leg) != 0)
+                            {
+                                end = ClearFadedJoint(slot, chain.BoneStart + index, scale, origin, end, Targets[particle + 1], swingEnd);
+                            }
+
+                            swingStart = swingEnd;
+                            Positions[particle + 1] = end;
                         }
                     }
                 }
@@ -1489,6 +1496,41 @@ namespace Mmorpg.Client.Cloth
                 free.Dispose();
                 shown.Dispose();
                 followed.Dispose();
+            }
+
+            // The arc between two clear poses can cut into a leg. Only remove the extra depth
+            // of the blend, keeping the bone's length and both ends of the fade unchanged.
+            private float3 ClearFadedJoint(in ClothBodySlot slot, int bone, float scale, float3 start, float3 end,
+                float3 target, float3 swing)
+            {
+                var row = slot.MarginStart + ((bone - slot.BoneStart) * ClothPose.Samples + ClothPose.EndSample) * slot.CapsuleCount;
+                for (var index = 0; index < slot.CapsuleCount; index++)
+                {
+                    var capsule = Capsules[slot.CapsuleStart + index];
+                    if ((capsule.Role & ClothRoles.Leg) == 0)
+                    {
+                        continue;
+                    }
+
+                    var margin = Margins[row + index] * scale;
+                    var depth = ClothPose.Depth(capsule, Radii, end, margin);
+                    if (depth <= 0f)
+                    {
+                        continue;
+                    }
+
+                    var allowed = math.max(0f, math.max(ClothPose.Depth(capsule, Radii, target, margin),
+                        ClothPose.Depth(capsule, Radii, swing, margin)));
+                    if (depth > allowed)
+                    {
+                        var away = end - ClothMath.Closest(end, capsule.A, capsule.B);
+                        var offset = end - start;
+                        var moved = offset + ClothMath.Normalized(away) * (depth - allowed);
+                        end = start + math.normalizesafe(moved, ClothMath.Normalized(offset)) * math.length(offset);
+                    }
+                }
+
+                return end;
             }
 
             // The direction of every bone of a body's chains along where they lie, from the body's

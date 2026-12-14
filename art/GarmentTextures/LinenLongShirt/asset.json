@@ -4,7 +4,7 @@
     "garment": "art/Garments/LongShirt",
     "content": {
         "version": 1,
-        "sourceSha256": "b3ee2db9d5656352ac6867803e2e4b52ef4e94597204155c7e1888a5e60e1a2f",
+        "sourceSha256": "36df32ea99498165c8f06d57aaaf63b66937c78b4dad3d5ed0ef4e9cdd44653a",
         "stages": {
             "texture": "24a0cfaf68a4d701c38c1f0188403fa6940414a6aff9c54253610d0514276170"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "24a0cfaf68a4d701c38c1f0188403fa6940414a6aff9c54253610d0514276170",
-        "garmentContentSha256": "030f35daacc8b67211ceda9b9c5151917d80d3c60e8df9957bdecb42bd463e97",
+        "garmentContentSha256": "acb4b3a221089373a535752faa22a5add9d81eee7083aea24e76b4d5ef6130c3",
         "materials": [
             {
                 "name": "M_Garment_LinenLongShirt",

@@ -4,7 +4,7 @@
     "garment": "art/Garments/Boots",
     "content": {
         "version": 1,
-        "sourceSha256": "2901623e219c367b3b8f31bfaf21d4dbc52ec4483e36607013039a23c3ca8895",
+        "sourceSha256": "ead32c6c34316cb60e678e37ee3218357171257b9b9e8afb6c6a2259cc34578e",
         "stages": {
             "texture": "e0fb65a8c08976bef36f08914d0da6522d427cac337323a0701bf7c8deaac0a0"
         },
@@ -22,7 +22,7 @@
     },
     "export": {
         "contentSha256": "e0fb65a8c08976bef36f08914d0da6522d427cac337323a0701bf7c8deaac0a0",
-        "garmentContentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e",
+        "garmentContentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd",
         "materials": [
             {
                 "name": "M_Garment_LeatherBoots",

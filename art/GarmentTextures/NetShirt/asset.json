@@ -4,7 +4,7 @@
     "garment": "art/Garments/Shirt",
     "content": {
         "version": 1,
-        "sourceSha256": "6185ec90a65c147b019f6371c5c3567f42801b49271cd6a549dd114ad4e0095d",
+        "sourceSha256": "8383f21685a11a9950a330ec73cb4d3e5a76d222c593f59cffa67630854a73ef",
         "stages": {
             "texture": "297d9305d7d933c11a681974f4b022763fc7737e9d6ad3c90b546348d9c2fc49"
         },
@@ -22,14 +22,14 @@
     },
     "export": {
         "contentSha256": "297d9305d7d933c11a681974f4b022763fc7737e9d6ad3c90b546348d9c2fc49",
-        "garmentContentSha256": "9d0295546505ac47c5266fe981fcf2b7a5aed8059acb095aa82b3ec5a1f523fc",
+        "garmentContentSha256": "171e108653750422dd635ea528f052b32b0ea2a694a27a437ed84ee2e750ec8e",
         "masks": [
-            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Male.json", "dataSha256": "cd3f328b8ec30a436633a42de34c57ba0a6c2353cccc468baac73287f2e4a376" },
-            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Female.json", "dataSha256": "388ef70ed6ac4a500939fd13237c2d50fff9df56aad3fc93ceb1dfa672ec52e5" }
+            { "body": "Male", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Male.json", "dataSha256": "9fa58a5a73bb140211339f089db435eaeec1b2c1cd7b66c8652e43d06a9d3f44" },
+            { "body": "Female", "data": "src/Client/Assets/Art/Models/Garments/NetShirt_Female.json", "dataSha256": "aecfa919f0a90a8ce28c591011d1ecf366b12a6ccc20a4db7b08f189a35765a1" }
         ],
         "pairSources": [
-            { "garment": "art/Garments/Boots", "contentSha256": "58fa322435e91466a0305e9de768ae16f664a86d7e52866c97067962809d673e" },
-            { "garment": "art/Garments/Trousers", "contentSha256": "a5df0a75a8727a4b4f738539e5c0c23d915d270e21fd2cd396dd4c2277e9f640" }
+            { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" },
+            { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
         ],
         "materials": [
             {
