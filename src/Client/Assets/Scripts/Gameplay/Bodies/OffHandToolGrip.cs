@@ -33,10 +33,9 @@ namespace Mmorpg.Client.Gameplay
 
         // How firmly the off hand takes the haft where the clip puts it, from 1 near the grip point
         // to 0 far from it.
-        public static float NearWeight(Transform mainSocket, Vector3 offHandGrip, Transform offSocket)
+        public static float NearWeight(Vector3 gripPosition, Vector3 socketPosition)
         {
-            Target(mainSocket, offHandGrip, out var position, out _);
-            var distance = Vector3.Distance(offSocket.position, position);
+            var distance = Vector3.Distance(gripPosition, socketPosition);
             return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(NearMeters, FarMeters, distance));
         }
 

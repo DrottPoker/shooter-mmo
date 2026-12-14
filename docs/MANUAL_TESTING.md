@@ -3259,10 +3259,12 @@ to run.
 2. Attack a wolf and click the ground during the draw, before the loose.
    Expected result: the attack ends with a short fade, the arrow on the string
    disappears, no arrow flies, and the arrow count stays the same.
-3. Equip the Iron Greataxe in `Main Hand` and attack a wolf. Expected result:
-   the axe rests on the right shoulder, and every attack is a two-handed swing
-   whose blow lands as the damage number rises; the left hand takes the haft
-   during the swing and lets go after it.
+3. On both body models, equip the Iron Greataxe in `Main Hand` and attack a
+   wolf. Watch from both front corners. The character steps forward on the
+   left foot and turns through the swing as the damage number rises. Both
+   hands stay on the haft during the swing. The elbows clear the torso and
+   the wrists stay in line with the forearms through recovery. The left hand
+   lets go as the axe returns to the right shoulder.
 4. Equip the Iron Sword and attack a wolf. Expected result: the character walks
    up to the wolf, into the sword's 2.5 m reach, and hits without an arrow;
    every attack is a cut with a step in, landing as the damage number rises,

@@ -4362,7 +4362,10 @@ client turns them by code:
   both hands plays, such as `GreataxeSwing`, `PinOffHand` holds the other hand on
   its `offHandGrip` wherever the clip brings that hand within
   `OffHandToolGrip.NearMeters` (6 cm), fading out by `FarMeters` (18 cm), and
-  closes that hand by the same weight.
+  closes that hand by the same weight. The correction uses the off hand's
+  animated rotation as the target for `OffHandToolGrip.Place`. Only the grip
+  position follows the main hand. Tools still use their fixed relative hand
+  rotation.
 - **The off hand's attack.** `PlayAttack` with `offHand` plays the clip of
   `OffHandWeapon`, or `OneHandStrike` for a melee one without a clip, with its
   release, mirrored, and returns false without such a weapon, so an attack of the
