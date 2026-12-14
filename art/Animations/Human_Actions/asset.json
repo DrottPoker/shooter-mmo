@@ -11,9 +11,9 @@
     "clips": ["Death", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
     "content": {
         "version": 1,
-        "sourceSha256": "d648a6aac9abe76989aaaf0e40ca3e769794b1deb845b530da4fa8bf5409636e",
+        "sourceSha256": "11b978547770e66c45fb3bc2fb6a967e4ed99a5cc38179d53272caac56b3545b",
         "stages": {
-            "animation": "8ba95f5371e5dfa9f159f1a99881f62257982b763b471243a64028ff77c38ae3"
+            "animation": "589989ac08aa82ab3846d232fd7e8ccb2a18162c2e3f706c4ac7fdefd2340785"
         },
         "parts": {
             "clip:BowShot": "6348e463831fc2f9c12d103dc739401762a12dfd7b7023bc04954d677d255704",
@@ -26,7 +26,7 @@
             "clip:HoldGreataxe": "76f135b1705456487b772620e89a8645d483a43c666d4bc693231cf0cfdd8cec",
             "clip:HoldStaff": "dfbab6ea8e15b61cd58c54c136939413b045fbcb0f01bfdc9ff4546c52365dea",
             "clip:Idle": "ff7c25a20101c2f7664567341fba460453fc9e8be59c6bc3a802a6713ded7bab",
-            "clip:Jog": "862efe6cffc3b577e85f74673a4ffd2c17ae636ffb137cb09378393e581dad55",
+            "clip:Jog": "3970f8ba2813d133030e58301f90209e7363745608d28f1740818c2b42fbc6a4",
             "clip:Mine": "16b295e34976707c66fc034fd74e1f511a05f4ea83522906df77f896ed97ade5",
             "clip:OneHandStrike": "b17735e280ae5ce22a499932fe54eba24a1ba21733815e510ecd7ff734848ffd",
             "clip:SwordSlash": "377da87ba5671ce14f634f6d09c3ee285dfc7c838f9fcca3db02f2f94360911f",
@@ -36,13 +36,13 @@
     },
     "approvals": {
         "animation": {
-            "date": "2026-11-23",
-            "contentSha256": "8ba95f5371e5dfa9f159f1a99881f62257982b763b471243a64028ff77c38ae3"
+            "date": "2026-12-14",
+            "contentSha256": "589989ac08aa82ab3846d232fd7e8ccb2a18162c2e3f706c4ac7fdefd2340785"
         }
     },
     "export": {
-        "contentSha256": "8ba95f5371e5dfa9f159f1a99881f62257982b763b471243a64028ff77c38ae3",
-        "targetSha256": "8c48aeb9e694536384d6ca0575ee82504459974181a5a0c04e6f9ee196147956",
+        "contentSha256": "589989ac08aa82ab3846d232fd7e8ccb2a18162c2e3f706c4ac7fdefd2340785",
+        "targetSha256": "27b505d778b576f83092155a7f33c3f1616d283760d74a910970e59cfb8d4b7e",
         "rigContentSha256": "9c3833a85407ac8e5e687c8059c596039a29964f5f3dcf44e848e84679fb571b",
         "clips": [
             { "name": "Death", "frames": 60, "loop": false },

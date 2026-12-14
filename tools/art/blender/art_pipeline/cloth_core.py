@@ -41,6 +41,7 @@ FALLBACK_RADIUS = CLOTH["fallbackRadius"]
 PLACE_SPAN = CLOTH["placeSpan"]
 LIMB_SHARE = CLOTH["limbShare"]
 FOLLOW_REACH = CLOTH["followReach"]
+HEEL_LIFT_DOT = CLOTH["heelLiftDot"]
 LAYER_GAP = CLOTH["layerGap"]
 SAMPLES = CLOTH["samples"]
 MAX_SWING_DEGREES = CLOTH["maxSwingDegrees"]
@@ -299,6 +300,15 @@ def outward(chain: Chain, legs: Legs | None, capsules: list) -> tuple:
     return _add(_mul(legs.forward, cos), _mul(legs.right, sin)) if legs is not None else (0.0, 0.0, 0.0)
 
 
+def _heel_lift(shin, hanging, forward):
+    return _saturate(HEEL_LIFT_DOT - _dot(shin, hanging)) * _saturate(-_dot(shin, forward))
+
+
+def _drape_hem(shin, hanging, forward):
+    lift = _heel_lift(shin, hanging, forward)
+    return _slerp_directions(shin, hanging, 0.5 * lift) if lift > 0.0 else shin
+
+
 def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, directions: list) -> None:
     """The direction of every bone of a chain, from where it hangs: beside a thigh or a shin turned as
     that part of the legs turns, as far as it pushes the bone outward beyond the slack, the way the chain
@@ -318,6 +328,25 @@ def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, di
         if legs is not None and part != "none":
             left = _rotate(legs.turns[Legs.THIGH_L if part == "thigh" else Legs.SHIN_L], hanging_direction)
             right = _rotate(legs.turns[Legs.THIGH_R if part == "thigh" else Legs.SHIN_R], hanging_direction)
+            # A high heel lifts the skirt above the knee and the wider cloak across both legs.
+            back = abs(chain.angle) > 90
+            above_knee = index + 1 < chain.bone_count and beside[chain.bone_start + index + 1] == "shin"
+            if back and part == "thigh" and (chain.kind == "cloak" or above_knee):
+                shin_l = _rotate(legs.turns[Legs.SHIN_L], hanging_direction)
+                shin_r = _rotate(legs.turns[Legs.SHIN_R], hanging_direction)
+                lift_l = _heel_lift(shin_l, hanging_direction, legs.forward)
+                lift_r = _heel_lift(shin_r, hanging_direction, legs.forward)
+                if chain.kind == "cloak":
+                    lift = max(lift_l, lift_r)
+                    if lift > 0.0:
+                        left = _slerp_directions(left, _mul(legs.forward, -1.0), lift)
+                        right = _slerp_directions(right, _mul(legs.forward, -1.0), lift)
+                else:
+                    left = _slerp_directions(left, shin_l, lift_l) if lift_l > 0.0 else left
+                    right = _slerp_directions(right, shin_r, lift_r) if lift_r > 0.0 else right
+            elif back and part == "shin" and index + 1 == chain.bone_count:
+                left = _drape_hem(left, hanging_direction, legs.forward)
+                right = _drape_hem(right, hanging_direction, legs.forward)
             left_reach = left_side * _saturate((_dot(_sub(left, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
             right_reach = right_side * _saturate((_dot(_sub(right, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
             reach = max(left_reach, right_reach)

@@ -410,6 +410,10 @@ try {
     Assert-Equal "A broken index reads as none" 0 (Read-ArtStagingIndex $staging).Count
     $shirt = Read-ArtAssetManifest (Join-Path $script:ArtRepositoryRoot "art/Garments/Shirt")
     Assert-Equal "A template's staged files" "Shirt_Male.json Shirt_Female.json" ((Get-ArtStagedNames $shirt) -join " ")
+    Assert-Equal "A current record needs no Blender output" $false (Update-ArtContentRecord "" $shirt)
+    $refused = ""
+    try { $null = Update-ArtContentRecord "" $shirt @("ART_CONTENT {}") } catch { $refused = $_.Exception.Message }
+    Assert-True "Supplied Blender output still needs the original hash" ($refused -like "*before Blender read it is missing*")
     $stagingKey = Get-ArtStagingKey $shirt "code-1"
     Assert-True "A key of a template" ("$stagingKey" -cmatch '^[0-9a-f]{64}$')
     Assert-Equal "The same key again" $stagingKey (Get-ArtStagingKey $shirt "code-1")

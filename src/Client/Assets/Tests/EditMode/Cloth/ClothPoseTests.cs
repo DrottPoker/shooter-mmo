@@ -44,6 +44,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(cloth.fallbackRadius, Is.EqualTo(ClothChainSolver.FallbackRadius));
             Assert.That(cloth.placeSpan, Is.EqualTo(ClothChainSolver.PlaceSpan));
             Assert.That(cloth.followReach, Is.EqualTo(ClothPose.FollowReach));
+            Assert.That(cloth.heelLiftDot, Is.EqualTo(ClothPose.HeelLiftDot));
             Assert.That(cloth.layerGap, Is.EqualTo(ClothPose.LayerGap));
             Assert.That(cloth.samples, Is.EqualTo(ClothPose.Samples));
             Assert.That(cloth.maxSwingDegrees, Is.EqualTo(ClothPose.MaxSwingDegrees));

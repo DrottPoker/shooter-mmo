@@ -665,6 +665,7 @@ namespace Mmorpg.Client.Editor
         public float placeSpan;
         public float limbShare;
         public float followReach;
+        public float heelLiftDot;
         public float layerGap;
         public int samples;
         public float maxSwingDegrees;

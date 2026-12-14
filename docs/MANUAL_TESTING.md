@@ -4250,10 +4250,11 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    `PlayerBodyModels`, which lists `Human_Male` first, then `Human_Female`.
 3. Join with a new character. Expected result: the character is the male body
    in underwear, standing in `Idle` and breathing.
-4. Click the ground 15 m away. Expected result: the body jogs there at 5 m/s
-   with its feet on the ground, landing near the center line under the hips as
-   in the animation library rather than wide apart, without sliding, and stands
-   again when it arrives.
+4. Click the ground 15 m away. Watch from the side and from behind, and
+   repeat with the female body. At 5 m/s the runner leans forward, pushes off
+   through the toes and lifts the trailing heel. Each knee swings forward
+   with the opposite arm. The feet land near the center line without sliding.
+   Check that the strides repeat smoothly and the body returns to `Idle` on arrival.
 5. Let the wolves kill the character without a weapon. Expected result: when
    the death overlay appears, the body falls into `Death`, a hit, the knees
    buckling, a fall to its right and backward, and lies on its back with the
@@ -4336,7 +4337,9 @@ Pick each body in turn in `Body`.
    the body. Expected result: the skirt and the cloak swing with the steps, the
    legs stay inside the skirt and in front of the cloak, the cloak is pushed
    back by legs that kick back, the cloak lies over the skirt, and its inside
-   shows from the front.
+   shows from the front. During `Jog`, watch the heel from behind. The
+   back of the robe should lift as the heel rises, with the cloak moving
+   over both legs and the hem hanging down beyond the heel.
    When the body falls, the legs swing up through the cloak and the skirt for a
    moment, as the art pipeline reports for `Death`, and then it lies in the
    robe and the cloak.

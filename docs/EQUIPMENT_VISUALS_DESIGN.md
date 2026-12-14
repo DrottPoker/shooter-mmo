@@ -825,7 +825,12 @@ in the assembly `Mmorpg.Client.Cloth`:
   own leg. The bone turns toward both legs in the share of the squares of their
   pushes, so a front chain follows the leg that pushes it forward, a back chain
   the leg that kicks it back, and nothing changes at once when the legs pass
-  each other. So a skirt lies over raised thighs and drapes over the knees when
+  each other. As the heel rises behind the knee, the shin also lifts the back
+  of the skirt just above the knee. The lift grows as the dot product of the
+  shin and hanging directions drops below `heelLiftDot`, scaled by how far
+  the shin points back. The wider cloak responds across both legs to the
+  higher lift. The hem gives up half that share of the shin's turn so it
+  can hang past the heel. A skirt lies over raised thighs and drapes over the knees when
   sitting, a cloak is pushed back by a leg that kicks back in a jog, and both
   hang down over a leg that moves away from them. Hood chains hang from their
   parent.
@@ -914,14 +919,15 @@ in the assembly `Mmorpg.Client.Cloth`:
   springs only swing it out and to the side. A cloak over a robe is kept outside
   the robe's swinging skirt in every step, so its pushes add up over the steps.
   Such a push takes the speed into the body out of the cloth, slides it with a
-  friction of 0.3, and gives it at most 0.3 m/s, so a jolt of a clip, as the
-  `Jog` clip's knee that snaps straight, moves the cloth where it pushes but
-  does not fling it. The springs' own steps collide only to keep a cloak out of
-  the skirt: what is shown is faded in over the target and laid with the target
-  pose's collision as the body stands this frame, without the contact band and
+  friction of 0.3, and gives it at most 0.3 m/s, so a sudden push moves the
+  cloth without flinging it. The springs' own steps collide only to keep a
+  cloak out of the skirt. The full swing is laid with the target pose's
+  collision as the body stands this frame, without the contact band and
   the arms, which lift a cloak by a share of how far they come into it rather
   than out of it, and every sample may lie as deep in a collider as it lies in
-  the target pose, so a body in its target pose shows it exactly. The contact
+  the target pose. When switching detail, each bone turns between its target
+  and this resolved swing. Fading before collision could make a raised heel
+  push a partly faded chain farther out than either endpoint. The contact
   band and an arm's lift are not idempotent, so collision fed back into the
   springs would push the cloth on and on. A chain with a broken value starts
   again on its target, and a body whose cloth lay within 1 mm of its target for

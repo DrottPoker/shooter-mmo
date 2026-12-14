@@ -52,6 +52,9 @@ namespace Mmorpg.Client.Cloth
         // profile's slack, and fully this much beyond it, in the outward share of a unit direction.
         public const float FollowReach = 0.3f;
 
+        // Below this dot with the hanging direction the shin lifts the cloth above the knee.
+        public const float HeelLiftDot = 0.8f;
+
         // The gap a cloak's cloth keeps from the cloth of a robe's skirt under it, in meters.
         public const float LayerGap = 0.01f;
 
@@ -114,6 +117,37 @@ namespace Mmorpg.Client.Cloth
                 {
                     var left = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighL : legs.ShinL, hangingDirection);
                     var right = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighR : legs.ShinR, hangingDirection);
+                    // A high heel lifts the skirt just above the knee and the wider cloak across both legs.
+                    var back = math.abs(chain.Angle) > 90f;
+                    var aboveKnee = index + 1 < chain.BoneCount && bones[chain.BoneStart + index + 1].Beside == ClothLegPart.Shin;
+                    if (back && part == ClothLegPart.Thigh && (chain.Kind == ClothKind.Cloak || aboveKnee))
+                    {
+                        var shinL = ClothMath.Rotate(legs.ShinL, hangingDirection);
+                        var shinR = ClothMath.Rotate(legs.ShinR, hangingDirection);
+                        var liftL = HeelLift(shinL, hangingDirection, legs.Forward);
+                        var liftR = HeelLift(shinR, hangingDirection, legs.Forward);
+                        if (chain.Kind == ClothKind.Cloak)
+                        {
+                            var lift = math.max(liftL, liftR);
+                            if (lift > 0f)
+                            {
+                                left = ClothMath.SlerpDirections(left, -legs.Forward, lift);
+                                right = ClothMath.SlerpDirections(right, -legs.Forward, lift);
+                            }
+                        }
+                        else
+                        {
+                            left = liftL > 0f ? ClothMath.SlerpDirections(left, shinL, liftL) : left;
+                            right = liftR > 0f ? ClothMath.SlerpDirections(right, shinR, liftR) : right;
+                        }
+                    }
+                    else if (back && part == ClothLegPart.Shin && index + 1 == chain.BoneCount)
+                    {
+                        // The hem drapes past the heel instead of pointing up with the shin.
+                        left = DrapeHem(left, hangingDirection, legs.Forward);
+                        right = DrapeHem(right, hangingDirection, legs.Forward);
+                    }
+
                     var leftReach = leftSide * math.saturate((math.dot(left - hangingDirection, outward) - chain.Slack) / FollowReach);
                     var rightReach = rightSide * math.saturate((math.dot(right - hangingDirection, outward) - chain.Slack) / FollowReach);
                     var reach = math.max(leftReach, rightReach);
@@ -126,6 +160,17 @@ namespace Mmorpg.Client.Cloth
 
                 directions[chain.BoneStart + index] = ClothMath.Normalized(direction);
             }
+        }
+
+        private static float HeelLift(float3 shin, float3 hanging, float3 forward)
+        {
+            return math.saturate(HeelLiftDot - math.dot(shin, hanging)) * math.saturate(-math.dot(shin, forward));
+        }
+
+        private static float3 DrapeHem(float3 shin, float3 hanging, float3 forward)
+        {
+            var lift = HeelLift(shin, hanging, forward);
+            return lift > 0f ? ClothMath.SlerpDirections(shin, hanging, 0.5f * lift) : shin;
         }
 
         // How far a point lies within a capsule and a margin: positive inside.
