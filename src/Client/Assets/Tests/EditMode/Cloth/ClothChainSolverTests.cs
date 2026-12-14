@@ -174,6 +174,27 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(farthest - nearest, Is.GreaterThan(0.08f));
         }
 
+        [TestCase(BodyPrefabPath)]
+        [TestCase("Assets/Prefabs/Player/HumanFemaleBody.prefab")]
+        public void TheRobeClearsTheLegsAsSpringsFadeInAndOut(string path)
+        {
+            var (animator, solver) = DressBody(path, ClothChainKind.Skirt);
+            Move(animator, HumanLocomotion.JogSpeed);
+            for (var frame = 0; frame < 200; frame++)
+            {
+                animator.Update(Step);
+                solver.Simulate(Step, frame >= 100 && frame < 160 ? ClothDetail.Pose : ClothDetail.Spring);
+                Assert.That(DeepestInLegs(solver, ClothChainKind.Skirt), Is.LessThan(0.001f), $"frame {frame}");
+                // The first step starts at the target. Sample inside each fade.
+                if (frame == 5 || frame == 105 || frame == 165)
+                {
+                    Assert.That(solver.SpringWeight, Is.GreaterThan(0f).And.LessThan(1f), $"frame {frame}");
+                }
+            }
+
+            Assert.That(solver.SpringWeight, Is.EqualTo(1f));
+        }
+
         [Test]
         public void ARobeDrapesOverThighsRaisedAsInSitting()
         {
@@ -471,10 +492,10 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        private void SpawnBody()
+        private void SpawnBody(string path = BodyPrefabPath)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BodyPrefabPath);
-            Assert.That(prefab, Is.Not.Null, BodyPrefabPath);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            Assert.That(prefab, Is.Not.Null, path);
             body = Object.Instantiate(prefab);
             body.hideFlags = HideFlags.HideAndDontSave;
             // The body moves the chains of the garments it wears.
@@ -483,7 +504,12 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private (Animator Animator, ClothChainSolver Solver) Dress(params ClothChainKind[] kinds)
         {
-            SpawnBody();
+            return DressBody(BodyPrefabPath, kinds);
+        }
+
+        private (Animator Animator, ClothChainSolver Solver) DressBody(string path, params ClothChainKind[] kinds)
+        {
+            SpawnBody(path);
             var animator = body.GetComponent<Animator>();
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             animator.Rebind();

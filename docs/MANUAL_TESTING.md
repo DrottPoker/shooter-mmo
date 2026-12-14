@@ -4509,7 +4509,10 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    then play the walk and jog on both bodies. In the Blender game views,
    inspect `CloakRobe` at frame 7 of `OneHandStrike` from behind. Both
    corners of the cloak should remain outside the robe. Check `Net` at frame
-   12 of `GreataxeSwing` for gaps in the net across the shoulder.
+   12 of `GreataxeSwing` for gaps in the net across the shoulder. Run
+   `./tools/Run-UnityEditorTests.ps1 -Filter ClothChainSolverTests` to check
+   the first jogging steps and the transition between cloth detail levels
+   on both bodies. The leg contact stays within 1 mm of its allowed depth.
 5. Scrub a complete `Walk` and `Jog` cycle on each body in Blender with
    boots on. Watch from the front through heel lift and toe off. Knees
    should track the stride without snapping sideways and the boots should

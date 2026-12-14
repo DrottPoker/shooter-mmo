@@ -927,8 +927,11 @@ in the assembly `Mmorpg.Client.Cloth`:
   than out of it, and every sample may lie as deep in a collider as it lies in
   the target pose. When switching detail, each bone turns between its target
   and this resolved swing. Fading before collision could make a raised heel
-  push a partly faded chain farther out than either endpoint. The contact
-  band and an arm's lift are not idempotent, so collision fed back into the
+  push a partly faded chain farther out than either endpoint. A skirt joint
+  can still cross a leg on the arc between two clear positions. During the
+  fade the solver projects the joint away from the leg by the depth beyond
+  the deeper endpoint and restores the bone length. The correction affects
+  only the displayed pose. The contact band and an arm's lift are not idempotent, so collision fed back into the
   springs would push the cloth on and on. A chain with a broken value starts
   again on its target, and a body whose cloth lay within 1 mm of its target for
   half a second sleeps on it until a step would move it farther.
