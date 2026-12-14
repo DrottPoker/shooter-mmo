@@ -17,10 +17,10 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // Abilities tick by tick: an ability intent waits for the combat phase of the next tick, where
 // the worker checks it in its fixed order and answers it, and a used Heavy Strike deals its damage
 // at once, starts its cooldowns, and leaves an attack in its windup on the same target as it was.
-// The abilities are the real catalog's, compiled, with test abilities of other shapes beside
-// them. At 30 ticks per second the global cooldown is 45 ticks and Heavy Strike's own 360; a
-// sword deals 10 to 20 every second with a reach of 2 m.
-public sealed class AbilityTickTests
+// The casts are in AbilityTickTests.Casting.cs. The abilities are the real catalog's, compiled,
+// with test abilities of other shapes beside them. At 30 ticks per second the global cooldown is
+// 45 ticks and Heavy Strike's own 360; a sword deals 10 to 20 every second with a reach of 2 m.
+public sealed partial class AbilityTickTests
 {
     private const string HeavyStrike = "ability.heavy_strike";
     private const string FireBolt = "ability.fire_bolt";
@@ -30,7 +30,10 @@ public sealed class AbilityTickTests
     private const string Drain = "ability.test_drain";
     private const string Cleave = "ability.test_cleave";
     private const string Flurry = "ability.test_flurry";
+    private const string SlowStrike = "ability.test_slow_strike";
     private const string Sword = "test.sword";
+    private const string Wand = "test.wand";
+    private const string Rod = "test.rod";
     private const string Mail = "test.mail";
     private const string BodySlot = "body";
     private const uint GlobalCooldown = 45;
@@ -148,16 +151,14 @@ public sealed class AbilityTickTests
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
     }
 
-    // Fire Bolt has a cast time and Mend heals, which this slice does not use yet.
-    [Theory]
-    [InlineData(FireBolt)]
-    [InlineData(Mend)]
-    public void AbilitiesOfLaterSlicesAreNotAvailable(string abilityId)
+    // Mend heals, which this slice does not use yet.
+    [Fact]
+    public void AnAbilityOfALaterSliceIsNotAvailable()
     {
         using var fixture = Fixture();
         var (caster, target) = Pair(fixture, Wielded(Sword));
 
-        AssertRefused(fixture, caster, abilityId, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
+        AssertRefused(fixture, caster, Mend, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
     }
 
     // The lockout holds to the tick before its end, and is cleared once it ended.
@@ -212,8 +213,9 @@ public sealed class AbilityTickTests
     }
 
     // A Ranged ability with a share of the weapon's damage needs an arrow, spends one, and rolls
-    // the bow's 10 to 18 and the arrow's 0 to 0. The bow's own shots begin after it in the same
-    // phase, as the ability made the target the attack target, and spend their own arrows.
+    // the bow's 10 to 18 and the arrow's 0 to 0 at the release; its arrow flies like the bow's and
+    // hits after the flight, one tick at this distance. The bow's own shots begin after it in the
+    // same phase, as the ability made the target the attack target, and spend their own arrows.
     [Fact]
     public void ARangedAbilityNeedsAndSpendsAnArrow()
     {
@@ -226,13 +228,16 @@ public sealed class AbilityTickTests
             stocked,
             Wielded(Test.Bow),
             new SimulationEquippedItem(ItemEquipmentSlotIds.Ammunition, Guid.NewGuid(), Test.Arrow, 5, 1));
-        Use(stocked, archer, AimedShot, archerTarget.EntityId);
+        var used = Use(stocked, archer, AimedShot, archerTarget.EntityId);
 
         AssertUsed(archer);
+        Assert.DoesNotContain(EventsOfTick(archer, used), value => value.Kind == RealtimeCombatEventKind.Hit);
+        Assert.Equal(100, stocked.CombatantOf(archerTarget).Health);
+        stocked.RunTick();
         var events = Events(archer);
         Assert.Equal(
-            (RealtimeCombatEventKind.AbilityReleased, RealtimeCombatEventKind.Hit, 10),
-            (events[0].Kind, events[1].Kind, events[1].Damage));
+            (RealtimeCombatEventKind.AbilityReleased, used + 1, RealtimeCombatEventKind.Hit, 10),
+            (events[0].Kind, events[0].Tick, EventsOfTick(archer, used + 1).First().Kind, EventsOfTick(archer, used + 1).First().Damage));
         var shots = events.Count(value => value.Kind == RealtimeCombatEventKind.AttackReleased);
         Assert.True(stocked.PlayerCombat.TryGet(archer.Context.Session!.SimulationSessionId, out var session));
         Assert.Equal(1 + shots, session.PendingShots);
@@ -634,6 +639,22 @@ public sealed class AbilityTickTests
                 AmmunitionFamily = string.Empty,
                 ProjectileSpeed = 0f,
                 WindupSeconds = 0.2f
+            },
+            new ItemWeaponFamilyEntry
+            {
+                Id = "wand",
+                CombatStyle = CombatStyleIds.Magic,
+                AmmunitionFamily = string.Empty,
+                ProjectileSpeed = 20f,
+                WindupSeconds = 0.2f
+            },
+            new ItemWeaponFamilyEntry
+            {
+                Id = "rod",
+                CombatStyle = CombatStyleIds.Magic,
+                AmmunitionFamily = string.Empty,
+                ProjectileSpeed = 0f,
+                WindupSeconds = 0f
             }
         ];
         catalog.Definitions =
@@ -655,6 +676,8 @@ public sealed class AbilityTickTests
                     ManaCost = 0
                 }
             },
+            MagicWeapon(Wand, "wand"),
+            MagicWeapon(Rod, "rod"),
             new ItemDefinition
             {
                 Id = Mail,
@@ -689,9 +712,38 @@ public sealed class AbilityTickTests
             Ability(Jab, CombatStyleIds.Melee, Requirement(), FixedRange(3f), 0, 0f, true, true, Damage(5, 0)),
             Ability(Drain, CombatStyleIds.Magic, Requirement(), FixedRange(10f), 200, 0f, false, false, Damage(5, 0)),
             Ability(Cleave, CombatStyleIds.Melee, Requirement(families: ["axe"]), WeaponRange(), 0, 0f, true, false, Damage(0, 100)),
-            Ability(Flurry, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100), Damage(0, 100))
+            Ability(Flurry, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100), Damage(0, 100)),
+            Cast(Ability(SlowStrike, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100)), 1f)
         ];
         return catalog;
+    }
+
+    private static AbilityDefinition Cast(AbilityDefinition ability, float castTimeSeconds)
+    {
+        ability.CastTimeSeconds = castTimeSeconds;
+        return ability;
+    }
+
+    // A Magic weapon of the family that deals 10 to 20 every second with a reach of 10 m and costs
+    // no mana, for either hand.
+    private static ItemDefinition MagicWeapon(string id, string family)
+    {
+        return new ItemDefinition
+        {
+            Id = id,
+            Category = ItemCategoryIds.Weapon,
+            EquipmentSlots = [ItemEquipmentSlotIds.MainHand, ItemEquipmentSlotIds.OffHand],
+            Weapon = new ItemWeaponEntry
+            {
+                WeaponFamily = family,
+                DamageType = DamageTypeIds.Normal,
+                MinimumDamage = 10,
+                MaximumDamage = 20,
+                AttackIntervalSeconds = 1f,
+                Range = 10f,
+                ManaCost = 0
+            }
+        };
     }
 
     private static AbilityDefinition Ability(

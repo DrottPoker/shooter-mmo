@@ -1,7 +1,9 @@
 using Mmorpg.GameProtocol;
+using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.WorldActors;
+using Mmorpg.WorldData.Abilities;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
@@ -84,6 +86,9 @@ internal sealed class Combatant
 
     // The player's attack that started and has not released yet, while its windup lasts.
     public PendingAttack? Pending { get; set; }
+
+    // The player's ability cast that started and has neither released nor been cancelled.
+    public ActiveCast? Cast { get; set; }
 
     // The combatant counts as in combat until this tick.
     public uint InCombatUntilTick { get; set; }
@@ -358,6 +363,19 @@ internal readonly record struct PendingAttack(
     uint ReleaseTick,
     string CombatStyle,
     bool OffHand);
+
+// An ability's cast: the ability, the entity it is cast on, which may differ from the attack
+// target, the tick it started, the tick it releases, and where the caster stood at the start, so
+// a move between two combat phases cancels it too, and the equipment it started with, so a
+// change cancels it without a lockout as well. Both ticks live only through the cast, so they
+// never age.
+internal readonly record struct ActiveCast(
+    AbilityDefinition Ability,
+    ulong TargetEntityId,
+    uint StartTick,
+    uint ReleaseTick,
+    SimulationVector3 Position,
+    string EquipmentSignature);
 
 // Every combatant by network entity id. Loop-confined.
 internal sealed class CombatantRegistry

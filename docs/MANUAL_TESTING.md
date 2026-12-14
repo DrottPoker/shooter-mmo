@@ -3384,9 +3384,11 @@ back at its end.
    hides the number. Slot 3 shows a sweep without a number for the 1.5 seconds
    of the global cooldown.
 6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
-7. Press `1` and `3`. Expected result: `That is not available yet.` for both,
-   and both slots stay grey and much darker until the next join; nothing else
-   happens.
+7. Press `1` and `3`. Expected result: `You need a magic weapon.` for `1`,
+   Fire Bolt, whose slot stays grey for the sword, and
+   `That is not available yet.` for `3`, Mend, whose slot stays grey and much
+   darker until the next join; nothing else happens.
+   [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff.
 8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
    Arrows and attack a Grey Wolf, which the character shoots from a distance.
    Expected result: slot 2 is grey and much darker. Press `2`. Expected result:
@@ -3422,6 +3424,70 @@ reach or sight, and an out-of-range press walks in before it sends, so
 `ability_equipment_lockout` are hard to bring about on purpose here; the
 worker's tests cover them, and the EditMode test
 `CombatHudTests.EveryAbilityAndCombatRefusalHasItsOwnText` covers their texts.
+
+### Casting Fire Bolt
+
+Fire Bolt has a 2 second cast, as [Combat](GAME_FEATURES.md#combat) describes.
+It needs a Magic weapon in `Main Hand`: give the offline character the
+`Equipment Test Pack`, which holds the Oak Staff, or the Oak Staff alone under
+`Give Individual Item`, with the
+[Inventory Item Grants Window](#inventory-item-grants-window), then join, equip
+the Oak Staff, and keep no gear that adds Magic Power, so the Equipment window
+shows `Magic Power 0`. Join with the default bar, `FB` on slot 1, and open the
+Debug menu (F2) on its `Abilities` tab beside the game.
+
+1. Look at slot 1 without a target, then select a Grey Wolf about 6 m away with
+   Tab, without attacking it. Expected result: slot 1 is a dimmed blue `FB`
+   tile with a red border without a target, and fully bright with the wolf in
+   range; it is no longer grey.
+2. Note the mana in the player frame and press `1`. Expected result: a cast bar
+   shows centred just above the line above the ability bar, never over the bar,
+   the line, or the panels above it. It reads `Fire Bolt` on the left and the
+   seconds left on the right, `1.9` down to `0.1`, and fills from left to
+   right in gold over 2 seconds. Slot 1 wears a gold border while the cast runs,
+   and the 1.5 second global cooldown starts at once: the Debug menu's
+   `Cooldowns` reads `global <seconds> s` and counts down. The mana and slot 1's own cooldown do not change
+   during the cast, the character does not attack the wolf with the staff, and
+   the Debug menu's `Cast` line reads
+   `ability.fire_bolt until tick <n>, <s> s left` and counts down.
+3. Watch the release. Expected result: the cast bar and the gold border go
+   away, the mana drops by 12, slot 1 starts its 8 second cooldown, the
+   character plays the staff's attack as a placeholder, and the staff's glowing
+   blue-white bolt leaves the crystal and flies to the wolf. The damage number
+   of 30, or 60 with an exclamation mark for a critical hit, rises over the wolf
+   as the bolt lands, not at the release. Fire Bolt's bolt looks like the
+   staff's own bolts. After the release
+   the staff's own attacks of 10 to 18 start again in their rhythm. `Cast` reads
+   `none`.
+4. Once Fire Bolt's cooldown ended, press `1` and, during the cast, press `2`
+   and `1`. Expected result: `You are already casting.` shows on the line above
+   the bar each time, nothing is sent, and the cast goes on. Then press
+   `ability.heavy_strike` under `Use on your target` in the Debug menu during a
+   cast. Expected result: `Last result` reads
+   `ability.heavy_strike: ability_casting`, and the cast goes on.
+5. Once the cooldown ended, press `1` and walk with a click on the ground or a
+   movement key during the cast. Expected result: the cast bar flashes red and
+   fades out, `Cast cancelled.` shows on the line above the bar, the character
+   walks, the mana stays as it was, slot 1 starts no cooldown, and the global
+   cooldown sweep runs out as it would.
+6. Press `1` at a wolf that the second client's character attacks, and let the
+   second character kill it during the cast. Expected result: the cast bar
+   flashes red, `Cast cancelled.` shows, and no mana is spent.
+7. Select a wolf about 15 m away and press `1`. Expected result: the character
+   attacks the wolf and walks in as for any ability out of range, and casts once
+   it stands in range. The staff's auto attack may start as the character
+   arrives, before the cast begins, and its bolt may land during the cast with a
+   damage number of 10 to 18; the cast is not cancelled by it. While the cast
+   runs the character does not walk again, also when the wolf moves; a walk you
+   order still walks and cancels the cast.
+8. Equip the Iron Sword during a cast. Expected result: the cast is cancelled
+   as in step 5, and slot 1 turns grey for the sword. Equip the Oak Staff again.
+
+A cast that has no line of sight or too little mana at its release, a dual
+wielder's attack rhythm after a cast, and a cast that crosses the wrap of the
+worker's tick are hard to bring about on purpose here; the worker's
+`AbilityTickTests` cover them, and the EditMode tests cover the cast bar's
+layout on every supported screen size.
 
 ### The Stored Ability Bar
 

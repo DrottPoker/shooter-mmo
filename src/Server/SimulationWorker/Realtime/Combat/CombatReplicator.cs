@@ -63,13 +63,38 @@ internal sealed class CombatReplicator(
         AddAttackEvent(RealtimeCombatEventKind.AttackCancelled, attackerEntityId, targetEntityId, 0, combatStyle, offHand);
     }
 
-    // An ability released: its effects land at the tick, and the damage it deals follows in Hit
-    // events. A caster that uses an ability without a target is its own target.
-    public void AbilityReleased(ulong casterEntityId, ulong targetEntityId, uint tick, string combatStyle, string abilityId)
+    // An ability's cast started and releases at the release tick.
+    public void AbilityStarted(ulong casterEntityId, ulong targetEntityId, uint releaseTick, string combatStyle, string abilityId)
+    {
+        AddAbilityEvent(RealtimeCombatEventKind.AbilityStarted, casterEntityId, targetEntityId, releaseTick, combatStyle, abilityId);
+    }
+
+    // An ability released; the tick is the one at which its effects land, the release tick for a
+    // hit at once and the impact tick for a projectile, as for a released attack. The damage it
+    // deals follows in Hit events. A caster that uses an ability without a target is its own
+    // target.
+    public void AbilityReleased(ulong casterEntityId, ulong targetEntityId, uint impactTick, string combatStyle, string abilityId)
+    {
+        AddAbilityEvent(RealtimeCombatEventKind.AbilityReleased, casterEntityId, targetEntityId, impactTick, combatStyle, abilityId);
+    }
+
+    // An ability's cast ended before its release, and nothing of it took effect.
+    public void AbilityCancelled(ulong casterEntityId, ulong targetEntityId, string combatStyle, string abilityId)
+    {
+        AddAbilityEvent(RealtimeCombatEventKind.AbilityCancelled, casterEntityId, targetEntityId, 0, combatStyle, abilityId);
+    }
+
+    private void AddAbilityEvent(
+        RealtimeCombatEventKind kind,
+        ulong casterEntityId,
+        ulong targetEntityId,
+        uint tick,
+        string combatStyle,
+        string abilityId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(abilityId);
         events.Add(new RealtimeCombatEvent(
-            RealtimeCombatEventKind.AbilityReleased,
+            kind,
             casterEntityId,
             targetEntityId,
             tick,

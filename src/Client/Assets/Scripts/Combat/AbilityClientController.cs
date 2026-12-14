@@ -1,11 +1,63 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Mmorpg.Client.Networking;
 using Mmorpg.GameProtocol;
 using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
+    // Whether the controlled character casts an ability, so a walk that would cancel the cast is
+    // not started for it.
+    public interface IAbilityCastSource
+    {
+        bool IsCasting { get; }
+    }
+
+    // The controlled character's running cast as the worker reported it: the ability, the entity
+    // it is cast on, the tick of the batch that started it, and the release tick.
+    public readonly struct AbilityCast
+    {
+        public AbilityCast(string abilityId, ulong targetEntityId, uint startTick, uint releaseTick)
+        {
+            AbilityId = abilityId;
+            TargetEntityId = targetEntityId;
+            StartTick = startTick;
+            ReleaseTick = releaseTick;
+        }
+
+        public string AbilityId { get; }
+
+        public ulong TargetEntityId { get; }
+
+        public uint StartTick { get; }
+
+        public uint ReleaseTick { get; }
+
+        // The cast's length in seconds, never below one tick.
+        public float DurationSeconds(int tickRateHz)
+        {
+            var ticks = unchecked((int)(ReleaseTick - StartTick));
+            return tickRateHz > 0 ? Mathf.Max(1, ticks) / (float)tickRateHz : 0f;
+        }
+
+        // The seconds left until the release by the client's server clock, never below 0, or the
+        // whole cast while the clock is unknown.
+        public float SecondsLeft(CombatServerClock clock)
+        {
+            return clock.IsKnown
+                ? Mathf.Clamp(clock.SecondsUntil(ReleaseTick), 0f, DurationSeconds(clock.TickRateHz))
+                : DurationSeconds(clock.TickRateHz);
+        }
+
+        // The share of the cast that passed, from 0 at its start to 1 at its release.
+        public float Progress(CombatServerClock clock)
+        {
+            var duration = DurationSeconds(clock.TickRateHz);
+            return clock.IsKnown && duration > 0f ? Mathf.Clamp01(1f - (SecondsLeft(clock) / duration)) : 0f;
+        }
+    }
+
     // Persistent adapter between the realtime client and the controlled character's abilities. It
     // sends an ability intent on the character's selected target, keeps the newest ability state
     // and the character's ability bar, asks the worker to change the bar, and tells what the
@@ -13,9 +65,11 @@ namespace Mmorpg.Client.Combat
     // worker sent last and never changes it itself. The ability bar reads the catalog to show what
     // the client can already tell, and the abilities that the worker answered as not available in
     // this session. The selected target lives in the World scene, whose composition hands its
-    // source over.
+    // source over. It follows the character's cast from the worker's ability events: an
+    // AbilityStarted of the character starts it, and its AbilityReleased or AbilityCancelled, the
+    // character's death, and a new or ended session end it. The client never predicts a cast.
     [DisallowMultipleComponent]
-    public sealed class AbilityClientController : MonoBehaviour
+    public sealed class AbilityClientController : MonoBehaviour, IAbilityCastSource
     {
         private readonly HashSet<string> notAvailable = new HashSet<string>(StringComparer.Ordinal);
         private IRealtimeCombatChannel combatChannel;
@@ -27,6 +81,9 @@ namespace Mmorpg.Client.Combat
 
         // The worker's answer to an ability intent of this client.
         public event Action<RealtimeAbilityIntentResult> AbilityCompleted;
+
+        // The character's cast ended before its release: the worker cancelled it.
+        public event Action<AbilityCast> CastCancelled;
 
         // The bar changed: the worker sent one, or a new session emptied it.
         public event Action BarChanged;
@@ -56,6 +113,12 @@ namespace Mmorpg.Client.Combat
 
         // The newest answer, or null before the first of the session.
         public RealtimeAbilityIntentResult LastResult { get; private set; }
+
+        // Whether the character casts an ability now, as the worker reported it.
+        public bool IsCasting { get; private set; }
+
+        // The running cast, meaningful only while IsCasting.
+        public AbilityCast Cast { get; private set; }
 
         public void Initialize(
             IRealtimeCombatChannel combat,
@@ -91,6 +154,8 @@ namespace Mmorpg.Client.Combat
             combatChannel.OwnerAbilityStateReceived += OnAbilityState;
             combatChannel.OwnerAbilityBarReceived += OnAbilityBar;
             combatChannel.AbilityBarIntentCompleted += OnBarChangeCompleted;
+            combatChannel.CombatEventBatchReceived += OnCombatEvents;
+            combatChannel.OwnerCombatStateReceived += OnOwnerCombatState;
             initialized = true;
             Clear();
         }
@@ -232,6 +297,22 @@ namespace Mmorpg.Client.Combat
             return remaining;
         }
 
+        // The running cast for the Debug menu: the ability, its release tick, and the seconds left
+        // by the client's server clock, or "none".
+        public static string CastText(bool isCasting, AbilityCast cast, CombatServerClock clock)
+        {
+            if (!isCasting)
+            {
+                return "none";
+            }
+
+            return cast.AbilityId
+                + " until tick " + cast.ReleaseTick.ToString(CultureInfo.InvariantCulture)
+                + (clock.IsKnown
+                    ? ", " + cast.SecondsLeft(clock).ToString("0.0", CultureInfo.InvariantCulture) + " s left"
+                    : string.Empty);
+        }
+
         // The seconds left of the ability's own cooldown by the client's server clock, or 0 when
         // it does not run. Allocates nothing, so the bar reads it every frame.
         public static float CooldownSecondsLeft(
@@ -314,6 +395,61 @@ namespace Mmorpg.Client.Combat
             BarChangeCompleted?.Invoke(result);
         }
 
+        // The character's own ability events start and end its cast; its death ends it as well. A
+        // release ends the cast as it arrives, since its tick names the impact after any flight.
+        private void OnCombatEvents(RealtimeCombatEventBatch batch)
+        {
+            var session = realtimeMovement != null ? realtimeMovement.MovementSession : null;
+            if (batch == null || batch.Events == null || session == null || session.ControlledEntityId == 0)
+            {
+                return;
+            }
+
+            var own = session.ControlledEntityId;
+            foreach (var combatEvent in batch.Events)
+            {
+                switch (combatEvent.Kind)
+                {
+                    case RealtimeCombatEventKind.AbilityStarted when combatEvent.SourceEntityId == own:
+                        Cast = new AbilityCast(combatEvent.AbilityId, combatEvent.TargetEntityId, batch.ServerTick, combatEvent.Tick);
+                        IsCasting = true;
+                        break;
+                    case RealtimeCombatEventKind.AbilityReleased when IsCastOf(combatEvent, own):
+                        EndCast();
+                        break;
+                    case RealtimeCombatEventKind.AbilityCancelled when IsCastOf(combatEvent, own):
+                        var cancelled = Cast;
+                        EndCast();
+                        CastCancelled?.Invoke(cancelled);
+                        break;
+                    case RealtimeCombatEventKind.Died when combatEvent.TargetEntityId == own:
+                        EndCast();
+                        break;
+                }
+            }
+        }
+
+        private void OnOwnerCombatState(RealtimeOwnerCombatState state)
+        {
+            if (state != null && state.LifeState == RealtimeCombatLifeState.Dead)
+            {
+                EndCast();
+            }
+        }
+
+        private bool IsCastOf(RealtimeCombatEvent combatEvent, ulong own)
+        {
+            return IsCasting
+                && combatEvent.SourceEntityId == own
+                && string.Equals(combatEvent.AbilityId, Cast.AbilityId, StringComparison.Ordinal);
+        }
+
+        private void EndCast()
+        {
+            IsCasting = false;
+            Cast = default(AbilityCast);
+        }
+
         private void OnSessionEnded(RealtimeClientError error)
         {
             Clear();
@@ -321,6 +457,7 @@ namespace Mmorpg.Client.Combat
 
         private void Clear()
         {
+            EndCast();
             State = null;
             LastResult = null;
             notAvailable.Clear();
@@ -348,6 +485,8 @@ namespace Mmorpg.Client.Combat
             combatChannel.OwnerAbilityStateReceived -= OnAbilityState;
             combatChannel.OwnerAbilityBarReceived -= OnAbilityBar;
             combatChannel.AbilityBarIntentCompleted -= OnBarChangeCompleted;
+            combatChannel.CombatEventBatchReceived -= OnCombatEvents;
+            combatChannel.OwnerCombatStateReceived -= OnOwnerCombatState;
             initialized = false;
         }
     }

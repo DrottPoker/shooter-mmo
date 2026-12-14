@@ -13,14 +13,17 @@ namespace Mmorpg.Client.Ui
 {
     // The combat HUD of a joined World: the character's frame in the top left corner, the
     // selected target's frame at the top centre, the ability bar above the experience bar with
-    // the message line above it, the ability tooltip, and the pieces over the world that it owns,
+    // the message line above it and the cast bar above that, which shows while the character
+    // casts, the ability tooltip, and the pieces over the world that it owns,
     // the health bars over damaged players, the floating damage numbers, and the death overlay.
     // It reads the combat, ability, inventory, and stat states and never decides range, damage,
     // or death: a press of a slot always sends the ability, and the worker answers it. The slots
     // show the bar that the worker sent last, and are empty until the first. Every slot takes an
     // ability dragged from the Abilities window, and while that window is open the slots can be
-    // dragged too, as AbilityBarDragDrop describes. Only the ability slots take the pointer. It
-    // places the world pieces after the camera moved, so they stay on the heads they belong to.
+    // dragged too, as AbilityBarDragDrop describes. While the character casts, the slot of the
+    // cast is marked and a press of any slot is not sent but says why. Only the ability slots
+    // take the pointer. It places the world pieces after the camera moved, so they stay on the
+    // heads they belong to.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.ScreenAnchoredInterface)]
     public sealed class CombatHud : MonoBehaviour
@@ -30,16 +33,18 @@ namespace Mmorpg.Client.Ui
         public const string DeathOverlayName = "CombatDeathOverlay";
         public const string HudCanvasName = "CombatHudCanvas";
 
-        // The bottom of the ability bar, the bottom of the message line above it, and the height
-        // at the bottom of the screen that the bar and the line keep for themselves. The
-        // interaction panel and the game messages stand above it.
+        // The bottom of the ability bar, the bottom of the message line above it, the bottom of
+        // the cast bar above that, and the height at the bottom of the screen that the bars and
+        // the line keep for themselves. The interaction panel and the game messages stand above
+        // it.
         public const float BarBottom = ExperienceBar.ReservedBottom + 4f;
         public const float MessageBottom = BarBottom + AbilityBarView.Height + 6f;
-        public const float ReservedBottom = MessageBottom + HudMessageLine.Height + 6f;
+        public const float CastBarBottom = MessageBottom + HudMessageLine.Height + 4f;
+        public const float ReservedBottom = CastBarBottom + CastBarView.Height + 6f;
         public const float MessageWidth = 640f;
 
-        // Between the top of the message line and the bottom of the ability tooltip, so a refusal
-        // stays readable while the pointer rests on a slot.
+        // Between the top of the cast bar and the bottom of the ability tooltip, so a refusal and
+        // a cast stay readable while the pointer rests on a slot.
         public const float TooltipGap = 8f;
 
         private readonly AbilitySlotState[] slotStates = new AbilitySlotState[AbilityBar.SlotCount];
@@ -65,6 +70,7 @@ namespace Mmorpg.Client.Ui
         private UnitFrameView targetFrame;
         private AbilityBarView barView;
         private HudMessageLine messageLine;
+        private CastBarView castBar;
         private DeathOverlay deathOverlay;
         private WorldHealthBars healthBars;
         private FloatingDamageNumbers damageNumbers;
@@ -104,6 +110,11 @@ namespace Mmorpg.Client.Ui
             get { return deathOverlay != null && deathOverlay.IsVisible; }
         }
 
+        public bool IsCastBarVisible
+        {
+            get { return castBar != null && castBar.IsVisible; }
+        }
+
         public string MessageText
         {
             get { return messageLine != null && messageLine.IsVisible ? messageLine.Text : string.Empty; }
@@ -132,6 +143,18 @@ namespace Mmorpg.Client.Ui
         internal HudMessageLine MessageLine
         {
             get { return messageLine; }
+        }
+
+        internal CastBarView CastBar
+        {
+            get { return castBar; }
+        }
+
+        // The top of the HUD's column above the bar, the cast bar's place, which a tooltip of a
+        // slot or of the Abilities window keeps clear of.
+        internal RectTransform TooltipFloor
+        {
+            get { return castBar != null ? castBar.Rect : null; }
         }
 
         internal AbilityBar Abilities
@@ -248,6 +271,7 @@ namespace Mmorpg.Client.Ui
                 abilityController.AbilityCompleted += OnAbilityCompleted;
                 abilityController.BarChanged += OnBarChanged;
                 abilityController.BarChangeCompleted += OnBarChangeCompleted;
+                abilityController.CastCancelled += OnCastCancelled;
             }
 
             subscribed = true;
@@ -286,6 +310,7 @@ namespace Mmorpg.Client.Ui
                 abilityController.AbilityCompleted -= OnAbilityCompleted;
                 abilityController.BarChanged -= OnBarChanged;
                 abilityController.BarChangeCompleted -= OnBarChangeCompleted;
+                abilityController.CastCancelled -= OnCastCancelled;
             }
 
             subscribed = false;
@@ -335,8 +360,14 @@ namespace Mmorpg.Client.Ui
             healthBars.Update(owner, combatController.State, views, clock);
             damageNumbers.Update(views, now);
             UpdateBar(owner, clock, now);
+            UpdateCast(clock, now);
             messageLine.Update(now);
             UpdateTooltip();
+        }
+
+        private bool IsCasting()
+        {
+            return abilityController != null && abilityController.IsCasting;
         }
 
         private bool IsJoined(out RealtimeOwnerCombatState owner)
@@ -347,7 +378,8 @@ namespace Mmorpg.Client.Ui
 
         // A press uses the slot's ability on the selected target, as AbilityUseFlow decides: a
         // hostile target out of the ability's range is attacked first, which walks the character
-        // in, and the ability waits until it is in range and standing still.
+        // in, and the ability waits until it is in range and standing still. While the character
+        // casts, a press sends nothing and says so, as AbilityUseFlow describes.
         internal void PressSlot(int slotIndex)
         {
             if (bar == null || useFlow == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
@@ -535,6 +567,58 @@ namespace Mmorpg.Client.Ui
                 now);
         }
 
+        // The character's cast, every frame of a joined World: the slots of the cast ability are
+        // marked, and the cast bar follows it.
+        internal void UpdateCast(CombatServerClock clock, float now)
+        {
+            if (barView == null)
+            {
+                return;
+            }
+
+            var castAbilityId = abilityController != null && abilityController.IsCasting ? abilityController.Cast.AbilityId : null;
+            for (var index = 0; index < slotAbilities.Length; index++)
+            {
+                var ability = slotAbilities[index];
+                barView[index].SetCastMarked(
+                    castAbilityId != null && ability != null && string.Equals(ability.Id, castAbilityId, StringComparison.Ordinal));
+            }
+
+            UpdateCastBar(clock, now);
+        }
+
+        // The cast bar follows the character's cast by the server clock; without one it hides,
+        // after the flash of a cancel.
+        private void UpdateCastBar(CombatServerClock clock, float now)
+        {
+            if (abilityController == null || !abilityController.IsCasting)
+            {
+                castBar.Update(now);
+                return;
+            }
+
+            var cast = abilityController.Cast;
+            castBar.ShowCast(AbilityName(cast.AbilityId), cast.Progress(clock), cast.SecondsLeft(clock));
+        }
+
+        private string AbilityName(string abilityId)
+        {
+            return abilityCatalog != null ? abilityCatalog.GetDisplayName(abilityId) : abilityId;
+        }
+
+        // A cancelled cast flashes the cast bar and says so on the line.
+        private void OnCastCancelled(AbilityCast cast)
+        {
+            if (castBar == null)
+            {
+                return;
+            }
+
+            var now = Time.unscaledTime;
+            castBar.ShowCancelled(AbilityName(cast.AbilityId), now);
+            messageLine.Show(texts.Get("ui/abilities/cast-cancelled"), now);
+        }
+
         private bool TryGetWeapon(out MainHandWeapon weapon)
         {
             weapon = default(MainHandWeapon);
@@ -584,7 +668,7 @@ namespace Mmorpg.Client.Ui
             }
 
             // The bar can move with the canvas size while the tooltip shows.
-            tooltip.PlaceAbove(hoveredSlot, hoveredSlot.Rect, messageLine.Rect, TooltipGap);
+            tooltip.PlaceAbove(hoveredSlot, hoveredSlot.Rect, TooltipFloor, TooltipGap);
         }
 
         private AbilityTooltip.Inputs TooltipInputs()
@@ -614,7 +698,7 @@ namespace Mmorpg.Client.Ui
 
             hoveredSlot = slot;
             shownTooltipInputs = TooltipInputs();
-            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, messageLine.Rect, TooltipGap);
+            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, TooltipFloor, TooltipGap);
         }
 
         private void OnSlotHoverEnded(AbilitySlotView slot)
@@ -713,6 +797,12 @@ namespace Mmorpg.Client.Ui
             SetActive(barView.gameObject, false);
             deathOverlay.Hide();
             messageLine.Hide();
+            castBar.Hide();
+            for (var index = 0; index < AbilityBar.SlotCount; index++)
+            {
+                barView[index].SetCastMarked(false);
+            }
+
             healthBars.Hide();
             damageNumbers.Hide();
             useFlow.Clear();
@@ -743,10 +833,11 @@ namespace Mmorpg.Client.Ui
             playerFrame = UnitFrameView.CreatePlayer(theme, hudCanvas.transform, PlayerFrameName);
             targetFrame = UnitFrameView.CreateTarget(theme, hudCanvas.transform, TargetFrameName);
             messageLine = HudMessageLine.Create(theme, hudCanvas.transform, MessageBottom, MessageWidth);
+            castBar = CastBarView.Create(theme, hudCanvas.transform, CastBarBottom);
             deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
 
             barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
-            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts);
+            useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
                 var slot = barView[index];
@@ -845,7 +936,7 @@ namespace Mmorpg.Client.Ui
             }
 
             shownTooltipInputs = TooltipInputs();
-            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, messageLine.Rect, TooltipGap);
+            tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, TooltipFloor, TooltipGap);
         }
 
         private void OnBarChanged()

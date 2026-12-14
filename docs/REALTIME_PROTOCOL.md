@@ -1164,13 +1164,19 @@ item-state revision that holds the yield.
     as a present flag and the text, so an event without it costs one byte. An
     ability event names the caster as its source, at least 1, and as its target
     the entity the ability is used on, the caster itself for an ability on
-    itself; `Tick` is the release tick for `AbilityStarted`, the tick of the
-    release for `AbilityReleased`, and 0 for `AbilityCancelled`. Its
+    itself; `Tick` is the release tick for `AbilityStarted`, the tick at which
+    the ability's effects land for `AbilityReleased`, like the impact tick of
+    `AttackReleased`: the release tick for an ability that hits at once and the
+    release tick plus the flight for one whose projectile flies, so a client
+    draws the flight up to it; and 0 for `AbilityCancelled`. Its
     `AttackStyle` is the ability's combat style, `Melee` for an ability without
     one, its hand `MainHand`, and its damage, damage type, health afterwards, and
     outcome are 0, `Normal`, 0, and none; the damage comes as a normal `Hit`
-    after it. Only `AbilityReleased` is sent yet, for an instant ability. The
-    hand-written `SatisfiesRules` overload enforces these rules.
+    after it. An instant ability sends only `AbilityReleased`; an ability with
+    a cast time sends `AbilityStarted` when its cast starts and then either
+    `AbilityReleased` in its release tick or `AbilityCancelled` when the cast
+    ends before it. The hand-written `SatisfiesRules` overload enforces these
+    rules.
   - Since protocol 51, `AttackHand` follows `AttackStyle`: a
     `CombatAttackHand` of `MainHand` (1) or `OffHand` (2), the hand of a
     started, released, or cancelled attack, so a client plays the attack of a

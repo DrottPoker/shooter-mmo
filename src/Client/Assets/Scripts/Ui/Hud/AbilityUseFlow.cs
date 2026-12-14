@@ -11,8 +11,10 @@ namespace Mmorpg.Client.Ui
     // range with a hostile target attacks that target instead, whose approach walks the character
     // in, and waits in the queue; it waits only when that attack was sent or already runs, and
     // otherwise says that it was not sent. A waiting use that times out says that the target is
-    // out of range. The HUD hands in how to attack, send, and show a message, so the flow runs
-    // without a World.
+    // out of range. While the character casts, the worker would refuse every ability, so a press
+    // and a waiting use that comes due send nothing and say that the character is casting. The
+    // HUD hands in how to attack, send, show a message, and whether the character casts, so the
+    // flow runs without a World.
     internal sealed class AbilityUseFlow
     {
         private readonly QueuedAbilityUse queue = new QueuedAbilityUse();
@@ -20,15 +22,23 @@ namespace Mmorpg.Client.Ui
         private readonly Func<string, bool> send;
         private readonly Action<string> showMessage;
         private readonly TextCatalog texts;
+        private readonly Func<bool> isCasting;
 
-        // attack returns whether the attack on the selected target was sent or already runs, and
-        // send whether the ability was sent.
-        public AbilityUseFlow(Func<bool> attack, Func<string, bool> sendAbility, Action<string> show, TextCatalog uiTexts)
+        // attack returns whether the attack on the selected target was sent or already runs, send
+        // whether the ability was sent, and casting whether the character casts; without it the
+        // character never does.
+        public AbilityUseFlow(
+            Func<bool> attack,
+            Func<string, bool> sendAbility,
+            Action<string> show,
+            TextCatalog uiTexts,
+            Func<bool> casting = null)
         {
             attackSelectedTarget = attack ?? throw new ArgumentNullException(nameof(attack));
             send = sendAbility ?? throw new ArgumentNullException(nameof(sendAbility));
             showMessage = show ?? throw new ArgumentNullException(nameof(show));
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
+            isCasting = casting ?? (() => false);
         }
 
         public bool IsQueued
@@ -48,6 +58,12 @@ namespace Mmorpg.Client.Ui
             queue.Clear();
             if (ability == null)
             {
+                return;
+            }
+
+            if (isCasting())
+            {
+                showMessage(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, ability));
                 return;
             }
 
@@ -79,7 +95,15 @@ namespace Mmorpg.Client.Ui
             switch (queue.Update(target, isDead, isMoving, queuedStatus, now))
             {
                 case QueuedAbilityDecision.Use:
-                    Send(abilityId);
+                    if (isCasting())
+                    {
+                        showMessage(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.Casting, null, null));
+                    }
+                    else
+                    {
+                        Send(abilityId);
+                    }
+
                     break;
                 case QueuedAbilityDecision.TimedOut:
                     showMessage(HudMessageLine.TextFor(texts, RealtimeAbilityErrorCodes.OutOfRange, null, null));

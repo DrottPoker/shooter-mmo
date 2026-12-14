@@ -243,8 +243,9 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     {
         if (combatants.Remove(entityId, out var combatant))
         {
-            // No path may replicate a death for an entity that is gone.
+            // No path may replicate a death or a cast for an entity that is gone.
             deaths.Remove(combatant);
+            DropCast(combatant);
             combatants.ClearTargetsOn(entityId);
             metrics?.SetActiveCombatants(combatants.Count);
         }
@@ -433,6 +434,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         authority.ProcessTick();
         mobDeaths.ProcessTick();
         ResolveDueImpacts(serverTick);
+        AdvanceCasts(serverTick);
         ProcessAbilityIntents();
         combatants.CopyTo(combatantBuffer);
         foreach (var combatant in combatantBuffer)
@@ -482,6 +484,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         combatants.Clear();
         projectiles.Clear();
         abilityIntents.Clear();
+        casters.Clear();
         deaths.Clear();
         replicator.Clear();
         authority.Clear();
@@ -568,6 +571,15 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             || (target.Kind == CombatantKind.Player && !shardRules.Current.PlayerVersusPlayer))
         {
             SetTarget(attacker, 0);
+            return;
+        }
+
+        // A cast holds the attacks as an interruption does: no attack starts while it runs, and the
+        // attacking begins again after it with the rhythm rule of dual wield.
+        if (attacker.Cast is not null)
+        {
+            CancelPendingAttack(attacker);
+            attacker.OffHandStaggerDue = true;
             return;
         }
 
@@ -999,6 +1011,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private void MarkDead(Combatant dead, uint respawnTick)
     {
         CancelPendingAttack(dead);
+        EndCast(dead, cancelled: true);
         dead.Health = 0;
         dead.LifeState = RealtimeCombatLifeState.Dead;
         dead.TargetEntityId = 0;

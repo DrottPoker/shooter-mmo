@@ -12,7 +12,7 @@ namespace Mmorpg.Client.Tests.EditMode
     // source, keeps the worker's newest answer and ability state, and forgets both when the session
     // ends. The cooldowns it shows count down by the client's server clock. It keeps the ability
     // bar the worker sent last, asks the worker to change it one change at a time, and empties it
-    // with a new session.
+    // with a new session. It follows the character's cast from the worker's ability events.
     public sealed class AbilityClientTests
     {
         private RealtimeHubHarness harness;
@@ -298,6 +298,152 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(remaining[1].Value, Is.EqualTo(11.5f).Within(0.001f));
             Assert.That(AbilityClientController.RemainingCooldowns(state, default(CombatServerClock), "global"), Is.Empty);
             Assert.That(AbilityClientController.RemainingCooldowns(null, new CombatServerClock(1300, 0f, 30), "global"), Is.Empty);
+        }
+
+        // The character's AbilityStarted starts its cast with the release tick and the batch's
+        // tick; another character's cast is not this client's. Its AbilityReleased ends it, and
+        // an event of another ability does not.
+        [Test]
+        public void TheOwnCastRunsFromItsStartUntilItsRelease()
+        {
+            harness.JoinSession();
+            Assert.That(abilities.IsCasting, Is.False);
+
+            DeliverAbilityEvent(1300, RealtimeCombatEventKind.AbilityStarted, OtherPlayerEntityId, FireBolt, 1360);
+            Assert.That(abilities.IsCasting, Is.False, "Another character's cast is not shown.");
+
+            DeliverAbilityEvent(1300, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1360);
+            Assert.That(abilities.IsCasting, Is.True);
+            Assert.That(
+                (abilities.Cast.AbilityId, abilities.Cast.TargetEntityId, abilities.Cast.StartTick, abilities.Cast.ReleaseTick),
+                Is.EqualTo((FireBolt, ActorEntityId, 1300u, 1360u)));
+
+            DeliverAbilityEvent(1310, RealtimeCombatEventKind.AbilityReleased, ControlledEntityId, "ability.heavy_strike", 1310);
+            DeliverAbilityEvent(1310, RealtimeCombatEventKind.AbilityReleased, OtherPlayerEntityId, FireBolt, 1310);
+            Assert.That(abilities.IsCasting, Is.True, "Only the release of the cast ends it.");
+
+            DeliverAbilityEvent(1360, RealtimeCombatEventKind.AbilityReleased, ControlledEntityId, FireBolt, 1360);
+            Assert.That(abilities.IsCasting, Is.False);
+        }
+
+        // A cancel of the cast ends it and tells the HUD which cast it was.
+        [Test]
+        public void ACancelEndsTheCastAndIsReported()
+        {
+            harness.JoinSession();
+            var cancelled = new List<AbilityCast>();
+            abilities.CastCancelled += cancelled.Add;
+
+            DeliverAbilityEvent(1300, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1360);
+            DeliverAbilityEvent(1320, RealtimeCombatEventKind.AbilityCancelled, ControlledEntityId, FireBolt, 0);
+
+            Assert.That(abilities.IsCasting, Is.False);
+            Assert.That(cancelled.Select(cast => cast.AbilityId), Is.EqualTo(new[] { FireBolt }));
+
+            DeliverAbilityEvent(1330, RealtimeCombatEventKind.AbilityCancelled, ControlledEntityId, FireBolt, 0);
+            Assert.That(cancelled, Has.Count.EqualTo(1), "Without a cast there is nothing to cancel.");
+        }
+
+        // The character's death, by its Died event or by its owner state, ends the cast, and so
+        // does a new or ended session.
+        [Test]
+        public void DeathAndTheSessionEndTheCast()
+        {
+            harness.JoinSession();
+            DeliverAbilityEvent(1300, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1360);
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                1310,
+                new[]
+                {
+                    new RealtimeCombatEvent(
+                        RealtimeCombatEventKind.Died, ActorEntityId, ControlledEntityId, 0, 0, RealtimeCombatDamageType.Normal, 0,
+                        RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false, string.Empty)
+                })));
+            Assert.That(abilities.IsCasting, Is.False, "Died");
+
+            DeliverAbilityEvent(1320, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1380);
+            harness.Deliver(RealtimeProtocol.EncodeOwnerCombatState(DeadOwnerState()));
+            Assert.That(abilities.IsCasting, Is.False, "Dead owner state");
+
+            // The worker sends the dead owner state before the batch with the cancel of the
+            // cast, so a death raises no cancel.
+            var cancelled = 0;
+            abilities.CastCancelled += _ => cancelled++;
+            DeliverAbilityEvent(1325, RealtimeCombatEventKind.AbilityCancelled, ControlledEntityId, FireBolt, 0);
+            Assert.That(cancelled, Is.Zero, "A death ends the cast silently.");
+
+            DeliverAbilityEvent(1330, RealtimeCombatEventKind.AbilityStarted, ControlledEntityId, FireBolt, 1390);
+            Assert.That(harness.BeginLeave(), Is.True);
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+            Assert.That(abilities.IsCasting, Is.False, "Session left");
+        }
+
+        // The cast's progress and seconds left come from the server clock: a 60-tick cast at 30
+        // ticks a second is two seconds long. Before the clock is known the bar stands empty.
+        [Test]
+        public void TheCastCountsDownByTheServerClock()
+        {
+            var cast = new AbilityCast(FireBolt, ActorEntityId, 1300, 1360);
+            Assert.That(cast.DurationSeconds(30), Is.EqualTo(2f).Within(0.001f));
+
+            var halfway = new CombatServerClock(1330, 0f, 30);
+            Assert.That(cast.SecondsLeft(halfway), Is.EqualTo(1f).Within(0.001f));
+            Assert.That(cast.Progress(halfway), Is.EqualTo(0.5f).Within(0.001f));
+
+            var past = new CombatServerClock(1400, 0f, 30);
+            Assert.That(cast.SecondsLeft(past), Is.Zero);
+            Assert.That(cast.Progress(past), Is.EqualTo(1f));
+
+            Assert.That(cast.Progress(default(CombatServerClock)), Is.Zero);
+            Assert.That(AbilityClientController.CastText(false, cast, halfway), Is.EqualTo("none"));
+            Assert.That(AbilityClientController.CastText(true, cast, halfway), Is.EqualTo(FireBolt + " until tick 1360, 1.0 s left"));
+            Assert.That(AbilityClientController.CastText(true, cast, default(CombatServerClock)), Is.EqualTo(FireBolt + " until tick 1360"));
+        }
+
+        // A cast that crosses the wrap of the worker's tick counts down across it.
+        [Test]
+        public void ACastAcrossTheTickWrapCountsDown()
+        {
+            var cast = new AbilityCast(FireBolt, ActorEntityId, uint.MaxValue - 29, 30);
+            var clock = new CombatServerClock(uint.MaxValue, 0f, 30);
+
+            Assert.That(cast.DurationSeconds(30), Is.EqualTo(2f).Within(0.001f));
+            Assert.That(cast.SecondsLeft(clock), Is.EqualTo(31f / 30f).Within(0.001f));
+        }
+
+        private const string FireBolt = "ability.fire_bolt";
+
+        private void DeliverAbilityEvent(uint batchTick, RealtimeCombatEventKind kind, ulong caster, string abilityId, uint tick)
+        {
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                batchTick,
+                new[]
+                {
+                    new RealtimeCombatEvent(
+                        kind, caster, ActorEntityId, tick, 0, RealtimeCombatDamageType.Normal, 0,
+                        RealtimeCombatAttackStyle.Magic, RealtimeCombatAttackHand.MainHand, false, false, false, abilityId)
+                })));
+        }
+
+        private static RealtimeOwnerCombatState DeadOwnerState()
+        {
+            return new RealtimeOwnerCombatState(
+                12,
+                1320,
+                0,
+                100,
+                40,
+                100,
+                RealtimeCombatLifeState.Dead,
+                3,
+                1400,
+                false,
+                0,
+                RealtimeCombatAttackStatus.Dead,
+                0,
+                0,
+                System.Guid.Empty,
+                0);
         }
 
         private IReadOnlyList<RealtimeAbilityIntent> SentAbilityIntents()

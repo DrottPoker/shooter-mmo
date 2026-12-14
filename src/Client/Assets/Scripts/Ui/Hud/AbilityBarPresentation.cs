@@ -11,6 +11,7 @@ namespace Mmorpg.Client.Ui
     // Only a Ready slot draws its tile at full brightness: a slot that cannot reach a target or
     // lacks the mana dims its tile behind a bright edge, a cooldown darkens it under the sweep
     // and its seconds in place of the initials, and an unavailable ability turns grey and dark.
+    // The slot whose ability the character casts wears a gold border over every state.
     public static class AbilityBarPresentation
     {
         public const float FlashSeconds = 0.3f;
@@ -24,6 +25,7 @@ namespace Mmorpg.Client.Ui
         public static readonly Color DangerEdgeColor = new Color(1f, 0.22f, 0.16f, 1f);
         public static readonly Color NoManaEdgeColor = new Color(0.40f, 0.70f, 1f, 1f);
         public static readonly Color FlashColor = new Color(1f, 0.95f, 0.75f, 0.6f);
+        public static readonly Color CastingEdgeColor = new Color(1f, 0.80f, 0.25f, 1f);
 
         // The share of its brightness a tile keeps behind an edge, under a running cooldown, and
         // when its ability is unavailable, which also drains its color.

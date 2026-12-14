@@ -7,19 +7,33 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Combat
 {
-    // When a released attack shows a projectile, how long it still flies, and when a started attack
-    // releases.
+    // When a released attack or ability shows a projectile, how long it still flies, and when a
+    // started attack releases.
     public static class CombatProjectileRules
     {
         // Shorter flights are not worth drawing, such as an arrow that already landed.
         public const float MinimumFlightSeconds = 0.05f;
 
-        // A projectile lands after the tick of its release; a Mob bite resolves at once.
+        // A projectile lands at the event's impact tick, after the tick of its release: that of a
+        // released attack, or of a released Magic or Ranged ability. A Mob bite and a Melee
+        // ability resolve at once.
         public static bool IsProjectile(RealtimeCombatEvent combatEvent, uint batchServerTick)
         {
-            return combatEvent != null
-                && combatEvent.Kind == RealtimeCombatEventKind.AttackReleased
-                && unchecked((int)(combatEvent.Tick - batchServerTick)) > 0;
+            if (combatEvent == null || unchecked((int)(combatEvent.Tick - batchServerTick)) <= 0)
+            {
+                return false;
+            }
+
+            switch (combatEvent.Kind)
+            {
+                case RealtimeCombatEventKind.AttackReleased:
+                    return true;
+                case RealtimeCombatEventKind.AbilityReleased:
+                    return combatEvent.AttackStyle == RealtimeCombatAttackStyle.Magic
+                        || combatEvent.AttackStyle == RealtimeCombatAttackStyle.Ranged;
+                default:
+                    return false;
+            }
         }
 
         // The seconds until the impact tick by the client's server clock, or by the batch
@@ -66,9 +80,10 @@ namespace Mmorpg.Client.Combat
         }
 
         // A released ability plays the caster's attack clip of the ability's style with the main
-        // hand, striking at once, since its effects land with the release. The ability's id does
-        // not matter, so an id the client does not know plays the same; false for any other event
-        // or when the body cannot play it.
+        // hand, striking or loosing at once, since the event arrives with the release; a Magic or
+        // Ranged ability's projectile then flies until the event's impact tick. The ability's id
+        // does not matter, so an id the client does not know plays the same; false for any other
+        // event or when the body cannot play it.
         public static bool PlayAbility(PlayerBodyAppearance body, RealtimeCombatEvent combatEvent, Transform target)
         {
             return body != null
@@ -84,10 +99,12 @@ namespace Mmorpg.Client.Combat
     // archer's arrow lies on the string while the drawing hand holds it; a cancelled attack ends its
     // clip, and a released ability plays the caster's attack clip at once. When an attack
     // releases, a creature with clips of its own, such as a wolf, bites, and a projectile flies
-    // from the attacker to the target and lands at the event's impact tick: an arrow for a ranged attack, from the string or else the weapon, the same
-    // arrow for every weapon that shoots arrows, and a glowing bolt from the weapon's launch point,
-    // such as a staff's crystal, for a magic one. It decides nothing; damage comes from Hit events
-    // and health from the combat states.
+    // from the attacker to the target and lands at the event's impact tick: an arrow for a ranged
+    // attack, from the string or else the weapon, the same arrow for every weapon that shoots
+    // arrows, and a glowing bolt from the weapon's launch point, such as a staff's crystal, for a
+    // magic one. A released Magic or Ranged ability flies the same projectile from the weapon to
+    // its impact tick. It decides nothing; damage comes from Hit events and health from the combat
+    // states.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.Projectiles)]
     public sealed class CombatProjectilePresentation : MonoBehaviour
@@ -253,7 +270,7 @@ namespace Mmorpg.Client.Combat
                         ReleaseAttack(combatEvent, batch.ServerTick, clock, tickRateHz);
                         break;
                     case RealtimeCombatEventKind.AbilityReleased:
-                        ReleaseAbility(combatEvent);
+                        ReleaseAbility(combatEvent, batch.ServerTick, clock, tickRateHz);
                         break;
                 }
             }
@@ -281,13 +298,17 @@ namespace Mmorpg.Client.Combat
             }
         }
 
-        // A placeholder until abilities have presentations of their own.
-        private void ReleaseAbility(RealtimeCombatEvent combatEvent)
+        // A placeholder until abilities have presentations of their own: the caster's attack clip,
+        // and for a Magic or Ranged ability the projectile of an attack of its weapon, which leaves
+        // from the weapon, as an attack's arrow on the string stays the attack's.
+        private void ReleaseAbility(RealtimeCombatEvent combatEvent, uint batchServerTick, CombatServerClock clock, int tickRateHz)
         {
+            var body = BodyOf(combatEvent.SourceEntityId);
             CombatProjectileRules.PlayAbility(
-                BodyOf(combatEvent.SourceEntityId),
+                body,
                 combatEvent,
                 views.TryGetBodyRoot(combatEvent.TargetEntityId, out var target) ? target : null);
+            Launch(combatEvent, body, null, batchServerTick, clock, tickRateHz);
         }
 
         private void CancelAttack(RealtimeCombatEvent combatEvent)
@@ -324,8 +345,21 @@ namespace Mmorpg.Client.Combat
                 creature.PlayAttack();
             }
 
-            // The bodies above animate also while the building cutaway conceals them; a projectile
-            // flies only between combatants that show.
+            Launch(combatEvent, body, shot, batchServerTick, clock, tickRateHz);
+        }
+
+        // The projectile of a released attack or ability flies to its impact tick: the arrow on the
+        // string of a shot, or one from the weapon's launch point, or a bolt. The bodies animate
+        // also while the building cutaway conceals them; a projectile flies only between
+        // combatants that show.
+        private void Launch(
+            RealtimeCombatEvent combatEvent,
+            PlayerBodyAppearance body,
+            Shot shot,
+            uint batchServerTick,
+            CombatServerClock clock,
+            int tickRateHz)
+        {
             if (!CombatProjectileRules.IsProjectile(combatEvent, batchServerTick)
                 || flights.Count >= MaximumFlights
                 || !views.TryGetView(combatEvent.SourceEntityId, out _)

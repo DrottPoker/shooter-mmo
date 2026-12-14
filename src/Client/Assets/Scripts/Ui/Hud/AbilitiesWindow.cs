@@ -47,7 +47,7 @@ namespace Mmorpg.Client.Ui
         public const float Bottom = CombatHud.ReservedBottom + ExperienceBar.GainReach + BottomGap;
 
         // Between the window's edge and a row's tooltip beside it, and between the tooltip and
-        // the message line above the bar.
+        // the cast bar's place above the bar.
         public const float TooltipGap = 8f;
 
         private readonly List<AbilityWindowRow> rows = new List<AbilityWindowRow>();
@@ -298,8 +298,8 @@ namespace Mmorpg.Client.Ui
         }
 
         // The tooltip of a row stands beside the window, the gap from its edge on the side with
-        // room, level with the row and above the bar's message line, so it never covers the
-        // window, the bar, or the line. A dragged ability shows no tooltip; the drop highlights
+        // room, level with the row and above the cast bar's place, so it never covers the
+        // window, the bar, the message line, or the cast bar. A dragged ability shows no tooltip; the drop highlights
         // are the feedback.
         internal void ShowTooltip(AbilityWindowRow row, InventoryTooltipView tooltip)
         {
@@ -319,7 +319,7 @@ namespace Mmorpg.Client.Ui
 
         private RectTransform TooltipClear
         {
-            get { return hud != null && hud.MessageLine != null ? hud.MessageLine.Rect : null; }
+            get { return hud != null ? hud.TooltipFloor : null; }
         }
 
         private void OnRowHoverEnded(AbilityWindowRow row)

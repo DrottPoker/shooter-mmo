@@ -46,6 +46,7 @@ namespace Mmorpg.Client.Combat
         private WorldInputFocus inputFocus;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private LocalPlayerController localPlayer;
+        private IAbilityCastSource castSource;
         private int approachIntentId;
         private ulong notifiedTarget;
         private ulong notifiedAttackTarget;
@@ -104,6 +105,12 @@ namespace Mmorpg.Client.Combat
             menu = worldMenu;
             inputFocus = focus;
             texts = uiTexts;
+        }
+
+        // The character's cast, which holds the approach while it runs; null for none.
+        public void SetCastSource(IAbilityCastSource source)
+        {
+            castSource = source;
         }
 
         // Whether the entity is hostile to the character, by the rule of the Attack option: a
@@ -546,7 +553,8 @@ namespace Mmorpg.Client.Combat
                 isMoving,
                 ownsNavigation,
                 status,
-                Time.unscaledTime));
+                Time.unscaledTime,
+                castSource != null && castSource.IsCasting));
             switch (decision.Action)
             {
                 case CombatApproachAction.Approach:

@@ -3,6 +3,10 @@
   "tableId": "ui",
   "entries": [
     {
+      "key": "ui/abilities/cast-cancelled",
+      "text": "Cast cancelled."
+    },
+    {
       "key": "ui/abilities/cast-time",
       "text": "{seconds} s cast"
     },

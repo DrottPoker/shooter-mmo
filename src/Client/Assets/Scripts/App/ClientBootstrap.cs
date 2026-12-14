@@ -847,8 +847,10 @@ namespace Mmorpg.Client.App
                         return true;
                     });
                 });
-            // The abilities are used on the selected target of this scene.
+            // The abilities are used on the selected target of this scene, and a cast holds the
+            // approach of its attacks.
             abilityController.SetTargetSource(combatTargeting);
+            combatTargeting.SetCastSource(abilityController);
             AddSceneComponentIfMissing<TargetRingPresentation>(
                 ring => ring.Initialize(
                     combatTargeting,

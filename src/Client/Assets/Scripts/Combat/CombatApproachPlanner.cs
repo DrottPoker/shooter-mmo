@@ -10,7 +10,7 @@ namespace Mmorpg.Client.Combat
         // Walk until the character is within Range of the target.
         Approach,
 
-        // Stop the approach, because the target is gone.
+        // Stop the approach, because the target is gone or a cast runs.
         Stop
     }
 
@@ -38,7 +38,8 @@ namespace Mmorpg.Client.Combat
             bool isMoving,
             bool ownsNavigation,
             RealtimeCombatAttackStatus? status,
-            float time)
+            float time,
+            bool isCasting = false)
         {
             TargetEntityId = targetEntityId;
             WeaponRange = weaponRange;
@@ -48,6 +49,7 @@ namespace Mmorpg.Client.Combat
             OwnsNavigation = ownsNavigation;
             Status = status;
             Time = time;
+            IsCasting = isCasting;
         }
 
         // The attack target, or 0 without one.
@@ -72,13 +74,18 @@ namespace Mmorpg.Client.Combat
         public RealtimeCombatAttackStatus? Status { get; }
 
         public float Time { get; }
+
+        // Whether the character casts an ability, which a step would cancel.
+        public bool IsCasting { get; }
     }
 
     // Decides when the character walks toward its attack target. It approaches to the
     // weapon range minus a margin, walks again when the target moves out of range or the
     // worker reports it out of range, and walks closer each time the worker reports that
     // line of sight is blocked. The worker owns range and line of sight; this only chooses
-    // where to walk. Without a weapon the character does not approach.
+    // where to walk. Without a weapon the character does not approach, and while it casts it
+    // starts no approach and stops its own, since a step cancels the cast; a walk the player
+    // ordered goes on.
     public sealed class CombatApproachPlanner
     {
         // Keeps the approach inside the worker's range, which it measures to the target's
@@ -138,6 +145,13 @@ namespace Mmorpg.Client.Combat
                         ? new CombatApproachDecision(CombatApproachAction.Stop, 0f)
                         : default(CombatApproachDecision);
                 }
+            }
+
+            if (input.IsCasting)
+            {
+                return input.OwnsNavigation && input.IsMoving
+                    ? new CombatApproachDecision(CombatApproachAction.Stop, 0f)
+                    : default(CombatApproachDecision);
             }
 
             if (targetEntityId == 0
