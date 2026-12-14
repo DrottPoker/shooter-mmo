@@ -81,7 +81,7 @@ internal sealed class RealtimeLoopFixture : IDisposable
             Sender,
             Presence,
             SessionStore,
-            CharacterSessionStores.Create(CharacterItemStateStore, Looks, new CharacterAbilityBarStore(), QuestLogs),
+            CharacterSessionStores.Create(CharacterItemStateStore, Looks, new CharacterAbilityBarStore(), new CharacterActionBarStore(), QuestLogs),
             CorpseViewers,
             Leases,
             Bindings,

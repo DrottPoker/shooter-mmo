@@ -61,6 +61,7 @@ public sealed class TableLifecycleTests
                 Reason: "The ledger proves every character's balance over all time, so no row is trimmed."),
             ["character_appearances"] = CharacterTable,
             ["character_ability_bars"] = CharacterTable,
+            ["character_action_bars"] = CharacterTable,
             ["character_simulation_states"] = CharacterTable,
             ["character_data_steps"] = ReferenceTable,
             ["world_definitions"] = ReferenceTable,

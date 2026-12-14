@@ -787,6 +787,78 @@ namespace Mmorpg.GameProtocol
         public string[] Slots { get; }
     }
 
+    /// <summary>
+    /// Stores the character's whole action bar.
+    /// </summary>
+    public sealed partial class RealtimeActionBarIntent
+    {
+        public RealtimeActionBarIntent(
+            Guid operationId,
+            string[] slots)
+        {
+            OperationId = operationId;
+            Slots = slots;
+        }
+
+        /// <summary>
+        /// Correlates the result.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// Every slot of the bar in order: an item definition id, or an empty string for an empty slot.
+        /// </summary>
+        public string[] Slots { get; }
+    }
+
+    /// <summary>
+    /// The outcome of an action bar intent. A stored bar's OwnerActionBar comes before it.
+    /// </summary>
+    public sealed partial class RealtimeActionBarIntentResult
+    {
+        public RealtimeActionBarIntentResult(
+            Guid operationId,
+            bool succeeded,
+            RealtimeError error)
+        {
+            OperationId = operationId;
+            Succeeded = succeeded;
+            Error = error;
+        }
+
+        /// <summary>
+        /// The intent this answers.
+        /// </summary>
+        public Guid OperationId { get; }
+
+        /// <summary>
+        /// Whether the bar was stored.
+        /// </summary>
+        public bool Succeeded { get; }
+
+        /// <summary>
+        /// Why the intent failed.
+        /// </summary>
+        public RealtimeError Error { get; }
+    }
+
+    /// <summary>
+    /// The owner's action bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+    /// </summary>
+    public sealed partial class RealtimeOwnerActionBar
+    {
+        public RealtimeOwnerActionBar(
+            string[] slots)
+        {
+            Slots = slots;
+        }
+
+        /// <summary>
+        /// Every slot of the bar in order: an item definition id, or an empty string for an empty slot.
+        /// </summary>
+        public string[] Slots { get; }
+    }
+
     // Encoding, decoding, and validation of the Combat family.
     public static partial class RealtimeProtocol
     {
@@ -2232,6 +2304,320 @@ namespace Mmorpg.GameProtocol
                 || value.Slots == null
                 || value.Slots.Length < 10
                 || value.Slots.Length > AbilityBarSlotCount)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Slots)
+            {
+                if (item == null || item.Length > MaximumDefinitionIdLength)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Stores the character's whole action bar.
+        /// </summary>
+        public static byte[] EncodeActionBarIntent(RealtimeActionBarIntent intent)
+        {
+            if (!IsValidActionBarIntent(intent))
+            {
+                throw new ArgumentException("Action bar intent is invalid.", nameof(intent));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ActionBarIntent, SizeOfActionBarIntent(intent));
+            WriteActionBarIntent(ref writer, intent);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeActionBarIntent(byte[] data, out RealtimeActionBarIntent intent, out string error)
+        {
+            intent = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ActionBarIntent, out var reader, out error)
+                || !TryReadActionBarIntent(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidActionBarIntent(decoded))
+            {
+                error = "Action bar intent is invalid.";
+                return false;
+            }
+
+            intent = decoded;
+            return true;
+        }
+
+        private static void WriteActionBarIntent(ref PacketWriter writer, RealtimeActionBarIntent value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteByte((byte)value.Slots.Length);
+            foreach (var item in value.Slots)
+            {
+                writer.WriteString(item);
+            }
+        }
+
+        private static int SizeOfActionBarIntent(RealtimeActionBarIntent value)
+        {
+            var size = 16;
+            size += 1;
+            foreach (var item in value.Slots)
+            {
+                size += StringSize(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadActionBarIntent(ref PacketReader reader, out RealtimeActionBarIntent value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var slotsCount, out error))
+            {
+                return false;
+            }
+
+            if (slotsCount < 10 || slotsCount > ActionBarSlotCount)
+            {
+                error = "Action bar intent slots count is invalid.";
+                return false;
+            }
+
+            var slots = new string[slotsCount];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                if (!reader.TryReadString(MaximumDefinitionIdLength, out var element, out error, allowBlank: true))
+                {
+                    return false;
+                }
+
+                slots[index] = element;
+            }
+
+            value = new RealtimeActionBarIntent(operationId, slots);
+            return true;
+        }
+
+        private static bool IsValidActionBarIntent(RealtimeActionBarIntent value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || value.Slots == null
+                || value.Slots.Length < 10
+                || value.Slots.Length > ActionBarSlotCount)
+            {
+                return false;
+            }
+
+            foreach (var item in value.Slots)
+            {
+                if (item == null || item.Length > MaximumDefinitionIdLength)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The outcome of an action bar intent. A stored bar's OwnerActionBar comes before it.
+        /// </summary>
+        public static byte[] EncodeActionBarIntentResult(RealtimeActionBarIntentResult result)
+        {
+            if (!IsValidActionBarIntentResult(result))
+            {
+                throw new ArgumentException("Action bar intent result is invalid.", nameof(result));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ActionBarIntentResult, SizeOfActionBarIntentResult(result));
+            WriteActionBarIntentResult(ref writer, result);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeActionBarIntentResult(byte[] data, out RealtimeActionBarIntentResult result, out string error)
+        {
+            result = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ActionBarIntentResult, out var reader, out error)
+                || !TryReadActionBarIntentResult(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidActionBarIntentResult(decoded))
+            {
+                error = "Action bar intent result is invalid.";
+                return false;
+            }
+
+            result = decoded;
+            return true;
+        }
+
+        private static void WriteActionBarIntentResult(ref PacketWriter writer, RealtimeActionBarIntentResult value)
+        {
+            writer.WriteGuid(value.OperationId);
+            writer.WriteBoolean(value.Succeeded);
+            if (!value.Succeeded)
+            {
+                WriteError(ref writer, value.Error);
+            }
+        }
+
+        private static int SizeOfActionBarIntentResult(RealtimeActionBarIntentResult value)
+        {
+            var size = 17;
+            if (!value.Succeeded)
+            {
+                size += SizeOfError(value.Error);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadActionBarIntentResult(ref PacketReader reader, out RealtimeActionBarIntentResult value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadBoolean(out var succeeded, out error))
+            {
+                return false;
+            }
+
+            RealtimeError errorValue = null;
+            if (!succeeded)
+            {
+                if (!TryReadError(ref reader, out errorValue, out error))
+                {
+                    return false;
+                }
+            }
+
+            value = new RealtimeActionBarIntentResult(operationId, succeeded, errorValue);
+            return true;
+        }
+
+        private static bool IsValidActionBarIntentResult(RealtimeActionBarIntentResult value)
+        {
+            if (value == null
+                || value.OperationId == Guid.Empty
+                || !value.Succeeded != (value.Error != null)
+                || (value.Error != null && !IsValidError(value.Error)))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The owner's action bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+        /// </summary>
+        public static byte[] EncodeOwnerActionBar(RealtimeOwnerActionBar bar)
+        {
+            if (!IsValidOwnerActionBar(bar))
+            {
+                throw new ArgumentException("Owner action bar is invalid.", nameof(bar));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.OwnerActionBar, SizeOfOwnerActionBar(bar));
+            WriteOwnerActionBar(ref writer, bar);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeOwnerActionBar(byte[] data, out RealtimeOwnerActionBar bar, out string error)
+        {
+            bar = null;
+            if (!TryStartPacket(data, RealtimeMessageType.OwnerActionBar, out var reader, out error)
+                || !TryReadOwnerActionBar(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidOwnerActionBar(decoded))
+            {
+                error = "Owner action bar is invalid.";
+                return false;
+            }
+
+            bar = decoded;
+            return true;
+        }
+
+        private static void WriteOwnerActionBar(ref PacketWriter writer, RealtimeOwnerActionBar value)
+        {
+            writer.WriteByte((byte)value.Slots.Length);
+            foreach (var item in value.Slots)
+            {
+                writer.WriteString(item);
+            }
+        }
+
+        private static int SizeOfOwnerActionBar(RealtimeOwnerActionBar value)
+        {
+            var size = 0;
+            size += 1;
+            foreach (var item in value.Slots)
+            {
+                size += StringSize(item);
+            }
+
+            return size;
+        }
+
+        private static bool TryReadOwnerActionBar(ref PacketReader reader, out RealtimeOwnerActionBar value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadByte(out var slotsCount, out error))
+            {
+                return false;
+            }
+
+            if (slotsCount < 10 || slotsCount > ActionBarSlotCount)
+            {
+                error = "Owner action bar slots count is invalid.";
+                return false;
+            }
+
+            var slots = new string[slotsCount];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                if (!reader.TryReadString(MaximumDefinitionIdLength, out var element, out error, allowBlank: true))
+                {
+                    return false;
+                }
+
+                slots[index] = element;
+            }
+
+            value = new RealtimeOwnerActionBar(slots);
+            return true;
+        }
+
+        private static bool IsValidOwnerActionBar(RealtimeOwnerActionBar value)
+        {
+            if (value == null
+                || value.Slots == null
+                || value.Slots.Length < 10
+                || value.Slots.Length > ActionBarSlotCount)
             {
                 return false;
             }

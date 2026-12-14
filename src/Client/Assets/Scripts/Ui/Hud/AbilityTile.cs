@@ -4,9 +4,9 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // The look of an ability's tile, which a slot of the bar, a row of the Abilities window, and a
-    // dragged ability share: the slot's frame, and inside it the placeholder icon, the ability's
-    // initials on the color of its combat style, until definitions have icons.
+    // The look of an ability's tile, which a slot of the bars, a row of the Abilities window, and a
+    // dragged slot share: the slot's frame, and inside it the placeholder icon, the ability's
+    // initials on the color of its combat style, until definitions have icons, or an item's icon.
     internal readonly struct AbilityTile
     {
         private static readonly Color FallbackFrameColor = new Color(0.05f, 0.06f, 0.07f, 0.9f);
@@ -60,9 +60,25 @@ namespace Mmorpg.Client.Ui
                 Icon.gameObject.SetActive(shown);
             }
 
+            Icon.sprite = null;
             Icon.color = shown ? color : Color.clear;
             Initials.color = textColor;
             Initials.text = abilityInitials ?? string.Empty;
+        }
+
+        // Shows an item's icon at full color without initials, such as a dragged slot of the
+        // action bar.
+        public void ShowIcon(Sprite itemIcon)
+        {
+            if (!Icon.gameObject.activeSelf)
+            {
+                Icon.gameObject.SetActive(true);
+            }
+
+            Icon.sprite = itemIcon;
+            Icon.preserveAspect = true;
+            Icon.color = Color.white;
+            Initials.text = string.Empty;
         }
     }
 }

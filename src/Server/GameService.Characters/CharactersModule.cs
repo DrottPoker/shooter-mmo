@@ -34,6 +34,7 @@ public sealed class CharactersModule(CharactersModuleOptions options) : IGameSer
         services.AddSingleton<ICharacterAppearances>(provider => provider.GetRequiredService<CharacterAppearances>());
         services.AddSingleton<IDatabaseSeeder, CharacterAppearanceVerifier>();
         services.AddSingleton<ICharacterAbilityBars, CharacterAbilityBars>();
+        services.AddSingleton<ICharacterActionBars, CharacterActionBars>();
         services.AddSingleton<ICharacterLocks, CharacterLocks>();
         services.AddSingleton<ICharacterWallet, CharacterWallet>();
         services.AddSingleton<CharacterProgressionMetrics>();

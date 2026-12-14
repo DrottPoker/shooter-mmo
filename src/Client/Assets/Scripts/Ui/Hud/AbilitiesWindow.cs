@@ -15,7 +15,7 @@ namespace Mmorpg.Client.Ui
     // each with a tile in the look of a bar slot, the name, and a line with the mana cost, the
     // cast time or Instant, and the cooldown. A row's tile drags its ability onto a slot of the
     // bar, and while the window is open the bar's own slots can be dragged, as
-    // AbilityBarDragDrop describes. A hover with a mouse shows the ability's tooltip beside the
+    // SlotBarDragDrop describes. A hover with a mouse shows the ability's tooltip beside the
     // row, on the side of the window with room and above the bar. The window stands right of the
     // centre column, where the character, its fights, the bar, and the interaction panel stay in
     // view, above the rise of a gained experience label, so a drag to the bar stays short; it
@@ -272,11 +272,12 @@ namespace Mmorpg.Client.Ui
                 var ability = definitions[index];
                 row.Tile.gameObject.AddComponent<AbilityDragSource>().Configure(
                     Drag,
-                    (out AbilityDragPayload payload, out string initials, out Color color) =>
+                    (out AbilityDragPayload payload, out string initials, out Color color, out Sprite icon) =>
                     {
                         payload = AbilityDragPayload.ForWindowRow(ability.Id);
                         initials = row.Initials;
                         color = row.TileColor;
+                        icon = null;
                         return true;
                     },
                     null);

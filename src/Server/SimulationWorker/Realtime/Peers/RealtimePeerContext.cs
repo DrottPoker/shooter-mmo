@@ -34,6 +34,9 @@ internal sealed class RealtimePeerContext(
     // 4, more than a player who drags abilities around asks for.
     public TokenBucket AbilityBarIntentQuota { get; } = new(2d, 4d, timeProvider);
 
+    // Action bar changes have a budget of their own, the same as the ability bar's.
+    public TokenBucket ActionBarIntentQuota { get; } = new(2d, 4d, timeProvider);
+
     public bool JoinStarted { get; set; }
 
     // The session the peer plays, from its join until its connection ends; null before the join

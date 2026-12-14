@@ -79,7 +79,7 @@ largest, is split by area:
 | `Ui/Kit` | The themed widgets of the permanent UI, the layer table, and the window manager; see [UI Kit And Theme](#ui-kit-and-theme) and [UI Window Manager](#ui-window-manager) |
 | `Ui/Inventory` | The inventory windows and the logic of what their actions send; see [Inventory UI](#inventory-ui) |
 | `Ui/Progression` | The experience bar, the level-up banner and world effect, and their rules; see [Progression Client](#progression-client) |
-| `Ui/Hud` | The combat HUD: the player and target frames, the ability bar with its slots and tooltip, the message line, the cast bar, the health bars and damage numbers over the world, and the death overlay; see [Combat HUD](#combat-hud) |
+| `Ui/Hud` | The combat HUD: the player and target frames, the ability bar and the action bar with their slots and tooltips, the message line, the cast bar, the health bars and damage numbers over the world, and the death overlay; see [Combat HUD](#combat-hud) |
 
 ### Editor
 
@@ -150,7 +150,7 @@ layers from the bottom up:
 | `Mmorpg.Client.Quests` | The quest catalog, the joined character's quest log and its loading, quest progress, the quest dialog's entries, and quest notices, described in [Quest Client](#quest-client) | Api, Core, Networking, Items |
 | `Mmorpg.Client.Gameplay` | Local and remote players with `LocalPlayerSource`, orbit camera, input, click-to-move navigation, pointer focus, game messages, prediction, remote player and Mob interpolation, player bodies and the garments their equipment shows, creature animation, the building cutaway of buildings and underground rooms, `WorldSceneContext` | Cloth, Api, Core, Worlds, Networking |
 | `Mmorpg.Client.WorldActors` | Actor and interaction state, the shared pointer picker, the world menu and its providers, interaction targeting, actor and corpse presentation, the concealment of the characters on a hidden storey, the water wakes | Api, Core, Worlds, Networking, Items, Gameplay |
-| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, `ClientAbilityCatalog`, the ability bar's model `AbilityBar`, `AbilitySlotRules`, and `QueuedAbilityUse`, the selected target, `Tab`, combat targeting and approach, the combatant view locator, the target ring, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
+| `Mmorpg.Client.Combat` | `CombatClientController` and `CombatClientState`, the combat state mirror, `AbilityClientController`, `ClientAbilityCatalog`, the bars' models `AbilityBar` and `ActionBar` on `SlotBar`, `AbilitySlotRules`, `ActionSlotRules`, and `QueuedAbilityUse`, `ActionBarClientController`, the selected target, `Tab`, combat targeting and approach, the combatant view locator, the target ring, death and projectile presentation | Core, Networking, Items, Gameplay, WorldActors |
 | `Mmorpg.Client.Ui` | Every panel including the combat HUD, the UI kit and theme, the inventory and quest windows, drag and drop, `ClientOperationState` | Api, Core, Worlds, Networking, Items, Quests, Gameplay, WorldActors, Combat |
 | `Mmorpg.Client.App` | `ClientBootstrap`, the composition root | The same as Ui, and Ui |
 
@@ -444,8 +444,11 @@ Combat (World scene, created at runtime by ClientBootstrap)
   |   +-- NameplateHealthSlide (the shown health and its slide)
   +-- CombatHud (runtime uGUI of the UI kit, in Ui/Hud)
       +-- UnitFrameView (the player frame and the target frame)
-      +-- AbilityBarView with ten AbilitySlotView (the bar; AbilityBar, AbilitySlotRules,
-      |   and QueuedAbilityUse in Combat are its model)
+      +-- HudSlotBarView with ten HudSlotView, twice (the ability bar; AbilityBar,
+      |   AbilitySlotRules, and QueuedAbilityUse in Combat are its model)
+      +-- ActionBarHud (the action bar on the second row; ActionBar, ActionSlotRules, and
+      |   ActionBarClientController in Combat are its model)
+      +-- SlotBarDragDrop for each bar, on one AbilityDragCoordinator
       +-- AbilityTooltip (the text, shown in the inventory's tooltip view), HudMessageLine
       +-- WorldHealthBars, FloatingDamageNumbers, DeathOverlay
       +-- CombatHudPresentation and AbilityBarPresentation (pure labels and values)
@@ -1167,7 +1170,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeCorpseChannel` | `CorpsePresenceSnapshotChunk`, `CorpseInteractionResult`, `CorpseViewStateChunk`, `CorpseViewClosed` | `CorpsePresenceChunkReceived`, `CorpseInteractionCompleted`, `CorpseViewStateChunkReceived`, `CorpseViewClosed` | `TrySendCorpseInteraction` |
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
-| `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent` |
+| `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1755,7 +1758,7 @@ sets a canvas order. From the bottom up:
 | `WorldNameplates` | 200 | `WorldNameplates` |
 | `WorldQuestMarkers` | 300 | `WorldQuestMarkers` |
 | `WorldCover` | 350 | `WorldCover`: the black over the World while the local player changes place |
-| `Hud` | 400 | `CombatHud`: the frames, the ability bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
+| `Hud` | 400 | `CombatHud`: the frames, the ability bar and the action bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
@@ -3058,10 +3061,15 @@ control schemes:
 | `ToggleAbilities` | Button | `<Keyboard>/k` |
 | `TargetNext` | Button | `<Keyboard>/tab` |
 | `AbilitySlot1` to `AbilitySlot10` | Button | `<Keyboard>/1` to `<Keyboard>/9`, then `<Keyboard>/0` |
+| `ActionSlot1` to `ActionSlot10` | Button | A `OneModifier` composite with `modifiersOrder=1`: the modifier `<Keyboard>/shift` and the binding `<Keyboard>/1` to `<Keyboard>/9`, then `<Keyboard>/0` |
 
-`LocalPlayerInput.AbilitySlotPressedThisFrame` reads the ten slot actions by a
-zero-based slot index; `CombatHud` reads them, and they rest while the
-interface holds the keyboard.
+`LocalPlayerInput.AbilitySlotPressedThisFrame` and `ActionSlotPressedThisFrame`
+read the ten slot actions of each bar by a zero-based slot index; `CombatHud`
+reads them, and they rest while the interface holds the keyboard. The ordered
+modifier fires an action slot only when `Shift` is held before the digit. A
+digit pressed with `Shift` held is not an ability press:
+`LocalPlayerInput.CountsAsAbilityPress` drops it, so `Shift+1` uses the action
+bar alone.
 
 `Assets/Prefabs/Player/LocalPlayer.prefab`:
 
@@ -3430,7 +3438,9 @@ definition tops up the equipped stack, and any other container item equips with
 a swap that `InventoryTargetAdvisor.CanEquip` checks: the equipped item must fit
 the slot the new item leaves, a non-empty equipped Bag stays, the new item's
 blocked slots must be empty, and the carry cap must hold. Valid and invalid
-targets light the slot's highlight green or red, then revalidate the current
+targets light the slot's highlight green or red, which goes out when the pointer
+leaves, the slot takes the item, or the drag or carry ends any other way, on
+the coordinator's `DragEnded`, then revalidate the current
 state before sending an operation. A payload carries an optional quantity, the
 part of the stack it moves. A drag started with `Shift` carries half the stack,
 rounded down, and targets judge and send that part. `Ctrl`+click on a slot asks
@@ -5593,7 +5603,17 @@ cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, an
 `CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
 allocating, for the [ability bar](#combat-hud), which uses it for every press.
 `RemainingConsumableCooldowns` and `ConsumableCooldownSecondsLeft` do the same
-for the cooldown groups of consumables. `ClientConsumables` joins them with the
+for the cooldown groups of consumables.
+
+`ActionBarClientController` beside it keeps the character's action bar the same
+way, from `OwnerActionBar` and `ActionBarIntentResult`: `Bar`, `HasBar`,
+`BarChanged`, `TrySetBarSlot`, `TrySetBar`, `IsBarChangePending`,
+`BarChangeCompleted`, and `LastBarResult`, one change at a time, cleared on
+`SessionJoined` and `SessionEnded`. `AbilityBar` and `ActionBar` share
+`SlotBar`, the ten slots with `With`, `Swapped`, `HasSameSlots`, and
+`ToWireSlots`, and `StoredSlotBar`, the stored bar with its one pending change,
+which both controllers keep; the two stay apart because each bar has its own
+messages, codes, and rules for what a slot may hold. `ClientConsumables` joins them with the
 consumables of `ClientAbilityCatalog` for the inventory windows: a potion's
 tooltip adds its use lines from `InventorySlotPresentation.ConsumableLines`,
 what it restores, its cooldown, and the time left while its group runs, and the
@@ -5841,34 +5861,38 @@ so they read on any tile or bar.
 The health bars, the damage numbers, and the death overlay moved unchanged from
 the temporary HUD that this replaced.
 
-The same canvas holds `AbilityBarView`: ten
-`AbilitySlotView`s on one plate at the bottom center, `CombatHud.BarBottom`
-above the bottom edge, just over the experience bar. The bar keeps
+The same canvas holds two rows of `HudSlotBarView`, each ten
+`HudSlotView`s on one plate at the bottom center: the ability bar at
+`CombatHud.BarBottom` above the bottom edge, just over the experience bar, and
+the action bar at `CombatHud.ActionBarBottom`, `CombatHud.BarGap` above it.
+Both rows draw the same slot and shrink alike. This paragraph describes the
+ability bar's slots; [the action bar](#the-action-bar-on-the-hud) shows items in
+the same slot. The bar keeps
 `UiTheme.SlotSize` while it fits between the screen margins and shrinks every
 slot and gap by the same share on a narrower canvas. A slot's frame is its only
 raycast target, so a click on a slot never reaches the World. It draws a tile in
 the color of the ability's combat style with its initials until definitions
-have icons, the key at `AbilitySlotView.KeySize` in its top left corner, a
+have icons, the key at `HudSlotView.KeySize` in its top left corner, a
 radial sweep with the seconds left of the ability's own cooldown in place of
-the initials, at up to `AbilitySlotView.SecondsSize` and one decimal below 3
+the initials, at up to `HudSlotView.SecondsSize` and one decimal below 3
 seconds, a sweep without a number for the global cooldown, a blue border
 without mana, a red border without a fitting target or out of range, a grey,
 much darker tile when unavailable, only the frame when empty, a short flash
 after a use, which lies under the seconds, and, over every state, a gold
 `HudEdge` in `AbilityBarPresentation.CastingEdgeColor` on the slot of the
-running cast, which `AbilitySlotView.SetCastMarked` sets. `CombatHud.UpdateCast`
+running cast, which `HudSlotView.SetCastMarked` sets. `CombatHud.UpdateCast`
 marks it and moves the cast bar every frame of a joined World from
 `AbilityClientController.IsCasting` and `Cast`, apart from the rest of the
 frame, so the EditMode tests drive it without a World. Only Ready and the global cooldown
 keep the tile fully bright; every state with a border also dims it. The border
-is a `HudEdge` of `AbilitySlotView.EdgeWidth` canvas units with a dark inner
+is a `HudEdge` of `HudSlotView.EdgeWidth` canvas units with a dark inner
 line, so it shows on a tile of its own color. Back to front, a slot holds the
 icon with its initials, the sweep, the flash, the border, the cast mark, the
 drop highlights, the seconds, and the key. `AbilityBarPresentation` holds these rules and the tenths' texts, made
 once; a slot keeps its whole-second text while
 that second lasts and writes its look only where the state changed, so the bar
-allocates at most one short text a second while a cooldown runs. The bar owns
-the one white sprite that the sweeps fill and destroys it with itself.
+allocates at most one short text a second while a cooldown runs. Each row owns
+the one white sprite that its sweeps fill and destroys it with itself.
 
 The model is in `Mmorpg.Client.Combat`:
 
@@ -5907,7 +5931,7 @@ The model is in `Mmorpg.Client.Combat`:
   draws Unavailable instead of inviting the same press again. It never decides
   that itself: the first press always asks the worker.
 
-`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click, hands the press to
+`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click on the ability bar, hands the press to
 `AbilityUseFlow` in `Ui/Hud`, which sends
 `AbilityClientController.TryUseAbility` on the target that
 `AbilityRecipientRules.IntentTarget` names and never
@@ -5970,8 +5994,10 @@ Strike, counts as no weapon. It is built again only when the weapon or the stat
 sheet changes.
 
 The HUD's bottom pieces stand on one stack of constants: the experience bar keeps
-`ExperienceBar.ReservedBottom`, the bar stands at `CombatHud.BarBottom`, the
-message line at `CombatHud.MessageBottom`, the cast bar at
+`ExperienceBar.ReservedBottom`, the ability bar stands at `CombatHud.BarBottom`,
+the action bar at `CombatHud.ActionBarBottom`, `HudSlotBarView.Height` plus
+`CombatHud.BarGap` higher, the message line at `CombatHud.MessageBottom` above
+the action bar, the cast bar at
 `CombatHud.CastBarBottom`, and `CombatHud.ReservedBottom` is the height they
 keep together, also while the cast bar hides. `TemporaryWorldInteractionPanel` and
 `TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`: the
@@ -6010,11 +6036,12 @@ places it again with `PlaceBeside` every frame, so it follows a canvas resize.
 Escape at the pointer level cancels a dragged ability before it closes the
 window.
 
-Drag and drop of abilities lives in `Ui/Hud/AbilityDragDrop.cs` and
-`AbilityBarDragDrop`, apart from the item drag, whose payload and rules are
+Drag and drop of the bars' slots lives in `Ui/Hud/AbilityDragDrop.cs` and
+`SlotBarDragDrop`, apart from the item drag, whose payload and rules are
 about items. `AbilityDragCoordinator`, on the HUD and handed to the window as
-`CombatHud.AbilityDrag`, runs one drag of an `AbilityDragPayload`, an ability
-id and the slot it left or none for a row, draws its `UiDragGhost` on
+`CombatHud.AbilityDrag`, runs one drag of an `AbilityDragPayload` for both bars:
+an ability or item definition id, the slot it left or none for a row, and the
+`SlotBarKind` of the bar it belongs to, draws its `UiDragGhost` on
 `InventoryWindows.OverlayRoot` in the `Tooltips` layer as the last child, over
 the tooltip, cancels on a right click and on Escape, and holds the pointer
 through `WorldInputFocus` while it runs, in the frame it ends, and after a
@@ -6027,33 +6054,40 @@ holds the pointer, so a cancelling right click never equips, moves, or sells
 an item. The HUD's slot tooltip hides when a drag starts and shows nothing
 during it. `AbilityDragSource` on a row's tile and on every
 slot clears the event's `pointerDrag` in `OnInitializePotentialDrag` when it
-cannot drag now, so such a press stays a plain click; a slot can drag only
-while `CombatHud.CanRearrangeBar` is true, which the window sets while it is
-open, and closing it cancels a slot's drag. A slot's click ignores a release
+cannot drag now, so such a press stays a plain click; an ability bar slot can
+drag only while `CombatHud.CanRearrangeBar` is true, which the window sets while
+it is open, and closing it cancels a slot's drag. A slot's click ignores a release
 that ends a drag. `AbilityDropTarget` on every slot takes the drop; the event
 system sends a release over the slot that began the drag as a click and no
 drop, so the source then hands the drag to the slot under the pointer, and a
 slot's drag that ends on no slot drops outside. `AbilityBarDrop.TryPlan` turns
-a drop into the bar to store, from the bar the worker sent last: a row's
+a drop into the bar to store, and refuses without a word a payload of the other
+`SlotBarKind`, so neither bar takes the other's slots or rows, from the bar the worker sent last: a row's
 ability into the slot, replacing it, a slot onto another as a swap, a slot
 outside as an empty slot, and nothing for a drop that changes nothing or for a
 slot whose ability is no longer the dragged one. When the worker's bar changes
-the slot a drag picked up, `AbilityBarDragDrop.CancelStaleDrag` ends the drag.
-`AbilityBarDragDrop` sends that bar with `TrySetBar`, lights the slots that take
-the drop with `AbilitySlotView.SetDropHighlight`, the hovered one more
-strongly, and puts the busy text, or the unavailable text when no bar can be
+the slot a drag picked up, `SlotBarDragDrop.CancelStaleDrag` ends the drag.
+`SlotBarDragDrop<TBar>`, one for each bar with the bar's controller calls,
+error codes, and the look of a dragged slot, sends that bar with `TrySetBar`,
+lights the slots of its own bar that take the drop with
+`HudSlotView.SetDropHighlight`, the hovered one more strongly, and puts the busy text, or the unavailable text when no bar can be
 sent, on the message line; `CombatHud` shows a refused `BarChangeCompleted`
 there too. Nothing changes the slots before the worker's bar.
 
 The EditMode test `CombatHudTests.TheHudPiecesFitWithoutOverlapAt` lays out at
 1280x720, 1920x1080, 2560x1080, 3840x2160, and 1024x768 the player frame, the
-target frame with its detail line, the ability bar, the message line, the cast
+target frame with its detail line, the ability bar, the action bar, which it
+also checks stands `CombatHud.BarGap` above the ability bar with the same width,
+columns, and centre, the message line, the cast
 bar, the experience bar's plate, a gained-experience label where it starts, the
 interaction panel, and the game messages panel, each canvas on the size that
 its own `CanvasScaler` gives the screen, and checks that none leaves the canvas
 or overlaps another. It also checks that the tooltip of the first, the second,
-and the last slot stands the gap above the cast bar inside the canvas, and that
-the keys, the message line, and the cast bar draw at 12 screen pixels or more.
+and the last slot of both bars stands the gap above the cast bar inside the
+canvas, that the keys, the carried counts, the message line, and the cast
+bar draw at 12 screen pixels or more, and that on an action slot the drawn
+characters of two-digit seconds touch neither a three-digit count nor the key
+`S0` and stay on the slot.
 `AbilitiesWindowTests.TheWindowFitsBesideTheCentreColumnAt` checks at the same
 sizes that the open window stands right of the column inside the canvas, below
 `UiTheme.WindowTop`, and clear of the frames, the bar, the message line, the
@@ -6062,6 +6096,70 @@ gained-experience label, that its rows show whole at 12 screen pixels or more,
 and that the tooltip of the first and the last row stands inside the canvas,
 the gap left of the window, and clear of the window, the bar, the message line,
 and the cast bar.
+
+#### The Action Bar On The HUD
+
+`ActionBarHud` in `Ui/Hud` runs the action bar's row for `CombatHud`, from
+`ActionBarClientController`, the `InventoryClientController`, and a
+`ClientConsumables` of its own. A slot shows the item that the worker's stored
+bar names there, through `HudSlotView.SetItem`: the item's icon from the item
+catalog, or its initials without one, its key `S1` to `S0` from
+`ActionBar.KeyLabel`, S for `Shift`, because the HUD's fonts have no glyph for
+`Shift`, and with `HudSlotView.SetCount` how many the character carries, also
+0, at `HudSlotView.CountSize` in the bottom right corner. A slot with a count
+keeps the band below `HudSlotView.CountTop` of its height for the count and
+draws the cooldown's seconds right-aligned above it, right of
+`SecondsLeftOverCount` of its width, so the seconds touch neither the count
+nor the key at any slot size; a slot without a count, the ability bar's, keeps
+its seconds centred over the slot.
+`InventoryClientState.CarriedCount` counts the stacks of the definition in the
+inventory and the equipped Bag, the carried containers, as the windows show
+them with their predictions, without allocating; the counts refresh on the
+inventory's `Changed` and on `BarChanged`. `ActionSlotRules.Evaluate` decides
+a slot's state: Empty, Unavailable while dead or when the character carries
+none, which turns the slot grey and dark and keeps its item, OnCooldown while
+the item's cooldown group runs, from
+`AbilityClientController.ConsumableCooldownSecondsLeft`, so every slot of a
+group sweeps together, and Ready. The bar allocates at most one short text a
+second while a cooldown runs, as the ability bar does.
+
+`CombatHud` reads `LocalPlayerInput.ActionSlotPressedThisFrame` and hands the
+press to `ActionBarHud.Press`, as a left click on a slot does. A slot whose item
+the character carries none of shows the `item_not_carried` text on the message
+line and sends nothing. Every other press calls
+`InventoryClientController.TryUseDefinition`, the same queued Use operation as
+`TryUse` without a stack, so the worker's answer, a running cooldown too, comes
+back through `CompleteRefusedUse` and `UseCompleted` to the message line like
+a use from the inventory. A click while the inventory carries part of a stack
+on the pointer drops it on the slot instead, as a drag would.
+
+Every slot has an `InventoryDropTarget` on the inventory's drag, configured once
+`InventoryWindows.DragCoordinator` exists.
+`InventoryWindows.TryGetDraggedDefinition` names the definition of a dragged
+item from any window, the Bank and a corpse too. `ActionBarHud.AcceptsDefinition`
+takes a consumable of `ClientConsumables` and refuses anything else with
+`ui/action-bar/not-consumable`, which the windows show in the game messages;
+`PlaceDefinition` asks for the bar the worker sent last with the slot replaced,
+and the item stays where it was. The slots move, swap, and empty through their
+own `SlotBarDragDrop<ActionBar>` while `InventoryWindows.IsAnyOpen`. A refused
+bar change shows its code's text on the message line. A hover with a mouse
+shows the item's tooltip above the bars, as the ability bar's tooltip stands:
+`InventorySlotPresentation.BuildDefinitionTooltip` with the carried count and
+the use lines, built again only when the count or the whole seconds of the
+cooldown change. The tooltip view is the windows' shared one, and
+`InventoryWindows.Refresh` with every window closed hides only a tooltip that a
+slot of the windows shows through its `InventoryTooltipTrigger`, so a slot of
+either bar keeps its tooltip through an inventory change, such as a use.
+`ActionBarHudTests` cover the slots, the counts, the keys, the cooldown sweep
+and its allocations, a press, the placing of a definition, and the moves.
+`ActionBarInventoryBridgeTests` run the bars with real `InventoryWindows`: the
+tooltip of an action slot and of an ability slot through an inventory change, a
+consumable dragged from the Permanent Inventory onto a slot, a refused item, a
+Bank item's definition, a click with a carried part, and the highlight after a
+cancelled drag or carry. The PlayMode test `ActionSlotKeyPlayModeTests` presses
+the keys through the Input System's `InputTestFixture` on the checked-in
+actions: `Shift` held and then a digit is the action slot only, a plain digit
+the ability slot only, and a digit held before `Shift` no action slot.
 
 ### Combat Presentation
 
@@ -6322,8 +6420,8 @@ never for a level that an admin tool lowered.
   state has a progression, and nothing on it takes a raycast.
   The ability bar of the [combat HUD](#combat-hud) stands just above the
   row, and `TemporaryWorldInteractionPanel` at the bottom centre and
-  `TemporaryGameMessagePanel` at the bottom left stand above the ability bar
-  with its message line and cast bar, at `CombatHud.ReservedBottom`, so none covers the
+  `TemporaryGameMessagePanel` at the bottom left stand above the ability bar,
+  the action bar, the message line, and the cast bar, at `CombatHud.ReservedBottom`, so none covers the
   plate, also on a 4:3 screen where the plate reaches the message panel's
   width; `ClientBootstrapPlayModeTests` pins both.
 - `LevelUpBanner` is the canvas of the `LevelUpBanner` layer: `Level up` in the

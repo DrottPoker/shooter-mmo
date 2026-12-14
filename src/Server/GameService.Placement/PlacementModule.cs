@@ -45,6 +45,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
         services.AddScoped<SimulationSessionService>();
         services.AddScoped<SimulationAppearanceService>();
         services.AddScoped<SimulationAbilityBarService>();
+        services.AddScoped<SimulationActionBarService>();
         services.AddScoped<SimulationWorkerRegistryService>();
         services.AddScoped<DevelopmentSimulationBotPlacementService>();
         services.AddScoped<DevelopmentSimulationBotTicketService>();

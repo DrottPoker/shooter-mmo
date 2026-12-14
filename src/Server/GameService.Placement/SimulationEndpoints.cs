@@ -191,6 +191,22 @@ internal static class SimulationEndpoints
             return result.ToHttpResult();
         }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy);
 
+        // A session's character stores its whole action bar, whose items the worker checked.
+        app.MapPost("/api/simulation-sessions/{simulationSessionId:guid}/action-bar", async (
+            Guid simulationSessionId,
+            SimulationActionBarChangeRequest request,
+            ClaimsPrincipal principal,
+            SimulationActionBarService actionBarService,
+            CancellationToken cancellationToken) =>
+        {
+            var result = await actionBarService.ChangeAsync(
+                simulationSessionId,
+                principal.GetSimulationWorkerId(),
+                request,
+                cancellationToken);
+            return result.ToHttpResult();
+        }).RequireAuthorization(AuthenticationConstants.SimulationWorkerPolicy);
+
         // A session's character lowers or raises its headwear, or in Development takes another
         // body model and look.
         app.MapPost("/api/simulation-sessions/{simulationSessionId:guid}/appearance", async (

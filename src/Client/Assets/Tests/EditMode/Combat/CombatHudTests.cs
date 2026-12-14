@@ -754,13 +754,13 @@ namespace Mmorpg.Client.Tests.EditMode
         public void ASlotDrawsEveryState()
         {
             var theme = ScriptableObject.CreateInstance<UiTheme>();
-            var sprite = AbilityBarView.CreateSweepSprite();
+            var sprite = HudSlotBarView.CreateSweepSprite();
             var host = new GameObject("Slots", typeof(RectTransform));
             try
             {
-                var slot = AbilitySlotView.Create(theme, host.transform, 9, sprite);
+                var slot = HudSlotView.Create(theme, host.transform, "AbilitySlot10", 9, AbilityBar.KeyLabel(9), sprite);
                 Assert.That(slot.KeyLabel, Is.EqualTo("0"));
-                Assert.That(slot.KeyFontSize, Is.GreaterThanOrEqualTo(AbilitySlotView.KeySize));
+                Assert.That(slot.KeyFontSize, Is.GreaterThanOrEqualTo(HudSlotView.KeySize));
                 Assert.That((slot.Status, slot.Initials), Is.EqualTo((AbilitySlotStatus.Empty, string.Empty)));
 
                 slot.SetAbility("HS", AbilityBarPresentation.MeleeColor);
@@ -796,7 +796,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 // flash draws under the seconds and the key.
                 var edges = slot.GetComponentsInChildren<RectTransform>(true).Where(rect => rect.name.StartsWith("Edge", System.StringComparison.Ordinal)).ToArray();
                 Assert.That(edges, Has.Length.EqualTo(8), "Four sides and the dark line inside them.");
-                Assert.That(AbilitySlotView.EdgeWidth, Is.GreaterThanOrEqualTo(2f));
+                Assert.That(HudSlotView.EdgeWidth, Is.GreaterThanOrEqualTo(2f));
                 var order = slot.GetComponentsInChildren<RectTransform>(true).Select(rect => rect.name).ToList();
                 Assert.That(order.IndexOf("Flash"), Is.LessThan(order.IndexOf("Seconds")));
                 Assert.That(order.IndexOf("Flash"), Is.LessThan(order.IndexOf("Key")));
@@ -894,6 +894,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(hud.IsPlayerFrameVisible, Is.False);
                 Assert.That(hud.IsTargetFrameVisible, Is.False);
                 Assert.That(hud.IsAbilityBarVisible, Is.False);
+                Assert.That(hud.IsActionBarVisible, Is.False);
                 Assert.That(hud.IsDeathOverlayVisible, Is.False);
                 Assert.That(hud.MessageText, Is.Empty);
                 Assert.That(
@@ -901,8 +902,8 @@ namespace Mmorpg.Client.Tests.EditMode
                     Has.All.Empty);
                 Assert.That(hud.SlotState(0).Status, Is.EqualTo(AbilitySlotStatus.Empty), "Nothing is evaluated before a join.");
                 var raycastTargets = host.GetComponentsInChildren<UnityEngine.UI.Graphic>(true).Where(graphic => graphic.raycastTarget).ToArray();
-                Assert.That(raycastTargets, Has.Length.EqualTo(AbilityBar.SlotCount));
-                Assert.That(raycastTargets.Select(graphic => graphic.GetComponent<AbilitySlotView>()), Has.None.Null);
+                Assert.That(raycastTargets, Has.Length.EqualTo(AbilityBar.SlotCount + ActionBar.SlotCount), "The slots of both bars.");
+                Assert.That(raycastTargets.Select(graphic => graphic.GetComponent<HudSlotView>()), Has.None.Null);
                 Assert.That(hud.HudCanvas.GetComponent<UnityEngine.UI.GraphicRaycaster>(), Is.Not.Null);
                 Assert.That(host.GetComponentsInChildren<Canvas>(true), Has.Length.EqualTo(2), "The HUD canvas and the death overlay.");
 
@@ -978,16 +979,16 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 var root = (RectTransform)host.transform;
                 root.sizeDelta = new Vector2(1920f, 1080f);
-                var bar = AbilityBarView.Create(theme, root, CombatHud.BarBottom);
+                var bar = HudSlotBarView.Create(theme, root, CombatHud.BarBottom, HudSlotBarView.AbilityBarName, "AbilitySlot", AbilityBar.KeyLabel);
                 sprite = bar.SweepSprite;
                 Assert.That(bar.SlotSize, Is.EqualTo(theme.SlotSize));
-                Assert.That(bar.Plate.sizeDelta.y, Is.EqualTo(AbilityBarView.Height).Within(0.01f));
+                Assert.That(bar.Plate.sizeDelta.y, Is.EqualTo(HudSlotBarView.Height).Within(0.01f));
 
                 root.sizeDelta = new Vector2(400f, 1080f);
                 bar.Fit();
                 Assert.That(bar.SlotSize, Is.LessThan(theme.SlotSize));
                 Assert.That(bar.Plate.sizeDelta.x, Is.LessThanOrEqualTo(400f - (2f * theme.ScreenMargin) + 0.01f));
-                Assert.That(bar.Plate.sizeDelta.y, Is.LessThanOrEqualTo(AbilityBarView.Height));
+                Assert.That(bar.Plate.sizeDelta.y, Is.LessThanOrEqualTo(HudSlotBarView.Height));
                 var lefts = Enumerable.Range(0, AbilityBar.SlotCount).Select(index => bar[index].Rect.anchoredPosition.x).ToArray();
                 Assert.That(lefts, Is.Ordered.Ascending);
                 Assert.That(bar[9].Rect.anchoredPosition.x + bar.SlotSize, Is.LessThanOrEqualTo(bar.Plate.sizeDelta.x));
@@ -1001,10 +1002,11 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // The pieces at the edges of the screen never overlap and never leave it, from a 4:3
         // screen to an ultrawide and a 4K one: the player frame, the target frame with its detail
-        // line, the ability bar, the message line, the cast bar, the experience bar's plate, a gained
-        // experience label where it starts, the interaction panel, and the game messages panel.
-        // The ability tooltip stays inside the screen with its bottom the gap above the cast bar,
-        // and the key labels, the message line, and the cast bar draw at a readable pixel size.
+        // line, the ability bar, the action bar, the message line, the cast bar, the experience
+        // bar's plate, a gained experience label where it starts, the interaction panel, and the
+        // game messages panel. The tooltip of a slot of either bar stays inside the screen with
+        // its bottom the gap above the cast bar, and the key labels, the carried counts, the
+        // message line, and the cast bar draw at a readable pixel size.
         // Every canvas lays out on the size its own CanvasScaler gives that screen.
         [TestCase(1280, 720)]
         [TestCase(1920, 1080)]
@@ -1066,6 +1068,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 hud.Bar.Fit();
+                hud.ActionBarRow.Fit();
                 TemporaryWorldInteractionPanel.Place(interaction);
                 TemporaryGameMessagePanel.Place(messagePanel);
                 var gain = experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "ExperienceGained");
@@ -1074,6 +1077,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     ["player frame"] = CanvasRect(hud.PlayerFrame.Root),
                     ["target frame"] = CanvasRect(hud.TargetFrame.Root),
                     ["ability bar"] = CanvasRect(hud.Bar.Plate),
+                    ["action bar"] = CanvasRect(hud.ActionBarRow.Plate),
                     ["message line"] = CanvasRect(hud.MessageLine.Rect),
                     ["cast bar"] = CanvasRect(hud.CastBar.Rect),
                     ["experience bar"] = CanvasRect(experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "Plate")),
@@ -1102,11 +1106,15 @@ namespace Mmorpg.Client.Tests.EditMode
                     }
                 }
 
-                // The bar keeps the theme's slot size, stands above the experience bar, and the
-                // panels at the bottom stand above the message line.
+                // Both bars keep the theme's slot size and the same width, the ability bar stands
+                // above the experience bar and the action bar directly above it, and the panels at
+                // the bottom stand above the message line.
                 Assert.That(hud.Bar.SlotSize, Is.EqualTo(theme.SlotSize));
+                Assert.That(hud.ActionBarRow.SlotSize, Is.EqualTo(theme.SlotSize));
+                Assert.That(pieces["action bar"].width, Is.EqualTo(pieces["ability bar"].width).Within(0.01f));
                 Assert.That(pieces["ability bar"].yMin, Is.GreaterThanOrEqualTo(pieces["experience bar"].yMax));
-                Assert.That(pieces["message line"].yMin, Is.GreaterThanOrEqualTo(pieces["ability bar"].yMax));
+                Assert.That(pieces["action bar"].yMin, Is.EqualTo(pieces["ability bar"].yMax + CombatHud.BarGap).Within(0.01f));
+                Assert.That(pieces["message line"].yMin, Is.GreaterThanOrEqualTo(pieces["action bar"].yMax));
                 Assert.That(pieces["cast bar"].yMin, Is.GreaterThanOrEqualTo(pieces["message line"].yMax));
                 Assert.That(pieces["cast bar"].yMax, Is.LessThanOrEqualTo(CombatHud.ReservedBottom));
                 Assert.That(pieces["cast bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
@@ -1116,27 +1124,72 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(pieces["player frame"].yMax, Is.EqualTo(canvasSize.y - theme.ScreenMargin).Within(0.01f));
                 Assert.That(pieces["target frame"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
                 Assert.That(pieces["ability bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
+                Assert.That(pieces["action bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
+                for (var index = 0; index < AbilityBar.SlotCount; index++)
+                {
+                    Assert.That(
+                        hud.ActionBarRow[index].Rect.anchoredPosition.x,
+                        Is.EqualTo(hud.Bar[index].Rect.anchoredPosition.x).Within(0.01f),
+                        "The slots of both bars stand in the same columns.");
+                }
 
                 // Canvas units to screen pixels.
                 var pixels = screenWidth / canvasSize.x;
-                Assert.That(AbilitySlotView.KeySize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "key labels");
+                Assert.That(HudSlotView.KeySize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "key labels");
+                Assert.That(HudSlotView.CountSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "carried counts");
                 Assert.That(HudMessageLine.TextSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "message line");
                 Assert.That(CastBarView.TextSize * pixels, Is.GreaterThanOrEqualTo(MinimumTextPixels), "cast bar");
 
-                // The tooltip of the first and the last slot sits the gap above the cast bar's place,
-                // centred on its slot where the screen has room, and never leaves the screen.
-                foreach (var slotIndex in new[] { 0, 1, AbilityBar.SlotCount - 1 })
+                // The tooltip of the first and the last slot of either bar sits the gap above the
+                // cast bar's place, centred on its slot where the screen has room, and never
+                // leaves the screen.
+                foreach (var slot in new[]
                 {
-                    var slot = hud.Bar[slotIndex];
+                    hud.Bar[0], hud.Bar[1], hud.Bar[AbilityBar.SlotCount - 1],
+                    hud.ActionBarRow[0], hud.ActionBarRow[ActionBar.SlotCount - 1]
+                })
+                {
+                    var slotIndex = slot.name;
                     tooltip.ShowAbove(slot, AbilityTooltip.Text(catalog, Ability(HeavyStrike), default(AbilityTooltip.Inputs), theme), slot.Rect, hud.TooltipFloor, CombatHud.TooltipGap);
                     var shown = CanvasRect(tooltip.TooltipRect);
-                    Assert.That(shown.yMin, Is.EqualTo(pieces["cast bar"].yMax + CombatHud.TooltipGap).Within(0.01f), slotIndex.ToString());
+                    Assert.That(shown.yMin, Is.EqualTo(pieces["cast bar"].yMax + CombatHud.TooltipGap).Within(0.01f), slotIndex);
                     Assert.That(Inside(screen, shown), Is.True, "Tooltip " + shown + " leaves the canvas " + canvasSize);
                     Assert.That(shown.Overlaps(pieces["ability bar"]), Is.False);
+                    Assert.That(shown.Overlaps(pieces["action bar"]), Is.False);
                     Assert.That(shown.Overlaps(pieces["message line"]), Is.False);
                     Assert.That(shown.Overlaps(pieces["cast bar"]), Is.False);
                     tooltip.Hide(null);
                 }
+
+                // An item slot's two-digit seconds touch neither its three-digit count nor its
+                // key: the last action slot, whose key S0 is the widest, as the canvas lays it
+                // out; an ability slot keeps its seconds centred over the whole slot. The bars
+                // show only in a joined World, and TextMesh Pro measures only shown text.
+                foreach (var shown in hud.ActionBarRow[0].GetComponentsInParent<Transform>(true).Concat(hud.Bar[0].GetComponentsInParent<Transform>(true)))
+                {
+                    shown.gameObject.SetActive(true);
+                }
+
+                var item = hud.ActionBarRow[ActionBar.SlotCount - 1];
+                item.SetItem(null, "MH");
+                item.SetCount(999);
+                item.ApplyState(new AbilitySlotState(AbilitySlotStatus.OnCooldown, 99f, 0.5f));
+                Assert.That((item.SecondsText, item.CountText), Is.EqualTo(("99", "999")));
+                Assert.That(item.SecondsLabel.isActiveAndEnabled && item.CountLabel.isActiveAndEnabled, Is.True);
+                var seconds = GlyphRect(item.SecondsLabel);
+                var count = GlyphRect(item.CountLabel);
+                var key = GlyphRect(item.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true).Single(text => text.name == "Key"));
+                var slotRect = CanvasRect(item.Rect);
+                Assert.That(CanvasRect(item.SecondsLabel.rectTransform).Overlaps(CanvasRect(item.CountLabel.rectTransform)), Is.False, "the rects of the seconds and the count");
+                Assert.That(seconds.Overlaps(count), Is.False, "seconds " + seconds + " touch the count " + count);
+                Assert.That(seconds.Overlaps(key), Is.False, "seconds " + seconds + " touch the key " + key);
+                Assert.That(Inside(slotRect, seconds), Is.True, "seconds " + seconds + " leave the slot " + slotRect);
+                Assert.That(Inside(slotRect, count), Is.True, "count " + count + " leaves the slot " + slotRect);
+                var ability = hud.Bar[0];
+                ability.SetAbility("HS", Color.red);
+                ability.ApplyState(new AbilitySlotState(AbilitySlotStatus.OnCooldown, 9f, 0.5f));
+                Assert.That(CanvasRect(ability.SecondsLabel.rectTransform).width, Is.EqualTo(CanvasRect(ability.Rect).width - (2f * HudSlotView.EdgeWidth)).Within(0.01f));
+                Assert.That(ability.SecondsLabel.alignment, Is.EqualTo(TMPro.TextAlignmentOptions.Center));
             }
             finally
             {
@@ -1166,6 +1219,33 @@ namespace Mmorpg.Client.Tests.EditMode
                 && inner.yMin >= outer.yMin - Tolerance
                 && inner.xMax <= outer.xMax + Tolerance
                 && inner.yMax <= outer.yMax + Tolerance;
+        }
+
+        // The box of a text's visible characters, their outline included, on its root canvas.
+        private static Rect GlyphRect(TMPro.TextMeshProUGUI text)
+        {
+            text.ForceMeshUpdate(true, true);
+            var info = text.textInfo;
+            var canvas = (RectTransform)text.GetComponentInParent<Canvas>(true).rootCanvas.transform;
+            var origin = canvas.rect.min;
+            var min = new Vector2(float.MaxValue, float.MaxValue);
+            var max = new Vector2(float.MinValue, float.MinValue);
+            for (var index = 0; index < info.characterCount; index++)
+            {
+                var character = info.characterInfo[index];
+                if (!character.isVisible)
+                {
+                    continue;
+                }
+
+                var bottomLeft = (Vector2)canvas.InverseTransformPoint(text.rectTransform.TransformPoint(character.bottomLeft)) - origin;
+                var topRight = (Vector2)canvas.InverseTransformPoint(text.rectTransform.TransformPoint(character.topRight)) - origin;
+                min = Vector2.Min(min, bottomLeft);
+                max = Vector2.Max(max, topRight);
+            }
+
+            Assert.That(max.x, Is.GreaterThan(min.x), text.name + " shows no character.");
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
         // The rectangle on its root canvas, whose lower left corner is the origin.

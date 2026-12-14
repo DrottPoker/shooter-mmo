@@ -288,7 +288,22 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The owner's ability bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
         /// </summary>
-        OwnerAbilityBar = 56
+        OwnerAbilityBar = 56,
+
+        /// <summary>
+        /// Stores the character's whole action bar.
+        /// </summary>
+        ActionBarIntent = 57,
+
+        /// <summary>
+        /// The outcome of an action bar intent. A stored bar's OwnerActionBar comes before it.
+        /// </summary>
+        ActionBarIntentResult = 58,
+
+        /// <summary>
+        /// The owner's action bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
+        /// </summary>
+        OwnerActionBar = 59
     }
 
     /// <summary>
@@ -451,6 +466,11 @@ namespace Mmorpg.GameProtocol
         public const int AbilityBarSlotCount = 10;
 
         /// <summary>
+        /// Slots of an action bar, each empty or one consumable item definition.
+        /// </summary>
+        public const int ActionBarSlotCount = 10;
+
+        /// <summary>
         /// The slowest walk speed a development admin chooses, in percent of the World's walk speed.
         /// </summary>
         public const int MinimumAdminSpeedPercent = 100;
@@ -492,7 +512,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 56;
+        public const ushort Version = 57;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -582,6 +602,7 @@ namespace Mmorpg.GameProtocol
         private const int MaximumConsumableCooldowns = RealtimeProtocolLimits.MaximumConsumableCooldowns;
         private const int MaximumCooldownGroupLength = RealtimeProtocolLimits.MaximumCooldownGroupLength;
         private const int AbilityBarSlotCount = RealtimeProtocolLimits.AbilityBarSlotCount;
+        private const int ActionBarSlotCount = RealtimeProtocolLimits.ActionBarSlotCount;
         private const int MinimumAdminSpeedPercent = RealtimeProtocolLimits.MinimumAdminSpeedPercent;
         private const int MaximumAdminSpeedPercent = RealtimeProtocolLimits.MaximumAdminSpeedPercent;
         private const int MaximumAdminCharacterLevel = RealtimeProtocolLimits.MaximumAdminCharacterLevel;
@@ -668,7 +689,10 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityState, RealtimeMessageDirection.ServerToClient, WorldChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.AbilityBarIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.AbilityBarIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ActionBarIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ActionBarIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerActionBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

@@ -118,11 +118,29 @@ and the Minor Mana Potion, which share one cooldown group; their numbers are in
 [Abilities](../content/README.md#abilities). A right-click on a carried potion in
 the inventory uses it, the worker checks it and GameService spends one, and the
 tooltip shows what it restores and its cooldown, as
-[Combat](GAME_FEATURES.md#combat) describes. The action bar does not exist yet.
+[Combat](GAME_FEATURES.md#combat) describes.
+
+Implemented as well: [the action bar](#the-ability-bar-and-the-action-bar), a
+second row of ten slots directly above the ability bar. GameService stores each
+character's action bar of ten item definitions beside its ability bar and
+checks only its shape; a character without a stored bar has an empty one, and
+SimulationWorker stores a change only when every item on it is a consumable of
+its catalog. A slot shows the item's icon, its key `Shift+1` to `Shift+0`, how
+many the character carries in the Permanent Inventory and the equipped Bag, and
+the running cooldown of the item's group; a slot of an item the character
+carries none of is dimmed and keeps its item. A key or a click uses the item
+through the same item operation as a right-click in the inventory. An item
+dragged from any inventory window, also the Bank or a corpse, onto a slot puts
+its definition there and stays where it was; any other item is refused with a
+reason. While an inventory window is open, the action bar's slots can be
+dragged to trade places or to empty a slot. What the player sees is in
+[Combat](GAME_FEATURES.md#combat), and how the servers implement it is in
+[Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
 
 Planned: everything else below, in the order of [First Slices](#first-slices):
-the target rules of the caster only and of no target, the action bar and its
-storage, the cast of other characters and of the target in the target frame,
+the target rules of the caster only and of no target, other action bar entries
+such as food, drink, and mounts, the cast of other characters and of the target
+in the target frame,
 status effects, the Interrupt effect, cast animations and effects, and the icon
 of a definition.
 
@@ -481,12 +499,22 @@ The target frame shows the target's name, health, cast, and status effects.
 - A slot shows its icon, its key, the cooldown as it runs, and why it cannot be
   used now: no mana, out of range, wrong weapon, or no fitting target.
 - An action bar slot names an item definition, not one stack. It shows how many
-  the character carries and uses one from the inventory.
+  the character carries, in the Permanent Inventory and the equipped Bag but
+  never the Bank, and uses one from the inventory; the worker picks the stack as
+  for any use. A slot keeps its item when the character carries none, dimmed
+  with the count 0, and a use of it says so and sends nothing.
+- As built, the action bar holds consumables only: the worker refuses a bar
+  with any other item, and the client refuses such a drop before it sends.
+  Food, drink, and mounts join it when they exist.
+- The ability bar uses the keys `1` to `9` and `0`, and the action bar `Shift`
+  with the same digits. With `Shift` held a digit uses only the action bar.
 - Both bars are stored for the character, so they follow it to every Shard and
   client.
 - For now both bars can be changed at any time. Whether a change is locked in
   combat is decided with ability progression. The client lets the ability
-  bar's slots be dragged only while the Abilities window is open.
+  bar's slots be dragged only while the Abilities window is open, and the
+  action bar's only while an inventory window is open, so a fight never
+  rearranges a bar by accident.
 
 ## Authority
 
@@ -516,6 +544,8 @@ The target frame shows the target's name, health, cast, and status effects.
   the cooldown or the effect.
 
 ## First Slices
+
+Slices 1 to 6 are built.
 
 1. The foundation on the server: the ability catalog, the intent, the
    requirements, the cooldowns, the cast, and the Damage and Heal effects with
@@ -549,7 +579,6 @@ The target frame shows the target's name, health, cast, and status effects.
 
 - Which abilities exist beyond the first three?
 - Can a heal be a critical hit? As built, none is.
-- Which keys do the action bar's slots use?
 - Does a consumable cooldown survive a logout? As built, it is lost.
 - Does a Mob's cast show the same cast bar and obey the same interrupt rules as
   a player's?

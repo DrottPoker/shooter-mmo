@@ -56,6 +56,7 @@ namespace Mmorpg.Client.App
         private WorldInteractionClientController worldInteractionController;
         private CombatClientController combatController;
         private AbilityClientController abilityController;
+        private ActionBarClientController actionBarController;
         private ClientAbilityCatalog abilityCatalog;
         // The controlled character's level and experience, which the quest, item, and UI parts read.
         private ProgressionClientState progression;
@@ -411,6 +412,10 @@ namespace Mmorpg.Client.App
                 simulationClient.Combat,
                 session,
                 simulationClient.Movement);
+
+            // The controlled character's action bar of consumables.
+            actionBarController = GetOrAddComponent<ActionBarClientController>();
+            actionBarController.Initialize(simulationClient.Combat, session);
 
             // Without a readable ability catalog the ability bar stays empty; the worker still
             // answers every use with its own catalog.
@@ -896,7 +901,8 @@ namespace Mmorpg.Client.App
                     combatantViews,
                     inputFocus,
                     inventoryWindows,
-                    texts));
+                    texts,
+                    actionBarController));
             AddSceneComponentIfMissing<AbilitiesWindow>(
                 window => window.Initialize(
                     uiTheme,

@@ -181,7 +181,16 @@ namespace Mmorpg.SharedTests
                     RealtimeProtocol.EncodeAbilityBarIntentResult),
                 [RealtimeMessageType.OwnerAbilityBar] = Typed<RealtimeOwnerAbilityBar>(
                     RealtimeProtocol.TryDecodeOwnerAbilityBar,
-                    RealtimeProtocol.EncodeOwnerAbilityBar)
+                    RealtimeProtocol.EncodeOwnerAbilityBar),
+                [RealtimeMessageType.ActionBarIntent] = Typed<RealtimeActionBarIntent>(
+                    RealtimeProtocol.TryDecodeActionBarIntent,
+                    RealtimeProtocol.EncodeActionBarIntent),
+                [RealtimeMessageType.ActionBarIntentResult] = Typed<RealtimeActionBarIntentResult>(
+                    RealtimeProtocol.TryDecodeActionBarIntentResult,
+                    RealtimeProtocol.EncodeActionBarIntentResult),
+                [RealtimeMessageType.OwnerActionBar] = Typed<RealtimeOwnerActionBar>(
+                    RealtimeProtocol.TryDecodeOwnerActionBar,
+                    RealtimeProtocol.EncodeOwnerActionBar)
             };
         }
 

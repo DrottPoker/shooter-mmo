@@ -156,8 +156,8 @@ namespace Mmorpg.Client.Tests.PlayMode
             var hudRaycastTargets = combatHud.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)
                 .Where(graphic => graphic.raycastTarget)
                 .ToArray();
-            Assert.That(hudRaycastTargets, Has.Length.EqualTo(10));
-            Assert.That(hudRaycastTargets.Select(graphic => graphic.GetComponent<AbilitySlotView>()), Has.None.Null);
+            Assert.That(hudRaycastTargets, Has.Length.EqualTo(20), "The slots of the ability bar and the action bar.");
+            Assert.That(hudRaycastTargets.Select(graphic => graphic.GetComponent<HudSlotView>()), Has.None.Null);
             Assert.That(
                 nameplates.GetComponentsInChildren<UnityEngine.UI.Graphic>(true)
                     .Concat(questMarkers.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))

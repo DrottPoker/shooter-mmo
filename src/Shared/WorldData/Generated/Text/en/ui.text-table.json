@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "d1f33ffbf8b17fbd88dae4eb49178b1ae63c1f78e4e92842c1c54d89adf42044",
+  "revision": "fadaa8136d41a00f05b7e6e07153c3778bfc4c71076a17b7cab7e84769cd0044",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -111,6 +111,10 @@
     {
       "key": "ui/abilities/window-title",
       "text": "Abilities"
+    },
+    {
+      "key": "ui/action-bar/not-consumable",
+      "text": "That item cannot be placed on the action bar."
     },
     {
       "key": "ui/characters/body-in-world",
@@ -1051,6 +1055,14 @@
     {
       "key": "ui/inventory/tooltip-ammunition-damage",
       "text": "Adds {minimum}-{maximum} Damage"
+    },
+    {
+      "key": "ui/inventory/tooltip-carried",
+      "text": "Carried {quantity}"
+    },
+    {
+      "key": "ui/inventory/tooltip-category-carried",
+      "text": "{category}  \u00B7  Carried {quantity}"
     },
     {
       "key": "ui/inventory/tooltip-category-quantity",

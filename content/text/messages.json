@@ -99,6 +99,22 @@
       "text": "This account logged in from another client."
     },
     {
+      "key": "message/action_bar_busy",
+      "text": "Your action bar is still being saved."
+    },
+    {
+      "key": "message/action_bar_invalid",
+      "text": "That item cannot go on your action bar."
+    },
+    {
+      "key": "message/action_bar_rate_limited",
+      "text": "You are changing your action bar too fast."
+    },
+    {
+      "key": "message/action_bar_unavailable",
+      "text": "Your action bar cannot be changed right now."
+    },
+    {
       "key": "message/ammunition_not_equipped",
       "text": "No fitting ammunition is equipped."
     },

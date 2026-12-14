@@ -18,6 +18,7 @@ public sealed partial class TableOwnershipTests
             ["character_currency_ledger"] = GameServiceSourceMap.Characters,
             ["character_appearances"] = GameServiceSourceMap.Characters,
             ["character_ability_bars"] = GameServiceSourceMap.Characters,
+            ["character_action_bars"] = GameServiceSourceMap.Characters,
             ["character_simulation_states"] = GameServiceSourceMap.Characters,
             ["character_data_steps"] = GameServiceSourceMap.Characters,
             ["world_definitions"] = GameServiceSourceMap.Placement,

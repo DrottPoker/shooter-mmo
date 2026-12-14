@@ -576,7 +576,7 @@ internal sealed class ReplicationBenchmark : IDisposable
         var releaseService = new SimulationSessionReleaseService(
             client,
             sessionStore,
-            CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterQuestLogStore()));
+            CharacterSessionStores.Create(itemStates, new CharacterLookStore(), new CharacterAbilityBarStore(), new CharacterActionBarStore(), new CharacterQuestLogStore()));
         var sessionOperations = new SessionAuthorityOperations(
             new SimulationJoinService(
                 client,

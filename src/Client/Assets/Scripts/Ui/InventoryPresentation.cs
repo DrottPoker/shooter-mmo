@@ -613,6 +613,38 @@ namespace Mmorpg.Client.Ui
             return text.ToString();
         }
 
+        // The tooltip of an item definition without a stack, such as a slot of the action bar: its
+        // name, its category with how many the character carries, and what it does when used.
+        public static string BuildDefinitionTooltip(
+            ClientItemCatalog catalog,
+            string definitionId,
+            int carried,
+            string useLines = null)
+        {
+            if (catalog == null || string.IsNullOrEmpty(definitionId))
+            {
+                return string.Empty;
+            }
+
+            var texts = catalog.Texts;
+            var text = new StringBuilder();
+            text.Append("<b>").Append(catalog.GetDisplayName(definitionId)).Append("</b>");
+            AppendLine(
+                text,
+                catalog.TryGetDefinition(definitionId, out var definition)
+                    ? texts.Format(
+                        "ui/inventory/tooltip-category-carried",
+                        MessageArgument.Text("category", catalog.GetCategoryName(definition.Category)),
+                        Number("quantity", carried))
+                    : texts.Format("ui/inventory/tooltip-carried", Number("quantity", carried)));
+            if (!string.IsNullOrEmpty(useLines))
+            {
+                AppendLine(text, useLines);
+            }
+
+            return text.ToString();
+        }
+
         // What a consumable does when it is used, one line an effect, such as "Use: Restores 40
         // health.", then its cooldown, such as "Cooldown: 1 min", and the time left while its
         // group cools down, such as "Ready in 42 s".

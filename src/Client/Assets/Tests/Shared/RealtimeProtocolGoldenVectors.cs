@@ -58,6 +58,20 @@ namespace Mmorpg.SharedTests
             ["Combat/AbilityBarIntentResult/stored"] =
                 "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
                 "01",
+            ["Combat/ActionBarIntent/two potions"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "0a 14 00 70 6f 74 69 6f 6e 2e 6d 69 6e 6f 72 5f " +
+                "68 65 61 6c 69 6e 67 11 00 70 6f 74 69 6f 6e 2e " +
+                "6d 69 6e 6f 72 5f 6d 61 6e 61 00 00 00 00 00 00 " +
+                "00 00 00 00 00 00 00 00 00 00",
+            ["Combat/ActionBarIntentResult/rejected"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "00 0f 00 61 63 74 69 6f 6e 5f 62 61 72 5f 62 75 " +
+                "73 79 16 00 52 61 64 65 6e 20 73 70 61 72 61 73 " +
+                "20 c3 a4 6e 6e 75 20 e2 9c 93",
+            ["Combat/ActionBarIntentResult/stored"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "01",
             ["Combat/OwnerAbilityBar/empty"] =
                 "0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 " +
                 "00 00 00 00 00",
@@ -184,6 +198,14 @@ namespace Mmorpg.SharedTests
                 "06 00 70 6f 74 69 6f 6e 34 12 02 01",
             ["Combat/OwnerAbilityState/none"] =
                 "ff ff ff ff 00 00 00 00 00 00",
+            ["Combat/OwnerActionBar/empty"] =
+                "0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 " +
+                "00 00 00 00 00",
+            ["Combat/OwnerActionBar/two potions"] =
+                "0a 14 00 70 6f 74 69 6f 6e 2e 6d 69 6e 6f 72 5f " +
+                "68 65 61 6c 69 6e 67 11 00 70 6f 74 69 6f 6e 2e " +
+                "6d 69 6e 6f 72 5f 6d 61 6e 61 00 00 00 00 00 00 " +
+                "00 00 00 00 00 00 00 00 00 00",
             ["Combat/OwnerCharacterStats/full sheet"] =
                 "0c 06 00 68 65 61 6c 74 68 6e 00 00 00 04 00 6d " +
                 "61 6e 61 64 00 00 00 0b 00 6d 65 6c 65 65 5f 70 " +

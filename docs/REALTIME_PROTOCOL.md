@@ -243,7 +243,7 @@ schema cannot say:
 | `Items` | `Items/RealtimeProtocol.Items.cs`: cross-field rules |
 | `Corpses` | `Corpses/RealtimeProtocol.Corpses.cs`: cross-field rules, the shorter `RealtimeCorpseSlot` constructors, and the corpse view closure codes |
 | `WorldActors` | `WorldActors/RealtimeProtocol.WorldActors.cs`: cross-field rules |
-| `Combat` | `Combat/RealtimeProtocol.Combat.cs`: cross-field rules, the combat, ability, and ability bar error codes, the size checks of the ability messages, and `RealtimeCombatHealth`, the health rule of a combatant state |
+| `Combat` | `Combat/RealtimeProtocol.Combat.cs`: cross-field rules, the combat, ability, ability bar, and action bar error codes, the size checks of the ability messages, and `RealtimeCombatHealth`, the health rule of a combatant state |
 | `Admin` | None |
 | `Quests` | `Quests/RealtimeProtocol.Quests.cs`: cross-field rules |
 | `Progression` | None |
@@ -333,8 +333,9 @@ Text must not be empty or whitespace unless its field sets `blank`:
 - `"blank": "allow"` makes empty and whitespace text valid in both directions,
   so the length prefix may be 0. `WorldInteractionResult.NoticeCode` uses it.
   The `items` object of a string array takes it too, so every element may be
-  empty, as the empty slots of `AbilityBarIntent.Slots` and
-  `OwnerAbilityBar.Slots` are.
+  empty, as the empty slots of `AbilityBarIntent.Slots`,
+  `OwnerAbilityBar.Slots`, `ActionBarIntent.Slots`, and `OwnerActionBar.Slots`
+  are.
 - `"blank": "acceptOnDecode"` keeps the encoder strict but lets the decoder
   accept blank text, so the receiving code decides what blank text means, as
   the Session messages do. On a struct field, such as the `Error` of
@@ -492,6 +493,9 @@ of every message type, generated from the schema:
 | 54 | `AbilityBarIntent` | Combat | Client to server | Owner | Reliable ordered |
 | 55 | `AbilityBarIntentResult` | Combat | Server to client | Owner | Reliable ordered |
 | 56 | `OwnerAbilityBar` | Combat | Server to client | Owner | Reliable ordered |
+| 57 | `ActionBarIntent` | Combat | Client to server | Owner | Reliable ordered |
+| 58 | `ActionBarIntentResult` | Combat | Server to client | Owner | Reliable ordered |
+| 59 | `OwnerActionBar` | Combat | Server to client | Owner | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 and the owner channel 3, as [Channels](#channels) describes, and the client
@@ -515,7 +519,7 @@ a lost packet of one stream never holds back the others:
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
-| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat and abilities, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
+| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat and abilities, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -536,6 +540,7 @@ between them go on different channels. The dependencies are:
 | `OwnerCharacterStats` | Nothing: every sheet is whole and replaces the one before. It leaves in the same tick as the `OwnerCombatState` with the new maximum health, which the world channel carries, so a lost packet can delay one of the two a little |
 | `OwnerPlaceTransition` | Nothing: it names its server tick, and the unreliable owner snapshots from that tick on carry the new position whatever order they arrive in. The `EntityDespawn` that the other viewers get goes on the world channel to them, never to the owner |
 | `OwnerAbilityBar`, `AbilityBarIntentResult` | Each other: the stored bar comes before the answer to the change that stored it. A bar is whole and replaces the one before, and an ability intent never needs it before it, because the worker reads the bar in the combat phase |
+| `OwnerActionBar`, `ActionBarIntentResult` | Each other, as the ability bar's: the stored bar comes before the answer to the change that stored it. The use of an item never reads the action bar |
 | `QuestLogChanged`, `QuestIntentResult` | The `OwnerItemStateChanged` and the `OwnerProgressionChanged` of the same operation, and the earlier quest log changes by revision |
 | `EntityLeveledUp` | The `EntitySpawn` of the player it names, so the client knows whom it shows the level-up on |
 | `CorpseViewStateChunk`, `CorpseViewClosed` | The `CorpseInteractionResult` that opened or changed the view, and the earlier chunks of the view |
@@ -1282,6 +1287,19 @@ item-state revision that holds the yield.
   set `runtimeSizeCheck`, and `RealtimeProtocol.CanEncodeAbilityBarIntent` and
   `CanEncodeOwnerAbilityBar` let a sender check a bar first; the ids of the
   ability catalog are short and always fit.
+- `ActionBarIntent` (57), `ActionBarIntentResult` (58), and `OwnerActionBar`
+  (59) are the same three messages for the action bar: exactly
+  `ActionBarSlotCount` (10) slots, each an item definition id of up to
+  `MaximumDefinitionIdLength` (128) characters or an empty string. An item may
+  stand in more than one slot. The intent has its own per-peer budget, two
+  changes a second with a burst of four, and the worker keeps one action bar
+  change per peer in flight beside one ability bar change. A refusal carries one
+  of the codes in `RealtimeActionBarErrorCodes` (`action_bar_invalid`,
+  `action_bar_unavailable`, `action_bar_busy`, `action_bar_rate_limited`),
+  `game_service_unavailable`, or a code of GameService. A character without a
+  stored bar, and a development bot, gets an empty bar after its join. The
+  messages set `runtimeSizeCheck`, with `RealtimeProtocol.CanEncodeActionBarIntent`
+  and `CanEncodeOwnerActionBar` to check a bar first.
 
 ## Quest Messages
 

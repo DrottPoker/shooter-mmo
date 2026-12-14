@@ -12,18 +12,19 @@ using UnityEngine;
 namespace Mmorpg.Client.Ui
 {
     // The combat HUD of a joined World: the character's frame in the top left corner, the
-    // selected target's frame at the top centre, the ability bar above the experience bar with
-    // the message line above it and the cast bar above that, which shows while the character
-    // casts, the ability tooltip, and the pieces over the world that it owns,
-    // the health bars over damaged players, the floating damage numbers, and the death overlay.
-    // It reads the combat, ability, inventory, and stat states and never decides range, damage,
-    // or death: a press of a slot always sends the ability, and the worker answers it. The slots
-    // show the bar that the worker sent last, and are empty until the first. Every slot takes an
-    // ability dragged from the Abilities window, and while that window is open the slots can be
-    // dragged too, as AbilityBarDragDrop describes. While the character casts, the slot of the
-    // cast is marked and a press of any slot is not sent but says why. Only the ability slots
-    // take the pointer. It places the world pieces after the camera moved, so they stay on the
-    // heads they belong to.
+    // selected target's frame at the top centre, the ability bar above the experience bar, the
+    // action bar directly above it, the message line above both bars and the cast bar above
+    // that, which shows while the character casts, the tooltips of both bars, and the pieces over
+    // the world that it owns, the health bars over damaged players, the floating damage numbers,
+    // and the death overlay. It reads the combat, ability, inventory, and stat states and never
+    // decides range, damage, or death: a press of an ability slot always sends the ability, and
+    // the worker answers it. The slots show the bars that the worker sent last, and are empty
+    // until the first. Every ability slot takes an ability dragged from the Abilities window, and
+    // while that window is open the slots can be dragged too, as SlotBarDragDrop describes. While
+    // the character casts, the slot of the cast is marked and a press of any ability slot is not
+    // sent but says why. The action bar is ActionBarHud's. Only the slots of the bars take the
+    // pointer. It places the world pieces after the camera moved, so they stay on the heads they
+    // belong to.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.ScreenAnchoredInterface)]
     public sealed class CombatHud : MonoBehaviour
@@ -33,18 +34,20 @@ namespace Mmorpg.Client.Ui
         public const string DeathOverlayName = "CombatDeathOverlay";
         public const string HudCanvasName = "CombatHudCanvas";
 
-        // The bottom of the ability bar, the bottom of the message line above it, the bottom of
-        // the cast bar above that, and the height at the bottom of the screen that the bars and
-        // the line keep for themselves. The interaction panel and the game messages stand above
-        // it.
+        // The bottom of the ability bar, the bottom of the action bar directly above it, the
+        // bottom of the message line above both, the bottom of the cast bar above that, and the
+        // height at the bottom of the screen that the bars and the line keep for themselves. The
+        // interaction panel and the game messages stand above it.
         public const float BarBottom = ExperienceBar.ReservedBottom + 4f;
-        public const float MessageBottom = BarBottom + AbilityBarView.Height + 6f;
+        public const float BarGap = 2f;
+        public const float ActionBarBottom = BarBottom + HudSlotBarView.Height + BarGap;
+        public const float MessageBottom = ActionBarBottom + HudSlotBarView.Height + 6f;
         public const float CastBarBottom = MessageBottom + HudMessageLine.Height + 4f;
         public const float ReservedBottom = CastBarBottom + CastBarView.Height + 6f;
         public const float MessageWidth = 640f;
 
-        // Between the top of the cast bar and the bottom of the ability tooltip, so a refusal and
-        // a cast stay readable while the pointer rests on a slot.
+        // Between the top of the cast bar and the bottom of a slot's tooltip, so a refusal and a
+        // cast stay readable while the pointer rests on a slot.
         public const float TooltipGap = 8f;
 
         private readonly AbilitySlotState[] slotStates = new AbilitySlotState[AbilityBar.SlotCount];
@@ -53,6 +56,7 @@ namespace Mmorpg.Client.Ui
         private CombatClientController combatController;
         private CombatTargetingController targetingController;
         private AbilityClientController abilityController;
+        private ActionBarClientController actionBarController;
         private ClientAbilityCatalog abilityCatalog;
         private InventoryClientController inventoryController;
         private CharacterStatsClientState characterStats;
@@ -68,7 +72,9 @@ namespace Mmorpg.Client.Ui
         private Canvas hudCanvas;
         private UnitFrameView playerFrame;
         private UnitFrameView targetFrame;
-        private AbilityBarView barView;
+        private HudSlotBarView barView;
+        private HudSlotBarView actionBarView;
+        private ActionBarHud actionBar;
         private HudMessageLine messageLine;
         private CastBarView castBar;
         private DeathOverlay deathOverlay;
@@ -76,9 +82,9 @@ namespace Mmorpg.Client.Ui
         private FloatingDamageNumbers damageNumbers;
         private InventoryWindows inventoryWindows;
         private AbilityDragCoordinator abilityDrag;
-        private AbilityBarDragDrop barDragDrop;
+        private SlotBarDragDrop<AbilityBar> barDragDrop;
         private Func<bool> pointerCapture;
-        private AbilitySlotView hoveredSlot;
+        private HudSlotView hoveredSlot;
         private AbilityTooltip.Inputs shownTooltipInputs;
         private int shownLevel = int.MinValue;
         private int shownTargetLevel = int.MinValue;
@@ -103,6 +109,11 @@ namespace Mmorpg.Client.Ui
         public bool IsAbilityBarVisible
         {
             get { return barView != null && barView.gameObject.activeSelf; }
+        }
+
+        public bool IsActionBarVisible
+        {
+            get { return actionBarView != null && actionBarView.gameObject.activeSelf; }
         }
 
         public bool IsDeathOverlayVisible
@@ -135,9 +146,19 @@ namespace Mmorpg.Client.Ui
             get { return targetFrame; }
         }
 
-        internal AbilityBarView Bar
+        internal HudSlotBarView Bar
         {
             get { return barView; }
+        }
+
+        internal HudSlotBarView ActionBarRow
+        {
+            get { return actionBarView; }
+        }
+
+        internal ActionBarHud ActionBarHud
+        {
+            get { return actionBar; }
         }
 
         internal HudMessageLine MessageLine
@@ -150,7 +171,7 @@ namespace Mmorpg.Client.Ui
             get { return castBar; }
         }
 
-        // The top of the HUD's column above the bar, the cast bar's place, which a tooltip of a
+        // The top of the HUD's column above the bars, the cast bar's place, which a tooltip of a
         // slot or of the Abilities window keeps clear of.
         internal RectTransform TooltipFloor
         {
@@ -167,14 +188,14 @@ namespace Mmorpg.Client.Ui
             return slotStates[slotIndex];
         }
 
-        // The drag of an ability between the Abilities window and the bar, which the window's
-        // rows start too, or null before the HUD is built.
+        // The drag of an ability between the Abilities window and the ability bar, and of the
+        // action bar's slots, which the window's rows start too, or null before the HUD is built.
         internal AbilityDragCoordinator AbilityDrag
         {
             get { return abilityDrag; }
         }
 
-        internal AbilityBarDragDrop BarDragDrop
+        internal SlotBarDragDrop<AbilityBar> BarDragDrop
         {
             get { return barDragDrop; }
         }
@@ -206,7 +227,7 @@ namespace Mmorpg.Client.Ui
             return AbilityTooltip.Text(abilityCatalog, ability, TooltipInputs(), theme);
         }
 
-        // Shows a text on the message line above the bar, such as why a drop changed nothing.
+        // Shows a text on the message line above the bars, such as why a drop changed nothing.
         internal void ShowMessage(string message)
         {
             if (messageLine != null)
@@ -231,13 +252,15 @@ namespace Mmorpg.Client.Ui
             CombatantViewLocator combatantViews,
             WorldInputFocus focus,
             InventoryWindows windows,
-            TextCatalog uiTexts)
+            TextCatalog uiTexts,
+            ActionBarClientController actionBarState = null)
         {
             theme = uiTheme != null ? uiTheme : throw new ArgumentNullException(nameof(uiTheme));
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
             combatController = combat;
             targetingController = targeting;
             abilityController = abilities;
+            actionBarController = actionBarState;
             abilityCatalog = catalog;
             inventoryController = inventory;
             characterStats = stats;
@@ -287,6 +310,7 @@ namespace Mmorpg.Client.Ui
         private void OnDestroy()
         {
             barDragDrop?.Dispose();
+            actionBar?.Dispose();
             if (abilityDrag != null)
             {
                 abilityDrag.DragStarted -= OnAbilityDragStarted;
@@ -326,8 +350,10 @@ namespace Mmorpg.Client.Ui
             subscribed = false;
         }
 
-        // The keys 1 to 9 and 0 are keys of the World: they rest while the interface holds the
-        // keyboard, such as while the player types, and while the character is dead.
+        // The keys 1 to 9 and 0, and Shift with them, are keys of the World: they rest while the
+        // interface holds the keyboard, such as while the player types, and while the character
+        // is dead. An open window does not hold the keyboard. With Shift held a digit is only the
+        // action bar's, as LocalPlayerInput reads them.
         private void Update()
         {
             var player = views != null ? views.LocalPlayer : null;
@@ -342,6 +368,11 @@ namespace Mmorpg.Client.Ui
                 if (input.AbilitySlotPressedThisFrame(index))
                 {
                     PressSlot(index);
+                }
+
+                if (input.ActionSlotPressedThisFrame(index))
+                {
+                    actionBar?.Press(index);
                 }
             }
         }
@@ -360,6 +391,7 @@ namespace Mmorpg.Client.Ui
             }
 
             SetActive(barView.gameObject, true);
+            SetActive(actionBarView.gameObject, true);
             var now = Time.unscaledTime;
             var clock = CombatServerClock.FromDiagnostics(
                 realtimeDiagnostics,
@@ -370,6 +402,7 @@ namespace Mmorpg.Client.Ui
             healthBars.Update(owner, combatController.State, views, clock);
             damageNumbers.Update(views, now);
             UpdateBar(owner, clock, now);
+            actionBar.Update(clock, abilityController);
             UpdateCast(clock, now);
             messageLine.Update(now);
             UpdateTooltip();
@@ -673,7 +706,7 @@ namespace Mmorpg.Client.Ui
             return AbilityTargetDistance.To(position, view.Position, view.Radius, view.Height);
         }
 
-        // The ability tooltip is the inventory's tooltip view, which every slot of the interface
+        // The tooltip of a slot is the inventory's tooltip view, which every slot of the interface
         // shares, in the Tooltips layer over every window it could cover.
         private InventoryTooltipView Tooltip
         {
@@ -716,7 +749,7 @@ namespace Mmorpg.Client.Ui
         }
 
         // A dragged ability shows no tooltip; the drop highlights are the feedback.
-        private void OnSlotHoverStarted(AbilitySlotView slot)
+        private void OnSlotHoverStarted(HudSlotView slot)
         {
             var tooltip = Tooltip;
             if (tooltip == null || slotAbilities[slot.SlotIndex] == null || (abilityDrag != null && abilityDrag.IsDragging))
@@ -729,7 +762,7 @@ namespace Mmorpg.Client.Ui
             tooltip.ShowAbove(slot, TooltipText(slot.SlotIndex, shownTooltipInputs), slot.Rect, TooltipFloor, TooltipGap);
         }
 
-        private void OnSlotHoverEnded(AbilitySlotView slot)
+        private void OnSlotHoverEnded(HudSlotView slot)
         {
             var tooltip = Tooltip;
             if (tooltip != null)
@@ -743,7 +776,8 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // No tooltip stays up while an ability is dragged, whichever slot or window showed it.
+        // No tooltip stays up while an ability or a slot is dragged, whichever slot or window
+        // showed it.
         private void OnAbilityDragStarted(AbilityDragPayload payload)
         {
             var tooltip = Tooltip;
@@ -753,6 +787,7 @@ namespace Mmorpg.Client.Ui
             }
 
             hoveredSlot = null;
+            actionBar?.OnDragStarted();
         }
 
         private void OnCombatStateChanged()
@@ -834,6 +869,8 @@ namespace Mmorpg.Client.Ui
             playerFrame.SetVisible(false);
             targetFrame.SetVisible(false);
             SetActive(barView.gameObject, false);
+            SetActive(actionBarView.gameObject, false);
+            actionBar.Hide();
             deathOverlay.Hide();
             messageLine.Hide();
             castBar.Hide();
@@ -861,7 +898,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            // Only the ability slots take the pointer, so a click on one never reaches the World;
+            // Only the slots of the bars take the pointer, so a click on one never reaches the World;
             // the frames, the message line, and the world pieces take none. The death overlay
             // sorts above every window and dialog on a nested canvas of its own.
             hudCanvas = UiCanvas.Create(transform, HudCanvasName, UiLayer.Hud, true);
@@ -875,7 +912,8 @@ namespace Mmorpg.Client.Ui
             castBar = CastBarView.Create(theme, hudCanvas.transform, CastBarBottom);
             deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
 
-            barView = AbilityBarView.Create(theme, hudCanvas.transform, BarBottom);
+            barView = HudSlotBarView.Create(theme, hudCanvas.transform, BarBottom, HudSlotBarView.AbilityBarName, "AbilitySlot", AbilityBar.KeyLabel);
+            actionBarView = HudSlotBarView.Create(theme, hudCanvas.transform, ActionBarBottom, HudSlotBarView.ActionBarName, "ActionSlot", Mmorpg.Client.Combat.ActionBar.KeyLabel);
             useFlow = new AbilityUseFlow(AttackSelectedTarget, TrySend, ShowMessage, texts, IsCasting, WalkTowardFriend, EndFriendWalk);
             for (var index = 0; index < AbilityBar.SlotCount; index++)
             {
@@ -889,14 +927,29 @@ namespace Mmorpg.Client.Ui
             abilityDrag = gameObject.AddComponent<AbilityDragCoordinator>();
             abilityDrag.Configure(theme, DragRoot);
             abilityDrag.DragStarted += OnAbilityDragStarted;
-            barDragDrop = new AbilityBarDragDrop(
+            barDragDrop = new SlotBarDragDrop<AbilityBar>(
                 barView,
                 abilityDrag,
-                abilityController,
+                SlotBarKind.Ability,
+                () => abilityController != null ? abilityController.Bar : null,
+                TryStoreBar,
+                () => abilityController != null && abilityController.IsBarChangePending,
+                RealtimeAbilityBarErrorCodes.Busy,
+                RealtimeAbilityBarErrorCodes.Unavailable,
                 texts,
-                index => slotAbilities[index],
-                InitialsOf,
+                DescribeSlot,
                 ShowMessage);
+            actionBar = new ActionBarHud(
+                actionBarView,
+                actionBarController,
+                inventoryController,
+                new ClientConsumables(abilityCatalog, abilityController, realtimeDiagnostics, realtimeMovement),
+                inventoryWindows,
+                abilityDrag,
+                texts,
+                ShowMessage,
+                () => TooltipFloor,
+                CannotAct);
             if (inputFocus != null)
             {
                 pointerCapture = () => abilityDrag != null && abilityDrag.CapturesPointer;
@@ -950,6 +1003,34 @@ namespace Mmorpg.Client.Ui
                     RefreshHoveredTooltip();
                 }
             }
+        }
+
+        private bool TryStoreBar(AbilityBar changed, out string error)
+        {
+            if (abilityController == null)
+            {
+                error = "The ability bar requires an active simulation connection.";
+                return false;
+            }
+
+            return abilityController.TrySetBar(changed, out _, out error);
+        }
+
+        // The ability a slot shows, for the tile its drag carries.
+        private bool DescribeSlot(int slotIndex, out string id, out string initials, out Color color, out Sprite icon)
+        {
+            var ability = slotAbilities[slotIndex];
+            id = ability != null ? ability.Id : null;
+            initials = ability != null ? InitialsOf(ability.Id) : null;
+            color = ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color);
+            icon = null;
+            return ability != null;
+        }
+
+        // Outside a joined World or while the character is dead, no slot is used.
+        private bool CannotAct()
+        {
+            return !IsJoined(out var owner) || CombatClickRules.IsDead(owner);
         }
 
         private RectTransform DragRoot()

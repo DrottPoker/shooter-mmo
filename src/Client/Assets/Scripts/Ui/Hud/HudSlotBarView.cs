@@ -1,25 +1,28 @@
+using System;
 using Mmorpg.Client.Combat;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // The ability bar at the bottom centre, directly above the experience bar: ten square slots
-    // with a small gap on one dark plate. Its root spans the canvas between the screen margins,
-    // and the slots keep the theme's slot size while the bar fits that width; on a narrower
-    // canvas every slot and gap shrinks by the same share, so the bar never leaves the screen.
+    // A row of ten square slots with a small gap on one dark plate at the bottom centre, which the
+    // ability bar and the action bar above it share. Its root spans the canvas between the screen
+    // margins, and the slots keep the theme's slot size while the row fits that width; on a
+    // narrower canvas every slot and gap shrinks by the same share, so the row never leaves the
+    // screen, and both rows shrink alike.
     [DisallowMultipleComponent]
-    public sealed class AbilityBarView : MonoBehaviour
+    public sealed class HudSlotBarView : MonoBehaviour
     {
-        public const string BarName = "AbilityBar";
+        public const string AbilityBarName = "AbilityBar";
+        public const string ActionBarName = "ActionBar";
 
-        // The height the bar keeps for itself with the default theme measures: a slot and the
+        // The height a row keeps for itself with the default theme measures: a slot and the
         // plate's padding above and below it.
         public const float Height = 66f;
 
         private const float Padding = 6f;
 
-        private readonly AbilitySlotView[] slots = new AbilitySlotView[AbilityBar.SlotCount];
+        private readonly HudSlotView[] slots = new HudSlotView[AbilityBar.SlotCount];
         private UiTheme theme;
         private RectTransform root;
         private RectTransform plate;
@@ -44,21 +47,34 @@ namespace Mmorpg.Client.Ui
         // The size every slot draws at now.
         public float SlotSize { get; private set; }
 
-        public AbilitySlotView this[int slotIndex]
+        public HudSlotView this[int slotIndex]
         {
             get { return slots[slotIndex]; }
         }
 
-        // A bar whose bottom stands the given height above the bottom of its canvas.
-        public static AbilityBarView Create(UiTheme theme, Transform parent, float bottom)
+        // A row whose bottom stands the given height above the bottom of its canvas. Its slots are
+        // named slotName and their number, and keyLabel gives the key in the corner of a slot by
+        // its zero-based index.
+        public static HudSlotBarView Create(
+            UiTheme theme,
+            Transform parent,
+            float bottom,
+            string barName,
+            string slotName,
+            Func<int, string> keyLabel)
         {
-            var root = UiFactory.Create(BarName, parent);
+            if (keyLabel == null)
+            {
+                throw new ArgumentNullException(nameof(keyLabel));
+            }
+
+            var root = UiFactory.Create(barName, parent);
             root.anchorMin = new Vector2(0f, 0f);
             root.anchorMax = new Vector2(1f, 0f);
             root.pivot = new Vector2(0.5f, 0f);
             root.offsetMin = new Vector2(theme.ScreenMargin, bottom);
             root.offsetMax = new Vector2(-theme.ScreenMargin, bottom + Height);
-            var view = root.gameObject.AddComponent<AbilityBarView>();
+            var view = root.gameObject.AddComponent<HudSlotBarView>();
             view.theme = theme;
             view.root = root;
 
@@ -71,11 +87,11 @@ namespace Mmorpg.Client.Ui
             view.plate.pivot = new Vector2(0.5f, 0f);
 
             // An image fills by its sprite only, so the sweeps draw one plain white sprite that
-            // the bar owns.
+            // the row owns.
             view.sweepSprite = CreateSweepSprite();
             for (var index = 0; index < view.slots.Length; index++)
             {
-                view.slots[index] = AbilitySlotView.Create(theme, view.plate, index, view.sweepSprite);
+                view.slots[index] = HudSlotView.Create(theme, view.plate, slotName + (index + 1), index, keyLabel(index), view.sweepSprite);
             }
 
             view.Fit();
@@ -117,7 +133,7 @@ namespace Mmorpg.Client.Ui
         {
             var texture = Texture2D.whiteTexture;
             var sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f));
-            sprite.name = "AbilitySweep";
+            sprite.name = "SlotSweep";
             sprite.hideFlags = HideFlags.DontSave;
             return sprite;
         }

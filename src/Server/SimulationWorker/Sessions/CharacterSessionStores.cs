@@ -40,13 +40,14 @@ public sealed class CharacterSessionStores
 {
     private readonly List<(ICharacterSessionStore Store, CharacterSessionRemovals AlsoRemovedOn)> stores = [];
 
-    // The worker's stores. The item state, the look, the ability bar, and the quest log each go
-    // on today's occasions: only the item state goes with a confirmed release and at shutdown, and
-    // the quest log stays when a newer session replaced the entity.
+    // The worker's stores. The item state, the look, the ability bar, the action bar, and the quest
+    // log each go on today's occasions: only the item state goes with a confirmed release and at
+    // shutdown, and the quest log stays when a newer session replaced the entity.
     public static CharacterSessionStores Create(
         CharacterItemStateStore itemStates,
         CharacterLookStore looks,
         CharacterAbilityBarStore abilityBars,
+        CharacterActionBarStore actionBars,
         CharacterQuestLogStore questLogs)
     {
         return new CharacterSessionStores()
@@ -57,6 +58,7 @@ public sealed class CharacterSessionStores
                     | CharacterSessionRemovals.Shutdown)
             .Add(looks, CharacterSessionRemovals.ReplacedEntity)
             .Add(abilityBars, CharacterSessionRemovals.ReplacedEntity)
+            .Add(actionBars, CharacterSessionRemovals.ReplacedEntity)
             .Add(questLogs);
     }
 

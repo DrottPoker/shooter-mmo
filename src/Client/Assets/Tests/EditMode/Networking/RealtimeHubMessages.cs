@@ -456,6 +456,19 @@ namespace Mmorpg.Client.Tests.EditMode
                 new RealtimeError(RealtimeAbilityBarErrorCodes.Invalid, "The ability does not exist."));
         }
 
+        public static RealtimeOwnerActionBar OwnerActionBar()
+        {
+            return new RealtimeOwnerActionBar(new[] { "potion.minor_healing", "", "", "", "", "", "", "", "", "potion.minor_mana" });
+        }
+
+        public static RealtimeActionBarIntentResult ActionBarIntentResult()
+        {
+            return new RealtimeActionBarIntentResult(
+                G(1),
+                false,
+                new RealtimeError(RealtimeActionBarErrorCodes.Invalid, "An item on the bar is not a consumable."));
+        }
+
         public static RealtimeAppearanceIntentResult AppearanceIntentResult()
         {
             return new RealtimeAppearanceIntentResult(G(1), RealtimeAppearanceIntentKind.LowerHeadwear, true, null);
@@ -630,6 +643,11 @@ namespace Mmorpg.Client.Tests.EditMode
         public static RealtimeAbilityBarIntent AbilityBarIntent()
         {
             return new RealtimeAbilityBarIntent(G(1), new[] { "ability.heavy_strike", "", "", "", "", "", "", "", "", "" });
+        }
+
+        public static RealtimeActionBarIntent ActionBarIntent()
+        {
+            return new RealtimeActionBarIntent(G(1), new[] { "potion.minor_healing", "", "", "", "", "", "", "", "", "" });
         }
 
         public static RealtimeMovementInputBatch MovementInputs()

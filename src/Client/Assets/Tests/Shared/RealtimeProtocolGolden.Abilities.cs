@@ -5,12 +5,15 @@ using Mmorpg.GameProtocol;
 namespace Mmorpg.SharedTests
 {
     // Ability intents, their results, the owner's ability cooldowns, the ability events of a
-    // combat event batch, and the owner's ability bar with the intents that change it.
+    // combat event batch, and the owner's ability bar and action bar with the intents that change
+    // them.
     public static partial class RealtimeProtocolGolden
     {
         private const string HeavyStrike = "ability.heavy_strike";
         private const string FireBolt = "ability.fire_bolt";
         private const string Mend = "ability.mend";
+        private const string HealingPotion = "potion.minor_healing";
+        private const string ManaPotion = "potion.minor_mana";
 
         private static void RegisterAbilities(Registry r)
         {
@@ -19,6 +22,7 @@ namespace Mmorpg.SharedTests
             RegisterOwnerAbilityStateCases(r);
             RegisterAbilityEventCases(r);
             RegisterAbilityBarCases(r);
+            RegisterActionBarCases(r);
         }
 
         private static void RegisterAbilityVectors(Registry r)
@@ -456,11 +460,102 @@ namespace Mmorpg.SharedTests
                     Enumerable.Repeat(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength), RealtimeProtocolLimits.AbilityBarSlotCount).ToArray())));
         }
 
-        // A bar of ten slots whose first slots hold the abilities and the rest are empty strings.
-        private static string[] BarSlots(params string[] abilityIds)
+        private static void RegisterActionBarCases(Registry r)
         {
-            return abilityIds
-                .Concat(Enumerable.Repeat(string.Empty, RealtimeProtocolLimits.AbilityBarSlotCount - abilityIds.Length))
+            const RealtimeMessageType intent = RealtimeMessageType.ActionBarIntent;
+            const RealtimeMessageType result = RealtimeMessageType.ActionBarIntentResult;
+            const RealtimeMessageType bar = RealtimeMessageType.OwnerActionBar;
+
+            r.Vector(
+                "Combat/ActionBarIntent/two potions",
+                intent,
+                () => RealtimeProtocol.EncodeActionBarIntent(new RealtimeActionBarIntent(G(1), BarSlots(HealingPotion, ManaPotion))));
+            r.Vector(
+                "Combat/ActionBarIntentResult/stored",
+                result,
+                () => RealtimeProtocol.EncodeActionBarIntentResult(new RealtimeActionBarIntentResult(G(1), true, null)));
+            r.Vector(
+                "Combat/ActionBarIntentResult/rejected",
+                result,
+                () => RealtimeProtocol.EncodeActionBarIntentResult(new RealtimeActionBarIntentResult(
+                    G(1),
+                    false,
+                    new RealtimeError(RealtimeActionBarErrorCodes.Busy, "Raden sparas ännu ✓"))));
+            r.Vector(
+                "Combat/OwnerActionBar/two potions",
+                bar,
+                () => RealtimeProtocol.EncodeOwnerActionBar(new RealtimeOwnerActionBar(BarSlots(HealingPotion, ManaPotion))));
+            r.Vector(
+                "Combat/OwnerActionBar/empty",
+                bar,
+                () => RealtimeProtocol.EncodeOwnerActionBar(new RealtimeOwnerActionBar(BarSlots())));
+
+            r.Accepts("Combat/ActionBarIntent/baseline", ActionBarIntentWire(BarSlots(HealingPotion)));
+            r.Accepts("Combat/ActionBarIntent/empty bar", ActionBarIntentWire(BarSlots()));
+            r.Accepts("Combat/ActionBarIntent/an item twice", ActionBarIntentWire(BarSlots(HealingPotion, HealingPotion)));
+            r.Accepts(
+                "Combat/ActionBarIntent/the longest item id",
+                ActionBarIntentWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength))));
+            r.Rejects("Combat/ActionBarIntent/empty operation id", ActionBarIntentWire(BarSlots(), System.Guid.Empty));
+            r.Rejects("Combat/ActionBarIntent/nine slots", ActionBarIntentWire(BarSlots().Take(9).ToArray()));
+            r.Rejects(
+                "Combat/ActionBarIntent/eleven slots",
+                ActionBarIntentWire(BarSlots().Concat(new[] { string.Empty }).ToArray()));
+            r.Rejects(
+                "Combat/ActionBarIntent/an item id above its limit",
+                ActionBarIntentWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength + 1))));
+            r.Rejects(
+                "Combat/ActionBarIntent/without slots",
+                Wire.Message(RealtimeMessageType.ActionBarIntent).Guid(G(1)));
+            r.RejectsEncode(
+                "Combat/ActionBarIntent/empty operation id",
+                () => RealtimeProtocol.EncodeActionBarIntent(new RealtimeActionBarIntent(System.Guid.Empty, BarSlots())));
+            r.RejectsEncode(
+                "Combat/ActionBarIntent/nine slots",
+                () => RealtimeProtocol.EncodeActionBarIntent(new RealtimeActionBarIntent(G(1), BarSlots().Take(9).ToArray())));
+            r.RejectsEncode(
+                "Combat/ActionBarIntent/a null slot",
+                () => RealtimeProtocol.EncodeActionBarIntent(new RealtimeActionBarIntent(G(1), new string[RealtimeProtocolLimits.ActionBarSlotCount])));
+
+            r.Accepts("Combat/ActionBarIntentResult/stored baseline", ActionBarIntentResultWire());
+            r.Accepts(
+                "Combat/ActionBarIntentResult/rejected baseline",
+                ActionBarIntentResultWire(succeeded: 0, error: ErrorFragment("action_bar_invalid", "That item cannot go on your action bar.")));
+            r.Rejects("Combat/ActionBarIntentResult/empty operation id", ActionBarIntentResultWire(System.Guid.Empty));
+            r.Rejects("Combat/ActionBarIntentResult/rejected without error", ActionBarIntentResultWire(succeeded: 0));
+            r.Rejects(
+                "Combat/ActionBarIntentResult/stored with an error",
+                ActionBarIntentResultWire(error: ErrorFragment("action_bar_busy", "message")));
+            r.RejectsEncode(
+                "Combat/ActionBarIntentResult/rejected without error",
+                () => RealtimeProtocol.EncodeActionBarIntentResult(new RealtimeActionBarIntentResult(G(1), false, null)));
+
+            r.Accepts("Combat/OwnerActionBar/baseline", OwnerActionBarWire(BarSlots(HealingPotion, ManaPotion)));
+            r.Rejects("Combat/OwnerActionBar/nine slots", OwnerActionBarWire(BarSlots().Take(9).ToArray()));
+            r.Rejects(
+                "Combat/OwnerActionBar/an item id above its limit",
+                OwnerActionBarWire(BarSlots(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength + 1))));
+            r.RejectsEncode(
+                "Combat/OwnerActionBar/a null slot",
+                () => RealtimeProtocol.EncodeOwnerActionBar(new RealtimeOwnerActionBar(new string[RealtimeProtocolLimits.ActionBarSlotCount])));
+
+            // Ten of the longest ids do not fit a packet, which the sender checks before it encodes.
+            r.RejectsOversize(
+                "Combat/OwnerActionBar/slots above the packet size",
+                () => RealtimeProtocol.EncodeOwnerActionBar(new RealtimeOwnerActionBar(
+                    Enumerable.Repeat(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength), RealtimeProtocolLimits.ActionBarSlotCount).ToArray())));
+            r.RejectsOversize(
+                "Combat/ActionBarIntent/slots above the packet size",
+                () => RealtimeProtocol.EncodeActionBarIntent(new RealtimeActionBarIntent(
+                    G(1),
+                    Enumerable.Repeat(Repeat("a", RealtimeProtocolLimits.MaximumDefinitionIdLength), RealtimeProtocolLimits.ActionBarSlotCount).ToArray())));
+        }
+
+        // A bar of ten slots whose first slots hold the ids and the rest are empty strings.
+        private static string[] BarSlots(params string[] ids)
+        {
+            return ids
+                .Concat(Enumerable.Repeat(string.Empty, RealtimeProtocolLimits.AbilityBarSlotCount - ids.Length))
                 .ToArray();
         }
 
@@ -483,6 +578,38 @@ namespace Mmorpg.SharedTests
                 .Guid(operationId ?? G(1))
                 .U8(succeeded);
             return error == null ? wire : wire.Append(error);
+        }
+
+        private static Wire ActionBarIntentWire(string[] slots, System.Guid? operationId = null)
+        {
+            var wire = Wire.Message(RealtimeMessageType.ActionBarIntent)
+                .Guid(operationId ?? G(1))
+                .U8((byte)slots.Length);
+            foreach (var slot in slots)
+            {
+                wire.Text(slot);
+            }
+
+            return wire;
+        }
+
+        private static Wire ActionBarIntentResultWire(System.Guid? operationId = null, byte succeeded = 1, Wire error = null)
+        {
+            var wire = Wire.Message(RealtimeMessageType.ActionBarIntentResult)
+                .Guid(operationId ?? G(1))
+                .U8(succeeded);
+            return error == null ? wire : wire.Append(error);
+        }
+
+        private static Wire OwnerActionBarWire(string[] slots)
+        {
+            var wire = Wire.Message(RealtimeMessageType.OwnerActionBar).U8((byte)slots.Length);
+            foreach (var slot in slots)
+            {
+                wire.Text(slot);
+            }
+
+            return wire;
         }
 
         private static Wire OwnerAbilityBarWire(string[] slots)

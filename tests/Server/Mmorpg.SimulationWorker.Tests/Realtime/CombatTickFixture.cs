@@ -128,6 +128,7 @@ internal sealed class CombatTickFixture : IDisposable
             NullLogger.Instance);
 
         AbilityBars = new CharacterAbilityBarStore(abilities);
+        ActionBars = new CharacterActionBarStore(abilities);
         var dependencies = new CombatDependencies(
             rules,
             itemCatalog,
@@ -137,7 +138,8 @@ internal sealed class CombatTickFixture : IDisposable
             null,
             random ?? new RealtimeCombatTests.LowestRoll(),
             abilities,
-            AbilityBars);
+            AbilityBars,
+            ActionBars);
         var appearance = new AppearanceFeature(Core, AppearanceDependencies.CreateDefault());
         var questDependencies = QuestDependencies.CreateDefault();
         if (quests)
@@ -244,6 +246,9 @@ internal sealed class CombatTickFixture : IDisposable
     // ability catalog, which a test may replace.
     public CharacterAbilityBarStore AbilityBars { get; }
 
+    // The action bars of the players. Every player that joins gets an empty bar.
+    public CharacterActionBarStore ActionBars { get; }
+
     // The kept progression of the characters, as the features apply it.
     public ProgressionReplicator Progression { get; }
 
@@ -304,6 +309,7 @@ internal sealed class CombatTickFixture : IDisposable
             CharacterStateTestData.ItemState(session.CarryState, equipment),
             out _);
         AbilityBars.Register(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, null);
+        ActionBars.Register(session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken, null);
         var initialState = PlayerMovementSimulation.CreateInitialState(
             Config.MovementSimulation,
             CollisionWorld,
@@ -386,6 +392,18 @@ internal sealed class CombatTickFixture : IDisposable
             player.Context,
             RealtimeMessageType.AbilityBarIntent,
             RealtimeProtocol.EncodeAbilityBarIntent(intent),
+            route.Channel,
+            route.Delivery));
+    }
+
+    public void SendActionBarIntent(CombatTickPlayer player, RealtimeActionBarIntent intent)
+    {
+        var route = Core.Registries.Routes.Authenticated.Single(value => value.Type == RealtimeMessageType.ActionBarIntent);
+        route.Handler(new RealtimeInboundMessage(
+            player.Peer,
+            player.Context,
+            RealtimeMessageType.ActionBarIntent,
+            RealtimeProtocol.EncodeActionBarIntent(intent),
             route.Channel,
             route.Delivery));
     }
@@ -560,5 +578,15 @@ internal sealed record CombatTickPlayer(
     public IReadOnlyList<RealtimeAbilityBarIntentResult> AbilityBarResults()
     {
         return Received<RealtimeAbilityBarIntentResult>(RealtimeMessageType.AbilityBarIntentResult, RealtimeProtocol.TryDecodeAbilityBarIntentResult);
+    }
+
+    public IReadOnlyList<RealtimeOwnerActionBar> ActionBars()
+    {
+        return Received<RealtimeOwnerActionBar>(RealtimeMessageType.OwnerActionBar, RealtimeProtocol.TryDecodeOwnerActionBar);
+    }
+
+    public IReadOnlyList<RealtimeActionBarIntentResult> ActionBarResults()
+    {
+        return Received<RealtimeActionBarIntentResult>(RealtimeMessageType.ActionBarIntentResult, RealtimeProtocol.TryDecodeActionBarIntentResult);
     }
 }

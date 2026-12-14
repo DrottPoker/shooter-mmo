@@ -21,12 +21,14 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 | Middle mouse button, dragged | Turns and tilts the camera |
 | Arrow keys | Left and right turn the camera, up and down tilt it |
 | Scroll wheel | Zooms the camera |
-| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer, a dragged ability, or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
+| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer, a dragged ability or action bar slot, or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
 | `Tab` | Makes the next hostile in front of the camera the [target](#combat) |
 | `B` or `I` | Opens or closes the Inventory window |
 | `C` | Opens or closes the Equipment window |
 | `L` | Opens or closes the [quest log](#quests) |
 | `K` | Opens or closes the [Abilities window](#combat) |
+| `1` to `9`, `0` | Uses the slot of the [ability bar](#combat) |
+| `Shift`+`1` to `9`, `0` | Uses the slot of the [action bar](#combat) |
 | `Shift`, held while dragging a stack | Drags half of the stack |
 | `Shift`, held while right-clicking a stack | Sends half of the stack where a right-click sends it |
 | `Ctrl`, held while clicking a stack | Asks how many items to take and carries them on the pointer |
@@ -1527,7 +1529,7 @@ Combat is target based and server authoritative:
   use stops the walk where the character stands, but a walk the player ordered
   since goes on. A heal on the character itself never walks. The keys rest
   while a text field holds the keyboard and while the character is dead.
-- A refused ability or attack shows its reason on a line above the bar, such as
+- A refused ability or attack shows its reason on a line above the bars, such as
   `Out of range.`, `Not enough mana.`, `Not ready yet.`, or `You need a melee
   weapon.`, for 2.5 seconds before it fades. A reason without a text of its own
   shows `That did not work.`
@@ -1594,13 +1596,42 @@ Combat is target based and server authoritative:
   [Abilities](../content/README.md#abilities). A potion works while casting, moving,
   in combat, during the global cooldown, and right after an equipment change,
   and it cancels nothing and changes neither the target nor the attack. The
-  line above the bar says why a potion was refused: `That is not ready yet.`,
+  line above the bars says why a potion was refused: `That is not ready yet.`,
   `That would have no effect.` on full health or mana, `You are already using
   an item.`, or `You do not carry that item.` The inventory windows never show
   a refused use, and items moved after it stay where they were moved. A
   potion's tooltip adds a `Use:` line with what it restores and a `Cooldown:`
   line, and while the cooldown runs, the time left, such as `Ready in 42 s`,
   counting down. The cooldown is lost at a logout.
+- The action bar stands directly above the ability bar: ten more slots of the
+  same size, used with `Shift` and the keys 1 to 9 and 0 or with a left click,
+  and stored with the character like the ability bar; a new character's is
+  empty. It holds potions: a Minor Healing Potion or Minor Mana Potion dragged
+  from any inventory window, also the Bank or a corpse, onto a slot puts that
+  kind of potion there, and the stack stays where it was. Any other item is
+  refused with `That item cannot be placed on the action bar.` in the game
+  messages. A slot shows the potion's icon, its key `S1` to `S0`, S for
+  `Shift`, and in its bottom right corner how many the character carries in the
+  inventory and the equipped Bag, also 0; the Bank does not count. A slot whose
+  potion the character carries none of turns grey and dark and keeps the
+  potion. A use from the bar is a right-click in the inventory: the worker
+  spends one from the first carried stack, and a refusal says why on the line
+  above the bars, such as `That is not ready yet.` With none carried the line
+  says `You do not carry that item.` and nothing is sent. Both potions sweep
+  together with their shared cooldown and count its seconds down in the slot's
+  upper right, above the carried count, so the two never touch.
+  Hovering a slot with the mouse shows the potion's tooltip above the bars, with
+  how many the character carries, which stays and follows the count through a
+  use. The keys work while windows are open and rest
+  while a text field holds the keyboard and while the character is dead; with
+  `Shift` held, a digit never uses the ability bar.
+- While an inventory window is open, the action bar's slots can be dragged: a
+  slot dropped on another trades places with it, and one dropped anywhere that
+  is not a slot empties. The action bar never takes an ability, and the ability
+  bar never takes an item or an action bar slot. A drop changes the slots only
+  when the worker has stored the new bar; while the last change waits, the line
+  above the bars says `Your action bar is still being saved.`, and a change the
+  worker refuses shows its reason there.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m

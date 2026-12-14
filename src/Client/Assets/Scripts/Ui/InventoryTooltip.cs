@@ -266,6 +266,16 @@ namespace Mmorpg.Client.Ui
             rect.anchoredPosition = position;
         }
 
+        // Hides a tooltip that a slot or button of the windows shows through its trigger, and
+        // leaves one of another requester, such as a slot of the HUD's bars, as it is.
+        public void HideTriggerTooltip()
+        {
+            if (owner is InventoryTooltipTrigger)
+            {
+                Hide(owner);
+            }
+        }
+
         // A null requester hides the tooltip whoever shows it.
         public void Hide(object requester)
         {

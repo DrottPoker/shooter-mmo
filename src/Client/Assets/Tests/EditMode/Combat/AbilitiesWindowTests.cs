@@ -174,7 +174,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(pointer.pointerDrag, Is.Not.Null, "A row's tile always drags.");
             source.OnBeginDrag(pointer);
             Assert.That(hud.AbilityDrag.IsDragging, Is.True);
-            Assert.That(hud.AbilityDrag.ActivePayload.AbilityId, Is.EqualTo(FireBolt));
+            Assert.That(hud.AbilityDrag.ActivePayload.Id, Is.EqualTo(FireBolt));
             Assert.That(hud.AbilityDrag.GhostRect, Is.Not.Null, "The tile follows the pointer.");
             Assert.That(hud.AbilityDrag.GhostRect.GetComponentInChildren<TMPro.TextMeshProUGUI>().text, Is.EqualTo("FB"));
             Assert.That(Highlights(), Has.All.EqualTo(AbilityDropHighlight.Target), "Every slot takes an ability from the window.");

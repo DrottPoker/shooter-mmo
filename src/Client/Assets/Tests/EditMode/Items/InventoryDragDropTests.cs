@@ -119,6 +119,65 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        // A slot's highlight goes out when the drag or the carry under the pointer ends without
+        // it, as Escape or a right click ends them, and again when the target gets another drag.
+        [Test]
+        public void TheHighlightGoesOutWhenTheDragOrTheCarryEndsElsewhere()
+        {
+            var fixture = CreateFixture();
+            try
+            {
+                var target = fixture.Target.AddComponent<InventoryDropTarget>();
+                target.Configure(
+                    fixture.Coordinator,
+                    fixture.Highlight,
+                    Color.green,
+                    Color.red,
+                    (InventoryDragPayload candidate, out ClientText reason) =>
+                    {
+                        reason = ClientText.None;
+                        return true;
+                    },
+                    _ => Assert.Fail("Nothing was dropped."),
+                    _ => Assert.Fail("Nothing was dropped."));
+                var eventData = new PointerEventData(fixture.EventSystem);
+
+                Assert.That(fixture.Coordinator.TryBegin(InventoryDragPayload.ForItem(Guid.NewGuid()), "Ore", null, "20", eventData), Is.True);
+                target.OnPointerEnter(eventData);
+                Assert.That((fixture.Highlight.enabled, target.ShowsValidDrop), Is.EqualTo((true, (bool?)true)));
+                fixture.Coordinator.Cancel();
+                Assert.That((fixture.Highlight.enabled, target.ShowsValidDrop), Is.EqualTo((false, (bool?)null)), "The drag ended under the pointer.");
+
+                Assert.That(fixture.Coordinator.BeginCarry(InventoryDragPayload.ForItem(Guid.NewGuid()).WithQuantity(5), "Ore", null, "5", Vector2.zero), Is.True);
+                target.OnPointerEnter(eventData);
+                Assert.That(fixture.Highlight.enabled, Is.True);
+                fixture.Coordinator.Cancel();
+                Assert.That(fixture.Highlight.enabled, Is.False, "The carry ended under the pointer.");
+
+                // Configured again, it follows only its new coordinator.
+                target.Configure(
+                    fixture.Coordinator,
+                    fixture.Highlight,
+                    Color.green,
+                    Color.red,
+                    (InventoryDragPayload candidate, out ClientText reason) =>
+                    {
+                        reason = ClientText.None;
+                        return true;
+                    },
+                    _ => { },
+                    _ => { });
+                Assert.That(fixture.Coordinator.TryBegin(InventoryDragPayload.ForItem(Guid.NewGuid()), "Ore", null, "20", eventData), Is.True);
+                target.OnPointerEnter(eventData);
+                fixture.Coordinator.Cancel();
+                Assert.That(fixture.Highlight.enabled, Is.False);
+            }
+            finally
+            {
+                fixture.Dispose();
+            }
+        }
+
         // The picked-up item moves as its icon with its quantity, and its slot fades until the
         // drag ends.
         [Test]

@@ -75,8 +75,8 @@ namespace Mmorpg.Client.Combat
         private IRealtimeCombatChannel combatChannel;
         private IRealtimeSession realtimeSession;
         private IRealtimeMovementChannel realtimeMovement;
+        private readonly StoredSlotBar<AbilityBar> storedBar = new StoredSlotBar<AbilityBar>("ability bar", "An");
         private ICombatTargetSource targetSource;
-        private Guid pendingBarOperationId;
         private bool initialized;
 
         // The worker's answer to an ability intent of this client.
@@ -93,10 +93,16 @@ namespace Mmorpg.Client.Combat
 
         // The character's ability bar as the worker sent it last, empty until the first of the
         // session.
-        public AbilityBar Bar { get; private set; } = new AbilityBar();
+        public AbilityBar Bar
+        {
+            get { return storedBar.Bar; }
+        }
 
         // Whether the worker sent the bar of this session yet.
-        public bool HasBar { get; private set; }
+        public bool HasBar
+        {
+            get { return storedBar.HasBar; }
+        }
 
         // The newest answer to an ability bar intent, or null before the first of the session.
         public RealtimeAbilityBarIntentResult LastBarResult { get; private set; }
@@ -105,7 +111,7 @@ namespace Mmorpg.Client.Combat
         // refused until it comes, because it would start from a bar that the first may replace.
         public bool IsBarChangePending
         {
-            get { return pendingBarOperationId != Guid.Empty; }
+            get { return storedBar.IsChangePending; }
         }
 
         // The newest cooldowns of the controlled character, its consumable cooldown groups
@@ -228,14 +234,7 @@ namespace Mmorpg.Client.Combat
         // sends nothing; IsBarChangePending tells that refusal apart.
         public bool TrySetBarSlot(int slotIndex, string abilityId, out Guid operationId, out string error)
         {
-            if (slotIndex < 0 || slotIndex >= AbilityBar.SlotCount)
-            {
-                operationId = Guid.Empty;
-                error = "The ability bar has no such slot.";
-                return false;
-            }
-
-            return TrySetBar(Bar.With(slotIndex, abilityId), out operationId, out error);
+            return storedBar.TrySetSlot(slotIndex, abilityId, CanChangeBar, SendBar, out operationId, out error);
         }
 
         // Asks the worker to store a whole bar, such as the bar after a drag that swapped two
@@ -244,36 +243,17 @@ namespace Mmorpg.Client.Combat
         // answer, another is refused and sends nothing.
         public bool TrySetBar(AbilityBar bar, out Guid operationId, out string error)
         {
-            operationId = Guid.Empty;
-            if (bar == null)
-            {
-                error = "An ability bar is required.";
-                return false;
-            }
+            return storedBar.TrySet(bar, CanChangeBar, SendBar, out operationId, out error);
+        }
 
-            if (!initialized || !realtimeSession.IsJoined || !HasBar)
-            {
-                error = "The ability bar requires an active simulation connection.";
-                return false;
-            }
+        private bool CanChangeBar
+        {
+            get { return initialized && realtimeSession.IsJoined; }
+        }
 
-            if (IsBarChangePending)
-            {
-                error = "The last ability bar change still waits for the worker's answer.";
-                return false;
-            }
-
-            var intent = new RealtimeAbilityBarIntent(Guid.NewGuid(), bar.ToWireSlots());
-            if (!combatChannel.TrySendAbilityBarIntent(intent))
-            {
-                error = "The ability bar change could not be sent.";
-                return false;
-            }
-
-            pendingBarOperationId = intent.OperationId;
-            operationId = intent.OperationId;
-            error = string.Empty;
-            return true;
+        private bool SendBar(Guid operationId, string[] slots)
+        {
+            return combatChannel.TrySendAbilityBarIntent(new RealtimeAbilityBarIntent(operationId, slots));
         }
 
         // The running cooldowns by the client's server clock, in the state's order, with the
@@ -430,16 +410,15 @@ namespace Mmorpg.Client.Combat
 
         private void OnAbilityBar(RealtimeOwnerAbilityBar bar)
         {
-            Bar = AbilityBar.FromSlots(bar.Slots);
-            HasBar = true;
+            storedBar.Receive(bar.Slots);
             BarChanged?.Invoke();
         }
 
         private void OnBarChangeCompleted(RealtimeAbilityBarIntentResult result)
         {
-            if (result != null && result.OperationId == pendingBarOperationId)
+            if (result != null)
             {
-                pendingBarOperationId = Guid.Empty;
+                storedBar.Complete(result.OperationId);
             }
 
             LastBarResult = result;
@@ -513,11 +492,7 @@ namespace Mmorpg.Client.Combat
             LastResult = null;
             notAvailable.Clear();
             LastBarResult = null;
-            pendingBarOperationId = Guid.Empty;
-            var hadBar = HasBar;
-            Bar = new AbilityBar();
-            HasBar = false;
-            if (hadBar)
+            if (storedBar.Clear())
             {
                 BarChanged?.Invoke();
             }
