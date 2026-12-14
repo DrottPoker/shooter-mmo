@@ -3513,9 +3513,12 @@ its `Abilities` tab beside the game.
    health, and the player frame and the health bar over the character rise by
    it at once. After the cast the sword's attack on the wolf goes on in its
    rhythm with the status `Attacking`; the heal neither ended nor changed it.
-3. Wait until slot 3's 10 second cooldown has run out, then release the
-   target with `Escape`, let the wolf's bites hurt the character again, and
-   press `3`. Expected result: the heal lands on the character as in step 2.
+3. Wait until slot 3's 10 second cooldown has run out, let another wolf hurt
+   the character, and kill it. Close the Debug menu when it is open, because
+   `Escape` closes it first, then release the target with `Escape` and press
+   `3` with no target. Expected result: the heal lands on the character as in
+   step 2. A wolf that is left alive keeps biting, and its bites can kill the
+   character.
 4. Once Mend's cooldown ended, press `3` and walk with a click on the ground or
    a movement key during the cast. Expected result: the cast bar flashes red,
    `Cast cancelled.` shows, no mana is spent, and slot 3 starts no cooldown.
