@@ -14,6 +14,7 @@ namespace Mmorpg.WorldData.Abilities
         public string revision;
         public float globalCooldownSeconds;
         public AbilityJsonDefinition[] abilities;
+        public ConsumableJsonDefinition[] consumables;
 
         public AbilityCatalogRuntimeDocument ToRuntime()
         {
@@ -25,6 +26,9 @@ namespace Mmorpg.WorldData.Abilities
                 GlobalCooldownSeconds = globalCooldownSeconds,
                 Abilities = (abilities ?? Array.Empty<AbilityJsonDefinition>())
                     .Select(ability => ability?.ToRuntime())
+                    .ToArray(),
+                Consumables = (consumables ?? Array.Empty<ConsumableJsonDefinition>())
+                    .Select(consumable => consumable?.ToRuntime())
                     .ToArray()
             };
         }
@@ -65,6 +69,28 @@ namespace Mmorpg.WorldData.Abilities
                 CooldownSeconds = cooldownSeconds,
                 GlobalCooldown = globalCooldown,
                 UsableWhileMoving = usableWhileMoving,
+                Effects = (effects ?? Array.Empty<AbilityJsonEffect>())
+                    .Select(effect => effect?.ToRuntime())
+                    .ToArray()
+            };
+        }
+    }
+
+    [Serializable]
+    public sealed class ConsumableJsonDefinition
+    {
+        public string itemId;
+        public string cooldownGroup;
+        public float cooldownSeconds;
+        public AbilityJsonEffect[] effects;
+
+        public ConsumableDefinition ToRuntime()
+        {
+            return new ConsumableDefinition
+            {
+                ItemId = itemId,
+                CooldownGroup = cooldownGroup,
+                CooldownSeconds = cooldownSeconds,
                 Effects = (effects ?? Array.Empty<AbilityJsonEffect>())
                     .Select(effect => effect?.ToRuntime())
                     .ToArray()

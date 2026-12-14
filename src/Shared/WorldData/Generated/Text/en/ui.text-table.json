@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "1ca747b4763b7bdb20b4c600bae5797e184e89b184d0c708499f7025d864119d",
+  "revision": "d1f33ffbf8b17fbd88dae4eb49178b1ae63c1f78e4e92842c1c54d89adf42044",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -423,6 +423,18 @@
     {
       "key": "ui/common/currency-amount",
       "text": "{amount} {currency}"
+    },
+    {
+      "key": "ui/common/duration-minutes",
+      "text": "{minutes} min"
+    },
+    {
+      "key": "ui/common/duration-minutes-seconds",
+      "text": "{minutes} min {seconds} s"
+    },
+    {
+      "key": "ui/common/duration-seconds",
+      "text": "{seconds} s"
     },
     {
       "key": "ui/common/either",
@@ -1045,6 +1057,14 @@
       "text": "{category}  \u00B7  Quantity {quantity} / {maximum}"
     },
     {
+      "key": "ui/inventory/tooltip-cooldown",
+      "text": "Cooldown: {duration}"
+    },
+    {
+      "key": "ui/inventory/tooltip-cooldown-left",
+      "text": "Ready in {duration}"
+    },
+    {
       "key": "ui/inventory/tooltip-equips",
       "text": "Equips to {slots}"
     },
@@ -1079,6 +1099,14 @@
     {
       "key": "ui/inventory/tooltip-stat-percent",
       "text": "{sign}{value} % {stat}"
+    },
+    {
+      "key": "ui/inventory/tooltip-use-heal",
+      "text": "Use: Restores {amount} health."
+    },
+    {
+      "key": "ui/inventory/tooltip-use-mana",
+      "text": "Use: Restores {amount} mana."
     },
     {
       "key": "ui/inventory/tooltip-weapon-damage",
@@ -1403,6 +1431,10 @@
     {
       "key": "ui/items/unequip-over-carry-cap",
       "text": "Unequipping this item would exceed the 140 percent carry cap."
+    },
+    {
+      "key": "ui/items/use-not-carried",
+      "text": "You do not carry that item."
     },
     {
       "key": "ui/items/wait-for-bag",

@@ -1,0 +1,17 @@
+{
+    "itemId": "potion.minor_mana",
+    "cooldownGroup": "potion",
+    "cooldownSeconds": 60,
+    "effects": [
+        {
+            "kind": "restore_mana",
+            "recipient": "self",
+            "amount": {
+                "base": 30,
+                "weaponPercent": 0,
+                "stat": null,
+                "statPercent": 0
+            }
+        }
+    ]
+}

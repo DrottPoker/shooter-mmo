@@ -203,6 +203,22 @@
       "text": "The connection to the shard was lost. Try again shortly."
     },
     {
+      "key": "message/consumable_busy",
+      "text": "You are already using an item."
+    },
+    {
+      "key": "message/consumable_no_effect",
+      "text": "That would have no effect."
+    },
+    {
+      "key": "message/consumable_on_cooldown",
+      "text": "That is not ready yet."
+    },
+    {
+      "key": "message/consumable_unknown",
+      "text": "That item cannot be used."
+    },
+    {
       "key": "message/corpse_emptied",
       "text": "The corpse is empty."
     },
@@ -409,6 +425,10 @@
     {
       "key": "message/item_destroy_forbidden",
       "text": "That item cannot be destroyed."
+    },
+    {
+      "key": "message/item_not_carried",
+      "text": "You do not carry that item."
     },
     {
       "key": "message/item_not_found",

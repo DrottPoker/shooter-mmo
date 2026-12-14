@@ -274,6 +274,11 @@ namespace Mmorpg.Client.Ui
                 abilityController.CastCancelled += OnCastCancelled;
             }
 
+            if (inventoryController != null)
+            {
+                inventoryController.UseCompleted += OnUseCompleted;
+            }
+
             subscribed = true;
             OnCombatStateChanged();
             LateUpdate();
@@ -311,6 +316,11 @@ namespace Mmorpg.Client.Ui
                 abilityController.BarChanged -= OnBarChanged;
                 abilityController.BarChangeCompleted -= OnBarChangeCompleted;
                 abilityController.CastCancelled -= OnCastCancelled;
+            }
+
+            if (inventoryController != null)
+            {
+                inventoryController.UseCompleted -= OnUseCompleted;
             }
 
             subscribed = false;
@@ -794,6 +804,17 @@ namespace Mmorpg.Client.Ui
             messageLine.Show(
                 HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, ability),
                 now);
+        }
+
+        // A use of an item, such as a potion, that the worker refused says why on the line.
+        private void OnUseCompleted(RealtimeItemOperationResult result)
+        {
+            if (result == null || result.Succeeded || messageLine == null)
+            {
+                return;
+            }
+
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Time.unscaledTime);
         }
 
         // A bar change that the worker refused says why on the line; the bar stays as the worker

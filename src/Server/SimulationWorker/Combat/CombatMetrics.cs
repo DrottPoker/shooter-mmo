@@ -17,6 +17,7 @@ public sealed class CombatMetrics : IDisposable
     private readonly Meter meter = new(MeterName);
     private readonly Counter<long> attacks;
     private readonly Counter<long> abilities;
+    private readonly Counter<long> consumables;
     private readonly Counter<long> casts;
     private readonly Counter<long> heals;
     private readonly Counter<long> healthRestored;
@@ -39,6 +40,7 @@ public sealed class CombatMetrics : IDisposable
     {
         attacks = meter.CreateCounter<long>("simulation_worker.combat.attacks");
         abilities = meter.CreateCounter<long>("simulation_worker.combat.abilities");
+        consumables = meter.CreateCounter<long>("simulation_worker.combat.consumables");
         casts = meter.CreateCounter<long>("simulation_worker.combat.casts");
         heals = meter.CreateCounter<long>("simulation_worker.combat.heals");
         healthRestored = meter.CreateCounter<long>("simulation_worker.combat.health_restored");
@@ -77,6 +79,14 @@ public sealed class CombatMetrics : IDisposable
     public void RecordAbility(string outcome)
     {
         abilities.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+    }
+
+    // Outcome is used, a spent consumable; refused, a use that a check or its spend refused;
+    // retried, one more call after an answer that may hide a commit; or uncertain, a use whose
+    // every call ended so, which may have spent the item without an effect.
+    public void RecordConsumable(string outcome)
+    {
+        consumables.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
     }
 
     // Outcome is started, released, or cancelled.

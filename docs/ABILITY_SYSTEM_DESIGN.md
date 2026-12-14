@@ -113,6 +113,13 @@ One drop is one stored change of the whole bar, and the slots change only when
 the worker sends the stored bar. The Debug menu's Abilities tab keeps its bar
 section as a check. What the player sees is in [Combat](GAME_FEATURES.md#combat).
 
+Implemented as well: [consumables](#consumables), with the Minor Healing Potion
+and the Minor Mana Potion, which share one cooldown group; their numbers are in
+[Abilities](../content/README.md#abilities). A right-click on a carried potion in
+the inventory uses it, the worker checks it and GameService spends one, and the
+tooltip shows what it restores and its cooldown, as
+[Combat](GAME_FEATURES.md#combat) describes. The action bar does not exist yet.
+
 Planned: everything else below, in the order of [First Slices](#first-slices):
 the target rules of the caster only and of no target, the action bar and its
 storage, the cast of other characters and of the target in the target frame,
@@ -175,6 +182,7 @@ written once in code and takes its numbers from content.
 | --- | --- |
 | Damage | Deals an [amount](#amounts) of one damage type as an attack of one combat style |
 | Heal | Restores an [amount](#amounts) of health |
+| Restore mana | Restores an amount of mana up to the maximum, only from a [consumable](#consumables) |
 | Apply status | Puts a status effect on the recipient for a time: a buff, a debuff, damage or healing over time, a slow, or a root |
 | Remove status | Removes status effects of a kind, such as a cleanse |
 | Move | Moves the caster, such as a dash or a blink |
@@ -184,9 +192,9 @@ written once in code and takes its numbers from content.
 - Every effect names its recipient: the target of the trigger, or the one who
   triggered it. An ability holds a list of effects, so one ability may damage
   its target and heal its caster. The first abilities hold one effect each.
-- Damage and Heal are the first effects built. Status effects are a slice of
-  their own, because they need time, stacking rules, and a place in the
-  interface.
+- Damage and Heal are the first effects built, and Restore mana for the
+  potions. Status effects are a slice of their own, because they need time,
+  stacking rules, and a place in the interface.
 
 ## Triggers
 
@@ -196,7 +204,7 @@ A trigger decides when effects happen and what they cost.
 | --- | --- | --- |
 | Ability | A slot of the ability bar, or a Mob's brain | Everything in [Ability Definitions](#ability-definitions) |
 | On-hit effect | A hit of an auto attack | Triggers per hit, at full strength also from the off hand, as [Dual Wield](GAME_DESIGN.md#dual-wield) describes |
-| Consumable | A slot of the action bar, or the item in the inventory | Spends the item; has the consumable cooldowns and never the global cooldown |
+| Consumable | A slot of the action bar, or the item in the inventory | Spends the item; has its cooldown group and never the global cooldown, as [Consumables](#consumables) describes |
 | Mob ability | The Mob's brain | The same definitions as a player's ability, in a catalog entry of its own |
 
 The auto attack is not a trigger of this system. It keeps its swing timers and
@@ -352,9 +360,10 @@ with the reason otherwise, which the client shows:
   is used, at the start of a cast, and a cancelled cast does not give it back.
 - Defensive and movement abilities are generally free of the global cooldown,
   set per ability.
-- Consumables never start or obey the global cooldown. They have the shared
-  potion cooldown and the other consumable cooldowns of
-  [Magic And Mana](GAME_DESIGN.md#magic-and-mana).
+- Consumables never start or obey the global cooldown. Each has a cooldown
+  group, such as the shared potion cooldown of
+  [Magic And Mana](GAME_DESIGN.md#magic-and-mana), as
+  [Consumables](#consumables) describes.
 - Mana and ammunition are the only resources. No ability builds or spends a
   resource of its own.
 
@@ -371,6 +380,49 @@ with the reason otherwise, which the client shows:
 - A friendly ability never engages: it keeps the attack target and starts no
   attack. An attack on a hostile goes on after the heal's cast as after any
   cast.
+
+### Consumables
+
+A consumable is an item definition that the ability catalog names with its
+cooldown group, its cooldown, and one to four effects, as
+[Abilities](../content/README.md#abilities) describes. As built:
+
+- A consumable lands on its user only, with a Heal or a Restore mana effect of
+  a base amount: no weapon share, no stat share, no random roll, and never a
+  critical hit. A heal sends `Healed`; restored mana sends no event.
+- The use is an item operation in the character's queue of item operations. The
+  worker checks it when it starts there, not when it arrives, in this order:
+  the character lives, the item is a consumable, no other use of the character
+  is on its way, its cooldown group is not cooling down, and at least one
+  effect would restore something. A character whose combat is not active,
+  such as during a place change, is refused with `combat_unavailable`, as an
+  ability intent is. A refused use never reaches GameService.
+- GameService spends one item of the definition from the first carried stack:
+  the Permanent Inventory before the equipped Bag, each by slot. Never the
+  Bank, Recovery Storage, or equipment.
+- A committed spend starts the group's cooldown at once, and the effects land
+  in the next combat phase, after the abilities and before the attacks. A
+  failed spend starts nothing.
+- A character that dies while the spend is on its way keeps the spent item and
+  the started cooldown but gets no effect, also when it lives again by the time
+  the spend commits. The combat session marks the use as void when the death
+  begins. A character that lives on through a place change or a reconnect
+  during the spend gets the effects. A character that is dead when the effects
+  would land gets nothing either.
+- An answer of GameService that may hide a commit, a timeout, an unreachable
+  service, or a server error, asks again with the same operation id, at most
+  three calls in all, half a second apart, which GameService answers from the
+  stored result once the first call committed. Every repeated call counts as
+  `retried` in `simulation_worker.combat.consumables`. When every call ends so,
+  the use ends as not committed, counts as `uncertain`, starts no cooldown,
+  and the client reloads its inventory. Such a use may still have spent the
+  item without an effect: that is the one way a potion can be lost.
+- A use needs no global cooldown and starts none. It ignores the equipment
+  lockout, a cast, movement, combat, range, and the bars, cancels nothing, and
+  leaves the attack target and the combat state as they were.
+- Every consumable of one group shares its cooldown, so the two potions share
+  one. The cooldowns live in the simulation beside the ability cooldowns and
+  are lost at a logout.
 
 ## The Target
 
@@ -441,7 +493,7 @@ The target frame shows the target's name, health, cast, and status effects.
 | Part | Owns |
 | --- | --- |
 | Content and the catalog compiler | Ability definitions, their validation, and the shared rules that the server and the client both read |
-| SimulationWorker | Every requirement, the cast, the cooldowns, the amounts, the effects, status effects, and Mob abilities |
+| SimulationWorker | Every requirement, the cast, the cooldowns, the consumable cooldown groups, the amounts, the effects, status effects, and Mob abilities |
 | GameService | The stored bars of a character, and the item transaction that spends a consumable |
 | Unity client | The bars, the target frame, the cast bar, the notices, and the animations |
 
@@ -458,6 +510,10 @@ The target frame shows the target's name, health, cast, and status effects.
   owning character.
 - Cooldowns live in the simulation. Whether a long cooldown survives a logout
   is decided when an ability needs it.
+- A consumable's use goes the path of the item operations: the worker checks
+  it, GameService spends the item, and the worker starts the cooldown group and
+  applies the effects. The client sends the item definition and never predicts
+  the cooldown or the effect.
 
 ## First Slices
 
@@ -494,6 +550,7 @@ The target frame shows the target's name, health, cast, and status effects.
 - Which abilities exist beyond the first three?
 - Can a heal be a critical hit? As built, none is.
 - Which keys do the action bar's slots use?
+- Does a consumable cooldown survive a logout? As built, it is lost.
 - Does a Mob's cast show the same cast bar and obey the same interrupt rules as
   a player's?
 - Which status effects exist first, and how do two of the same kind stack?

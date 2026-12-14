@@ -176,9 +176,14 @@ namespace Mmorpg.SharedTests
                 "04 03 02 01 31 03 02 01 02 11 00 61 62 69 6c 69 " +
                 "74 79 2e 66 69 72 65 5f 62 6f 6c 74 f4 03 02 01 " +
                 "14 00 61 62 69 6c 69 74 79 2e 68 65 61 76 79 5f " +
-                "73 74 72 69 6b 65 68 04 02 01",
+                "73 74 72 69 6b 65 68 04 02 01 00",
+            ["Combat/OwnerAbilityState/consumable cooldowns"] =
+                "04 03 02 01 00 00 00 00 01 14 00 61 62 69 6c 69 " +
+                "74 79 2e 68 65 61 76 79 5f 73 74 72 69 6b 65 68 " +
+                "04 02 01 02 06 00 65 6c 69 78 69 72 00 04 02 01 " +
+                "06 00 70 6f 74 69 6f 6e 34 12 02 01",
             ["Combat/OwnerAbilityState/none"] =
-                "ff ff ff ff 00 00 00 00 00",
+                "ff ff ff ff 00 00 00 00 00 00",
             ["Combat/OwnerCharacterStats/full sheet"] =
                 "0c 06 00 68 65 61 6c 74 68 6e 00 00 00 04 00 6d " +
                 "61 6e 61 64 00 00 00 0b 00 6d 65 6c 65 65 5f 70 " +
@@ -458,6 +463,10 @@ namespace Mmorpg.SharedTests
                 "27 28 29 2a 2b 2c 2d 2e 2f 06 00 00 00 00 00 00 " +
                 "00 40 41 42 43 44 45 46 47 48 49 4a 4b 4c 4d 4e " +
                 "4f 07 00 00 00 00 00 00 00",
+            ["Items/ItemOperationIntent/use"] =
+                "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
+                "09 05 00 00 00 00 00 00 00 14 00 70 6f 74 69 6f " +
+                "6e 2e 6d 69 6e 6f 72 5f 68 65 61 6c 69 6e 67",
             ["Items/ItemOperationIntent/unequip"] =
                 "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +
                 "03 05 00 00 00 00 00 00 00 20 21 22 23 24 25 26 " +

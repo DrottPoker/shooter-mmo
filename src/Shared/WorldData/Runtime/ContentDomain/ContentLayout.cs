@@ -338,6 +338,23 @@ namespace Mmorpg.WorldData.Content
             return ListIdFiles(directory);
         }
 
+        // The consumables of the ability catalog, one file per item id, next to the ability
+        // definitions.
+        public static string ConsumablesDirectory(string abilitiesDirectory)
+        {
+            return Path.Combine(abilitiesDirectory, Abilities.AbilityCatalogFormat.ConsumablesDirectoryName);
+        }
+
+        // Lists consumable files under the same naming rules. A catalog without consumables has
+        // no consumables directory.
+        public static ContentDefinitionFile[] ListConsumableFiles(string abilitiesDirectory)
+        {
+            var directory = ConsumablesDirectory(abilitiesDirectory);
+            return Directory.Exists(directory)
+                ? ListIdFiles(directory)
+                : Array.Empty<ContentDefinitionFile>();
+        }
+
         // Lists vendor profile files under the same naming rules. A catalog without vendors
         // has no vendors directory.
         public static ContentDefinitionFile[] ListVendorFiles(string itemsDirectory)

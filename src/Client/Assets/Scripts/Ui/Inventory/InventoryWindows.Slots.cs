@@ -41,7 +41,7 @@ namespace Mmorpg.Client.Ui
                 CanDropOnContainer(container, slot, payload, out reason);
             spec.OnDrop = payload => DropOnContainer(container, slot, payload);
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot), UseLines(item.DefinitionId))
                 : specialized ? EmptySlotTooltip(description) : string.Empty;
             return spec;
         }
@@ -91,7 +91,7 @@ namespace Mmorpg.Client.Ui
             }
 
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot), UseLines(item.DefinitionId))
                 : "<b>" + slotName + "</b>\n" + (blocker != null
                     ? InventorySlotPresentation.BlockedSlotText(state.Catalog, blocker)
                     : InventorySlotPresentation.EmptyEquipmentSlotText(texts, state.Catalog, equipmentSlot.SlotId));
@@ -147,7 +147,7 @@ namespace Mmorpg.Client.Ui
                 CanDropOnCorpse(section, slot, payload, out reason);
             spec.OnDrop = payload => DropOnCorpse(section, slot, payload);
             spec.Tooltip = item != null
-                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot))
+                ? InventorySlotPresentation.BuildItemTooltip(state.Catalog, item, description, InventorySlotPresentation.MainHandItem(state.FullSnapshot), UseLines(item.DefinitionId))
                 : label.Length > 0 ? EmptySlotTooltip(description) : string.Empty;
             return spec;
         }
@@ -172,7 +172,8 @@ namespace Mmorpg.Client.Ui
                 state.Catalog,
                 item,
                 Text("ui/inventory/recovery-delivery-slot"),
-                InventorySlotPresentation.MainHandItem(state.FullSnapshot));
+                InventorySlotPresentation.MainHandItem(state.FullSnapshot),
+                UseLines(item.DefinitionId));
             return spec;
         }
 
@@ -395,9 +396,27 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
+            // A carried consumable that neither a vendor nor the shown Bank takes is used.
+            // Shift+right-click still moves half of the stack.
+            if (!half && !IsBankShown() && IsCarriedConsumable(state, item))
+            {
+                Report(interactions.Use(item));
+                return;
+            }
+
             Report(half
                 ? interactions.QuickMoveItemPart(item, IsBankShown())
                 : interactions.QuickMoveItem(item, IsBankShown()));
+        }
+
+        // Whether a right-click on the item uses it: a consumable that the character carries.
+        private bool IsCarriedConsumable(InventoryClientState state, InventoryItem item)
+        {
+            return consumables != null
+                && consumables.TryGet(item.DefinitionId, out _)
+                && state.TryFindItem(item.ItemInstanceId, out _, out var location)
+                && location.Kind == InventoryItemLocationKind.Container
+                && ItemContainerTypeIds.IsCarried(location.ContainerType);
         }
 
         // The Bank takes right-clicked items only while its tab shows.

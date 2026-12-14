@@ -1,13 +1,15 @@
 namespace Mmorpg.SimulationWorker.Combat;
 
-// The ability cooldowns of one character: the end tick of the global cooldown and of every
-// ability's own cooldown that may still run, by ability id in ordinal order. A cooldown is over
+// The ability cooldowns of one character: the end tick of the global cooldown, of every
+// ability's own cooldown, and of every consumable cooldown group that may still run, by ability
+// id and by group in ordinal order. A cooldown is over
 // once the server tick reached its end tick. Ended cooldowns are pruned every tick, so no end
 // tick lies far enough behind for the wrap of the server tick to make it look ahead again.
 // Death, respawn, a place change, and an equipment change leave them as they are. Loop-confined.
 public sealed class AbilityCooldowns
 {
     private readonly SortedDictionary<string, uint> endTicks = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, uint> groupEndTicks = new(StringComparer.Ordinal);
     private readonly List<string> ended = [];
 
     // The end tick of the global cooldown, or null when none runs.
@@ -16,7 +18,10 @@ public sealed class AbilityCooldowns
     // The abilities whose own cooldown may still run, with their end ticks, in ordinal order.
     public IReadOnlyDictionary<string, uint> EndTicks => endTicks;
 
-    public bool IsEmpty => GlobalEndTick is null && endTicks.Count == 0;
+    // The consumable cooldown groups that may still run, with their end ticks, in ordinal order.
+    public IReadOnlyDictionary<string, uint> GroupEndTicks => groupEndTicks;
+
+    public bool IsEmpty => GlobalEndTick is null && endTicks.Count == 0 && groupEndTicks.Count == 0;
 
     public bool IsGlobalCooldownRunning(uint serverTick)
     {
@@ -27,6 +32,20 @@ public sealed class AbilityCooldowns
     {
         ArgumentNullException.ThrowIfNull(abilityId);
         return endTicks.TryGetValue(abilityId, out var end) && !CombatTicks.IsReached(serverTick, end);
+    }
+
+    public bool IsGroupRunning(string group, uint serverTick)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return groupEndTicks.TryGetValue(group, out var end) && !CombatTicks.IsReached(serverTick, end);
+    }
+
+    // A consumable of the group was used at the server tick: the group's cooldown starts, at least
+    // one tick long. A consumable never starts or obeys the global cooldown.
+    public void StartGroup(string group, uint cooldownTicks, uint serverTick)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        groupEndTicks[group] = unchecked(serverTick + Math.Max(1u, cooldownTicks));
     }
 
     // The ability was used at the server tick: its own cooldown and, when it obeys it, the global
@@ -58,23 +77,29 @@ public sealed class AbilityCooldowns
             GlobalEndTick = null;
         }
 
-        if (endTicks.Count == 0)
+        PruneEnded(endTicks, serverTick);
+        PruneEnded(groupEndTicks, serverTick);
+    }
+
+    private void PruneEnded(SortedDictionary<string, uint> ends, uint serverTick)
+    {
+        if (ends.Count == 0)
         {
             return;
         }
 
         ended.Clear();
-        foreach (var (abilityId, end) in endTicks)
+        foreach (var (key, end) in ends)
         {
             if (CombatTicks.IsReached(serverTick, end))
             {
-                ended.Add(abilityId);
+                ended.Add(key);
             }
         }
 
-        foreach (var abilityId in ended)
+        foreach (var key in ended)
         {
-            endTicks.Remove(abilityId);
+            ends.Remove(key);
         }
     }
 }

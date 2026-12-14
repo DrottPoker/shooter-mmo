@@ -28,7 +28,7 @@ public sealed class ItemCommandCatalogTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(30, constants.Length);
+        Assert.Equal(31, constants.Length);
         Assert.Equal(constants, kinds);
     }
 
@@ -121,7 +121,7 @@ public sealed class ItemCommandCatalogTests
 
         Assert.Equal(3, sources.Length);
         Assert.All(handlerSources, group => Assert.Single(group));
-        Assert.Equal(20, handlerTypes.Length);
+        Assert.Equal(21, handlerTypes.Length);
         Assert.Equal(
             handlerTypes,
             handlerSources.Select(group => group.Key.FullName!).Order(StringComparer.Ordinal));

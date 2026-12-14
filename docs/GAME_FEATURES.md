@@ -691,7 +691,8 @@ wall and leaves the lake through its south wall. See
     `ability.fire_bolt: ability_weapon_required`, `Cast` the character's
     running cast, such as `ability.fire_bolt until tick 1360, 1.2 s left`, or `none`, and
     `Cooldowns` the running cooldowns in seconds, the global cooldown as
-    `global`. The client checks
+    `global`, and `Item cooldowns` the running cooldown groups of items, such
+    as `potion 41.5 s`. The client checks
     nothing itself, so every refusal shows its code there. Its `Ability bar`
     section stays as a check beside the Abilities window: `Bar` lists the filled slots as the worker sent them, `Slot` steps
     through the ten slots, one button per development ability places it in the
@@ -1177,9 +1178,9 @@ personal, and its progress survives death, leaving, and Shard switches.
   `Trade` tab, titled `General Store`, with the current balance. Trading works
   only while the interaction stays open; walking out of range closes it and the
   window.
-- The General Store sells arrows, a potion, food, both gathering tools, clothes,
-  a helm, the melee and magic weapons, and the shield at 100 percent of each
-  item's value, with unlimited stock. Its offers are the vendor profile
+- The General Store sells arrows, a healing and a mana potion, food, both
+  gathering tools, clothes, a helm, the melee and magic weapons, and the shield
+  at 100 percent of each item's value, with unlimited stock. Its offers are the vendor profile
   `content/items/vendors/vendor.city_general_store.json`, and the item values
   are in the item definitions; see
   [Vendor Profiles](../content/items/README.md#vendor-profiles).
@@ -1581,6 +1582,25 @@ Combat is target based and server authoritative:
   above the bar says `Your ability bar is still being saved.`; a change the
   worker refuses shows its reason there, such as
   `That ability cannot go on your bar.`
+- A right-click on a carried Minor Healing Potion or Minor Mana Potion in the
+  Inventory window drinks it, unless the open Trade tab or the shown Bank tab
+  takes the item, as a right-click always did; Shift+right-click still moves
+  half the stack. The healing potion restores health and the mana potion
+  mana, never more than is missing, in the next combat tick; the heal shows a
+  green number like Mend's. The worker spends one potion from the first
+  carried stack of its kind, the Permanent Inventory before the Bag, which need
+  not be the stack clicked. Both potions share one cooldown, which starts when
+  the potion is spent. The amounts and the cooldown are in
+  [Abilities](../content/README.md#abilities). A potion works while casting, moving,
+  in combat, during the global cooldown, and right after an equipment change,
+  and it cancels nothing and changes neither the target nor the attack. The
+  line above the bar says why a potion was refused: `That is not ready yet.`,
+  `That would have no effect.` on full health or mana, `You are already using
+  an item.`, or `You do not carry that item.` The inventory windows never show
+  a refused use, and items moved after it stay where they were moved. A
+  potion's tooltip adds a `Use:` line with what it restores and a `Cooldown:`
+  line, and while the cooldown runs, the time left, such as `Ready in 42 s`,
+  counting down. The cooldown is lost at a logout.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m

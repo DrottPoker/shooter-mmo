@@ -49,6 +49,7 @@ internal static class ItemOperationQuantityEffects
         ItemOperationKinds.Destroy,
         ItemOperationKinds.ConsumeQuantity,
         ItemOperationKinds.ConsumeEquippedAmmunition,
+        ItemOperationKinds.ConsumeCarriedItem,
         ItemOperationKinds.ExpireCorpse,
         ItemOperationKinds.ExpireRecoveryDelivery,
         ItemOperationKinds.ProcessPlayerDeath

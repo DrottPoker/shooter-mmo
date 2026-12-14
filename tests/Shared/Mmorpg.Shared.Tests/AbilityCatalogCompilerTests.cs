@@ -117,8 +117,8 @@ public sealed class AbilityCatalogCompilerTests
     }
 
     [Theory]
-    [InlineData(0, "formatVersion must be 1.")]
-    [InlineData(2, "formatVersion must be 1.")]
+    [InlineData(0, "formatVersion must be 2.")]
+    [InlineData(1, "formatVersion must be 2.")]
     public void TheCatalogNeedsItsFormat(int formatVersion, string error)
     {
         var catalog = Catalog(Strike());
@@ -788,13 +788,13 @@ public sealed class AbilityCatalogCompilerTests
     public void ARuntimeCatalogHasItsFormatAndUniqueAbilities()
     {
         var catalog = Compile(Strike());
-        catalog.FormatVersion = 2;
+        catalog.FormatVersion = 1;
         catalog.GlobalCooldownSeconds = 0f;
         catalog.Abilities = [catalog.Abilities[0], catalog.Abilities[0]];
 
         var errors = RuntimeErrors(catalog);
 
-        Assert.Contains("runtime ability catalog formatVersion must be 1.", errors);
+        Assert.Contains("runtime ability catalog formatVersion must be 2.", errors);
         Assert.Contains("runtime ability catalog globalCooldownSeconds must be above 0 and at most 10.", errors);
         Assert.Contains("runtime ability catalog holds a missing, invalid, or duplicate ability 'ability.test_strike'.", errors);
     }
@@ -816,6 +816,294 @@ public sealed class AbilityCatalogCompilerTests
         Assert.Contains(
             "runtime ability ability.test_strike.effects[0].amount.weaponPercent takes a share of a magic weapon, which does not match the ability's combatStyle 'melee'.",
             Assert.Throws<AbilityValidationException>(() => AbilityItemReferences.Validate(catalog, restyled)).Errors);
+    }
+
+    [Fact]
+    public void ConsumablesCompileInItemIdOrderAndChangeTheRevision()
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion("potion.minor_mana", AbilityEffectKindIds.RestoreMana, 30), Potion()];
+
+        var compiled = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+
+        Assert.Equal(["potion.minor_healing", "potion.minor_mana"], compiled.Consumables.Select(consumable => consumable.ItemId));
+        var healing = compiled.Consumables[0];
+        Assert.Equal("potion", healing.CooldownGroup);
+        Assert.Equal(60f, healing.CooldownSeconds);
+        var effect = Assert.Single(healing.Effects);
+        Assert.Equal(AbilityEffectKindIds.Heal, effect.Kind);
+        Assert.Equal(AbilityEffectRecipientIds.Self, effect.Recipient);
+        Assert.Equal(string.Empty, effect.DamageType);
+        Assert.Equal(string.Empty, effect.Amount.Stat);
+        Assert.Equal(40, effect.Amount.Base);
+        AbilityCatalogCompiler.ValidateRuntime(compiled);
+        AbilityItemReferences.Validate(compiled, Items.Value);
+        Assert.Empty(Compile(Strike()).Consumables);
+
+        var baseline = compiled.Revision;
+        var changes = new List<Action<ConsumableAuthoringEntry>>
+        {
+            consumable => consumable.CooldownGroup = "elixir",
+            consumable => consumable.CooldownSeconds = 30f,
+            consumable => consumable.Effects[0].Amount.Base = 41,
+            consumable => consumable.Effects[0].Kind = AbilityEffectKindIds.RestoreMana
+        };
+        foreach (var change in changes)
+        {
+            var changed = Catalog(Strike());
+            changed.Consumables = [Potion("potion.minor_mana", AbilityEffectKindIds.RestoreMana, 30), Potion()];
+            change(changed.Consumables[1]);
+            Assert.NotEqual(baseline, AbilityCatalogCompiler.Compile(changed, Items.Value).Revision);
+        }
+    }
+
+    [Fact]
+    public void AConsumableNamesAKnownItemOnce()
+    {
+        var unknown = Potion("potion.missing");
+        var invalid = Potion("Potion");
+        Assert.Contains("consumables[0].itemId names unknown item 'potion.missing'.", ConsumableErrors(unknown));
+        Assert.Contains("consumables[0].itemId must be a content identifier.", ConsumableErrors(invalid));
+        Assert.Contains("consumables contains duplicate itemId 'potion.minor_healing'.", ConsumableErrors(Potion(), Potion()));
+        Assert.Contains("consumables[1] is required.", ConsumableErrors(Potion(), null!));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Potion")]
+    [InlineData("_potion")]
+    [InlineData("potion_")]
+    [InlineData("potion.group")]
+    [InlineData("potion-group")]
+    public void TheCooldownGroupIsALowerSnakeName(string? group)
+    {
+        var potion = Potion();
+        potion.CooldownGroup = group;
+
+        Assert.Contains(
+            "consumables[0].cooldownGroup must be a lower_snake name of at most 64 characters.",
+            ConsumableErrors(potion));
+    }
+
+    [Fact]
+    public void TheCooldownGroupHasItsLength()
+    {
+        var potion = Potion();
+        potion.CooldownGroup = new string('a', AbilityContentRules.MaximumCooldownGroupLength);
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [potion];
+        AbilityCatalogCompiler.Compile(catalog, Items.Value);
+
+        potion.CooldownGroup += "a";
+
+        Assert.Contains(
+            "consumables[0].cooldownGroup must be a lower_snake name of at most 64 characters.",
+            ConsumableErrors(potion));
+    }
+
+    // Every group may run at once and the owner's ability state carries every running group, so
+    // a catalog has at most as many groups as the protocol carries.
+    [Fact]
+    public void TheConsumablesUseAtMostTheGroupsThatTheOwnerStateCarries()
+    {
+        static ConsumableAuthoringEntry[] Groups(int count)
+        {
+            return Enumerable.Range(0, count).Select(index =>
+            {
+                var potion = Potion("potion.test_" + index.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+                potion.CooldownGroup = "group_" + index.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+                return potion;
+            }).ToArray();
+        }
+
+        const string tooMany = "consumables must use at most 16 cooldown groups, not 17.";
+        Assert.DoesNotContain(ConsumableErrors(Groups(16)), error => error.Contains("cooldown groups", StringComparison.Ordinal));
+        Assert.Contains(tooMany, ConsumableErrors(Groups(17)));
+
+        // Many consumables may share one group.
+        var shared = Groups(17);
+        foreach (var potion in shared)
+        {
+            potion.CooldownGroup = "potion";
+        }
+
+        Assert.DoesNotContain(ConsumableErrors(shared), error => error.Contains("cooldown groups", StringComparison.Ordinal));
+
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion()];
+        var runtime = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        var template = runtime.Consumables[0];
+        runtime.Consumables = Enumerable.Range(0, 17).Select(index => new ConsumableDefinition
+        {
+            ItemId = "potion.test_" + index.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+            CooldownGroup = "group_" + index.ToString("00", System.Globalization.CultureInfo.InvariantCulture),
+            CooldownSeconds = template.CooldownSeconds,
+            Effects = template.Effects
+        }).ToArray();
+        AbilityCatalogCompiler.Stamp(runtime);
+
+        Assert.Contains(tooMany, RuntimeErrors(runtime));
+    }
+
+    [Fact]
+    public void TheConsumableLimitsAreTheProtocolLimits()
+    {
+        Assert.Equal(Mmorpg.GameProtocol.RealtimeProtocolLimits.MaximumCooldownGroupLength, AbilityContentRules.MaximumCooldownGroupLength);
+        Assert.Equal(Mmorpg.GameProtocol.RealtimeProtocolLimits.MaximumConsumableCooldowns, AbilityContentRules.MaximumCooldownGroups);
+    }
+
+    [Theory]
+    [InlineData(null, "consumables[0].cooldownSeconds is required.")]
+    [InlineData(0f, "consumables[0].cooldownSeconds must be above 0 and at most 3600.")]
+    [InlineData(-1f, "consumables[0].cooldownSeconds must be above 0 and at most 3600.")]
+    [InlineData(3600.5f, "consumables[0].cooldownSeconds must be above 0 and at most 3600.")]
+    [InlineData(float.NaN, "consumables[0].cooldownSeconds must be above 0 and at most 3600.")]
+    public void TheCooldownIsAboveZeroAndWithinItsLimit(float? seconds, string error)
+    {
+        var potion = Potion();
+        potion.CooldownSeconds = seconds;
+
+        Assert.Contains(error, ConsumableErrors(potion));
+    }
+
+    [Fact]
+    public void AConsumableHoldsOneToFourEffects()
+    {
+        var none = Potion();
+        none.Effects = [];
+        var five = Potion();
+        five.Effects = Enumerable.Range(0, 5).Select(_ => SelfEffect(AbilityEffectKindIds.Heal, 1)).ToArray();
+        var missing = Potion();
+        missing.Effects = [missing.Effects[0], null!];
+
+        Assert.Contains("consumables[0].effects must hold between 1 and 4 effects.", ConsumableErrors(none));
+        Assert.Contains("consumables[0].effects must hold between 1 and 4 effects.", ConsumableErrors(five));
+        Assert.Contains("consumables[0].effects[1] is required.", ConsumableErrors(missing));
+    }
+
+    [Theory]
+    [InlineData(AbilityEffectKindIds.Damage)]
+    [InlineData("poison")]
+    [InlineData(null)]
+    public void AConsumableHealsOrRestoresMana(string? kind)
+    {
+        var potion = Potion();
+        potion.Effects[0].Kind = kind;
+
+        Assert.Contains("consumables[0].effects[0].kind must be heal or restore_mana for a consumable.", ConsumableErrors(potion));
+    }
+
+    [Fact]
+    public void AConsumableEffectLandsOnTheUserWithABaseAmountAlone()
+    {
+        var target = Potion();
+        target.Effects[0].Recipient = AbilityEffectRecipientIds.Target;
+        var typed = Potion();
+        typed.Effects[0].DamageType = "fire";
+        var zero = Potion();
+        zero.Effects[0].Amount.Base = 0;
+        var weapon = Potion();
+        weapon.Effects[0].Amount.WeaponPercent = 10;
+        var stat = Potion();
+        stat.Effects[0].Amount = Amount(40, 0, "healing_power", 10);
+        var missing = Potion();
+        missing.Effects[0].Amount = null;
+
+        Assert.Contains("consumables[0].effects[0].recipient must be 'self' for a consumable.", ConsumableErrors(target));
+        Assert.Contains("consumables[0].effects[0].damageType must be left out for a consumable.", ConsumableErrors(typed));
+        Assert.Contains("consumables[0].effects[0].amount.base must be at least 1 for a consumable.", ConsumableErrors(zero));
+        Assert.Contains(
+            "consumables[0].effects[0].amount must be a base alone for a consumable: no weaponPercent, stat, or statPercent.",
+            ConsumableErrors(weapon));
+        Assert.Contains(
+            "consumables[0].effects[0].amount must be a base alone for a consumable: no weaponPercent, stat, or statPercent.",
+            ConsumableErrors(stat));
+        Assert.Contains("consumables[0].effects[0].amount is required.", ConsumableErrors(missing));
+    }
+
+    [Fact]
+    public void RestoreManaIsOnlyForAConsumable()
+    {
+        var mend = Mend();
+        mend.Effects[0].Kind = AbilityEffectKindIds.RestoreMana;
+
+        Assert.Contains("abilities[0].effects[0].kind 'restore_mana' is only for a consumable.", Errors(mend));
+    }
+
+    [Fact]
+    public void ARuntimeCatalogChecksItsConsumables()
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion(), Potion("potion.minor_mana", AbilityEffectKindIds.RestoreMana, 30)];
+        var withoutList = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        withoutList.Consumables = null!;
+        var unordered = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        unordered.Consumables = [unordered.Consumables[1], unordered.Consumables[0]];
+        var missing = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        missing.Consumables[0].CooldownGroup = null!;
+        var broken = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        broken.Consumables[0].Effects[0].Recipient = AbilityEffectRecipientIds.Target;
+        AbilityCatalogCompiler.Stamp(broken);
+        var duplicate = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        duplicate.Consumables = [duplicate.Consumables[0], duplicate.Consumables[0]];
+
+        Assert.Contains("runtime ability catalog must list its consumables.", RuntimeErrors(withoutList));
+        Assert.Contains("runtime consumable potion.minor_healing is out of item id order.", RuntimeErrors(unordered));
+        Assert.Contains("runtime consumable potion.minor_healing is missing a field or a list entry.", RuntimeErrors(missing));
+        Assert.Contains(
+            "runtime consumable potion.minor_healing.effects[0].recipient must be 'self' for a consumable.",
+            RuntimeErrors(broken));
+        Assert.Contains(
+            "runtime ability catalog holds a missing, invalid, or duplicate consumable 'potion.minor_healing'.",
+            RuntimeErrors(duplicate));
+    }
+
+    [Fact]
+    public void ALoadedCatalogNeedsTheItemOfEveryConsumable()
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = [Potion()];
+        var compiled = AbilityCatalogCompiler.Compile(catalog, Items.Value);
+        var items = ItemCatalogTestData.Compile();
+        items.Definitions = items.Definitions.Where(definition => definition.Id != "potion.minor_healing").ToArray();
+
+        Assert.Contains(
+            "runtime consumable potion.minor_healing.itemId names unknown item 'potion.minor_healing'.",
+            Assert.Throws<AbilityValidationException>(() => AbilityItemReferences.Validate(compiled, items)).Errors);
+    }
+
+    private static IReadOnlyList<string> ConsumableErrors(params ConsumableAuthoringEntry[] consumables)
+    {
+        var catalog = Catalog(Strike());
+        catalog.Consumables = consumables;
+        return CatalogErrors(catalog);
+    }
+
+    // The Minor Healing Potion of the game content: heals its user by 40 on the potion group's
+    // one-minute cooldown.
+    private static ConsumableAuthoringEntry Potion(
+        string itemId = "potion.minor_healing",
+        string kind = AbilityEffectKindIds.Heal,
+        int amount = 40)
+    {
+        return new ConsumableAuthoringEntry
+        {
+            ItemId = itemId,
+            CooldownGroup = "potion",
+            CooldownSeconds = 60f,
+            Effects = [SelfEffect(kind, amount)]
+        };
+    }
+
+    private static AbilityEffectAuthoringEntry SelfEffect(string kind, int amount)
+    {
+        return new AbilityEffectAuthoringEntry
+        {
+            Kind = kind,
+            Recipient = AbilityEffectRecipientIds.Self,
+            Amount = Amount(amount, 0, null, 0)
+        };
     }
 
     private static AbilityCatalogRuntimeDocument Compile(params AbilityAuthoringEntry[] abilities)

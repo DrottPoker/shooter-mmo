@@ -120,6 +120,12 @@ internal sealed class ItemOperationHandler(
         ActiveSimulationSession session,
         RealtimeItemOperationIntent intent)
     {
+        if (intent.OperationKind == RealtimeItemOperationKind.Use)
+        {
+            StartUse(context, session, intent);
+            return;
+        }
+
         combatGate?.ClientOperationStarting(context, MayChangeEquipment(session, intent));
         // Access is evaluated on the loop when the operation starts, while the interaction
         // that grants it is still known to be open.
@@ -131,6 +137,46 @@ internal sealed class ItemOperationHandler(
             accessService.Evaluate(context.PeerId, session),
             combatGate?.RebaseExpectedCharacterRevision(context, intent.ExpectedCharacterRevision)
                 ?? intent.ExpectedCharacterRevision));
+    }
+
+    // The use of a consumable passes combat's checks when it starts, not when it arrives, so a use
+    // that waited behind another sees that use's cooldown. A refused use answers at once, never
+    // reaches GameService, and frees the lane for the next operation. A use names no item
+    // revision, so it is forwarded with the item-state revision that the worker knows.
+    private void StartUse(
+        RealtimePeerContext context,
+        ActiveSimulationSession session,
+        RealtimeItemOperationIntent intent)
+    {
+        var refusal = combatGate is null
+            ? (PlayerCombatAuthority.CombatUnavailableCode, "Combat is not active for this peer.")
+            : combatGate.StartConsumableUse(context, intent.DefinitionId);
+        if (refusal is { } value)
+        {
+            if (peers.TryGetCurrentPeer(context, out var peer))
+            {
+                SendItemOperationRejection(peer, session, intent, value.Code, value.Message);
+            }
+
+            authorityScheduler.Release(context);
+            authorityScheduler.StartNext(context);
+            return;
+        }
+
+        combatGate!.ClientOperationStarting(context, mayChangeEquipment: false);
+        var expectedCharacterRevision = itemStateStore.TryGetItemState(
+                session.CharacterId,
+                session.SimulationSessionId,
+                out var state)
+            ? state!.ItemStateRevision
+            : intent.ExpectedCharacterRevision;
+        operationTracker.Track(authority.RunAsync(
+            this,
+            context,
+            session,
+            intent,
+            accessService.Evaluate(context.PeerId, session),
+            expectedCharacterRevision));
     }
 
     // An operation that may change which item sits in an equipment slot holds attacks
@@ -172,6 +218,16 @@ internal sealed class ItemOperationHandler(
     private void FinalizeOperation(ItemOperationCompleted completed)
     {
         combatGate?.ClientOperationFinished(completed.Session);
+        if (completed.Result.Intent.OperationKind == RealtimeItemOperationKind.Use)
+        {
+            combatGate?.ConsumableUseFinished(
+                completed.Session,
+                completed.Result.Intent.DefinitionId,
+                completed.Result.Succeeded,
+                completed.Result.Attempts,
+                completed.Result.Uncertain);
+        }
+
         authorityScheduler.Release(completed.Context);
         if (!targets.TryResolve(completed.Context, completed.Session, out var target))
         {

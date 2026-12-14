@@ -64,6 +64,8 @@ namespace Mmorpg.Client.Ui
         private CorpseClientController corpseController;
         private WorldInteractionClientController worldInteractionController;
         private CombatClientController combatController;
+        private ClientConsumables consumables;
+        private int consumableCooldownSeconds;
         private GameMessageLog gameMessages;
         private InventoryWindowRequests requests;
         private PlayerBodyLookSetting bodyLook;
@@ -241,7 +243,8 @@ namespace Mmorpg.Client.Ui
             CharacterPreview preview = null,
             WorldInputFocus focus = null,
             ProgressionClientState progressionState = null,
-            CharacterStatsClientState characterStatsState = null)
+            CharacterStatsClientState characterStatsState = null,
+            ClientConsumables consumableSource = null)
         {
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
             windowManager = manager != null ? manager : throw new ArgumentNullException(nameof(manager));
@@ -257,6 +260,7 @@ namespace Mmorpg.Client.Ui
             bodyLook = lookSetting;
             progression = progressionState;
             characterStats = characterStatsState;
+            consumables = consumableSource;
             interactions = new InventoryInteractions(inventoryController, corpses, worldInteraction);
         }
 
@@ -546,6 +550,15 @@ namespace Mmorpg.Client.Ui
                 refreshDeferred = true;
             }
 
+            // A running consumable cooldown redraws the open windows once a second, so the time
+            // left in an item tooltip counts down.
+            var cooldownSeconds = consumables != null && IsAnyOpen ? consumables.RunningWholeSeconds() : 0;
+            if (cooldownSeconds != consumableCooldownSeconds)
+            {
+                consumableCooldownSeconds = cooldownSeconds;
+                refreshDeferred = true;
+            }
+
             if (refreshDeferred && !dragCoordinator.IsDragging)
             {
                 Refresh();
@@ -735,14 +748,30 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The undone items flash red where they returned to, and the game says why.
+        // The undone items flash red where they returned to, and the game says why. A use of a
+        // consumable moved nothing, so undoing only uses says nothing.
         private void OnPredictionRolledBack(InventoryPredictionRollback rollback)
         {
             rolledBackItemIds.Clear();
             rolledBackItemIds.UnionWith(rollback.ItemInstanceIds);
             rollbackMarkUntil = Time.unscaledTime + RollbackMarkSeconds;
-            Say(Text("ui/inventory/item-move-undone", MessageArgument.Text("reason", rollback.Error.Message)));
+            var onlyUses = rollback.Operations.Count > 0
+                && rollback.Operations.All(operation => !operation.IsExternal && operation.Kind == RealtimeItemOperationKind.Use);
+            if (!onlyUses)
+            {
+                Say(Text("ui/inventory/item-move-undone", MessageArgument.Text("reason", rollback.Error.Message)));
+            }
+
             Refresh();
+        }
+
+        // What a consumable does and its cooldown for an item tooltip, or null for an item that
+        // cannot be used.
+        internal string UseLines(string definitionId)
+        {
+            return consumables != null && consumables.TryGet(definitionId, out var consumable)
+                ? InventorySlotPresentation.ConsumableLines(texts, consumable, consumables.SecondsLeft(consumable))
+                : null;
         }
 
         private void OnCorpseStateChanged()

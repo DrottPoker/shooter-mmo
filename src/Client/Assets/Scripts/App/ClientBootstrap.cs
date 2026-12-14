@@ -754,7 +754,8 @@ namespace Mmorpg.Client.App
                     sceneContext != null ? sceneContext.Preview : null,
                     inputFocus,
                     progression,
-                    characterStats));
+                    characterStats,
+                    new ClientConsumables(abilityCatalog, abilityController, realtime.Diagnostics, realtime.Movement)));
             AddSceneComponentIfMissing<QuestWindows>(
                 windows => windows.Initialize(
                     uiTheme,

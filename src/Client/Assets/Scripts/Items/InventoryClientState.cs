@@ -516,6 +516,25 @@ namespace Mmorpg.Client.Items
             NotifyChanged();
         }
 
+        // The first pending operation was refused but showed nothing ahead, such as the use of a
+        // potion, so it leaves without undoing the operations behind it and without an error.
+        public void DropRefusedPendingHead()
+        {
+            if (pendingOperations.Count == 0)
+            {
+                return;
+            }
+
+            pendingOperations.RemoveAt(0);
+            if (Status == InventoryClientStatus.Busy)
+            {
+                Status = InventoryClientStatus.Ready;
+            }
+
+            RebuildPrediction();
+            NotifyChanged();
+        }
+
         // Ends the wait that an unpredicted operation showed, once its committed change and
         // its result have both arrived.
         public void EndOperationWait()

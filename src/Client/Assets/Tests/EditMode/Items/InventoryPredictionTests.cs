@@ -400,6 +400,54 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(state.KnownItemStateRevision, Is.EqualTo(KnownRevision));
         }
 
+        // A use names a definition, needs a carried stack of it, and shows nothing ahead: the
+        // worker picks the stack it spends. A refused use undoes nothing that the player saw.
+        [Test]
+        public void AUseNeedsACarriedStackAndShowsNothingAhead()
+        {
+            var potion = Item("fixture.potion", 2, 1);
+            var state = CreateState(new[] { potion });
+            var before = state.FullSnapshot;
+            InventoryPredictionRollback rollback = null;
+            state.PredictionRolledBack += value => rollback = value;
+
+            Assert.That(state.TryPredict(InventoryPredictedOperation.Use("fixture.potion"), out _), Is.True);
+            Assert.That(Slot(state.FullSnapshot.PermanentInventory, 0).Item.Quantity, Is.EqualTo(2));
+            Assert.That(state.FullSnapshot.CarriedWeight, Is.EqualTo(before.CarriedWeight));
+            Assert.That(state.PendingOperations.Single().DefinitionId, Is.EqualTo("fixture.potion"));
+            Assert.That(state.TryPredict(InventoryPredictedOperation.Use("fixture.ore"), out var reason), Is.False);
+            Assert.That(reason, Is.Not.Empty);
+
+            state.RollBackPredictions(new InventoryClientError("consumable_on_cooldown", "That is not ready yet."));
+
+            Assert.That(rollback.ItemInstanceIds, Is.Empty);
+            Assert.That(rollback.Operations.Single().Kind, Is.EqualTo(RealtimeItemOperationKind.Use));
+            Assert.That(Slot(state.FullSnapshot.PermanentInventory, 0).Item, Is.SameAs(potion));
+        }
+
+        // A stack in the Bank is not carried, so it cannot be used.
+        [Test]
+        public void AStackInTheBankCannotBeUsed()
+        {
+            var characterId = Guid.NewGuid();
+            var state = new InventoryClientState();
+            state.SetCatalog(catalog);
+            state.PrepareCharacter(characterId);
+            Assert.That(
+                state.ApplyFull(Snapshot(
+                    characterId,
+                    KnownRevision,
+                    Container(Guid.NewGuid(), "permanent_inventory", 1),
+                    Container(Guid.NewGuid(), "bank", 1, (0, Item("fixture.potion", 2, 1))),
+                    new RecoveryStorageInventory(Guid.NewGuid(), 1, Array.Empty<RecoveryDelivery>()),
+                    100,
+                    75)),
+                Is.EqualTo(InventorySnapshotApplyResult.Applied));
+
+            Assert.That(state.TryPredict(InventoryPredictedOperation.Use("fixture.potion"), out _), Is.False);
+            Assert.That(state.HasPendingOperations, Is.False);
+        }
+
         private InventoryClientState CreateState(
             IReadOnlyList<InventoryItem> inventoryItems,
             InventoryItem mainHand = null,

@@ -1,6 +1,6 @@
 {
     "formatVersion": 6,
-    "presentationRevision": "337c857f948dfb5e452b9d9f535ad19b3287719f54716c274b1a7c87a02ed107",
+    "presentationRevision": "bb25a77d505b43d36c7e18866ae3afad7135682adb100fac0357583f952475b6",
     "entries": [
         {
             "definitionId": "ammunition.bronze_arrow",
@@ -271,6 +271,15 @@
         },
         {
             "definitionId": "potion.minor_healing",
+            "iconAddress": "",
+            "prefabPresentationKey": "",
+            "garments": [],
+            "loweredGarments": [],
+            "dyes": [],
+            "attachment": ""
+        },
+        {
+            "definitionId": "potion.minor_mana",
             "iconAddress": "",
             "prefabPresentationKey": "",
             "garments": [],

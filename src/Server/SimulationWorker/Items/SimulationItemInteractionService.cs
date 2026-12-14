@@ -6,8 +6,17 @@ namespace Mmorpg.SimulationWorker.Items;
 
 // Forwards one realtime item operation to GameService with the item service access that
 // the realtime loop evaluated when the operation started.
-public sealed class SimulationItemInteractionService(GameServiceClient gameServiceClient)
+public sealed class SimulationItemInteractionService(GameServiceClient gameServiceClient, TimeProvider? timeProvider = null)
 {
+    // The use of a consumable predicts nothing and gives its effect only on a commit, so an answer
+    // that may hide a commit, a timeout, a lost connection, or a server error, asks again with the
+    // same operation id, whose stored result GameService replays. Three attempts in all, half a
+    // second apart, the first step of the arrow batches' backoff.
+    public const int MaximumUseAttempts = 3;
+    public static readonly TimeSpan UseRetryDelay = TimeSpan.FromMilliseconds(500);
+
+    private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
+
     public async Task<SimulationItemInteractionResult> ExecuteAsync(
         ActiveSimulationSession session,
         RealtimeItemOperationIntent intent,
@@ -33,13 +42,26 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
         {
             ExpectedCharacterRevision = expectedCharacterRevision ?? intent.ExpectedCharacterRevision
         };
-        var result = await gameServiceClient.MutateSimulationItemsAsync(
-            session.SimulationSessionId,
-            request,
-            cancellationToken);
+        var attempts = 0;
+        GameServiceResult<SimulationItemTransactionResponse> result;
+        while (true)
+        {
+            attempts++;
+            result = await gameServiceClient.MutateSimulationItemsAsync(
+                session.SimulationSessionId,
+                request,
+                cancellationToken);
+            if (!AsksAgain(intent, result, attempts))
+            {
+                break;
+            }
+
+            await Task.Delay(UseRetryDelay, time, cancellationToken);
+        }
+
         if (result.Succeeded)
         {
-            return SimulationItemInteractionResult.Committed(intent, result.Value!);
+            return SimulationItemInteractionResult.Committed(intent, result.Value!) with { Attempts = attempts };
         }
 
         var error = result.Error!;
@@ -48,7 +70,23 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
             error.Code,
             error.Message,
             RequiresInventoryRefresh(error.Code),
-            GameServiceOutcome.EndsItemSession(error.Code) || GameServiceOutcome.EndsAccountSession(error.Code));
+            GameServiceOutcome.EndsItemSession(error.Code) || GameServiceOutcome.EndsAccountSession(error.Code)) with
+        {
+            Attempts = attempts,
+            Uncertain = GameServiceOutcome.MayHaveCommitted(error.Code, result.StatusCode)
+        };
+    }
+
+    // Only a use asks again, and only while an answer may hide a commit.
+    private static bool AsksAgain(
+        RealtimeItemOperationIntent intent,
+        GameServiceResult<SimulationItemTransactionResponse> result,
+        int attempts)
+    {
+        return intent.OperationKind == RealtimeItemOperationKind.Use
+            && attempts < MaximumUseAttempts
+            && !result.Succeeded
+            && GameServiceOutcome.MayHaveCommitted(result.Error!.Code, result.StatusCode);
     }
 
     private static SimulationItemOperationRequest CreateRequest(
@@ -100,7 +138,10 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
             intent.RecoveryDeliveryId == Guid.Empty
                 ? null
                 : intent.ExpectedRecoveryDeliveryRevision,
-            items);
+            items,
+            DefinitionId: intent.OperationKind == RealtimeItemOperationKind.Use
+                ? intent.DefinitionId
+                : null);
     }
 
     private static string ToOperationKind(RealtimeItemOperationKind operationKind)
@@ -115,6 +156,7 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
             RealtimeItemOperationKind.SwapContainerItems => "swap_container_items",
             RealtimeItemOperationKind.Destroy => "destroy",
             RealtimeItemOperationKind.ClaimRecoveryDelivery => "claim_recovery_delivery",
+            RealtimeItemOperationKind.Use => "consume_carried_item",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(operationKind),
                 operationKind,
@@ -130,7 +172,8 @@ public sealed class SimulationItemInteractionService(GameServiceClient gameServi
             or "item_quantity_changed"
             or "bag_state_changed"
             or "item_not_found"
-            or "item_not_owned";
+            or "item_not_owned"
+            or "item_not_carried";
     }
 }
 
@@ -142,6 +185,12 @@ public sealed record SimulationItemInteractionResult(
     bool ShouldDisconnect)
 {
     public bool Succeeded => Transaction is not null && Error is null;
+
+    // The calls to GameService that the operation took; a use asks again after an uncertain answer.
+    public int Attempts { get; init; } = 1;
+
+    // The last answer may hide a commit, such as a timeout, so the outcome is unknown.
+    public bool Uncertain { get; init; }
 
     public static SimulationItemInteractionResult Committed(
         RealtimeItemOperationIntent intent,

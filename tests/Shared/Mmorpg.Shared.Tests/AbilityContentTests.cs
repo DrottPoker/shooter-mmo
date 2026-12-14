@@ -94,6 +94,32 @@ public sealed class AbilityContentTests
         AssertEffect(effect, AbilityEffectKindIds.Heal, string.Empty, 25, 0, "healing_power", 100);
     }
 
+    // The two potions share the potion group's one-minute cooldown: the healing potion restores
+    // 40 health and the mana potion 30 mana, to the one who drinks it.
+    [Fact]
+    public void ThePotionsRestoreHealthAndManaOnOneSharedCooldown()
+    {
+        Assert.Equal(
+            ["potion.minor_healing", "potion.minor_mana"],
+            Catalog.Value.Consumables.Select(consumable => consumable.ItemId));
+        var items = ItemCatalogTestData.Compile();
+        foreach (var consumable in Catalog.Value.Consumables)
+        {
+            Assert.Equal("potion", consumable.CooldownGroup);
+            Assert.Equal(60f, consumable.CooldownSeconds);
+            Assert.Contains(items.Definitions, item => item.Id == consumable.ItemId);
+        }
+
+        var heal = Assert.Single(Catalog.Value.Consumables[0].Effects);
+        Assert.Equal(AbilityEffectKindIds.Heal, heal.Kind);
+        Assert.Equal(AbilityEffectRecipientIds.Self, heal.Recipient);
+        Assert.Equal(40, heal.Amount.Base);
+        var mana = Assert.Single(Catalog.Value.Consumables[1].Effects);
+        Assert.Equal(AbilityEffectKindIds.RestoreMana, mana.Kind);
+        Assert.Equal(AbilityEffectRecipientIds.Self, mana.Recipient);
+        Assert.Equal(30, mana.Amount.Base);
+    }
+
     [Fact]
     public void EveryAbilityHasItsNameAndDescriptionInTheTextTable()
     {

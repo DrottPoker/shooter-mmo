@@ -132,7 +132,7 @@ internal sealed partial class CombatSystem
         if (!authority.TryGet(player.Session.SimulationSessionId, out var combatSession)
             || !TryGetItemState(player, out var itemState))
         {
-            return ("combat_unavailable", "Combat is not active for this character.");
+            return (PlayerCombatAuthority.CombatUnavailableCode, "Combat is not active for this character.");
         }
 
         // Abilities run before the attacks of the phase, so an item state that committed since the

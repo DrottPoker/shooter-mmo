@@ -3302,7 +3302,22 @@ the Bank or back, a Recovery claim, or a corpse loot into equipment or carried
 storage. It checks each candidate with the prediction its operation would make,
 so it never offers a move the client knows the server refuses. The panel adds the
 windows it shows: an open Bank tab takes the player's items, and an open vendor
-tab puts a carried item into the `Sell` slot.
+tab puts a carried item into the `Sell` slot. Without either, a right-click on a
+carried item that `ClientAbilityCatalog.TryGetConsumable` names uses it.
+
+A use is a queued operation too, so its result keeps the order of the queue
+and its revision builds on the operations before it.
+`InventoryClientController.TryUse` queues `InventoryPredictedOperation.Use`,
+which names only the item definition. Its prediction needs a carried stack of
+the definition and changes nothing, because the worker picks the stack it
+spends and the committed change shows the spend. A refused use undoes nothing:
+`InventoryClientState.DropRefusedPendingHead` removes only the use, so the
+operations queued behind it stay shown and are sent next in their order, and
+the state keeps no error, so no window shows the refusal. A refusal that asks
+for a refresh reloads the inventory as any other does. `UseCompleted` hands
+every result of a use to the combat HUD, which shows a refusal on
+`HudMessageLine` and is the one place that logs it. A rollback that holds only
+uses skips the windows' undo message, because a use moved nothing. The client predicts neither the cooldown nor the effect.
 
 `InventoryClientController` sends the first pending operation once the confirmed
 state is current, with the revisions the confirmed state expects, and sends the
@@ -5577,6 +5592,12 @@ the wait. It clears the bar, the answer, and the wait with the cooldowns. `Remai
 cooldown has left by `CombatServerClock`, for the Debug menu's Abilities tab, and
 `CooldownSecondsLeft` and `GlobalCooldownSecondsLeft` read one cooldown without
 allocating, for the [ability bar](#combat-hud), which uses it for every press.
+`RemainingConsumableCooldowns` and `ConsumableCooldownSecondsLeft` do the same
+for the cooldown groups of consumables. `ClientConsumables` joins them with the
+consumables of `ClientAbilityCatalog` for the inventory windows: a potion's
+tooltip adds its use lines from `InventorySlotPresentation.ConsumableLines`,
+what it restores, its cooldown, and the time left while its group runs, and the
+windows redraw once a second while a group runs, so the time left counts down.
 
 It also follows the character's cast from the `CombatEventBatch` events of the
 controlled entity and never predicts one: an `AbilityStarted` of the character
@@ -5778,7 +5799,7 @@ that remain. The health and mana numbers, the message line, and the slots' keys
 and seconds use `HudText.Strong`, a TextMesh Pro outline with a dark underlay,
 so they read on any tile or bar.
 - `HudMessageLine`, centered above the ability bar: the newest refusal of an
-  ability or an attack for 2.5 seconds, then a fade of 0.5 seconds, at
+  ability, an attack, or the use of an item for 2.5 seconds, then a fade of 0.5 seconds, at
   `HudMessageLine.TextSize`.
 - `CastBarView`, centered above the message line at `CombatHud.CastBarBottom`,
   `CastBarView.Width` by `CastBarView.Height` canvas units: a `HudMeter` that
