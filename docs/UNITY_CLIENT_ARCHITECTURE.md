@@ -3381,8 +3381,10 @@ the moment: `UiWindow.SetMaximumHeight` gets it when the windows redraw and
 whenever the canvas size changes, and an open window fits its body to the new
 room. At 1920 by 1080 the Equipment and Inventory windows stand beside the
 column and get 794 canvas units, which shows the Equipment window's paper doll
-and stats block of about 605 without scrolling, and the storage window stands
-over the right end of the bars and gets 520, so a full Bank scrolls.
+and stats block, a body of about 580, without scrolling, and the storage window
+stands over the right end of the bars and gets 520, so a full Bank scrolls. A
+canvas for 21:9 is 935 units high and leaves a window beside the column 649, so
+the last row of the Equipment window's stats scrolls there.
 `InventoryWindowFitTests` in `Tests/EditMode/Items` opens a full Bank with the
 Inventory and Equipment at the canvas sizes of 1920x1080, 1920x1200,
 2560x1080, and 1024x768 and checks that every window stands inside the canvas
