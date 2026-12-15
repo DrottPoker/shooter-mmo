@@ -13,7 +13,7 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // catalog, which gives every character its stats. The worker always loads the ability catalog;
 // without one, as in tests that leave it out, no ability exists. The ability and action bars are
 // the stores that the join fills; without one, combat keeps an empty store of its own, and no bar
-// holds anything.
+// holds anything. Time paces the repeat of a bar change, the system clock unless a test sets one.
 internal sealed record CombatDependencies(
     CombatRules Rules,
     ItemCatalogRuntimeDocument ItemCatalog,
@@ -24,7 +24,8 @@ internal sealed record CombatDependencies(
     ICombatRandom? Random = null,
     AbilityCatalogRuntimeDocument? Abilities = null,
     CharacterAbilityBarStore? AbilityBars = null,
-    CharacterActionBarStore? ActionBars = null)
+    CharacterActionBarStore? ActionBars = null,
+    TimeProvider? Time = null)
 {
     // Combat with the default rules, the given item catalog, no Mobs, and no GameService.
     public static CombatDependencies CreateDefault(ItemCatalogRuntimeDocument itemCatalog)
@@ -45,7 +46,8 @@ internal sealed record CombatDependencies(
             provider.GetService<ICombatRandom>(),
             provider.GetRequiredService<AbilityCatalogRuntimeDocument>(),
             provider.GetRequiredService<CharacterAbilityBarStore>(),
-            provider.GetRequiredService<CharacterActionBarStore>()));
+            provider.GetRequiredService<CharacterActionBarStore>(),
+            provider.GetService<TimeProvider>()));
     }
 }
 
@@ -114,6 +116,9 @@ internal sealed class CombatFeature
         var combatants = new CombatantRegistry();
         var random = dependencies.Random
             ?? new SeededCombatRandom(core.WorkerIdentity?.RuntimeId.GetHashCode() ?? Environment.TickCount);
+        var abilityCatalog = dependencies.Abilities ?? EmptyAbilityCatalog();
+        var abilityBars = dependencies.AbilityBars ?? new CharacterAbilityBarStore(abilityCatalog);
+        var actionBars = dependencies.ActionBars ?? new CharacterActionBarStore(abilityCatalog);
         var replicator = new CombatReplicator(
             core.Peers,
             core.Sender,
@@ -121,6 +126,7 @@ internal sealed class CombatFeature
             core.Presence,
             combatants,
             core.Clock,
+            abilityBars,
             dependencies.Rules.HealthRegenerationPerSecond);
 
         // Presence sends a combatant's newest state to a viewer that missed it.
@@ -141,9 +147,6 @@ internal sealed class CombatFeature
             core.Logger,
             core.GameServiceAvailability,
             quests.DropRoller);
-        var abilityCatalog = dependencies.Abilities ?? EmptyAbilityCatalog();
-        var abilityBars = dependencies.AbilityBars ?? new CharacterAbilityBarStore(abilityCatalog);
-        var actionBars = dependencies.ActionBars ?? new CharacterActionBarStore(abilityCatalog);
         var lineOfSight = new CombatLineOfSight(core.CollisionWorld);
         Mobs = new MobSystem(
             core.Config,
@@ -200,7 +203,8 @@ internal sealed class CombatFeature
             core.CompletionTargets,
             dependencies.GameServiceClient,
             core.Logger,
-            core.GameServiceAvailability);
+            core.GameServiceAvailability,
+            dependencies.Time);
         AbilityBarIntentHandler.AddRoute(core.Registries.Routes, AbilityBars.HandleIntent);
         ActionBars = new ActionBarIntentHandler(
             core.Peers,
@@ -212,7 +216,8 @@ internal sealed class CombatFeature
             core.CompletionTargets,
             dependencies.GameServiceClient,
             core.Logger,
-            core.GameServiceAvailability);
+            core.GameServiceAvailability,
+            dependencies.Time);
         ActionBarIntentHandler.AddRoute(core.Registries.Routes, ActionBars.HandleIntent);
         Mobs.AddTickPhase(core.Registries.TickPhases);
         Combat.AddTickPhase(core.Registries.TickPhases);

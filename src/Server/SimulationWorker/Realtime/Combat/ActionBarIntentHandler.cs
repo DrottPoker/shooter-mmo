@@ -19,7 +19,8 @@ internal sealed class ActionBarIntentHandler(
     OperationCompletionTargets targets,
     GameServiceClient? gameServiceClient,
     ILogger logger,
-    GameServiceAvailability? availability = null) : SlotBarIntentHandler(
+    GameServiceAvailability? availability = null,
+    TimeProvider? timeProvider = null) : SlotBarIntentHandler(
         peers,
         sender,
         actionBars,
@@ -30,7 +31,8 @@ internal sealed class ActionBarIntentHandler(
         gameServiceClient,
         logger,
         Texts,
-        availability)
+        availability,
+        timeProvider)
 {
     private const string InvalidIntentCode = "invalid_action_bar_intent";
 

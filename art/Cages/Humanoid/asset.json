@@ -23,12 +23,12 @@
         { "name": "LegAnkle", "region": "legs", "bone": "LowerLeg", "share": 0.9 }
     ],
     "fittedTo": [
-        { "body": "art/Characters/Human_Male", "fitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6" },
-        { "body": "art/Characters/Human_Female", "fitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f" }
+        { "body": "art/Characters/Human_Male", "fitSha256": "6789bad741f9926aa6e121f705e99aa85620b233b9a497e63b4ca8e23c1e2a7c" },
+        { "body": "art/Characters/Human_Female", "fitSha256": "79ce38d8d3067dd0049ec29921be591cfc3ec16102d3a10bcf90b1f161789b04" }
     ],
     "content": {
         "version": 1,
-        "sourceSha256": "a100b3976d0942e0d3cbd8d0ec06592862ffe57d6b17d01dcb62b3d8acef651b",
+        "sourceSha256": "f39fea300a5530c0f927e324b3bee000b7613ed8d903599408a19d84eb86f2c1",
         "stages": {
             "model": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480"
         },
@@ -40,7 +40,7 @@
     },
     "approvals": {
         "model": {
-            "date": "2026-12-14",
+            "date": "2026-12-15",
             "contentSha256": "26963e8dc102390c03cddf2ae1952e49307d054daea3195f87f49e82ec451480"
         }
     }

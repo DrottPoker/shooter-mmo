@@ -99,7 +99,9 @@ stands in for [ability progression](#deferred-work), which decides later which
 abilities a character has. SimulationWorker refuses an ability that is not on
 the bar, right after the check that the ability exists, and stores a change
 that names only abilities of its catalog; the bar can change at any time, also
-in combat, and a change leaves the cooldowns as they are. How the servers
+in combat, and a change leaves the cooldowns as they are. A stored ability that
+the worker's catalog lacks shows as an empty slot and stays stored until the
+player puts something else in that slot. How the servers
 implement it is in
 [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat).
 
@@ -315,7 +317,8 @@ with the reason otherwise, which the client shows:
 - The ability is on the character's ability bar.
 - The character is alive and not held by the
   [equipment change lockout](GAME_DESIGN.md#equipment-changes).
-- The weapon requirement is met and the mana is there.
+- The weapon requirement is met, the mana is there, and so are the arrows that a
+  Ranged ability with a weapon share spends, one for each of its shots.
 - The ability's cooldown and, when it obeys it, the global cooldown are over.
 - The target fits the target rule and is in line of sight. A friendly ability
   has no refusal of its target: it lands on the caster when the target is not
@@ -355,8 +358,13 @@ with the reason otherwise, which the client shows:
   or is no longer a valid target; and when the caster's equipment changed, the
   equipment change lockout holds it, or its weapons no longer meet the weapon
   requirement. At the release tick it cancels the cast without line of sight to
-  the target or without the mana, and releases it otherwise. Range is not
-  checked again at the release.
+  the target, without the mana, or without the arrows of a Ranged ability with
+  a weapon share, and releases it otherwise. Range is not checked again at the
+  release.
+- Between these checks a cast is cancelled at once, also of an ability usable
+  while moving, when the caster's client joins again, since the new connection
+  never saw the cast start, and when the caster changes place through a
+  transition or an admin teleport.
 - A friendly cast keeps the recipient it started with, whatever the client
   selects since. A recipient that is another character ends the cast when it
   died, left the caster's view, left the simulation, or may now be attacked,

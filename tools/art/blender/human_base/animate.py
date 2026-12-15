@@ -81,7 +81,8 @@ FOREARM_LAG = 0.06
 HAND_LAG = 0.11
 # Standing, each ankle is this far from the centre line, over leg length: about the width of the hips.
 IDLE_TRACK = 0.154
-IDLE_ARM_ANGLE = 8.7
+# Let the inner arm meet the ribs. The forearm keeps its natural carrying angle.
+IDLE_ARM_ANGLE = 5.0
 IDLE_REACH = 0.9988
 # A relaxed hand: each finger curls a little more than the one before it, toward the little finger,
 # and the thumb rests along the index finger. Degrees per segment.
@@ -397,7 +398,7 @@ def idle_frame(rig, frames, frame):
         turns[f"Shoulder_{side}"] = (("Z", 0.65 * breath + 0.4 * sign),)
         turns[f"UpperArm_{side}"] = (("Z", rig.arm_angle - IDLE_ARM_ANGLE + 0.55 * sign),
                                      ("X", -6.0 + sign + 0.55 * follow), ("Y", -9.0))
-        turns[f"LowerArm_{side}"] = (("X", 2.5 + 1.25 * sign + 0.8 * follow), ("Z", 8.0))
+        turns[f"LowerArm_{side}"] = (("X", 2.5 + 1.25 * sign + 0.8 * follow),)
         turns[f"Hand_{side}"] = (("Z", -8.0), ("X", -5.0 + 0.6 * follow))
     _upper(local, turns)
     _hands(local, 0.0)

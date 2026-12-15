@@ -4543,8 +4543,14 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
 6. In `MMORPG > Tools > Art Pipeline > Wardrobe`, select each body in turn
    without outer clothing. Play `Idle` for four seconds from the front,
    side and back. The heels stay down and the knees stay soft as the weight
-   shifts. The male torso narrows below the ribs. Check both armpits and
-   elbow creases for pinching, then repeat with `LinenLongShirt` and gloves.
+   shifts. The male torso narrows below the ribs. Zoom in on both armpits.
+   The biceps should meet the ribs in a soft crease without a persistent
+   strip of background through the fold. A little overlap is fine. Check
+   that the hands clear the hips and the elbows keep their shape. Play
+   `Walk` and watch the fold open as the arm swings away. Repeat with
+   `LinenLongShirt` and gloves and check that the sleeves follow the arms.
+   Switch to `NetShirt`, play `Jog` and follow each armhole from behind.
+   The mesh pattern should continue across the moving sleeve seam.
    Toggle `IronGreataxe` and watch the right wrist and elbow from above.
    The hand follows the forearm and the upper arm keeps its width.
 7. On level ground, watch a Feral Wolf patrol, run and fall. The paws should

@@ -1985,7 +1985,10 @@ one Blender process per step:
    75 mm from the joint along the bone must stay within 12% of the bind pose.
    With the arms lowered, measure the width of each upper arm across its
    local X axis at 42% of the distance from shoulder to elbow. The width
-   must stay between 80% and 115% of the bind pose.
+   must stay between 80% and 115% of the bind pose. In the same pose,
+   sample the front silhouette on both sides from 30% to 50% of the
+   upper arm length below the shoulder in 1% steps. A gap over 0.5 mm
+   between the inner arm and ribs fails the check. The outlines may overlap.
 4. `compare`: the content of each updated character against the committed file
    (objects with their modifiers, constraints, and visibility, the evaluated
    meshes with UVs, normals, and edge flags, vertex weights, the armature with
@@ -2033,8 +2036,10 @@ the two bones and spreads farther along the inside of the bend. On the rebuilt
 bodies the knee pivot sits 8.5 mm behind the cut centre at reference height.
 The kneecap follows the shin before the sides of the knee do. The calf
 and biceps follow their own bones beyond the fold so the limb keeps its
-outline when bent. The inner upper arm follows the humerus below the
-armpit as the arm comes down. The shoulder influence fades toward the elbow.
+outline when bent. On either side of the armpit fold, the inner upper arm
+follows the humerus while the side of the chest stays with the ribs. This
+lets the surfaces meet when the arm hangs down and separate as it lifts.
+The shoulder influence fades toward the elbow.
 The inner crease rolls toward the forearm and blends back into the muscle
 below the elbow. The blend is wider at the sides. Each digit has its own blend at the finger joints. The
 palm supports the web as the thumb crosses the hand. The gloves have
@@ -2686,7 +2691,9 @@ The gait model, `tools/art/blender/human_base/animate.py`, makes its clips with
 the strides matched to the game: `Walk` at 1.4 m/s and `Jog` at 5.0 m/s, the
 movement speed of players, and a 4 s breathing `Idle` with a slow weight shift
 and a small turn of the head. In `Idle`, both feet stay planted, one slightly
-forward. The hips follow the lower of the two heights the legs can reach at
+forward. The upper arms hang about 5 degrees from vertical. The forearms
+keep their natural carrying angle so the hands clear the hips. The hips
+follow the lower of the two heights the legs can reach at
 99.88% extension, with a smooth transition as the weight shifts. The knees
 stay slightly bent. In the two moving clips each foot follows a contact model with a heel strike, a roll
 over the ball, and a planned swing, and the legs reach it with analytic two-bone
@@ -6134,7 +6141,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Garments/LongShirt` | `garment` | none | `Shirt` with long sleeves, cut at `SleeveLong`. |
 | `art/Garments/NasalHelm` | `garment` | none | A nasal helmet, modeled, in the `head` slot, layer 600, `outer` band, `"hair": "compress"`, within a budget of 2,500 triangles per body, all on `Head`: a pointed spangenhelm over the head and the pressed hair, four bands raised 2.5 mm from the front, the sides, and the back to the point, a brow band 28 mm high above the brows and the ears, the leather lining 4.5 mm below the iron, and a nasal riveted to the brow band that bends forward over the nose's root and runs down the bridge to 2 mm below the tip of the nose. The nasal is its own island of the mesh and the stiff part `nasal` in `asset.json` (`"stiff": [{ "name": "nasal", "vertex": 1009 }]`), so the sync carries it as one piece where the smooth field would bend the thin bar that stands off the face. The female version's nasal is shaped by hand, a rigid copy of the male's laid on her brow band, with its shaft as long as her nose asks for and leaning 8 degrees more forward from the bend, because the rings of the cage's head stand off the bridge of her nose and the band holds from the cage; the sync keeps that shape and turns and scales it with later moves of her cage. |
 | `art/Garments/Robe` | `garment` | none | An ankle-length robe in the `body` slot, layer 300, `tight` band, from the recipe `neck`, `trunk`, and `arms`, cut at `Neckline`, `SkirtWaist`, and `SleeveLong`, turned edges 3 mm deep: `LongShirt`'s top down to just below the navel with a loose skirt hanging all around from `SkirtWaist` on the `skirt` chains down to `SkirtHem`, just above the ankle: it leaves the body evenly from the waist down to the hip joints, where it lies 30 mm off the hips and the legs, and falls straight from there with a flare of 0.04, so it does not puff out at the waist. It hides the `legs` slot, so the boots show below it. One dye channel. |
-| `art/Garments/Shirt` | `garment` | none | A short-sleeved top in the `tight` band, layer 150, from the recipe `neck`, `trunk`, and `arms`, cut at `Neckline`, a round neckline that hugs the neck, `HemHip`, and `SleeveShort`, over `tight` trousers below `Waist`, turned edges 2 mm deep, no collar. The shoulders have extra room within the tight band so the net texture follows the upper arm as it turns. |
+| `art/Garments/Shirt` | `garment` | none | A short-sleeved top in the `tight` band, layer 150, from the recipe `neck`, `trunk`, and `arms`, cut at `Neckline`, a round neckline that hugs the neck, `HemHip`, and `SleeveShort`, over `tight` trousers below `Waist`, turned edges 2 mm deep, no collar. The shoulder and lower armhole have extra room within the tight band. Painted weights along the sleeve seam keep the net texture with the upper arm as it turns. |
 | `art/Garments/ShoulderHair` | `garment` | none | Shoulder-length hair, modeled, in the `hair` slot, layer 550, `hair` band: straight, thick stylized locks that fall from the crown, a middle parting, a short blunt fringe, the ears covered, the ends where they land on the shoulders, and the shape key `UnderHeadwear`, the hair pressed flat under hoods and helmets with the fringe and the neck hair showing. Its weights are painted by hand. |
 | `art/Garments/Trousers` | `garment` | none | Trousers in the `tight` band, layer 100, from the recipe `trunk` and `legs`, cut at `Waist` and `LegAnkle`, turned edges 2 mm deep, with seams along the inside of the legs. |
 | `art/Paint/Bra` | `paint` | none | The woman's `underwear` in the `body` slot over `M_Body`, layer 910, painted on a canvas of the female after her form: a pale blue bra with a darker band about 2.5 cm high under the bust, a cup over each breast with one smooth upper edge down to a centre piece between the breasts, and darker straps about 1.2 cm wide from the cups over the shoulders, midway between the neck and the shoulder joint, and straight down the back to the band. Roughness 0.8. |

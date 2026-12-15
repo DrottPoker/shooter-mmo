@@ -1932,7 +1932,10 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
 - A `CombatIntent` `AttackTarget` selects a target that the peer sees, that is a
   combatant, alive, and not the attacker itself, and that is a character only
   when the rule set allows it. `ClearTarget` clears the target. The target stays
-  selected until it dies or leaves, or the rule set no longer allows it. Combat
+  selected until it dies or leaves, or the rule set no longer allows it. The
+  combat phase reads the rule set once at its start, so a rule set that a
+  heartbeat changed takes effect from the next combat phase, and an intent that
+  arrives before that phase is judged by the reading of the last one. Combat
   intents and ability intents share a per-peer budget of 8 per second with a
   burst of 12; more return `combat_intent_rate_limited`.
 - On every tick, a character with a target attacks on its weapon's cooldown when
@@ -2155,7 +2158,12 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   and arrows, starts the ability's own cooldown, and releases as an instant use
   does from the tick of the release. Range is not checked again. A cancel spends
   nothing, starts no own cooldown, keeps the global cooldown, and sends
-  `AbilityCancelled`. A death, a respawn, a removal of the caster, and the reset
+  `AbilityCancelled`. Outside the combat phase a cast is cancelled at once, also
+  of an ability usable while moving, when the caster's session joins again,
+  also on another client, since the new connection never saw the cast start,
+  and when the caster changes place through a transition or an admin teleport;
+  the next ability intent of the new client is then not refused with
+  `ability_casting`. A death, a respawn, a removal of the caster, and the reset
   of the combat system drop the cast; a death sends `AbilityCancelled`. A change
   of the ability bar or the attack target leaves the cast running. The
   cooldowns live on the character's combatant, so a death, a
@@ -2163,13 +2171,17 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   session keep them. The owner gets `OwnerAbilityState` after every join, also a
   reconnect, and after every use that started a cooldown, at the end of the
   combat phase of the use with the owner state of the same tick; a cooldown that
-  ends sends nothing. A development bot, a lingering body without a peer, and
-  every viewer get none.
+  ends sends nothing. When more cooldowns run than the message carries, by its
+  count of 64 or by the packet size, the cooldowns of the abilities on the
+  owner's stored ability bar are kept first and the others fill what is left,
+  each group in ordinal id order, and the message lists the kept ones in ordinal
+  order. A development bot, a lingering body without a peer, and every viewer
+  get none.
 - A consumable's use is the item operation `Use`, which names an item
   definition and runs in the character's authority lane like every item
   operation. When it starts there, `PlayerCombatAuthority` checks it, in this
   order: the character's combat is active (`combat_unavailable`, as for an
-  ability intent), the character lives (`character_dead`), the ability catalog names the
+  ability intent), the character lives (`combat_character_dead`), the ability catalog names the
   item as a consumable (`consumable_unknown`), no other use of the session is
   on its way (`consumable_busy`), its cooldown group does not run at the
   current tick (`consumable_on_cooldown`), and at least one effect would
@@ -2192,8 +2204,14 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   starts no cooldown. Either way both marks clear. An answer that may hide a
   commit (`GameServiceOutcome.MayHaveCommitted`) asks again off the loop with
   the same operation id, at most three calls in all, 500 ms apart, and
-  GameService replays the stored result of a committed first call. When every call ends so, the use ends as not committed
-  with an inventory refresh, and the item may be spent without an effect.
+  GameService replays the stored result of a committed first call. After such
+  an answer, a rollback for concurrent database work
+  (`GameServiceOutcome.IsRolledBack`) asks again too, since the earlier call
+  may still commit; a rollback as the first answer is a final refusal. The use
+  ends as uncertain when the last answer may hide a commit, or when an earlier
+  one did and the last is a rollback: it is not committed, starts no cooldown,
+  queues no effect, and asks for an inventory refresh, and the item may be
+  spent without an effect.
   `simulation_worker.combat.consumables` counts each use with the outcome
   `used`, `refused`, or `uncertain`, and each repeated call as `retried`. The cooldown groups live beside the ability cooldowns
   and ride `OwnerAbilityState`, in ordinal group order and at most 16.
@@ -2206,6 +2224,18 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   bar, and the worker keeps the bar of every session in its
   `CharacterAbilityBarStore`, fenced by the session and its token like the
   look, and leaves an ability that its catalog no longer has as an empty slot.
+  Beside that bar the store keeps the bar as GameService holds it, so such an
+  ability stays stored until the player puts something else in its slot: a
+  change sends the requested slots, where every empty slot whose stored id is
+  outside the worker's catalog keeps that id, and a slot the change fills
+  replaces whatever it stored. A worker with an older catalog therefore never
+  erases what a newer one stored, while the owner's bar and the check of every
+  use see only abilities of the catalog. The consume refuses a ticket only for a
+  bar of another slot count: a stored slot that holds no definition id, as
+  `ContentLayout.IsValidDefinitionId` decides, becomes empty at the join, in the
+  bar the worker runs and in the one it stores back, and the join logs one
+  warning that names the character and the bar but not the value, so one
+  unreadable slot never keeps a character out of every Shard.
   It sends the owner `OwnerAbilityBar` after every join, also a reconnect.
 - An `AbilityBarIntent` replaces the whole bar, at any time, also in combat and
   while dead; it changes no cooldown. A peer without a bound player is refused
@@ -2213,30 +2243,47 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   one past its own budget of two changes a second, with a burst of four, gets
   `ability_bar_rate_limited`. A development bot gets `ability_bar_unavailable`,
   an id the worker's catalog lacks `ability_bar_invalid` without a call to
-  GameService, a GameService that does not answer `game_service_unavailable`,
-  and a second change while one runs `ability_bar_busy`. Otherwise the worker
-  stores the bar through the ability bar route, which checks the session as the
-  appearance route does and refuses a bar of another shape with
-  `invalid_ability_bar`. A stored bar goes into the store and to the owner as
-  `OwnerAbilityBar` before the `AbilityBarIntentResult`; a refused one leaves
-  the bar as it was, and a refusal that ends the account session ends the
-  connection.
+  GameService, a change while the worker already knows that GameService does
+  not answer `game_service_unavailable` without a call, and a second change
+  while one of the same simulation session runs `ability_bar_busy`; the worker
+  counts one change in flight per simulation session, not per peer, since the
+  transport gives a new connection the id of one that left. Otherwise the
+  worker stores the bar through the ability bar route, which checks the session
+  as the appearance route does and refuses a bar of another shape with
+  `invalid_ability_bar`. Storing a whole bar is idempotent, so an answer that
+  may hide a commit (`GameServiceOutcome.IsTransient`: a timeout, a lost
+  connection, or a server error) sends the same bar once more half a second
+  later, at most two calls in all, and the change stays in flight through
+  both. A call that still fails answers with the worker's code for it, such as
+  `auth_service_timeout`, `auth_service_unavailable`, or
+  `invalid_auth_response`, and a change that ended without an answer the store
+  could take, such as one whose call threw, with `ability_bar_change_failed`. A stored bar goes
+  into the store and to the owner as `OwnerAbilityBar` before the
+  `AbilityBarIntentResult`; a refused one leaves the bar as it was, and a
+  refusal that ends the account session ends the connection and keeps the
+  character's body.
 - Each character also has an action bar of ten slots, each empty or holding one
   item definition, which GameService stores in `character_action_bars` and
   checks only for its shape, like the ability bar. A character without a stored
   action bar, and every development bot, has an empty one. The join ticket's
   consume reads it beside the ability bar, the worker keeps it in its
   `CharacterActionBarStore`, which leaves an item that is no consumable of its
-  ability catalog as an empty slot, and it sends the owner `OwnerActionBar`
-  after every join. An `ActionBarIntent` replaces the whole action bar under
-  the rules of an `AbilityBarIntent`, with the codes of its own family: an
-  unreadable intent gets `invalid_action_bar_intent`, a peer past its own
-  budget of two changes a second, with a burst of four, `action_bar_rate_limited`,
-  a development bot `action_bar_unavailable`, an item that is no consumable of
-  the worker's catalog `action_bar_invalid` without a call to GameService, a
-  GameService that does not answer `game_service_unavailable`, and a second
-  change while one runs `action_bar_busy`. The action bar route refuses a bar
-  of another shape with `invalid_action_bar`. A stored bar goes to the owner as
+  ability catalog as an empty slot and keeps it stored as the ability bar
+  does, empties a stored slot that holds no definition id at the join with the
+  same one warning, and it sends the owner `OwnerActionBar` after every join.
+  An `ActionBarIntent` replaces the whole action bar under the rules of an
+  `AbilityBarIntent`, with the codes of its own family: an unreadable intent
+  gets `invalid_action_bar_intent`, a peer past its own budget of two changes a
+  second, with a burst of four, `action_bar_rate_limited`, a development bot
+  `action_bar_unavailable`, an item that is no consumable of the worker's
+  catalog `action_bar_invalid` without a call to GameService, a change while
+  the worker already knows that GameService does not answer
+  `game_service_unavailable` without a call, and a second change while one of
+  the same simulation session runs `action_bar_busy`. A call that may hide a
+  commit is sent once more, a call that still fails answers with the worker's
+  code for it, and a change that ended without an answer the store could take
+  with `action_bar_change_failed`. The action bar route refuses a bar of another
+  shape with `invalid_action_bar`. A stored bar goes to the owner as
   `OwnerActionBar` before the `ActionBarIntentResult`. The use of a consumable
   never reads the action bar: a key of the bar sends the same item operation as
   a right-click in the inventory.
@@ -2433,8 +2480,10 @@ The servers implement it as follows:
   `invalid_appearance_change`, a development look outside the Development
   environment with `development_look_disabled`, and a look that the appearance
   content does not offer with `invalid_character_appearance`. One change per
-  peer runs at a time, and a second one while it runs is answered with
-  `appearance_change_in_flight`. A development bot cannot change its look.
+  simulation session runs at a time, and a second one while it runs is answered
+  with `appearance_change_in_flight`; a new connection that the transport gives
+  the peer id of one that left never inherits its change. A development bot
+  cannot change its look.
 
 ## Development Admin Tools
 
@@ -2766,6 +2815,9 @@ Seen from outside:
   GameService spends one item from the first carried stack of the definition,
   the Permanent Inventory before the equipped Bag, or refuses with
   `item_not_carried`, which makes the client refresh its inventory.
+- A rejected operation of every kind whose answer may hide a commit
+  (`GameServiceOutcome.MayHaveCommitted`), such as a timeout or a server error
+  with or without a Problem body, makes the client refresh its inventory too.
 - A committed operation returns its item changes, which the worker sends to the
   owner as `OwnerItemStateChanged` when one packet can describe them, as
   [Owner Item State Changes](REALTIME_PROTOCOL.md#owner-item-state-changes)
@@ -3273,8 +3325,8 @@ variable, and codes composed at run time are not seen by it.
 | Gathering | `resource_node_depleted`, `gathering_interrupted`, `gathering_action_invalid`, `gathering_unavailable`, `gathering_failed`, and the GameService rejection of a yield, such as `gathering_tool_required`, which carries the node's tool kind as the argument `toolKind` both when the worker refuses the start and when GameService refuses a yield |
 | Combat | `combat_target_not_found`, `combat_target_not_attackable`, `combat_target_dead`, `combat_target_self`, `combat_player_versus_player_disabled`, `combat_character_dead`, `combat_intent_invalid`, `combat_intent_rate_limited`, `combat_unavailable` |
 | Abilities | `ability_unknown`, `ability_not_on_bar`, `ability_not_available`, `ability_casting`, `ability_on_cooldown`, `ability_global_cooldown`, `ability_weapon_required`, `ability_ammunition_missing`, `ability_not_enough_mana`, `ability_target_required`, `ability_out_of_range`, `ability_line_of_sight_blocked`, `ability_moving`, `ability_equipment_lockout`, and the target and character codes of Combat |
-| Ability bar | `ability_bar_invalid`, `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`, `ability_bar_change_failed`, `invalid_ability_bar_intent`, `game_service_unavailable`, and the GameService rejection of a bar |
-| Action bar | `action_bar_invalid`, `action_bar_unavailable`, `action_bar_busy`, `action_bar_rate_limited`, `action_bar_change_failed`, `invalid_action_bar_intent`, `game_service_unavailable`, and the GameService rejection of a bar |
+| Ability bar | `ability_bar_invalid`, `ability_bar_unavailable`, `ability_bar_busy`, `ability_bar_rate_limited`, `ability_bar_change_failed`, `invalid_ability_bar_intent`, `game_service_unavailable`, the code of a GameService call that failed after its one repeat, such as `auth_service_timeout`, `auth_service_unavailable`, or `invalid_auth_response`, and the GameService rejection of a bar, such as `invalid_ability_bar` or `account_session_ended` |
+| Action bar | `action_bar_invalid`, `action_bar_unavailable`, `action_bar_busy`, `action_bar_rate_limited`, `action_bar_change_failed`, `invalid_action_bar_intent`, `game_service_unavailable`, the code of a GameService call that failed after its one repeat, such as `auth_service_timeout`, `auth_service_unavailable`, or `invalid_auth_response`, and the GameService rejection of a bar, such as `invalid_action_bar` or `account_session_ended` |
 | Admin tools | `admin_tools_disabled`, `admin_character_dead`, `admin_teleport_outside_world`, `admin_teleport_no_ground`, `admin_teleport_superseded`, `admin_combat_unavailable`, `admin_unavailable`, `invalid_admin_intent`, `admin_progression_unavailable`, `admin_intent_queue_full`, `admin_intent_failed`, and the GameService rejection of a level, experience, or currency tool |
 | Looks | `appearance_unavailable`, `appearance_change_in_flight`, `appearance_change_failed`, `invalid_appearance_intent` |
 | Unity client | `item_catalog_update_required` |

@@ -32,6 +32,11 @@ public sealed partial class AbilityTickTests
     private const string Flurry = "ability.test_flurry";
     private const string SlowStrike = "ability.test_slow_strike";
     private const string Renew = "ability.test_renew";
+
+    // Off the default bar, which holds the first ten abilities in ordinal order.
+    private const string Soothe = "ability.test_soothe";
+    private const string TwinShot = "ability.test_twin_shot";
+    private const string WalkingCast = "ability.test_walking_cast";
     private const string Sword = "test.sword";
     private const string Wand = "test.wand";
     private const string Rod = "test.rod";
@@ -114,9 +119,14 @@ public sealed partial class AbilityTickTests
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
         AssertRefused(fixture, caster, HeavyStrike, 0, RealtimeAbilityErrorCodes.NotOnBar);
 
-        // On the bar, the next check speaks: Heavy Strike needs a weapon.
-        fixture.SetAbilityBar(caster, null, null, null, null, null, null, null, null, null, HeavyStrike);
+        // An ability of a later slice off the bar is refused for the bar, not for the slice.
+        AssertRefused(fixture, caster, Renew, target.EntityId, RealtimeAbilityErrorCodes.NotOnBar);
+
+        // On the bar, the next check speaks: Heavy Strike needs a weapon, and Renew is not
+        // available yet.
+        fixture.SetAbilityBar(caster, null, null, null, null, null, null, null, null, Renew, HeavyStrike);
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeAbilityErrorCodes.WeaponRequired);
+        AssertRefused(fixture, caster, Renew, target.EntityId, RealtimeAbilityErrorCodes.NotAvailable);
     }
 
     // The combat phase reads the bar as it stands then: a change between the intent and its phase
@@ -428,6 +438,90 @@ public sealed partial class AbilityTickTests
         AssertRefused(fixture, caster, HeavyStrike, target.EntityId, RealtimeCombatErrorCodes.CharacterDead);
     }
 
+    // Two intents of one caster in one phase: each is checked after the one before it took
+    // effect, so a cast that started refuses the second with ability_casting, and an instant
+    // ability's global cooldown refuses the second with the global cooldown.
+    [Fact]
+    public void TheSecondIntentOfAPhaseIsCheckedAfterTheFirstTookEffect()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), FireBolt, target.EntityId));
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), Jab, target.EntityId));
+        fixture.RunTick();
+
+        Assert.Equal(
+            [(FireBolt, true, (string?)null), (Jab, false, RealtimeAbilityErrorCodes.Casting)],
+            caster.AbilityResults().Select(value => (value.AbilityId, value.Succeeded, value.Error?.Code)));
+        Assert.Equal(FireBolt, fixture.CombatantOf(caster).Cast!.Value.Ability.Id);
+
+        using var swordFixture = Fixture();
+        var (swordsman, swordTarget) = Pair(swordFixture, Wielded(Sword));
+        swordFixture.SendAbilityIntent(swordsman, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, swordTarget.EntityId));
+        swordFixture.SendAbilityIntent(swordsman, new RealtimeAbilityIntent(Guid.NewGuid(), Jab, swordTarget.EntityId));
+        swordFixture.RunTick();
+
+        Assert.Equal(
+            [(HeavyStrike, true, (string?)null), (Jab, false, RealtimeAbilityErrorCodes.GlobalCooldown)],
+            swordsman.AbilityResults().Select(value => (value.AbilityId, value.Succeeded, value.Error?.Code)));
+        Assert.Equal(85, swordFixture.CombatantOf(swordTarget).Health);
+    }
+
+    // An instant friendly ability heals at once and starts the global cooldown in the phase of its
+    // use. It engages nobody: a hostile character named as its target leaves the attack target
+    // empty and the caster out of combat, and the heal lands on the caster.
+    [Fact]
+    public void AnInstantFriendlyAbilityHealsAtOnceAndEngagesNoTarget()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture);
+        fixture.SetAbilityBar(caster, Soothe, null, null, null, null, null, null, null, null, null);
+        var combatant = fixture.CombatantOf(caster);
+        combatant.Health = 50;
+        var combatUntil = combatant.InCombatUntilTick;
+
+        var used = Use(fixture, caster, Soothe, target.EntityId);
+
+        AssertUsed(caster);
+        Assert.Null(combatant.Cast);
+        Assert.Equal((60, (uint?)(used + GlobalCooldown)), (combatant.Health, combatant.AbilityCooldowns!.GlobalEndTick));
+        Assert.Equal((0ul, combatUntil, false), (combatant.TargetEntityId, combatant.InCombatUntilTick, combatant.InCombat));
+        var events = EventsOfTick(caster, used).ToArray();
+        Assert.Equal($"AbilityReleased@{used} Healed@0", Trace(events));
+        Assert.Equal((caster.EntityId, caster.EntityId), (events[0].TargetEntityId, events[1].TargetEntityId));
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+        Assert.Equal((used, used + GlobalCooldown), (caster.AbilityStates()[^1].ServerTick, caster.AbilityStates()[^1].GlobalCooldownEndTick));
+    }
+
+    // The combat phase reads the Shard's rules once at its start. An attack intent that arrives
+    // after the rules changed is judged by the reading of the last phase; the next phase reads the
+    // new rules, so its ability intent is refused and the attack target goes.
+    [Fact]
+    public void AChangedRuleSetTakesEffectFromTheNextCombatPhase()
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Sword));
+        var combatant = fixture.CombatantOf(caster);
+        fixture.ShardRules.Set(new ShardRuleSet("test", PlayerVersusPlayer: false));
+
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        var accepted = caster.Received<RealtimeCombatIntentResult>(RealtimeMessageType.CombatIntentResult, RealtimeProtocol.TryDecodeCombatIntentResult)[^1];
+        Assert.Equal((true, target.EntityId), (accepted.Succeeded, combatant.TargetEntityId));
+
+        fixture.SendAbilityIntent(caster, new RealtimeAbilityIntent(Guid.NewGuid(), HeavyStrike, target.EntityId));
+        fixture.RunTick();
+
+        var refused = caster.AbilityResults()[^1];
+        Assert.Equal((false, RealtimeCombatErrorCodes.PlayerVersusPlayerDisabled), (refused.Succeeded, refused.Error?.Code));
+        Assert.Equal(0ul, combatant.TargetEntityId);
+        Assert.DoesNotContain(Events(caster), value => value.Kind is RealtimeCombatEventKind.AttackStarted or RealtimeCombatEventKind.AbilityReleased);
+        Assert.Equal(100, fixture.CombatantOf(target).Health);
+
+        fixture.SendCombatIntent(caster, RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), target.EntityId));
+        var refusedAttack = caster.Received<RealtimeCombatIntentResult>(RealtimeMessageType.CombatIntentResult, RealtimeProtocol.TryDecodeCombatIntentResult)[^1];
+        Assert.Equal((false, RealtimeCombatErrorCodes.PlayerVersusPlayerDisabled), (refusedAttack.Succeeded, refusedAttack.Error?.Code));
+    }
+
     // Heavy Strike on the target of an attack in its windup: the attack releases at its tick and
     // the swing timer stays, so the ability lands between the start and the release.
     [Fact]
@@ -625,13 +719,42 @@ public sealed partial class AbilityTickTests
         Assert.Equal(3, caster.AbilityStates().Count);
     }
 
+    // More cooldowns run than the owner's ability state carries, by its count limit and by the
+    // packet size. The cooldowns of the abilities on the owner's bar, which come last in ordinal
+    // order here, are kept first; the others fill what is left from the start of the ordinal
+    // order; and the state lists what it carries in ordinal order.
+    [Fact]
+    public void AFullAbilityStateKeepsTheCooldownsOfTheBar()
+    {
+        using var fixture = Fixture();
+        var (caster, _) = Pair(fixture);
+        fixture.SetAbilityBar(caster, Mend, null, null, null, null, null, null, null, null, HeavyStrike);
+        var cooldowns = fixture.CombatantOf(caster).AbilityCooldowns!;
+        var others = Enumerable.Range(0, RealtimeProtocolLimits.MaximumAbilityCooldowns + 6)
+            .Select(index => $"ability.a_cooldown_{index:D3}")
+            .ToArray();
+        foreach (var abilityId in others.Append(HeavyStrike).Append(Mend))
+        {
+            cooldowns.Start(abilityId, 600, 0, fixture.ServerTick);
+        }
+
+        Assert.Equal([.. others, HeavyStrike, Mend], cooldowns.EndTicks.Keys);
+        fixture.CombatantOf(caster).MarkAbilityStateChanged();
+        fixture.RunTick();
+
+        var sent = caster.AbilityStates()[^1].Cooldowns.Select(cooldown => cooldown.AbilityId).ToArray();
+        Assert.InRange(sent.Length, 3, RealtimeProtocolLimits.MaximumAbilityCooldowns);
+        Assert.Equal([.. others.Take(sent.Length - 2), HeavyStrike, Mend], sent);
+    }
+
     private static CombatTickFixture Fixture(
         ICombatRandom? random = null,
         uint startTick = 0,
         CombatRules? rules = null,
         WorldActorRuntime? worldActors = null,
         bool quests = false,
-        SimulationInterestManager? interestManager = null)
+        SimulationInterestManager? interestManager = null,
+        bool sessions = false)
     {
         var catalog = TestCatalog();
         catalog.WeaponFamilies =
@@ -704,6 +827,7 @@ public sealed partial class AbilityTickTests
             rules ?? TestRules(),
             catalog,
             worldActors: worldActors,
+            sessions: sessions,
             quests: quests,
             random: random ?? new LowestRoll(),
             abilities: Abilities(),
@@ -726,9 +850,19 @@ public sealed partial class AbilityTickTests
             Ability(Cleave, CombatStyleIds.Melee, Requirement(families: ["axe"]), WeaponRange(), 0, 0f, true, false, Damage(0, 100)),
             Ability(Flurry, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100), Damage(0, 100)),
             Cast(Ability(SlowStrike, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 0f, true, false, Damage(0, 100)), 1f),
-            OnTheCasterOnly(Ability(Renew, AbilityCombatStyleIds.None, null!, FixedRange(0f), 0, 0f, true, false, Heal(10)))
+            OnTheCasterOnly(Ability(Renew, AbilityCombatStyleIds.None, null!, FixedRange(0f), 0, 0f, true, false, Heal(10))),
+            Friendly(Ability(Soothe, AbilityCombatStyleIds.None, null!, FixedRange(10f), 0, 0f, true, false, Heal(10))),
+            Cast(Ability(TwinShot, CombatStyleIds.Ranged, Requirement(style: CombatStyleIds.Ranged), WeaponRange(), 0, 3f, true, false, Damage(0, 100), Damage(0, 100)), 1f),
+            Cast(Ability(WalkingCast, CombatStyleIds.Melee, Requirement(style: CombatStyleIds.Melee), WeaponRange(), 0, 2f, true, true, Damage(5, 0)), 1f)
         ];
         return catalog;
+    }
+
+    // The ability of the friendly target rule with the caster as the fallback.
+    private static AbilityDefinition Friendly(AbilityDefinition ability)
+    {
+        ability.TargetRule = AbilityTargetRuleIds.FriendlyOrSelf;
+        return ability;
     }
 
     // The ability of the self target rule, whose heal lands on the caster.

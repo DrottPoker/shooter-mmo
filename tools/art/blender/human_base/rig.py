@@ -1012,6 +1012,34 @@ def biceps_weights(points, index, weights, column, arm, scale):
             weights[rows, column[key]] += shift
 
 
+def axilla_weights(label, points, index, weights, column, arm, scale):
+    """Keep the two sides of the armpit with their own surfaces when the arm comes down."""
+    both = np.union1d(index["UpperArms"], index["Torso"])
+    for side, sign in SIDES:
+        key = f"UpperArm_{side}"
+        frame = np.array(arm.data.bones[key].matrix_local)
+        rows = both[points[both, 0] * sign > 0]
+        offset = (points[rows] - frame[:3, 3]) / scale
+        inward = -sign * (offset @ frame[:3, 0])
+        fold = _smooth(0.018, 0.057, inward) * (1 - _smooth(0.032, 0.079, np.abs(offset[:, 1])))
+        fold *= _smooth(0.033, 0.077, -offset[:, 2]) * (1 - _smooth(0.141, 0.188, -offset[:, 2]))
+
+        # Let the chest stay with the ribs as the inner arm rolls inward.
+        x = sign * offset[:, 0]
+        rib = _smooth(-0.080, -0.044, x) * (1 - _smooth(-0.044, -0.025, x))
+        # A fresh bind gives the male inner arm more humerus weight than the painted base.
+        strength = 0.130 if label == "Male" else 0.201
+        muscle = _smooth(-0.032, -0.003, x) * (1 - _smooth(-0.003, 0.080, x))
+        share = weights[rows, column[key]]
+        shift = fold * (strength * muscle - 0.092 * rib)
+        # Keep the proportions of the other influences and never introduce a new influence.
+        active = (share > 0.0) & (share < 1.0) & (shift != 0.0)
+        changed = rows[active]
+        target = np.clip(share[active] + shift[active], 0.0, 1.0)
+        weights[changed] *= ((1 - target) / (1 - share[active]))[:, None]
+        weights[changed, column[key]] = target
+
+
 def forearm_roll(local):
     """The inside forearm follows the bend sooner, with a soft transition to the rigid shaft."""
     along, depth = local[:, 1], local[:, 2]
@@ -1361,6 +1389,7 @@ def solve_weights(label, arm, skeleton, digit_verts):
         weights = lid_weights(label, skeleton.eyelids, points, weights, column, scale)
     weights = limit(symmetrize(points, weights, names), names)
     if rebuilt(bpy.data.objects[label]):
+        axilla_weights(label, points, index, weights, column, arm, scale)
         finger_weights(points, index, weights, column, arm, scale)
         weights = limit(symmetrize(points, weights, names), names)
     return weights, index

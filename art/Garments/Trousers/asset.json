@@ -33,7 +33,7 @@
     "triangleBudget": 2000,
     "content": {
         "version": 1,
-        "sourceSha256": "80a02da375adbcf71977c7836173ab6194ceac4394767571bd0135ee7eba39f3",
+        "sourceSha256": "96eea703f3c1ddfb14178a48f8421d099b178e5628a3a344e54c6f999886a053",
         "stages": {
             "model": "2d2fef3baa146179374e7c8614c5a252d27632348dd03a1bd3929b054106df98",
             "rig": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd"
@@ -61,7 +61,7 @@
         "models": [
             {
                 "body": "Male",
-                "bodyFitSha256": "cedf7ce0195080479050c6ea463c78fb4d1eb35fec8fae1093031e344b55d7c6",
+                "bodyFitSha256": "6789bad741f9926aa6e121f705e99aa85620b233b9a497e63b4ca8e23c1e2a7c",
                 "target": "src/Client/Assets/Art/Models/Garments/Trousers_Male.fbx",
                 "sha256": "3411d0596332f60fcf5bf7708b76d2341ac54d89f50b6657908bf56c54bc2493",
                 "data": "src/Client/Assets/Art/Models/Garments/Trousers_Male.json",
@@ -69,7 +69,7 @@
             },
             {
                 "body": "Female",
-                "bodyFitSha256": "ea4db5aaab68ede3df5c16227c6694f36553083e11d4ce327c76b071a58c416f",
+                "bodyFitSha256": "79ce38d8d3067dd0049ec29921be591cfc3ec16102d3a10bcf90b1f161789b04",
                 "target": "src/Client/Assets/Art/Models/Garments/Trousers_Female.fbx",
                 "sha256": "6e40b5997d1fbd641a5ef1f1d2f654715c1bcfdb5a68a12cd67094f9876fd121",
                 "data": "src/Client/Assets/Art/Models/Garments/Trousers_Female.json",

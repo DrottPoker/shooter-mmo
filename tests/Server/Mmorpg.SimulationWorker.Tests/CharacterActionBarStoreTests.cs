@@ -4,8 +4,8 @@ using Mmorpg.WorldData.Abilities;
 namespace Mmorpg.SimulationWorker.Tests;
 
 // The action bars of the active characters: the empty bar of a character without a stored one,
-// the stored bar with every item that is no longer a consumable emptied, and the fence of the
-// session and its token that a change passes. The fences are the shared ones of the ability bar,
+// the stored bar with every item that is no longer a consumable emptied, the bar a change stores,
+// which keeps such an item, and the fence of the session and its token that a change passes. The fences are the shared ones of the ability bar,
 // which CharacterAbilityBarStoreTests pins in full.
 public sealed class CharacterActionBarStoreTests
 {
@@ -42,6 +42,22 @@ public sealed class CharacterActionBarStoreTests
         Assert.True(store.IsInCatalog(Mana));
         Assert.False(store.IsInCatalog("potion.removed"));
         Assert.False(store.IsInCatalog("ability.mend"));
+    }
+
+    [Fact]
+    public void TheBarToStoreKeepsAStoredItemThatIsNoConsumableInASlotTheChangeLeavesEmpty()
+    {
+        var store = new CharacterActionBarStore(Catalog(Healing, Mana));
+        store.Register(CharacterId, SessionId, Token, [Healing, "potion.removed", Mana, null, null, null, null, null, null, null]);
+
+        Assert.Equal(
+            [Healing, "potion.removed", Healing, null, null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, [Healing, null, Healing, null, null, null, null, null, null, null]));
+        Assert.Equal(
+            [Healing, Mana, Mana, null, null, null, null, null, null, null],
+            store.ToStore(CharacterId, SessionId, [Healing, Mana, Mana, null, null, null, null, null, null, null]));
+        Assert.True(store.TryGet(CharacterId, SessionId, out var bar));
+        Assert.Equal([Healing, null, Mana, null, null, null, null, null, null, null], bar);
     }
 
     [Fact]
