@@ -14,8 +14,8 @@ namespace Mmorpg.Client.Ui
     // lands on, cast time, and cooldown, its description, and what each effect deals or heals. The
     // amount comes from AbilityAmounts, the worker's own formula, with the equipped weapon's
     // damage range and the character's stat from its stat sheet; without the weapon or the sheet
-    // it names the formula in words. A heal names its formula beside its amount. A main
-    // hand that does not meet the ability's weapon requirement counts as no weapon, since the
+    // it names the formula in words. An amount of one number, damage or a heal, names its formula
+    // beside it. A main hand that does not meet the ability's weapon requirement counts as no weapon, since the
     // worker refuses the ability with it. The tooltip shows in the inventory tooltip's look,
     // above the bar, on hover only.
     public static class AbilityTooltip
@@ -150,8 +150,8 @@ namespace Mmorpg.Client.Ui
         }
 
         // One effect: the amount as a range of whole numbers, or one number when the range is
-        // one, or the formula in words when the client lacks the weapon or the stat it needs. A
-        // heal of one number adds its formula in parentheses.
+        // one, or the formula in words when the client lacks the weapon or the stat it needs. An
+        // amount of one number adds its formula in parentheses, for damage as for a heal.
         public static string EffectText(
             AbilityDefinition ability,
             AbilityEffectDefinition effect,
@@ -165,12 +165,10 @@ namespace Mmorpg.Client.Ui
             {
                 if (range.Minimum == range.Maximum)
                 {
-                    return heal
-                        ? texts.Format(
-                            "ui/abilities/heal-parts",
-                            Number("amount", range.Minimum),
-                            MessageArgument.Text("formula", Formula(amount, texts)))
-                        : texts.Format("ui/abilities/damage", Number("amount", range.Minimum));
+                    return texts.Format(
+                        heal ? "ui/abilities/heal-parts" : "ui/abilities/damage-parts",
+                        Number("amount", range.Minimum),
+                        MessageArgument.Text("formula", Formula(amount, texts)));
                 }
 
                 return texts.Format(

@@ -110,9 +110,9 @@ namespace Mmorpg.Client.Ui
 
             fittedWidth = width;
             var count = slots.Length;
-            var slot = Mathf.Min(theme.SlotSize, Height - (2f * Padding));
+            var slot = FullSlotSize(theme);
             var gap = theme.SlotSpacing;
-            var full = (count * slot) + ((count - 1) * gap) + (2f * Padding);
+            var full = FullWidth(theme);
             var scale = full > 0f && width > 0f ? Mathf.Min(1f, width / full) : 1f;
             slot *= scale;
             gap *= scale;
@@ -126,6 +126,19 @@ namespace Mmorpg.Client.Ui
                 rect.anchoredPosition = new Vector2(padding + (index * (slot + gap)), 0f);
                 rect.sizeDelta = new Vector2(slot, slot);
             }
+        }
+
+        // The width of a row's plate with every slot at the theme's size; a narrower canvas
+        // scales the row down from it.
+        public static float FullWidth(UiTheme theme)
+        {
+            var count = AbilityBar.SlotCount;
+            return (count * FullSlotSize(theme)) + ((count - 1) * theme.SlotSpacing) + (2f * Padding);
+        }
+
+        private static float FullSlotSize(UiTheme theme)
+        {
+            return Mathf.Min(theme.SlotSize, Height - (2f * Padding));
         }
 
         // A plain white sprite over Unity's built-in white texture, which it does not own.

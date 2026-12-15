@@ -75,7 +75,8 @@ namespace Mmorpg.Client.Combat
 
         public float Time { get; }
 
-        // Whether the character casts an ability, which a step would cancel.
+        // Whether a step would cancel a cast: while the character casts, and while a cast that
+        // the worker accepted has not started yet.
         public bool IsCasting { get; }
     }
 
@@ -83,9 +84,9 @@ namespace Mmorpg.Client.Combat
     // weapon range minus a margin, walks again when the target moves out of range or the
     // worker reports it out of range, and walks closer each time the worker reports that
     // line of sight is blocked. The worker owns range and line of sight; this only chooses
-    // where to walk. Without a weapon the character does not approach, and while it casts it
-    // starts no approach and stops its own, since a step cancels the cast; a walk the player
-    // ordered goes on.
+    // where to walk. Without a weapon the character does not approach, and while it casts, or a
+    // cast that the worker accepted has not started yet, it starts no approach and stops its own,
+    // since a step cancels the cast; a walk the player ordered goes on.
     public sealed class CombatApproachPlanner
     {
         // Keeps the approach inside the worker's range, which it measures to the target's

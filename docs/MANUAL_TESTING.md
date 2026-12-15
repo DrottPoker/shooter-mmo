@@ -2666,6 +2666,17 @@ Admin menu (F3) opens them on its `Storage` tab.
    button stays down, the world menu opens, and the camera zooms. On a window
    nothing reaches the world: the character stays, and the wheel scrolls the
    window.
+8. Press B and C, choose `Open Bank` on the Admin menu's `Storage` tab, close
+   the Admin menu, and set the Game view to 1920x1080 and then to 1024x768,
+   with the windows open. Expected result: at both sizes all three windows
+   start at the same height below the player frame. The Bank's window, which
+   stands over the right end of the bars, ends above the action bar, its
+   refusal line, and the cast bar's place, with room above that for a rising
+   `+N XP` label, so it covers no slot and no key, and its slots scroll with
+   the wheel. The Equipment and Inventory windows stand beside the bars at the
+   edges of the screen and show all their content without scrolling at
+   1920x1080; a window that grew that far would end just above the experience
+   bar's row. Each change of the size fits the open windows at once.
 
 ### Equip, Unequip, And Swap
 
@@ -3367,7 +3378,7 @@ back at its end.
    tooltip's look reads `Heavy Strike`, `No cost`, `2.5 m range`, `Instant`,
    `12 s cooldown`, the description in grey, and `Deals 17 to 29 damage`.
    Slot 1 reads `12 Mana`, `10 m range`, `2 s cast`, `8 s cooldown`, and
-   `Deals 30 damage`, and slot 3 `15 Mana`, `10 m range`,
+   `Deals 30 damage (30 + 80% of Magic Power)`, and slot 3 `15 Mana`, `10 m range`,
    `On yourself or a friendly target`, `2 s cast`, `10 s cooldown`, and
    `Heals 25 (25 + 100% of Healing Power)`. Each tooltip stands
    above the bar with a small gap, centered on its slot, covers no slot or key,
@@ -3421,6 +3432,16 @@ back at its end.
     is used. Let the wolves kill the character and press `2` before the respawn.
     Expected result: nothing is used; every slot with an ability is grey and
     much darker.
+14. Once Heavy Strike's cooldown ended, attack a Grey Wolf with the sword and
+    walk about 35 m away with clicks on the ground, until the wolf turns back
+    and runs home. Right-click the wolf while it runs. Expected result: the
+    menu offers `Select Grey Wolf` and no `Attack`. Choose it. Expected result:
+    the ring lies under the wolf, the target frame shows `Returning home`, and
+    slot 2 has the red border. Press `2`. Expected result: the character
+    neither attacks the wolf nor walks toward it, and the line above the bar
+    says `The target cannot be attacked.` Once the wolf stands at its place
+    again, slot 2 shows out of range, and `2` attacks it and walks in as in
+    step 4.
 
 The client walks back into the weapon's reach as soon as the target is out of
 reach or sight, and an out-of-range press walks in before it sends, so

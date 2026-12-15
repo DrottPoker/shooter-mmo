@@ -3364,6 +3364,34 @@ windows on the [UI Kit](#ui-kit-and-theme):
 vendor partial. Each window opens and closes on its own and sits at a fixed
 anchor from the theme's measures; the layout is
 [Inventory UI Layout](INVENTORY_AND_DEATH_LOOT_DESIGN.md#inventory-ui-layout).
+Each window starts at `UiTheme.WindowTop` below the top of the screen and grows
+down at most to the bottom that `InventoryWindows.BottomOf` gives its place,
+so it never covers the HUD's bars, message line, cast bar, or a
+gained-experience label; its body scrolls beyond that. A window that stands
+over the HUD's centre column, or closer to it than `UiTheme.WindowGap`, keeps
+`InventoryWindows.Bottom`: `CombatHud.ReservedBottom` plus
+`ExperienceBar.GainReach` plus `InventoryWindows.BottomGap`, as the Abilities
+window keeps it. A window beside the column covers nothing of it and keeps
+`InventoryWindows.SideBottom`, `ExperienceBar.ReservedBottom` plus the gap,
+above the experience bar's row, whose plate grows sideways with its texts. The
+column is `CombatHud.ColumnHalfWidth` to each side of the screen's centre: the
+widest of the bars at `HudSlotBarView.FullWidth`, the message line, the cast
+bar, and `ExperienceBar.GainRightReach`. The room follows the canvas size of
+the moment: `UiWindow.SetMaximumHeight` gets it when the windows redraw and
+whenever the canvas size changes, and an open window fits its body to the new
+room. At 1920 by 1080 the Equipment and Inventory windows stand beside the
+column and get 794 canvas units, which shows the Equipment window's paper doll
+and stats block, a body of about 580, without scrolling, and the storage window
+stands over the right end of the bars and gets 520, so a full Bank scrolls. A
+canvas for 21:9 is 935 units high and leaves a window beside the column 649, so
+the last row of the Equipment window's stats scrolls there.
+`InventoryWindowFitTests` in `Tests/EditMode/Items` opens a full Bank with the
+Inventory and Equipment at the canvas sizes of 1920x1080, 1920x1200,
+2560x1080, and 1024x768 and checks that every window stands inside the canvas
+below that top and above the experience bar's row, that a window over the
+column ends above it, that Equipment and Inventory stand beside the column,
+and that the Bank reaches the bottom it keeps, `SideBottom` only at 2560x1080,
+and scrolls.
 Each window stands on the window manager's stack with a canvas of its own in
 the `Windows` layer, and the inventory canvas itself draws only the tooltip and
 the dragged item, in the `Tooltips` layer above them. The canvas root only groups
@@ -3505,8 +3533,9 @@ the stats in two columns 16 px apart, down the left column first, each name at
 the left and its value at the right of its column in `TextColor` at
 `LabelSize` on a 20 px line, and an example on a 16 px line below its value in
 `MutedTextColor` at `SmallSize`. Today's twelve stats fill six rows a column,
-and the block is about 190 px high, so the window's body needs about 605 px of
-the 626 px that `InventoryWindows` allows each window at 1920x1080. Before the
+and the block is about 190 px high, so the window's body needs about 605 px,
+more than the room that `InventoryWindows` leaves it above the HUD's bars at
+1920x1080, where the block scrolls, as [Inventory UI](#inventory-ui) describes. Before the
 first sheet the block shows only its separator. A new sheet changes the block in
 place, so it never redraws the paper doll or cancels a drag.
 `CharacterStatsPresentationTests` in `Tests/EditMode/Items` pins the texts and
@@ -3536,7 +3565,8 @@ code change; what goes where stays in the windows' code.
   or the close button. `Attach` puts it on the window manager's stack.
   `SetMaximumBodyHeight` caps the body, and `SetMaximumHeight` caps the whole
   window, such as the room a screen leaves it, and gives the body what the
-  header, the line, and a shown footer leave.
+  header, the line, and a shown footer leave, counted again at every `FitBody`,
+  so a footer that shows or hides later keeps the window within its maximum.
 - `UiDragGhost` is the picture of what a drag carries: a child of an overlay
   canvas's root in that root's canvas units, without raycasts, so the slot below
   still takes the drop, trailing the pointer by an offset. The dragged item of
@@ -5635,6 +5665,19 @@ the wrap of the tick; while the clock is unknown the cast shows as just started.
 `IAbilityCastSource` that the bootstrap hands `CombatTargetingController` with
 `SetCastSource`.
 
+The worker answers a use before the owner state and the events that start its
+cast, so a step in between would cancel a cast that is about to start. An
+accepted `AbilityIntentResult` of an ability with a cast time, as the catalog
+that the bootstrap hands `Initialize` tells, makes the cast pending:
+`IsCastPending` holds until the character's `AbilityStarted`,
+`AbilityReleased`, or `AbilityCancelled` of that ability, the character's death
+or a dead owner state, `SessionJoined`, `SessionEnded`, or for at most
+`PendingCastGuardSeconds` (1 s) of real time. An instant ability and a refused
+use make nothing pending, and an event of another caster or another ability
+leaves it. `HoldsWalk`, `IsCasting` or `IsCastPending`, is what
+`IAbilityCastSource` gives the targeting controller; `IsCasting` stays what the
+worker reported. A test hands `Initialize` a clock of its own for the guard.
+
 `ClientAbilityCatalog` holds the compiled ability catalog that the bootstrap
 resolved with the content set: the definitions in ordinal id order, the global
 cooldown, and the names and descriptions from the ability text table. It
@@ -5708,8 +5751,13 @@ The approach follows the attack target. Its decisions live in pure classes:
   attacked nor selected. Every other option except Examine, such as Walk here,
   Talk-to, or Mine, releases the selection and sends `ClearTarget` when there is
   an attack target, and so does Escape while nothing of the interface is open.
-  `IsHostile` gives the relation that colors the target ring: a Mob, or a player
-  while the Shard allows player versus player.
+  `IsHostile` gives the relation by kind that colors the target ring and the
+  target frame: a Mob, or a player while the Shard allows player versus player.
+  `CanAttack` is the Attack rule for one entity now: a hostile kind whose combat
+  state the client holds and that lives, while the character lives. A Mob that
+  walks home is hostile but cannot be attacked, so it is no target for a hostile
+  ability, and `AttackSelectedTarget`, which the ability bar uses to walk into a
+  hostile ability's range, does not attack it.
 - `Tab`, the `TargetNext` action, is read by the controller while the
   character lives and `WorldInputFocus` does not hold the keyboard.
   `TabTargetRules.IsCandidate` keeps the combatants in view that the Attack
@@ -5751,9 +5799,12 @@ The approach follows the attack target. Its decisions live in pure classes:
   planned. It never walks while the worker reports `Attacking`, and it starts at
   most one approach per `RetrySeconds` (1 s) by itself. Losing the target stops
   only the planner's own approach, never a walk that a newer option started.
-  While the cast source says that the character casts, a step would cancel the
-  cast, so the planner starts no approach and stops its own walk, and a walk
-  that the player ordered goes on; after the cast it carries on as before.
+  While the cast source holds a walk, because the character casts or a cast that
+  the worker accepted has not started yet, a step would cancel the cast, so the
+  planner starts no approach, also to an attack target that an owner state named
+  in between, and stops its own walk, and a walk that the player ordered goes
+  on; after the cast it carries on as before. The walk toward a friend holds the
+  same way.
 
 On `Died` the controller drops its requests, releases the selected target,
 and stops the navigator, and on
@@ -5913,7 +5964,9 @@ The model is in `Mmorpg.Client.Combat`:
   `AbilityClientController.IsKnownNotAvailable` names), OnCooldown,
   GlobalCooldown, NoMana, NoTarget or WrongTarget for a hostile ability, OutOfRange,
   and Ready. It measures the range only to a target that the target rule takes:
-  a hostile one for a hostile ability, and a friend, `TargetIsFriend` of the
+  a hostile one for a hostile ability, which `CombatHud` fills in from
+  `CombatTargetingController.CanAttack`, so a Mob that walks home is the wrong
+  target, and a friend, `TargetIsFriend` of the
   context, for a friendly ability, which otherwise lands on the character and is
   never out of range or without a target. `AbilityRecipientRules` holds that
   choice: `LandsOnFriend` and `IntentTarget`, the target id for a hostile
@@ -5921,7 +5974,9 @@ The model is in `Mmorpg.Client.Combat`:
   with `AbilityTargetDistance` from the character's authoritative position to an
   upright cylinder of the view's radius and height. The worker measures to a
   player's capsule and a Mob's interaction box, so at the edge the two can
-  differ; the worker decides.
+  differ; the worker decides. `AbilityTargetDistance.GroundReach` turns a range
+  into the distance along the ground at which the same cylinder is in range,
+  or none when the height between them alone exceeds it.
 - `QueuedAbilityUse` holds at most one ability that waits for the character to
   walk into range, and tells a drop, after a target change or a death, from a
   timeout.
@@ -5931,7 +5986,10 @@ The model is in `Mmorpg.Client.Combat`:
   draws Unavailable instead of inviting the same press again. It never decides
   that itself: the first press always asks the worker.
 
-`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click on the ability bar, hands the press to
+`CombatHud.PressSlot`, from the keys 1 to 9 and 0 or a click on the ability bar, evaluates
+the slot again for the target of that moment, as the bar does each frame, so a
+target that changed earlier in the frame is the one the press decides on, and
+hands the press to
 `AbilityUseFlow` in `Ui/Hud`, which sends
 `AbilityClientController.TryUseAbility` on the target that
 `AbilityRecipientRules.IntentTarget` names and never
@@ -5941,7 +5999,10 @@ OutOfRange with a hostile target attacks it instead through
 character in, and queues the ability only when that attack runs or was sent;
 when it could not be sent, nothing waits and `ui/abilities/not-sent` shows. The
 queue sends the ability once the slot is in range and the character stood still
-for `QueuedAbilityUse.SettleSeconds`, drops it silently when the target changes,
+for `QueuedAbilityUse.SettleSeconds`, where a walk counts while it follows a
+path and while its route is still being planned,
+`CombatTargetingController.IsWalking`, so a use never comes due before its walk
+starts; it drops the use silently when the target changes,
 which a walk click also does, another slot is pressed, or the character dies,
 and after 5 seconds drops it with the `ability_out_of_range` text. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
@@ -5953,11 +6014,18 @@ attack and without a change of the target, and queues the use the same way;
 `CombatTargetingController.IsFriend` names a friend, a living player that the
 character may not attack. `FriendWalkPlanner` in `Mmorpg.Client.Combat` owns
 that walk beside `CombatApproachPlanner` and apart from it, by the navigation
-intent id of its request: while the character's newest request is its own, it
+intent id of its request. It measures as the slot does, with
+`AbilityTargetDistance.GroundReach` to the friend view's radius and height, so
+a friend above or below the character is walked closer along the ground until
+the slot's measure comes within the range, less `CombatApproachPlanner.RangeMargin`;
+when the height alone exceeds the range, `FriendWalkPlanner.WalkRange` gives
+none, no walk starts, and `ui/abilities/not-sent` shows. While the character's
+newest request is its own, it
 plans the walk again when the friend moved more than
 `CombatApproachPlanner.ReplanDistance` from the goal, or walked out of range
 after the character arrived, at most once per
-`CombatApproachPlanner.RetrySeconds`, and a cast stops it. Any other request,
+`CombatApproachPlanner.RetrySeconds`, and a cast, or a cast that the worker
+accepted and has not started, stops it and keeps a new walk from starting. Any other request,
 such as a move the player orders, takes the walk over, and the planner never
 stops it. When the waiting use drops for any reason but its send, because the
 friend died, left the view, or may be attacked, the target changed or was
@@ -5971,8 +6039,17 @@ heal on the character itself never walks. While
 answer would be `ability_casting`, so a press, and a queued use that comes due,
 sends nothing and shows that code's text, and a press drops a waiting use. The
 keys rest while `WorldInputFocus` says that the interface holds the keyboard and
-while the character is dead. Every answer reaches the message line, and a used
+while the character is dead. A click on an ability slot while
+`InventoryWindows.DragCoordinator` carries a part of a stack does nothing, so
+the part stays on the pointer. Every answer reaches the message line, and a used
 ability flashes its slots.
+
+`CombatHudPressTests` drives these presses through `JoinedCombatWorld`, a
+joined World of the EditMode tests with a real navigator, targeting
+controller, inventory windows, and HUD, and a clock of its own that
+`CombatHud.SetRealtimeClock` hands the HUD. `CombatHudSlotKeyTests` presses the
+keys of both bars through the checked-in actions on the Input System's own test
+fixture.
 
 `AbilityTooltip` shows on hover with a mouse, never on touch, in the
 inventory's own `InventoryTooltipView`, which `InventoryWindows.Tooltip` hands
@@ -5986,7 +6063,9 @@ cost, the range, for a friendly ability the line `ui/abilities/target-friendly-o
 from `TargetText`, the cast time or `Instant`, the cooldown, the description, and
 each effect's amount from `AbilityAmounts.Range`, the worker's own formula, over
 the main hand's damage range and the stat from `CharacterStatsClientState`.
-A heal of one number adds its parts, as `ui/abilities/heal-parts` writes it.
+A heal or damage of one number adds its parts, as `ui/abilities/heal-parts` and
+`ui/abilities/damage-parts` write them, such as `Deals 62 damage (30 + 80% of
+Magic Power)`; a damage range stays a range.
 Without the weapon or the stat, and for a Ranged ability, whose roll adds the
 arrow's, it names the formula in words; a main hand that
 `AbilitySlotRules.MeetsWeaponRequirement` rejects, such as a bow for Heavy
@@ -6146,7 +6225,9 @@ bar change shows its code's text on the message line. A hover with a mouse
 shows the item's tooltip above the bars, as the ability bar's tooltip stands:
 `InventorySlotPresentation.BuildDefinitionTooltip` with the carried count and
 the use lines, built again only when the count or the whole seconds of the
-cooldown change. The tooltip view is the windows' shared one, and
+cooldown change. `ActionBarHud.TooltipSeconds` takes those seconds from the
+item's cooldown group whatever the slot shows, so the time left also shows
+while the slot draws Unavailable, such as while the character is dead. The tooltip view is the windows' shared one, and
 `InventoryWindows.Refresh` with every window closed hides only a tooltip that a
 slot of the windows shows through its `InventoryTooltipTrigger`, so a slot of
 either bar keeps its tooltip through an inventory change, such as a use.
@@ -6155,8 +6236,9 @@ and its allocations, a press, the placing of a definition, and the moves.
 `ActionBarInventoryBridgeTests` run the bars with real `InventoryWindows`: the
 tooltip of an action slot and of an ability slot through an inventory change, a
 consumable dragged from the Permanent Inventory onto a slot, a refused item, a
-Bank item's definition, a click with a carried part, and the highlight after a
-cancelled drag or carry. The PlayMode test `ActionSlotKeyPlayModeTests` presses
+Bank item's definition, a click with a carried part, the highlight after a
+cancelled drag or carry, and that a slot drags only while a window is open and
+a running drag ends when the last one closes. The PlayMode test `ActionSlotKeyPlayModeTests` presses
 the keys through the Input System's `InputTestFixture` on the checked-in
 actions: `Shift` held and then a digit is the action slot only, a plain digit
 the ability slot only, and a digit held before `Shift` no action slot.

@@ -392,6 +392,40 @@ namespace Mmorpg.Client.Tests.EditMode
             });
         }
 
+        // A Mob that walks home is hostile by its kind, which colours its ring, but cannot be
+        // attacked now: the menu only selects it, and the ability bar's attack on the selected
+        // target sends nothing and starts no approach, until it lives again.
+        [Test]
+        public void AnEvadingMobIsSelectedButNeverAttackedForTheBar()
+        {
+            WithTwoMobs((harness, combat, targeting, _, _) =>
+            {
+                Assert.That(combat.State.TryApplyCombatant(Combatant(MobId, RealtimeCombatLifeState.Evading, 2), out var error), Is.True, error);
+                var mob = UnityEngine.Object.FindObjectsByType<MobView>()
+                    .Single(view => view.TargetEntityId == MobId);
+                var builder = new WorldMenuBuilder();
+                builder.Begin(new Ray(Vector3.zero, Vector3.forward), new[] { new WorldPointerCandidate(mob, 3f) });
+                targeting.AddWorldMenuOptions(builder);
+                builder.Finish();
+                Assert.That(builder.Options.Select(option => option.Label), Is.EqualTo(new[] { "Select Feral Wolf" }));
+                Assert.That(targeting.ExecuteWorldMenuOption(builder.Options[0]), Is.True);
+                harness.Transport.Sent.Clear();
+
+                Assert.That(targeting.TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.IsHostile(MobId), Is.True, "Hostile by its kind.");
+                Assert.That(targeting.CanAttack(MobId), Is.False);
+                Assert.That(targeting.AttackSelectedTarget(), Is.False);
+                Assert.That(SentCombatIntents(harness), Is.Empty);
+                Assert.That(targeting.IsAttacking, Is.False);
+
+                Assert.That(combat.State.TryApplyCombatant(Combatant(MobId, RealtimeCombatLifeState.Alive, 3), out error), Is.True, error);
+                Assert.That(targeting.CanAttack(MobId), Is.True, "Home and alive again.");
+                Assert.That(targeting.AttackSelectedTarget(), Is.True);
+                Assert.That(SentCombatIntents(harness).Single().TargetEntityId, Is.EqualTo(MobId));
+                Assert.That(targeting.CanAttack(0), Is.False);
+            });
+        }
+
         [Test]
         public void AnEndOfTheAttackThatCannotBeSentLeavesTheTargetOnTheRunningAttack()
         {
@@ -970,7 +1004,7 @@ namespace Mmorpg.Client.Tests.EditMode
             var planner = new FriendWalkPlanner();
             Assert.That(planner.Update(FriendInput(Walk, 20f, true, 0f)).Action, Is.EqualTo(CombatApproachAction.None), "No walk, nothing to plan.");
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.FriendEntityId, Is.EqualTo(FriendId));
             Assert.That(
                 planner.Update(FriendInput(Walk, 20f + CombatApproachPlanner.ReplanDistance + 0.5f, true, 0.5f)).Action,
@@ -999,36 +1033,104 @@ namespace Mmorpg.Client.Tests.EditMode
             const int Walk = 7;
             var planner = new FriendWalkPlanner();
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.Update(FriendInput(Walk + 1, 30f, true, 2f)).Action, Is.EqualTo(CombatApproachAction.None), "The player's move goes on.");
             Assert.That(planner.FriendEntityId, Is.Zero);
             Assert.That(planner.End(Walk + 1, true).Action, Is.EqualTo(CombatApproachAction.None));
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.End(Walk + 1, true).Action, Is.EqualTo(CombatApproachAction.None), "Ending leaves the player's move alone.");
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.End(Walk, false).Action, Is.EqualTo(CombatApproachAction.None), "A walk that arrived has nothing to stop.");
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.End(Walk, true).Action, Is.EqualTo(CombatApproachAction.Stop));
             Assert.That(planner.FriendEntityId, Is.Zero);
             Assert.That(planner.End(Walk, true).Action, Is.EqualTo(CombatApproachAction.None), "Ended once.");
 
-            planner.Started(FriendId, 9.25f, new Vector3(20f, 0f, 0f), Walk, 0f);
+            planner.Started(FriendId, 10f, new Vector3(20f, 0f, 0f), Walk, 0f);
             Assert.That(planner.Update(FriendInput(Walk, 20f, true, 0.5f, isCasting: true)).Action, Is.EqualTo(CombatApproachAction.Stop));
             Assert.That(planner.FriendEntityId, Is.Zero);
         }
 
+        // The walk measures as the slot does, to the friend's bounds in three dimensions: a friend
+        // 5 m above the character at a ground distance inside the range is out of the slot's range,
+        // so the walk goes to the ground distance at which the slot's measure equals the range,
+        // less the margin, and walks closer again from where it stood. A friend that no ground
+        // distance brings into range, because its height alone exceeds the range, is no walk.
+        [Test]
+        public void TheWalkTowardAFriendAboveTheCharacterMeasuresLikeTheSlot()
+        {
+            const int Walk = 7;
+            const float Range = 10f;
+            const float Radius = 0.4f;
+            const float Height = 1.8f;
+            var friend = new Vector3(9.5f, 5f, 0f);
+            Assert.That(
+                AbilityTargetDistance.To(Vector3.zero, friend, Radius, Height),
+                Is.GreaterThan(Range),
+                "The slot shows the friend out of range.");
+            Assert.That(CombatApproachPlanner.PlanarDistance(Vector3.zero, friend), Is.LessThan(Range));
+
+            // At the ground distance it reaches, the slot's measure is the range.
+            var reach = AbilityTargetDistance.GroundReach(Range, 0f, friend, Radius, Height);
+            Assert.That(reach.HasValue, Is.True);
+            var atReach = new Vector3(friend.x - reach.Value, 0f, 0f);
+            Assert.That(AbilityTargetDistance.To(atReach, friend, Radius, Height), Is.EqualTo(Range).Within(0.001f));
+
+            var walkRange = FriendWalkPlanner.WalkRange(Range, Vector3.zero, friend, Radius, Height);
+            Assert.That(walkRange, Is.EqualTo(CombatApproachPlanner.ApproachRange(reach.Value)).Within(0.0001f));
+            Assert.That(walkRange, Is.LessThan(CombatApproachPlanner.PlanarDistance(Vector3.zero, friend)), "It walks closer.");
+            var arrived = new Vector3(friend.x - walkRange.Value, 0f, 0f);
+            Assert.That(AbilityTargetDistance.To(arrived, friend, Radius, Height), Is.LessThan(Range), "In the slot's range there.");
+
+            var planner = new FriendWalkPlanner();
+            planner.Started(FriendId, Range, friend, Walk, 0f);
+            Assert.That(planner.Range, Is.EqualTo(Range));
+            var again = planner.Update(FriendInput(Walk, friend.x, false, 2f, friendY: friend.y, radius: Radius, height: Height));
+            Assert.That(again.Action, Is.EqualTo(CombatApproachAction.Approach), "Standing where the slot measures out of range.");
+            Assert.That(again.Range, Is.EqualTo(walkRange.Value).Within(0.0001f));
+            Assert.That(
+                planner.Update(FriendInput(Walk, reach.Value - 0.1f, false, 4f, friendY: friend.y, radius: Radius, height: Height)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "Within the reach the slot measures it in range.");
+
+            // Its height alone exceeds the range: no ground distance reaches it.
+            var high = new Vector3(2f, 11f, 0f);
+            Assert.That(AbilityTargetDistance.GroundReach(Range, 0f, high, Radius, Height), Is.Null);
+            Assert.That(FriendWalkPlanner.WalkRange(Range, Vector3.zero, high, Radius, Height), Is.Null);
+            Assert.That(
+                FriendWalkPlanner.WalkRange(Range, new Vector3(0f, 15f, 0f), Vector3.zero, Radius, Height),
+                Is.Null,
+                "A friend far below the character as well.");
+            planner.Started(FriendId, Range, high, Walk, 0f);
+            Assert.That(
+                planner.Update(FriendInput(Walk, high.x, false, 2f, friendY: high.y, radius: Radius, height: Height)).Action,
+                Is.EqualTo(CombatApproachAction.None),
+                "A friend that climbed out of reach is not walked to.");
+        }
+
         private const ulong FriendId = 77;
 
-        // The character stands at the origin and the friend at (friendX, 0, 0), or has no view.
-        private static FriendWalkInput FriendInput(int navigationIntentId, float? friendX, bool isMoving, float time, bool isCasting = false)
+        // The character stands at the origin and the friend at (friendX, friendY, 0), or has no
+        // view; a friend at the character's height has bounds of no size unless named.
+        private static FriendWalkInput FriendInput(
+            int navigationIntentId,
+            float? friendX,
+            bool isMoving,
+            float time,
+            bool isCasting = false,
+            float friendY = 0f,
+            float radius = 0f,
+            float height = 0f)
         {
             return new FriendWalkInput(
                 navigationIntentId,
                 Vector3.zero,
-                friendX.HasValue ? new Vector3(friendX.Value, 0f, 0f) : (Vector3?)null,
+                friendX.HasValue ? new Vector3(friendX.Value, friendY, 0f) : (Vector3?)null,
+                radius,
+                height,
                 isMoving,
                 isCasting,
                 time);

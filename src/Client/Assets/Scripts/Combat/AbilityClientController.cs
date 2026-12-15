@@ -11,7 +11,12 @@ namespace Mmorpg.Client.Combat
     // not started for it.
     public interface IAbilityCastSource
     {
+        // Whether the character casts now, as the worker reported it.
         bool IsCasting { get; }
+
+        // Whether a walk would cancel a cast: while the character casts, and while a cast that
+        // the worker accepted has not started yet.
+        bool HoldsWalk { get; }
     }
 
     // The controlled character's running cast as the worker reported it: the ability, the entity
@@ -68,15 +73,29 @@ namespace Mmorpg.Client.Combat
     // source over. It follows the character's cast from the worker's ability events: an
     // AbilityStarted of the character starts it, and its AbilityReleased or AbilityCancelled, the
     // character's death, and a new or ended session end it. The client never predicts a cast.
+    // The worker answers a use before it sends the owner state that names a new attack target and
+    // the events that start the cast, so a walk started in between would cancel the cast: from
+    // the accepted answer of an ability with a cast time, by the client's catalog, the cast is
+    // pending and holds a walk until the character's AbilityStarted, AbilityReleased, or
+    // AbilityCancelled of that ability, its death, a new or ended session, or at most
+    // PendingCastGuardSeconds.
     [DisallowMultipleComponent]
     public sealed class AbilityClientController : MonoBehaviour, IAbilityCastSource
     {
+        // The longest an accepted cast that has not started holds a walk, in case its events
+        // never come.
+        public const float PendingCastGuardSeconds = 1f;
+
         private readonly HashSet<string> notAvailable = new HashSet<string>(StringComparer.Ordinal);
         private IRealtimeCombatChannel combatChannel;
         private IRealtimeSession realtimeSession;
         private IRealtimeMovementChannel realtimeMovement;
         private readonly StoredSlotBar<AbilityBar> storedBar = new StoredSlotBar<AbilityBar>("ability bar", "An");
         private ICombatTargetSource targetSource;
+        private ClientAbilityCatalog catalog;
+        private Func<float> clock = DefaultClock;
+        private string pendingCastAbilityId;
+        private float pendingCastSince;
         private bool initialized;
 
         // The worker's answer to an ability intent of this client.
@@ -127,10 +146,28 @@ namespace Mmorpg.Client.Combat
         // The running cast, meaningful only while IsCasting.
         public AbilityCast Cast { get; private set; }
 
+        // Whether the worker accepted a use of an ability with a cast time whose cast has not
+        // started yet, for at most PendingCastGuardSeconds.
+        public bool IsCastPending
+        {
+            get { return pendingCastAbilityId != null && clock() - pendingCastSince < PendingCastGuardSeconds; }
+        }
+
+        // Whether a walk would cancel a cast: while the character casts or a cast is pending.
+        public bool HoldsWalk
+        {
+            get { return IsCasting || IsCastPending; }
+        }
+
+        // The catalog tells which abilities have a cast time; without one no cast is pending
+        // before its AbilityStarted. The clock counts the guard of a pending cast in real
+        // seconds; tests hand in their own.
         public void Initialize(
             IRealtimeCombatChannel combat,
             IRealtimeSession session,
-            IRealtimeMovementChannel movement)
+            IRealtimeMovementChannel movement,
+            ClientAbilityCatalog abilityCatalog = null,
+            Func<float> realtimeClock = null)
         {
             if (combat == null)
             {
@@ -155,6 +192,8 @@ namespace Mmorpg.Client.Combat
             combatChannel = combat;
             realtimeSession = session;
             realtimeMovement = movement;
+            catalog = abilityCatalog;
+            clock = realtimeClock ?? DefaultClock;
             realtimeSession.SessionJoined += Clear;
             realtimeSession.SessionEnded += OnSessionEnded;
             combatChannel.AbilityIntentCompleted += OnAbilityCompleted;
@@ -397,6 +436,11 @@ namespace Mmorpg.Client.Combat
             {
                 // A worker that runs the ability now has the last word.
                 notAvailable.Remove(result.AbilityId);
+                if (HasCastTime(result.AbilityId))
+                {
+                    pendingCastAbilityId = result.AbilityId;
+                    pendingCastSince = clock();
+                }
             }
 
             LastResult = result;
@@ -427,6 +471,7 @@ namespace Mmorpg.Client.Combat
 
         // The character's own ability events start and end its cast; its death ends it as well. A
         // release ends the cast as it arrives, since its tick names the impact after any flight.
+        // Any of the three ability events of the pending cast's ability ends the wait for it.
         private void OnCombatEvents(RealtimeCombatEventBatch batch)
         {
             var session = realtimeMovement != null ? realtimeMovement.MovementSession : null;
@@ -441,19 +486,31 @@ namespace Mmorpg.Client.Combat
                 switch (combatEvent.Kind)
                 {
                     case RealtimeCombatEventKind.AbilityStarted when combatEvent.SourceEntityId == own:
+                        EndPendingCastOf(combatEvent);
                         Cast = new AbilityCast(combatEvent.AbilityId, combatEvent.TargetEntityId, batch.ServerTick, combatEvent.Tick);
                         IsCasting = true;
                         break;
-                    case RealtimeCombatEventKind.AbilityReleased when IsCastOf(combatEvent, own):
-                        EndCast();
+                    case RealtimeCombatEventKind.AbilityReleased when combatEvent.SourceEntityId == own:
+                        EndPendingCastOf(combatEvent);
+                        if (IsCastOf(combatEvent, own))
+                        {
+                            EndCast();
+                        }
+
                         break;
-                    case RealtimeCombatEventKind.AbilityCancelled when IsCastOf(combatEvent, own):
-                        var cancelled = Cast;
-                        EndCast();
-                        CastCancelled?.Invoke(cancelled);
+                    case RealtimeCombatEventKind.AbilityCancelled when combatEvent.SourceEntityId == own:
+                        EndPendingCastOf(combatEvent);
+                        if (IsCastOf(combatEvent, own))
+                        {
+                            var cancelled = Cast;
+                            EndCast();
+                            CastCancelled?.Invoke(cancelled);
+                        }
+
                         break;
                     case RealtimeCombatEventKind.Died when combatEvent.TargetEntityId == own:
                         EndCast();
+                        EndPendingCast();
                         break;
                 }
             }
@@ -464,7 +521,35 @@ namespace Mmorpg.Client.Combat
             if (state != null && state.LifeState == RealtimeCombatLifeState.Dead)
             {
                 EndCast();
+                EndPendingCast();
             }
+        }
+
+        // Whether the client's catalog gives the ability a cast time.
+        private bool HasCastTime(string abilityId)
+        {
+            return catalog != null
+                && catalog.TryGetDefinition(abilityId, out var definition)
+                && definition.CastTimeSeconds > 0f;
+        }
+
+        private void EndPendingCastOf(RealtimeCombatEvent combatEvent)
+        {
+            if (string.Equals(combatEvent.AbilityId, pendingCastAbilityId, StringComparison.Ordinal))
+            {
+                EndPendingCast();
+            }
+        }
+
+        private void EndPendingCast()
+        {
+            pendingCastAbilityId = null;
+            pendingCastSince = 0f;
+        }
+
+        private static float DefaultClock()
+        {
+            return Time.unscaledTime;
         }
 
         private bool IsCastOf(RealtimeCombatEvent combatEvent, ulong own)
@@ -488,6 +573,7 @@ namespace Mmorpg.Client.Combat
         private void Clear()
         {
             EndCast();
+            EndPendingCast();
             State = null;
             LastResult = null;
             notAvailable.Clear();

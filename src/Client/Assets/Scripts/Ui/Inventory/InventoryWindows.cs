@@ -43,7 +43,10 @@ namespace Mmorpg.Client.Ui
     // The inventory windows: Equipment, Inventory, and the storage window for a Bank, Recovery
     // Storage, a corpse, or a vendor. Each window opens and closes on its own and sits at a
     // fixed place: Equipment at the left edge, Inventory at the right edge, and storage to the
-    // left of Inventory. The windows stand on the window manager's stack in the Windows layer;
+    // left of Inventory. A window above the HUD's centre column grows down at most to Bottom
+    // above the bottom of the screen, and one beside that column to SideBottom, for the canvas
+    // size of the moment; its body scrolls beyond that, so no window covers the HUD's bars on
+    // any screen. The windows stand on the window manager's stack in the Windows layer;
     // the inventory canvas itself draws only the tooltip and the dragged item, in the Tooltips
     // layer above them. The windows read the persistent client state and send every action
     // through InventoryInteractions; they own no item rule.
@@ -53,6 +56,16 @@ namespace Mmorpg.Client.Ui
         public const string EquipmentWindowName = "EquipmentWindow";
         public const string InventoryWindowName = "InventoryWindow";
         public const string StorageWindowName = "StorageWindow";
+
+        // The bottom above the bottom of the screen of a window that stands above the HUD's
+        // centre column, as the Abilities window keeps it: the HUD's bars, message line, and cast
+        // bar, and the gap above the highest point a gained experience label reaches.
+        public const float BottomGap = 12f;
+        public const float Bottom = CombatHud.ReservedBottom + ExperienceBar.GainReach + BottomGap;
+
+        // The bottom of a window that stands beside that column, which covers none of it: above
+        // the row of the experience bar, whose plate grows sideways with its texts.
+        public const float SideBottom = ExperienceBar.ReservedBottom + BottomGap;
 
         // How long an undone item move stays marked in red.
         private const float RollbackMarkSeconds = 1.5f;
@@ -76,6 +89,7 @@ namespace Mmorpg.Client.Ui
         private Func<bool> pointerCapture;
         private InventoryInteractions interactions;
         private RectTransform root;
+        private Vector2 fittedSize = new Vector2(-1f, -1f);
         private InventoryDragCoordinator dragCoordinator;
         private Func<bool> otherDragRuns;
         private Func<bool> otherDragHoldsPointer;
@@ -467,8 +481,9 @@ namespace Mmorpg.Client.Ui
             }
 
             // A closed window's slot gives up its tooltip; the HUD's slots share the view and
-            // keep theirs.
+            // keep theirs. The windows redraw for the room of the canvas size of now.
             refreshDeferred = false;
+            FitToCanvas();
             if (tooltip != null && !IsAnyOpen)
             {
                 tooltip.HideTriggerTooltip();
@@ -571,6 +586,12 @@ namespace Mmorpg.Client.Ui
             if (refreshDeferred && !dragCoordinator.IsDragging)
             {
                 Refresh();
+            }
+
+            // A window that is open while the screen changes its size fits the new room.
+            if (IsAnyOpen && FitToCanvas())
+            {
+                FitOpenWindows();
             }
         }
 
@@ -878,12 +899,7 @@ namespace Mmorpg.Client.Ui
             storage.Window.Place(
                 new Vector2(1f, 1f),
                 new Vector2(-(theme.ScreenMargin + inventory.Window.Rect.sizeDelta.x + theme.WindowGap), -theme.WindowTop));
-            // At 1920x1080 the Equipment window's paper doll and stats block need about 605 of
-            // this; it scrolls only if more stats ever pass the bottom the other windows keep.
-            var maximumBody = 1080f - theme.WindowTop - theme.ScreenMargin - 220f;
-            equipment.Window.SetMaximumBodyHeight(maximumBody);
-            inventory.Window.SetMaximumBodyHeight(maximumBody);
-            storage.Window.SetMaximumBodyHeight(maximumBody);
+            FitToCanvas();
             equipment.Window.CloseRequested += () => SetEquipmentOpen(false);
             inventory.Window.CloseRequested += () => SetInventoryOpen(false);
             storage.Window.CloseRequested += () => CloseStorage();
@@ -895,6 +911,51 @@ namespace Mmorpg.Client.Ui
             equipment.Window.Attach(windowManager, UiLayer.Windows);
             inventory.Window.Attach(windowManager, UiLayer.Windows);
             storage.Window.Attach(windowManager, UiLayer.Windows);
+        }
+
+        // Gives the windows the room between the top at which they start and the bottom each
+        // keeps, for the canvas size of now; true when the size changed since the last fit. The
+        // body of a window scrolls beyond it.
+        private bool FitToCanvas()
+        {
+            var size = root.rect.size;
+            if (size == fittedSize)
+            {
+                return false;
+            }
+
+            fittedSize = size;
+            foreach (var window in new[] { equipment.Window, inventory.Window, storage.Window })
+            {
+                window.SetMaximumHeight(size.y - BottomOf(window.Rect, size.x, theme) - theme.WindowTop);
+            }
+
+            return true;
+        }
+
+        // The bottom that a window placed on a canvas of the width keeps: Bottom when it stands
+        // above the HUD's centre column or closer to it than the gap between windows, and
+        // SideBottom when it stands beside it, where it covers nothing of the HUD's bars. A
+        // window is as wide as its sizeDelta and placed by one anchor, as UiWindow.Place does.
+        internal static float BottomOf(RectTransform window, float canvasWidth, UiTheme theme)
+        {
+            var left = (window.anchorMin.x * canvasWidth) + window.anchoredPosition.x - (window.pivot.x * window.sizeDelta.x);
+            var right = left + window.sizeDelta.x;
+            var center = canvasWidth * 0.5f;
+            var clear = CombatHud.ColumnHalfWidth(theme) + theme.WindowGap;
+            return right <= center - clear || left >= center + clear ? SideBottom : Bottom;
+        }
+
+        // The open windows fit their bodies to the room again, after the canvas size changed.
+        private void FitOpenWindows()
+        {
+            foreach (var window in new[] { equipment.Window, inventory.Window, storage.Window })
+            {
+                if (window.IsOpen)
+                {
+                    window.FitBody();
+                }
+            }
         }
 
         private static InventoryContextKind ContextOf(RealtimeWorldActorCapabilityKind kind)

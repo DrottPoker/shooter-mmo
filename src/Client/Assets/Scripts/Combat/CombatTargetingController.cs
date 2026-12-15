@@ -108,17 +108,51 @@ namespace Mmorpg.Client.Combat
             texts = uiTexts;
         }
 
-        // The character's cast, which holds the approach while it runs; null for none.
+        // The character's cast, which holds the approach and the walk toward a friend while it
+        // runs or is about to start; null for none.
         public void SetCastSource(IAbilityCastSource source)
         {
             castSource = source;
         }
 
-        // Whether the entity is hostile to the character, by the rule of the Attack option: a
-        // Mob, or another player while the Shard allows player versus player.
+        // Whether the entity is hostile to the character by its kind: a Mob, or another player
+        // while the Shard allows player versus player. The target ring and the target frame
+        // color by it; whether it can be attacked now is CanAttack.
         public bool IsHostile(ulong entityId)
         {
             return entityId != 0 && CombatClickRules.IsHostile(KindOf(entityId), PlayerVersusPlayer);
+        }
+
+        // Whether the entity can be attacked now, by the rule of the Attack option: a hostile kind
+        // whose combat state the client holds and that lives, while the character lives. A Mob
+        // that walks home is hostile but cannot be attacked, so it is no target for a hostile
+        // ability, and AttackSelectedTarget does not attack it.
+        public bool CanAttack(ulong entityId)
+        {
+            if (entityId == 0 || combatController == null)
+            {
+                return false;
+            }
+
+            var combat = combatController.State;
+            combat.TryGetCombatant(entityId, out var state);
+            return CombatClickRules.CanAttack(
+                new CombatClickTarget(KindOf(entityId), entityId),
+                combat.Owner,
+                PlayerVersusPlayer,
+                state);
+        }
+
+        // Whether the character follows a path or waits for the plan of its newest request, so a
+        // walk that is about to start counts as moving; false before the local player is known.
+        public bool IsWalking
+        {
+            get
+            {
+                return localPlayer != null
+                    && (localPlayer.IsFollowingPath
+                        || localPlayer.LatestNavigationResult == NavigationResult.Planning);
+            }
         }
 
         // Whether the entity is a friend, whom a friendly ability lands on: another living
@@ -134,26 +168,34 @@ namespace Mmorpg.Client.Combat
                 && state.LifeState == RealtimeCombatLifeState.Alive;
         }
 
-        // Walks the character toward the friend until it is within the range, as the ability bar
-        // does for a friendly ability out of range, and follows the friend as FriendWalkPlanner
-        // decides until EndFriendWalk. It neither selects, attacks, nor changes the attack
-        // target. True when the walk started; false while the character is dead or casts, or when
-        // the friend has no view to walk to.
+        // Walks the character toward the friend until the ability bar's measure to the friend's
+        // bounds is within the range, as the bar does for a friendly ability out of range, and
+        // follows the friend as FriendWalkPlanner decides until EndFriendWalk. It neither selects,
+        // attacks, nor changes the attack target. True when the walk started; false while the
+        // character is dead, casts, or waits for an accepted cast to start, when the friend has
+        // no view to walk to, and when no ground distance brings a friend above or below the
+        // character into the range.
         public bool WalkTowardFriend(ulong entityId, float range)
         {
             if (localPlayer == null
                 || !IsFriend(entityId)
                 || CombatClickRules.IsDead(combatController.State.Owner)
-                || (castSource != null && castSource.IsCasting)
+                || HoldsWalk
                 || views == null
-                || !views.TryGetView(entityId, out var view))
+                || !views.TryGetView(entityId, out var view)
+                || !localPlayer.TryGetAuthoritativePosition(out var position))
             {
                 return false;
             }
 
-            var approachRange = CombatApproachPlanner.ApproachRange(range);
-            var intentId = localPlayer.Approach(view.Position, approachRange);
-            friendWalk.Started(entityId, approachRange, view.Position, intentId, Time.unscaledTime);
+            var walkRange = FriendWalkPlanner.WalkRange(range, position, view.Position, view.Radius, view.Height);
+            if (!walkRange.HasValue)
+            {
+                return false;
+            }
+
+            var intentId = localPlayer.Approach(view.Position, walkRange.Value);
+            friendWalk.Started(entityId, range, view.Position, intentId, Time.unscaledTime);
             return true;
         }
 
@@ -167,7 +209,7 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
-            var decision = friendWalk.End(localPlayer.NavigationIntentId, IsWalking());
+            var decision = friendWalk.End(localPlayer.NavigationIntentId, IsWalking);
             if (stop && decision.Action == CombatApproachAction.Stop)
             {
                 localPlayer.StopMoving();
@@ -182,6 +224,12 @@ namespace Mmorpg.Client.Combat
                     && realtimeSession.ShardRules != null
                     && realtimeSession.ShardRules.PlayerVersusPlayer;
             }
+        }
+
+        // A step would cancel a cast that runs or that the worker accepted and has not started.
+        private bool HoldsWalk
+        {
+            get { return castSource != null && castSource.HoldsWalk; }
         }
 
         private void Awake()
@@ -402,17 +450,16 @@ namespace Mmorpg.Client.Combat
             return true;
         }
 
-        // Attacks the selected hostile target, whose approach walks the character into weapon
-        // range, as the ability bar does for an ability out of range. True when the attack was
-        // sent or already runs on the target; false without a hostile target, while the
-        // character is dead, or when the attack could not be sent.
+        // Attacks the selected target, whose approach walks the character into weapon range, as
+        // the ability bar does for an ability out of range. True when the attack was sent or
+        // already runs on the target; false without a target that CanAttack allows, such as a
+        // Mob that walks home, while the character is dead, or when the attack could not be sent.
         public bool AttackSelectedTarget()
         {
             var selected = TargetEntityId;
             if (combatController == null
                 || selected == 0
-                || !IsHostile(selected)
-                || CombatClickRules.IsDead(combatController.State.Owner))
+                || !CanAttack(selected))
             {
                 return false;
             }
@@ -609,7 +656,7 @@ namespace Mmorpg.Client.Combat
                 ownsNavigation,
                 status,
                 Time.unscaledTime,
-                castSource != null && castSource.IsCasting));
+                HoldsWalk));
             switch (decision.Action)
             {
                 case CombatApproachAction.Approach:
@@ -631,17 +678,23 @@ namespace Mmorpg.Client.Combat
             }
 
             Vector3? friendPosition = null;
+            var friendRadius = 0f;
+            var friendHeight = 0f;
             if (views != null && views.TryGetView(friendWalk.FriendEntityId, out var view))
             {
                 friendPosition = view.Position;
+                friendRadius = view.Radius;
+                friendHeight = view.Height;
             }
 
             var decision = friendWalk.Update(new FriendWalkInput(
                 localPlayer.NavigationIntentId,
                 position,
                 friendPosition,
-                IsWalking(),
-                castSource != null && castSource.IsCasting,
+                friendRadius,
+                friendHeight,
+                IsWalking,
+                HoldsWalk,
                 Time.unscaledTime));
             switch (decision.Action)
             {
@@ -655,13 +708,6 @@ namespace Mmorpg.Client.Combat
                     localPlayer.StopMoving();
                     break;
             }
-        }
-
-        // Whether the character follows a path or waits for the plan of its newest request.
-        private bool IsWalking()
-        {
-            return localPlayer.IsFollowingPath
-                || localPlayer.LatestNavigationResult == NavigationResult.Planning;
         }
 
         private void OnIntentCompleted(RealtimeCombatIntentResult result)

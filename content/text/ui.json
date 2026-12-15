@@ -15,12 +15,12 @@
       "text": "{seconds} s cooldown"
     },
     {
-      "key": "ui/abilities/damage",
-      "text": "Deals {amount} damage"
-    },
-    {
       "key": "ui/abilities/damage-formula",
       "text": "Deals {formula}"
+    },
+    {
+      "key": "ui/abilities/damage-parts",
+      "text": "Deals {amount} damage ({formula})"
     },
     {
       "key": "ui/abilities/damage-range",

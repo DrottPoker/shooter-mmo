@@ -22,8 +22,8 @@ namespace Mmorpg.Client.Tests.EditMode
 {
     // The HUD's bars with the real inventory windows: the tooltip that a bar's slot shows stays
     // through an inventory change, an item dragged or carried from a window goes on the action
-    // bar through the windows' own drag, and a drag that ends any other way puts out the slot's
-    // highlight.
+    // bar through the windows' own drag, a drag that ends any other way puts out the slot's
+    // highlight, and the action bar's own slots drag only while a window is open.
     public sealed class ActionBarInventoryBridgeTests
     {
         private const string Healing = "potion.minor_healing";
@@ -290,6 +290,43 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(windows.DragCoordinator.IsCarrying, Is.True, "Only the windows' slots cancel a carry on a right click.");
             windows.DragCoordinator.Cancel();
             Assert.That(highlight.enabled, Is.False);
+            Assert.That(SentBarIntents(), Is.Empty);
+        }
+
+        // The action bar's slots drag only while an inventory window is open, so a fight never
+        // rearranges the bar by accident; a drag that runs ends without a change when the last
+        // window closes, and goes on while another window stays open.
+        [Test]
+        public void TheSlotsDragOnlyWhileAnInventoryWindowIsOpen()
+        {
+            var source = hud.ActionBarRow[0].GetComponent<AbilityDragSource>();
+            Assert.That(windows.IsAnyOpen, Is.False);
+            var pointer = Pointer();
+            pointer.pointerDrag = source.gameObject;
+            source.OnInitializePotentialDrag(pointer);
+            Assert.That(pointer.pointerDrag, Is.Null, "Every window is closed, so the slot has no drag.");
+            source.OnBeginDrag(pointer);
+            Assert.That(hud.AbilityDrag.IsDragging, Is.False);
+
+            windows.SetInventoryOpen(true);
+            windows.SetEquipmentOpen(true);
+            hud.ActionBarHud.Update(default(CombatServerClock), abilities);
+            pointer = Pointer();
+            pointer.pointerDrag = source.gameObject;
+            source.OnInitializePotentialDrag(pointer);
+            Assert.That(pointer.pointerDrag, Is.SameAs(source.gameObject));
+            source.OnBeginDrag(pointer);
+            Assert.That(hud.AbilityDrag.IsDragging, Is.True);
+            Assert.That(hud.AbilityDrag.ActivePayload.Bar, Is.EqualTo(SlotBarKind.Action));
+
+            windows.SetEquipmentOpen(false);
+            hud.ActionBarHud.Update(default(CombatServerClock), abilities);
+            Assert.That(hud.AbilityDrag.IsDragging, Is.True, "The Inventory window is still open.");
+
+            windows.SetInventoryOpen(false);
+            hud.ActionBarHud.Update(default(CombatServerClock), abilities);
+            Assert.That(hud.AbilityDrag.IsDragging, Is.False, "The last window closed.");
+            source.OnEndDrag(pointer);
             Assert.That(SentBarIntents(), Is.Empty);
         }
 
