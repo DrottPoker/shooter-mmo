@@ -136,12 +136,14 @@ public sealed class JoinTicketProofIntegrationTests
         AuthenticatedAccount account,
         Guid characterId)
     {
+        var before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var ticket = await context.ShardService.CreateJoinTicketAsync(
             account,
             ShardId,
             PostgresIntegrationTestContext.CreateJoinRequest(characterId),
             CancellationToken.None);
         Assert.True(ticket.Succeeded, ticket.Error?.Message);
+        Assert.InRange(ticket.Value!.ServerTimeUnixMilliseconds, before, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         return ticket.Value!;
     }
 

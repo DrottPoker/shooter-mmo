@@ -133,6 +133,8 @@ namespace Mmorpg.Client.Tests.PlayMode
 
                 yield return Frames(reconnect, 10);
                 Assert.That(session.ActiveSimulationSession.simulationSessionId, Is.EqualTo(RestoredSessionId));
+                Assert.That(session.ActiveSimulationSession.serverTimeUnixMilliseconds, Is.EqualTo(1_801_234_567_890L));
+                Assert.That(session.ActiveSimulationSession.sampledAtRealtime, Is.GreaterThan(0));
                 Assert.That(context.LocalPlayer, Is.SameAs(player), "The same player goes on.");
                 Assert.That(playerChanges, Is.EqualTo(1), "The player appeared once and never went.");
                 Assert.That(player.IsServerAuthoritative, Is.True);
@@ -208,6 +210,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 },
                 characterId = CharacterId,
                 joinTicketId = TicketIdOf(ticket).ToString("D"),
+                serverTimeUnixMilliseconds = 1_801_234_567_890L,
                 transportKey = Convert.ToBase64String(RealtimeTransportKeys.CreateTransportKey()),
                 expiresAt = DateTime.UtcNow.AddMinutes(5).ToString("O")
             };

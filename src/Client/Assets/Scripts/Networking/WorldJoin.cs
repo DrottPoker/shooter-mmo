@@ -115,13 +115,18 @@ namespace Mmorpg.Client.Networking
                 + shardId + "'.");
 
             JoinShardResponse ticket = null;
+            double sampledAt = 0;
             ApiError ticketError = null;
             yield return tickets.CreateJoinTicket(
                 clientSession.Settings.GameServiceBaseUrl,
                 clientSession.SessionToken,
                 shardId,
                 CreateRequest(characterId, worldId),
-                value => ticket = value,
+                value =>
+                {
+                    sampledAt = UnityEngine.Time.realtimeSinceStartupAsDouble;
+                    ticket = value;
+                },
                 value => ticketError = value);
 
             if (ticketError != null)
@@ -156,6 +161,8 @@ namespace Mmorpg.Client.Networking
 
             if (joinError == null && session != null)
             {
+                session.serverTimeUnixMilliseconds = ticket.serverTimeUnixMilliseconds;
+                session.sampledAtRealtime = sampledAt;
                 onDone(WorldJoinResult.Joined(ticket, session));
                 yield break;
             }

@@ -1,5 +1,7 @@
 using System.Collections;
 using LiteNetLib;
+using Mmorpg.Client.Api;
+using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Ui;
 using Mmorpg.Client.Worlds;
@@ -17,7 +19,7 @@ namespace Mmorpg.Client.Tests.PlayMode
     // snapshot before the message. In the frame the character first shows in the other place the
     // cover is black, and it clears afterwards; underground the fog is on, the camera clears black
     // and passes walls, and the sun is still the shadow-casting Sun Source; back on the surface
-    // everything is as it was.
+    // a later time of day lights the same place.
     public sealed class WorldPlaceTransitionPlayModeTests
     {
         private const string TransitionId = "keep-cellar-entry";
@@ -37,6 +39,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Rect.MinMaxRect(-190f, -190f, 190f, 1018f),
                 new RealtimePlayerState(EntryArrival.x, EntryArrival.y, EntryArrival.z, 0f, 0f, 0f, 0f, true));
             yield return world.Load(null);
+            var config = ClientConfig.Load(out var configHandle);
             GameObject root = null;
             try
             {
@@ -52,7 +55,9 @@ namespace Mmorpg.Client.Tests.PlayMode
                 var presenter = root.AddComponent<PlaceTransitionPresenter>();
                 presenter.Initialize(places, world.LocalPlayers, world.Movement, new WorldInputFocus());
                 var environment = root.AddComponent<WorldPlaceEnvironment>();
-                environment.Initialize(presenter, world.LocalPlayers);
+                var clock = new ClientSession(PlayModeClient.Session.Settings);
+                clock.EnterWorld(ClockSample(WorldTime.Period / 2));
+                environment.Initialize(presenter, world.LocalPlayers, config.TimeOfDay, clock);
                 var cover = root.AddComponent<WorldCover>();
                 cover.Initialize(presenter);
                 var probe = root.AddComponent<PlaceFrameProbe>();
@@ -67,7 +72,8 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(sun.shadows, Is.Not.EqualTo(LightShadows.None));
                 var surfaceFog = RenderSettings.fog;
                 var surfaceClear = playerCamera.clearFlags;
-                var surfaceSunRotation = sun.transform.rotation;
+                Assert.That(RenderSettings.skybox.shader, Is.EqualTo(config.TimeOfDay.skyShader));
+                Assert.That(Vector3.Dot(-sun.transform.forward, WorldTime.SunDirection(12f)), Is.GreaterThan(0.99f));
                 var surfaceSunIntensity = sun.intensity;
                 Assert.That(presenter.IsUnderground, Is.False);
                 Assert.That(presenter.IsCovered, Is.False, "the first place shows without a cover");
@@ -100,7 +106,10 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(sun.enabled, Is.True);
                 Assert.That(sun.shadows, Is.Not.EqualTo(LightShadows.None));
                 Assert.That(environment.OwnLight.enabled, Is.True);
+                clock.EnterWorld(ClockSample(0));
                 yield return Until(() => !presenter.IsCovered, "the cover never cleared in the cellar");
+                Assert.That(sun.intensity, Is.EqualTo(UndergroundEnvironment.SunIntensity));
+                Assert.That(Shader.GetGlobalFloat("_WorldSkyActive"), Is.Zero);
                 Assert.That(cover.IsShown, Is.False);
 
                 // Up: the snapshot first, then the message of its tick.
@@ -124,8 +133,10 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(playerCamera.clearFlags, Is.EqualTo(surfaceClear));
                 Assert.That(orbit.CollisionEnabled, Is.True);
                 Assert.That(RenderSettings.sun, Is.SameAs(sun));
-                Assert.That(sun.transform.rotation, Is.EqualTo(surfaceSunRotation));
-                Assert.That(sun.intensity, Is.EqualTo(surfaceSunIntensity));
+                var moon = WorldTime.MoonDirection(WorldTime.SunDirection(0f));
+                Assert.That(Vector3.Dot(-sun.transform.forward, moon), Is.GreaterThan(0.99f));
+                Assert.That(sun.intensity, Is.InRange(0.1f, surfaceSunIntensity * 0.6f));
+                Assert.That(Shader.GetGlobalFloat("_WorldSkyActive"), Is.EqualTo(1f));
                 Assert.That(environment.OwnLight.enabled, Is.False);
             }
             finally
@@ -136,7 +147,17 @@ namespace Mmorpg.Client.Tests.PlayMode
                 }
 
                 world.Dispose();
+                ClientAssets.Release(configHandle);
             }
+        }
+
+        private static ActiveSimulationSessionResponse ClockSample(int seconds)
+        {
+            return new ActiveSimulationSessionResponse
+            {
+                serverTimeUnixMilliseconds = (WorldTime.Period + seconds) * 1000L,
+                sampledAtRealtime = Time.realtimeSinceStartupAsDouble
+            };
         }
 
         private static RealtimeOwnerSimulationSnapshot Snapshot(uint sequence, uint tick, Vector3 position, float yaw)

@@ -347,6 +347,7 @@ internal sealed class ShardService(
             ticketId,
             transportKey,
             expiresAt,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             activeSession is not null));
     }
 

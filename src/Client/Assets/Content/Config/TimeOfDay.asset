@@ -1,0 +1,183 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6240feca1ec2a9a49ae51033a76e78fb, type: 3}
+  m_Name: TimeOfDay
+  m_EditorClassIdentifier: Mmorpg.Client.Core::Mmorpg.Client.Core.TimeOfDayProfile
+  skyShader: {fileID: 4800000, guid: 3a0969265df195246b37be74fdd6036c, type: 3}
+  cloudCoverage: 0.53
+  bloom: 0.17
+  keys:
+  - hour: 0
+    zenith: {r: 0.03137255, g: 0.05490196, b: 0.1882353, a: 1}
+    horizon: {r: 0.2, g: 0.30588236, b: 0.5058824, a: 1}
+    glow: {r: 0.5882353, g: 0.3254902, b: 0.5058824, a: 1}
+    cloudLight: {r: 0.38431373, g: 0.49019608, b: 0.67058825, a: 1}
+    cloudShade: {r: 0.10980392, g: 0.16470589, b: 0.32156864, a: 1}
+    ambient: {r: 0.45490196, g: 0.5372549, b: 0.7137255, a: 1}
+    direct: {r: 0.6156863, g: 0.77254903, b: 1, a: 1}
+    intensity: 0.53
+    fogEnd: 238
+    reflection: 0.17
+  - hour: 3.8
+    zenith: {r: 0.043137256, g: 0.07058824, b: 0.21176471, a: 1}
+    horizon: {r: 0.22745098, g: 0.3372549, b: 0.5254902, a: 1}
+    glow: {r: 0.5764706, g: 0.36862746, b: 0.5647059, a: 1}
+    cloudLight: {r: 0.39215687, g: 0.49803922, b: 0.6862745, a: 1}
+    cloudShade: {r: 0.11764706, g: 0.1764706, b: 0.32941177, a: 1}
+    ambient: {r: 0.45882353, g: 0.5411765, b: 0.72156864, a: 1}
+    direct: {r: 0.6392157, g: 0.78431374, b: 1, a: 1}
+    intensity: 0.53
+    fogEnd: 222
+    reflection: 0.17
+  - hour: 5
+    zenith: {r: 0.15686275, g: 0.15294118, b: 0.3764706, a: 1}
+    horizon: {r: 0.6156863, g: 0.4745098, b: 0.68235296, a: 1}
+    glow: {r: 0.9607843, g: 0.52156866, b: 0.56078434, a: 1}
+    cloudLight: {r: 0.78431374, g: 0.54901963, b: 0.7176471, a: 1}
+    cloudShade: {r: 0.3372549, g: 0.29803923, b: 0.50980395, a: 1}
+    ambient: {r: 0.58431375, g: 0.5764706, b: 0.7294118, a: 1}
+    direct: {r: 0.7058824, g: 0.8039216, b: 1, a: 1}
+    intensity: 0.25
+    fogEnd: 163
+    reflection: 0.25
+  - hour: 5.8
+    zenith: {r: 0.32156864, g: 0.26666668, b: 0.5803922, a: 1}
+    horizon: {r: 0.9019608, g: 0.6313726, b: 0.6313726, a: 1}
+    glow: {r: 1, g: 0.60784316, b: 0.31764707, a: 1}
+    cloudLight: {r: 0.9843137, g: 0.73333335, b: 0.64705884, a: 1}
+    cloudShade: {r: 0.4745098, g: 0.34509805, b: 0.5529412, a: 1}
+    ambient: {r: 0.68235296, g: 0.60784316, b: 0.654902, a: 1}
+    direct: {r: 1, g: 0.8392157, b: 0.78039217, a: 1}
+    intensity: 0.35
+    fogEnd: 156
+    reflection: 0.3
+  - hour: 6.3
+    zenith: {r: 0.3137255, g: 0.38431373, b: 0.6784314, a: 1}
+    horizon: {r: 1, g: 0.78039217, b: 0.58431375, a: 1}
+    glow: {r: 1, g: 0.6784314, b: 0.3137255, a: 1}
+    cloudLight: {r: 1, g: 0.88235295, b: 0.7137255, a: 1}
+    cloudShade: {r: 0.58431375, g: 0.39607844, b: 0.5921569, a: 1}
+    ambient: {r: 0.72156864, g: 0.6862745, b: 0.7294118, a: 1}
+    direct: {r: 1, g: 0.67058825, b: 0.40392157, a: 1}
+    intensity: 0.86
+    fogEnd: 172
+    reflection: 0.46
+  - hour: 7.5
+    zenith: {r: 0.19215687, g: 0.45490196, b: 0.7607843, a: 1}
+    horizon: {r: 1, g: 0.8666667, b: 0.67058825, a: 1}
+    glow: {r: 1, g: 0.8392157, b: 0.4745098, a: 1}
+    cloudLight: {r: 1, g: 0.94509804, b: 0.8117647, a: 1}
+    cloudShade: {r: 0.6509804, g: 0.6039216, b: 0.7294118, a: 1}
+    ambient: {r: 0.7058824, g: 0.73333335, b: 0.79607844, a: 1}
+    direct: {r: 1, g: 0.83137256, b: 0.5803922, a: 1}
+    intensity: 1.17
+    fogEnd: 248
+    reflection: 0.64
+  - hour: 9
+    zenith: {r: 0.11372549, g: 0.41568628, b: 0.76862746, a: 1}
+    horizon: {r: 0.65882355, g: 0.85882354, b: 0.9647059, a: 1}
+    glow: {r: 1, g: 0.9372549, b: 0.7294118, a: 1}
+    cloudLight: {r: 1, g: 0.98039216, b: 0.9411765, a: 1}
+    cloudShade: {r: 0.5176471, g: 0.6156863, b: 0.7647059, a: 1}
+    ambient: {r: 0.627451, g: 0.68235296, b: 0.75686276, a: 1}
+    direct: {r: 1, g: 0.91764706, b: 0.74509805, a: 1}
+    intensity: 1.26
+    fogEnd: 325
+    reflection: 0.78
+  - hour: 12
+    zenith: {r: 0.08627451, g: 0.35686275, b: 0.7058824, a: 1}
+    horizon: {r: 0.63529414, g: 0.85882354, b: 0.9882353, a: 1}
+    glow: {r: 1, g: 0.9607843, b: 0.827451, a: 1}
+    cloudLight: {r: 1, g: 1, b: 0.98039216, a: 1}
+    cloudShade: {r: 0.46666667, g: 0.60784316, b: 0.76862746, a: 1}
+    ambient: {r: 0.6156863, g: 0.68235296, b: 0.7607843, a: 1}
+    direct: {r: 1, g: 0.9490196, b: 0.8627451, a: 1}
+    intensity: 1.33
+    fogEnd: 354
+    reflection: 0.81
+  - hour: 15
+    zenith: {r: 0.14901961, g: 0.43529412, b: 0.7764706, a: 1}
+    horizon: {r: 0.69411767, g: 0.8666667, b: 0.9607843, a: 1}
+    glow: {r: 1, g: 0.8901961, b: 0.6313726, a: 1}
+    cloudLight: {r: 1, g: 0.972549, b: 0.87058824, a: 1}
+    cloudShade: {r: 0.54901963, g: 0.6392157, b: 0.76862746, a: 1}
+    ambient: {r: 0.6509804, g: 0.69411767, b: 0.7764706, a: 1}
+    direct: {r: 1, g: 0.8980392, b: 0.7411765, a: 1}
+    intensity: 1.26
+    fogEnd: 325
+    reflection: 0.78
+  - hour: 16.5
+    zenith: {r: 0.27450982, g: 0.35686275, b: 0.69411767, a: 1}
+    horizon: {r: 0.9490196, g: 0.7411765, b: 0.64705884, a: 1}
+    glow: {r: 1, g: 0.6666667, b: 0.26666668, a: 1}
+    cloudLight: {r: 1, g: 0.8862745, b: 0.6313726, a: 1}
+    cloudShade: {r: 0.5921569, g: 0.41960785, b: 0.6, a: 1}
+    ambient: {r: 0.7254902, g: 0.6509804, b: 0.6745098, a: 1}
+    direct: {r: 1, g: 0.7647059, b: 0.48235294, a: 1}
+    intensity: 1.13
+    fogEnd: 260
+    reflection: 0.63
+  - hour: 17.3
+    zenith: {r: 0.3372549, g: 0.23921569, b: 0.57254905, a: 1}
+    horizon: {r: 0.9372549, g: 0.5019608, b: 0.53333336, a: 1}
+    glow: {r: 1, g: 0.5294118, b: 0.13725491, a: 1}
+    cloudLight: {r: 1, g: 0.73333335, b: 0.46666667, a: 1}
+    cloudShade: {r: 0.5058824, g: 0.24313726, b: 0.4745098, a: 1}
+    ambient: {r: 0.7372549, g: 0.60784316, b: 0.6627451, a: 1}
+    direct: {r: 1, g: 0.5803922, b: 0.23529412, a: 1}
+    intensity: 0.97
+    fogEnd: 224
+    reflection: 0.48
+  - hour: 18
+    zenith: {r: 0.22352941, g: 0.14509805, b: 0.43137255, a: 1}
+    horizon: {r: 0.77254903, g: 0.33333334, b: 0.4745098, a: 1}
+    glow: {r: 1, g: 0.41568628, b: 0.12156863, a: 1}
+    cloudLight: {r: 1, g: 0.57254905, b: 0.3764706, a: 1}
+    cloudShade: {r: 0.36862746, g: 0.2, b: 0.40784314, a: 1}
+    ambient: {r: 0.67058825, g: 0.54901963, b: 0.64705884, a: 1}
+    direct: {r: 1, g: 0.5176471, b: 0.26666668, a: 1}
+    intensity: 0.57
+    fogEnd: 200
+    reflection: 0.31
+  - hour: 18.7
+    zenith: {r: 0.13333334, g: 0.09411765, b: 0.32941177, a: 1}
+    horizon: {r: 0.5254902, g: 0.31764707, b: 0.5882353, a: 1}
+    glow: {r: 1, g: 0.38431373, b: 0.28235295, a: 1}
+    cloudLight: {r: 0.7490196, g: 0.39607844, b: 0.5686275, a: 1}
+    cloudShade: {r: 0.27450982, g: 0.16078432, b: 0.3882353, a: 1}
+    ambient: {r: 0.5686275, g: 0.5176471, b: 0.6784314, a: 1}
+    direct: {r: 0.58431375, g: 0.654902, b: 1, a: 1}
+    intensity: 0.22
+    fogEnd: 199
+    reflection: 0.22
+  - hour: 19.5
+    zenith: {r: 0.078431375, g: 0.09019608, b: 0.29411766, a: 1}
+    horizon: {r: 0.3254902, g: 0.35686275, b: 0.59607846, a: 1}
+    glow: {r: 0.8235294, g: 0.32156864, b: 0.3764706, a: 1}
+    cloudLight: {r: 0.5176471, g: 0.42352942, b: 0.6392157, a: 1}
+    cloudShade: {r: 0.20784314, g: 0.18039216, b: 0.39607844, a: 1}
+    ambient: {r: 0.4745098, g: 0.52156866, b: 0.6862745, a: 1}
+    direct: {r: 0.6117647, g: 0.7254902, b: 1, a: 1}
+    intensity: 0.45
+    fogEnd: 210
+    reflection: 0.18
+  - hour: 21
+    zenith: {r: 0.043137256, g: 0.07058824, b: 0.21568628, a: 1}
+    horizon: {r: 0.2, g: 0.3019608, b: 0.5058824, a: 1}
+    glow: {r: 0.5803922, g: 0.33333334, b: 0.5019608, a: 1}
+    cloudLight: {r: 0.39215687, g: 0.49803922, b: 0.6745098, a: 1}
+    cloudShade: {r: 0.11764706, g: 0.16470589, b: 0.3372549, a: 1}
+    ambient: {r: 0.4509804, g: 0.53333336, b: 0.7176471, a: 1}
+    direct: {r: 0.6156863, g: 0.77254903, b: 1, a: 1}
+    intensity: 0.53
+    fogEnd: 238
+    reflection: 0.17

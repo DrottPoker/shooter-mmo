@@ -1,16 +1,12 @@
+using Mmorpg.Client.Core;
+using Mmorpg.Client.Worlds;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // The light of the local player's place. When it starts it remembers the scene's own lighting
-    // as the surface's: the ambient light, the reflection intensity, the fog, the sun's rotation,
-    // color, and intensity, and the clear of the local player's camera. In an underground place it
-    // applies UndergroundEnvironment and turns on a light of its own that goes with the character;
-    // on the surface it restores the remembered values exactly. The sun stays the one enabled,
-    // shadow-casting directional light and RenderSettings.sun, which the body shadows follow. A new
-    // local player's camera gets the values of the place again. Destroyed, it restores the surface,
-    // so a test or the next scene finds RenderSettings as it found them.
+    // The surface follows the World clock. Underground, the place owns all the light until
+    // the player returns. Both use the same shadow-casting directional light as the bodies.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.Place)]
     public sealed class WorldPlaceEnvironment : MonoBehaviour
@@ -23,6 +19,15 @@ namespace Mmorpg.Client.Gameplay
         private bool remembered;
         private SceneLighting surface;
         private Light ownLight;
+        private WorldSky sky;
+        private IClientSession session;
+
+        public float CycleSeconds { get; private set; }
+
+#if UNITY_EDITOR
+        public float? PreviewSeconds { get; set; }
+        public float PreviewSpeed { get; set; }
+#endif
 
         // Whether the underground values are applied now.
         private bool underground;
@@ -44,9 +49,18 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Called by the composition root before the component is activated.
-        public void Initialize(PlaceTransitionPresenter placePresenter, LocalPlayerSource localPlayerSource)
+        public void Initialize(
+            PlaceTransitionPresenter placePresenter,
+            LocalPlayerSource localPlayerSource,
+            TimeOfDayProfile profile = null,
+            IClientSession clientSession = null)
         {
             Unsubscribe();
+            sky?.Release();
+            session = clientSession;
+            sky = profile != null && profile.skyShader != null && profile.keys != null && profile.keys.Length > 0
+                ? new WorldSky(profile, gameObject)
+                : null;
             presenter = placePresenter;
             localPlayers = localPlayerSource;
             if (isActiveAndEnabled)
@@ -77,10 +91,14 @@ namespace Mmorpg.Client.Gameplay
 
             // The lighting belongs to the scene: once another scene is active, this one's goes
             // with it, and restoring would write into the other's.
-            if (underground && IsOwnSceneActive())
+            if ((underground || sky != null) && IsOwnSceneActive())
             {
-                Apply(false);
+                surface.Restore();
+                underground = false;
+                ApplyToCamera();
             }
+
+            sky?.Release();
 
             if (ownLight != null)
             {
@@ -94,6 +112,38 @@ namespace Mmorpg.Client.Gameplay
             var player = localPlayers != null ? localPlayers.Controller : null;
             FollowCamera(player);
             PlaceOwnLight(player);
+            if (sky != null && player != null && IsOwnSceneActive())
+            {
+                UpdateClock(Time.unscaledDeltaTime);
+                if (!underground)
+                {
+                    LightSurface();
+                }
+            }
+        }
+
+        private void UpdateClock(float elapsed)
+        {
+#if UNITY_EDITOR
+            if (PreviewSeconds.HasValue)
+            {
+                CycleSeconds = Mathf.Repeat(PreviewSeconds.Value + elapsed * PreviewSpeed, WorldTime.Period);
+                PreviewSeconds = CycleSeconds;
+                return;
+            }
+#endif
+            var sample = session?.ActiveSimulationSession;
+            // A standalone scene or an older GameService has no ticket clock.
+            CycleSeconds = sample != null && sample.serverTimeUnixMilliseconds > 0
+                ? (float)WorldTime.CycleSeconds(sample.serverTimeUnixMilliseconds, Time.realtimeSinceStartupAsDouble - sample.sampledAtRealtime)
+                : (float)WorldTime.CycleSeconds(System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 0);
+        }
+
+        private void LightSurface()
+        {
+            float hour = WorldTime.Hour(CycleSeconds);
+            var sun = WorldTime.SunDirection(hour);
+            sky.Apply(hour, sun, WorldTime.MoonDirection(sun), CycleSeconds / WorldTime.Period);
         }
 
         // Applies the place the presenter reports now.
@@ -110,7 +160,13 @@ namespace Mmorpg.Client.Gameplay
             underground = toUnderground;
             if (toUnderground)
             {
+                sky?.Hide();
                 UndergroundEnvironment.Apply();
+            }
+            else if (sky != null)
+            {
+                UpdateClock(0f);
+                LightSurface();
             }
             else
             {

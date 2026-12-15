@@ -262,10 +262,11 @@ which it copies the camera's color with the water to
 `_WaterSceneColorTexture` for the waterfalls; see [Water](ART_PIPELINE.md#water). Both
 renderers also carry `OccludedSilhouetteRendererFeature`, which draws the
 [occluded character silhouette](#occluded-character-silhouette). Every project
-material uses a URP shader, one of the project's shaders built on URP Lit, or one
-of the project's URP water shaders; the runtime fallback presentation sets both
+material uses a URP shader or one of the project's URP shaders for lit materials,
+water and sky. The runtime fallback presentation sets both
 `_BaseColor` and `_Color`, so it stays correct in any pipeline. There is no
-post-processing Volume in the scenes and no baked lighting yet.
+baked lighting. The [surface lighting](#surface-lighting) supplies a runtime
+Volume on HDR.
 
 The sun's shadow map is split into cascades by the distance from the camera,
 because one map over the whole shadow distance has texels of ten centimeters
@@ -2823,6 +2824,34 @@ Limits:
 - A soft see-through garment, which a planned veil would be, would need its
   own rule: the silhouette cuts only at an alpha clip.
 
+### Surface Lighting
+
+The [day and night cycle](GAME_FEATURES.md#day-and-night) belongs to presentation.
+`WorldJoin` pairs the [ticket's server time](SERVICE_FEATURES.md#shard-discovery-and-placement)
+with the client's monotonic realtime at receipt. Only a successful join carries
+the pair into the active session, including on reconnect. `WorldTime` wraps
+elapsed seconds from the Unix epoch before converting to float and maps them
+to the four phases. No packet per frame or persistent clock is needed. The
+clock can lag by the delivery time of the ticket. An older response without a
+sample falls back to local UTC. Neither clock decides any game rule.
+
+`ClientConfig` references `Assets/Content/Config/TimeOfDay.asset` and through it
+the sky shader. To tune the look, keep its palette keys in increasing order
+from hour 0 to below 24. Colors interpolate in sRGB, wrapping across midnight.
+`WorldPlaceEnvironment` owns the scene's `WorldSky`, which sets the gradient
+ambient light, linear distance fog and reflections. A runtime global Volume
+adds bloom on HDR. Both quality levels get the halo in the shader. The single
+shadow caster fades to zero before it changes direction between the solar and
+lunar arcs. Ambient light remains throughout the handover.
+
+`WorldSky.shader` draws the discs and stars behind the two drifting layers in
+`WorldClouds.hlsl`. They sample a repeatable noise texture generated once per
+World and move by whole tiles per cycle. `WorldAtmosphere.hlsl` also supplies
+the sky gradient and glow reflected by water and waterfalls. Their existing
+ripple highlights follow the main light. Without an active surface sky the
+water keeps the authored reflection. The material, texture and effects belong
+to the World and are released with it. See [the preview and manual checks](MANUAL_TESTING.md#day-and-night).
+
 ### Places And Transitions
 
 A World is split into places joined by transitions, as
@@ -2934,10 +2963,10 @@ and the 8 passes and the ray's length bound the loop. A piece without a
 `OneSidedWall` that is not cut stops the ray as before. The boxes never change
 while the scene is loaded, and a pass allocates nothing.
 
-**The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
-`SceneLighting` when it starts, and on `PlaceChanged` applies
-`UndergroundEnvironment` in an underground place and restores the remembered
-values exactly on the surface:
+**The light.** `WorldPlaceEnvironment` captures the original skybox and lighting
+in `SceneLighting`. On `PlaceChanged` it suspends [surface lighting](#surface-lighting)
+and applies `UndergroundEnvironment`. Returning to the surface applies the
+current time immediately, or restores the captured values when no profile exists.
 
 | Value | Underground |
 | --- | --- |
@@ -2956,7 +2985,7 @@ The sun stays `RenderSettings.sun`, enabled and casting shadows, so the bodies
 keep their shadows; the World keeps exactly one shadow-casting directional
 light. A new local player's camera gets the clear of the current place, and a
 camera that the place leaves gets its own clear back. Destroyed while its scene
-is active, the component restores the surface. A player build keeps only the
+is active, the component restores the original scene. A player build keeps only the
 linear fog variants: `GraphicsSettings` strips fog by a custom setting with only
 `Linear` kept, which an EditMode test pins.
 
