@@ -23,7 +23,7 @@ public sealed class WorldActorCompilerTests
         Assert.Equal(WorldActorTestData.FixtureWorldId, runtime.Spawns.WorldId);
         Assert.Equal(64, runtime.Catalog.Revision.Length);
         Assert.Equal(64, runtime.Spawns.Revision.Length);
-        Assert.Equal(8, runtime.Catalog.Actors.Length);
+        Assert.Equal(9, runtime.Catalog.Actors.Length);
         Assert.Equal(6, runtime.Spawns.SpawnInstances.Length);
     }
 
@@ -128,8 +128,9 @@ public sealed class WorldActorCompilerTests
     {
         var runtime = WorldActorTestData.CompileWorld("development-world-2");
 
-        Assert.Equal(8, runtime.Catalog.Actors.Length);
-        Assert.Equal(34, runtime.Spawns.SpawnInstances.Length);
+        Assert.Equal(9, runtime.Catalog.Actors.Length);
+        Assert.Equal(35, runtime.Spawns.SpawnInstances.Length);
+        Assert.Single(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.scorpion");
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.feral_alpha");
         Assert.Equal(3, runtime.Spawns.SpawnInstances.Count(value => value.ActorId == "mob.grey_wolf"));
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "resource.iron_vein");
@@ -305,6 +306,9 @@ public sealed class WorldActorCompilerTests
         var greyWolf = runtime.Catalog.Actors.Single(value => value.Id == "mob.grey_wolf");
         Assert.Equal(1, greyWolf.Level);
         Assert.Equal(WorldActorAggressionIds.Defensive, brains[greyWolf.BrainProfileId].Aggression);
+        var scorpion = runtime.Catalog.Actors.Single(value => value.Id == "mob.scorpion");
+        Assert.Equal(2, scorpion.Level);
+        Assert.Equal(WorldActorAggressionIds.Aggressive, brains[scorpion.BrainProfileId].Aggression);
         Assert.All(
             runtime.Catalog.Actors.Where(value => value.Kind != WorldActorKindIds.Mob),
             value => Assert.Equal(0, value.Level));

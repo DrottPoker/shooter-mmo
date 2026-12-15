@@ -983,11 +983,11 @@ can be tested anywhere on the map; insurance always needs the NPC.
 ## Corpses And Looting
 
 A player corpse lies where and as the character fell, in the last pose of its
-death, in its body and look, wearing the garments still in it. A wolf's corpse
-shows the wolf lying dead, and the Feral Alpha's the larger, darker wolf. A
+death, in its body and look, wearing the garments still in it. A wolf lies on
+its side. A Scorpion folds its legs and drops its tail to the ground. A
 corpse without a model of its own is a capsule. A player corpse lasts 5 minutes,
-also when it is empty, a Feral Wolf's 2 minutes, and the Feral Alpha's 10
-minutes.
+also when it is empty. A Feral Wolf's or Scorpion's corpse lasts 2 minutes,
+and the Feral Alpha's lasts 10 minutes.
 
 The first character whose hit damages a Mob tags it: only that character may
 loot the Mob's corpse, and other players see the Mob's nameplate grey while the
@@ -1081,7 +1081,7 @@ real corpse from an offline character with the development item tools; see
   Character Bank, Recovery Storage, insurance, quests, and crafting, the City
   Guards dialogue and training, and Sergeant Hale at the outpost of Development
   World 2 quests. Every NPC and resource node is invulnerable.
-- Mobs fight: the Feral Wolf, the Grey Wolf, and the Feral Alpha; see
+- The Feral Wolf, Grey Wolf, Feral Alpha, and Scorpion fight as described in
   [Combat](#combat).
 - Resource nodes are gathered: Iron Veins and Oak Trees; see
   [Gathering](#gathering).
@@ -1672,6 +1672,11 @@ Combat is target based and server authoritative:
   bite, and loot. It never attacks first, but a Grey Wolf hit by a character
   fights back like a Feral Wolf. Three Grey Wolves stand in the meadow south of
   the town in Development World 2.
+- The dog-sized Scorpion at the [quarry](DEVELOPMENT_WORLDS.md#quarry) is
+  aggressive. It has 50 health at level 2, gives chase at 2.4 m/s, and alternates
+  a double claw swipe with a sting over its back. Each attack is one normal
+  melee hit for 4 to 9 damage every 1.8 seconds. It drops a Bronze Arrow and
+  returns after 30 seconds.
 
 The rules behind combat are in [Target-Based Combat](SERVICE_FEATURES.md#target-based-combat)
 and [Mob Brains](SERVICE_FEATURES.md#mob-brains).

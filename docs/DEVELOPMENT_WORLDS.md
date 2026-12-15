@@ -259,8 +259,8 @@ generated assets below `Assets/Art/Terrain/DevelopmentWorld2`.
 | PvP arena | 40 by 40 m around `(100, 0, 0)` | A 1.2 m wall that eyes see over, 6 m openings to the west and east, four 4 m full-cover pillars, and two 1 m low covers |
 | Range lane | X `130` to `165` at Z `24` to `36` | A cyan start stripe and a stripe every 5 m, labeled up to 35 m, for measuring attack range |
 
-Wolves are the combat targets in Development World 2, and other players are the
-targets in the arena when the Shard allows player versus player.
+Wolves and the [quarry](#quarry) Scorpion are the combat targets in Development
+World 2. Players can fight in the arena when the Shard allows player versus player.
 
 ### Interest Road And Outpost
 
@@ -283,6 +283,9 @@ and walking back reverses it.
 | Alpha lair | A ring of seven rocks around `(-160, 0, -160)`, open to the northeast | The Feral Alpha boss stands in the middle |
 
 ### Quarry
+
+One Scorpion waits on open ground at the northwest approach to the quarry,
+at `(73, 0, -71)`, facing town. It has no patrol path.
 
 Seven Iron Veins: a 2 by 2 group 6 m apart around `(84, 0, -84)` and single veins
 at `(104, 0, -76)`, `(76, 0, -104)`, and `(106, 0, -106)`, inside rock walls on

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Mmorpg.Testing;
 using Mmorpg.Testing.Content;
 using Mmorpg.Tools.AbilityCatalogCompiler;
@@ -59,6 +60,7 @@ public sealed class ContentPipelineTests
                 "mob.feral_alpha",
                 "mob.feral_wolf",
                 "mob.grey_wolf",
+                "mob.scorpion",
                 "npc.city_guard",
                 "npc.city_services",
                 "npc.outpost_sergeant",
@@ -553,7 +555,7 @@ public sealed class ContentPipelineTests
     public void TheActorCatalogReadsACombatProfileWrittenFromAPower()
     {
         using var content = TemporaryContent.CopyOf(WorldActorTestData.ActorsDirectory);
-        WriteFeralWolfPower(content.Path, string.Empty);
+        WriteFeralWolfPower(content.Path);
 
         var actors = WorldActorContent.LoadCatalog(content.Path);
         var power = actors.CombatProfiles.Single(profile => profile.Id == "mob.feral_wolf").Power;
@@ -571,36 +573,40 @@ public sealed class ContentPipelineTests
     public void APowerWithAnUnknownPropertyFailsToRead()
     {
         using var content = TemporaryContent.CopyOf(WorldActorTestData.ActorsDirectory);
-        WriteFeralWolfPower(content.Path, "\n                \"shares\": 3,");
+        WriteFeralWolfPower(content.Path, unknownProperty: true);
 
         var exception = Assert.Throws<InvalidDataException>(() => WorldActorContent.LoadCatalog(content.Path));
 
         Assert.Contains("shares", exception.Message, StringComparison.Ordinal);
     }
 
-    // Rewrites the Feral Wolf's combat profile from its values to Power 180 split evenly, with
-    // the extra text at the start of the power object.
-    private static void WriteFeralWolfPower(string actorsDirectory, string extra)
+    // Edit only the wolf. Other creatures can share its health and damage.
+    private static void WriteFeralWolfPower(string actorsDirectory, bool unknownProperty = false)
     {
         var path = ContentLayout.CatalogPath(actorsDirectory);
-        const string Values = "\"maximumHealth\": 50,";
-        const string Damage = "\"minimumDamage\": 4,\n            \"maximumDamage\": 9,";
-        const string Tail = "\"attackRange\": 1.5,\n            \"stats\": [],\n            \"statMultiplierPercent\": 100";
-        var json = StrictContentJson.NormalizeLineEndings(File.ReadAllText(path));
-        Assert.Contains(Values, json, StringComparison.Ordinal);
-        Assert.Contains(Damage, json, StringComparison.Ordinal);
-        Assert.Contains(Tail, json, StringComparison.Ordinal);
-        json = json
-            .Replace(Values, "\"maximumHealth\": 0,", StringComparison.Ordinal)
-            .Replace(Damage, "\"minimumDamage\": 0,\n            \"maximumDamage\": 0,", StringComparison.Ordinal)
-            .Replace(
-                Tail,
-                Tail + ",\n            \"power\": {" + extra
-                + "\n                \"value\": 180,\n                \"damageSpreadPercent\": 40,"
-                + "\n                \"weights\": [\n                    { \"part\": \"health\", \"weight\": 50 },"
-                + "\n                    { \"part\": \"damage\", \"weight\": 50 }\n                ]\n            }",
-                StringComparison.Ordinal);
-        File.WriteAllText(path, json, new System.Text.UTF8Encoding(false));
+        var catalog = JsonNode.Parse(File.ReadAllText(path))!;
+        var wolf = catalog["combatProfiles"]!.AsArray()
+            .Single(profile => (string?)profile!["id"] == "mob.feral_wolf")!;
+        wolf["maximumHealth"] = 0;
+        wolf["minimumDamage"] = 0;
+        wolf["maximumDamage"] = 0;
+        var power = JsonNode.Parse("""
+            {
+                "value": 180,
+                "damageSpreadPercent": 40,
+                "weights": [
+                    { "part": "health", "weight": 50 },
+                    { "part": "damage", "weight": 50 }
+                ]
+            }
+            """)!;
+        if (unknownProperty)
+        {
+            power["shares"] = 3;
+        }
+
+        wolf["power"] = power;
+        File.WriteAllText(path, catalog.ToJsonString());
     }
 
     private sealed class TemporaryContent : IDisposable

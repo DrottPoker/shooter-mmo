@@ -3059,10 +3059,11 @@ Give the character the Equipment Test Pack.
 
 ## Combat
 
-Wolves are the combat targets in Development World 2: five Feral Wolves patrol
-the wolf woods southwest of the town, the Feral Alpha stands in its lair at
-`(-160, 0, -160)`, and three defensive Grey Wolves stand in the meadow south of
-the town, around `(-12, 0, -92)`. Give the character the Equipment Test Pack.
+In Development World 2, five Feral Wolves patrol the wolf woods southwest of
+town, the Feral Alpha stands in its lair at `(-160, 0, -160)`, and three
+defensive Grey Wolves stand in the meadow south of town around
+`(-12, 0, -92)`. A [Scorpion](#scorpion) guards the approach to the quarry.
+Give the character the Equipment Test Pack.
 
 ### Bow Combat Loop
 
@@ -3854,6 +3855,22 @@ overlay.
 
 The wolves of Development World 2 share one patrol path and move as a pack, so
 three or four of them kill a lone archer in about 10 seconds.
+
+### Scorpion
+
+1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services)
+   and join Development World 2. Approach the [quarry](DEVELOPMENT_WORLDS.md#quarry)
+   from town. Stop about 12 m away. Zoom in and turn the camera. The level 2
+   Scorpion has eight legs, blue-black plates, amber markings, two pincers
+   and a raised tail that sways while it waits.
+2. Walk within 8 m and stand still. The Scorpion runs up with quick, low
+   steps. Its shell and raised tail stay steady as the legs cycle.
+   Watch at least three attacks. It strikes with both claws, thrusts its
+   stinger forward over its head, then uses its claws again. Each attack
+   produces one combat result. The tail returns to its arch between strikes.
+3. Kill it. The legs fold and the tail settles on the ground. Click the
+   corpse to collect one Bronze Arrow. Leave the detection range and watch
+   the Scorpion return to its starting spot after 30 seconds.
 
 ### Mob Nameplates
 

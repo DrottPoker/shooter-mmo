@@ -22,6 +22,7 @@ namespace Mmorpg.Client.Gameplay
         public const string MovingParameter = "Moving";
         public const string RateParameter = "LocomotionRate";
         public const string AttackParameter = "Attack";
+        public const string AttackVariantParameter = "AttackVariant";
         public const string DeadParameter = "Dead";
         public const string IdleState = "Idle";
         public const string LocomotionState = "Locomotion";
@@ -31,6 +32,7 @@ namespace Mmorpg.Client.Gameplay
         public const string WalkClip = "Walk";
         public const string RunClip = "Run";
         public const string AttackClip = "Attack";
+        public const string AlternateAttackClip = "AttackAlternate";
         public const string DeathClip = "Death";
         public const float DeathCrossfadeSeconds = 0.15f;
         public const float AttackCrossfadeSeconds = 0.08f;

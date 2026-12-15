@@ -128,10 +128,25 @@ class SkeletonLoadTests(unittest.TestCase):
 class SkeletonFileTests(unittest.TestCase):
     def test_every_skeleton_file_loads_and_is_named_after_its_file(self):
         files = sorted(SKELETONS.glob("*.json"))
-        self.assertEqual([f.stem for f in files], ["Bow", "Humanoid", "Quadruped"])
+        self.assertEqual([f.stem for f in files], ["Bow", "Humanoid", "Quadruped", "Scorpion"])
         for file in files:
             with self.subTest(file=file.name):
                 self.assertEqual(skeleton.load(str(file)).name, file.stem)
+
+    def test_scorpion_has_eight_legs_two_pincers_and_a_segmented_tail(self):
+        loaded = skeleton.load(str(SKELETONS / "Scorpion.json"))
+        chains = [
+            [f"{part}{leg}_{side}" for part in ("Coxa", "Femur", "Tibia", "Tarsus")]
+            for side in ("L", "R") for leg in range(1, 5)
+        ]
+        for side in ("L", "R"):
+            chains.append([f"{part}_{side}" for part in ("Palp", "Forearm", "Palm", "Finger")])
+        chains.append(["Tail1", "Tail2", "Tail3", "Tail4", "Tail5", "Stinger"])
+        self.assertIsNone(loaded.bone("Carapace").parent)
+        for chain in chains:
+            for parent, child in zip(["Carapace"] + chain, chain):
+                self.assertEqual(loaded.bone(child).parent, parent, child)
+                self.assertTrue(loaded.bone(child).deform, child)
 
     def test_the_humanoid_has_an_upper_and_a_lower_lid_bone_beside_each_eye(self):
         lids = [f"Eyelid{lid}_{side}" for side in ("L", "R") for lid in ("Upper", "Lower")]

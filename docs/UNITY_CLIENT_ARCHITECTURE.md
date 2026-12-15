@@ -5446,26 +5446,29 @@ frame, arrows, and the approach follow a moving Mob.
 
 ### Creature Animation
 
-A Mob whose prefab has a `CreatureAnimator` in `Mmorpg.Client.Gameplay`, such as
-the Feral Wolf and the Feral Alpha, plays clips of its own. The component
-measures the smoothed ground speed of its root from frame to frame, ignoring a
+A Mob whose prefab has a `CreatureAnimator` in `Mmorpg.Client.Gameplay` plays
+clips of its own. The component measures the smoothed ground speed of its
+root from frame to frame, ignoring a
 move faster than 20 m/s as a placement, and drives the Animator of the prefab's
-`Model` child on `Assets/Art/Animation/WolfLocomotion.controller`, which
-`CreaturePresentationBuilder` builds with the names in `CreatureLocomotion`:
+`Model` child. `CreaturePresentationBuilder` builds a controller per model
+with the names in `CreatureLocomotion`.
 
 - **Idle** below 0.1 m/s.
-- **Locomotion**, a 1D blend tree on `Speed` with `Walk` at 1.4 m/s and `Run` at
-  4.5 m/s: the speeds the wolf's clips were made for at its own size, which are
-  the patrol and chase speeds of its locomotion profile.
+- **Locomotion** blends `Walk` and `Run` on `Speed` at the patrol and chase
+  speeds of the model's locomotion profile.
   `CreatureLocomotion.Evaluate` sets the blend parameter and the playback rate
   `LocomotionRate` so the blended stride covers the ground the Mob moves, and the
-  paws stay planted. A larger model, such as the Feral Alpha at 1.3 times the
+  feet stay planted. A larger model, such as the Feral Alpha at 1.3 times the
   size, takes longer strides and plays its clips slower at the same speed. The
   walk never plays slower than 0.3 times, so a Mob that slows to a stop does not
   move in slow motion.
 - **Attack** on the `Attack` trigger, which `CombatProjectilePresentation` sets
   when the Mob's `AttackReleased` event arrives. It plays over whatever the Mob
-  does and returns to it at its end. A dead creature does not attack.
+  does and returns to it at its end. When the model also has an
+  `AttackAlternate` clip, the state uses a 1D blend tree. Each release selects
+  one endpoint of `AttackVariant`, starting at 0 and alternating with 1 on
+  that client. The sequence starts over when the creature reappears or
+  revives. The choice only affects playback. A dead creature does not attack.
 - **Death** while `Dead` is set. `CombatDeathPresentation` tells every presented
   Mob with a `CreatureAnimator` its combatant life state each frame, so it falls
   when it dies and holds the last pose; Death returns to Idle if `Dead` clears.

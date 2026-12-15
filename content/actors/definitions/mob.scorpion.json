@@ -1,0 +1,42 @@
+{
+    "id": "mob.scorpion",
+    "displayName": "Scorpion",
+    "examineText": "A flash of amber on a midnight-blue shell. Its sting curls forward over its head.",
+    "kind": "mob",
+    "factionId": "wild",
+    "disposition": "hostile",
+    "presentationArchetypeId": "mob.scorpion",
+    "damagePolicy": "damageable",
+    "tags": [
+        "creature",
+        "wild"
+    ],
+    "interactionBounds": {
+        "centerX": 0.0,
+        "centerY": 0.4,
+        "centerZ": 0.0,
+        "sizeX": 1.0,
+        "sizeY": 0.8,
+        "sizeZ": 1.2
+    },
+    "collisionBounds": {
+        "centerX": 0.0,
+        "centerY": 0.0,
+        "centerZ": 0.0,
+        "sizeX": 0.0,
+        "sizeY": 0.0,
+        "sizeZ": 0.0
+    },
+    "capabilities": [],
+    "activityProfileId": "mob.standard",
+    "respawnProfileId": "mob.normal",
+    "corpsePersistenceMode": "live",
+    "corpseLifetimeSeconds": 120.0,
+    "level": 2,
+    "experiencePercent": 100,
+    "combatProfileId": "mob.scorpion",
+    "brainProfileId": "mob.aggressive",
+    "locomotionProfileId": "mob.scorpion",
+    "lootProfileId": "mob.scorpion",
+    "killCredit": "tag"
+}

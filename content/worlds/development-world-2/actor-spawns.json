@@ -49,6 +49,15 @@
             "patrolPathId": ""
         },
         {
+            "id": "development_world_2.quarry_scorpion",
+            "actorId": "mob.scorpion",
+            "x": 73.0,
+            "y": 0.0,
+            "z": -71.0,
+            "yawDegrees": 315.0,
+            "patrolPathId": ""
+        },
+        {
             "id": "development_world_2.quarry_vein_north",
             "actorId": "resource.iron_vein",
             "x": 104.0,

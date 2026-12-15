@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "actors",
   "locale": "en",
-  "revision": "72cbefcbc59d3e2f8a89c0396f4dc8ee8a74d79075f71839660176f4e6e3668d",
+  "revision": "ff04655d5c7b7232993bf5b9fc83bff4a206e24d741ba7d1741d16794a9b91b9",
   "entries": [
     {
       "key": "actor/mob.feral_alpha/examine",
@@ -27,6 +27,14 @@
     {
       "key": "actor/mob.grey_wolf/name",
       "text": "Grey Wolf"
+    },
+    {
+      "key": "actor/mob.scorpion/examine",
+      "text": "A flash of amber on a midnight-blue shell. Its sting curls forward over its head."
+    },
+    {
+      "key": "actor/mob.scorpion/name",
+      "text": "Scorpion"
     },
     {
       "key": "actor/npc.city_guard/capability/guard.dialogue/menu",

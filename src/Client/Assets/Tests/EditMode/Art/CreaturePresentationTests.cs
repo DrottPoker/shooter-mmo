@@ -12,9 +12,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The creatures with clips of their own, as CreaturePresentationBuilder builds them: the wolf's
-    // Animator controller, the Feral Wolf and the larger, darker Feral Alpha, how the clips follow
-    // the ground speed, and the Mob corpses that show the wolf lying dead. See
+    // The creatures with clips of their own, their gaits, attacks, and corpses. See
     // docs/ART_PIPELINE.md and docs/UNITY_CLIENT_ARCHITECTURE.md.
     public sealed class CreaturePresentationTests
     {
@@ -29,12 +27,17 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        [TestCase(CreatureLocomotion.WalkClip)]
-        [TestCase(CreatureLocomotion.RunClip)]
-        [TestCase(CreatureLocomotion.DeathClip)]
-        public void TheWolfClearsTheGroundBetweenFootfallsAndDuringTheFall(string name)
+        [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.WalkClip)]
+        [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.RunClip)]
+        [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.DeathClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.IdleClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.WalkClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.RunClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.AttackClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.AlternateAttackClip)]
+        [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.DeathClip)]
+        public void CreatureClipsClearTheGround(string model, string name)
         {
-            var model = CreaturePresentationBuilder.WolfModel;
             var clip = AssetDatabase.LoadAllAssetsAtPath(model).OfType<AnimationClip>().Single(c => c.name == name);
             instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
             var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
@@ -78,6 +81,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 CreaturePresentationBuilder.FeralWolfPrefab,
                 CreaturePresentationBuilder.FeralAlphaPrefab,
                 CreaturePresentationBuilder.FeralAlphaMaterial,
+                CreaturePresentationBuilder.ScorpionController,
+                CreaturePresentationBuilder.ScorpionPrefab,
             };
             var before = paths.Select(path => System.IO.File.ReadAllText(path) + System.IO.File.ReadAllText(path + ".meta")).ToArray();
 
@@ -182,10 +187,17 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertTransition(death, states[CreatureLocomotion.IdleState], AnimatorConditionMode.IfNot, CreatureLocomotion.DeadParameter);
         }
 
-        [TestCase(CreaturePresentationBuilder.FeralWolfPrefab, 1f, "M_Wolf")]
-        [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Mob_FeralAlpha")]
-        public void TheWolvesShowTheWolfModelWithItsAnimator(string prefabPath, float scale, string material)
+        [TestCase(CreaturePresentationBuilder.FeralWolfPrefab, 1f, "M_Wolf", "mob.feral_wolf")]
+        [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Mob_FeralAlpha", "mob.feral_alpha")]
+        [TestCase(CreaturePresentationBuilder.ScorpionPrefab, 1f, "M_Scorpion", "mob.scorpion")]
+        public void EachCreatureShowsItsOwnModelAndUsesItsProfileSpeeds(string prefabPath, float scale, string material, string actorId)
         {
+            var scorpion = prefabPath == CreaturePresentationBuilder.ScorpionPrefab;
+            var modelPath = scorpion ? CreaturePresentationBuilder.ScorpionModel : CreaturePresentationBuilder.WolfModel;
+            var controllerPath = scorpion ? CreaturePresentationBuilder.ScorpionController : CreaturePresentationBuilder.WolfController;
+            var catalog = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault()).Load().Catalog;
+            var actor = catalog.actors.Single(entry => entry.id == actorId);
+            var profile = catalog.locomotionProfiles.Single(entry => entry.id == actor.locomotionProfileId);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
             Assert.That(prefab, Is.Not.Null);
             // The root keeps the actor's own scale, so its interaction bounds stay in meters, and
@@ -198,12 +210,12 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(model, Is.Not.Null);
             Assert.That(
                 AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromOriginalSource(model.gameObject)),
-                Is.EqualTo(CreaturePresentationBuilder.WolfModel));
+                Is.EqualTo(modelPath));
             Assert.That(model.localScale, Is.EqualTo(Vector3.one * scale));
 
             var animator = model.GetComponent<Animator>();
             Assert.That(animator, Is.Not.Null);
-            Assert.That(AssetDatabase.GetAssetPath(animator.runtimeAnimatorController), Is.EqualTo(CreaturePresentationBuilder.WolfController));
+            Assert.That(AssetDatabase.GetAssetPath(animator.runtimeAnimatorController), Is.EqualTo(controllerPath));
             Assert.That(animator.avatar, Is.Not.Null);
             Assert.That(animator.avatar.isValid, Is.True);
             Assert.That(animator.avatar.isHuman, Is.False);
@@ -214,8 +226,11 @@ namespace Mmorpg.Client.Tests.EditMode
             var creature = prefab.GetComponent<CreatureAnimator>();
             Assert.That(creature, Is.Not.Null);
             Assert.That(creature.Animator, Is.SameAs(animator));
-            Assert.That(creature.WalkSpeed, Is.EqualTo(CreaturePresentationBuilder.WolfWalkSpeed));
-            Assert.That(creature.RunSpeed, Is.EqualTo(CreaturePresentationBuilder.WolfRunSpeed));
+            Assert.That(creature.WalkSpeed, Is.EqualTo(profile.patrolSpeed));
+            Assert.That(creature.RunSpeed, Is.EqualTo(profile.walkSpeed));
+            var controller = (AnimatorController)animator.runtimeAnimatorController;
+            var tree = (BlendTree)States(controller.layers[0].stateMachine)[CreatureLocomotion.LocomotionState].motion;
+            Assert.That(tree.children.Select(child => child.threshold), Is.EqualTo(new[] { creature.WalkSpeed, creature.RunSpeed }));
 
             var renderers = prefab.GetComponentsInChildren<Renderer>(true);
             Assert.That(renderers, Has.Length.EqualTo(1));
@@ -248,17 +263,73 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.Null);
         }
 
-        // The wolf walks its patrol at the speed its Walk clip was made for and chases at the speed
-        // of its Run clip, so its paws stay planted.
-        [TestCase("mob.feral_wolf")]
-        [TestCase("mob.feral_alpha")]
-        public void TheWolfClipsAreMadeForThePatrolAndChaseSpeeds(string actorId)
+        [Test]
+        public void ScorpionRunKeepsTheShellAndStingSteadyWhileTheFeetStride()
         {
-            var catalog = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault()).Load().Catalog;
-            var actor = catalog.actors.Single(entry => entry.id == actorId);
-            var profile = catalog.locomotionProfiles.Single(entry => entry.id == actor.locomotionProfileId);
-            Assert.That(profile.patrolSpeed, Is.EqualTo(CreaturePresentationBuilder.WolfWalkSpeed));
-            Assert.That(profile.walkSpeed, Is.EqualTo(CreaturePresentationBuilder.WolfRunSpeed));
+            const string model = CreaturePresentationBuilder.ScorpionModel;
+            var run = CreaturePresentationBuilder.Clip(model, CreatureLocomotion.RunClip);
+            Assert.That(run.isLooping, Is.True);
+            instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            var bones = instance.GetComponentInChildren<SkinnedMeshRenderer>().bones;
+            var shell = bones.Single(bone => bone.name == "Carapace");
+            var sting = bones.Single(bone => bone.name == "Stinger");
+            var foot = bones.Single(bone => bone.name == "Tarsus1_R");
+            var shellMotion = new Bounds();
+            var stingMotion = new Bounds();
+            var stride = new Bounds();
+            var samples = Mathf.RoundToInt(2f * run.length * run.frameRate);
+            Assert.That(samples, Is.Positive);
+            for (var sample = 0; sample <= samples; sample++)
+            {
+                run.SampleAnimation(instance, run.length * sample / samples);
+                if (sample == 0)
+                {
+                    shellMotion.center = shell.position;
+                    stingMotion.center = sting.position;
+                    stride.center = foot.position;
+                }
+
+                shellMotion.Encapsulate(shell.position);
+                stingMotion.Encapsulate(sting.position);
+                stride.Encapsulate(foot.position);
+            }
+
+            Assert.That(shellMotion.size.y, Is.LessThan(0.01f));
+            Assert.That(stingMotion.size.magnitude, Is.LessThan(0.04f));
+            Assert.That(stride.size.z, Is.GreaterThan(0.18f));
+        }
+
+        [Test]
+        public void ScorpionAttacksAlternateBetweenTheClawsAndTheStingAndRestartAfterDeath()
+        {
+            var height = StandingHeight(CreaturePresentationBuilder.ScorpionPrefab);
+            Assert.That(height, Is.InRange(0.65f, 0.85f));
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var animator = creature.Animator;
+            creature.Bind(animator, creature.WalkSpeed, creature.RunSpeed);
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Strike(CreatureLocomotion.AttackClip);
+            Strike(CreatureLocomotion.AlternateAttackClip);
+            Strike(CreatureLocomotion.AttackClip);
+            creature.ShowLifeState(true);
+            creature.PlayAttack();
+            Assert.That(animator.GetBool(CreatureLocomotion.AttackParameter), Is.False);
+            creature.ShowLifeState(false);
+            animator.Update(0.3f);
+            Strike(CreatureLocomotion.AttackClip);
+
+            void Strike(string clip)
+            {
+                creature.PlayAttack();
+                animator.Update(0f);
+                animator.Update(0.2f);
+                var active = animator.GetCurrentAnimatorClipInfo(0).Single(info => info.weight > 0.99f).clip;
+                Assert.That(active.name, Is.EqualTo(clip));
+                Assert.That(active.isLooping, Is.False);
+                animator.Update(1f);
+                animator.Update(0.3f);
+                Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName(CreatureLocomotion.IdleState), Is.True);
+            }
         }
 
         [Test]
@@ -310,10 +381,11 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(alpha / wolf, Is.EqualTo(CreaturePresentationBuilder.FeralAlphaScale).Within(0.01f));
         }
 
-        [Test]
-        public void AWolfCorpseLiesInTheLastPoseOfDeath()
+        [TestCase(CreaturePresentationBuilder.FeralWolfPrefab)]
+        [TestCase(CreaturePresentationBuilder.ScorpionPrefab)]
+        public void ACreatureCorpseLiesInTheLastPoseOfDeath(string prefabPath)
         {
-            var standing = StandingHeight(CreaturePresentationBuilder.FeralWolfPrefab);
+            var standing = StandingHeight(prefabPath);
             var creature = instance.GetComponent<CreatureAnimator>();
             creature.LieDead(-1f);
 
@@ -321,15 +393,16 @@ namespace Mmorpg.Client.Tests.EditMode
             var state = creature.Animator.GetCurrentAnimatorStateInfo(0);
             Assert.That(state.shortNameHash, Is.EqualTo(Animator.StringToHash(CreatureLocomotion.DeathState)));
             Assert.That(state.normalizedTime, Is.GreaterThanOrEqualTo(0.99f));
-            // The wolf lies on its side, so it is far lower than it stands.
+            // The body and tail drop to the ground.
             Assert.That(BakedHeight(instance), Is.LessThan(standing * 0.6f));
-            // A dead wolf does not bite.
+            // A dead creature cannot attack.
             creature.PlayAttack();
             Assert.That(creature.Animator.GetBool(CreatureLocomotion.AttackParameter), Is.False);
         }
 
         [TestCase("corpse.mob.feral_wolf", "mob.feral_wolf")]
         [TestCase("corpse.mob.feral_alpha", "mob.feral_alpha")]
+        [TestCase("corpse.mob.scorpion", "mob.scorpion")]
         [TestCase("corpse.mob", null)]
         [TestCase("corpse.mob.", null)]
         [TestCase("corpse.player", null)]

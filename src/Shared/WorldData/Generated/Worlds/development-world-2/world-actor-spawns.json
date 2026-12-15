@@ -2,7 +2,7 @@
   "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-2",
-  "revision": "8ed7cff0be47c0f69a20595f6521b35fbcf86340a0d401ef5ff5ad2870ad7b80",
+  "revision": "b0ede3d55e2caf0dcf5fe108de78d129fff131e029386d5ac3d245567a7a9a64",
   "spawnSources": [
     {
       "id": "development_world_2.feral_alpha",
@@ -363,6 +363,26 @@
       "spacing": 0,
       "seed": 0,
       "structuralFingerprint": "e7977d4c898a35532e691c7487f5dc360935539c70ac55871b319f16e105b2c6"
+    },
+    {
+      "id": "development_world_2.quarry_scorpion",
+      "kind": "point",
+      "actorId": "mob.scorpion",
+      "instanceCount": 1,
+      "patrolPathId": "",
+      "originX": 73,
+      "originY": 0,
+      "originZ": -71,
+      "minimumX": 73,
+      "minimumZ": -71,
+      "maximumX": 73,
+      "maximumZ": -71,
+      "yawDegrees": 315,
+      "rows": 1,
+      "columns": 1,
+      "spacing": 0,
+      "seed": 0,
+      "structuralFingerprint": "6d876f1527636f6ab5cf1e93f8258d8719d7032eaf2674da54bb9cbadd56a2e9"
     },
     {
       "id": "development_world_2.quarry_vein_far",
@@ -749,6 +769,17 @@
       "yawDegrees": 90,
       "patrolPathId": "",
       "structuralFingerprint": "2277372a212f3c26c2e924d94ca2b5eacee13cf089388da18f734093f732952a"
+    },
+    {
+      "id": "development_world_2.quarry_scorpion:0000",
+      "spawnDefinitionId": "development_world_2.quarry_scorpion",
+      "actorId": "mob.scorpion",
+      "x": 73,
+      "y": 0,
+      "z": -71,
+      "yawDegrees": 315,
+      "patrolPathId": "",
+      "structuralFingerprint": "6892387634cde5d4b35b05eab07050268c8157424b787973d8cb8f6336244b47"
     },
     {
       "id": "development_world_2.quarry_vein_far:0000",
