@@ -189,7 +189,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         [TestCase(CreaturePresentationBuilder.FeralWolfPrefab, 1f, "M_Wolf", "mob.feral_wolf")]
         [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Mob_FeralAlpha", "mob.feral_alpha")]
-        [TestCase(CreaturePresentationBuilder.ScorpionPrefab, 1f, "M_Scorpion", "mob.scorpion")]
+        [TestCase(CreaturePresentationBuilder.ScorpionPrefab, CreaturePresentationBuilder.ScorpionScale, "M_Scorpion", "mob.scorpion")]
         public void EachCreatureShowsItsOwnModelAndUsesItsProfileSpeeds(string prefabPath, float scale, string material, string actorId)
         {
             var scorpion = prefabPath == CreaturePresentationBuilder.ScorpionPrefab;
@@ -303,7 +303,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void ScorpionAttacksAlternateBetweenTheClawsAndTheStingAndRestartAfterDeath()
         {
             var height = StandingHeight(CreaturePresentationBuilder.ScorpionPrefab);
-            Assert.That(height, Is.InRange(0.65f, 0.85f));
+            Assert.That(height, Is.InRange(0.83f, 0.93f));
             var creature = instance.GetComponent<CreatureAnimator>();
             var animator = creature.Animator;
             creature.Bind(animator, creature.WalkSpeed, creature.RunSpeed);

@@ -3861,8 +3861,9 @@ three or four of them kill a lone archer in about 10 seconds.
 1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services)
    and join Development World 2. Approach the [quarry](DEVELOPMENT_WORLDS.md#quarry)
    from town. Stop about 12 m away. Zoom in and turn the camera. The level 2
-   Scorpion has eight legs, blue-black plates, amber markings, two pincers
-   and a raised tail that sways while it waits.
+   Scorpion is about 1.32 m long. Its raised tail reaches roughly halfway
+   up a standing character and sways while it waits. Check the eight legs,
+   blue-black plates, amber markings and two pincers.
 2. Walk within 8 m and stand still. The Scorpion runs up with quick, low
    steps. Its shell and raised tail stay steady as the legs cycle.
    Watch at least three attacks. It strikes with both claws, thrusts its

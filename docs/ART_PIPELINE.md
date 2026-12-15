@@ -1749,7 +1749,8 @@ root drives it; see
 `Mob_FeralAlpha.prefab` at 1.3 times in `M_Mob_FeralAlpha` below
 `Assets/Art/Materials/WorldActors`, `M_Wolf`'s texture with a darker
 `_BaseColor`, the one material override a creature prefab may have.
-`Mob_Scorpion.prefab` uses `M_Scorpion` and `ScorpionLocomotion.controller`.
+`Mob_Scorpion.prefab` scales the model by 1.15 to about 1.32 m from the tail
+bend to the claw tips. It uses `M_Scorpion` and `ScorpionLocomotion.controller`.
 Give a creature an `AttackAlternate` action alongside `Attack` for a second
 strike. Run the command again after a change to the exported clips or their
 speeds. `CreaturePresentationTests` checks the controllers, prefabs, speed
