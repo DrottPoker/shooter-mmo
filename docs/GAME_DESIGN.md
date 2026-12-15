@@ -7,8 +7,9 @@ UI principles, and the MVP with its slices. Item, inventory, currency, vendor,
 and death rules are in
 [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md), the
 world actor model of NPCs, Mobs, and resource nodes is in
-[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md), and quests are in
-[Quest System Design](QUEST_SYSTEM_DESIGN.md). What is implemented
+[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md), quests are in
+[Quest System Design](QUEST_SYSTEM_DESIGN.md), and parties, chat, and friends
+are in [Social System Design](SOCIAL_SYSTEM_DESIGN.md). What is implemented
 is described from the player's side in [Game Features](GAME_FEATURES.md) and
 from the server's side in [Service Features](SERVICE_FEATURES.md).
 
@@ -63,10 +64,11 @@ talents, an editor for Mob combat profiles, profession levels and crafting, the
 other gathering professions, open-topped underground places and the transition
 that leads there, tunnels whose ground above fades, gameplay rule areas with
 their own body times, the hostile flag
-and criminal reputation, achievements and the cloaks they reward, player
-trading, and social systems. Quests have their own document,
+and criminal reputation, achievements and the cloaks they reward, and player
+trading. Quests have their own document,
 [Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status, and so do
-abilities, in [Ability System Design](ABILITY_SYSTEM_DESIGN.md). The status
+abilities, in [Ability System Design](ABILITY_SYSTEM_DESIGN.md), and parties,
+chat, and friends, in [Social System Design](SOCIAL_SYSTEM_DESIGN.md). The status
 of the whole project is in [Project Overview](PROJECT_OVERVIEW.md).
 
 Each section says what of it is implemented. Its rules are grouped as
@@ -199,10 +201,10 @@ and one active session per character.
   the World's simulation that may have its own rule set. There are no realms.
 - Accounts, characters, items, the Bank, currency, progression, professions,
   quest state, and reputation are global across every region and Shard, and so
-  are the later marketplace, friends, guilds, and social systems.
+  are the later marketplace, friends, guilds, and private messages.
 - Live state belongs to one Shard: positions, combat, NPCs and Mobs, resource
-  node charges, interactions, live corpses, encounters, local world events, and
-  loot containers in the world.
+  node charges, interactions, live corpses, encounters, local world events,
+  loot containers in the world, and parties and the chat of the Shard.
 - A character can play on every Shard, but only on one at a time, and switches
   only after it fully left its current Shard.
 - The canonical terms and the topology are in
@@ -1290,8 +1292,8 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
   Only the tagger gets credit for the kill, which counts for quests and later for
   experience, and only the tagger may loot the corpse. Other players see that
   someone else tagged the Mob because its nameplate turns grey, and they may
-  still fight it. Until groups exist, a tag belongs to one player; with groups,
-  it belongs to the group.
+  still fight it. How a party shares a tag and what it brings is in
+  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills).
 - A tag lasts until the Mob dies or gives up and walks home, so a Mob that
   resets is free for everyone again. The tagger gets credit only within 100 m
   of the Mob when it dies. A Mob that credits no one, because its tagger left or
@@ -1847,10 +1849,8 @@ These do not block the first playable MVP:
 
 - The civilized and wilderness rule-area split.
 - The hostile flag, criminal reputation, and bounty hunting.
-- Guilds and social systems: chat, friends, party and guild chat, private
-  messages, presence, cross-Shard communication, and basic moderation. They
-  live outside the Shard simulation, so they stay online when a simulation
-  process restarts.
+- Parties, chat, friends, private messages, and guilds, as
+  [Social System Design](SOCIAL_SYSTEM_DESIGN.md) describes.
 - An auction house, direct player trading, and regional markets.
 - Crafting and professions beyond the first gathering loop.
 - Advanced Mobs and bosses beyond the first boss.

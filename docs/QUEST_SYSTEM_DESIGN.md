@@ -617,7 +617,9 @@ as [UI And UX Principles](GAME_DESIGN.md#ui-and-ux-principles) describes:
 ## Deferred Work
 
 - Reputation and profession requirements and rewards.
-- Groups: tags owned by a group and quests shared within it.
+- Parties: the kill credit of a party's members follows
+  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills), and sharing a quest with
+  the party is deferred there.
 - Daily and weekly quests.
 - The [planned objective kinds](#planned-objective-kinds) and quest drops from
   resource nodes.

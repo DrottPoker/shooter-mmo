@@ -1975,21 +1975,25 @@ presented as partially distributed.
 
 The service split and deployment direction is planned as follows:
 
-- (planned) A separate SocialService process owns chat, friends, guild and
-  party chat, private messages, presence, cross-Shard communication, and basic
-  moderation. It stays apart from SimulationWorker so chat and friends remain
-  online when a simulation process restarts.
+- (planned) A separate SocialService process owns what crosses Shards or
+  reaches a player who is offline: friends, blocking, private messages,
+  presence, and later guilds. Parties and the chat of a Shard belong to its
+  SimulationWorker, so a Shard plays on in full while SocialService is down.
+  The two processes never call each other, and
+  [Social System Design](SOCIAL_SYSTEM_DESIGN.md#who-owns-what) describes who
+  owns what and how SocialService works with GameService.
 - (planned) Clients use HTTPS for the GameService API, WebSocket over TLS (WSS)
   for SocialService, and UDP for SimulationWorker gameplay.
 - SimulationWorker never permanently owns player inventory, the future auction
-  house, or social systems.
+  house, or a durable social relation. A party is live state of its Shard and
+  ends with the worker.
 - (planned) The item and economy boundary, with inventory, bank, item instances,
   corpse custody, loot transfers, and later crafting, the auction house, and
   trades, stays a set of GameService modules behind the durable transaction
   boundary. A later extraction into a service of its own must preserve the same
   authority and idempotency contracts.
 - (planned) Early online tests run on a single Linux VPS with Docker Compose,
-  Nginx as the HTTPS and WSS reverse proxy, GameService, SocialService, one or
+  Caddy as the HTTPS and WSS reverse proxy, GameService, SocialService, one or
   more SimulationWorker containers, PostgreSQL, and Redis. Only SSH on TCP 22,
   HTTP, HTTPS, and WSS on TCP 80 and 443, and the world UDP ports, such as 27015
   and 27016, are exposed; PostgreSQL and Redis are never public.
