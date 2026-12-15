@@ -69,6 +69,20 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void TheSeaKeepsAllFiveWavesThroughTheClockWrap()
+        {
+            WaterShaderGlobals.Apply();
+            var spectrum = Shader.GetGlobalVectorArray("_WaterSwellSpectrum");
+            Assert.That(spectrum, Has.Length.EqualTo(5));
+            var material = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SurfaceMaterialPath);
+            var waves = WaterWaveSettings.Of(material);
+            var wrapped = WaterWaves.Height(-151f, 152f, 0f, waves);
+            Assert.That(WaterWaves.Height(-151f, 152f, (float)WaterShaderGlobals.ClockPeriod - 0.001f, waves),
+                Is.EqualTo(wrapped).Within(0.002f));
+            Assert.That(WaterWaves.Height(-151f, 152f, 1f, waves), Is.Not.EqualTo(wrapped).Within(0.01f));
+        }
+
+        [Test]
         public void TheWaterClockRunsOnWithoutAJumpWhenItWraps()
         {
             const float rate = 1.89f;

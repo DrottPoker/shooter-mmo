@@ -10,6 +10,8 @@ namespace Mmorpg.Client.Core
         public Shader skyShader;
         [Range(0f, 1f)] public float cloudCoverage = 0.53f;
         [Range(0f, 1f)] public float bloom = 0.17f;
+        [Range(0f, 2f)] public float waterWind = 1f;
+        [Range(0f, 1f)] public float waterRain;
         public Palette[] keys;
 
         [Serializable]

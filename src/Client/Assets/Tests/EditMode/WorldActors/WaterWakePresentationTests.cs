@@ -86,6 +86,27 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(RingHeight(), Is.EqualTo(surfaces.Lift(point, 102.5f) + 0.02f).Within(0.0001f));
         }
 
+        [Test]
+        public void SurfaceImpulsesKeepNearbyFootfallsAndExpireWithTheRings()
+        {
+            host = new GameObject("Wakes");
+            var wakes = host.AddComponent<WaterWakePresentation>();
+            for (var distance = 10; distance > 0; distance--)
+            {
+                var point = new Vector3(distance, 2f, 4f);
+                wakes.Disturb(new WaterWake("test.lake", point, 1.2f, 0, Vector3.forward, 5f), distance * distance);
+            }
+
+            wakes.PublishImpulses();
+            Assert.That(Shader.GetGlobalInteger("_WaterImpulseCount"), Is.EqualTo(8));
+            var impulses = Shader.GetGlobalVectorArray("_WaterImpulses");
+            Assert.That(System.Array.ConvertAll(impulses, point => point.x),
+                Is.EquivalentTo(new[] { 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f }));
+            wakes.AgeImpulses(1.5f);
+            wakes.PublishImpulses();
+            Assert.That(Shader.GetGlobalInteger("_WaterImpulseCount"), Is.Zero);
+        }
+
         // A wake beyond the range is too small to see, so a body there is not visited and costs
         // no depth query.
         [Test]

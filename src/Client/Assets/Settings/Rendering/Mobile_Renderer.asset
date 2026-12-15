@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: WaterRendererFeature
   m_EditorClassIdentifier: Mmorpg.Client.Worlds::Mmorpg.Client.Worlds.WaterRendererFeature
   m_Active: 1
+  reflectScene: 0
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0

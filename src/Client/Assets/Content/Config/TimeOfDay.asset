@@ -15,6 +15,8 @@ MonoBehaviour:
   skyShader: {fileID: 4800000, guid: 3a0969265df195246b37be74fdd6036c, type: 3}
   cloudCoverage: 0.53
   bloom: 0.17
+  waterWind: 1
+  waterRain: 0
   keys:
   - hour: 0
     zenith: {r: 0.03137255, g: 0.05490196, b: 0.1882353, a: 1}

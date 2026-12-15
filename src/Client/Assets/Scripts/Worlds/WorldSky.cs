@@ -13,9 +13,11 @@ namespace Mmorpg.Client.Worlds
         private static readonly int Zenith = Shader.PropertyToID("_WorldZenith");
         private static readonly int Horizon = Shader.PropertyToID("_WorldHorizon");
         private static readonly int Glow = Shader.PropertyToID("_WorldGlow");
-        private static readonly int CloudLight = Shader.PropertyToID("_CloudLight");
-        private static readonly int CloudShade = Shader.PropertyToID("_CloudShade");
-        private static readonly int Coverage = Shader.PropertyToID("_CloudCoverage");
+        private static readonly int CloudLight = Shader.PropertyToID("_WorldCloudLight");
+        private static readonly int CloudShade = Shader.PropertyToID("_WorldCloudShade");
+        private static readonly int Coverage = Shader.PropertyToID("_WorldCloudCoverage");
+        private static readonly int CloudNoise = Shader.PropertyToID("_WorldCloudNoise");
+        private static readonly int WaterWeather = Shader.PropertyToID("_WorldWaterWeather");
         private static readonly int SkyActive = Shader.PropertyToID("_WorldSkyActive");
         private readonly TimeOfDayProfile profile;
         private readonly Material sky;
@@ -30,7 +32,6 @@ namespace Mmorpg.Client.Worlds
             this.profile = profile;
             sky = new Material(profile.skyShader) { name = "World sky", hideFlags = HideFlags.DontSave };
             noise = CreateNoise();
-            sky.SetTexture("_CloudNoise", noise);
             effects = ScriptableObject.CreateInstance<VolumeProfile>();
             bloom = effects.Add<Bloom>();
             bloom.threshold.Override(1.05f);
@@ -49,6 +50,7 @@ namespace Mmorpg.Client.Worlds
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 RenderSettings.ambientIntensity = 1f;
                 RenderSettings.skybox = sky;
+                Shader.SetGlobalTexture(CloudNoise, noise);
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogStartDistance = 36f;
@@ -81,9 +83,10 @@ namespace Mmorpg.Client.Worlds
             Shader.SetGlobalVector(Zenith, colors.zenith.linear);
             Shader.SetGlobalVector(Horizon, colors.horizon.linear);
             Shader.SetGlobalVector(Glow, colors.glow.linear);
-            sky.SetColor(CloudLight, colors.cloudLight);
-            sky.SetColor(CloudShade, colors.cloudShade);
-            sky.SetFloat(Coverage, profile.cloudCoverage);
+            Shader.SetGlobalVector(CloudLight, colors.cloudLight.linear);
+            Shader.SetGlobalVector(CloudShade, colors.cloudShade.linear);
+            Shader.SetGlobalFloat(Coverage, profile.cloudCoverage);
+            Shader.SetGlobalVector(WaterWeather, new Vector4(profile.waterWind, profile.waterRain, 0f, 0f));
             bloom.intensity.Override(profile.bloom);
             volume.enabled = profile.bloom > 0f && UniversalRenderPipeline.asset != null && UniversalRenderPipeline.asset.supportsHDR;
         }
@@ -94,6 +97,7 @@ namespace Mmorpg.Client.Worlds
             {
                 visible = false;
                 Shader.SetGlobalFloat(SkyActive, 0f);
+                Shader.SetGlobalTexture(CloudNoise, null);
             }
 
             if (volume != null)

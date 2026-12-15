@@ -18,7 +18,7 @@ namespace Mmorpg.Client.Editor
         public const string MenuPath = "MMORPG/Tools/Water/Create Water Textures And Materials";
         public const string ShaderName = "Mmorpg/Water";
         public const string WaterfallShaderName = "Mmorpg/Waterfall";
-        public const string ParticleShaderName = "Universal Render Pipeline/Particles/Unlit";
+        public const string ParticleShaderName = "Mmorpg/Water Particles";
         public const string Directory = "Assets/Art/Water";
         public const string RipplesTexturePath = Directory + "/T_Water_Ripples.png";
         public const string MasksTexturePath = Directory + "/T_Water_Masks.png";
@@ -64,8 +64,8 @@ namespace Mmorpg.Client.Editor
 
             var ring = WriteParticleTexture(RingTexturePath, CreateRingPixels(), RingPixels);
             var droplet = WriteParticleTexture(DropletTexturePath, CreateDropletPixels(), DropletPixels);
-            CreateOrUpdateMaterial(RingMaterialPath, ParticleShaderName, material => ApplyParticleLook(material, ring));
-            CreateOrUpdateMaterial(SprayMaterialPath, ParticleShaderName, material => ApplyParticleLook(material, droplet));
+            CreateOrUpdateMaterial(RingMaterialPath, ParticleShaderName, material => ApplyParticleLook(material, ring, masks, false));
+            CreateOrUpdateMaterial(SprayMaterialPath, ParticleShaderName, material => ApplyParticleLook(material, droplet, masks, true));
             AssetDatabase.SaveAssets();
         }
 
@@ -154,15 +154,12 @@ namespace Mmorpg.Client.Editor
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        // URP's unlit particle shader, alpha blended, one step after the water in the
-        // transparent queue so the wakes always draw over it.
-        private static void ApplyParticleLook(Material material, Texture2D texture)
+        private static void ApplyParticleLook(Material material, Texture2D texture, Texture2D masks, bool mist)
         {
             material.SetTexture("_BaseMap", texture);
             material.SetColor("_BaseColor", Color.white);
-            material.SetFloat("_Surface", 1f);
-            material.SetFloat("_Blend", 0f);
-            material.SetFloat("_QueueOffset", 1f);
+            material.SetTexture("_Masks", masks);
+            material.SetFloat("_Mist", mist ? 1f : 0f);
         }
 
         // The look goes onto a fresh material, validated as the shader's Inspector would, so no
@@ -381,7 +378,7 @@ namespace Mmorpg.Client.Editor
             material.SetVector("_RippleWind", new Vector4(0.15f, 0.09f, 0f, 0f));
             material.SetVector("_DetailWind", new Vector4(-0.13f, 0.26f, 0f, 0f));
             material.SetFloat("_RefractionStrength", 0.015f);
-            material.SetFloat("_ReflectionStrength", 0.65f);
+            material.SetFloat("_ReflectionStrength", 0.82f);
             material.SetFloat("_FresnelPower", 4f);
             material.SetFloat("_SpecularPower", 900f);
             material.SetFloat("_SpecularIntensity", 4f);
@@ -392,7 +389,7 @@ namespace Mmorpg.Client.Editor
             material.SetColor("_FoamColor", new Color(0.92f, 0.97f, 1f));
             material.SetFloat("_FoamTiling", 7f);
             material.SetFloat("_FoamSoftness", 0.18f);
-            material.SetFloat("_SurfacePattern", 0.12f);
+            material.SetFloat("_SurfacePattern", 0.085f);
             material.SetFloat("_SurfacePatternTiling", 5f);
             material.SetFloat("_ShoreFoamDepth", 0.38f);
             material.SetFloat("_IntersectionFoamDistance", 0.35f);
@@ -405,9 +402,9 @@ namespace Mmorpg.Client.Editor
             material.SetFloat("_CausticsStrength", 0.7f);
             material.SetFloat("_CausticsDepth", 2.5f);
 
-            material.SetFloat("_WaveAmplitude", 0.12f);
-            material.SetFloat("_WaveLength", 14f);
-            material.SetFloat("_WaveSpeed", 2f);
+            material.SetFloat("_WaveAmplitude", 0.19f);
+            material.SetFloat("_WaveLength", 15f);
+            material.SetFloat("_WaveSpeed", 2.45f);
             material.SetFloat("_EdgeFade", 0.2f);
         }
 
@@ -420,14 +417,14 @@ namespace Mmorpg.Client.Editor
             material.SetColor("_FoamColor", new Color(0.92f, 0.97f, 1f));
             material.SetColor("_HorizonColor", new Color(0.62f, 0.84f, 0.95f));
             material.SetFloat("_PatternSpeed", 3.2f);
-            material.SetFloat("_StreakWidth", 2.4f);
+            material.SetFloat("_StreakWidth", 2.95f);
             material.SetFloat("_StreakLength", 4f);
             material.SetFloat("_NormalStrength", 0.8f);
             material.SetFloat("_Foam", 0.42f);
             material.SetFloat("_LipGlass", 0.18f);
             material.SetFloat("_FootFoam", 0.3f);
             material.SetFloat("_Opacity", 0.55f);
-            material.SetFloat("_RefractionStrength", 0.035f);
+            material.SetFloat("_RefractionStrength", 0.021f);
             material.SetFloat("_ReflectionStrength", 0.55f);
             material.SetFloat("_SpecularPower", 300f);
             material.SetFloat("_SpecularIntensity", 3f);

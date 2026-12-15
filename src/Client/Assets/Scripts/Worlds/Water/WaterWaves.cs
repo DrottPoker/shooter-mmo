@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Mmorpg.Client.Worlds
 {
     // The waves that lift the sea, computed as the water shader computes them, so presentation
-    // can put things on the moving surface. Three directional waves of falling length and
+    // can put things on the moving surface. Five directional waves of falling length and
     // height, relative to the material's wave length and height; each travels at the speed of a
     // deep water wave of its length, relative to the material's wave speed. A vertex rises by the
     // waves at its position times the green of its color.
@@ -13,9 +13,11 @@ namespace Mmorpg.Client.Worlds
         // them through WaterShaderGlobals.
         internal static readonly Vector4[] Mix =
         {
-            new Vector4(0.96f, 0.28f, 1f, 1f),
-            new Vector4(-0.37f, 0.93f, 0.63f, 0.55f),
-            new Vector4(0.6f, -0.8f, 0.41f, 0.3f)
+            new Vector4(0.8f, -0.6f, 1f, 0.94f),
+            new Vector4(0.28f, -0.96f, 0.71f, 0.5f),
+            new Vector4(0.96f, 0.28f, 0.47f, 0.28f),
+            new Vector4(0.6f, -0.8f, 0.32f, 0.15f),
+            new Vector4(-0.8f, -0.6f, 0.23f, 0.07f)
         };
 
         // The height of the waves at a point in world X and Z at the water's clock.
@@ -34,7 +36,9 @@ namespace Mmorpg.Client.Worlds
                 var waveNumber = (2f * Mathf.PI) / meters;
                 var cycles = WaterShaderGlobals.Cycles(settings.Speed * Mathf.Sqrt(wave.z) / meters, clock);
                 var phase = (waveNumber * ((wave.x * x) + (wave.y * z))) - (2f * Mathf.PI * cycles);
-                height += settings.Amplitude * wave.w * Mathf.Sin(phase);
+                // A second harmonic narrows the crest without shifting the mean level.
+                var sine = Mathf.Sin(phase);
+                height += settings.Amplitude * wave.w * (sine + 0.24f * (sine * sine - 0.5f));
             }
 
             return height;

@@ -13,8 +13,8 @@ float _WaterClock;
 
 // Per wave of the sea: its direction in world X and Z, and its length and height relative to the
 // material's. WaterWaves holds the same values, so the client puts things on the same surface.
-#define WATER_WAVE_COUNT 3
-float4 _WaterWaves[WATER_WAVE_COUNT];
+#define WATER_WAVE_COUNT 5
+float4 _WaterSwellSpectrum[WATER_WAVE_COUNT];
 
 // How far an animation that repeats the given number of times per second is through its cycle,
 // from 0 to 1. The rate rounds to whole cycles per period of the clock, so the animation runs on
@@ -39,15 +39,17 @@ float WaterWaveHeight(float2 position, float amplitude, float waveLength, float 
     [unroll]
     for (int index = 0; index < WATER_WAVE_COUNT; index++)
     {
-        float4 wave = _WaterWaves[index];
+        float4 wave = _WaterSwellSpectrum[index];
         if (wave.z > 0)
         {
             float meters = waveLength * wave.z;
             float waveNumber = TWO_PI / meters;
             float phase = (waveNumber * dot(wave.xy, position)) - (TWO_PI * WaterCycles(speed * sqrt(wave.z) / meters));
             float waveAmplitude = amplitude * wave.w;
-            height += waveAmplitude * sin(phase);
-            slope += waveAmplitude * waveNumber * cos(phase) * wave.xy;
+            float sine, cosine;
+            sincos(phase, sine, cosine);
+            height += waveAmplitude * (sine + 0.24 * (sine * sine - 0.5));
+            slope += waveAmplitude * waveNumber * cosine * (1 + 0.48 * sine) * wave.xy;
         }
     }
 

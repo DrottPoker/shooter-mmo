@@ -256,10 +256,10 @@ that uses the package default post-processing data. Graphics settings and the
 `Mobile` quality level uses `Mobile_RPAsset` (no MSAA, no HDR, 40 m shadow
 distance); the shadow maps are described below. Both assets provide the camera's depth and opaque textures, without
 downsampling on PC, because the water shaders read the ground and the color
-behind their surfaces, and both renderers carry `WaterRendererFeature`, the only
-pass that draws the water surfaces: before the other transparent objects, after
-which it copies the camera's color with the water to
-`_WaterSceneColorTexture` for the waterfalls; see [Water](ART_PIPELINE.md#water). Both
+behind their surfaces. Both renderers carry `WaterRendererFeature`. It selects
+the nearest water depth, shades that surface before the other transparent
+objects and copies the camera color to `_WaterSceneColorTexture` for the
+waterfalls. See [Water](ART_PIPELINE.md#water). Both
 renderers also carry `OccludedSilhouetteRendererFeature`, which draws the
 [occluded character silhouette](#occluded-character-silhouette). Every project
 material uses a URP shader or one of the project's URP shaders for lit materials,
@@ -2856,10 +2856,11 @@ lunar arcs. Ambient light remains throughout the handover.
 
 `WorldSky.shader` draws the discs and stars behind the two drifting layers in
 `WorldClouds.hlsl`. They sample a repeatable noise texture generated once per
-World and move by whole tiles per cycle. `WorldAtmosphere.hlsl` also supplies
-the sky gradient and glow reflected by water and waterfalls. Their existing
-ripple highlights follow the main light. Without an active surface sky the
-water keeps the authored reflection. The material, texture and effects belong
+World and move by whole tiles per cycle. `WorldSky` shares the noise and linear
+cloud colors with water through shader globals. `WorldAtmosphere.hlsl` supplies
+the sky gradient and glow. The water samples the broad cloud shapes and
+weights directional ripple shading by the incident light so the direction
+change at twilight stays invisible. The material, texture and effects belong
 to the World and are released with it. See [the preview and manual checks](MANUAL_TESTING.md#day-and-night).
 
 ### Places And Transitions
@@ -5560,6 +5561,12 @@ and spray materials of the configuration, so a crowd in the water costs two
 draws; without the materials the component shows nothing. Neither system moves
 its particles by itself, so a ring grows where it formed and only the spray gets
 a velocity.
+
+Up to eight recent rings also perturb the surface normal and foam. Each
+impulse carries its position, age, heading and speed. New nearby splashes
+take priority as distant ones age. The shader bends the disturbance behind
+the moving body and fades it over the ring lifetime. Disabling the presenter
+clears the active count.
 
 On a sea the wakes follow the waves. The depth query also names the water body
 at the feet, and `WaterSurfaces`, which the bootstrap builds from the World
