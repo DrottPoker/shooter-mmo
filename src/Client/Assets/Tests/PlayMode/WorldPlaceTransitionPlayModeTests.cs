@@ -138,6 +138,17 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(sun.intensity, Is.InRange(0.1f, surfaceSunIntensity * 0.6f));
                 Assert.That(Shader.GetGlobalFloat("_WorldSkyActive"), Is.EqualTo(1f));
                 Assert.That(environment.OwnLight.enabled, Is.False);
+
+                // Previewing the sun must not replace the session's midnight sample.
+                environment.PreviewTime(TimePreviewSource.Admin, WorldTime.Period / 2f, 0f);
+                yield return null;
+                Assert.That(Vector3.Dot(-sun.transform.forward, WorldTime.SunDirection(12f)), Is.GreaterThan(0.99f));
+                environment.PreviewTime(TimePreviewSource.Admin, WorldTime.Sunset, 60f);
+                yield return null;
+                Assert.That(environment.CycleSeconds, Is.GreaterThan(WorldTime.Sunset));
+                environment.ResumeWorldTime();
+                yield return null;
+                Assert.That(Vector3.Dot(-sun.transform.forward, moon), Is.GreaterThan(0.99f));
             }
             finally
             {

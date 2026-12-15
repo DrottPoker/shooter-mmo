@@ -242,6 +242,7 @@ the ground between the warm pools of light around lamps.
 Lower the [orbit camera](#orbit-camera) to see the horizon. Underground
 places keep their own light while time passes outside. The cycle changes
 only the view, with no change to simulation or visibility rules.
+The [Admin menu](#admin-menu-f3) lets a developer preview any time of day.
 
 ## Characters And Their Looks
 
@@ -778,6 +779,13 @@ wall and leaves the lake through its south wall. See
   and says so, and GameService refuses a grant that would take the balance above
   1,000,000,000,000; the tab shows the answer to its last request, `Done.` or
   the reason it was refused.
+- **Time** previews [day and night](#day-and-night) on this client. Drag the
+  slider, step one minute in either direction, or select `Sunrise`, `Noon`,
+  `Sunset` or `Midnight` to hold that time. Play at `1x`, `10x` or `60x`
+  and use `Pause` to freeze the light. The preview continues with the menu
+  closed. Choose `Resume world time` to return to the shared clock. Leaving
+  the World or losing admin access also ends the preview. Other players see
+  no change.
 - **Quests** lists every quest by title with the character's state, such as
   `available`, `needs an earlier quest`, `active, step 1 of 2`, or `completed 2
   times, available again`. `Accept` takes a quest around its giver, level, and

@@ -27,7 +27,10 @@ namespace Mmorpg.Client.Editor
 
         private void OnDisable()
         {
-            Resume();
+            if (environment != null && environment.PreviewSource == TimePreviewSource.Editor)
+            {
+                environment.ResumeWorldTime();
+            }
         }
 
         private void OnGUI()
@@ -38,10 +41,10 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            float seconds = environment.PreviewSeconds ?? environment.CycleSeconds;
-            int minutes = Mathf.FloorToInt(WorldTime.Hour(seconds) * 60f) % 1440;
+            float seconds = environment.CycleSeconds;
+            int minutes = WorldTime.Minute(seconds);
             EditorGUILayout.LabelField(
-                environment.PreviewSeconds.HasValue ? "Local preview" : "World clock",
+                environment.PreviewSource != TimePreviewSource.None ? "Local preview" : "World clock",
                 $"{minutes / 60:00}:{minutes % 60:00}", EditorStyles.boldLabel);
             EditorGUI.BeginChangeCheck();
             float value = GUILayout.HorizontalSlider(seconds, 0f, WorldTime.Period);
@@ -52,9 +55,9 @@ namespace Mmorpg.Client.Editor
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                PreviewButton("Sunrise", 840f);
+                PreviewButton("Sunrise", WorldTime.Sunrise);
                 PreviewButton("Noon", WorldTime.Period / 2f);
-                PreviewButton("Sunset", 3660f);
+                PreviewButton("Sunset", WorldTime.Sunset);
                 PreviewButton("Midnight", 0f);
             }
 
@@ -64,7 +67,7 @@ namespace Mmorpg.Client.Editor
                 PreviewButton("60x", seconds, 60f);
                 if (GUILayout.Button("Resume world time"))
                 {
-                    Resume();
+                    environment.ResumeWorldTime();
                 }
             }
 
@@ -84,17 +87,7 @@ namespace Mmorpg.Client.Editor
 
         private void Preview(float seconds, float speed)
         {
-            environment.PreviewSpeed = speed;
-            environment.PreviewSeconds = seconds;
-        }
-
-        private void Resume()
-        {
-            if (environment != null)
-            {
-                environment.PreviewSeconds = null;
-                environment.PreviewSpeed = 0f;
-            }
+            environment.PreviewTime(TimePreviewSource.Editor, seconds, speed);
         }
     }
 }

@@ -1701,8 +1701,8 @@ About 4,500 terrain triangles of the Development World 2 highlands draw in the
 Editor at well over 100 FPS.
 
 `TemporaryAdminMenu`, toggled by `ToggleAdminMenu` through the window manager,
-holds the development admin tools in seven tabs, Look, Movement, Combat,
-Storage, Quests, Level, and Gold. A tab of `TemporaryMenuWindow` is as wide as
+holds the development admin tools in eight tabs, Look, Movement, Combat,
+Storage, Quests, Level, Gold, and Time. A tab of `TemporaryMenuWindow` is as wide as
 its label at 14 points, and the tabs share the rest of the row, so a label
 shrinks, down to 10 points, only when the row is full.
 They are available while `IRealtimeAdminChannel.AdminState` is set, which a
@@ -1724,8 +1724,9 @@ progression arrives before the answer and moves the readout. Gold,
 way; the new balance arrives before the answer as an `OwnerItemStateChanged`,
 which the inventory patches. Both tabs keep their pending intents and result
 line in a `TemporaryAdminIntentResultLine`, which says that no answer came when
-the tools go off or the session ends first. The menu is a
-world menu provider: while it is open, the right-click menu offers `Teleport
+the tools go off or the session ends first. `TemporaryAdminTimeTab` uses the
+[surface lighting preview](#surface-lighting) without sending an intent.
+While the menu is open, it adds the right-click option `Teleport
 here` after `Walk here`, and after `Pick a spot` that option comes first, so a
 left click on the ground teleports and Escape cancels the pick before it closes
 anything else. The footer shows the worker's answer to each request. What the
@@ -2832,6 +2833,13 @@ elapsed seconds from the Unix epoch before converting to float and maps them
 to the four phases. No packet per frame or persistent clock is needed. The
 clock can lag by the delivery time of the ticket. An older response without a
 sample falls back to local UTC. Neither clock decides any game rule.
+
+`WorldPlaceEnvironment` owns one local preview. The F3 Time tab and the
+World Time editor window can each take control. Losing admin access clears
+only an admin preview, and closing the editor window clears only its own.
+The preview advances with unscaled frame time. Resuming samples the live
+clock again. `WorldTime` uses the same phase boundaries for both directions
+of the conversion between cycle seconds and the slider's clock minutes.
 
 `ClientConfig` references `Assets/Content/Config/TimeOfDay.asset` and through it
 the sky shader. To tune the look, keep its palette keys in increasing order

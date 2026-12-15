@@ -218,7 +218,9 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(debugMenu.Window.SelectedTab, Is.EqualTo(2));
 
             Assert.That(adminMenu.IsOpen, Is.True);
-            Assert.That(adminMenu.Window.TabCount, Is.EqualTo(7));
+            Assert.That(adminMenu.Window.TabCount, Is.EqualTo(8));
+            adminMenu.Window.SelectTab(7);
+            Assert.That(adminMenu.Window.Root.GetComponentInChildren<UnityEngine.UI.Slider>(), Is.Not.Null);
             Assert.That(adminMenu.ToolsAvailable, Is.False);
             Assert.That(adminMenu.Window.StatusText, Does.Contain("Join a World"));
             Assert.That(

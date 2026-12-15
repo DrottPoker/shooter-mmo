@@ -5,6 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Gameplay
 {
+    public enum TimePreviewSource
+    {
+        None,
+        Admin,
+        Editor
+    }
+
     // The surface follows the World clock. Underground, the place owns all the light until
     // the player returns. Both use the same shadow-casting directional light as the bodies.
     [DisallowMultipleComponent]
@@ -24,10 +31,27 @@ namespace Mmorpg.Client.Gameplay
 
         public float CycleSeconds { get; private set; }
 
-#if UNITY_EDITOR
-        public float? PreviewSeconds { get; set; }
-        public float PreviewSpeed { get; set; }
-#endif
+        public TimePreviewSource PreviewSource { get; private set; }
+        public float PreviewSpeed { get; private set; }
+
+        public void PreviewTime(TimePreviewSource source, float seconds, float speed)
+        {
+            if (session != null && !session.Settings.Build.HasDevelopmentTools)
+            {
+                return;
+            }
+
+            PreviewSource = source;
+            PreviewSpeed = speed;
+            CycleSeconds = Mathf.Repeat(seconds, WorldTime.Period);
+        }
+
+        public void ResumeWorldTime()
+        {
+            PreviewSource = TimePreviewSource.None;
+            PreviewSpeed = 0f;
+            UpdateClock(0f);
+        }
 
         // Whether the underground values are applied now.
         private bool underground;
@@ -124,14 +148,11 @@ namespace Mmorpg.Client.Gameplay
 
         private void UpdateClock(float elapsed)
         {
-#if UNITY_EDITOR
-            if (PreviewSeconds.HasValue)
+            if (PreviewSource != TimePreviewSource.None)
             {
-                CycleSeconds = Mathf.Repeat(PreviewSeconds.Value + elapsed * PreviewSpeed, WorldTime.Period);
-                PreviewSeconds = CycleSeconds;
+                CycleSeconds = Mathf.Repeat(CycleSeconds + elapsed * PreviewSpeed, WorldTime.Period);
                 return;
             }
-#endif
             var sample = session?.ActiveSimulationSession;
             // A standalone scene or an older GameService has no ticket clock.
             CycleSeconds = sample != null && sample.serverTimeUnixMilliseconds > 0

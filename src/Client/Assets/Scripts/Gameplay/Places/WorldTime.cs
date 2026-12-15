@@ -7,10 +7,22 @@ namespace Mmorpg.Client.Gameplay
     public static class WorldTime
     {
         public const int Period = 75 * 60;
-        private const float Dawn = 7.5f * 60f;
-        private const float Day = Dawn + 10 * 60;
-        private const float Dusk = Day + 40 * 60;
-        private const float Night = Dusk + 10 * 60;
+        public const int MinutesPerDay = 24 * 60;
+
+        // The disc is just above the horizon at these preview times.
+        public const int Sunrise = 840;
+        public const int Sunset = Period - Sunrise;
+
+        // The clock and its slider use the same phase boundaries in opposite directions.
+        private static readonly (float Seconds, float Hour)[] Phases =
+        {
+            (0f, 0f),
+            (7.5f * 60f, 4.5f),
+            (17.5f * 60f, 7.5f),
+            (57.5f * 60f, 16.5f),
+            (67.5f * 60f, 19.5f),
+            (Period, 24f)
+        };
 
         public static double CycleSeconds(long serverMilliseconds, double elapsed)
         {
@@ -20,27 +32,39 @@ namespace Mmorpg.Client.Gameplay
 
         public static float Hour(float seconds)
         {
-            if (seconds < Dawn)
+            for (int i = 1; i < Phases.Length; i++)
             {
-                return Mathf.Lerp(0f, 4.5f, seconds / Dawn);
+                var end = Phases[i];
+                if (seconds <= end.Seconds)
+                {
+                    var start = Phases[i - 1];
+                    return Mathf.Lerp(start.Hour, end.Hour, Mathf.InverseLerp(start.Seconds, end.Seconds, seconds));
+                }
             }
 
-            if (seconds < Day)
+            return 24f;
+        }
+
+        public static int Minute(float seconds)
+        {
+            // Round off float error at exact minute boundaries after moving the slider.
+            return Mathf.FloorToInt(Hour(seconds) * 60f + 0.0002f) % MinutesPerDay;
+        }
+
+        public static float SecondsAtMinute(int minute)
+        {
+            float hour = ((minute % MinutesPerDay + MinutesPerDay) % MinutesPerDay) / 60f;
+            for (int i = 1; i < Phases.Length; i++)
             {
-                return Mathf.Lerp(4.5f, 7.5f, (seconds - Dawn) / (Day - Dawn));
+                var end = Phases[i];
+                if (hour <= end.Hour)
+                {
+                    var start = Phases[i - 1];
+                    return Mathf.Lerp(start.Seconds, end.Seconds, Mathf.InverseLerp(start.Hour, end.Hour, hour));
+                }
             }
 
-            if (seconds < Dusk)
-            {
-                return Mathf.Lerp(7.5f, 16.5f, (seconds - Day) / (Dusk - Day));
-            }
-
-            if (seconds < Night)
-            {
-                return Mathf.Lerp(16.5f, 19.5f, (seconds - Dusk) / (Night - Dusk));
-            }
-
-            return Mathf.Lerp(19.5f, 24f, (seconds - Night) / (Period - Night));
+            return 0f;
         }
 
         // East to west, tilted away from the zenith to keep a direction to shadows at noon.
