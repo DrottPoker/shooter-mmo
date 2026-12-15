@@ -1082,13 +1082,37 @@ interface away from a text field; see
 2. Click the ground beside the menu and press B and Tab. The character stays
    put, Inventory stays closed and no target appears. Click `Settings` and
    visit `Game`, `Interface`, `Graphics`, `Keybindings` and `Sound`. The
-   heading follows the selection and each page says `No options available yet.`
+   heading follows the selection. Only Graphics has controls.
 3. Press Escape twice. The first returns to the game menu and the second
    closes it. Open it again and double-click `Logout`. Expect one leave and
    the same countdown as in [Leave And Log Out](#leave-and-log-out). Click
    `Enter World` without signing in again.
 4. Open the menu and click `Exit Game`. The player closes. In the Editor,
    Play Mode stops and the Editor stays open.
+
+### Graphics Settings
+
+1. [Start the stack](#start-the-stack) from the same commit as the client,
+   [join a World](#join-with-the-unity-client) and open Escape -> Settings ->
+   Graphics. In the Editor, screen mode and resolution follow the Game view
+   and their buttons are disabled.
+2. Select Low. Expect 75% render scale, Low textures and shadows, and MSAA
+   off. Change the scale one step. The preset reads Custom. Switch to Sound
+   and back. The draft remains. Press Escape, reopen Settings and verify the
+   previous applied values and a disabled Apply button.
+3. With VSync off select 60 FPS. Turn VSync on and verify that the limit is
+   locked. Turn it off again and check that 60 returns. Select Low and Apply.
+   Check the terrain and distant shadows. Reopen the client and join again.
+   Low and 60 FPS should still be selected.
+4. For display changes, close the Editor and [build the Windows player](#add-a-second-client).
+   Run `src\Client\Builds\local-development\MMORPG.exe`, join a World, change
+   screen mode or resolution along with the quality preset and click Apply.
+   Leave the countdown alone. After 15 seconds the old display and preset
+   return. Repeat with Escape and Revert for an immediate return.
+5. Apply another supported resolution, click Keep changes and restart the
+   player. Verify the new display and quality. Restore the original display
+   and confirm it. Click Defaults and Apply to return to High, VSync off
+   and Unlimited without another display prompt.
 
 ### Busy Buttons And Lost Connections
 

@@ -39,6 +39,7 @@ namespace Mmorpg.Client.App
         private ClientNotices notices;
         private ClientSessionRecovery sessionRecovery;
         private WorldExit worldExit;
+        private ClientGraphics graphics;
         private WorldReconnect reconnect;
         private ApiClient apiClient;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
@@ -147,6 +148,7 @@ namespace Mmorpg.Client.App
         private void Awake()
         {
             config = ClientConfig.Load(out configHandle);
+            graphics = new ClientGraphics();
             clientSession = new ClientSession(LoadSettings(config));
             runtimePrimitiveMaterial = config.RuntimePrimitiveMaterial;
             debugLineMaterial = config.DebugLineMaterial;
@@ -471,6 +473,7 @@ namespace Mmorpg.Client.App
 
         private void OnDestroy()
         {
+            graphics?.Dispose();
             measurements?.Dispose();
             reconnect?.Dispose();
             reconnect = null;
@@ -702,7 +705,7 @@ namespace Mmorpg.Client.App
             }
 
             AddSceneComponentIfMissing<GameMenu>(
-                menu => menu.Initialize(windowManager, uiTheme, texts, worldExit));
+                menu => menu.Initialize(windowManager, uiTheme, texts, worldExit, graphics));
             AddSceneComponentIfMissing<TemporaryDebugMenu>(
                 menu => menu.Initialize(
                     windowManager,
