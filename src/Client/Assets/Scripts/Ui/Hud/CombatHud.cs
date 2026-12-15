@@ -641,7 +641,7 @@ namespace Mmorpg.Client.Ui
 
             var queuedSlot = useFlow.QueuedSlotIndex;
             useFlow.Update(
-                context.TargetEntityId,
+                targetingController != null ? targetingController.PursuedTargetEntityId : 0,
                 context.TargetIsFriend,
                 context.IsDead,
                 targetingController != null && targetingController.IsWalking,

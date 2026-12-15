@@ -5315,9 +5315,9 @@ an action code, the pointer candidate, an entity id, an argument such as a
 capability id, and the ray, so building the menu every frame allocates nothing. A
 provider runs its own option, checks that the target still exists, because an
 open menu can outlive its target, and reports whether it acted. Only after an
-option acted does the controller raise `OptionExecuted`; combat clears its target
-on every such option except its own and Examine, so a stale option that did
-nothing ends nothing either.
+option acted does the controller raise `OptionExecuted`; combat ends its attack
+on every such option except its own and the passive ones, Examine and Invite to
+party, so a stale option that did nothing ends nothing either.
 
 - Walk here casts the stored ray at the ground through
   `LocalPlayerController.TryFindGroundPoint` and walks there. When a left click
@@ -5759,16 +5759,14 @@ The approach follows the attack target. Its decisions live in pure classes:
   every intent slot taken, leaves the selection on the running attack's target,
   or on the new entity when no attack runs; a request to end the attack that
   cannot be sent, from Select, Escape, or another option, leaves the attack
-  running and its target selected. An attack target that becomes another entity, such
-  as after an ability on a selected hostile started the attacks, becomes the
-  selected target. An attack target that drops from the selected entity to none,
-  because the worker dropped it after a death, an invalid target, or a
-  rejection, releases the selection, except when the client ended that attack
-  itself to keep a selection without attack. The selection is also released
-  when its combatant state goes or says dead, when the owner state says dead,
-  on `SessionJoined` and `SessionEnded`, and by `ClearTarget`. The controller
-  updates the model whenever the attack target may have changed and once per
-  frame, before it raises `Changed`.
+  running and its target selected. An attack target that becomes another
+  entity, such as after an ability on a selected hostile started the attacks,
+  becomes the selected target. An attack target that drops to none leaves the
+  selection as it is, whether the client ended the attack or the worker did.
+  The selection is released by `ClearTarget`, when its combatant state goes or
+  says dead, when the owner state says dead, and on `SessionJoined` and
+  `SessionEnded`. The controller updates the model whenever the attack target
+  may have changed and once per frame, before it raises `Changed`.
 - `CombatClickRules.Describe` turns each `WorldPointerPicker` candidate into a
   Mob, a player, another target, or nothing, by the authoritative actor kind.
   While the owner state says dead, combat blocks the whole menu, so a click
@@ -5782,9 +5780,13 @@ The approach follows the attack target. Its decisions live in pure classes:
   offer neither. `AttackableTarget` and `SelectableTarget` make these decisions
   for one candidate, and choosing a stored option asks again, so a target that
   died or left, or a character that died, while the menu stayed open is neither
-  attacked nor selected. Other actions except Examine and Invite to party, such as Walk here,
-  Talk-to, or Mine, releases the selection and sends `ClearTarget` when there is
-  an attack target, and so does Escape while nothing of the interface is open.
+  attacked nor selected. Every other option except Examine and Invite to
+  party, such as Walk here, Talk-to, or Mine, sends the `ClearTarget` intent
+  when there is an attack target, ends a walk toward a friend, and keeps the
+  selection; Escape while nothing of the interface is open sends the same
+  intent and releases the selection. `PursuedTargetEntityId` is the selected
+  target while the character attacks it or walks toward it as a friend, so it
+  tells a target that the character goes for from one that is only selected.
   `IsHostile` colors the target ring and frame as hostile for a Mob or a
   player outside the party while the Shard allows player versus player.
   `CanAttack` is the Attack rule for one entity now: a hostile kind whose combat
@@ -6036,9 +6038,11 @@ queue sends the ability once the slot is in range and the character stood still
 for `QueuedAbilityUse.SettleSeconds`, where a walk counts while it follows a
 path and while its route is still being planned,
 `CombatTargetingController.IsWalking`, so a use never comes due before its walk
-starts; it drops the use silently when the target changes,
-which a walk click also does, another slot is pressed, or the character dies,
-and after 5 seconds drops it with the `ability_out_of_range` text. The approach stops at the
+starts; it drops the use silently when
+`CombatTargetingController.PursuedTargetEntityId` is no longer its target, after
+a change of the target, a walk click, or another order of the player, when
+another slot is pressed, or when the character dies, and after 5 seconds drops
+it with the `ability_out_of_range` text. The approach stops at the
 weapon's range, so an ability with a shorter fixed range would stop short and
 drop, as [Deferred Work](ABILITY_SYSTEM_DESIGN.md#deferred-work) notes. A
 friendly ability that shows OutOfRange with a friend as the target walks
@@ -6079,7 +6083,7 @@ the part stays on the pointer. Every answer reaches the message line, and a used
 ability flashes its slots.
 
 `CombatHudPressTests` drives these presses through `JoinedCombatWorld`, a
-joined World of the EditMode tests with a real navigator, targeting
+joined World of the EditMode tests with a real navigator, world menu, targeting
 controller, inventory windows, and HUD, and a clock of its own that
 `CombatHud.SetRealtimeClock` hands the HUD. `CombatHudSlotKeyTests` presses the
 keys of both bars through the checked-in actions on the Input System's own test

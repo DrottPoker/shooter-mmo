@@ -326,8 +326,8 @@ Every world action goes through one menu, as in RuneScape:
   a target that left or died in the meantime does nothing and ends nothing else,
   such as an attack.
 - While the character is dead the menu offers nothing.
-- Every option except `Examine`, `Attack`, and `Select` ends an attack and
-  releases the target, as walking away does.
+- Every option except `Examine`, `Invite to party`, `Attack`, and `Select` ends
+  an attack, as walking away does, and keeps the [target](#combat).
 
 Capability availability is not known before an interaction opens, so the menu
 lists every capability, and a capability that is not available says so in the
@@ -1335,11 +1335,12 @@ Combat is target based and server authoritative:
 - A flat ring on the ground under the target marks it, red for a hostile and
   green for a target the character cannot attack. It follows the target and is
   a little wider than the target's body.
-- The target is released when it dies or leaves the view, when the attack on it
-  ends because the worker dropped it, when the character dies, and when the
-  connection ends or comes back. Any other world option except `Examine`, or
-  `Escape` while no window, menu, or panel is open, releases the target and ends
-  the attack.
+- The target stays until the player picks another one, or releases it and ends
+  the attack with `Escape` while no window, menu, or panel is open. Walking away,
+  talking, gathering, and looting end the attack and keep the target, and so does
+  an attack that the worker ends, such as one on a Mob that turns home. The
+  target is also released when it dies or leaves the view, when the character
+  dies, and when the connection ends or comes back.
 - When the worker reports the target out of range, the character walks closer
   by itself, at most once a second, and 2 m closer each time the line of sight is
   blocked.

@@ -28,9 +28,10 @@ namespace Mmorpg.Client.Tests.EditMode
     // OnEnable, or Update: the character with its authoritative position and navigator, a living
     // Feral Wolf and a living friend with their views, a sword in the main hand and healing
     // potions in the inventory, the ability bar Heavy Strike, Fire Bolt, Mend, the action bar
-    // with the potion, the targeting controller with the abilities as its cast source, the
-    // inventory windows, and the HUD on a clock of the test's own. A test runs the frames it
-    // needs: the targeting controller's Update and the HUD's LateUpdate and Update.
+    // with the potion, the world menu with the targeting controller as its provider and the
+    // abilities as that controller's cast source, the inventory windows, and the HUD on a clock of
+    // the test's own. A test runs the frames it needs: the targeting controller's Update and the
+    // HUD's LateUpdate and Update.
     internal sealed class JoinedCombatWorld : IDisposable
     {
         public const ulong MobId = 41;
@@ -125,9 +126,14 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Views = new CombatantViewLocator(Harness.Hub.Movement, Scene, ActorPresentation);
             Focus = new WorldInputFocus();
+            var players = new LocalPlayerSource();
+            players.Set(Player);
+            Menu = root.AddComponent<WorldMenuController>();
+            Menu.Initialize(Actors, players, new GameMessageLog(), Texts);
             Targeting = root.AddComponent<CombatTargetingController>();
-            Targeting.Initialize(Combat, Harness.Hub.Session, Harness.Hub.Movement, Actors, Inventory, Views, null, Focus, Texts, Harness.Hub.Party);
+            Targeting.Initialize(Combat, Harness.Hub.Session, Harness.Hub.Movement, Actors, Inventory, Views, Menu, Focus, Texts, Harness.Hub.Party);
             Targeting.SetCastSource(Abilities);
+            Invoke(Targeting, "OnEnable");
             UpdateTargeting();
 
             var ui = Track(new GameObject("Interface", typeof(RectTransform)));
@@ -212,6 +218,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
         public WorldInputFocus Focus { get; }
 
+        public WorldMenuController Menu { get; }
+
         public CombatTargetingController Targeting { get; }
 
         public InventoryWindows Windows { get; }
@@ -276,6 +284,17 @@ namespace Mmorpg.Client.Tests.EditMode
             builder.Finish();
             var option = builder.Options.SingleOrDefault(entry => entry.Label == label);
             return option.Provider != null && Targeting.ExecuteWorldMenuOption(option);
+        }
+
+        // A left click on bare ground beside the character, which walks there. Returns the walk's
+        // navigation intent.
+        public int ClickGround()
+        {
+            var before = Player.NavigationIntentId;
+            Invoke(Menu, "ReadLocalPlayer");
+            Menu.RunDefault(new Ray(CharacterPosition + new Vector3(-6f, 30f, -4f), Vector3.down));
+            Assert.That(Player.NavigationIntentId, Is.Not.EqualTo(before), "The click walks.");
+            return Player.NavigationIntentId;
         }
 
         // The targeting controller's frame: the approach and the walk toward a friend.

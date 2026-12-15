@@ -470,13 +470,17 @@ only the target of the auto attack, and every ability intent names its target.
   way starts a new round. `Tab` keeps what the character does: a character
   that attacks goes on attacking the new target, and a character that does not
   attack only selects it.
-- `Escape` with nothing else to close releases the target and ends the attack,
-  and so does any other action in the world except examining.
+- `Escape` with nothing else to close releases the target and ends the attack.
+- Any other action in the world except examining and inviting to a party, such
+  as walking away, talking, or gathering, ends the attack, or the character
+  would turn back by itself, and keeps the target, so the next ability or click
+  goes on with it.
 - An auto attack that starts on another target, such as one an ability started,
-  makes that the target. An auto attack that ends because the target died,
-  became invalid, or the attack was refused releases the target.
-- The target stays until the player changes it, or until it dies, becomes
-  invalid, or leaves the view, the character dies, or the connection ends.
+  makes that the target. An auto attack that ends, whatever ended it, keeps the
+  target.
+- The target stays until the player picks another or releases it with `Escape`,
+  or until it dies or leaves the view, the character dies, or the connection
+  ends.
 - A ring on the ground marks the target, red for a hostile and green for a
   character that cannot be attacked.
 

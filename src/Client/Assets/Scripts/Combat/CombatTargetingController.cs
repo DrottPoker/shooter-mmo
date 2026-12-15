@@ -17,12 +17,12 @@ namespace Mmorpg.Client.Combat
     // player versus player, offers Attack, which selects it and makes it the attack target, and
     // the character walks into weapon range. A combatant that cannot be attacked offers Select,
     // which only selects it and ends an attack on another. Tab selects the next hostile in front
-    // of the camera and attacks it while the character attacks. Any other option except Examine
-    // clears the target, and so does ClearTarget, which the interface's Escape runs with nothing
-    // open. While the character is dead combat blocks the whole menu, and the navigator stops on
-    // death and on respawn, so a path planned before death never runs from the spawn. The
-    // decisions live in CombatTargetModel, CombatClickRules, CombatTargetSelection,
-    // TabTargetCycle, and CombatApproachPlanner.
+    // of the camera and attacks it while the character attacks. Any other option except Examine,
+    // such as Walk here, ends the attack and keeps the target; ClearTarget, which the interface's
+    // Escape runs with nothing open, releases it. While the character is dead combat blocks the
+    // whole menu, and the navigator stops on death and on respawn, so a path planned before death
+    // never runs from the spawn. The decisions live in CombatTargetModel, CombatClickRules,
+    // CombatTargetSelection, TabTargetCycle, and CombatApproachPlanner.
     [DisallowMultipleComponent]
     public sealed class CombatTargetingController : MonoBehaviour, IWorldMenuProvider, ICombatTargetSource
     {
@@ -78,6 +78,20 @@ namespace Mmorpg.Client.Combat
         public bool IsAttacking
         {
             get { return AttackTargetEntityId != 0; }
+        }
+
+        // The selected target while the character goes for it by itself, attacking it or walking
+        // toward it as a friend, or 0. A walk or another order of the player ends that while the
+        // target stays selected, so a waiting use of an ability follows this and not the target.
+        public ulong PursuedTargetEntityId
+        {
+            get
+            {
+                var selected = TargetEntityId;
+                return selected == AttackTargetEntityId || selected == friendWalk.FriendEntityId
+                    ? selected
+                    : 0;
+            }
         }
 
         // The error of the newest attack or clear request the worker rejected, or null.
@@ -419,8 +433,9 @@ namespace Mmorpg.Client.Combat
                 CanFightPlayer(candidate.Player != null ? candidate.Player.NetworkEntityId : 0));
         }
 
-        // Walking away, talking, or gathering ends the attack and releases the target; Examine
-        // does not.
+        // Walking away, talking, or gathering ends the attack, or the character would turn back to
+        // its target, and the walk toward a friend; a passive option, such as Examine, ends
+        // neither. The target stays.
         private void OnMenuOptionExecuted(WorldMenuOption option)
         {
             if (ReferenceEquals(option.Provider, this) || option.IsPassive || combatController == null)
@@ -428,7 +443,9 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
-            ClearTarget();
+            EndAttack();
+            EndFriendWalk(true);
+            NotifyIfTargetChanged();
         }
 
         // True when the attack was sent or already runs on the target.
@@ -484,7 +501,7 @@ namespace Mmorpg.Client.Combat
         // The one target is no longer the hostile, so an attack on another ends.
         private void SelectWithoutAttack(ulong targetEntityId)
         {
-            target.SelectWithoutAttack(targetEntityId);
+            target.Select(targetEntityId);
             EndAttack();
             NotifyIfTargetChanged();
         }

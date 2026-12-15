@@ -412,7 +412,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Walk(0f);
             flow.Update(0, false, false, true, AbilitySlotStatus.OutOfRange, 1f);
-            AssertHalted("The target was released.");
+            AssertHalted("The target was released, or the player ordered something else.");
 
             Walk(0f);
             flow.Update(Friend, true, true, false, AbilitySlotStatus.OutOfRange, 1f);

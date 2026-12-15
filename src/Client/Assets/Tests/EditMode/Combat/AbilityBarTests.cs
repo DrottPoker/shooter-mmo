@@ -290,8 +290,8 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(queue.Update(Wolf, false, false, AbilitySlotStatus.NoMana, 20.5f), Is.EqualTo(QueuedAbilityDecision.Use));
         }
 
-        // The queued use drops on another target and on death, and times out after the timeout;
-        // a new press replaces it and Clear removes it.
+        // The queued use drops when the character goes for another target or for none, and on
+        // death, and times out after the timeout; a new press replaces it and Clear removes it.
         [Test]
         public void AQueuedUseDropsWhenItsReasonIsGone()
         {
@@ -301,7 +301,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(queue.IsQueued, Is.False);
 
             queue.Queue(1, HeavyStrike, Wolf, 0f);
-            Assert.That(queue.Update(0, false, true, AbilitySlotStatus.OutOfRange, 0.1f), Is.EqualTo(QueuedAbilityDecision.Drop), "A walk click releases the target.");
+            Assert.That(queue.Update(0, false, true, AbilitySlotStatus.OutOfRange, 0.1f), Is.EqualTo(QueuedAbilityDecision.Drop), "A walk click ends the attack.");
 
             queue.Queue(1, HeavyStrike, Wolf, 0f);
             Assert.That(queue.Update(Wolf, true, false, AbilitySlotStatus.Unavailable, 0.1f), Is.EqualTo(QueuedAbilityDecision.Drop));
