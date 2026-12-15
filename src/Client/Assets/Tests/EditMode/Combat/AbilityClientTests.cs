@@ -441,6 +441,108 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(abilities.IsCasting, Is.False, "Session left");
         }
 
+        // The worker answers a use before the owner state and the events that start its cast, so
+        // from the accepted answer of an ability with a cast time a walk would cancel the cast:
+        // the hold lasts until the character's AbilityStarted, AbilityReleased, or
+        // AbilityCancelled of that ability. Another caster's event or another ability's event
+        // leaves it. IsCasting stays what the worker reported.
+        [Test]
+        public void AnAcceptedCastHoldsAWalkUntilItsCastIsKnown()
+        {
+            UseCatalogAndClock();
+            harness.JoinSession();
+            Assert.That(abilities.HoldsWalk, Is.False);
+
+            var operation = 10;
+            foreach (var kind in new[]
+                     {
+                         RealtimeCombatEventKind.AbilityStarted,
+                         RealtimeCombatEventKind.AbilityReleased,
+                         RealtimeCombatEventKind.AbilityCancelled
+                     })
+            {
+                Accept(FireBolt, operation++);
+                Assert.That(
+                    (abilities.IsCastPending, abilities.HoldsWalk, abilities.IsCasting),
+                    Is.EqualTo((true, true, false)),
+                    kind.ToString());
+
+                DeliverAbilityEvent(1300, kind, OtherPlayerEntityId, FireBolt, EventTick(kind, 1300));
+                DeliverAbilityEvent(1300, RealtimeCombatEventKind.AbilityReleased, ControlledEntityId, HeavyStrike, 1300);
+                Assert.That(abilities.IsCastPending, Is.True, kind + ": another caster or another ability");
+
+                DeliverAbilityEvent(1301, kind, ControlledEntityId, FireBolt, EventTick(kind, 1301));
+                Assert.That(abilities.IsCastPending, Is.False, kind.ToString());
+                var started = kind == RealtimeCombatEventKind.AbilityStarted;
+                Assert.That(abilities.IsCasting, Is.EqualTo(started), kind.ToString());
+                Assert.That(abilities.HoldsWalk, Is.EqualTo(started), kind + ": a started cast holds as a cast");
+                if (started)
+                {
+                    DeliverAbilityEvent(1360, RealtimeCombatEventKind.AbilityReleased, ControlledEntityId, FireBolt, 1360);
+                    Assert.That(abilities.HoldsWalk, Is.False, "released");
+                }
+            }
+        }
+
+        // The character's death, by its Died event or by its owner state, a session that ends,
+        // and the guard time each end the hold of an accepted cast whose events never came.
+        [Test]
+        public void DeathTheSessionAndTheGuardTimeEndTheHold()
+        {
+            UseCatalogAndClock();
+            harness.JoinSession();
+
+            Accept(FireBolt, 1);
+            harness.Deliver(RealtimeProtocol.EncodeCombatEventBatch(new RealtimeCombatEventBatch(
+                1310,
+                new[]
+                {
+                    new RealtimeCombatEvent(
+                        RealtimeCombatEventKind.Died, ActorEntityId, ControlledEntityId, 0, 0, RealtimeCombatDamageType.Normal, 0,
+                        RealtimeCombatAttackStyle.Melee, RealtimeCombatAttackHand.MainHand, false, false, false, string.Empty)
+                })));
+            Assert.That(abilities.HoldsWalk, Is.False, "Died");
+
+            Accept(Mend, 2);
+            Assert.That(abilities.HoldsWalk, Is.True, "Mend has a cast time too");
+            harness.Deliver(RealtimeProtocol.EncodeOwnerCombatState(DeadOwnerState()));
+            Assert.That(abilities.HoldsWalk, Is.False, "Dead owner state");
+
+            Accept(FireBolt, 3);
+            harness.Now += AbilityClientController.PendingCastGuardSeconds - 0.1f;
+            Assert.That(abilities.HoldsWalk, Is.True, "within the guard time");
+            harness.Now += 0.1f;
+            Assert.That(abilities.HoldsWalk, Is.False, "the guard time passed");
+
+            Accept(FireBolt, 4);
+            Assert.That(abilities.HoldsWalk, Is.True);
+            Assert.That(harness.BeginLeave(), Is.True);
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+            Assert.That(abilities.HoldsWalk, Is.False, "Session left");
+        }
+
+        // An instant ability, a refused use, and a controller without a catalog start no hold.
+        [Test]
+        public void OnlyAnAcceptedCastStartsTheHold()
+        {
+            UseCatalogAndClock();
+            harness.JoinSession();
+
+            Accept(HeavyStrike, 1);
+            Assert.That(abilities.HoldsWalk, Is.False, "instant");
+
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(
+                G(2),
+                FireBolt,
+                false,
+                new RealtimeError(RealtimeAbilityErrorCodes.OutOfRange, "The target is out of range."))));
+            Assert.That(abilities.HoldsWalk, Is.False, "refused");
+
+            abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
+            Accept(FireBolt, 3);
+            Assert.That(abilities.HoldsWalk, Is.False, "no catalog");
+        }
+
         // The cast's progress and seconds left come from the server clock: a 60-tick cast at 30
         // ticks a second is two seconds long. Before the clock is known the bar stands empty.
         [Test]
@@ -476,6 +578,37 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private const string FireBolt = "ability.fire_bolt";
         private const string Mend = "ability.mend";
+        private const string HeavyStrike = "ability.heavy_strike";
+
+        // The client's catalog tells which abilities have a cast time, and the harness's clock
+        // counts the guard of a pending cast.
+        private void UseCatalogAndClock()
+        {
+            abilities.Initialize(
+                harness.Hub.Combat,
+                harness.Hub.Session,
+                harness.Hub.Movement,
+                AbilityBarTests.Load(FixtureTexts.CombatHud()),
+                () => harness.Now);
+        }
+
+        // The tick an ability event names in a batch: a start its release 60 ticks on, a release
+        // the batch's own, and a cancel none.
+        private static uint EventTick(RealtimeCombatEventKind kind, uint batchTick)
+        {
+            return kind switch
+            {
+                RealtimeCombatEventKind.AbilityStarted => batchTick + 60,
+                RealtimeCombatEventKind.AbilityReleased => batchTick,
+                _ => 0
+            };
+        }
+
+        // The worker accepted a use of the ability.
+        private void Accept(string abilityId, int operation)
+        {
+            harness.Deliver(RealtimeProtocol.EncodeAbilityIntentResult(new RealtimeAbilityIntentResult(G(operation), abilityId, true, null)));
+        }
 
         private static RealtimeCombatEvent MendEvent(RealtimeCombatEventKind kind, uint tick, int damage, int healthAfter, string abilityId)
         {

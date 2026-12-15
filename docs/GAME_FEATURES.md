@@ -1510,8 +1510,13 @@ Combat is target based and server authoritative:
   weapon of the wrong style, while dead, or for an ability that the worker
   answered it cannot use yet, until the next join or until the worker uses it.
   Mend's slot never lacks a target: it lands on the character itself, and only
-  a friendly target beyond 10 m makes it Out of range. An empty slot shows only its
-  frame, and a used ability flashes its slot without hiding the number. The bar measures
+  a friendly target beyond 10 m makes it Out of range. A Mob that walks home
+  cannot be attacked, so it is no fitting target for Heavy Strike or Fire Bolt:
+  their slots show the red border, and a press neither attacks it nor walks
+  toward it, while the worker still answers the use. An empty slot shows only its
+  frame, and a used ability flashes its slot without hiding the number. A click
+  on a slot while a part of a stack rides the pointer uses nothing, and the part
+  stays on the pointer. The bar measures
   the range from the character to the target's body, which can differ from the
   worker's measure by a few centimeters at the edge; the worker decides.
 - A press always asks the worker, which answers with the use or the reason. A
@@ -1524,7 +1529,9 @@ Combat is target based and server authoritative:
   `The ability could not be used right now.` Mend out of range of a friendly
   target walks toward the friend into its 10 m instead, without an attack and
   without changing the target, follows the friend when it moves, and casts
-  once the character stands still in range. The same causes drop that use, and
+  once the character stands still in range. A friend so far above or below the
+  character that no walk brings it within 10 m is not walked to, and the line
+  says `The ability could not be used right now.` The same causes drop that use, and
   so does a friend that dies, leaves the view, or can be attacked; a dropped
   use stops the walk where the character stands, but a walk the player ordered
   since goes on. A heal on the character itself never walks. The keys rest
@@ -1549,6 +1556,8 @@ Combat is target based and server authoritative:
   with an Iron Sword. Without the weapon or the stat it needs, the tooltip names
   the formula, such as `Deals 150% of weapon damage + 40% of Melee Power`; a
   weapon of another style, such as a bow for Heavy Strike, counts as no weapon.
+  Fire Bolt's tooltip shows its damage with its parts, such as
+  `Deals 62 damage (30 + 80% of Magic Power)` with 40 Magic Power.
   Mend's tooltip adds `On yourself or a friendly target` below its range and
   shows its heal with its parts, such as
   `Heals 35 (25 + 100% of Healing Power)` with 10 Healing Power.
@@ -1632,6 +1641,13 @@ Combat is target based and server authoritative:
   when the worker has stored the new bar; while the last change waits, the line
   above the bars says `Your action bar is still being saved.`, and a change the
   worker refuses shows its reason there.
+- The Equipment, Inventory, and storage windows never cover the bars, their
+  line, the cast bar, or the rise of a gained `+N XP` label, on any screen
+  size and also after the game window changes its size while they are open. A
+  window that stands over the bars, such as the storage window on most
+  screens, ends above them, and a window beside them at the edge of the screen
+  grows down to just above the experience bar's row; what does not fit
+  scrolls, such as a full Bank.
 - Feral Wolves are aggressive: a Feral Wolf notices a living character within
   8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m

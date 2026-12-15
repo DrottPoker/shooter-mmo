@@ -23,6 +23,9 @@ namespace Mmorpg.Client.Ui
         private RectTransform scroll;
         private LayoutElement scrollLayout;
         private float maximumBodyHeight = float.MaxValue;
+
+        // The tallest the whole window grows, or NaN while only its body has a maximum.
+        private float maximumHeight = float.NaN;
         private UiStackEntry entry;
 
         // Raised by the close button and by an Escape that closes the window; the owner closes it.
@@ -119,29 +122,23 @@ namespace Mmorpg.Client.Ui
         // The tallest the body grows before it scrolls.
         public void SetMaximumBodyHeight(float height)
         {
+            maximumHeight = float.NaN;
             maximumBodyHeight = Mathf.Max(theme.SlotSize, height);
         }
 
         // The tallest the whole window grows before its body scrolls, such as the room a screen
-        // leaves it: the body gets what the header, the line, and a shown footer leave.
+        // leaves it: the body gets what the header, the line, and a shown footer leave. A footer
+        // that shows or hides later is counted at the next FitBody.
         public void SetMaximumHeight(float height)
         {
-            var layout = GetComponent<VerticalLayoutGroup>();
-            var footer = Footer.gameObject.activeSelf ? theme.ButtonHeight + theme.SectionSpacing : 0f;
-            var chrome = layout.padding.vertical + theme.HeaderHeight + SeparatorHeight(theme) + theme.SectionSpacing + footer;
-            SetMaximumBodyHeight(height - chrome);
+            maximumHeight = height;
+            maximumBodyHeight = BodyRoom(height, Footer.gameObject.activeSelf);
         }
 
         // Sizes the body to its content, at most the maximum, after the content changed. Text
         // measures only while active, so the window must be open.
         public void FitBody()
         {
-            Canvas.ForceUpdateCanvases();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(Body);
-            var contentHeight = LayoutUtility.GetPreferredHeight(Body);
-            var height = Mathf.Min(contentHeight, maximumBodyHeight);
-            scrollLayout.preferredHeight = height;
-            scrollLayout.minHeight = height;
             // Cleared children stay until the frame ends, hidden; only shown ones count.
             var footerShown = false;
             foreach (Transform child in Footer)
@@ -149,8 +146,29 @@ namespace Mmorpg.Client.Ui
                 footerShown |= child.gameObject.activeSelf;
             }
 
+            if (!float.IsNaN(maximumHeight))
+            {
+                maximumBodyHeight = BodyRoom(maximumHeight, footerShown);
+            }
+
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(Body);
+            var contentHeight = LayoutUtility.GetPreferredHeight(Body);
+            var height = Mathf.Min(contentHeight, maximumBodyHeight);
+            scrollLayout.preferredHeight = height;
+            scrollLayout.minHeight = height;
             Footer.gameObject.SetActive(footerShown);
             LayoutRebuilder.ForceRebuildLayoutImmediate(Rect);
+        }
+
+        // What a window of the height leaves its body below the header, the line, and the footer
+        // when it shows.
+        private float BodyRoom(float windowHeight, bool footerShown)
+        {
+            var layout = GetComponent<VerticalLayoutGroup>();
+            var footer = footerShown ? theme.ButtonHeight + theme.SectionSpacing : 0f;
+            var chrome = layout.padding.vertical + theme.HeaderHeight + SeparatorHeight(theme) + theme.SectionSpacing + footer;
+            return Mathf.Max(theme.SlotSize, windowHeight - chrome);
         }
 
         // A separator line draws at its sprite's height, so its thin line keeps its thickness.

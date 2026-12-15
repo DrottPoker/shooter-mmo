@@ -406,17 +406,6 @@ namespace Mmorpg.Client.App
                 simulationClient.Players,
                 simulationClient.WorldActors);
 
-            // The controlled character's ability uses and cooldowns.
-            abilityController = GetOrAddComponent<AbilityClientController>();
-            abilityController.Initialize(
-                simulationClient.Combat,
-                session,
-                simulationClient.Movement);
-
-            // The controlled character's action bar of consumables.
-            actionBarController = GetOrAddComponent<ActionBarClientController>();
-            actionBarController.Initialize(simulationClient.Combat, session);
-
             // Without a readable ability catalog the ability bar stays empty; the worker still
             // answers every use with its own catalog.
             if (!ClientAbilityCatalog.TryLoad(
@@ -429,6 +418,19 @@ namespace Mmorpg.Client.App
                     ClientLogCategory.Client,
                     "The ability catalog is unavailable, so the ability bar is empty: " + abilityCatalogError);
             }
+
+            // The controlled character's ability uses, cooldowns, and casts; the catalog tells
+            // which accepted uses start a cast.
+            abilityController = GetOrAddComponent<AbilityClientController>();
+            abilityController.Initialize(
+                simulationClient.Combat,
+                session,
+                simulationClient.Movement,
+                abilityCatalog);
+
+            // The controlled character's action bar of consumables.
+            actionBarController = GetOrAddComponent<ActionBarClientController>();
+            actionBarController.Initialize(simulationClient.Combat, session);
         }
 
         // Without readable text tables the client still runs, and every content text shows as

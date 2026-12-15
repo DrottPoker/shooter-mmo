@@ -244,12 +244,26 @@ namespace Mmorpg.Client.Ui
         private void PlaceGain(TextMeshProUGUI text, float age)
         {
             var aboveHud = CombatHud.ReservedBottom - root.anchoredPosition.y;
-            var clearOfColumn = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + GainColumnGap + (GainWidth * 0.5f);
-            var right = Mathf.Max(0f, clearOfColumn - (root.sizeDelta.x * 0.5f));
+            var right = GainCenter(root.sizeDelta.x) - (root.sizeDelta.x * 0.5f);
             text.rectTransform.anchoredPosition = new Vector2(right, aboveHud + GainLift + ExperienceBarPresentation.GainOffset(age));
             var color = theme.ExperienceColor;
             color.a *= ExperienceBarPresentation.GainAlpha(age);
             text.color = color;
+        }
+
+        // How far right of the screen's centre the middle of a gained experience label stands
+        // over a bar of the width: over the bar's right end, and clear of the interaction column.
+        private static float GainCenter(float barWidth)
+        {
+            var clearOfColumn = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + GainColumnGap + (GainWidth * 0.5f);
+            return Mathf.Max(barWidth * 0.5f, clearOfColumn);
+        }
+
+        // How far right of the screen's centre a gained experience label reaches with the theme's
+        // bar; a window beside the HUD's column stands right of it.
+        public static float GainRightReach(UiTheme theme)
+        {
+            return GainCenter(theme.ExperienceBarWidth) + (GainWidth * 0.5f);
         }
 
         private void Release(int index)

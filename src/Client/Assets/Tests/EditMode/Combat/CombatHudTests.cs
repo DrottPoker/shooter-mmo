@@ -156,7 +156,8 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // The tooltip's amounts are the worker's own formula over the weapon's damage range and
-        // the character's stat, and the formula in words without them.
+        // the character's stat, and the formula in words without them. An amount of one number
+        // names its parts beside it, damage as a heal; a range of damage names only the range.
         [Test]
         public void TheTooltipNumbersComeFromTheWorkersFormula()
         {
@@ -171,7 +172,11 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(
                 AbilityTooltip.Text(catalog, Ability(FireBolt), new AbilityTooltip.Inputs(true, Staff, stats), null),
                 Is.EqualTo("<b>Fire Bolt</b>\n12 Mana\n10 m range\n2 s cast\n8 s cooldown\n\n"
-                    + "Hurls a bolt of fire at your target.\nDeals 50 damage"));
+                    + "Hurls a bolt of fire at your target.\nDeals 50 damage (30 + 80% of Magic Power)"));
+            Assert.That(
+                AbilityTooltip.EffectText(Ability(FireBolt), Ability(FireBolt).Effects[0], new AbilityTooltip.Inputs(true, Staff, Stats(("magic_power", 40))), texts),
+                Is.EqualTo("Deals 62 damage (30 + 80% of Magic Power)"),
+                "The fire bolt's shape: its amount with its formula.");
             // A heal names its parts beside its amount, and a friendly ability whom it lands on.
             Assert.That(
                 AbilityTooltip.Text(catalog, Ability(Mend), new AbilityTooltip.Inputs(false, default(MainHandWeapon), stats), null),

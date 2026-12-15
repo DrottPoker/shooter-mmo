@@ -191,6 +191,37 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(actionBar.SlotState(0).Status, Is.EqualTo(AbilitySlotStatus.Ready), "The group's cooldown ended.");
         }
 
+        // The tooltip's use lines count down the cooldown group of the slot's item, so the seconds
+        // that redraw the tooltip follow the group whatever the slot shows: a dead character's
+        // slot, and one whose item the character carries none of, show Unavailable while the
+        // group still runs.
+        [Test]
+        public void TheTooltipSecondsFollowTheCooldownWhileTheSlotShowsTheDeadState()
+        {
+            harness.Deliver(RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
+                1000,
+                0,
+                Array.Empty<RealtimeAbilityCooldown>(),
+                new[] { new RealtimeConsumableCooldown("potion", 1000 + (30 * TickRate)) })));
+            dead = true;
+
+            actionBar.Update(new CombatServerClock(1000, 0f, TickRate), abilities);
+            Assert.That(
+                (actionBar.SlotState(0).Status, actionBar.SlotState(2).Status),
+                Is.EqualTo((AbilitySlotStatus.Unavailable, AbilitySlotStatus.Unavailable)));
+            Assert.That((actionBar.TooltipSeconds(0), actionBar.TooltipSeconds(2)), Is.EqualTo((30, 30)));
+            Assert.That(actionBar.TooltipSeconds(1), Is.Zero, "An empty slot has no group.");
+
+            actionBar.Update(new CombatServerClock(1000 + (10 * TickRate), 0f, TickRate), abilities);
+            Assert.That(actionBar.SlotState(0).Status, Is.EqualTo(AbilitySlotStatus.Unavailable));
+            Assert.That(actionBar.TooltipSeconds(0), Is.EqualTo(20), "It counts down while the character is dead.");
+
+            dead = false;
+            actionBar.Update(new CombatServerClock(1000 + (31 * TickRate), 0f, TickRate), abilities);
+            Assert.That(actionBar.SlotState(0).Status, Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(actionBar.TooltipSeconds(0), Is.Zero, "The group's cooldown ended.");
+        }
+
         // A press of a filled slot uses its item by its definition, also on a running cooldown,
         // which the worker refuses; an item the character carries none of says so and sends
         // nothing, as do an empty slot and a dead character.

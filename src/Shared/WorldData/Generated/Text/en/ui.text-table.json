@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "fadaa8136d41a00f05b7e6e07153c3778bfc4c71076a17b7cab7e84769cd0044",
+  "revision": "724093287913d290a1b0a84384877bc1749cf81372a2b1a453c3437c65501710",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -17,12 +17,12 @@
       "text": "{seconds} s cooldown"
     },
     {
-      "key": "ui/abilities/damage",
-      "text": "Deals {amount} damage"
-    },
-    {
       "key": "ui/abilities/damage-formula",
       "text": "Deals {formula}"
+    },
+    {
+      "key": "ui/abilities/damage-parts",
+      "text": "Deals {amount} damage ({formula})"
     },
     {
       "key": "ui/abilities/damage-range",

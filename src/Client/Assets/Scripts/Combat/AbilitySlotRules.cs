@@ -23,7 +23,8 @@ namespace Mmorpg.Client.Combat
         // since it lands on the character itself without a friend.
         NoTarget,
 
-        // A hostile ability whose selected target is not hostile.
+        // A hostile ability whose selected target cannot be attacked now, such as a friend or a
+        // Mob that walks home.
         WrongTarget,
 
         OutOfRange,
@@ -95,6 +96,8 @@ namespace Mmorpg.Client.Combat
         // The selected target, or 0 without one.
         public ulong TargetEntityId { get; }
 
+        // Whether a hostile ability can take the target now: a hostile kind that lives, by the
+        // rule of the Attack option, so a Mob that walks home is the wrong target.
         public bool TargetIsHostile { get; }
 
         // Whether the target is another living character that cannot be attacked, whom a friendly
@@ -276,10 +279,29 @@ namespace Mmorpg.Client.Combat
             var deltaX = point.x - root.x;
             var deltaZ = point.z - root.z;
             var ground = Mathf.Max(0f, Mathf.Sqrt((deltaX * deltaX) + (deltaZ * deltaZ)) - Mathf.Max(0f, radius));
-            var bottom = root.y;
-            var top = root.y + Mathf.Max(0f, height);
-            var vertical = point.y < bottom ? bottom - point.y : point.y > top ? point.y - top : 0f;
+            var vertical = VerticalGap(point.y, root.y, height);
             return Mathf.Sqrt((ground * ground) + (vertical * vertical));
+        }
+
+        // The reverse of To for a walk: the ground distance from the root within which the
+        // measure from a point at the height pointY comes to at most the range, or null when no
+        // ground distance does, because the bounds lie farther above or below than the range.
+        public static float? GroundReach(float range, float pointY, Vector3 root, float radius, float height)
+        {
+            var vertical = VerticalGap(pointY, root.y, height);
+            if (range < 0f || vertical > range)
+            {
+                return null;
+            }
+
+            return Mathf.Max(0f, radius) + Mathf.Sqrt((range * range) - (vertical * vertical));
+        }
+
+        // How far a height lies below or above the upright span from the root up its height.
+        private static float VerticalGap(float y, float rootY, float height)
+        {
+            var top = rootY + Mathf.Max(0f, height);
+            return y < rootY ? rootY - y : y > top ? y - top : 0f;
         }
     }
 }

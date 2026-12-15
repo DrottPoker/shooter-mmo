@@ -22,9 +22,9 @@ namespace Mmorpg.Client.Ui
     // until the first. Every ability slot takes an ability dragged from the Abilities window, and
     // while that window is open the slots can be dragged too, as SlotBarDragDrop describes. While
     // the character casts, the slot of the cast is marked and a press of any ability slot is not
-    // sent but says why. The action bar is ActionBarHud's. Only the slots of the bars take the
-    // pointer. It places the world pieces after the camera moved, so they stay on the heads they
-    // belong to.
+    // sent but says why. A click on an ability slot while a part of a stack rides the pointer uses
+    // nothing. The action bar is ActionBarHud's. Only the slots of the bars take the pointer. It
+    // places the world pieces after the camera moved, so they stay on the heads they belong to.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.ScreenAnchoredInterface)]
     public sealed class CombatHud : MonoBehaviour
@@ -45,6 +45,19 @@ namespace Mmorpg.Client.Ui
         public const float CastBarBottom = MessageBottom + HudMessageLine.Height + 4f;
         public const float ReservedBottom = CastBarBottom + CastBarView.Height + 6f;
         public const float MessageWidth = 640f;
+
+        // How far the pieces between the experience bar and the top of a gained experience
+        // label reach to each side of the screen's centre: the bars at their full width, the
+        // message line, the cast bar, and that label. A window that stands beside this column
+        // covers none of them, however far down it grows.
+        public static float ColumnHalfWidth(UiTheme theme)
+        {
+            return Mathf.Max(
+                HudSlotBarView.FullWidth(theme) * 0.5f,
+                MessageWidth * 0.5f,
+                CastBarView.Width * 0.5f,
+                ExperienceBar.GainRightReach(theme));
+        }
 
         // Between the top of the cast bar and the bottom of a slot's tooltip, so a refusal and a
         // cast stay readable while the pointer rests on a slot.
@@ -94,6 +107,7 @@ namespace Mmorpg.Client.Ui
         private int shownAmmunition = int.MinValue;
         private int shownRespawnSeconds = int.MinValue;
         private string respawnText = string.Empty;
+        private Func<float> realtimeClock = DefaultClock;
         private bool subscribed;
 
         public bool IsPlayerFrameVisible
@@ -227,12 +241,29 @@ namespace Mmorpg.Client.Ui
             return AbilityTooltip.Text(abilityCatalog, ability, TooltipInputs(), theme);
         }
 
+        // The real seconds that the message line, the slots' flashes, and a waiting use count by;
+        // a test hands in its own clock, since Edit Mode does not advance Time.
+        internal void SetRealtimeClock(Func<float> clock)
+        {
+            realtimeClock = clock ?? DefaultClock;
+        }
+
+        private float Now
+        {
+            get { return realtimeClock(); }
+        }
+
+        private static float DefaultClock()
+        {
+            return Time.unscaledTime;
+        }
+
         // Shows a text on the message line above the bars, such as why a drop changed nothing.
         internal void ShowMessage(string message)
         {
             if (messageLine != null)
             {
-                messageLine.Show(message, Time.unscaledTime);
+                messageLine.Show(message, Now);
             }
         }
 
@@ -392,10 +423,8 @@ namespace Mmorpg.Client.Ui
 
             SetActive(barView.gameObject, true);
             SetActive(actionBarView.gameObject, true);
-            var now = Time.unscaledTime;
-            var clock = CombatServerClock.FromDiagnostics(
-                realtimeDiagnostics,
-                realtimeMovement != null ? realtimeMovement.MovementSession : null);
+            var now = Now;
+            var clock = ServerClock();
             UpdatePlayerFrame(owner, clock);
             UpdateTargetFrame(clock);
             deathOverlay.Update(owner, clock);
@@ -413,6 +442,13 @@ namespace Mmorpg.Client.Ui
             return abilityController != null && abilityController.IsCasting;
         }
 
+        private CombatServerClock ServerClock()
+        {
+            return CombatServerClock.FromDiagnostics(
+                realtimeDiagnostics,
+                realtimeMovement != null ? realtimeMovement.MovementSession : null);
+        }
+
         private bool IsJoined(out RealtimeOwnerCombatState owner)
         {
             owner = combatController != null ? combatController.State.Owner : null;
@@ -420,10 +456,12 @@ namespace Mmorpg.Client.Ui
         }
 
         // A press uses the slot's ability on the target it lands on, as AbilityUseFlow decides: a
-        // hostile target out of the ability's range is attacked first, which walks the character
-        // in, a friend out of a friendly ability's range is walked to, and the ability waits until
-        // it is in range and standing still. While the character casts, a press sends nothing and
-        // says so, as AbilityUseFlow describes.
+        // target that can be attacked and is out of the ability's range is attacked first, which
+        // walks the character in, a friend out of a friendly ability's range is walked to, and the
+        // ability waits until it is in range and standing still. The slot is evaluated again for
+        // the target of this moment, as the bar does each frame, so a target that changed earlier
+        // in the frame is the one the press decides on. While the character casts, a press sends
+        // nothing and says so, as AbilityUseFlow describes.
         internal void PressSlot(int slotIndex)
         {
             if (bar == null || useFlow == null || !IsJoined(out var owner) || CombatClickRules.IsDead(owner))
@@ -437,15 +475,17 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            var target = targetingController != null ? targetingController.TargetEntityId : 0;
+            var clock = ServerClock();
+            var context = SlotContext(owner, clock);
+            var state = EvaluateSlot(slotIndex, context, clock);
             useFlow.Press(
                 slotIndex,
                 ability,
-                slotStates[slotIndex].Status,
-                target,
-                target != 0 && targetingController.IsHostile(target),
-                target != 0 && targetingController.IsFriend(target),
-                Time.unscaledTime);
+                state.Status,
+                context.TargetEntityId,
+                context.TargetIsHostile,
+                context.TargetIsFriend,
+                Now);
         }
 
         private bool AttackSelectedTarget()
@@ -587,12 +627,38 @@ namespace Mmorpg.Client.Ui
             }
         }
 
+        // The slots' states for the selected target, and the waiting use, which counts a walk that
+        // is still being planned as moving, so it never comes due before the walk starts.
         private void UpdateBar(RealtimeOwnerCombatState owner, CombatServerClock clock, float now)
+        {
+            var context = SlotContext(owner, clock);
+            for (var index = 0; index < slotStates.Length; index++)
+            {
+                slotStates[index] = EvaluateSlot(index, context, clock);
+                barView[index].ApplyState(slotStates[index]);
+                barView[index].UpdateFlash(now);
+            }
+
+            var queuedSlot = useFlow.QueuedSlotIndex;
+            useFlow.Update(
+                context.TargetEntityId,
+                context.TargetIsFriend,
+                context.IsDead,
+                targetingController != null && targetingController.IsWalking,
+                queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
+                now);
+        }
+
+        // What every slot is evaluated against now: the character, its weapon, the global
+        // cooldown, and the selected target. A target counts as hostile for a hostile ability
+        // only while it can be attacked, by the rule of the Attack option, so a Mob that walks
+        // home is the wrong target.
+        private AbilitySlotContext SlotContext(RealtimeOwnerCombatState owner, CombatServerClock clock)
         {
             var hasWeapon = TryGetWeapon(out var weapon);
             var target = targetingController != null ? targetingController.TargetEntityId : 0;
             var abilityState = abilityController != null ? abilityController.State : null;
-            var context = new AbilitySlotContext(
+            return new AbilitySlotContext(
                 CombatClickRules.IsDead(owner),
                 owner.Mana,
                 hasWeapon,
@@ -600,32 +666,22 @@ namespace Mmorpg.Client.Ui
                 AbilityClientController.GlobalCooldownSecondsLeft(abilityState, clock),
                 abilityCatalog != null ? abilityCatalog.GlobalCooldownSeconds : 0f,
                 target,
-                target != 0 && targetingController.IsHostile(target),
+                target != 0 && targetingController.CanAttack(target),
                 TargetDistance(target),
                 target != 0 && targetingController.IsFriend(target));
-            for (var index = 0; index < slotStates.Length; index++)
-            {
-                var ability = slotAbilities[index];
-                var cooldown = ability != null
-                    ? AbilityClientController.CooldownSecondsLeft(abilityState, clock, ability.Id)
-                    : 0f;
-                var knownNotAvailable = ability != null
-                    && abilityController != null
-                    && abilityController.IsKnownNotAvailable(ability.Id);
-                slotStates[index] = AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable);
-                barView[index].ApplyState(slotStates[index]);
-                barView[index].UpdateFlash(now);
-            }
+        }
 
-            var player = views.LocalPlayer;
-            var queuedSlot = useFlow.QueuedSlotIndex;
-            useFlow.Update(
-                target,
-                context.TargetIsFriend,
-                context.IsDead,
-                player != null && player.IsFollowingPath,
-                queuedSlot >= 0 ? slotStates[queuedSlot].Status : AbilitySlotStatus.Empty,
-                now);
+        private AbilitySlotState EvaluateSlot(int slotIndex, in AbilitySlotContext context, CombatServerClock clock)
+        {
+            var ability = slotAbilities[slotIndex];
+            var abilityState = abilityController != null ? abilityController.State : null;
+            var cooldown = ability != null
+                ? AbilityClientController.CooldownSecondsLeft(abilityState, clock, ability.Id)
+                : 0f;
+            var knownNotAvailable = ability != null
+                && abilityController != null
+                && abilityController.IsKnownNotAvailable(ability.Id);
+            return AbilitySlotRules.Evaluate(ability, context, cooldown, knownNotAvailable);
         }
 
         // The character's cast, every frame of a joined World: the slots of the cast ability are
@@ -675,7 +731,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            var now = Time.unscaledTime;
+            var now = Now;
             castBar.ShowCancelled(AbilityName(cast.AbilityId), now);
             messageLine.Show(texts.Get("ui/abilities/cast-cancelled"), now);
         }
@@ -743,8 +799,16 @@ namespace Mmorpg.Client.Ui
             return AbilityTooltip.Text(abilityCatalog, slotAbilities[slotIndex], inputs, theme);
         }
 
+        // A click while a part of a stack rides the pointer is meant for the part, which an
+        // ability slot does not take, so it uses nothing.
         private void OnSlotClicked(int slotIndex)
         {
+            var itemDrag = inventoryWindows != null ? inventoryWindows.DragCoordinator : null;
+            if (itemDrag != null && itemDrag.IsCarrying)
+            {
+                return;
+            }
+
             PressSlot(slotIndex);
         }
 
@@ -808,7 +872,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            messageLine.Show(HudMessageLine.TextFor(texts, result.Error.Code, result.Error.Message, null), Time.unscaledTime);
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error.Code, result.Error.Message, null), Now);
         }
 
         // A used ability flashes its slots; a refused one says why on the line.
@@ -819,7 +883,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            var now = Time.unscaledTime;
+            var now = Now;
             if (result.Succeeded)
             {
                 for (var index = 0; index < slotAbilities.Length; index++)
@@ -849,7 +913,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Time.unscaledTime);
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Now);
         }
 
         // A bar change that the worker refused says why on the line; the bar stays as the worker
@@ -861,7 +925,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Time.unscaledTime);
+            messageLine.Show(HudMessageLine.TextFor(texts, result.Error?.Code, result.Error?.Message, null), Now);
         }
 
         private void HideAll()

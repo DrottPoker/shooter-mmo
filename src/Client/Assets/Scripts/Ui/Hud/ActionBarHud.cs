@@ -38,6 +38,10 @@ namespace Mmorpg.Client.Ui
         private readonly ConsumableDefinition[] slotConsumables = new ConsumableDefinition[ActionBar.SlotCount];
         private readonly int[] counts = new int[ActionBar.SlotCount];
         private readonly AbilitySlotState[] states = new AbilitySlotState[ActionBar.SlotCount];
+
+        // The seconds left of each slot's cooldown group, whatever the slot shows, such as while
+        // the character is dead.
+        private readonly float[] groupSecondsLeft = new float[ActionBar.SlotCount];
         private InventoryDragCoordinator itemDrag;
         private HudSlotView hoveredSlot;
         private int shownTooltipCount = -1;
@@ -135,6 +139,7 @@ namespace Mmorpg.Client.Ui
                 var left = consumable != null
                     ? AbilityClientController.ConsumableCooldownSecondsLeft(abilityState, clock, consumable.CooldownGroup)
                     : 0f;
+                groupSecondsLeft[index] = left;
                 states[index] = ActionSlotRules.Evaluate(
                     slotItems[index],
                     dead,
@@ -461,10 +466,12 @@ namespace Mmorpg.Client.Ui
                 windows != null ? windows.UseLines(definitionId) : null);
         }
 
-        private int TooltipSeconds(int slotIndex)
+        // The whole seconds left of the cooldown group of the slot's item, the time that the
+        // tooltip's use lines count down, whatever the slot shows: a dead character's slot shows
+        // Unavailable while its group still runs.
+        internal int TooltipSeconds(int slotIndex)
         {
-            var state = states[slotIndex];
-            return state.Status == AbilitySlotStatus.OnCooldown ? Mathf.CeilToInt(state.RemainingSeconds) : 0;
+            return Mathf.CeilToInt(groupSecondsLeft[slotIndex]);
         }
 
         private void OnBarChanged()
