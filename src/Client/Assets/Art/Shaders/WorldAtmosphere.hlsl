@@ -25,13 +25,4 @@ float3 WorldAtmosphere(float3 ray)
     return sky;
 }
 
-float3 WorldWaterReflection(float3 ray, float3 fallback)
-{
-    if (_WorldSkyActive < 0.5)
-        return fallback;
-
-    ray.y = abs(ray.y);
-    return WorldAtmosphere(ray);
-}
-
 #endif

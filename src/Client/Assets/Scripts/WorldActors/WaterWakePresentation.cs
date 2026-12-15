@@ -26,6 +26,14 @@ namespace Mmorpg.Client.WorldActors
         private const int MaximumRings = 384;
         private const int MaximumSpray = 768;
         private const float RingLifetime = 1.4f;
+        private const int MaximumImpulses = 8;
+        private static readonly int ImpulsesId = Shader.PropertyToID("_WaterImpulses");
+        private static readonly int MotionsId = Shader.PropertyToID("_WaterMotions");
+        private static readonly int CountId = Shader.PropertyToID("_WaterImpulseCount");
+
+        private readonly Vector4[] impulses = new Vector4[MaximumImpulses];
+        private readonly Vector4[] motions = new Vector4[MaximumImpulses];
+        private int impulseCount;
 
         // Wakes lie this far above the surface, so the water never covers them.
         private const float SurfaceOffset = 0.02f;
@@ -79,7 +87,13 @@ namespace Mmorpg.Client.WorldActors
         private void LateUpdate()
         {
             var session = realtimeMovement != null ? realtimeMovement.MovementSession : null;
-            if (rings == null || session == null || Time.deltaTime <= 0f)
+            if (rings == null || session == null)
+            {
+                ClearImpulses();
+                return;
+            }
+
+            if (Time.deltaTime <= 0f)
             {
                 return;
             }
@@ -88,6 +102,7 @@ namespace Mmorpg.Client.WorldActors
             var world = session.CollisionWorld;
             var revision = session.CollisionStream != null ? session.CollisionStream.Revision : 0;
             var hasEye = TryGetEye(out var eye);
+            AgeImpulses(Time.deltaTime);
             tracker.BeginFrame();
             if (sceneContext != null)
             {
@@ -115,6 +130,75 @@ namespace Mmorpg.Client.WorldActors
 
             tracker.EndFrame();
             RideWaves(clock);
+            PublishImpulses();
+        }
+
+        internal void PublishImpulses()
+        {
+            Shader.SetGlobalInteger(CountId, impulseCount);
+            if (impulseCount > 0)
+            {
+                Shader.SetGlobalVectorArray(ImpulsesId, impulses);
+                Shader.SetGlobalVectorArray(MotionsId, motions);
+            }
+        }
+
+        private void OnDisable()
+        {
+            ClearImpulses();
+        }
+
+        private void ClearImpulses()
+        {
+            impulseCount = 0;
+            Shader.SetGlobalInteger(CountId, 0);
+        }
+
+        internal void AgeImpulses(float elapsed)
+        {
+            var kept = 0;
+            for (var index = 0; index < impulseCount; index++)
+            {
+                var point = impulses[index];
+                point.w += elapsed / RingLifetime;
+                if (point.w < 1f)
+                {
+                    impulses[kept] = point;
+                    motions[kept++] = motions[index];
+                }
+            }
+
+            impulseCount = kept;
+        }
+
+        // Keep the nearest new wakes when many bodies cross together. Everyone
+        // still gets their particle ring and spray.
+        internal void Disturb(in WaterWake wake, float distanceSquared)
+        {
+            var slot = impulseCount;
+            if (slot < MaximumImpulses)
+            {
+                impulseCount++;
+            }
+            else
+            {
+                slot = 0;
+                for (var index = 1; index < MaximumImpulses; index++)
+                {
+                    if (motions[index].w + impulses[index].w * 100f > motions[slot].w + impulses[slot].w * 100f)
+                    {
+                        slot = index;
+                    }
+                }
+
+                if (distanceSquared > motions[slot].w + impulses[slot].w * 100f)
+                {
+                    return;
+                }
+            }
+
+            impulses[slot] = new Vector4(wake.Surface.x, wake.Surface.y, wake.Surface.z, 0f);
+            motions[slot] = new Vector4(wake.Heading.x, wake.Heading.z, Mathf.Clamp01(wake.Speed / 5f), distanceSquared);
         }
 
         // Whether a body can show a wake seen from the eye: within WakeRange of it.
@@ -152,6 +236,10 @@ namespace Mmorpg.Client.WorldActors
             if (tracker.Visit(collisionWorld, collisionRevision, body, position, Time.deltaTime, out var wake))
             {
                 Leave(wake, clock);
+                if (wake.RingSize > 0f)
+                {
+                    Disturb(wake, hasEye ? (position - eye).sqrMagnitude : 0f);
+                }
             }
         }
 

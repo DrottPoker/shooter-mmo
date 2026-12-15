@@ -5987,26 +5987,34 @@ UiThemeTests` passes.
 
 Water is stylized and bright, with clear colors and visible foam: clear and
 light where it is shallow, so the ground and light patterns show through, and
-deep blue further out. Its look comes from two shaders and from textures and
-materials that code makes, not from Blender. `WaterAssets` writes them below
+deep blue further out. Three shaders use textures and materials built in code.
+`WaterAssets` writes them below
 `src/Client/Assets/Art/Water` with `MMORPG > Tools > Water > Create Water
 Textures And Materials`, and the Development World 2 builder runs it before it
-builds the waterside. Every value of the look is in `WaterAssets.cs`, so it is
-reviewed with the code and a rebuild writes the same files. The reviewer
+builds the waterside. The material defaults live in `WaterAssets.cs` so a
+rebuild writes the same files. The reviewer
 approves a new look from screenshots before it is merged.
 
 `Mmorpg/Water` draws lakes, rivers, and seas:
 
 - The color comes from the depth below the surface. Shallow water shows the
   ground through it, bent by ripples, with light patterns on it, and turns to
-  the deep color with depth; a glancing view shows the sky and the horizon, and
+  the deep color with depth. A glancing view shows the sky and the horizon, and
   the sun or moon glints and sparkles on the ripples. The reflection follows
-  the [surface sky](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting). Fog is
-  evaluated per pixel because the sea's large horizon quads cross its range.
-- Foam gathers along the shore, around everything that stands in the water, in
-  lines that roll in toward a sea's shore, and in drifting patches where the
-  water runs fast; churning water, such as at the foot of a waterfall, foams all
-  over.
+  the [surface sky](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting), including
+  its moving cloud banks. With `Reflect Scene` on the renderer feature (PC),
+  a short ray through scene depth also reflects visible banks, bridges and
+  bodies. Before drawing the pool, a half-resolution pass captures the
+  waterfall's moving strands and their distance without refraction. The ray
+  compares that distance with opaque depth so nearer bodies still occlude
+  the fall. Other transparent objects and anything outside the camera are
+  absent. Uncertain hits, distant geometry and screen edges fade back to the
+  sky. Mobile uses the sky alone. Underground, the reflection falls
+  back to a cool ambient tint. Nearby lights color the surface and its glints.
+  Fog is evaluated per pixel because the sea's large horizon quads cross its range.
+- Foam drifts in broken patches along banks and around objects. At sea it also
+  gathers on high crests and rolls in over the shallows. Turbulent water at a
+  ford or below a fall mixes fine bubbles into the larger patches.
 - Every lake, river, and sea draws with one material, so what sets them apart
   comes from their surface meshes, which the
   [World Builder](DEVELOPMENT_WORLDS.md#world-builder) makes from their shapes:
@@ -6014,18 +6022,23 @@ approves a new look from screenshots before it is merged.
   meters per second, along which the ripples and the foam move, the red of the
   vertex color how fast and foaming the water is, the green how much the waves
   lift the vertex, and the blue how strongly foam lines roll in toward the
-  shore, as on a sea's beach. A lake leaves all of them at zero, and its foam
-  drifts slowly with the material's drift.
+  shore, as on a sea's beach. A clear lake leaves all of them at zero.
+  Flow stretches the ripples downstream and shifts the color toward green.
+  The sea has shorter visibility, deeper blues and stronger ripples. Sheltered
+  underground pools have less wind, while their streams still follow the flow.
 - A light wind carries the large and the small ripples of all water on in two
   directions of their own, the large ones at about 0.18 m/s and the small ones
   at about 0.29 m/s, so still water keeps changing instead of looking like a
   still image. The wind is the same everywhere in the World, so water bodies
   that meet still draw alike. Its speeds are `Large ripple wind` and `Small
-  ripple wind` in `ApplyLook`.
-- Where water bodies meet, their surfaces overlap, and the overlap draws once
-  per pixel through a stencil bit, so it never doubles its tint. They meet
-  without a seam when their vertices agree there: the same level, still water,
-  and no waves or foam lines, as the waterside's river does where it reaches
+  ripple wind` in `ApplyLook`. The time of day profile controls outdoor
+  `Water Wind` (ripple strength, default 1) and `Water Rain` (small expanding
+  rings, default 0). These are art controls for the surface only.
+- Where water bodies meet, a depth pass with the same vertex displacement
+  selects the nearest water per pixel. A stencil bit prevents ties from
+  doubling the tint. The private depth buffer leaves the camera depth intact
+  for later transparencies. Surfaces meet without a seam at the same level
+  with still water and no waves or foam lines, as the waterside's river does where it reaches
   into the lake and the sea.
 - The shader reads the camera's depth and opaque textures, which every quality
   level's render pipeline asset turns on. The surfaces draw in a pass of their
@@ -6033,20 +6046,22 @@ approves a new look from screenshots before it is merged.
   transparent objects, and the feature then copies the camera's color with the
   water in it, so what draws later, such as a waterfall, shows the water behind
   it. Without the feature no water surface draws.
-- Every animation runs on the water's clock, `_WaterClock` in
+- Repeating wave and flow animations run on the water's clock, `_WaterClock` in
   `WaterCommon.hlsl`, which `WaterShaderGlobals` wraps at an hour in double
   precision before every frame, so the water moves the same after a day of play
   as after a minute. The rate of each animation rounds to whole cycles per hour,
-  so nothing jumps when the clock wraps. The sea's mix of waves comes from
-  `WaterWaves` the same way, so the client puts the wakes on the waves where the
-  shader draws them.
+  so nothing jumps when the clock wraps. `WaterWaves` supplies five directional
+  waves. A second harmonic narrows their crests without raising the mean water
+  level. Keep the CPU height, shader height and slope in sync so wakes follow
+  the drawn surface.
 
 `Mmorpg/Waterfall` draws the falling water of a waterfall as a column with a
 body of its own, lit the same way: the rock behind and the water of the pool
 below show through clear water, bent by ripples that rush down, the sky and the
 sun glint in it, and thin
 streaks and clumps of foam fall with the water. The water slides glassy over the
-lip, breaks into streaks, and turns white at the foot. Its outline frays and
+lip, breaks into streaks, and turns to foam at the foot. Swells displace the
+column below the lip while its strands weave and thin. Its outline frays and
 fades where the column turns away around its cross section, so it has no hard
 edge from any side, while the top of the water over the lip stays a surface
 even at a glancing view along the stream. Clear water looks denser where the
@@ -6069,7 +6084,7 @@ has fallen, its streaks stretch as the water speeds up.
 | `T_Water_Ring.png`, `T_Water_Droplet.png` | The ring and the droplet of the wakes in water. |
 | `M_Water.mat` | Every water surface: turquoise and clear over sand, deep blue further out. |
 | `M_Water_Waterfall.mat` | The falling water of a waterfall. |
-| `M_Water_Ring.mat`, `M_Water_Spray.mat` | URP's unlit particle shader, one step after the water in the transparent queue, for the wakes and the waterfall's spray. |
+| `M_Water_Ring.mat`, `M_Water_Spray.mat` | `Mmorpg/Water Particles` draws wakes and spray one step after water in the transparent queue. Ambient, direct and local light color them, depth softens intersections and moving noise breaks up the mist. |
 
 The textures live in their own folder because the
 [import rules](#unity-import-rules) of exported art own every texture below

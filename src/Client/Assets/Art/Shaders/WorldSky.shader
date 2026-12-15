@@ -1,12 +1,5 @@
 Shader "MMORPG/World Sky"
 {
-    Properties
-    {
-        _CloudNoise("Cloud noise", 2D) = "gray" {}
-        _CloudLight("Sunlit cloud", Color) = (1, 1, 1, 1)
-        _CloudShade("Cloud shadow", Color) = (0.5, 0.6, 0.8, 1)
-        _CloudCoverage("Coverage", Range(0, 1)) = 0.53
-    }
     SubShader
     {
         Tags { "Queue" = "Background" "RenderType" = "Background" "PreviewType" = "Skybox" "RenderPipeline" = "UniversalPipeline" }
@@ -23,11 +16,6 @@ Shader "MMORPG/World Sky"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "WorldAtmosphere.hlsl"
 
-            CBUFFER_START(UnityPerMaterial)
-                float4 _CloudLight;
-                float4 _CloudShade;
-                float _CloudCoverage;
-            CBUFFER_END
             #include "WorldClouds.hlsl"
 
             struct Varyings

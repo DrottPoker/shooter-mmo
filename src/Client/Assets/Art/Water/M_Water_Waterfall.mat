@@ -41,12 +41,12 @@ Material:
     - _OutlineSoftness: 0.3
     - _PatternSpeed: 3.2
     - _ReflectionStrength: 0.55
-    - _RefractionStrength: 0.035
+    - _RefractionStrength: 0.021
     - _SparkleIntensity: 2
     - _SpecularIntensity: 3
     - _SpecularPower: 300
     - _StreakLength: 4
-    - _StreakWidth: 2.4
+    - _StreakWidth: 2.95
     m_Colors:
     - _Color: {r: 0.36, g: 0.82, b: 0.86, a: 1}
     - _DeepColor: {r: 0.06, g: 0.36, b: 0.52, a: 1}

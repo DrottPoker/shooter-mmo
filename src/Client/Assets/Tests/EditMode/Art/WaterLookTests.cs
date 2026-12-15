@@ -19,6 +19,24 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void TheNearestSurfaceAndItsLitSprayUseTheGeneratedPasses()
+        {
+            var surface = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SurfaceMaterialPath);
+            var falls = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.WaterfallMaterialPath);
+            var ring = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.RingMaterialPath);
+            var spray = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SprayMaterialPath);
+            Assert.That(surface.FindPass("WaterDepth"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(surface.FindPass("WaterForward"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(falls.FindPass("ReflectedWaterfall"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(falls.FindPass("WaterfallForward"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(spray.FindPass("WaterParticles"), Is.GreaterThanOrEqualTo(0));
+            Assert.That(spray.renderQueue, Is.GreaterThan(surface.renderQueue));
+            Assert.That(ring.GetFloat("_Mist"), Is.Zero);
+            Assert.That(spray.GetFloat("_Mist"), Is.EqualTo(1f));
+            Assert.That(spray.GetTexture("_Masks"), Is.SameAs(surface.GetTexture("_Masks")));
+        }
+
+        [Test]
         public void AWaterLookVariantKeepsItsColorsWhenTheWaterAssetsAreRebuilt()
         {
             var water = AssetDatabase.LoadAssetAtPath<Material>(WaterAssets.SurfaceMaterialPath);

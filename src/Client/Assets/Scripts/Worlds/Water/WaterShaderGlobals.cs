@@ -15,8 +15,9 @@ namespace Mmorpg.Client.Worlds
         // when the clock wraps.
         public const double ClockPeriod = 3600d;
 
+        private static readonly int UndergroundId = Shader.PropertyToID("_WaterUnderground");
         private static readonly int ClockId = Shader.PropertyToID("_WaterClock");
-        private static readonly int WavesId = Shader.PropertyToID("_WaterWaves");
+        private static readonly int WavesId = Shader.PropertyToID("_WaterSwellSpectrum");
 
         // The water's clock of the current frame, in seconds from 0 up to the period: game time
         // while playing, and real time in the Editor otherwise.
@@ -43,6 +44,7 @@ namespace Mmorpg.Client.Worlds
         public static void Apply()
         {
             Shader.SetGlobalFloat(ClockId, Clock);
+            Shader.SetGlobalFloat(UndergroundId, RenderSettings.fog && RenderSettings.ambientMode == AmbientMode.Flat ? 1f : 0f);
             Shader.SetGlobalVectorArray(WavesId, WaterWaves.Mix);
         }
 

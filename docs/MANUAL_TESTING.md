@@ -1914,20 +1914,29 @@ Open the Debug menu with F2 and keep its `Overview` tab in view.
    a few seconds, then click toward the open corner of the World, where the
    boundary walls end in the sea.
 6. Turn on `Collision around you` near the lake.
+7. Turn the overlay off. Look along the water toward the bridge and orbit
+   until it leaves the frame. Use F3 to watch sunset and midnight at the
+   lake and the waterfall. Compare the sea on PC and Mobile. Visit the
+   cellar spring and approach a lamp by the water.
 
 Expected result:
 
 - The water is clear and light in the shallows, with the sand and moving light
-  patterns showing through, and turns deep blue further out. White foam lines
-  every shore and rings the character's legs. The ripples on the lake keep
+  patterns showing through, and turns deep blue further out. Shore foam
+  breaks into patches with gaps in calm water. The ripples on the lake keep
   moving, the large and the small ones in different directions, so the still
-  water never looks like a still image; in the river they run downstream and
-  foam in patches over the ford, and the sea rolls in gentle waves with lines
+  water stays in motion. In the river they run downstream and
+  foam in patches over the ford. The sea rolls in uneven swells with lines
   of foam toward the beach. Where the river
   meets the lake and the sea, seen from above and from the beach, the water
   runs on without an edge, a step in color, or a darker patch.
+- Reflected clouds move with the sky. On PC, visible parts of the bridge
+  and waterfall appear in the water and fade near the screen edge. Mobile keeps the sky
+  reflection. At twilight the ripple shading changes smoothly. Spray, mist
+  and rings take on the night colors. The spring stays sheltered from the
+  outside sky and catches local lamplight.
 - While the character stands in water, a ring spreads from its legs now and
-  then; while it walks, rings follow it closely and droplets splash up around
+  then. While it walks, ripples trail behind and droplets splash up around
   its legs and fall back. A Mob in water does the same. In the sea the rings
   ride up and down on the waves as they spread, never floating above a trough
   or sinking into a crest.

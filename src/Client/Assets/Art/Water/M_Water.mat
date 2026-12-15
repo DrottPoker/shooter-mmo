@@ -48,7 +48,7 @@ Material:
     - _IntersectionFoamDistance: 0.35
     - _NormalStrength: 0.85
     - _NormalTiling: 6
-    - _ReflectionStrength: 0.65
+    - _ReflectionStrength: 0.82
     - _RefractionStrength: 0.015
     - _RippleShading: 1.5
     - _SheenIntensity: 0.5
@@ -59,12 +59,12 @@ Material:
     - _SparkleIntensity: 1.5
     - _SpecularIntensity: 4
     - _SpecularPower: 900
-    - _SurfacePattern: 0.12
+    - _SurfacePattern: 0.085
     - _SurfacePatternTiling: 5
     - _TurbulenceFoam: 0.8
-    - _WaveAmplitude: 0.12
-    - _WaveLength: 14
-    - _WaveSpeed: 2
+    - _WaveAmplitude: 0.19
+    - _WaveLength: 15
+    - _WaveSpeed: 2.45
     m_Colors:
     - _DeepColor: {r: 0.025, g: 0.19, b: 0.47, a: 1}
     - _DetailWind: {r: -0.13, g: 0.26, b: 0, a: 0}
