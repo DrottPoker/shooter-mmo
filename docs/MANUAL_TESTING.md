@@ -1895,10 +1895,14 @@ Expected result:
 3. At midnight click `-1 min` and then `+1 min`. Expect 23:59 and 00:00.
    Drag the slider. The light should follow the time and stay paused when
    you let go. Try `1x` and `10x`, then pause. Only the sky clock should stop.
-4. Use `60x` to watch a full cycle in 75 seconds. Close and reopen F3 during
-   playback. The preview should keep running. Watch the two layers drift,
-   shadows fade and change direction at twilight, and midnight pass without
-   a jump. Use `Pause` or drag the slider for a closer look. Check the same
+4. At noon, lower the camera and pick a cloud near a fixed landmark. Expect
+   a few broad banks with blue sky between them. Hold the camera still and
+   use `60x` to watch a full cycle in 75 seconds. Close and reopen F3 during
+   playback. The preview should keep running. The cloud should drift less than
+   a degree over the whole cycle and keep its outline as the light changes.
+   Check for a smooth midnight wrap and fading shadows at twilight. Use
+   `Pause`, drag the slider and resume world time. The clouds should keep
+   their gentle pace and position through each change. Check the same
    views at the normal camera angle. Repeat on Mobile when targeting that tier.
 5. Enter the keep's cellar, change the preview and return. The cellar keeps its
    own light and the surface shows the new time immediately. A second client on

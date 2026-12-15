@@ -257,8 +257,9 @@ and what a far viewer receives in [Detail Radius](SERVICE_FEATURES.md#detail-rad
 
 The surface has a shared 75-minute day. Dawn lasts ten real minutes, daylight
 forty, dusk ten and night fifteen. The sun rises in the east and sets in the
-west. Two layers of moving clouds catch the light, and the distant haze, the
-water and the shadows change with the sky. Stars appear at dusk. The moon
+west. A few broad cloud banks drift together with clear sky between them.
+They keep their shape and slow pace even during a time preview. The distant
+haze, water and shadows change with the sky. Stars appear at dusk. The moon
 travels low across the northern sky, with enough cool light in shade to see
 the ground between the warm pools of light around lamps.
 

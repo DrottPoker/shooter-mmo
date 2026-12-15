@@ -76,7 +76,7 @@ Shader "MMORPG/World Sky"
                 float stars = StarField(ray, 55.0) * 1.8 + StarField(ray, 107.0) * 0.71;
                 color += float3(0.88, 0.94, 1.0) * stars * night * smoothstep(0.01, 0.2, ray.y);
                 color += Discs(ray) * smoothstep(-0.016, 0.008, ray.y);
-                color = WorldClouds(color, ray);
+                color = WorldClouds(color, ray, false);
                 return half4(lerp(_WorldHorizon, color, smoothstep(-0.06, 0.012, ray.y)), 1.0);
             }
             ENDHLSL

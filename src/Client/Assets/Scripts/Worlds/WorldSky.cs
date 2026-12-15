@@ -42,7 +42,7 @@ namespace Mmorpg.Client.Worlds
             volume.sharedProfile = effects;
         }
 
-        public void Apply(float hour, Vector3 sun, Vector3 moon, float cycle)
+        public void Apply(float hour, Vector3 sun, Vector3 moon, float cloudTurns)
         {
             if (!visible || RenderSettings.skybox != sky)
             {
@@ -78,7 +78,7 @@ namespace Mmorpg.Client.Worlds
             RenderSettings.fogEndDistance = colors.fogEnd;
 
             Shader.SetGlobalFloat(SkyActive, 1f);
-            Shader.SetGlobalVector(Sun, new Vector4(sun.x, sun.y, sun.z, cycle));
+            Shader.SetGlobalVector(Sun, new Vector4(sun.x, sun.y, sun.z, cloudTurns));
             Shader.SetGlobalVector(Moon, moon);
             Shader.SetGlobalVector(Zenith, colors.zenith.linear);
             Shader.SetGlobalVector(Horizon, colors.horizon.linear);

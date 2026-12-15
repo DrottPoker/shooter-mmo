@@ -1,7 +1,7 @@
 #ifndef MMORPG_WORLD_ATMOSPHERE_INCLUDED
 #define MMORPG_WORLD_ATMOSPHERE_INCLUDED
 
-// Linear radiance shared by the sky and the two water passes. W is the wrapped cycle.
+// Linear radiance shared by the sky and water. W is the cloud rotation in turns.
 float4 _WorldSun;
 float3 _WorldMoon;
 float3 _WorldZenith;

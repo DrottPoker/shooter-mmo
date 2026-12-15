@@ -8,6 +8,7 @@ namespace Mmorpg.Client.Gameplay
     {
         public const int Period = 75 * 60;
         public const int MinutesPerDay = 24 * 60;
+        private const int CloudPeriod = 12 * 60 * 60;
 
         // The disc is just above the horizon at these preview times.
         public const int Sunrise = 840;
@@ -26,8 +27,19 @@ namespace Mmorpg.Client.Gameplay
 
         public static double CycleSeconds(long serverMilliseconds, double elapsed)
         {
-            double seconds = (serverMilliseconds % (Period * 1000)) * 0.001 + elapsed;
-            return seconds - Math.Floor(seconds / Period) * Period;
+            return WrappedSeconds(serverMilliseconds, elapsed, Period);
+        }
+
+        // Half a degree per real minute, independent of the lighting preview.
+        public static float CloudTurns(long serverMilliseconds, double elapsed)
+        {
+            return (float)(WrappedSeconds(serverMilliseconds, elapsed, CloudPeriod) / CloudPeriod);
+        }
+
+        private static double WrappedSeconds(long serverMilliseconds, double elapsed, int period)
+        {
+            double seconds = (serverMilliseconds % (period * 1000L)) * 0.001 + elapsed;
+            return seconds - Math.Floor(seconds / period) * period;
         }
 
         public static float Hour(float seconds)

@@ -7,8 +7,6 @@ float _WorldCloudCoverage;
 TEXTURE2D(_WorldCloudNoise);
 SAMPLER(sampler_WorldCloudNoise);
 
-// A curved layer keeps the silhouettes legible down to the horizon. Each wind
-// displacement spans whole texture tiles per day so midnight has no seam.
 float2 SkyNoise(float2 p)
 {
     float2 f = frac(p - 0.5);
@@ -16,59 +14,82 @@ float2 SkyNoise(float2 p)
     return SAMPLE_TEXTURE2D(_WorldCloudNoise, sampler_WorldCloudNoise, uv / 256.0).rg;
 }
 
-float Billows(float2 p, float2 flow, bool reflected)
+// Angular coordinates keep a bank at the same elevation and apparent size as it drifts.
+float2 CloudCoordinates(float3 ray)
 {
-    float2 warp = SkyNoise(p * 0.5 + flow) - 0.5;
-    p += warp * 1.28;
-    float n = SkyNoise(p + flow).r * 0.49;
-    n += SkyNoise(p * 2.13 + flow * 2.0).g * 0.255;
-    n += SkyNoise(p * 4.47 + flow * 4.0).r * 0.14;
-    // The finer octaves are lost under the ripples.
-    if (reflected)
-        return n + 0.0575;
-    n += SkyNoise(p * 9.17 + flow * 9.0).g * 0.075;
-    n += SkyNoise(p * 18.9 + flow * 19.0).r * 0.04;
-    return n;
+    float azimuth = atan2(ray.x, ray.z);
+    return float2(frac(azimuth / TWO_PI - _WorldSun.w) * 360, degrees(asin(saturate(ray.y))));
 }
 
-float3 WorldClouds(float3 background, float3 ray)
+// A low, broad base with a taller sunlit crown. All dimensions are in degrees.
+// Evaluate a second point just below to distinguish shadowed bases from bright tops.
+float2 Bank(float2 p, float center, float base, float width, float height)
 {
-    float h = saturate(ray.y);
-    float2 plan = ray.xz / (0.21 + h);
-    float2 flow = float2(256.0 * _WorldSun.w, 0.0);
-    float sun = dot(ray, _WorldSun.xyz);
-    float day = smoothstep(-0.17, 0.0, _WorldSun.y);
-    float dawn = 1.0 - smoothstep(0.0, 0.36, abs(_WorldSun.y));
-    float3 source = lerp(_WorldMoon, _WorldSun.xyz, day);
-    float facing = dot(ray, source);
-    float silver = pow(saturate(facing), 8.0);
-    float warm = smoothstep(-0.25, 0.95, sun) * dawn;
-    float3 light = lerp(_WorldCloudLight.rgb, _WorldGlow * 1.54, warm);
-    float3 shade = lerp(_WorldCloudShade.rgb, _WorldZenith, (1.0 - h) * 0.22);
-    // High veils stream across the lower, rounder banks.
-    float2 streak = float2(dot(plan, float2(0.8, 0.6)), dot(plan, float2(-0.6, 0.8))) * float2(3.2, 13.5);
-    streak += (SkyNoise(plan * 3.9 - flow) - 0.5) * 2.7 + SkyNoise(plan * 11.7 - flow * 3.0);
-    float wisps = SkyNoise(streak - flow).g * 0.49
-                + SkyNoise(streak * 2.6 - flow * 3.0).r * 0.31
-                + SkyNoise(streak * 5.2 - flow * 5.0).g * 0.20;
-    float veil = smoothstep(0.47, 0.88, wisps) * saturate(_WorldCloudCoverage * 2.0);
-    background = lerp(background, light, veil * 0.16 * smoothstep(0.01, 0.25, h));
+    float dx = (p.x - center) / width;
+    float2 dy = (p.y - base - float2(0, 0.58)) / height;
+    dy = max(dy, -dy * 3.15);
+    return dx * dx + dy * dy;
+}
 
-    float2 p = plan * 3.6;
-    float density = Billows(p, flow, false);
-    float base = lerp(1.05, 0.085, _WorldCloudCoverage);
-    float mask = smoothstep(base - 0.048, base + 0.039, density);
-    // Sample toward the illuminant for the bright edge of each bank.
-    float2 delta = source.xz * 0.53 - plan * 0.095;
-    float nearby = Billows(p + delta, flow, false);
-    float depth = smoothstep(base, base + 0.24, density);
-    float highlight = saturate(0.57 + (density - nearby) * 2.7 - depth * 0.31);
-    float rim = (1.0 - depth) * (0.13 + 0.51 * silver + 0.16 * warm);
-    float3 body = lerp(shade, light, highlight * (1.0 - dawn * 0.54));
-    body += light * rim * (0.68 + silver);
-    body = lerp(body, _WorldHorizon, 0.45 * pow(1.0 - h, 5.0));
-    float transmission = 1.0 - 0.56 * smoothstep(0.99, 1.0, facing);
-    return lerp(background, body, mask * smoothstep(0.002, 0.105, h) * lerp(0.78, 1.0, depth) * transmission);
+// Leave clear air at the wrap and between groups, including the distant ones.
+float2 CloudShape(float2 p)
+{
+    float2 shape = Bank(p, 32, 7, 19, 5);
+    shape = min(shape, Bank(p, 38, 9, 8, 8));
+    shape = min(shape, Bank(p, 79, 14, 14, 3.5));
+    shape = min(shape, Bank(p, 125, 5, 23, 4));
+    shape = min(shape, Bank(p, 117, 6, 8, 6));
+    shape = min(shape, Bank(p, 181, 10, 21, 6));
+    shape = min(shape, Bank(p, 189, 13, 10, 8));
+    shape = min(shape, Bank(p, 229, 6, 12, 3));
+    shape = min(shape, Bank(p, 277, 11, 19, 5));
+    shape = min(shape, Bank(p, 268, 12, 8, 6));
+    shape = min(shape, Bank(p, 329, 7, 16, 3));
+    shape = min(shape, Bank(p, 85, 30, 30, 8));
+    shape = min(shape, Bank(p, 242, 38, 42, 12));
+    return 1 - sqrt(shape);
+}
+
+float3 WorldClouds(float3 background, float3 ray, bool reflected)
+{
+    if (ray.y <= 0.0 || ray.y > 0.87 || _WorldCloudCoverage <= 0)
+        return background;
+
+    // Sample every scale in the same moving frame. No layer has its own clock.
+    float2 p = CloudCoordinates(ray);
+    float2 uv = p * float2(0.27, 0.36);
+    float2 broad = SkyNoise(uv * 0.48) - 0.5;
+    float2 clumps = SkyNoise(uv + broad * 0.65) - 0.5;
+    float2 billows = SkyNoise(uv * 2.26 + clumps * 0.82) - 0.5;
+    float2 fine = SkyNoise(uv * 4.93 + billows) - 0.5;
+    float2 shape = CloudShape(p + broad * float2(3.2, 1.56) + clumps * float2(0.7, 0.77));
+    float detail = dot(float4(broad.r, clumps.g, billows.r, fine.g), float4(0.39, 0.51, 0.28, 0.16));
+    if (!reflected)
+    {
+        detail += (SkyNoise(uv * 10.37 + fine).r - 0.5) * 0.092;
+        detail += (SkyNoise(uv * 22.1).g - 0.5) * 0.048;
+    }
+    float underside = smoothstep(-0.16, 0.58, shape.x - shape.y + billows.g * 0.21 + fine.r * 0.13 - detail * 0.22);
+    float density = shape.x + detail + (_WorldCloudCoverage - 0.32) * 1.6;
+    float mask = smoothstep(-0.16, 0.22 + underside * 0.09, density) * saturate(_WorldCloudCoverage * 5);
+    mask *= smoothstep(0, 8, min(p.x, 360 - p.x)) * (1 - smoothstep(0.77, 0.87, ray.y));
+    float depth = smoothstep(0.0, 0.98, density);
+    float haze = smoothstep(0.015, 0.19, ray.y);
+
+    float day = smoothstep(-0.17, 0, _WorldSun.y);
+    float dusk = 1 - smoothstep(0.0, 0.37, abs(_WorldSun.y));
+    float sun = dot(ray, _WorldSun.xyz);
+    float facing = lerp(dot(ray, _WorldMoon), sun, day);
+    float rim = pow(saturate(facing), 9) * (1 - depth);
+    float warm = smoothstep(-0.25, 0.95, sun) * dusk;
+    float3 light = lerp(_WorldCloudLight, _WorldGlow * 1.4, warm);
+    float3 shade = lerp(_WorldCloudShade, _WorldZenith, 0.1);
+    float highlight = saturate(0.625 + detail * 0.68 + clumps.r * 0.38 + billows.g * 0.23
+        - depth * 0.23 - underside * 0.19 + fine.r * 0.11);
+    float3 body = lerp(shade, light, highlight * (1 - dusk * 0.46));
+    body += light * (0.21 * (1 - depth) + 0.66 * rim) * (1 - 0.76 * underside);
+    float transmission = 1 - smoothstep(0.987, 1.0, facing) * 0.63;
+    return lerp(background, body, mask * (0.45 + 0.51 * haze) * transmission);
 }
 
 #endif
