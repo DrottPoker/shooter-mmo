@@ -259,8 +259,8 @@ generated assets below `Assets/Art/Terrain/DevelopmentWorld2`.
 | PvP arena | 40 by 40 m around `(100, 0, 0)` | A 1.2 m wall that eyes see over, 6 m openings to the west and east, four 4 m full-cover pillars, and two 1 m low covers |
 | Range lane | X `130` to `165` at Z `24` to `36` | A cyan start stripe and a stripe every 5 m, labeled up to 35 m, for measuring attack range |
 
-Wolves and the [quarry](#quarry) Scorpion are the combat targets in Development
-World 2. Players can fight in the arena when the Shard allows player versus player.
+Development World 2 has wolves, a passive Rabbit in the [meadow](#meadow)
+and the [quarry](#quarry) Scorpion. Players can fight in the arena when the Shard allows player versus player.
 
 ### Interest Road And Outpost
 
@@ -301,7 +301,8 @@ on flat ground away from every Mob, road, and building.
 ### Meadow
 
 The meadow south of the town is open ground with six greybox trees, for crowds of
-bots and players. Three Grey Wolves, defensive Mobs that only fight back, stand
+bots and players. A Rabbit waits at `(8, 0, -64)` on its northern edge. See
+[the manual check](MANUAL_TESTING.md#rabbit). Three Grey Wolves, defensive Mobs that only fight back, stand
 in its spawn area X `-20` to `-4`, Z `-100` to `-84`, so a yellow nameplate can
 be seen and a Mob can be fought without being attacked first. East of them, toward the quarry, the oak grove holds four Oak
 Trees, the resource nodes that a Woodcutting Axe chops down, at `(38, 0, -80)`,

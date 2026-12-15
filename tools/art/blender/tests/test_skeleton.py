@@ -128,7 +128,7 @@ class SkeletonLoadTests(unittest.TestCase):
 class SkeletonFileTests(unittest.TestCase):
     def test_every_skeleton_file_loads_and_is_named_after_its_file(self):
         files = sorted(SKELETONS.glob("*.json"))
-        self.assertEqual([f.stem for f in files], ["Bow", "Humanoid", "Quadruped", "Scorpion"])
+        self.assertEqual([f.stem for f in files], ["Bow", "Humanoid", "Quadruped", "Rabbit", "Scorpion"])
         for file in files:
             with self.subTest(file=file.name):
                 self.assertEqual(skeleton.load(str(file)).name, file.stem)

@@ -30,6 +30,7 @@ namespace Mmorpg.Client.Gameplay
         public const string DeathState = "Death";
         public const string IdleClip = "Idle";
         public const string WalkClip = "Walk";
+        public const string HopClip = "Hop";
         public const string RunClip = "Run";
         public const string AttackClip = "Attack";
         public const string AlternateAttackClip = "AttackAlternate";

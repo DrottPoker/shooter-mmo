@@ -41,6 +41,13 @@ MonoBehaviour:
       m_SubObjectType: 
       m_SubObjectGUID: 
       m_EditorAssetChanged: 0
+  - presentationArchetypeId: mob.rabbit
+    prefab:
+      m_AssetGUID: 28205ce809c59d240b2bcd7f3e569eac
+      m_SubObjectName:
+      m_SubObjectType:
+      m_SubObjectGUID:
+      m_EditorAssetChanged: 0
   - presentationArchetypeId: mob.scorpion
     prefab:
       m_AssetGUID: 81b403cdc15412243a60703f65434f20

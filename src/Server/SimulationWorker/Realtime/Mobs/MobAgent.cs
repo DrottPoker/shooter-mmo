@@ -18,6 +18,9 @@ internal enum MobBrainState
     // Stands still and attacks on its cooldown.
     Attack,
 
+    // Runs a short route away from an attacker and stays vulnerable.
+    Flee,
+
     // Walks home invulnerable and heals fully on arrival.
     Evade,
 
@@ -97,7 +100,7 @@ internal sealed class MobAgent(
 
     public bool IsFollowingPath => Path is not null;
 
-    public bool IsEngaged => State is MobBrainState.Chase or MobBrainState.Attack or MobBrainState.Evade;
+    public bool IsEngaged => State is MobBrainState.Chase or MobBrainState.Attack or MobBrainState.Evade or MobBrainState.Flee;
 
     public SimulationVector3 Position => new(Actor.PositionX, Actor.PositionY, Actor.PositionZ);
 }

@@ -72,6 +72,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 NameplatePresentation.MobHealthColor(RealtimeWorldActorAggression.Defensive),
                 Is.EqualTo(NameplatePresentation.DefensiveColor));
 
+            Assert.That(
+                NameplatePresentation.MobHealthColor(RealtimeWorldActorAggression.Passive),
+                Is.EqualTo(NameplatePresentation.PassiveColor));
+
             // A Mob without a known aggression shows as dangerous.
             Assert.That(
                 NameplatePresentation.MobHealthColor(RealtimeWorldActorAggression.None),

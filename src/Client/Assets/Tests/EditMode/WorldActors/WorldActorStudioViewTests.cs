@@ -313,7 +313,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 Assert.That(view.IsShowingCombatProfiles, Is.True);
                 Assert.That(view.CombatProfileList.Shown.Select(profile => profile.id),
-                    Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf", "mob.scorpion" }));
+                    Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf", "mob.rabbit", "mob.scorpion" }));
                 Assert.That(view.CombatProfileList.Selection.Single().id, Is.EqualTo("mob.feral_alpha"));
                 Assert.That(view.CombatProfileMobPowerText, Is.EqualTo("129.2"));
                 Assert.That(view.CombatProfileResultText, Does.Contain("Health 240").And.Contain("Damage 7-12 every 2.4 s").And.Contain("Damage Per Second 3.96"));
@@ -401,7 +401,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
                 view.RemoveSelectedCombatProfiles();
                 Assert.That(view.Workspace.Catalog.combatProfiles.Select(profile => profile.id),
-                    Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf", "mob.scorpion", "mob.feral_alpha.copy" }));
+                    Is.EquivalentTo(new[] { "mob.feral_alpha", "mob.feral_wolf", "mob.rabbit", "mob.scorpion", "mob.feral_alpha.copy" }));
 
                 SelectCombatProfile(view, "mob.feral_alpha");
                 view.RemoveSelectedCombatProfiles();

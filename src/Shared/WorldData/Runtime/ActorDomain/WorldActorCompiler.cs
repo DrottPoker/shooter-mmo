@@ -101,7 +101,8 @@ namespace Mmorpg.WorldData.Actors
             new HashSet<string>(StringComparer.Ordinal)
             {
                 WorldActorAggressionIds.Aggressive,
-                WorldActorAggressionIds.Defensive
+                WorldActorAggressionIds.Defensive,
+                WorldActorAggressionIds.Passive
             };
 
         private static readonly HashSet<string> SupportedSpawnKinds =
@@ -1268,7 +1269,7 @@ namespace Mmorpg.WorldData.Actors
         {
             if (aggression == null || !SupportedAggressions.Contains(aggression))
             {
-                return "aggression must be aggressive or defensive.";
+                return "aggression must be aggressive, defensive, or passive.";
             }
 
             if (!IsFinite(detectionRange)

@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // The nameplates over the Mobs near the local character: the Mob's name over a health bar,
-    // red for an aggressive Mob, yellow for a defensive one, and grey for one another player
+    // red for an aggressive Mob, yellow for a defensive one, green for a passive one and grey for one another player
     // tagged, with its health as numbers in the bar and its level, as tall as the bar, to the
     // right of it, in the theme's muted color for a Mob that gives the character no experience.
     // The bar and the numbers slide to every new health value, and a farther

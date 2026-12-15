@@ -1751,6 +1751,8 @@ root drives it; see
 `_BaseColor`, the one material override a creature prefab may have.
 `Mob_Scorpion.prefab` scales the model by 1.15 to about 1.32 m from the tail
 bend to the claw tips. It uses `M_Scorpion` and `ScorpionLocomotion.controller`.
+`Mob_Rabbit.prefab` uses `M_Rabbit` and `RabbitLocomotion.controller`. Its
+`Hop` action replaces the walk and run pair. It has no attack action.
 Give a creature an `AttackAlternate` action alongside `Attack` for a second
 strike. Run the command again after a change to the exported clips or their
 speeds. `CreaturePresentationTests` checks the controllers, prefabs, speed
@@ -1877,6 +1879,10 @@ the tail `Tail1` to `Tail4` behind the hips. Each front leg runs from `Chest`
 through `Shoulder`, `UpperArm`, `Forearm`, and `FrontFoot` to `FrontToes`, and
 each hind leg from `Hips` through `Thigh`, `Shin`, and `HindFoot` to
 `HindToes`. It has no sockets yet.
+
+`Rabbit` is a Generic rig rooted at `Hips`. The spine carries the shoulders and
+head. Each side has a foreleg, a hind leg with a hock, independent paws, two
+ear bones and a blink bone. The nose and tail move independently.
 
 `Scorpion` is a Generic rig rooted at `Carapace`. Each of its eight legs has
 `Coxa`, `Femur`, `Tibia`, and `Tarsus` bones. Each claw has a `Palp`, a
@@ -6127,6 +6133,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Cages/Humanoid` | `cage` | none | The garment cage of the `Humanoid` skeleton, made from the male body and fitted to the male and the female, with a figure scale of 60 mm and the standard lines; see [Garment Cage](#garment-cage). |
 | `art/Characters/Human_Female` | `skinned` | `Female` | The female human base body, built by `tools/art/blender/human_build`; see [Human Base Characters](#human-base-characters). 1.70 m, in an A-pose with the arms 45 degrees out, with its source body, ten body parts, eyeballs, teeth, and tongue, an unmirrored UV map, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Blush` and `Freckles` and the eyes `Teal` and `Hazel`. |
 | `art/Characters/Human_Male` | `skinned` | `Male` | The male human base body, built like the female, 1.79 m, with the same pose and topology as the female, its source body, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Stubble` and `Clean` and the eyes `Teal` and `Brown`. It is the default body model. |
+| `art/Creatures/Rabbit` | `skinned` | `Rabbit` | A wild rabbit around 0.42 m long with an amber and charcoal coat, pale muzzle and white tail. One mesh with the 1024 px `T_Rabbit` on `M_Rabbit`. `Idle` turns its ears, blinks and scents the air. `Hop` is a 16-frame cycle at 2 m/s. `Death` folds its legs and settles onto its side with closed eyes. |
 | `art/Creatures/Scorpion` | `skinned` | `Scorpion` | Blue-black shell with amber markings, 1.14 m from tail bend to claw tips. One faceted mesh with a painted 1024 px `T_Scorpion` on `M_Scorpion`, rigged on the [Scorpion skeleton](#skeletons). `Idle` shifts the carapace, flexes the pincers and sways the tail. `Walk` and `Run` plant the feet at 0.8 and 2.4 m/s. `Attack` sweeps both claws in sequence, `AttackAlternate` brings the sting over the head, and `Death` folds the legs and uncurls the tail. |
 | `art/Creatures/Wolf` | `skinned` | `Wolf` | The wolf of the Feral Wolf and the Feral Alpha Mobs, after the reviewer's concept picture, which the file holds as its front and side reference images: a grey low poly wolf with a charcoal saddle, mane, and tail top, a cream mask, chest, belly, and legs, blue eyes, a large mane, a long bushy tail, and dark paws with four toes each, 1.78 m from the nose to the tail's tip and 1.13 m to the tips of the ears. Built by the [modeling rules](#modeling-rules) part by part, each a cage of quads subdivided once and fitted to the concept, the parts meeting at shared cage points without a seam: the head with modeled eyes, a dark lid around a domed eyeball, and an opening mouth, the legs with their paws, the trunk with the neck and the mane, and the tail. Hand-painted after the concept on one shared UV layout, 1024 px, `M_Wolf` with `T_Wolf`, the eyeballs at six times the texel density for the iris, the pupil, and the highlight. Rigged on the `Quadruped` skeleton as one mesh, `Wolf_Mesh`, its jaw, ears, and tail turning on their own bones. Its clips are its own, keyed by hand with the legs placed by their paws: `Idle` (breathing, looking about, an ear flick, and a tail sway), `Walk` (a lateral walk at 1.4 m/s, the Mobs' patrol speed), `Run` (a rotary gallop at 4.5 m/s, their chase speed, with the spine flexing), `Attack` (a lunge with the bite at frame 8), and `Death` (a fall onto its side that lies on the ground). The game shows it with `Mob_FeralWolf.prefab` and, 1.3 times larger and darker, `Mob_FeralAlpha.prefab`; see [Prefabs](#prefabs). |
 | `art/GarmentTextures/DarkBrownHair` | `texture` | none | Dark brown hair on `ShoulderHair`, 1024 px, painted by a script in the template's UVs, which run around the head through the locks and down along the hair: lighter strands of random width along the hair, deep grooves between the locks, a soft sheen around the crown, darker roots, and slightly lighter tips. Roughness 0.55. |

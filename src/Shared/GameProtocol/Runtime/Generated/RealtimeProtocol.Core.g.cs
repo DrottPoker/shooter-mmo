@@ -512,7 +512,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 57;
+        public const ushort Version = 58;
 
         /// <summary>
         /// The LiteNetLib connection key.

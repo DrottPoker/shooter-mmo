@@ -3856,6 +3856,19 @@ overlay.
 The wolves of Development World 2 share one patrol path and move as a pack, so
 three or four of them kill a lone archer in about 10 seconds.
 
+### Rabbit
+
+1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services)
+   and join Development World 2. Walk south to the [meadow](DEVELOPMENT_WORLDS.md#meadow)
+   at `(8, 0, -64)`. Approach the level 1 Rabbit and stand beside it. Its bar
+   is green, it looks around and flicks its ears, and it ignores you.
+2. Land a single weak hit and cancel auto-attack. The Rabbit hops away from
+   you for about 6 m on open ground, then idles there. It never targets or
+   damages you. A second hit can change its direction and reduce its health.
+3. Defeat it. Its legs fold and its ears settle as it falls on its side.
+   The corpse holds that pose. There is no loot or experience. Check that
+   the Rabbit respawns at its original spot after 30 seconds.
+
 ### Scorpion
 
 1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services)

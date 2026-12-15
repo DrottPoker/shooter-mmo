@@ -30,6 +30,11 @@
             "actorKind": "mob"
         },
         {
+            "id": "mob.rabbit",
+            "displayName": "Rabbit",
+            "actorKind": "mob"
+        },
+        {
             "id": "mob.scorpion",
             "displayName": "Scorpion",
             "actorKind": "mob"
@@ -102,6 +107,18 @@
             "statMultiplierPercent": 100
         },
         {
+            "id": "mob.rabbit",
+            "maximumHealth": 24,
+            "attackStyle": "melee",
+            "attackDamageType": "normal",
+            "minimumDamage": 1,
+            "maximumDamage": 1,
+            "attackIntervalSeconds": 1.8,
+            "attackRange": 0.55,
+            "stats": [],
+            "statMultiplierPercent": 100
+        },
+        {
             "id": "mob.scorpion",
             "maximumHealth": 50,
             "attackStyle": "melee",
@@ -135,6 +152,13 @@
             "detectionRange": 0.0,
             "leashRange": 30.0,
             "giveUpSeconds": 10.0
+        },
+        {
+            "id": "mob.passive",
+            "aggression": "passive",
+            "detectionRange": 0.0,
+            "leashRange": 6.0,
+            "giveUpSeconds": 3.0
         }
     ],
     "locomotionProfiles": [
@@ -151,6 +175,13 @@
             "patrolSpeed": 1.4,
             "collisionRadius": 0.4,
             "collisionHeight": 1.1
+        },
+        {
+            "id": "mob.rabbit",
+            "walkSpeed": 2.0,
+            "patrolSpeed": 1.0,
+            "collisionRadius": 0.105,
+            "collisionHeight": 0.38
         },
         {
             "id": "mob.scorpion",

@@ -2016,9 +2016,8 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   spends an arrow two, the weapon's and the arrow's. A dodged attack
   deals 0 and changes neither the target's health nor its last attacker, a
   Mob's tag, or its contributors, and records no hit metric. It is still an
-  attack: a Mob that dodges it notes the attacker in its damage ledger with 0
-  damage, so it takes the attacker as its target and fights back, also a
-  defensive Mob that was not fighting. It puts both sides in combat, refreshes
+  attack. A fighting Mob records the attacker with 0 damage and a passive Mob
+  flees. A dodge puts both sides in combat, refreshes
   the engagement of a Mob, and keeps a lingering body in the world. The `Hit` event carries
   the damage, the target's health afterwards, and whether the hit was critical,
   blocked, or dodged.
@@ -2402,7 +2401,7 @@ in `content/actors/catalog.json`:
   coarse check at the activity profile's dormant rate, every 2 seconds for
   `mob.standard`, makes it active when a player comes within the activation
   range, 48 m, and dormant again when none is within the dormancy range, 64 m. A
-  Mob that fights, walks home, or died stays active whoever is near. One grid of
+  Mob that fights, flees, walks home, or died stays active whoever is near. One grid of
   player positions per tick answers these checks and detection, instead of
   comparing every Mob with every player.
 - An active Mob thinks at the activity profile's active rate, 10 per second,
@@ -2411,14 +2410,21 @@ in `content/actors/catalog.json`:
   speeds are 1.4 and 4.5 m/s for wolves and 0.8 and 2.4 m/s for Scorpions.
   A Mob uses its chase speed to return home. Mobs do not collide with players
   or with each other.
-- The brain is a state machine: `Idle` stands at the spawn, `Patrol` walks the
+- The brain is a state machine. `Idle` stands in place, `Patrol` walks the
   spawn's patrol path with its waits, `Chase` walks toward the target, `Attack`
   stands still and attacks on the combat profile's cooldown, `Evade` walks home,
-  and `Dead` waits for the corpse and despawn.
+  `Flee` moves away from an attack, and `Dead` waits for the corpse and despawn.
+- A passive brain never selects a target. Each nonlethal attack, even a dodge,
+  requests one route away from the attacker's position at impact. If the
+  attacker is unavailable or coincident, the Mob heads along its current facing.
+  The passive brain uses `leashRange` as the distance from the hit and
+  `giveUpSeconds` as the time limit. The Rabbit uses 6 m and 3 seconds at
+  2 m/s. A failed or completed route ends the flight. The Mob stays vulnerable
+  and resumes its routine without the heal or credit reset of `Evade`.
 - An aggressive brain detects the nearest living player within its detection
   range, 8 m for Feral Wolves and Scorpions and 10 m for the Feral Alpha,
   with line of sight. The Grey Wolf's defensive brain `mob.defensive` detects no one.
-  An attack starts a fight for every brain, also one that the Mob dodges and
+  An attack starts a fight for either of these brains, even one the Mob dodges and
   that deals, tags, and credits nothing: its attacker stands in the damage
   ledger with 0 damage. Every spawn of a Mob carries its
   brain's aggression, so clients can color its nameplate. When the target dies or becomes

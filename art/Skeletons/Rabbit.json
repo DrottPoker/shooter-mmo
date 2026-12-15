@@ -1,0 +1,29 @@
+{
+    "schemaVersion": 1,
+    "name": "Rabbit",
+    "bones": [
+        { "name": "Hips", "parent": null, "deform": true },
+        { "name": "Spine", "parent": "Hips", "deform": true },
+        { "name": "Head", "parent": "Spine", "deform": true },
+        { "name": "Nose", "parent": "Head", "deform": true },
+        { "name": "Tail", "parent": "Hips", "deform": true },
+        { "name": "Ear_R", "parent": "Head", "deform": true },
+        { "name": "EarTip_R", "parent": "Ear_R", "deform": true },
+        { "name": "Blink_R", "parent": "Head", "deform": true },
+        { "name": "Thigh_R", "parent": "Hips", "deform": true },
+        { "name": "Hock_R", "parent": "Thigh_R", "deform": true },
+        { "name": "HindPaw_R", "parent": "Hock_R", "deform": true },
+        { "name": "Shoulder_R", "parent": "Spine", "deform": true },
+        { "name": "Foreleg_R", "parent": "Shoulder_R", "deform": true },
+        { "name": "ForePaw_R", "parent": "Foreleg_R", "deform": true },
+        { "name": "Ear_L", "parent": "Head", "deform": true },
+        { "name": "EarTip_L", "parent": "Ear_L", "deform": true },
+        { "name": "Blink_L", "parent": "Head", "deform": true },
+        { "name": "Thigh_L", "parent": "Hips", "deform": true },
+        { "name": "Hock_L", "parent": "Thigh_L", "deform": true },
+        { "name": "HindPaw_L", "parent": "Hock_L", "deform": true },
+        { "name": "Shoulder_L", "parent": "Spine", "deform": true },
+        { "name": "Foreleg_L", "parent": "Shoulder_L", "deform": true },
+        { "name": "ForePaw_L", "parent": "Foreleg_L", "deform": true }
+    ]
+}

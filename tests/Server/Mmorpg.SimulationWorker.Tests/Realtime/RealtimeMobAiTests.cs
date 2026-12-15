@@ -117,6 +117,49 @@ public sealed class RealtimeMobAiTests
     }
 
     [Fact]
+    public async Task APassiveMobRunsOnlyAShortDistanceAwayFromAnAttackAndNeverTargetsThePlayer()
+    {
+        await using var harness = Create(
+            WolvesAt([3f], aggression: WorldActorAggressionIds.Passive, leashRange: 6f),
+            catalog: TestCatalog(minimumDamage: 1, maximumDamage: 1));
+        var player = harness.AddCharacter("Quiet Walker") with { Equipment = ArcherEquipment(50) };
+        harness.GameService.AddCharacter(player);
+        await harness.StartAsync();
+        var client = await harness.JoinAsync(player);
+        var mob = await WaitForWolfAsync(harness, client);
+        Assert.Equal(RealtimeWorldActorAggression.Passive, mob.Aggression);
+
+        await harness.PollForAsync(TimeSpan.FromSeconds(1));
+        Assert.DoesNotContain(WolfStates(client, mob.EntityId), state => Math.Abs(state.PositionX - 3f) > 0.1f);
+
+        client.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), mob.EntityId));
+        await harness.PollUntilAsync(
+            () => States(client).Any(state => state.EntityId == mob.EntityId && state.Health < state.MaximumHealth),
+            "the first hit");
+        client.SendCombatIntent(RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid()));
+        await harness.PollUntilAsync(
+            () => WolfStates(client, mob.EntityId).Any(state => state.PositionX > 8.5f),
+            "a rest pose six metres away from the player");
+        await harness.PollForAsync(TimeSpan.FromSeconds(1));
+        var rest = WolfStates(client, mob.EntityId).Last();
+        Assert.InRange(rest.PositionX, 8.5f, 9.1f);
+        Assert.InRange(rest.PositionZ, -1.1f, -0.9f);
+        Assert.DoesNotContain(Events(client), value => value.SourceEntityId == mob.EntityId);
+        Assert.All(States(client).Where(state => state.EntityId == mob.EntityId), state =>
+        {
+            Assert.Equal(0ul, state.TargetEntityId);
+            Assert.Equal(RealtimeCombatLifeState.Alive, state.LifeState);
+        });
+
+        // It stays damageable and reacts to a fresh attack after it has settled.
+        var health = States(client).Last(state => state.EntityId == mob.EntityId).Health;
+        client.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), mob.EntityId));
+        await harness.PollUntilAsync(
+            () => States(client).Any(state => state.EntityId == mob.EntityId && state.Health < health),
+            "a second hit on the passive Mob");
+    }
+
+    [Fact]
     public async Task ADefensiveWolfFightsOnlyAfterItIsHit()
     {
         await using var harness = Create(

@@ -5461,14 +5461,17 @@ with the names in `CreatureLocomotion`.
   feet stay planted. A larger model, such as the Feral Alpha at 1.3 times the
   size, takes longer strides and plays its clips slower at the same speed. The
   walk never plays slower than 0.3 times, so a Mob that slows to a stop does not
-  move in slow motion.
+  move in slow motion. For a model with a single `Hop` clip, Locomotion plays
+  it directly. The rate is the measured speed divided by the authored hop
+  speed at the model's scale, with the same minimum rate.
 - **Attack** on the `Attack` trigger, which `CombatProjectilePresentation` sets
   when the Mob's `AttackReleased` event arrives. It plays over whatever the Mob
   does and returns to it at its end. When the model also has an
   `AttackAlternate` clip, the state uses a 1D blend tree. Each release selects
   one endpoint of `AttackVariant`, starting at 0 and alternating with 1 on
   that client. The sequence starts over when the creature reappears or
-  revives. The choice only affects playback. A dead creature does not attack.
+  revives. The choice only affects playback. A controller without an `Attack`
+  clip has no attack state or trigger. A dead creature does not attack.
 - **Death** while `Dead` is set. `CombatDeathPresentation` tells every presented
   Mob with a `CreatureAnimator` its combatant life state each frame, so it falls
   when it dies and holds the last pose; Death returns to Idle if `Dead` clears.
@@ -6438,7 +6441,7 @@ the final interface art.
   `WorldActorSpawn` through `WorldActorClientEntry`. A Mob without a combatant
   state, a hidden Mob, and a dead one show nothing.
 - Color: `NameplatePresentation.MobHealthColor` is red for `Aggressive` and
-  yellow for `Defensive`; an unknown aggression shows red. The level shows in
+  yellow for `Defensive`. A `Passive` Mob shows green. Unknown values show red. The level shows in
   the theme's `MutedTextColor` when `NameplatePresentation.GivesNoExperience`
   says the Mob is at or below the progression's
   `HighestMobLevelWithoutExperience`, read every frame from the

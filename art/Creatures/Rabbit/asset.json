@@ -1,0 +1,69 @@
+{
+    "schemaVersion": 1,
+    "kind": "skinned",
+    "target": "src/Client/Assets/Art/Models/Creatures/Rabbit.fbx",
+    "rootObjects": [
+        "Rabbit"
+    ],
+    "triangleBudget": 6600,
+    "skeleton": "Rabbit",
+    "clips": ["Idle", "Hop", "Death"],
+    "content": {
+        "version": 1,
+        "sourceSha256": "55ca2aff90936e5848d62232c03b3be04220d8a845fdd6128ebd5bf7e3d6ec60",
+        "stages": {
+            "model": "279154d683d9124c54c2e159d374f32b87f6253973d874cca6101a51f8502c5a",
+            "rig": "a42a0cc3b37605ecf0b54f4965c62c851768e3856b97cfb68b7c75aef0cdd83a",
+            "animation": "d8ede157bd25d588ecf2015151cb8681018ddce9c8a968c6e7551dadcf751736"
+        },
+        "parts": {
+            "clip:Death": "092c09081a90358cd5f944df25cb56909136abc93f568c3e6b3c335a8fd79de9",
+            "clip:Hop": "e886f88b889f8a133c8d20810b1aaf386b544f331ddb7ac31be55c92c8b4fb25",
+            "clip:Idle": "f1ab36a9521af0c3e98cc31c4f1ad06cee0219dbfc5102d3eba88fc21c6bff23",
+            "materials": "889d42784d75de6463652e5736cf3707010fa68e78ab9cc41722e41e4effb07d",
+            "shape": "010c56e020e3b6d9b7199f2a3a8d66ec52dbcdd5b948055ebb8b44ea27471452",
+            "skeleton": "483d448a071e2da3439ade0d89f8157d4a0b0e4b2e0782fe479c34363157cd79",
+            "uv": "2c9a66c5a7955eb10d729bf782fbdfdeda5cb1c4592ee0be2dffbe75cbf1e511",
+            "weights": "f1f5952199813e932025d4ae01b84a9793501484218b870e12760cad3dca60e8"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-15",
+            "contentSha256": "279154d683d9124c54c2e159d374f32b87f6253973d874cca6101a51f8502c5a"
+        },
+        "rig": {
+            "date": "2026-12-15",
+            "contentSha256": "a42a0cc3b37605ecf0b54f4965c62c851768e3856b97cfb68b7c75aef0cdd83a"
+        },
+        "animation": {
+            "date": "2026-12-15",
+            "contentSha256": "d8ede157bd25d588ecf2015151cb8681018ddce9c8a968c6e7551dadcf751736"
+        }
+    },
+    "export": {
+        "contentSha256": "d8ede157bd25d588ecf2015151cb8681018ddce9c8a968c6e7551dadcf751736",
+        "targetSha256": "ccda1d3b0a7e3bd838b1de01383b7d38de85bcbdb15a9e51046799ad0a6176e5",
+        "materials": [
+            {
+                "name": "M_Rabbit",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Rabbit",
+                "metallic": 0.0,
+                "smoothness": 0.18
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_Rabbit",
+                "target": "src/Client/Assets/Art/Textures/Creatures/T_Rabbit.png",
+                "sha256": "94b5d681355c85c1f7dcfcec0267e05c8706a328d79ec9652487b8d5d8b40c84"
+            }
+        ],
+        "clips": [
+            { "name": "Idle", "frames": 120, "loop": true },
+            { "name": "Hop", "frames": 16, "loop": true },
+            { "name": "Death", "frames": 42, "loop": false }
+        ]
+    }
+}

@@ -12,7 +12,8 @@ namespace Mmorpg.Client.Editor
     // Builds the presentations of the creatures with clips of their own from their exported models,
     // after CreatureLocomotion: each model's Animator controller, with Idle, Locomotion (Walk and
     // Run blended by Speed at the playback rate LocomotionRate), Attack on the Attack trigger, and
-    // Death while Dead, and the world actor prefabs that show it, such as the Feral Wolf's and the
+    // Death while Dead. A hopping creature has one gait, and only creatures with an attack
+    // clip get an Attack state. Also builds the world actor prefabs, such as the Feral Wolf's and the
     // larger, darker Feral Alpha's. The prefabs keep their assets, so the presentation registry and
     // Addressables keep naming them. A build writes a controller or a prefab only when it differs
     // from what the build makes, so building again without a change rewrites nothing. Run MMORPG >
@@ -28,6 +29,9 @@ namespace Mmorpg.Client.Editor
         public const string ScorpionModel = "Assets/Art/Models/Creatures/Scorpion.fbx";
         public const string ScorpionController = "Assets/Art/Animation/ScorpionLocomotion.controller";
         public const string ScorpionPrefab = "Assets/Prefabs/WorldActors/Mob_Scorpion.prefab";
+        public const string RabbitModel = "Assets/Art/Models/Creatures/Rabbit.fbx";
+        public const string RabbitController = "Assets/Art/Animation/RabbitLocomotion.controller";
+        public const string RabbitPrefab = "Assets/Prefabs/WorldActors/Mob_Rabbit.prefab";
         // The Feral Alpha's darker coat: the wolf's painted texture, tinted. The Feral Wolf shows
         // the wolf's own material, so its placeholder material is removed.
         public const string FeralAlphaMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralAlpha.mat";
@@ -43,6 +47,8 @@ namespace Mmorpg.Client.Editor
         public const float WolfRunSpeed = 4.5f;
         public const float ScorpionWalkSpeed = 0.8f;
         public const float ScorpionRunSpeed = 2.4f;
+        public const float RabbitPatrolSpeed = 1f;
+        public const float RabbitHopSpeed = 2f;
 
         [MenuItem(MenuPath)]
         public static void BuildMenu()
@@ -59,6 +65,8 @@ namespace Mmorpg.Client.Editor
                 (FeralWolfPrefab, 1f, null), (FeralAlphaPrefab, FeralAlphaScale, BuildAlphaMaterial()));
             BuildCreature(ScorpionModel, ScorpionController, ScorpionWalkSpeed, ScorpionRunSpeed,
                 (ScorpionPrefab, ScorpionScale, null));
+            BuildCreature(RabbitModel, RabbitController, RabbitPatrolSpeed, RabbitHopSpeed,
+                (RabbitPrefab, 1f, null));
             AssetDatabase.DeleteAsset(FeralWolfPlaceholderMaterial);
             AssetDatabase.SaveAssets();
         }
@@ -220,7 +228,14 @@ namespace Mmorpg.Client.Editor
 
         private static void Fill(AnimatorController controller, string modelPath, float walkSpeed, float runSpeed, bool persistent)
         {
-            controller.AddParameter(CreatureLocomotion.SpeedParameter, AnimatorControllerParameterType.Float);
+            var clips = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<AnimationClip>().ToArray();
+            var hop = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.HopClip);
+            var strikeClip = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.AttackClip);
+            if (hop == null)
+            {
+                controller.AddParameter(CreatureLocomotion.SpeedParameter, AnimatorControllerParameterType.Float);
+            }
+
             controller.AddParameter(CreatureLocomotion.MovingParameter, AnimatorControllerParameterType.Bool);
             controller.AddParameter(new AnimatorControllerParameter
             {
@@ -228,7 +243,11 @@ namespace Mmorpg.Client.Editor
                 type = AnimatorControllerParameterType.Float,
                 defaultFloat = 1f,
             });
-            controller.AddParameter(CreatureLocomotion.AttackParameter, AnimatorControllerParameterType.Trigger);
+            if (strikeClip != null)
+            {
+                controller.AddParameter(CreatureLocomotion.AttackParameter, AnimatorControllerParameterType.Trigger);
+            }
+
             controller.AddParameter(CreatureLocomotion.DeadParameter, AnimatorControllerParameterType.Bool);
 
             var machine = controller.layers[0].stateMachine;
@@ -236,25 +255,34 @@ namespace Mmorpg.Client.Editor
             idle.motion = Clip(modelPath, CreatureLocomotion.IdleClip);
             machine.defaultState = idle;
 
-            var tree = Blend(controller, persistent, CreatureLocomotion.LocomotionState, CreatureLocomotion.SpeedParameter);
-            tree.AddChild(Clip(modelPath, CreatureLocomotion.WalkClip), walkSpeed);
-            tree.AddChild(Clip(modelPath, CreatureLocomotion.RunClip), runSpeed);
+            Motion motion = hop;
+            if (hop == null)
+            {
+                var tree = Blend(controller, persistent, CreatureLocomotion.LocomotionState, CreatureLocomotion.SpeedParameter);
+                tree.AddChild(Clip(modelPath, CreatureLocomotion.WalkClip), walkSpeed);
+                tree.AddChild(Clip(modelPath, CreatureLocomotion.RunClip), runSpeed);
+                motion = tree;
+            }
+
             var locomotion = machine.AddState(CreatureLocomotion.LocomotionState, new Vector3(300f, 100f));
-            locomotion.motion = tree;
+            locomotion.motion = motion;
             locomotion.speedParameter = CreatureLocomotion.RateParameter;
             locomotion.speedParameterActive = true;
 
-            var attack = machine.AddState(CreatureLocomotion.AttackState, new Vector3(600f, 50f));
-            attack.motion = Clip(modelPath, CreatureLocomotion.AttackClip);
-            var alternate = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<AnimationClip>()
-                .SingleOrDefault(clip => clip.name == CreatureLocomotion.AlternateAttackClip);
-            if (alternate != null)
+            AnimatorState attack = null;
+            if (strikeClip != null)
             {
-                controller.AddParameter(CreatureLocomotion.AttackVariantParameter, AnimatorControllerParameterType.Float);
-                var attacks = Blend(controller, persistent, attack.name, CreatureLocomotion.AttackVariantParameter);
-                attacks.AddChild(attack.motion, 0f);
-                attacks.AddChild(alternate, 1f);
-                attack.motion = attacks;
+                attack = machine.AddState(CreatureLocomotion.AttackState, new Vector3(600f, 50f));
+                attack.motion = strikeClip;
+                var alternate = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.AlternateAttackClip);
+                if (alternate != null)
+                {
+                    controller.AddParameter(CreatureLocomotion.AttackVariantParameter, AnimatorControllerParameterType.Float);
+                    var attacks = Blend(controller, persistent, attack.name, CreatureLocomotion.AttackVariantParameter);
+                    attacks.AddChild(attack.motion, 0f);
+                    attacks.AddChild(alternate, 1f);
+                    attack.motion = attacks;
+                }
             }
 
             var death = machine.AddState(CreatureLocomotion.DeathState, new Vector3(600f, 200f));
@@ -267,21 +295,24 @@ namespace Mmorpg.Client.Editor
             Configure(stop, 0.2f);
             stop.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.MovingParameter);
 
-            // An attack plays over whatever the creature does and goes back to it at its end.
-            var strike = machine.AddAnyStateTransition(attack);
-            Configure(strike, CreatureLocomotion.AttackCrossfadeSeconds);
-            strike.canTransitionToSelf = false;
-            strike.AddCondition(AnimatorConditionMode.If, 0f, CreatureLocomotion.AttackParameter);
-            strike.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.DeadParameter);
-            foreach (var (target, moving) in new[] { (locomotion, true), (idle, false) })
+            if (attack != null)
             {
-                var back = attack.AddTransition(target);
-                back.hasExitTime = true;
-                back.exitTime = 0.85f;
-                back.hasFixedDuration = true;
-                back.duration = 0.15f;
-                back.AddCondition(moving ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f,
-                    CreatureLocomotion.MovingParameter);
+                // An attack plays over whatever the creature does and goes back to it at its end.
+                var strike = machine.AddAnyStateTransition(attack);
+                Configure(strike, CreatureLocomotion.AttackCrossfadeSeconds);
+                strike.canTransitionToSelf = false;
+                strike.AddCondition(AnimatorConditionMode.If, 0f, CreatureLocomotion.AttackParameter);
+                strike.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.DeadParameter);
+                foreach (var (target, moving) in new[] { (locomotion, true), (idle, false) })
+                {
+                    var back = attack.AddTransition(target);
+                    back.hasExitTime = true;
+                    back.exitTime = 0.85f;
+                    back.hasFixedDuration = true;
+                    back.duration = 0.15f;
+                    back.AddCondition(moving ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0f,
+                        CreatureLocomotion.MovingParameter);
+                }
             }
 
             // Death holds its last pose, the creature lying on the ground, until it lives again.
