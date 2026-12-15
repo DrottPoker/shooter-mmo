@@ -1035,15 +1035,15 @@ corpse without a model of its own is a capsule. A player corpse lasts 5 minutes,
 also when it is empty. A Feral Wolf's or Scorpion's corpse lasts 2 minutes,
 and the Feral Alpha's lasts 10 minutes.
 
-The first character whose hit damages a Mob tags it: only that character may
-loot the Mob's corpse, and other players see the Mob's nameplate grey while the
-tag lasts. They may still fight it, but its corpse offers them only `Examine`.
-The tag clears when the Mob gives up the fight and walks home. The tagger must be
-within 100 m when the Mob dies; a Mob whose tagger left or is too far away leaves
-a corpse that anyone may loot. The Feral Alpha is never tagged: every character
-that damaged it and is within 100 m when it dies gets a corpse of its own with
-its own loot, and everyone sees one body, their own when they have one. Player
-corpses are open to everyone.
+When someone tags a Mob, players outside that character's party at the
+first hit see a grey nameplate. They may still fight it. At death the
+eligible players nearby share the kill. The Feral Alpha gives damage
+dealers and qualifying healers individual credit. See
+[Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills).
+
+Everyone sees one body. Open it to see your own share. A body with loot
+only for others offers you just `Examine`. A Mob with no credited player
+leaves public items. Player corpses are open to everyone.
 
 Left-click a corpse, or choose `Loot Corpse of <name>`, to walk to it and open
 it. An open corpse shows in the storage window beside Inventory, which opens with

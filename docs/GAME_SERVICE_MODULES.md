@@ -336,7 +336,7 @@ transaction. A change that would take the balance below zero or above
 `CurrencyChange` and leaves the balance unchanged; the caller chooses its error
 code. The source kinds in `CurrencySourceKinds` are `starting_balance`,
 `vendor_purchase`, `vendor_sale`, `insurance`, `development`, `quest_reward`,
-and `admin_grant`: `development` is the development item tool's grant to an
+`mob_kill` and `admin_grant`. `development` is the development item tool's grant to an
 offline character, outside any item transaction, and `admin_grant` the Admin
 menu's grant, inside one. The ledger
 also accepts `opening_balance`, which only the ledger migration wrote, once for
@@ -869,7 +869,9 @@ transaction, and take their quest definitions from `IQuestDefinitions`:
   complete to its next step with zero progress. A complete last step waits for
   the turn-in. `CreditMobKillCommand` first grants the kill's experience
   through `ICharacterProgression.GrantKillExperienceAsync` with the Mob's level,
-  1 to 10,000, and experience percent, 0 to 100,000, which it checks first, and
+  experience percent and credited count. The same operation credits the
+  assigned Gold share through the wallet with a `mob_kill` ledger row
+  naming the Mob definition if the balance permits it. The command
   then counts one kill for every kill objective that names the Mob's actor
   definition or one of its tags, as the shared `QuestRules.CountsKill` decides,
   with one `mob_kill_credited` audit entry that names the Mob, its level, the
@@ -1177,6 +1179,7 @@ topology names.
 | 53 | `202612131200_admin_grant_currency` | Characters |
 | 54 | `202612131300_character_ability_bars` | Characters |
 | 55 | `202612141200_character_action_bars` | Characters |
+| 56 | `202612151200_mob_kill_currency` | Characters |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1577,7 +1580,7 @@ register as `IAuditCheck`, Characters' before Items':
 | --- | --- | --- |
 | `currency_balance_matches_ledger` | Characters | Every character's balance equals the sum of the deltas in its ledger |
 | `currency_ledger_running_balance` | Characters | Every ledger row's `balance_after` equals the sum of its character's deltas up to and including it, in the order the rows were written |
-| `currency_ledger_reason` | Characters | Every ledger row has a known source kind and a source id that is not blank, and names an item operation exactly when its kind changes gold inside an item transaction: `vendor_purchase`, `vendor_sale`, `insurance`, `quest_reward`, and `admin_grant` |
+| `currency_ledger_reason` | Characters | Every ledger row has a known source kind and a source id that is not blank, and names an item operation exactly when its kind changes gold inside an item transaction: `vendor_purchase`, `vendor_sale`, `insurance`, `quest_reward`, `mob_kill` and `admin_grant` |
 | `item_custody_missing` | Items | Every item instance is in a live place, as [Custody Places](#custody-places) defines |
 | `item_custody_duplicated` | Items | No item instance is in two places: no container has two owners, and no Recovery delivery names an item that is not stored in it |
 | `item_slot_invalid` | Items | Every item's container slot exists and lies within its container's capacity, a corpse equipment slot names its equipment slot, an equipped item's slot is active, and an equipped item or one in a corpse equipment slot fits that slot by its definition |

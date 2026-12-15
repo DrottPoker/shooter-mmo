@@ -1166,8 +1166,13 @@ namespace Mmorpg.WorldData.Actors
                 }
 
                 AddIdentifier(ids, value.Id, path + ".id", errors);
+                if (value.Gold < 0)
+                {
+                    errors.Add(path + ".gold cannot be negative.");
+                }
+
                 if (value.Entries == null
-                    || value.Entries.Length == 0
+                    || (value.Entries.Length == 0 && value.Gold == 0)
                     || value.Entries.Length > WorldActorCorpseRules.MaximumLootEntries)
                 {
                     errors.Add(path + ".entries must contain between 1 and "
@@ -2166,13 +2171,15 @@ namespace Mmorpg.WorldData.Actors
             return new WorldActorLootProfileDefinition
             {
                 Id = value.Id,
+                Gold = value.Gold,
                 Entries = value.Entries
                     .Select(entry => new WorldActorLootEntryDefinition
                     {
                         DefinitionId = entry.DefinitionId,
                         MinimumQuantity = entry.MinimumQuantity,
                         MaximumQuantity = entry.MaximumQuantity,
-                        ChanceBasisPoints = entry.ChanceBasisPoints
+                        ChanceBasisPoints = entry.ChanceBasisPoints,
+                        Rare = entry.Rare
                     })
                     .ToArray()
             };
@@ -2219,12 +2226,14 @@ namespace Mmorpg.WorldData.Actors
         {
             return Fingerprint(
                 value.Id,
+                value.Gold.ToString(CultureInfo.InvariantCulture),
                 string.Join(",", value.Entries.Select(entry => string.Join(
                     ":",
                     entry.DefinitionId,
                     entry.MinimumQuantity.ToString(CultureInfo.InvariantCulture),
                     entry.MaximumQuantity.ToString(CultureInfo.InvariantCulture),
-                    entry.ChanceBasisPoints.ToString(CultureInfo.InvariantCulture)))));
+                    entry.ChanceBasisPoints.ToString(CultureInfo.InvariantCulture),
+                    entry.Rare ? "1" : "0"))));
         }
 
         // Capabilities keep their authored order, which is the order of the right-click menu.

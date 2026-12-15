@@ -18,6 +18,7 @@ namespace Mmorpg.WorldData.Progression
         public const int MaximumLevelDifferencePercent = 10_000;
 
         // A Mob's experience percent: 100 is the plain value of its level, 0 gives nothing.
+        public const int MaximumSharedKillPlayers = 4;
         public const int DefaultMobExperiencePercent = 100;
         public const int MaximumMobExperiencePercent = 100_000;
 
@@ -63,6 +64,7 @@ namespace Mmorpg.WorldData.Progression
     {
         public int atLevelOne;
         public int perLevel;
+        public int partyBonusPercent;
     }
 
     // Wide rails around the character's level. Strength sits in gear, so a Mob far from the
@@ -134,6 +136,7 @@ namespace Mmorpg.WorldData.Progression
         private readonly int roundExperienceTo;
         private readonly int mobExperienceAtLevelOne;
         private readonly int mobExperiencePerLevel;
+        private readonly int partyBonusPercent;
         private readonly int minimumLevels;
         private readonly int higherLevelsCountedPercent;
         private readonly int fullExperienceBelowPercent;
@@ -147,6 +150,7 @@ namespace Mmorpg.WorldData.Progression
             roundExperienceTo = document.levelCurve.roundExperienceTo;
             mobExperienceAtLevelOne = document.mobExperience.atLevelOne;
             mobExperiencePerLevel = document.mobExperience.perLevel;
+            partyBonusPercent = document.mobExperience.partyBonusPercent;
             minimumLevels = document.levelDifference.minimumLevels;
             higherLevelsCountedPercent = document.levelDifference.higherLevelsCountedPercent;
             fullExperienceBelowPercent = document.levelDifference.fullExperienceBelowPercent;
@@ -229,8 +233,13 @@ namespace Mmorpg.WorldData.Progression
 
         // What a character of this level gets for the kill of a Mob. experiencePercent is the
         // Mob's own percent from its definition.
-        public long KillExperience(int characterLevel, int mobLevel, int experiencePercent)
+        public long KillExperience(int characterLevel, int mobLevel, int experiencePercent, int creditedPlayers = 1)
         {
+            if (creditedPlayers < 1 || creditedPlayers > ProgressionRulesFormat.MaximumSharedKillPlayers)
+            {
+                throw new ArgumentOutOfRangeException(nameof(creditedPlayers));
+            }
+
             var level = Math.Max(1, characterLevel);
             if (level >= MaximumCharacterLevel || experiencePercent <= 0)
             {
@@ -258,8 +267,9 @@ namespace Mmorpg.WorldData.Progression
                 share = (decimal)(none - below) / (none - full);
             }
 
-            // A kill that counts at all gives at least one point.
-            return Math.Max(1L, (long)Math.Floor(plain * share));
+            // Round only once, after the personal level adjustment and the party split.
+            var percent = 100 + (creditedPlayers - 1) * partyBonusPercent;
+            return Math.Max(1L, (long)Math.Floor(plain * share * percent / (100m * creditedPlayers)));
         }
 
         // Adds gained experience and levels up as often as it reaches. At the highest level the

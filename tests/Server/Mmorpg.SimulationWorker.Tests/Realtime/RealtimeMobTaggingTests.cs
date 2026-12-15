@@ -4,8 +4,7 @@ using static Mmorpg.SimulationWorker.Tests.Realtime.RealtimeCombatTests;
 
 namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
-// Mob tagging over real UDP: the first player who damages a Mob tags it, only the tagger
-// gets the credit and may loot the corpse, and a Mob that gives up the fight is free again.
+// Mob tagging, shared kills and personal corpse rights over real UDP.
 public sealed class RealtimeMobTaggingTests
 {
     [Fact]
@@ -184,6 +183,79 @@ public sealed class RealtimeMobTaggingTests
         Assert.True(seenByFirst.IsLootable);
         Assert.True(seenBySecond.IsLootable);
         Assert.False(seenByBystander.IsLootable);
+    }
+
+    [Fact]
+    public async Task SharedKillRollsOneTableAndProtectsIndividualSharesEvenAfterDisband()
+    {
+        var document = WolfNextToTheSpawn(30f, 1f);
+        var profile = document.Catalog.LootProfiles.Single(value => value.Id == "mob.feral_wolf");
+        profile.Gold = 5;
+        profile.Entries[1].Rare = true;
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            EnableWorldActors = true,
+            EnableMobCorpses = true,
+            EnableQuests = true,
+            WorldActorDocument = document,
+            ItemCatalog = TestCatalog(minimumDamage: 100, maximumDamage: 100),
+            CombatRules = TestRules(respawnSeconds: 30f),
+            CombatRandom = new LowestRoll()
+        });
+        var first = AddArcher(harness, "Shared Hunter");
+        var second = AddArcher(harness, "Shared Healer");
+        var outsider = AddArcher(harness, "Late Helper");
+        harness.GameService.OnQuestOperation = (_, request, _) => Task.FromResult(
+            ScriptedGameServiceHandler.CommittedQuestOperation(request, 0, 0));
+        await harness.StartAsync();
+        var hunter = await harness.JoinAsync(first);
+        var healer = await harness.JoinAsync(second);
+        var other = await harness.JoinAsync(outsider);
+        var wolf = await WaitForWolfAsync(harness, hunter);
+        var healerId = healer.JoinAccepted!.ControlledEntityId;
+        await harness.PollUntilAsync(() => States(hunter).Any(state => state.EntityId == healerId), "the healer to spawn");
+        Send(hunter, RealtimePartyIntentKind.Invite, healerId);
+        await harness.PollUntilAsync(() => Invitations().Count != 0, "the party invitation");
+        Send(healer, RealtimePartyIntentKind.Accept, Invitations()[0].InvitationId);
+        await harness.PollUntilAsync(() => Roster().Count != 0, "the healer to join");
+        hunter.SendCombatIntent(RealtimeCombatIntent.CreateAttackTarget(Guid.NewGuid(), wolf.EntityId));
+        await harness.PollUntilAsync(() => Rolls(healer).Count > 0 && Rolls(hunter).Count > 0
+            && harness.GameService.QuestOperations.Count == 2, "both shares and a rare roll");
+        var roll = Assert.Single(Rolls(healer));
+        Assert.Equal(30, roll.SecondsLeft);
+        Assert.Equal(roll.RollId, Assert.Single(Rolls(hunter)).RollId);
+        Assert.Empty(Rolls(other));
+        Assert.Empty(harness.LiveMobCorpseStore!.ListActive());
+        var credits = harness.GameService.QuestOperations.ToDictionary(value => value.CharacterId);
+        Assert.Equal((2, 3), (credits[first.CharacterId].CreditedPlayers, credits[first.CharacterId].MobGold));
+        Assert.Equal((2, 2), (credits[second.CharacterId].CreditedPlayers, credits[second.CharacterId].MobGold));
+        Send(healer, RealtimePartyIntentKind.Leave, Roster()[0].Members[1].SeatId);
+        await harness.PollUntilAsync(() => Roster()[^1].Members.Length == 0, "party disband");
+        Send(other, RealtimePartyIntentKind.Roll, roll.RollId);
+        Send(hunter, RealtimePartyIntentKind.Pass, roll.RollId);
+        Send(hunter, RealtimePartyIntentKind.Roll, roll.RollId);
+        Send(healer, RealtimePartyIntentKind.Roll, roll.RollId);
+        await harness.PollUntilAsync(() => harness.LiveMobCorpseStore.ListActive().Count == 2
+            && Rolls(healer)[^1].Status == RealtimePartyLootStatus.Won, "the reserved stack");
+        var shares = harness.LiveMobCorpseStore.ListActive().ToDictionary(value => value.OwnerCharacterId!.Value);
+        Assert.Equal(shares[first.CharacterId].LootGroupId, shares[second.CharacterId].LootGroupId);
+        Assert.Equal("material.wolf_pelt", Assert.Single(shares[first.CharacterId].Loot).DefinitionId);
+        var stack = Assert.Single(shares[second.CharacterId].Loot);
+        Assert.Equal(("ammunition.bronze_arrow", 3), (stack.DefinitionId, stack.Quantity));
+        await harness.PollUntilAsync(() => LatestPresence(healer).SingleOrDefault()?.CorpseId == shares[second.CharacterId].CorpseId
+            && LatestPresence(other).Count == 1,
+            "a single visible body");
+        Assert.Equal(shares[second.CharacterId].CorpseId, Assert.Single(LatestPresence(healer)).CorpseId);
+        Assert.False(Assert.Single(LatestPresence(other)).IsLootable);
+
+        IReadOnlyList<RealtimePartyInvitation> Invitations() => healer.Decode<RealtimePartyInvitation>(
+            RealtimeMessageType.PartyInvitation, RealtimeProtocol.TryDecodePartyInvitation);
+        IReadOnlyList<RealtimePartyState> Roster() => healer.Decode<RealtimePartyState>(
+            RealtimeMessageType.PartyState, RealtimeProtocol.TryDecodePartyState);
+        static IReadOnlyList<RealtimePartyLootRoll> Rolls(RealtimeRecordingClient client) => client.Decode<RealtimePartyLootRoll>(
+            RealtimeMessageType.PartyLootRoll, RealtimeProtocol.TryDecodePartyLootRoll);
+        static void Send(RealtimeRecordingClient client, RealtimePartyIntentKind kind, ulong target) =>
+            client.Send(RealtimeProtocol.EncodePartyIntent(new RealtimePartyIntent(kind, target)));
     }
 
     // The corpses a client sees now: the chunks of its newest presence snapshot.

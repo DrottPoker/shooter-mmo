@@ -146,6 +146,9 @@ namespace Mmorpg.SharedTests
                 [RealtimeMessageType.PartyInvitation] = Typed<RealtimePartyInvitation>(
                     RealtimeProtocol.TryDecodePartyInvitation,
                     RealtimeProtocol.EncodePartyInvitation),
+                [RealtimeMessageType.PartyLootRoll] = Typed<RealtimePartyLootRoll>(
+                    RealtimeProtocol.TryDecodePartyLootRoll,
+                    RealtimeProtocol.EncodePartyLootRoll),
                 [RealtimeMessageType.PartyNotice] = Typed<RealtimePartyNotice>(
                     RealtimeProtocol.TryDecodePartyNotice,
                     RealtimeProtocol.EncodePartyNotice),

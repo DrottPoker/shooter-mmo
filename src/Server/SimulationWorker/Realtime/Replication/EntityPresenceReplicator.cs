@@ -53,6 +53,8 @@ internal sealed class EntityPresenceReplicator(
     // it no viewer gets a combatant state it missed.
     public Func<ulong, byte[]?>? EncodeCombatantState { get; set; }
 
+    public Func<ulong, int, byte[]?>? EncodeIncludedTag { get; set; }
+
     public bool IsVisibleTo(int connectionId, ulong entityId)
     {
         return interestManager.GetVisible(connectionId).Contains(entityId);
@@ -602,6 +604,12 @@ internal sealed class EntityPresenceReplicator(
         {
             if ((missed & kind) == 0)
             {
+                continue;
+            }
+
+            if (kind == MissedStates.Combatant && EncodeIncludedTag?.Invoke(entityId, connectionId) is { } personal)
+            {
+                sender.SendControl(peer, personal);
                 continue;
             }
 

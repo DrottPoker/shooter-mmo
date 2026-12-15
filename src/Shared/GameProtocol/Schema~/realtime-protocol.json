@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 59,
+    "version": 60,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -362,7 +362,20 @@
         { "name": "Decline", "value": 3 },
         { "name": "Leave", "value": 4 },
         { "name": "Remove", "value": 5 },
-        { "name": "Promote", "value": 6 }
+        { "name": "Promote", "value": 6 },
+        { "name": "Roll", "value": 7 },
+        { "name": "Pass", "value": 8 }
+      ]
+    },
+    {
+      "name": "PartyLootStatus",
+      "family": "Social",
+      "description": "A personal choice or result for one rare drop.",
+      "values": [
+        { "name": "Open", "value": 1 },
+        { "name": "Answered", "value": 2 },
+        { "name": "Won", "value": 3 },
+        { "name": "Lost", "value": 4 }
       ]
     },
     {
@@ -1479,7 +1492,7 @@
       "parameter": "intent",
       "fields": [
         { "name": "Kind", "type": "PartyIntentKind", "description": "Requested action." },
-        { "name": "TargetId", "type": "u64", "minimum": 1, "description": "Entity for Invite, invitation for Accept or Decline, seat for other actions." }
+        { "name": "TargetId", "type": "u64", "minimum": 1, "description": "Entity for Invite, invitation for Accept or Decline, roll for Roll or Pass, seat for other actions." }
       ]
     },
     {
@@ -1522,6 +1535,23 @@
       "parameter": "notice",
       "fields": [
         { "name": "Kind", "type": "PartyNoticeKind", "description": "The reason for the notice." }
+      ]
+    },
+    {
+      "name": "PartyLootRoll",
+      "id": 64,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "One character's choice or result for a rare drop.",
+      "parameter": "roll",
+      "fields": [
+        { "name": "RollId", "type": "u64", "minimum": 1, "description": "Worker assigned entry id." },
+        { "name": "DefinitionId", "type": "string", "maxLength": "MaximumDefinitionIdLength", "description": "Item definition." },
+        { "name": "Quantity", "type": "i32", "minimum": 1, "description": "Entire stack." },
+        { "name": "Status", "type": "PartyLootStatus", "description": "Personal status." },
+        { "name": "SecondsLeft", "type": "i32", "minimum": 0, "maximum": 30, "description": "Time left to choose." }
       ]
     },
     {
@@ -3143,7 +3173,7 @@
         {
           "name": "TaggedByEntityId",
           "type": "u64",
-          "description": "The player who tagged the Mob and alone gets its credit and loot, or 0 when no one has."
+          "description": "The player who tagged the Mob, or 0 when no one has."
         },
         {
           "name": "HealthRegenerationAmount",
@@ -3155,7 +3185,8 @@
           "name": "HealthRegenerationTick",
           "type": "u32",
           "description": "The server tick of the next regeneration step, or 0 when the amount is 0."
-        }
+        },
+        { "name": "TagIncludesViewer", "type": "bool", "description": "Whether the viewer held a seat at the first damaging hit." }
       ]
     },
     {

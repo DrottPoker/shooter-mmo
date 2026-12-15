@@ -9,7 +9,7 @@ using Mmorpg.WorldData.Quests;
 
 namespace Mmorpg.SimulationWorker.Corpses;
 
-public sealed record MobCorpseLootSeed(string DefinitionId, int Quantity);
+public sealed record MobCorpseLootSeed(string DefinitionId, int Quantity, bool Rare = false);
 
 // A quest drop that a dying Mob rolled for its corpse's owner, which GameService grants with the
 // quest's lineage up to what the quest still needs.

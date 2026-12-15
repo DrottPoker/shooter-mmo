@@ -194,6 +194,8 @@ internal sealed partial class QuestCommandHandler(
             || command.MobTags.Count > WorldActorCompiler.MaximumTagsPerActor
             || command.MobTags.Any(tag => !Identifiers.IsContentIdentifier(tag))
             || command.MobLevel is < 1 or > CombatContentRules.MaximumCharacterLevel
+            || command.CreditedPlayers is < 1 or > ProgressionRulesFormat.MaximumSharedKillPlayers
+            || command.MobGold < 0
             || command.MobExperiencePercent is < 0 or > ProgressionRulesFormat.MaximumMobExperiencePercent)
         {
             ItemTransactionContext.Reject(
@@ -213,7 +215,26 @@ internal sealed partial class QuestCommandHandler(
             command.CharacterId,
             command.MobLevel,
             command.MobExperiencePercent,
+            command.CreditedPlayers,
             cancellationToken));
+
+        // A full wallet must never cost a character its kill objectives or XP.
+        var gold = 0;
+        if (command.MobGold > 0)
+        {
+            var credit = await characterWallet.CreditAsync(
+                context.Scope,
+                command.CharacterId,
+                command.MobGold,
+                new CurrencyChangeSource(CurrencySourceKinds.MobKill, command.MobActorId, context.OperationId),
+                cancellationToken);
+            if (credit.Succeeded)
+            {
+                gold = command.MobGold;
+                context.Journal.TouchCharacter(command.CharacterId);
+            }
+        }
+
         var changed = await QuestProgression.CreditAsync(
             context,
             questDefinitions,
@@ -229,6 +250,8 @@ internal sealed partial class QuestCommandHandler(
                 command.CharacterId,
                 command.MobActorId,
                 command.MobLevel,
+                command.CreditedPlayers,
+                GoldGranted = gold,
                 ExperienceGained = experience.Gained,
                 LevelAfter = experience.After.Level,
                 Quests = changed

@@ -500,6 +500,7 @@ of every message type, generated from the schema:
 | 61 | `PartyState` | Social | Server to client | Social | Reliable ordered |
 | 62 | `PartyInvitation` | Social | Server to client | Social | Reliable ordered |
 | 63 | `PartyNotice` | Social | Server to client | Social | Reliable ordered |
+| 64 | `PartyLootRoll` | Social | Server to client | Social | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
 the owner channel 3, and the social channel 4, as [Channels](#channels) describes, and the client
@@ -524,7 +525,7 @@ a lost packet of one stream never holds back the others:
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
 | Owner | 3 | Intents and answers for items, corpses, world interaction, combat and abilities, looks, admin tools and quests. Also `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, `AdminStateChanged`, `GameServiceAvailabilityChanged` and the client's `LeaveRequest` |
-| Social | 4 | `PartyIntent`, `PartyState`, `PartyInvitation` and `PartyNotice` in order, independently of world and owner updates |
+| Social | 4 | `PartyIntent`, `PartyState`, `PartyInvitation`, `PartyNotice` and `PartyLootRoll` in order, independently of world and owner updates |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -1115,6 +1116,7 @@ item-state revision that holds the yield.
 - `PartyIntent` (60) carries the action and a nonzero id. `Invite` names a
   visible entity. `Accept` and `Decline` name an invitation. `Leave` names
   the sender's seat. `Remove` and `Promote` name another member's seat.
+  `Roll` and `Pass` name the open loot roll, independent of membership.
   A new membership gets a fresh seat id, even for the same character.
 - `PartyState` (61) replaces the roster at a newer revision in this session.
   It carries the leader's seat id and up to four seats in join order, each
@@ -1125,6 +1127,10 @@ item-state revision that holds the yield.
 - `PartyInvitation` (62) names the offer id and inviting character. Id zero
   with an empty name withdraws it. `PartyNotice` (63) carries a bounded
   outcome code for local display. Only the roster changes membership.
+- `PartyLootRoll` (64) identifies one stack by roll id, definition id and
+  quantity. `Open` includes the remaining seconds, up to 30. `Answered`
+  closes the local prompt. `Won` and `Lost` settle it. A rejoining player
+  receives only unanswered, unexpired choices.
 - These messages can arrive before world spawns and independently of combat
   and leave traffic. The client clears party state when its session ends.
 
@@ -1136,9 +1142,10 @@ item-state revision that holds the yield.
   failure, one of the stable codes in `RealtimeCombatErrorCodes`.
 - `CombatantState` (31) carries the health, maximum health, life state
   (`Alive`, `Dead`, or `Evading`), combat flag, attack target,
-  `TaggedByEntityId`, and health regeneration of a visible combatant with a
-  revision that only grows. `TaggedByEntityId` names the player who tagged a
-  Mob, or is 0. It follows every `EntitySpawn` and `WorldActorSpawn` of a
+  `TaggedByEntityId`, health regeneration and `TagIncludesViewer` with a
+  revision that only grows. The id names the first attacker or is zero.
+  The flag reports membership in the original tag, independent of current
+  party and distance. It follows every `EntitySpawn` and `WorldActorSpawn` of a
   combatant, so a client never shows a combatant without health. A dead
   combatant has 0 health, no target, and no regeneration, and nobody targets or
   tags itself. A viewer beyond the detail radius gets only the newest state,

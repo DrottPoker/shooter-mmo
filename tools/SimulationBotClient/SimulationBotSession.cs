@@ -571,6 +571,9 @@ public sealed class SimulationBotSession
             case RealtimeMessageType.PartyInvitation:
                 Decode<RealtimePartyInvitation>(packet, "invalid_party_invitation", RealtimeProtocol.TryDecodePartyInvitation, out _);
                 break;
+            case RealtimeMessageType.PartyLootRoll:
+                Decode<RealtimePartyLootRoll>(packet, "invalid_party_loot_roll", RealtimeProtocol.TryDecodePartyLootRoll, out _);
+                break;
             case RealtimeMessageType.PartyNotice:
                 Decode<RealtimePartyNotice>(packet, "invalid_party_notice", RealtimeProtocol.TryDecodePartyNotice, out _);
                 break;

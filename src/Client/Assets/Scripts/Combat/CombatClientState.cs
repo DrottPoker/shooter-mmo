@@ -338,6 +338,8 @@ namespace Mmorpg.Client.Combat
                 && first.LifeState == second.LifeState
                 && first.InCombat == second.InCombat
                 && first.TargetEntityId == second.TargetEntityId
+                && first.TaggedByEntityId == second.TaggedByEntityId
+                && first.TagIncludesViewer == second.TagIncludesViewer
                 && first.HealthRegenerationAmount == second.HealthRegenerationAmount
                 && (first.HealthRegenerationAmount > 0
                     || (first.Health == second.Health

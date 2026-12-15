@@ -82,7 +82,9 @@ internal sealed class PendingMobKillCredit(
     string mobActorId,
     IReadOnlyList<string> mobTags,
     int mobLevel,
-    int mobExperiencePercent)
+    int mobExperiencePercent,
+    int creditedPlayers = 1,
+    int mobGold = 0)
 {
     public Guid OperationId { get; } = operationId;
 
@@ -93,6 +95,8 @@ internal sealed class PendingMobKillCredit(
     public int MobLevel { get; } = mobLevel;
 
     public int MobExperiencePercent { get; } = mobExperiencePercent;
+
+    public int MobGold { get; } = mobGold;
 
     public int Attempts { get; set; }
 
@@ -115,6 +119,8 @@ internal sealed class PendingMobKillCredit(
             MobTags: MobTags,
             MobLevel: MobLevel,
             MobExperiencePercent: MobExperiencePercent,
+            CreditedPlayers: creditedPlayers,
+            MobGold: MobGold,
             ClientIntent: false);
     }
 }

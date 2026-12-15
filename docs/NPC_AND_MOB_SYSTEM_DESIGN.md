@@ -26,9 +26,8 @@ Implemented:
 - Shared resource nodes with live charges, depletion, respawn, and collision
   bounds that block movement.
 - Mob combat, brains, loot, live and durable corpses, and respawn, with the
-  tag that gives the first player who damages a Mob its credit and its loot,
-  and the contributor credit that gives every player who damaged a world boss a
-  corpse of their own.
+  [shared kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) on tagged Mobs and
+  individual rewards for boss contributors.
 - Central scheduling of NPCs and Mobs without per-actor tasks or durable rows.
 
 Planned: the dialogue, crafting, and trainer capabilities, which answer with an
@@ -179,11 +178,8 @@ Every actor definition contains at least:
   [Progression Rules](../content/README.md#progression-rules). NPCs and
   resource nodes leave it at 0. The worker sends both values with the kill
   credit of every credited player, and GameService grants the experience.
-- For a Mob: its kill credit, as
-  [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters) decides: `tag`, by
-  which the first player who damages it gets the credit and the loot, or
-  `contributors` for a world boss, which credits every player who damaged it
-  nearby.
+- A Mob uses `tag` for shared kills or `contributors` for individual boss
+  rewards under [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills).
 - Content tags used by authoring, queries, and future rule systems.
 
 The text and bounds limits are in
@@ -729,10 +725,9 @@ but never an interaction. The combat system produces its death, as
   [quest drops](QUEST_SYSTEM_DESIGN.md#quest-drops), which add personal
   entries after the Mob's own loot. An empty roll leaves no corpse.
 - Every player that the death credits gets a Mob kill credit when the Mob's
-  `experiencePercent` is above 0 or a quest of the catalog asks for kills of
-  it. The credit names the Mob's level and experience percent and commits in
-  the player's lane in kill order: GameService grants the experience of the
-  kill and counts it for the player's quests in one transaction, as
+  `experiencePercent` is above 0, the player's share includes Gold or a
+  quest asks for the kill. The credit commits in the player's lane in kill
+  order. GameService grants its XP, Gold and quest progress together, as
   [Quests](SERVICE_FEATURES.md#quests) describes.
 - The actor despawns once its corpse exists or its death has reached the
   viewers. Its respawn profile recreates the same compiled spawn instance with

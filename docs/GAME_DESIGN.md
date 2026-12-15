@@ -1288,20 +1288,15 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
   wolf pelts that the vendor buys. Normal Mob corpses are short-lived, and a
   boss can keep a durable corpse like a player's; the corpse rules are in
   [Mob Corpse Lifecycle](INVENTORY_AND_DEATH_LOOT_DESIGN.md#mob-corpse-lifecycle).
-- The first player who damages a Mob tags it, as in World of Warcraft Classic.
-  Only the tagger gets credit for the kill, which counts for quests and later for
-  experience, and only the tagger may loot the corpse. Other players see that
-  someone else tagged the Mob because its nameplate turns grey, and they may
-  still fight it. How a party shares a tag and what it brings is in
-  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills).
-- A tag lasts until the Mob dies or gives up and walks home, so a Mob that
-  resets is free for everyone again. The tagger gets credit only within 100 m
-  of the Mob when it dies. A Mob that credits no one, because its tagger left or
-  is too far away, leaves a corpse that everyone may loot.
-- Selected world bosses give contributor credit instead, set in their content:
-  every player who damaged the boss during the fight and is within 100 m when
-  it dies gets credit, and each of them gets a loot roll of their own, which
-  only that player sees in the corpse. Such a boss is never tagged.
+- The first damaging hit tags a Mob for the attacker and their party at
+  that instant. Other players see a grey nameplate and may still fight it.
+  The tag clears when the Mob gives up and walks home.
+- Kill credit requires a character in the World within 100 m of the Mob at
+  death. A Mob that credits nobody leaves its item drops open to everyone.
+  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) defines the recipients,
+  the experience split and how players share the loot.
+- Selected world bosses have no tag. Damage dealers and qualifying healers
+  within the same range receive individual credit and personal loot.
 - The Feral Alpha is the first boss: stronger than a wolf, slower to return,
   with a durable corpse, and with contributor credit.
 - Player and Mob values are tuned together: the starting weapon values keep a

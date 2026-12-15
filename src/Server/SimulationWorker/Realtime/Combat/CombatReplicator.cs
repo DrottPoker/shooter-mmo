@@ -247,11 +247,24 @@ internal sealed class CombatReplicator(
     // combatant without health.
     public void OnSpawnSent(IRealtimePeerConnection peer, ulong entityId)
     {
-        var packet = EncodeState(entityId);
+        var packet = EncodeIncludedTag(entityId, peer.Id) ?? EncodeState(entityId);
         if (packet is not null)
         {
             sender.SendControl(peer, packet);
         }
+    }
+
+    // At most four viewers need the personal variant, including during a far refresh.
+    public byte[]? EncodeIncludedTag(ulong entityId, int connectionId)
+    {
+        if (combatants.TryGet(entityId, out var mob) && mob.TagEntityId != 0
+            && peers.TryGetAuthenticatedPeer(connectionId, out var context, out _)
+            && context.Session is { } viewer && mob.IncludesViewer(viewer.CharacterId))
+        {
+            return RealtimeProtocol.EncodeCombatantState(mob.ToState(clock.ServerTick, healthRegenerationPerSecond, true));
+        }
+
+        return null;
     }
 
     // The combatant's state now, encoded, or null for an entity that is no combatant.
@@ -299,12 +312,15 @@ internal sealed class CombatReplicator(
         combatant.ReplicatedLifeState = combatant.LifeState;
         presence.CollectChangeRecipients(combatant.EntityId, MissedStates.Combatant, urgent, -1, recipients);
         byte[]? packet = null;
+        byte[]? included = null;
         foreach (var connectionId in recipients)
         {
-            if (peers.TryGetAuthenticatedPeer(connectionId, out _, out var peer))
+            if (peers.TryGetAuthenticatedPeer(connectionId, out var context, out var peer))
             {
-                packet ??= RealtimeProtocol.EncodeCombatantState(combatant.ToState(serverTick, healthRegenerationPerSecond));
-                sender.SendControl(peer, packet);
+                var member = context.Session is { } viewer && combatant.IncludesViewer(viewer.CharacterId);
+                ref var state = ref (member ? ref included : ref packet);
+                state ??= RealtimeProtocol.EncodeCombatantState(combatant.ToState(serverTick, healthRegenerationPerSecond, member));
+                sender.SendControl(peer, state);
             }
         }
     }

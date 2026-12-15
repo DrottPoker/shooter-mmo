@@ -2360,23 +2360,18 @@ from the item catalog, and Mob values from the actor catalog. The combat model i
   after its death reached the viewers, and its spawn instance returns after its
   respawn profile's delay with a new runtime and entity id. Respawn timers reset
   on a worker restart.
-- A Mob whose content gives `tag` kill credit, every Mob today, is tagged by the
-  first character whose hit damages it, never by a dodged attack; a later hit
-  by someone else never takes the tag over. `CombatantState.TaggedByEntityId`
-  names the tagger to every viewer, and a tagger that rejoins keeps the tag
-  under its new entity. The tag
-  clears when the Mob gives up the fight and evades. When the Mob dies, it
-  credits its tagger only while the tagger is in the world within the combat
-  rules' kill credit range, 100 m, of the Mob, dead or alive; otherwise it
-  credits no one. A Mob with `contributors` kill credit, the Feral Alpha, is
-  never tagged: it remembers every character whose hit damaged it in the fight,
-  forgets them when it evades, and credits each one in the world within the same
-  range. The corpse of a tagged Mob belongs to the credited character. A Mob with
-  contributor credit rolls its loot once for every credited character, in
-  character id order, and leaves each its own corpse, whose id derives from the
-  death and the character. The corpses of one death share a loot group, and a
-  Mob that credits no one leaves one corpse that belongs to everyone. The Mob
-  despawns once every corpse exists or can never be created.
+- `MobKillCredits` resolves [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills)
+  once at death. A tagged Mob freezes character and seat ids on first
+  damage. Rejoining updates only the tagger's entity id. The roster owns
+  separate cursors for ordinary stacks and spare Gold, retained by tagged
+  Mobs after disband. A boss keeps separate sets of damage dealers and
+  healers until reset. The union prevents duplicate credit.
+- The worker sends the same recipients to quest credit and loot planning.
+  `PartyLootRolls` checks the character and the deadline on the loop.
+  The worker captures quest candidates at death and holds the dead actor
+  until rare choices close. Each nonempty share gets one protected corpse
+  in the death's loot group. With no recipients, item drops are public.
+  The Mob despawns when every corpse exists or can never be created.
 - A disconnect does not cancel combat work. The session stays until the death
   and the last arrow batch committed and is released afterwards, and a leave
   waits for the same work. A worker that stops commits the uncommitted shots it
@@ -3059,8 +3054,10 @@ module and its tables are in [GameService Modules](GAME_SERVICE_MODULES.md).
     describes.
   - `credit_mob_kill` credits one kill of the Mob that `mobActorId`, at most 32
     `mobTags`, `mobLevel`, 1 to 10,000, and `mobExperiencePercent`, 0 to
-    100,000, describe: it grants the experience that the
-    [progression rules](../content/README.md#progression-rules) give a
+    100,000, describe. The worker supplies `creditedPlayers` (1 to 4,
+    default 1) and the preassigned `mobGold` (nonnegative integer, default 0).
+    The transaction credits the Gold share once, grants XP under the
+    [progression rules](../content/README.md#progression-rules) for a
     character of its level for the Mob, and counts one kill for every matching
     kill objective of the character's current steps. A kill that no step asks
     for changes no quest, and an active quest that the catalog does not hold

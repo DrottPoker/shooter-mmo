@@ -53,6 +53,8 @@ internal sealed class SimulationQuestMutationService(
             || request.MobTags?.Any(tag => !Identifiers.IsContentIdentifier(tag)) == true
             || request.MobLevel is < 1 or > CombatContentRules.MaximumCharacterLevel
             || request.MobExperiencePercent is < 0 or > ProgressionRulesFormat.MaximumMobExperiencePercent
+            || request.CreditedPlayers is < 1 or > ProgressionRulesFormat.MaximumSharedKillPlayers
+            || request.MobGold < 0
             || request.Level < 1
             || request.Level > characterProgression.MaximumLevel
             || request.Experience is < 1 or > AdminExperienceRules.MaximumGrant
@@ -149,7 +151,9 @@ internal sealed class SimulationQuestMutationService(
                         request.MobActorId!.Trim(),
                         request.MobTags!.Select(tag => tag?.Trim() ?? string.Empty).ToArray(),
                         request.MobLevel!.Value,
-                        request.MobExperiencePercent!.Value)),
+                        request.MobExperiencePercent!.Value,
+                        request.CreditedPlayers,
+                        request.MobGold)),
                 cancellationToken),
             QuestOperationKinds.TurnInQuest => transactionService.ExecuteAsync(
                 new ItemTransactionRequest<TurnInQuestCommand>(

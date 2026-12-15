@@ -1182,7 +1182,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
-| `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
+| `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice`, `PartyLootRoll` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, `PartyLootRollReceived`, pending rolls, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -5620,6 +5620,12 @@ clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
 
 ## Party Client
+
+The channel holds pending loot choices in deadline order for the session.
+The HUD shows the first stack below the party frames. It uses a local
+countdown for display and waits for the server to close the choice.
+Leaving a party does not clear a choice. Nameplates use the combat
+state's viewer flag, so roster updates cannot move a tag.
 
 `PartyHud` presents the latest session roster below the player frame. The
 channel retains the last revision even for an empty roster and clears it

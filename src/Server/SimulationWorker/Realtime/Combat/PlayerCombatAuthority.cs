@@ -12,6 +12,7 @@ using Mmorpg.SimulationWorker.Items;
 using Mmorpg.SimulationWorker.Quests;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldActors;
+using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.SimulationWorker.Realtime;
@@ -262,6 +263,7 @@ internal sealed class PlayerCombatAuthority(
         if (questOperations is null
             || questProgress is null
             || (mob.Definition.ExperiencePercent <= 0
+                && !credits.Any(credit => credit.Gold > 0)
                 && !questProgress.MayCountKill(mob.Definition.Id, mob.Definition.Tags)))
         {
             return;
@@ -282,7 +284,9 @@ internal sealed class PlayerCombatAuthority(
                 mob.Definition.Id,
                 mob.Definition.Tags.ToArray(),
                 mob.Definition.Level,
-                mob.Definition.ExperiencePercent)
+                mob.Definition.ExperiencePercent,
+                mob.Definition.KillCredit == WorldActorKillCreditIds.Tag ? credits.Count : 1,
+                credit.Gold)
             {
                 StartedAt = availability.AvailableTime
             };
@@ -738,7 +742,8 @@ internal sealed class PlayerCombatAuthority(
     // went left its quest log and its progression with it, so GameService decides its credits.
     private bool ShouldSend(PlayerCombatSession combatSession, PendingMobKillCredit credit)
     {
-        return (credit.MobExperiencePercent > 0
+        return credit.MobGold > 0
+            || (credit.MobExperiencePercent > 0
                 && (progression?.GivesExperience(combatSession.Session.CharacterId, credit.MobLevel) ?? true))
             || combatSession.AwaitingRelease
             || questProgress!.CountsKill(combatSession.Session, credit.MobActorId, credit.MobTags);
@@ -777,6 +782,12 @@ internal sealed class PlayerCombatAuthority(
         }
 
         var outcome = completed.Outcome;
+        if (outcome.ItemStateChange is { } items && !combatSession.Detached
+            && peers.TryGetCurrentPeer(combatSession.Context, out var owner))
+        {
+            sender.SendControl(owner, RealtimeProtocol.EncodeOwnerItemStateChanged(items));
+        }
+
         ApplyProgression(combatSession, outcome);
         SendQuestLogChange(combatSession, outcome.QuestLogChange);
         var waitsForReconnect = !outcome.Succeeded

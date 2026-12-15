@@ -104,6 +104,7 @@ internal sealed class CharacterWallet : ICharacterWallet
                 or CurrencySourceKinds.VendorSale
                 or CurrencySourceKinds.Insurance
                 or CurrencySourceKinds.Development
+                or CurrencySourceKinds.MobKill
                 or CurrencySourceKinds.QuestReward
                 or CurrencySourceKinds.AdminGrant))
         {

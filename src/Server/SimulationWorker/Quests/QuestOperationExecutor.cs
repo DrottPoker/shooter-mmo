@@ -54,7 +54,9 @@ public sealed record QuestOperation(
     int? MobExperiencePercent = null,
     int? Level = null,
     long? Experience = null,
-    long? Currency = null)
+    long? Currency = null,
+    int CreditedPlayers = 1,
+    int MobGold = 0)
 {
     public Guid ReportedOperationId => ClientIntent ? OperationId : Guid.Empty;
 }
@@ -167,7 +169,9 @@ public sealed class QuestOperationExecutor(
             operation.MobExperiencePercent,
             operation.Level,
             operation.Experience,
-            operation.Currency);
+            operation.Currency,
+            operation.CreditedPlayers,
+            operation.MobGold);
         var result = await gameServiceClient.MutateSimulationQuestsAsync(
             session.SimulationSessionId,
             request,

@@ -1193,7 +1193,7 @@ namespace Mmorpg.Client.Tests.EditMode
             long revision = 1)
         {
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            return new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0);
+            return new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false);
         }
 
         private static RealtimeOwnerCombatState Owner(

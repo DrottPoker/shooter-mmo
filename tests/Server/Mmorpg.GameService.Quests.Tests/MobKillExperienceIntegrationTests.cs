@@ -84,6 +84,31 @@ public sealed class MobKillExperienceIntegrationTests
         await EconomyAudit.AssertCleanAsync(context);
     }
 
+    [PostgresIntegrationFact]
+    public async Task SharedKillReplayCreditsTheQuestExperienceAndGoldOnce()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var (_, player, session) = await JoinAsync(context, "shared_hunter");
+        var id = player.Character.Id;
+        ItemScenarioWorld.AssertCommitted(await ExecuteAsync(context, session, new AcceptQuestCommand(id, Wolves), Mira));
+        var operation = Guid.NewGuid();
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var result = await RouteAsync(
+                context, session, "credit_mob_kill", null, null, mobActorId: Wolf, mobTags: ["wolf"],
+                mobLevel: 1, mobExperiencePercent: 100, operationId: operation, creditedPlayers: 2, mobGold: 3);
+            Assert.Equal(11, ProgressionOf(result).ExperienceGained);
+            Assert.Equal(1, Assert.Single(QuestLogOf(result.Value!)!.Quests).Objectives.Single().Progress);
+        }
+
+        Assert.Equal((1, 11L), await StoredAsync(context, id));
+        await using var connection = await context.DataSource.OpenConnectionAsync();
+        Assert.Equal(3, await connection.QuerySingleAsync<long>(
+            "select delta from character_currency_ledger where item_operation_id = @Operation and source_kind = 'mob_kill'",
+            new { Operation = operation }));
+        await EconomyAudit.AssertCleanAsync(context);
+    }
+
     // A replayed turn-in returns the stored result, so its experience reward counts once.
     [PostgresIntegrationFact]
     public async Task AReplayedTurnInGrantsItsExperienceOnce()

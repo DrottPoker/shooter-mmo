@@ -20,6 +20,7 @@ internal static class CurrencyLedgerAuditChecks
         CurrencySourceKinds.VendorSale,
         CurrencySourceKinds.Insurance,
         CurrencySourceKinds.Development,
+        CurrencySourceKinds.MobKill,
         CurrencySourceKinds.QuestReward,
         CurrencySourceKinds.AdminGrant
     ];
@@ -32,6 +33,7 @@ internal static class CurrencyLedgerAuditChecks
         CurrencySourceKinds.VendorPurchase,
         CurrencySourceKinds.VendorSale,
         CurrencySourceKinds.Insurance,
+        CurrencySourceKinds.MobKill,
         CurrencySourceKinds.QuestReward,
         CurrencySourceKinds.AdminGrant
     ];

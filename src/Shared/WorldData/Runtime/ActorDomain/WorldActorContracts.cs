@@ -413,6 +413,7 @@ namespace Mmorpg.WorldData.Actors
     public sealed class WorldActorLootProfileAuthoringEntry
     {
         public string Id;
+        public int Gold;
         public WorldActorLootEntryAuthoringEntry[] Entries;
     }
 
@@ -423,6 +424,7 @@ namespace Mmorpg.WorldData.Actors
         public int MinimumQuantity;
         public int MaximumQuantity;
         public int ChanceBasisPoints;
+        public bool Rare;
     }
 
     [Serializable]
@@ -680,6 +682,7 @@ namespace Mmorpg.WorldData.Actors
     public sealed class WorldActorLootProfileDefinition
     {
         public string Id;
+        public int Gold;
         public WorldActorLootEntryDefinition[] Entries;
         public string StructuralFingerprint;
     }
@@ -691,6 +694,7 @@ namespace Mmorpg.WorldData.Actors
         public int MinimumQuantity;
         public int MaximumQuantity;
         public int ChanceBasisPoints;
+        public bool Rare;
     }
 
     [Serializable]

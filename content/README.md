@@ -1289,7 +1289,7 @@ section is refused for the unknown property.
 | `player.manaRegenerationPerSecond` | 1, the mana a character out of combat regains every second | 0 to 1,000,000 |
 | `player.equipmentLockoutSeconds` | 1 | 0 to 30 |
 | `ammunition.batchIntervalSeconds` | 5, the time after the first uncommitted shot until the worker commits the spent arrows | 0.5 to 60 |
-| `mobs.killCreditRangeMeters` | 100, the distance from a dying Mob within which its tagger gets the kill credit and the loot | 1 to 1,000 |
+| `mobs.killCreditRangeMeters` | 100, the distance from a dying Mob within which each eligible player receives kill credit | 1 to 1,000 |
 | `ruleSets` | `mvp-open-risk` with `playerVersusPlayer` `true` | 1 to 64 rule sets with unique, lowercase, sorted ids |
 
 Every Shard in the GameService topology names a rule set, and the worker stops
@@ -1318,6 +1318,7 @@ describes.
 | `levelCurve.roundExperienceTo` | 10, the multiple the experience of a level is rounded to | 1 to 1,000,000 |
 | `mobExperience.atLevelOne` | 20, what a level 1 Mob gives | 1 to 1,000,000 |
 | `mobExperience.perLevel` | 5, what each Mob level adds | 0 to 1,000,000 |
+| `mobExperience.partyBonusPercent` | 10, extra XP percent per additional credited player before division | 0 to 100 |
 | `levelDifference.minimumLevels` | 5, the smallest distance of every rail, so the rails work at low levels | 0 to 10,000 |
 | `levelDifference.higherLevelsCountedPercent` | 25, how far above the character, in percent of its level, a Mob still counts as its own level | 0 to 10,000 |
 | `levelDifference.fullExperienceBelowPercent` | 25, how far below the character, in percent of its level, a Mob still gives full experience | 0 to 10,000, at most `noExperienceBelowPercent` |
@@ -1844,11 +1845,13 @@ for a `gathering` capability.
    gives, 100 for a new Mob, and choose the profiles under
    `Combat And Lifecycle`: damage policy, activity, respawn,
    combat, brain, locomotion, and loot profile, corpse persistence (`Live` or
-   `Durable`), corpse lifetime, and `Kill Credit`: `Tagger`, whose first
-   attacker alone gets the credit and the loot, or `Contributors` for a world
-   boss, such as the Feral Alpha, which credits everyone who damaged it nearby
-   and gives each a corpse of their own. NPCs and resource nodes show a note
-   instead, because they are always invulnerable.
+   `Durable`), corpse lifetime, and `Kill Credit`. Use `Tagger` for
+   [shared kills](../docs/SOCIAL_SYSTEM_DESIGN.md#shared-kills) or
+   `Contributors` for personal boss rolls. In `actors/catalog.json`, a
+   loot profile can set `gold` to a nonnegative whole amount (default 0).
+   A profile with Gold may have an empty entries array. Set an entry's
+   `rare` flag to true for Roll or Pass on shared kills (default false).
+   NPCs and resource nodes show a note because they are invulnerable.
 4. Set the `Authoritative Interaction Bounds`, `Local Center` and `Size`, which
    a front-view preview draws. For a resource node also set `Collision Center`
    and `Collision Size`, the box that blocks walking; for NPCs and Mobs both stay

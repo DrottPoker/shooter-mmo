@@ -60,6 +60,7 @@ public interface ICharacterProgression
         Guid characterId,
         int mobLevel,
         int mobExperiencePercent,
+        int creditedPlayers,
         CancellationToken cancellationToken);
 
     // Locks the active character FOR NO KEY UPDATE, sets its level, and sets its experience to 0.

@@ -31,7 +31,7 @@ public static class MobLootRoller
             var quantity = random.NextInclusive(entry.MinimumQuantity, entry.MaximumQuantity);
             if (quantity > 0)
             {
-                loot.Add(new MobCorpseLootSeed(entry.DefinitionId, quantity));
+                loot.Add(new MobCorpseLootSeed(entry.DefinitionId, quantity, entry.Rare));
             }
         }
 

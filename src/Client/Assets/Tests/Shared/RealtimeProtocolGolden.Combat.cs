@@ -519,7 +519,8 @@ namespace Mmorpg.SharedTests
                 targetEntityId,
                 taggedByEntityId,
                 healthRegenerationAmount,
-                healthRegenerationTick);
+                healthRegenerationTick,
+                false);
         }
 
         private static RealtimeCombatEvent AttackReleasedModel()
@@ -678,7 +679,8 @@ namespace Mmorpg.SharedTests
                 .U64(targetEntityId)
                 .U64(taggedByEntityId)
                 .I32(healthRegenerationAmount)
-                .U32(healthRegenerationTick);
+                .U32(healthRegenerationTick)
+                .U8(0);
         }
 
         private static Wire CombatEventBatchWire(params Wire[] events)

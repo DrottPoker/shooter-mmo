@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "fe976c3219b03d482cfbf05612efd578063e6111190641a214c9a81a6dd2bc1f",
+  "revision": "24b20cdfc142bd5d93f51d61bfae0f9cef3a987f9d9d61ad06968bf16b680e00",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -1789,12 +1789,24 @@
       "text": "Leave"
     },
     {
+      "key": "ui/party/lost",
+      "text": "Another player won {item}."
+    },
+    {
       "key": "ui/party/manage",
       "text": "..."
     },
     {
+      "key": "ui/party/pass",
+      "text": "Pass"
+    },
+    {
       "key": "ui/party/promote",
       "text": "Make leader"
+    },
+    {
+      "key": "ui/party/rare",
+      "text": "Rare drop  \u00B7  {seconds}s"
     },
     {
       "key": "ui/party/remove",
@@ -1803,6 +1815,10 @@
     {
       "key": "ui/party/removed",
       "text": "You were removed from the party."
+    },
+    {
+      "key": "ui/party/roll",
+      "text": "Roll"
     },
     {
       "key": "ui/party/select",
@@ -1815,6 +1831,10 @@
     {
       "key": "ui/party/unavailable",
       "text": "That player is unavailable."
+    },
+    {
+      "key": "ui/party/won",
+      "text": "You won {item}. Collect it from the corpse."
     },
     {
       "key": "ui/progression/experience",

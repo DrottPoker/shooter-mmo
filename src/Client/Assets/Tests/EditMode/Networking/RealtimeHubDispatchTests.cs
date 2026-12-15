@@ -331,6 +331,13 @@ namespace Mmorpg.Client.Tests.EditMode
                         "PartyInvitationChanged")
                     .WhileLeaving(Reaction.Ignored);
                 yield return Feature(
+                        RealtimeMessageType.PartyLootRoll,
+                        PartyLootRoll,
+                        RealtimeProtocol.EncodePartyLootRoll,
+                        "party_loot_roll",
+                        "PartyLootRollReceived")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
                         RealtimeMessageType.PartyNotice,
                         PartyNotice,
                         RealtimeProtocol.EncodePartyNotice,

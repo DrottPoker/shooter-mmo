@@ -24,6 +24,31 @@ public sealed class ProgressionRulesTests
         Assert.Equal(experience, Rules.Value.ExperienceToNextLevel(level));
     }
 
+    [Theory]
+    [InlineData(1, 200)]
+    [InlineData(2, 110)]
+    [InlineData(3, 80)]
+    [InlineData(4, 65)]
+    public void SharedKillsUseTheCreditedCountAndRoundOnlyAtTheEnd(int count, long expected)
+    {
+        Assert.Equal(expected, Rules.Value.KillExperience(1, 1, 1000, count));
+        Assert.Equal(0, Rules.Value.KillExperience(200, 200, 100, count));
+        Assert.Equal(0, Rules.Value.KillExperience(87, 44, 100, count));
+        Assert.Equal(Math.Max(1L, (long)Math.Floor(340m * 21m / 22m * (100 + 10 * (count - 1)) / (100m * count))),
+            Rules.Value.KillExperience(87, 65, 100, count));
+    }
+
+    [Fact]
+    public void PartyBonusIsBoundedContentAndDoesNotChangeTheLevelCurve()
+    {
+        var document = LoadDocument();
+        document.mobExperience.partyBonusPercent = 0;
+        var rules = ProgressionRules.FromDocument(document);
+        Assert.Equal(10, rules.KillExperience(1, 1, 100, 2));
+        Assert.Equal(100, rules.ExperienceToNextLevel(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => rules.KillExperience(1, 1, 100, 5));
+    }
+
     [Fact]
     public void TheHighestLevelNeedsTheSumOfEveryLevelBelowIt()
     {

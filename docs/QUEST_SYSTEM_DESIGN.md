@@ -84,7 +84,7 @@ Planned: everything else in this document.
 | How a quest is structured | Ordered steps. Each step holds one or more objectives, done in any order, and the quest is turned in at its turn-in NPC after the last step. |
 | What an objective can ask for | Kill Mobs, collect items, deliver items to an NPC, talk to an NPC, and gather from resource nodes. More kinds follow; see [Planned Objective Kinds](#planned-objective-kinds). |
 | Where quests are made | One content file per quest, edited in Quest Studio or by hand and checked by one compiler. |
-| Who gets credit for a kill | The player who tagged the Mob, or, for a Mob with contributor credit, every player it credits, as [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters) decides. |
+| Who gets credit for a kill | Each character credited by [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills), once per kill. |
 | How quest drops reach a player | As a personal entry in the Mob's corpse that only that player sees and loots. |
 | What a quest rewards | Gold, experience, items, and one item of the player's choice. |
 | Who owns quest state | GameService, in the same transactions as items and Gold. |
@@ -239,9 +239,7 @@ written in English like the other content.
 - A kill objective lists Mob actor definition ids, such as `mob.feral_wolf`, or
   names one actor tag, such as `wolf`, which counts every Mob with that tag.
 - Every kill that credits the character counts once, wherever the Mob dies.
-  Credit follows the tagging rules of
-  [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters): the tagger, or
-  every credited player of a Mob with contributor credit.
+  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) decides credit.
 - Players are never targets, and a player kill counts for no quest.
 
 ### Collect

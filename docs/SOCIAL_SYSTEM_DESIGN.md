@@ -12,9 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first slice](#first-slices) is playable on a single Shard. The sections
-marked **Implemented** describe that slice. Shared rewards, chat and the
-separate SocialService are still planned. [Decisions](#decisions) are settled.
+The [first two slices](#first-slices) are playable on a single Shard.
+Parties and shared rewards are **Implemented**. Chat and the separate
+SocialService are still planned. [Decisions](#decisions) are settled.
 The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
@@ -102,7 +102,7 @@ when its worker restarts.
 
 ### Shared Kills
 
-**Proposed**
+**Implemented**
 
 - When the first damaging hit tags a Mob, the worker records the character ids
   holding seats in the tagger's party, or just the tagger when playing alone.
@@ -140,8 +140,13 @@ apply. With two or more, the worker divides the roll at death.
 - Only the assigned character can take an entry, by hand or through
   [Loot all](INVENTORY_AND_DEATH_LOOT_DESIGN.md#loot-all). An item that
   does not fit stays reserved in the corpse until claimed or expired.
-  GameService applies each claimed Gold share once under the
+  The worker claims each Gold share automatically with kill credit. GameService
+  applies the share once under the
   [currency rules](INVENTORY_AND_DEATH_LOOT_DESIGN.md#character-currency).
+  If the whole share would exceed the balance limit, XP and quest progress
+  still count and the wallet stays unchanged.
+- The worker opens the corpse for looting once all its rolls close. The
+  lifetime starts then. No current tagged Mob drops Gold or rare items.
 - [Quest drops](QUEST_SYSTEM_DESIGN.md#quest-drops) roll separately for each
   credited player who needs them. Only that player sees and can take them.
 
@@ -168,7 +173,7 @@ bonus.
 #### World Bosses
 
 For a boss with [contributor credit](GAME_DESIGN.md#mobs-and-encounters),
-extend the damage rule to healing. A player contributes by damaging the boss
+a player contributes by damaging the boss
 or by restoring missing health to another player who has already damaged it
 in this fight. Healing a full health target or merely sharing a party gives
 no credit. A reset clears both kinds of contribution.
@@ -540,17 +545,16 @@ shared PostgreSQL server affects both services.
   describes. Their state stays on the loop thread. Invitations, chat delivery
   and loot choices use local state, so they need no service call per action.
 - Extend the existing [Social family](REALTIME_PROTOCOL.md#parties) with
-  chat, reports and rare item choices. Its own reliable ordered channel
+  chat and reports. Its own reliable ordered channel
   keeps a lost packet or a burst of chat from holding up combat or items.
 - Party state names each member's character id and current entity id. The
   worker tells each viewer separately whether a tag includes their character,
   since the party can change during the fight.
 - The worker retains the party's loot rotation until its last tag and roll
-  end, even if the party disbands. A shared live corpse tracks its credited
-  characters, open rolls and owner per entry. The worker checks the character
-  and entry on every choice and claim. Retries reuse the outcome and grant id.
-- A durable boss corpse still has one owner per contributor. A tagged Mob
-  needs durable support for shared claims before it can use a durable corpse.
+  end, even if the party disbands. It accepts choices by character and roll
+  id, then groups the assigned entries and quest drops by owner under one
+  loot group. Both live and durable corpses enforce that ownership on every
+  claim. Retries reuse the outcome and grant id.
 - A kill credit carries the number of characters sharing the kill, fixed at
   death. GameService applies the split in the transaction that grants the
   experience. Each boss contributor receives an individual credit.
@@ -625,7 +629,7 @@ Each slice is playable by itself. The first three need no new process.
 
 1. **Implemented**. Parties on the worker have invitations, seats, leadership,
    party frames and friendly targeting between members.
-2. Shared kills with protected credit, party loot, quest progress, experience
+2. **Implemented**. Shared kills with protected credit, party loot, quest progress, experience
    and world boss credit for healers.
 3. Shard chat with channels, optional Say bubbles, account and character
    limits, session silencing, chat mutes and a chat workload for stress tests.
