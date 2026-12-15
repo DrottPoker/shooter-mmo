@@ -33,6 +33,7 @@ namespace Mmorpg.Client.Editor
         public const string FeralAlphaMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralAlpha.mat";
         public const string FeralWolfPlaceholderMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralWolf.mat";
         public const float FeralAlphaScale = 1.3f;
+        public const float ScorpionScale = 1.15f;
         public static readonly Color FeralAlphaTint = new Color(0.58f, 0.55f, 0.56f, 1f);
         // The model's child in every creature prefab.
         public const string ModelName = "Model";
@@ -57,7 +58,7 @@ namespace Mmorpg.Client.Editor
             BuildCreature(WolfModel, WolfController, WolfWalkSpeed, WolfRunSpeed,
                 (FeralWolfPrefab, 1f, null), (FeralAlphaPrefab, FeralAlphaScale, BuildAlphaMaterial()));
             BuildCreature(ScorpionModel, ScorpionController, ScorpionWalkSpeed, ScorpionRunSpeed,
-                (ScorpionPrefab, 1f, null));
+                (ScorpionPrefab, ScorpionScale, null));
             AssetDatabase.DeleteAsset(FeralWolfPlaceholderMaterial);
             AssetDatabase.SaveAssets();
         }
