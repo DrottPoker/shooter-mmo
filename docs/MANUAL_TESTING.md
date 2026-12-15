@@ -1054,8 +1054,8 @@ interface away from a text field; see
    Expected result: each press closes one thing and nothing else: the question,
    Equipment, the quest log, the storage window, Inventory, and then the
    interaction panel with Mira's interaction. The panel then shows
-   `The interaction closed.`, which the seventh Escape dismisses; an eighth
-   changes nothing.
+   `The interaction closed.`, which the seventh Escape dismisses. With no
+   target left, the eighth opens the game menu. Press Escape to close it.
 3. Press B and L, click the Inventory window's frame, and press Escape.
    Expected result: Inventory closes first, although the quest log opened after
    it, and the next Escape closes the quest log.
@@ -1072,6 +1072,23 @@ interface away from a text field; see
    attack ends. Choose `Pick a spot` in the Admin menu's `Movement` tab and
    press Escape. Expected result: `Teleport cancelled.`, and the Admin menu stays
    open until the next Escape.
+
+### Game Menu
+
+1. Join Development World 2. Select a target, open Inventory with B and the
+   quest log with L. Press Escape four times. Each press does one thing,
+   in order. The log closes, Inventory closes, the target clears, and the
+   game menu opens.
+2. Click the ground beside the menu and press B and Tab. The character stays
+   put, Inventory stays closed and no target appears. Click `Settings` and
+   visit `Game`, `Interface`, `Graphics`, `Keybindings` and `Sound`. The
+   heading follows the selection and each page says `No options available yet.`
+3. Press Escape twice. The first returns to the game menu and the second
+   closes it. Open it again and double-click `Logout`. Expect one leave and
+   the same countdown as in [Leave And Log Out](#leave-and-log-out). Click
+   `Enter World` without signing in again.
+4. Open the menu and click `Exit Game`. The player closes. In the Editor,
+   Play Mode stops and the Editor stays open.
 
 ### Busy Buttons And Lost Connections
 

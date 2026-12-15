@@ -21,7 +21,7 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 | Middle mouse button, dragged | Turns and tilts the camera |
 | Arrow keys | Left and right turn the camera, up and down tilt it |
 | Scroll wheel | Zooms the camera |
-| `Escape` | Closes one thing per press, the top-most first: an open question such as `SPLIT STACK`, the text field you type in, the world menu, an item on the pointer, a dragged ability or action bar slot, or an Admin teleport pick, then the newest open window, menu, or panel; with nothing open it releases the [target](#combat), ends the attack, and closes the open interaction or corpse |
+| `Escape` | Closes one thing per press, starting with a question, a focused text field, the world menu, a pointer action, then the newest window, menu, or panel. With no interface open it releases the [target](#combat), ends the attack and cancels an interaction or approach. With nothing to clear it opens the game menu. |
 | `Tab` | Makes the next hostile in front of the camera the [target](#combat) |
 | `B` or `I` | Opens or closes the Inventory window |
 | `C` | Opens or closes the Equipment window |
@@ -42,6 +42,13 @@ the inventory search, `B`, `I`, `C`, `L`, `K`, `Tab`, `F2`, and `F3` are text an
 do nothing, and `Escape` only leaves the field. The cursor always stays visible and
 free. There is no keyboard movement, sprint, jump, or aim. Gamepad
 bindings and player-configurable rebinding are not implemented.
+
+The game menu keeps the World running and takes the pointer and keyboard.
+`Escape` or the close button closes it. `Settings` opens five categories,
+`Game`, `Interface`, `Graphics`, `Keybindings` and `Sound`. Each shows a
+placeholder. `Back`, the close button or `Escape` returns to the game menu.
+`Logout` returns to CharacterSelect with the account still signed in.
+`Exit Game` closes the client or stops Play Mode in the Editor.
 
 ## Account Entry Flow
 
@@ -134,9 +141,9 @@ are not implemented.
   minutes if it is up to date.` when the versions differ in a way that has no
   order. There is no way to play on a shard of another version, and no update
   inside the game yet: a new game comes from where the game is distributed.
-- `Leave Shard` in the Debug menu waits until the worker confirms the leave and
-  then returns to CharacterSelect. While a lost connection is restored, it
-  returns at once.
+- `Logout` in the game menu and `Leave Shard` in the Debug menu both wait for
+  the worker to confirm the leave before returning to CharacterSelect. During
+  a reconnect they return at once.
 - A lost connection keeps the World on screen. A notice in the upper middle of
   the screen says `CONNECTION LOST` and `Reconnecting to the world. <n> s
   left.`, counting down from 20, while the client joins the same character
@@ -177,7 +184,7 @@ are not implemented.
   for 20 seconds, and longer while it is attacked: others see it standing,
   Mobs and players can attack and kill it, and entering the same character
   again in time takes it over where it stands, with its health and mana. After
-  `Leave Shard`, CharacterSelect counts down on that character's page: `This
+  `Logout` or `Leave Shard`, CharacterSelect counts down on that character's page: `This
   character is still in the world for about <n> more seconds. Enter World
   takes over its body where it stands.`, and on any other character's page
   `<name> is still in the world for about <n> more seconds. Another character

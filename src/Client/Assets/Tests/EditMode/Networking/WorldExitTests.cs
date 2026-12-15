@@ -91,6 +91,24 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(notices.PendingCode, Is.Empty, "A leave needs no notice.");
         }
 
+        [Test]
+        public void ASecondLeaveCannotAbortTheOneAwaitingAcknowledgement()
+        {
+            harness.JoinSession();
+            session.EnterWorld(harness.JoinedSession);
+            var first = new TestRoutine(exit.Leave(_ => Assert.Fail("Leave failed."), null));
+            Assert.That(first.Step(), Is.True);
+
+            var second = new TestRoutine(exit.Leave(null, () => Assert.Fail("Left twice.")));
+            Assert.That(second.Step(), Is.False);
+            Assert.That(harness.Hub.Session.State, Is.EqualTo(RealtimeConnectionState.Leaving));
+            Assert.That(worldsLeft, Is.Zero);
+
+            harness.Deliver(RealtimeProtocol.EncodeLeaveAccepted(20));
+            Assert.That(first.Step(), Is.False);
+            Assert.That(worldsLeft, Is.EqualTo(1));
+        }
+
         // A leave without a connection joined to the World's session, as while a lost connection
         // is restored, sends nothing and leaves the World at once.
         [Test]

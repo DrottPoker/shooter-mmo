@@ -701,6 +701,8 @@ namespace Mmorpg.Client.App
                 sceneContext = sceneContext != null ? sceneContext : context;
             }
 
+            AddSceneComponentIfMissing<GameMenu>(
+                menu => menu.Initialize(windowManager, uiTheme, texts, worldExit));
             AddSceneComponentIfMissing<TemporaryDebugMenu>(
                 menu => menu.Initialize(
                     windowManager,
@@ -818,6 +820,11 @@ namespace Mmorpg.Client.App
                         texts);
                     windowManager.AddEscapeHandler(UiEscapeLevel.NothingOpen, () =>
                     {
+                        if (targeting.ApproachTarget == null && !worldInteractionController.HasActiveLease)
+                        {
+                            return false;
+                        }
+
                         targeting.Cancel();
                         return true;
                     });
@@ -853,6 +860,11 @@ namespace Mmorpg.Client.App
                         realtime.Party);
                     windowManager.AddEscapeHandler(UiEscapeLevel.NothingOpen, () =>
                     {
+                        if (targeting.TargetEntityId == 0 && !targeting.IsAttacking)
+                        {
+                            return false;
+                        }
+
                         targeting.ClearTarget();
                         return true;
                     });

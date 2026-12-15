@@ -153,6 +153,59 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(manager.OpenEntries, Is.Empty);
         }
 
+        [UnityTest]
+        public IEnumerator EscapeOpensTheGameMenuOnlyAfterWindowsAndTargetsThenBacksOutOfSettings()
+        {
+            var focus = Object.FindAnyObjectByType<ClientBootstrap>().InputFocus;
+            var hasTarget = true;
+            manager.AddEscapeHandler(UiEscapeLevel.NothingOpen, () =>
+            {
+                var cleared = hasTarget;
+                hasTarget = false;
+                return cleared;
+            });
+
+            manager.Press(UiCommand.ToggleInventory);
+            manager.Press(UiCommand.Cancel);
+            Assert.That(hasTarget, Is.True);
+            Assert.That(manager.OpenEntries, Is.Empty);
+            manager.Press(UiCommand.Cancel);
+            Assert.That(hasTarget, Is.False);
+            Assert.That(manager.OpenEntries, Is.Empty);
+
+            manager.Press(UiCommand.Cancel);
+            yield return null;
+            var menu = Object.FindAnyObjectByType<GameMenu>();
+            Assert.That(manager.Top.Name, Is.EqualTo("GameMenu"));
+            Assert.That(focus.IsKeyboardHeldByInterface, Is.True);
+            manager.Press(UiCommand.ToggleInventory);
+            Assert.That(inventory.IsInventoryOpen, Is.False);
+            var buttons = menu.GetComponentInChildren<UiWindow>().Body.GetComponentsInChildren<UnityEngine.UI.Button>();
+            Assert.That(buttons.Select(button => button.name), Is.EqualTo(new[] { "Settings", "Logout", "ExitGame" }));
+            buttons[0].onClick.Invoke();
+            yield return null;
+
+            var page = menu.GetComponentInChildren<UiWindow>();
+            Assert.That(page.name, Is.EqualTo("Settings"));
+            var category = page.GetComponentsInChildren<TextMeshProUGUI>().Single(text => text.name == "Category");
+            var tabs = page.Body.GetComponentsInChildren<UnityEngine.UI.Button>();
+            Assert.That(tabs, Has.Length.EqualTo(5));
+            Assert.That(category.text, Is.EqualTo(tabs[0].GetComponentInChildren<TextMeshProUGUI>().text.ToUpperInvariant()));
+            foreach (var tab in tabs)
+            {
+                tab.onClick.Invoke();
+                Assert.That(category.text, Is.EqualTo(tab.GetComponentInChildren<TextMeshProUGUI>().text.ToUpperInvariant()));
+            }
+
+            manager.Press(UiCommand.Cancel);
+            Assert.That(menu.GetComponentInChildren<UiWindow>().name, Is.EqualTo("GameMenu"));
+            manager.Press(UiCommand.Cancel);
+            Assert.That(manager.OpenEntries, Is.Empty);
+            Assert.That(focus.IsKeyboardHeldByInterface, Is.False);
+            manager.Press(UiCommand.ToggleInventory);
+            Assert.That(inventory.IsInventoryOpen, Is.True);
+        }
+
         // A click on an older window brings it to the top of its layer, and Escape closes it
         // first.
         [UnityTest]
