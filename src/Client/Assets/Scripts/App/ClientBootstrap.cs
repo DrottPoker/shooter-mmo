@@ -666,7 +666,7 @@ namespace Mmorpg.Client.App
             var placePresenter = AddSceneComponentIfMissing<PlaceTransitionPresenter>(
                 presenter => presenter.Initialize(places, localPlayer, realtime.Movement, inputFocus));
             AddSceneComponentIfMissing<WorldPlaceEnvironment>(
-                environment => environment.Initialize(placePresenter, localPlayer));
+                environment => environment.Initialize(placePresenter, localPlayer, config.TimeOfDay, clientSession));
             AddSceneComponentIfMissing<WorldCover>(
                 cover => cover.Initialize(placePresenter));
 

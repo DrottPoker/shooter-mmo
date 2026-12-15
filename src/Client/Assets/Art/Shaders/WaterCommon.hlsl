@@ -4,6 +4,8 @@
 // What the water shaders share: the water's clock and the waves of the sea, which
 // WaterShaderGlobals sets before every frame. See docs/ART_PIPELINE.md under Water.
 
+#include "WorldAtmosphere.hlsl"
+
 // The water's clock in seconds. The client wraps it at the period in double precision before it
 // reaches the GPU, so every animation of the water stays precise however long the game runs.
 #define WATER_CLOCK_PERIOD 3600.0

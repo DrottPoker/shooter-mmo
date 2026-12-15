@@ -230,6 +230,19 @@ when in
 [Entity Registry And Replication](SERVICE_FEATURES.md#entity-registry-and-replication),
 and what a far viewer receives in [Detail Radius](SERVICE_FEATURES.md#detail-radius).
 
+## Day And Night
+
+The surface has a shared 75-minute day. Dawn lasts ten real minutes, daylight
+forty, dusk ten and night fifteen. The sun rises in the east and sets in the
+west. Two layers of moving clouds catch the light, and the distant haze, the
+water and the shadows change with the sky. Stars appear at dusk. The moon
+travels low across the northern sky, with enough cool light in shade to see
+the ground between the warm pools of light around lamps.
+
+Lower the [orbit camera](#orbit-camera) to see the horizon. Underground
+places keep their own light while time passes outside. The cycle changes
+only the view, with no change to simulation or visibility rules.
+
 ## Characters And Their Looks
 
 - Every player shows a human body, male or female, in the look stored with its
@@ -630,7 +643,7 @@ wall and leaves the lake through its south wall. See
   warmly around them; in the mine torches on iron stands light only the way from the entry to
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
-  the surface the daylight is as it was.
+  the surface the light matches the [current time of day](#day-and-night).
 - A cellar and the mine open toward the camera as a building does: every outer
   wall that faces the camera drops to its 0.3 m base, and so does a length of
   the wall across the upper cellar, a post, or a pillar while, seen from above,
