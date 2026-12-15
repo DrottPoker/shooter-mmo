@@ -43,29 +43,18 @@ namespace Mmorpg.Client.Ui
     // The inventory windows: Equipment, Inventory, and the storage window for a Bank, Recovery
     // Storage, a corpse, or a vendor. Each window opens and closes on its own and sits at a
     // fixed place: Equipment at the left edge, Inventory at the right edge, and storage to the
-    // left of Inventory. A window above the HUD's centre column grows down at most to Bottom
-    // above the bottom of the screen, and one beside that column to SideBottom, for the canvas
-    // size of the moment; its body scrolls beyond that, so no window covers the HUD's bars on
-    // any screen. The windows stand on the window manager's stack in the Windows layer;
-    // the inventory canvas itself draws only the tooltip and the dragged item, in the Tooltips
-    // layer above them. The windows read the persistent client state and send every action
-    // through InventoryInteractions; they own no item rule.
+    // left of Inventory. Each window grows down at most to the bottom that HudWindowRoom gives
+    // its place, for the canvas size of the moment; its body scrolls beyond that, so no window
+    // covers the HUD's bars on any screen. The windows stand on the window manager's stack in
+    // the Windows layer; the inventory canvas itself draws only the tooltip and the dragged
+    // item, in the Tooltips layer above them. The windows read the persistent client state and
+    // send every action through InventoryInteractions; they own no item rule.
     [DisallowMultipleComponent]
     public sealed partial class InventoryWindows : MonoBehaviour
     {
         public const string EquipmentWindowName = "EquipmentWindow";
         public const string InventoryWindowName = "InventoryWindow";
         public const string StorageWindowName = "StorageWindow";
-
-        // The bottom above the bottom of the screen of a window that stands above the HUD's
-        // centre column, as the Abilities window keeps it: the HUD's bars, message line, and cast
-        // bar, and the gap above the highest point a gained experience label reaches.
-        public const float BottomGap = 12f;
-        public const float Bottom = CombatHud.ReservedBottom + ExperienceBar.GainReach + BottomGap;
-
-        // The bottom of a window that stands beside that column, which covers none of it: above
-        // the row of the experience bar, whose plate grows sideways with its texts.
-        public const float SideBottom = ExperienceBar.ReservedBottom + BottomGap;
 
         // How long an undone item move stays marked in red.
         private const float RollbackMarkSeconds = 1.5f;
@@ -927,23 +916,10 @@ namespace Mmorpg.Client.Ui
             fittedSize = size;
             foreach (var window in new[] { equipment.Window, inventory.Window, storage.Window })
             {
-                window.SetMaximumHeight(size.y - BottomOf(window.Rect, size.x, theme) - theme.WindowTop);
+                window.SetMaximumHeight(HudWindowRoom.MaximumHeight(window.Rect, size, theme));
             }
 
             return true;
-        }
-
-        // The bottom that a window placed on a canvas of the width keeps: Bottom when it stands
-        // above the HUD's centre column or closer to it than the gap between windows, and
-        // SideBottom when it stands beside it, where it covers nothing of the HUD's bars. A
-        // window is as wide as its sizeDelta and placed by one anchor, as UiWindow.Place does.
-        internal static float BottomOf(RectTransform window, float canvasWidth, UiTheme theme)
-        {
-            var left = (window.anchorMin.x * canvasWidth) + window.anchoredPosition.x - (window.pivot.x * window.sizeDelta.x);
-            var right = left + window.sizeDelta.x;
-            var center = canvasWidth * 0.5f;
-            var clear = CombatHud.ColumnHalfWidth(theme) + theme.WindowGap;
-            return right <= center - clear || left >= center + clear ? SideBottom : Bottom;
         }
 
         // The open windows fit their bodies to the room again, after the canvas size changed.

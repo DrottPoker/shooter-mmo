@@ -41,11 +41,6 @@ namespace Mmorpg.Client.Ui
         // the game messages keep on the other side.
         public const float Left = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + TemporaryGameMessagePanel.ColumnGap;
 
-        // The window's bottom above the bottom of the screen: the gap above the highest point a
-        // gained experience label reaches beside the column.
-        public const float BottomGap = 12f;
-        public const float Bottom = CombatHud.ReservedBottom + ExperienceBar.GainReach + BottomGap;
-
         // Between the window's edge and a row's tooltip beside it, and between the tooltip and
         // the cast bar's place above the bar.
         public const float TooltipGap = 8f;
@@ -224,12 +219,13 @@ namespace Mmorpg.Client.Ui
             return true;
         }
 
-        // The window grows up to the room between the message line above the bar and the top
-        // at which the other windows start, below the frames.
+        // The window stands on HudWindowRoom.Bottom, the gap above the highest point a gained
+        // experience label reaches, and grows up to the top at which the other windows start,
+        // below the frames.
         private void Fit()
         {
             fittedSize = root.rect.size;
-            window.SetMaximumHeight(fittedSize.y - Bottom - theme.WindowTop);
+            window.SetMaximumHeight(fittedSize.y - HudWindowRoom.Bottom - theme.WindowTop);
             window.FitBody();
         }
 
@@ -242,7 +238,7 @@ namespace Mmorpg.Client.Ui
             root = UiFactory.Create("AbilitiesRoot", canvas.transform);
             UiFactory.Fill(root);
             window = UiWindow.Create(theme, root, WindowName, null, texts.Get("ui/abilities/window-title"), Width);
-            window.Place(new Vector2(0.5f, 0f), new Vector2(Left, Bottom));
+            window.Place(new Vector2(0.5f, 0f), new Vector2(Left, HudWindowRoom.Bottom));
             window.Rect.pivot = Vector2.zero;
             window.CloseRequested += () => SetOpen(false);
             window.SetOpen(false);

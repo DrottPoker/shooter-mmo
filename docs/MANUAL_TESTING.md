@@ -2111,6 +2111,30 @@ Join Development World 2 with a new character, as
     and Mira offers the quest again. Press `L` again. Expected result: the log
     closes.
 
+### The Quest Windows On Every Screen Size
+
+Join Development World 2 with a new character, as
+[Join With The Unity Client](#join-with-the-unity-client) describes, and set
+the Game view to 2560x1080.
+
+1. Press F3, choose `Quests`, press `Accept` under every quest that shows it,
+   and close the Admin menu. Press `L` and choose `Wolves at the Gate` in the
+   log. Expected result: the log starts at the same height below the player
+   frame as the inventory windows and ends above the action bar, its refusal
+   line, and the cast bar's place, with room above that for a rising `+N XP`
+   label, so it covers no slot and no key. Its list and the quest's text scroll
+   with the wheel.
+2. Left-click Mira the Quartermaster and choose `Quests`. Expected result: the
+   dialog opens at the left edge of the screen, beside the bars, and never
+   reaches lower than just above the experience bar's row. Press `C`. Expected
+   result: the Equipment window opens at the left edge, the dialog and the log
+   move right, and both now end above the bars at once. Press `C` again.
+   Expected result: both move back.
+3. With the dialog and the log open, set the Game view to 1920x1080 and then
+   to 1024x768. Expected result: each change fits both windows at once; they
+   start at the same height as before, neither covers the bars, and what does
+   not fit scrolls.
+
 ### Quest Markers
 
 Join Development World 2 with a new character, as
@@ -2408,7 +2432,7 @@ timeout or an unreachable GameService retries the corpse.
 Then run the client's quest state and dialog rules in the Unity Editor:
 
 ```powershell
-./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter QuestClientTests,QuestRewardFitTests,QuestTrackerTests,TemporaryAdminQuestTabTests
+./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter QuestClientTests,QuestRewardFitTests,QuestTrackerTests,QuestWindowFitTests,TemporaryAdminQuestTabTests
 ./tools/Run-UnityEditorTests.ps1 -Mode PlayMode -Filter QuestWindowsPlayModeTests
 ```
 
@@ -2422,7 +2446,10 @@ progress and readiness once, the first change after the notices start tells a
 quest's readiness, and trophies that the inventory loads after the log tell
 nothing. A failed read is tried again after a growing delay, the quest log lists
 the active quests with their objectives and the completed ones, and the tracker
-shows each quest's objectives or that it is ready. Rewards top up stacks and
+shows each quest's objectives or that it is ready. A quest dialog and a quest
+log longer than any screen end at the bottom of their places on four screen
+shapes, above the bars where they stand over them, and scroll the rest, also
+after an Equipment window moves them. Rewards top up stacks and
 take free slots, the trophies and a stack of ore that a turn-in takes make room,
 and a reward past the hard cap or the balance limit is refused with its reason.
 The Admin menu's Quests tab rebuilds only while it shows, and in a loaded World

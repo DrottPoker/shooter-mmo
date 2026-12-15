@@ -20,8 +20,8 @@ using Object = UnityEngine.Object;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // The inventory windows cover nothing of the HUD's centre column on any screen: a window that
-    // stands above the column grows down at most to InventoryWindows.Bottom, one beside it to
-    // InventoryWindows.SideBottom, in the room that the canvas size of the moment leaves below the
+    // stands above the column grows down at most to HudWindowRoom.Bottom, one beside it to
+    // HudWindowRoom.SideBottom, in the room that the canvas size of the moment leaves below the
     // top at which the windows start, and its body scrolls beyond that. A window that is open
     // while the screen changes its size fits the new room.
     public sealed class InventoryWindowFitTests
@@ -89,8 +89,8 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(1024, 768, true)]
         public void AFullStorageWindowEndsAboveTheBarsAt(int screenWidth, int screenHeight, bool storageOverColumn)
         {
-            Assert.That(InventoryWindows.Bottom, Is.GreaterThan(CombatHud.ReservedBottom));
-            Assert.That(InventoryWindows.SideBottom, Is.GreaterThan(ExperienceBar.ReservedBottom));
+            Assert.That(HudWindowRoom.Bottom, Is.GreaterThan(CombatHud.ReservedBottom));
+            Assert.That(HudWindowRoom.SideBottom, Is.GreaterThan(ExperienceBar.ReservedBottom));
             Resize(new Vector2(2000f, 1800f));
             windows.OpenStorage(InventoryContextKind.Bank, InventoryStorageSource.Development);
             windows.SetEquipmentOpen(true);
@@ -109,16 +109,16 @@ namespace Mmorpg.Client.Tests.EditMode
                 var shown = CanvasRect(window.Rect);
                 Assert.That(Inside(screen, shown), Is.True, window.name + " " + shown + " leaves the canvas " + canvasSize);
                 Assert.That(shown.yMax, Is.EqualTo(canvasSize.y - theme.WindowTop).Within(0.5f), window.name + " starts at the windows' top.");
-                Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(InventoryWindows.SideBottom - 0.5f), window.name + " " + shown + " reaches the experience bar.");
+                Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(HudWindowRoom.SideBottom - 0.5f), window.name + " " + shown + " reaches the experience bar.");
                 if (shown.xMax > columnLeft && shown.xMin < columnRight)
                 {
-                    Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(InventoryWindows.Bottom - 0.5f), window.name + " " + shown + " reaches the bars.");
+                    Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(HudWindowRoom.Bottom - 0.5f), window.name + " " + shown + " reaches the bars.");
                 }
             }
 
-            Assert.That(InventoryWindows.BottomOf(windows.Equipment.Rect, canvasSize.x, theme), Is.EqualTo(InventoryWindows.SideBottom), "Equipment stands beside the column.");
-            Assert.That(InventoryWindows.BottomOf(inventoryWindow.Rect, canvasSize.x, theme), Is.EqualTo(InventoryWindows.SideBottom), "Inventory stands beside the column.");
-            var kept = storageOverColumn ? InventoryWindows.Bottom : InventoryWindows.SideBottom;
+            Assert.That(HudWindowRoom.BottomOf(windows.Equipment.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.SideBottom), "Equipment stands beside the column.");
+            Assert.That(HudWindowRoom.BottomOf(inventoryWindow.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.SideBottom), "Inventory stands beside the column.");
+            var kept = storageOverColumn ? HudWindowRoom.Bottom : HudWindowRoom.SideBottom;
             var fitted = CanvasRect(storage.Rect);
             Assert.That(fitted.yMin, Is.EqualTo(kept).Within(0.5f), "The full Bank reaches the bottom it keeps.");
             Assert.That(fitted.height, Is.LessThan(tall.height), "The window shrank with the screen.");

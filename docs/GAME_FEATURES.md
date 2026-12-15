@@ -1151,6 +1151,13 @@ personal, and its progress survives death, leaving, and Shard switches.
   in.` when it is done, and the quest's text, with `Abandon` below; choosing it
   again hides them. Under `COMPLETED` the log lists the completed quests, a
   repeatable one with how often it was completed.
+- The quest dialog and the quest log start at the height of the inventory
+  windows and never cover the bars, their line, the cast bar, or the rise of a
+  gained `+N XP` label, on any screen size and also after the game window
+  changes its size while they are open. A window that stands over the bars,
+  such as the log or a dialog beside the Equipment window, ends above them, and
+  the dialog at the left edge of the screen grows down to just above the
+  experience bar's row; what does not fit scrolls.
 - `Abandon` asks `Abandon <quest>? Its progress and its quest items are lost.`
   and abandons the quest from anywhere once confirmed: its progress and every
   item it gave or dropped leave, also from the Bank and Recovery Storage, and it

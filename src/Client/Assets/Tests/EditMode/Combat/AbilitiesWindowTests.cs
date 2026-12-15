@@ -586,7 +586,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(shown.Overlaps(piece.Value), Is.False, "The window " + shown + " covers the " + piece.Key + " " + piece.Value);
             }
 
-            Assert.That(shown.yMin, Is.EqualTo(AbilitiesWindow.Bottom).Within(0.01f));
+            Assert.That(shown.yMin, Is.EqualTo(HudWindowRoom.Bottom).Within(0.01f));
             Assert.That(shown.yMin, Is.GreaterThanOrEqualTo(gainTravel.yMax));
             Assert.That(shown.xMin, Is.EqualTo((canvasSize.x * 0.5f) + AbilitiesWindow.Left).Within(0.01f), "Right of the centre column.");
             Assert.That(shown.xMin, Is.GreaterThan(pieces["interaction panel"].xMax));
