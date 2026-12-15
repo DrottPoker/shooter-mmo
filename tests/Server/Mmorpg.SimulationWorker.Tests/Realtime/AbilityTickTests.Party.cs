@@ -57,6 +57,32 @@ public sealed partial class AbilityTickTests
         Assert.Equal(40, fixture.CombatantOf(caster).Health);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PartyImpactChecksTheDepartedCastersCurrentSeat(bool keepSeat)
+    {
+        using var fixture = Fixture();
+        var (caster, target) = Pair(fixture, Wielded(Wand));
+        var release = Use(fixture, caster, FireBolt, target.EntityId) + FireBoltCast;
+        RunTicks(fixture, (int)FireBoltCast);
+        var bolt = Assert.Single(EventsOfTick(caster, release), e => e.Kind == RealtimeCombatEventKind.AbilityReleased);
+        Assert.True(bolt.Tick > release);
+        Group(fixture, caster, target);
+        fixture.Core.Registries.Hooks.RaisePlayerRemoved(caster.Context, caster.Entity.Session, caster.EntityId);
+        Assert.False(fixture.Combat.TryGetCombatant(caster.EntityId, out _));
+        var state = PartyState(target);
+        Assert.False(state.Members[0].Connected);
+        if (!keepSeat)
+        {
+            PartyAction(fixture, target, Kind.Remove, state.Members[0].SeatId);
+        }
+
+        var health = fixture.CombatantOf(target).Health;
+        RunTicks(fixture, (int)(bolt.Tick - release));
+        Assert.Equal(keepSeat, health == fixture.CombatantOf(target).Health);
+    }
+
     [Fact]
     public void PartyInvitationsAreLimitedAndOldOffersCannotCancelANewerInvitersOffer()
     {

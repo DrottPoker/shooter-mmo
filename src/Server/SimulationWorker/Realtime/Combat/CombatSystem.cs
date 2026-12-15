@@ -579,10 +579,13 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         return target.Kind != CombatantKind.Player || phaseShardRules.PlayerVersusPlayer;
     }
 
-    private bool InSameParty(Combatant attacker, Combatant target)
+    private bool InSameParty(Combatant attacker, Combatant target) =>
+        InSameParty(attacker.Player?.Session.CharacterId, target);
+
+    private bool InSameParty(Guid? characterId, Combatant target)
     {
-        return attacker.Player is { } source && target.Player is { } recipient
-            && parties.Together(source.Session.CharacterId, recipient.Session.CharacterId);
+        return characterId is { } source && target.Player is { } recipient
+            && parties.Together(source, recipient.Session.CharacterId);
     }
 
     private void SetTarget(Combatant attacker, ulong targetEntityId)
@@ -954,7 +957,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         var impactTick = serverTick + flightTicks;
         replicator.AttackReleased(attacker.EntityId, target.EntityId, impactTick, attack.CombatStyle, offHand);
         projectiles.Enqueue(
-            new Projectile(attacker.EntityId, target.EntityId, strike),
+            new Projectile(attacker.EntityId, attacker.Player?.Session.CharacterId, target.EntityId, strike),
             (impactTick, projectileSequence++));
     }
 
@@ -967,7 +970,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             // The arrow is spent even when its target died or left in the meantime.
             if (combatants.TryGet(projectile.TargetEntityId, out var target) && target.IsAlive)
             {
-                ApplyHit(projectile.AttackerEntityId, target, projectile.Strike, serverTick);
+                ApplyHit(projectile.AttackerEntityId, target, projectile.Strike, serverTick, projectile.AttackerCharacterId);
             }
         }
     }
@@ -977,16 +980,21 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     // nothing, but it is still an attack: a Mob notes its attacker with no damage, so it fights
     // back, also a defensive one that was not fighting. It puts both sides in combat, refreshes
     // a Mob's engagement, and keeps a lingering body.
-    private void ApplyHit(ulong attackerEntityId, Combatant target, CombatStrike strike, uint serverTick)
+    private void ApplyHit(
+        ulong attackerEntityId,
+        Combatant target,
+        CombatStrike strike,
+        uint serverTick,
+        Guid? projectileOwner = null)
     {
         if (!target.IsAlive || IsInvulnerable(target))
         {
             return;
         }
 
-        // Membership can change while a projectile is in flight.
-        var hasAttacker = combatants.TryGet(attackerEntityId, out var attacker);
-        if (hasAttacker && InSameParty(attacker!, target))
+        // A seat can outlive the entity that launched a projectile.
+        combatants.TryGet(attackerEntityId, out var attacker);
+        if (InSameParty(projectileOwner ?? attacker?.Player?.Session.CharacterId, target))
         {
             return;
         }
@@ -1005,7 +1013,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             // A dodge adds 0, which is enough for the Mob to take the attacker as its target.
             target.DamageLedger[attackerEntityId] =
                 target.DamageLedger.GetValueOrDefault(attackerEntityId) + hit.Damage;
-            if (!dodged && hasAttacker)
+            if (!dodged && attacker is not null)
             {
                 MobKillCredits.RecordDamage(target, attacker);
             }
@@ -1019,7 +1027,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         }
 
         EnterCombat(target, serverTick);
-        if (hasAttacker)
+        if (attacker is not null)
         {
             EnterCombat(attacker, serverTick);
         }
@@ -1470,5 +1478,9 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         return false;
     }
 
-    private readonly record struct Projectile(ulong AttackerEntityId, ulong TargetEntityId, CombatStrike Strike);
+    private readonly record struct Projectile(
+        ulong AttackerEntityId,
+        Guid? AttackerCharacterId,
+        ulong TargetEntityId,
+        CombatStrike Strike);
 }

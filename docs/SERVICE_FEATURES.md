@@ -1881,7 +1881,9 @@ Ordinary refusals give a party notice and leave the session joined.
 The [seat rules](SOCIAL_SYSTEM_DESIGN.md#keeping-a-seat) use simulation ticks.
 Seats, leadership and invitations live only on this worker. Combat checks
 current membership for target selection, ongoing attacks, ability casts
-and impacts. Friendly targeting still requires a visible, living recipient.
+and impacts. A projectile keeps the source character id so the check at
+impact still sees a retained seat after the source entity disappears.
+Friendly targeting still requires a visible, living recipient.
 The party state changes neither kill credit nor item custody.
 
 ## Target-Based Combat
