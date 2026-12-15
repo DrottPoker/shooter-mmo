@@ -50,6 +50,8 @@ namespace Mmorpg.Client.Core
         [SerializeField] private Material waterRingMaterial;
         [SerializeField] private Material waterSprayMaterial;
 
+        [SerializeField] private TimeOfDayProfile timeOfDay;
+
         // The shader of the runtime copies through which the parts of a building fade away, URP
         // Lit with a dither. Referencing it here puts it into the client content.
         [SerializeField] private Shader buildingCutawayFadeShader;
@@ -123,6 +125,11 @@ namespace Mmorpg.Client.Core
         public Material WaterSprayMaterial
         {
             get { return waterSprayMaterial; }
+        }
+
+        public TimeOfDayProfile TimeOfDay
+        {
+            get { return timeOfDay; }
         }
 
         public Shader BuildingCutawayFadeShader

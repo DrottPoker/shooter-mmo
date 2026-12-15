@@ -1473,8 +1473,8 @@ Expected result:
 - In step 7 the menu shows `Climb up the stairs` first and `Examine` says
   `Stairs that lead up into the dark.`. The left click walks the character up
   the stair; the picture fades to black, and fades in with the character in the
-  keep just south of the cellar stair's head, facing away from it, in daylight
-  as before. It never steps from the stair onto a cheek or a wall top, and no
+  keep just south of the cellar stair's head, facing away from it, in the
+  current surface light. It never steps from the stair onto a cheek or a wall top, and no
   black panel stands over the stair's top or its cheeks.
 - In step 8 the second client sees the first character walk down the stair and
   vanish on its lowest steps, and does not see it in the cellar, and its own
@@ -1569,7 +1569,7 @@ Expected result:
   `A ladder that leads up a shaft to daylight.`. The character walks into the
   frame, and the picture fades in with the character on the surface in the
   World's south-east corner, north of the black square, facing north, in
-  daylight.
+  the current surface light.
 - In step 10 the menu shows `Climb down the ladder` first, and `Examine` says
   `A ladder in a shaft that leads down into the dark.`. The character walks
   onto the square from its open north side, past the timber curb on its other
@@ -1625,12 +1625,12 @@ Expected result:
   diagonal wall closes the alcove's corner. Going up, `Examine` says `A ladder
   that leads up a shaft to daylight.`; the character walks into the frame, and
   the picture fades in with the character on the surface north of the black
-  square, facing north, in daylight, about 22 m west of the spawn.
+  square, facing north, in the current surface light, about 22 m west of the spawn.
 - In step 2 the frame stands one cell north of the store's east torch. Its menu
   shows `Go through the passage` first, and `Examine` says `A timber frame in
   the rock. A passage leads out.`. The character walks into the frame's black
   niche, the picture fades to black and fades in with the character outside
-  the town's west wall, in daylight, about 3 m west of a boarded mouth in a
+  the town's west wall, in the current surface light, about 3 m west of a boarded mouth in a
   rock outcrop against the wall, facing away from it.
 - In step 3 the menu shows `Walk here` and `Examine` and no option that leads
   through. `Examine` says `Boards nailed across a timber frame in the rock. It
@@ -1824,6 +1824,27 @@ Expected result:
   character.
 - The character select and the paper doll of the equipment window show the
   character as before, without a silhouette.
+
+### Day And Night
+
+1. With the local stack running, open the client with `unity open src/Client`.
+   Play `Assets/Scenes/LoginMenu.unity`, enter Local Shard 1 and walk to the
+   [waterside](#water). Lower the orbit camera with the middle mouse button.
+2. Open `MMORPG > Tools > World Time`. Select `Sunrise` facing east across the
+   water and `Sunset` facing west. The disc, cloud edges, reflected color and
+   glints on ripples should agree. At `Noon` look for blue sky, light clouds
+   and short shadows. At `Midnight` face north for the moon. Look for stars
+   between the clouds, a silvery reflection and readable terrain away from lamps.
+   Look out to sea near the northwest corner. The haze should blend across
+   the whole surface without a straight line at the edge of the World.
+3. Use `60x` to watch a full cycle in 75 seconds. Watch the two layers drift,
+   shadows fade and change direction at twilight, and midnight pass without
+   a jump. Use `Pause` or drag the slider for a closer look. Check the same
+   views at the normal camera angle. Repeat on Mobile when targeting that tier.
+4. Enter the keep's cellar, change the preview and return. The cellar keeps its
+   own light and the surface shows the new time immediately. `Resume world time`
+   or close the window. A second client on the Shard should see the same phase
+   even after a reconnect. The preview affects only this Editor's view.
 
 ### Water
 

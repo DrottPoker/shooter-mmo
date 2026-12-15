@@ -174,7 +174,6 @@ Shader "Mmorpg/Water"
                 float2 flow : TEXCOORD1;
                 half4 color : TEXCOORD2;
                 float3 waveNormal : TEXCOORD3;
-                half fogFactor : TEXCOORD4;
             };
 
             Varyings Vertex(Attributes input)
@@ -195,7 +194,6 @@ Shader "Mmorpg/Water"
                 output.flow = input.flow;
                 output.color = input.color;
                 output.waveNormal = waveNormal;
-                output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -333,7 +331,8 @@ Shader "Mmorpg/Water"
                 half viewDot = saturate(dot(normalWS, viewDirection));
                 half fresnel = _ReflectionStrength * pow(1 - viewDot, _FresnelPower);
                 half3 sky = GlossyEnvironmentReflection(reflect(-viewDirection, normalWS), 0.08, 1);
-                color = lerp(color, lerp(sky, _HorizonColor.rgb, 0.5), fresnel);
+                half3 reflection = WorldWaterReflection(reflect(-viewDirection, normalWS), lerp(sky, _HorizonColor.rgb, 0.5));
+                color = lerp(color, reflection, fresnel);
 
                 // The sun's glint, and sparkles where the ripples catch it. A sparkle fades in
                 // over a little of the noise, so it twinkles instead of flickering on and off.
@@ -374,7 +373,9 @@ Shader "Mmorpg/Water"
                 half foam = coverage * lerp(0.45, 1, foamPattern) * saturate(foamAmount * 1.5);
                 color = lerp(color, _FoamColor.rgb * (ambient + (sunlight * 0.75)), foam * _FoamColor.a);
 
-                color = MixFog(color, input.fogFactor);
+                // The horizon quads can span the whole fog range. Interpolating clamped
+                // vertex fog there would draw a seam across the sea.
+                color = MixFog(color, ComputeFogFactorZ0ToFar(max(surfaceEyeDepth - _ProjectionParams.y, 0.0)));
                 half alpha = saturate(pathDepth / _EdgeFade);
                 return half4(color, alpha);
             }

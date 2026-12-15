@@ -214,7 +214,8 @@ Shader "Mmorpg/Waterfall"
                 // The sky in the water, and the sun's glint and sparkles on its ripples.
                 half fresnel = _ReflectionStrength * pow(1 - saturate(dot(normal, viewDirection)), 3);
                 half3 sky = GlossyEnvironmentReflection(reflect(-viewDirection, normal), 0.1, 1);
-                color = lerp(color, lerp(sky, _HorizonColor.rgb, 0.4), fresnel);
+                half3 reflection = WorldWaterReflection(reflect(-viewDirection, normal), lerp(sky, _HorizonColor.rgb, 0.4));
+                color = lerp(color, reflection, fresnel);
                 half sun = saturate(dot(normal, normalize(mainLight.direction + viewDirection)));
                 half glint = pow(sun, _SpecularPower) * _SpecularIntensity;
                 half sparkle = smoothstep(0.4, 0.8, pow(sun, _SpecularPower * 0.08)) * smoothstep(0.65, 0.71, fallA.b) * _SparkleIntensity;

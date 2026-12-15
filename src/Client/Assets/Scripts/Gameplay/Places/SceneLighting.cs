@@ -5,9 +5,10 @@ namespace Mmorpg.Client.Gameplay
 {
     // The lighting of a scene that a place changes: the ambient light, the reflection intensity,
     // the fog, and the sun's rotation, color, and intensity. WorldPlaceEnvironment captures it as
-    // the surface's before the first underground place and restores it exactly on the surface.
+    // the scene's original state before the day cycle or an underground place takes over.
     public struct SceneLighting
     {
+        private Material skybox;
         private AmbientMode ambientMode;
         private Color ambientSky;
         private Color ambientEquator;
@@ -32,6 +33,7 @@ namespace Mmorpg.Client.Gameplay
             var sun = RenderSettings.sun;
             return new SceneLighting
             {
+                skybox = RenderSettings.skybox,
                 ambientMode = RenderSettings.ambientMode,
                 ambientSky = RenderSettings.ambientSkyColor,
                 ambientEquator = RenderSettings.ambientEquatorColor,
@@ -55,6 +57,7 @@ namespace Mmorpg.Client.Gameplay
         // Writes the captured values back, to the sun that was captured.
         public void Restore()
         {
+            RenderSettings.skybox = skybox;
             RenderSettings.ambientMode = ambientMode;
             RenderSettings.ambientSkyColor = ambientSky;
             RenderSettings.ambientEquatorColor = ambientEquator;

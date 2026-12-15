@@ -676,7 +676,11 @@ Join placement:
     Ticket consumption and session leases use the same clock, so time spent
     waiting for a lock never shortens or extends a ticket or lease.
 13. Returns the shard, the exact endpoint metadata, `joinTicketId`, and
-    `transportKey` in base64, the only time the key reaches the client.
+    `transportKey` in base64, the only time the key reaches the client. A new
+    ticket and a reconnect ticket both include `serverTimeUnixMilliseconds`,
+    GameService UTC sampled after commit for the client's
+    [sky clock](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting). It has no role
+    in expiry, the proof or worker simulation.
 
 Selection serializes reservations on the target shard, then locks the selected
 worker. A waiting request recalculates session and ticket usage from a fresh
