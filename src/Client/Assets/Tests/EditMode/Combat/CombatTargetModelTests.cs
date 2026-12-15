@@ -5,9 +5,9 @@ using NUnit.Framework;
 namespace Mmorpg.Client.Tests.EditMode
 {
     // The selected target and how it follows the attack target that the worker owns: an attack
-    // target the worker sets becomes the selection, one it drops releases the selection, except
-    // when the client ended the attack itself to keep a selection without attack, and the
-    // selection goes when its entity leaves the view or dies, and when the character dies.
+    // target the worker sets becomes the selection, an attack that ends leaves the selection as
+    // it is, and the selection goes when its entity leaves the view or dies, and when the
+    // character dies.
     public sealed class CombatTargetModelTests
     {
         private const ulong MobId = 11;
@@ -30,10 +30,11 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(model.Selected, Is.EqualTo(OtherMobId));
         }
 
-        // An ability on a selected hostile starts the attacks on the worker, and when the worker
-        // drops that attack the selection goes with it.
+        // An attack on the selection ends when the character walks away, and when the worker drops
+        // it, such as on a Mob that turns home: the selection stays through both, attack after
+        // attack, until the player releases it.
         [Test]
-        public void TheWorkerDroppingTheAttackTargetReleasesTheSelection()
+        public void AnEndedAttackKeepsTheSelectionUntilThePlayerReleasesIt()
         {
             var combat = Combat(MobId);
             var model = new CombatTargetModel();
@@ -42,14 +43,21 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(model.Selected, Is.EqualTo(MobId), "A selection without attack stays.");
 
             model.Update(MobId, combat);
+            model.Update(0, combat);
             Assert.That(model.Selected, Is.EqualTo(MobId));
+
+            Assert.That(combat.TryApplyCombatant(Combatant(MobId, 2, RealtimeCombatLifeState.Evading), out var error), Is.True, error);
             model.Update(MobId, combat);
+            model.Update(0, combat);
+            Assert.That(model.Selected, Is.EqualTo(MobId));
+
+            model.Release();
             model.Update(0, combat);
             Assert.That(model.Selected, Is.Zero);
         }
 
         [Test]
-        public void ADroppedAttackOnAnotherEntityKeepsTheSelection()
+        public void AnEndedAttackOnAnotherEntityKeepsTheSelection()
         {
             var combat = Combat(MobId, PlayerId);
             var model = new CombatTargetModel();
@@ -57,37 +65,11 @@ namespace Mmorpg.Client.Tests.EditMode
             model.Update(MobId, combat);
 
             // Selecting the player without attack ends the attack on the Mob.
-            model.SelectWithoutAttack(PlayerId);
+            model.Select(PlayerId);
             model.Update(MobId, combat);
             Assert.That(model.Selected, Is.EqualTo(PlayerId));
             model.Update(0, combat);
             Assert.That(model.Selected, Is.EqualTo(PlayerId));
-        }
-
-        // A player attacked while the Shard allowed player versus player, selected without attack
-        // once it no longer does: the client ends the attack on the selected entity itself.
-        [Test]
-        public void TheClientEndingTheAttackOnTheSelectionKeepsIt()
-        {
-            var combat = Combat(PlayerId);
-            var model = new CombatTargetModel();
-            model.Select(PlayerId);
-            model.Update(PlayerId, combat);
-
-            model.SelectWithoutAttack(PlayerId);
-            model.Update(0, combat);
-            Assert.That(model.Selected, Is.EqualTo(PlayerId));
-
-            // Only that one drop is the client's; a later attack that the worker drops releases.
-            model.Update(PlayerId, combat);
-            model.Update(0, combat);
-            Assert.That(model.Selected, Is.Zero);
-
-            // Without an attack a selection without attack keeps nothing back.
-            model.SelectWithoutAttack(PlayerId);
-            model.Update(PlayerId, combat);
-            model.Update(0, combat);
-            Assert.That(model.Selected, Is.Zero);
         }
 
         [Test]

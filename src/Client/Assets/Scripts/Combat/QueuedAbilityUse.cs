@@ -8,8 +8,8 @@ namespace Mmorpg.Client.Combat
         // Send the queued ability now; the queue is empty again.
         Use,
 
-        // The queued use was dropped because the target changed or the character died; the
-        // queue is empty again.
+        // The queued use was dropped because the character no longer goes for its target or died;
+        // the queue is empty again.
         Drop,
 
         // The character did not reach the range within TimeoutSeconds, so the use was dropped;
@@ -20,9 +20,9 @@ namespace Mmorpg.Client.Combat
     // At most one ability that waits for the character to walk into range of its target:
     // pressing a slot that shows Out of range attacks a hostile target, whose approach walks the
     // character in, or walks toward a friend for a friendly ability, and the ability is used once
-    // it is in range and standing still. The use is dropped when the target changes, which a
-    // click that walks also does since it releases the target, when another slot is pressed, when
-    // the character dies, or after TimeoutSeconds.
+    // it is in range and standing still. The use is dropped when the character no longer goes for
+    // the target, because the target changed or the player ordered something else, such as a walk
+    // elsewhere, when another slot is pressed, when the character dies, or after TimeoutSeconds.
     //
     // The attack's approach walks to the weapon's range. A hostile ability whose fixed range is
     // shorter than the weapon's stops short: the slot stays Out of range, and the queued use drops
@@ -67,10 +67,10 @@ namespace Mmorpg.Client.Combat
             stillSince = -1f;
         }
 
-        // Called every frame with the selected target, whether the character is dead or moving,
-        // and what the queued ability's slot shows now.
+        // Called every frame with the target the character goes for, 0 for none, whether the
+        // character is dead or moving, and what the queued ability's slot shows now.
         public QueuedAbilityDecision Update(
-            ulong selectedTarget,
+            ulong pursuedTarget,
             bool isDead,
             bool isMoving,
             AbilitySlotStatus status,
@@ -81,7 +81,7 @@ namespace Mmorpg.Client.Combat
                 return QueuedAbilityDecision.None;
             }
 
-            if (isDead || selectedTarget != TargetEntityId)
+            if (isDead || pursuedTarget != TargetEntityId)
             {
                 Clear();
                 return QueuedAbilityDecision.Drop;

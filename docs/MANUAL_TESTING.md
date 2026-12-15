@@ -1940,7 +1940,8 @@ the Training Shortbow with the Bronze Arrows and the Starter Pickaxe.
    attacking. Expected result: the attack goes on, and "A lean, hungry wolf. It
    eyes you like a meal." appears. Right-click the ground and press Escape.
    Expected result: the menu closes and the attack goes on. Choose `Walk here`.
-   Expected result: the attack ends and the character walks.
+   Expected result: the attack ends, the character walks, and the wolf stays the
+   target.
 9. Kill a wolf and right-click its corpse. Expected result: `Loot Corpse of
    Feral Wolf` in orange, `Walk here`, `Examine Corpse of Feral Wolf`, and
    `Cancel`. Left-click the corpse. Expected result: the character walks to it
@@ -3084,10 +3085,13 @@ Give the character the Equipment Test Pack.
    to 21, the bow's 10 to 18 plus the arrow's 1 to 3, rise above the wolf's
    nameplate, its health bar slides down, and the arrow count
    drops by one per shot in the frame and in the inventory's `Ammunition` slot.
-5. Click the ground, or press Escape with no window open, while it fights.
-   Expected result: the target frame closes, the status line leaves the player
-   frame, which grows shorter, the shooting stops, and the arrow count stays. With the Equipment window still
-   open, the first Escape closes it and the attack goes on.
+5. Click the ground while it fights. Expected result: the character walks there
+   and does not turn back, the status line leaves the player frame, which grows
+   shorter, the shooting stops, the arrow count stays, and the target frame
+   stays with the wolf. Click the wolf again, and press Escape with no window
+   open. Expected result: the shooting stops and the target frame closes. With
+   the Equipment window still open, the first Escape closes it and the attack
+   goes on.
 6. Attack a wolf until it dies. Expected result: the target frame closes, the
    wolf leaves a corpse, and a new wolf appears at its spawn after 30 seconds.
    The corpse holds a Wolf Pelt and sometimes Bronze Arrows; looting it is
@@ -3137,13 +3141,17 @@ the town, where three defensive Grey Wolves stand, so they never attack first.
 7. Attack a Grey Wolf until it dies. Expected result: the ring disappears with
    the target frame when it dies.
 8. Lure a Feral Wolf more than 30 m from where its fight started, so it turns
-   home, and hover it. Expected result: `Select Feral Wolf` appears next to the
-   pointer. Left-click it. Expected result: the attack ends, the target frame
-   shows the wolf with `Returning home`, the red ring follows it home, and
-   nothing is shot.
-9. Press Tab while the character stands with a wolf as target, then click the
-   ground. Expected result: the character walks there, and the ring and the
-   target frame go.
+   home, and hover it. Expected result: the wolf is still the target, the target
+   frame shows it with `Returning home`, the red ring follows it home, and
+   nothing is shot; `Select Feral Wolf` appears next to the pointer. Press Escape
+   and left-click the wolf. Expected result: the frame and the ring come back,
+   and nothing is shot.
+9. Press Tab while the character stands, then click the ground a few times and
+   hold the button to steer a walk. Expected result: the character walks, and the
+   ring and the target frame stay. Open a corpse, mine a vein, or talk to an NPC
+   with the wolf as target. Expected result: the ring and the frame stay. Press
+   Tab. Expected result: they move to another wolf. Press Escape until no window
+   or panel is open, and once more. Expected result: they go.
 
 A green ring marks a target that cannot be attacked, which needs a Shard whose
 rule set does not allow player versus player; every local Shard allows it, so
@@ -3452,9 +3460,10 @@ back at its end.
 12. Select a wolf about 8 m away with Tab, press `2`, and before the character
     arrives click the ground elsewhere, or press Tab to another wolf. Expected
     result: no Heavy Strike follows; the waiting use is dropped without a
-    message. Select a wolf on the far side of a wall or a building, so the walk
-    takes more than 5 seconds, and press `2`. Expected result: after 5 seconds
-    `Out of range.` shows and no Heavy Strike follows.
+    message, also when the character stops in reach of the wolf, which stays
+    the target after the click. Select a wolf on the far side of a wall or a
+    building, so the walk takes more than 5 seconds, and press `2`. Expected
+    result: after 5 seconds `Out of range.` shows and no Heavy Strike follows.
 13. Open the Admin menu (F3), click into a text field of its `Progression` tab,
     and type `2`. Expected result: the digit goes into the field and no ability
     is used. Let the wolves kill the character and press `2` before the respawn.
@@ -3463,13 +3472,13 @@ back at its end.
 14. Once Heavy Strike's cooldown ended, attack a Grey Wolf with the sword and
     walk about 35 m away with clicks on the ground, until the wolf turns back
     and runs home. Right-click the wolf while it runs. Expected result: the
-    menu offers `Select Grey Wolf` and no `Attack`. Choose it. Expected result:
-    the ring lies under the wolf, the target frame shows `Returning home`, and
-    slot 2 has the red border. Press `2`. Expected result: the character
-    neither attacks the wolf nor walks toward it, and the line above the bar
-    says `The target cannot be attacked.` Once the wolf stands at its place
-    again, slot 2 shows out of range, and `2` attacks it and walks in as in
-    step 4.
+    menu offers `Select Grey Wolf` and no `Attack`. Press Escape to close it.
+    Expected result: the ring still lies under the wolf, the target frame shows
+    `Returning home`, and slot 2 has the red border. Press `2`. Expected
+    result: the character neither attacks the wolf nor walks toward it, and the
+    line above the bar says `The target cannot be attacked.` Once the wolf
+    stands at its place again, slot 2 shows out of range, and `2` attacks it
+    and walks in as in step 4.
 
 The client walks back into the weapon's reach as soon as the target is out of
 reach or sight, and an out-of-range press walks in before it sends, so

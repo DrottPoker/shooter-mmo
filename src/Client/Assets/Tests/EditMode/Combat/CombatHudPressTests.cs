@@ -14,9 +14,10 @@ namespace Mmorpg.Client.Tests.EditMode
     // the character's navigator, and the transport: a Mob that walks home is the wrong target and
     // a press neither attacks nor walks; a cast that the worker accepted holds the approach to a
     // new attack target until the cast is known; a press decides on the target of its own frame;
-    // a waiting use is not sent while its walk is still planned; a friend that no ground distance
-    // brings into range is not walked to; and a click while a part of a stack rides the pointer
-    // uses nothing.
+    // a waiting use is not sent while its walk is still planned; a click on the ground keeps the
+    // target but ends the attack and drops a waiting use; a friend that no ground distance brings
+    // into range is not walked to; and a click while a part of a stack rides the pointer uses
+    // nothing.
     public sealed class CombatHudPressTests
     {
         private const int HeavyStrikeSlot = 0;
@@ -149,6 +150,98 @@ namespace Mmorpg.Client.Tests.EditMode
             world.UpdateHud();
             var use = world.SentAbilityIntents().Single();
             Assert.That((use.AbilityId, use.TargetEntityId), Is.EqualTo((Mend, FriendId)));
+        }
+
+        // A click on the ground walks there and ends the attack, so no approach turns the character
+        // back, while the target stays, also once the worker confirmed the end of the attack. A
+        // press attacks it again, and only Escape, which runs ClearTarget, releases it.
+        [Test]
+        public void AClickOnTheGroundEndsTheAttackAndKeepsTheTarget()
+        {
+            Assert.That(world.RunMenuOption(world.Mob, "Attack Feral Wolf"), Is.True);
+            world.UpdateTargeting();
+            Assert.That(
+                (world.Targeting.TargetEntityId, world.Targeting.AttackTargetEntityId, world.Targeting.PursuedTargetEntityId),
+                Is.EqualTo((MobId, MobId, MobId)));
+            world.Harness.Clear();
+
+            var walk = world.ClickGround();
+            world.UpdateTargeting();
+            Assert.That(world.SentCombatIntents().Select(intent => intent.Kind), Is.EqualTo(new[] { RealtimeCombatIntentKind.ClearTarget }));
+            Assert.That(
+                (world.Targeting.TargetEntityId, world.Targeting.AttackTargetEntityId, world.Targeting.PursuedTargetEntityId),
+                Is.EqualTo((MobId, 0ul, 0ul)));
+            Assert.That(world.Player.NavigationIntentId, Is.EqualTo(walk), "The walk goes on.");
+
+            var end = world.SentCombatIntents().Single();
+            Assert.That(
+                world.Combat.State.TryCompleteIntent(
+                    new RealtimeCombatIntentResult(end.OperationId, RealtimeCombatIntentKind.ClearTarget, true, 0, null),
+                    out var error),
+                Is.True,
+                error);
+            world.ApplyOwner(RealtimeCombatLifeState.Alive);
+            world.UpdateTargeting();
+            Assert.That((world.Targeting.TargetEntityId, world.Targeting.IsAttacking), Is.EqualTo((MobId, false)));
+            Assert.That(world.Player.NavigationIntentId, Is.EqualTo(walk), "The walk goes on.");
+
+            world.UpdateHud();
+            world.Hud.PressSlot(HeavyStrikeSlot);
+            Assert.That(world.Targeting.AttackTargetEntityId, Is.EqualTo(MobId), "The kept target is attacked again.");
+
+            world.Targeting.ClearTarget();
+            Assert.That((world.Targeting.TargetEntityId, world.Targeting.IsAttacking), Is.EqualTo((0ul, false)));
+        }
+
+        // The use that waits to walk into range drops with the click, although its target stays:
+        // once the character stands still in range later, only a new press uses the ability.
+        [TestCase(HeavyStrikeSlot)]
+        [TestCase(MendSlot)]
+        public void AClickOnTheGroundDropsAWaitingUseAndKeepsTheTarget(int slot)
+        {
+            var friendly = slot == MendSlot;
+            var target = friendly ? FriendId : MobId;
+            Assert.That(
+                friendly
+                    ? world.RunMenuOption(world.Friend, "Select " + FriendName)
+                    : world.RunMenuOption(world.Mob, "Attack Feral Wolf"),
+                Is.True);
+            world.UpdateHud();
+            Assert.That(world.Hud.SlotState(slot).Status, Is.EqualTo(AbilitySlotStatus.OutOfRange));
+            world.Hud.PressSlot(slot);
+            world.UpdateTargeting();
+            world.UpdateHud();
+            Assert.That(world.Targeting.PursuedTargetEntityId, Is.EqualTo(target), "The use waits for its walk.");
+
+            var walk = world.ClickGround();
+            world.UpdateTargeting();
+            world.UpdateHud();
+            Assert.That((world.Targeting.TargetEntityId, world.Targeting.PursuedTargetEntityId), Is.EqualTo((target, 0ul)));
+            Assert.That(world.Player.NavigationIntentId, Is.EqualTo(walk), "Dropping the use does not halt the player's walk.");
+
+            world.Player.StopMoving();
+            if (friendly)
+            {
+                world.PlaceFriend(new Vector3(0f, 0f, 1f));
+            }
+            else
+            {
+                world.PlaceMob(new Vector3(0f, 0f, 1f));
+            }
+
+            for (var step = 0; step < 4; step++)
+            {
+                world.Harness.Now += 0.25f;
+                world.UpdateTargeting();
+                world.UpdateHud();
+            }
+
+            Assert.That(world.Hud.SlotState(slot).Status, Is.EqualTo(AbilitySlotStatus.Ready));
+            Assert.That(world.SentAbilityIntents(), Is.Empty, "The waiting use is gone.");
+            Assert.That(world.Hud.MessageText, Is.Empty);
+
+            world.Hud.PressSlot(slot);
+            Assert.That(world.SentAbilityIntents().Single().TargetEntityId, Is.EqualTo(target));
         }
 
         // The walk toward a friend measures like the slot: a friend 12 m above the character is

@@ -13,40 +13,26 @@ namespace Mmorpg.Client.Combat
     // target lives in the client only; the worker owns the attack target, and the character
     // attacks exactly while the attack target is set. The player selects by an attack, a
     // selection without attack, or Tab. An attack target that the worker sets becomes the
-    // selected target, and an attack target that drops from the selected entity releases it,
-    // unless the client ended that attack itself to keep a selection without attack. The
-    // selection is also released when its entity leaves the view or dies, and when the
-    // character dies.
+    // selected target, and an attack that ends, such as when the character walks away, leaves
+    // the selection as it is. Only the player releases it, or its entity when it leaves the view
+    // or dies, or the character when it dies.
     public sealed class CombatTargetModel
     {
         private ulong observedAttackTarget;
-        private bool keepThroughAttackEnd;
 
         // The selected target, or 0 without one.
         public ulong Selected { get; private set; }
 
-        // The player made the entity the target, by an attack or a selection while not
-        // attacking.
+        // The player made the entity the target, with or without an attack.
         public void Select(ulong entityId)
         {
             Selected = entityId;
-            keepThroughAttackEnd = false;
         }
 
-        // The player selected the entity without attacking it while the character attacks
-        // another; the client ends that attack itself, so the selection stays when the attack
-        // target drops next.
-        public void SelectWithoutAttack(ulong entityId)
-        {
-            Selected = entityId;
-            keepThroughAttackEnd = observedAttackTarget != 0;
-        }
-
-        // The player released the target, such as with Escape or an option that ends the attack.
+        // The player released the target with Escape.
         public void Release()
         {
             Selected = 0;
-            keepThroughAttackEnd = false;
         }
 
         // Follows the newest attack target and the combat state; called once per frame and
@@ -74,7 +60,6 @@ namespace Mmorpg.Client.Combat
         {
             Selected = 0;
             observedAttackTarget = 0;
-            keepThroughAttackEnd = false;
         }
 
         private void ObserveAttackTarget(ulong attackTarget)
@@ -84,24 +69,10 @@ namespace Mmorpg.Client.Combat
                 return;
             }
 
-            var previous = observedAttackTarget;
             observedAttackTarget = attackTarget;
             if (attackTarget != 0)
             {
                 Selected = attackTarget;
-                keepThroughAttackEnd = false;
-                return;
-            }
-
-            if (keepThroughAttackEnd)
-            {
-                keepThroughAttackEnd = false;
-                return;
-            }
-
-            if (previous == Selected)
-            {
-                Selected = 0;
             }
         }
     }
