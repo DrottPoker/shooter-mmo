@@ -23,6 +23,18 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void TheSliderCanSelectEveryClockMinuteAcrossAllFourPhases()
+        {
+            for (int minute = 0; minute < WorldTime.MinutesPerDay; minute++)
+            {
+                Assert.That(WorldTime.Minute(WorldTime.SecondsAtMinute(minute)), Is.EqualTo(minute));
+            }
+
+            Assert.That(WorldTime.SecondsAtMinute(1440), Is.Zero);
+            Assert.That(WorldTime.Minute(WorldTime.SecondsAtMinute(-1)), Is.EqualTo(1439));
+        }
+
+        [Test]
         public void ANewClockSampleRejoinsTheSameCycleAcrossMidnight()
         {
             const long epoch = 1_800_000_000_000L;

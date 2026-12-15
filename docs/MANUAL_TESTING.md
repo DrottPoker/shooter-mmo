@@ -1830,21 +1830,28 @@ Expected result:
 1. With the local stack running, open the client with `unity open src/Client`.
    Play `Assets/Scenes/LoginMenu.unity`, enter Local Shard 1 and walk to the
    [waterside](#water). Lower the orbit camera with the middle mouse button.
-2. Open `MMORPG > Tools > World Time`. Select `Sunrise` facing east across the
+2. Press F3 and select `Time`. Select `Sunrise` facing east across the
    water and `Sunset` facing west. The disc, cloud edges, reflected color and
    glints on ripples should agree. At `Noon` look for blue sky, light clouds
    and short shadows. At `Midnight` face north for the moon. Look for stars
    between the clouds, a silvery reflection and readable terrain away from lamps.
    Look out to sea near the northwest corner. The haze should blend across
    the whole surface without a straight line at the edge of the World.
-3. Use `60x` to watch a full cycle in 75 seconds. Watch the two layers drift,
+3. At midnight click `-1 min` and then `+1 min`. Expect 23:59 and 00:00.
+   Drag the slider. The light should follow the time and stay paused when
+   you let go. Try `1x` and `10x`, then pause. Only the sky clock should stop.
+4. Use `60x` to watch a full cycle in 75 seconds. Close and reopen F3 during
+   playback. The preview should keep running. Watch the two layers drift,
    shadows fade and change direction at twilight, and midnight pass without
    a jump. Use `Pause` or drag the slider for a closer look. Check the same
    views at the normal camera angle. Repeat on Mobile when targeting that tier.
-4. Enter the keep's cellar, change the preview and return. The cellar keeps its
-   own light and the surface shows the new time immediately. `Resume world time`
-   or close the window. A second client on the Shard should see the same phase
-   even after a reconnect. The preview affects only this Editor's view.
+5. Enter the keep's cellar, change the preview and return. The cellar keeps its
+   own light and the surface shows the new time immediately. A second client on
+   the Shard should stay on world time throughout. Choose `Resume world time`.
+   Both clients should agree again, including after a reconnect.
+6. In Play Mode open `MMORPG > Tools > World Time`. Pick a time there and
+   close the editor window. World time should resume. Open it again, take
+   control from F3, then close the editor window. The F3 preview should remain.
 
 ### Water
 
@@ -2550,6 +2557,7 @@ The worker must log `Development admin tools are enabled`.
    the `Level` tab in
    [The Level Tab Of The Admin Menu](#the-level-tab-of-the-admin-menu), and the
    `Gold` tab in [The Gold Tab Of The Admin Menu](#the-gold-tab-of-the-admin-menu).
+   Check the `Time` tab in [Day And Night](#day-and-night).
 7. Stop SimulationWorker and start it again with
    `$env:DevelopmentAdmin__Enabled = "false"`, join, and press F3. Expected
    result: the tabs are greyed out, and the footer says `The admin tools are

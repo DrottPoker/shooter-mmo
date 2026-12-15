@@ -665,7 +665,7 @@ namespace Mmorpg.Client.App
             // A change of place covers the World, turns the camera, and lights the new place.
             var placePresenter = AddSceneComponentIfMissing<PlaceTransitionPresenter>(
                 presenter => presenter.Initialize(places, localPlayer, realtime.Movement, inputFocus));
-            AddSceneComponentIfMissing<WorldPlaceEnvironment>(
+            var placeEnvironment = AddSceneComponentIfMissing<WorldPlaceEnvironment>(
                 environment => environment.Initialize(placePresenter, localPlayer, config.TimeOfDay, clientSession));
             AddSceneComponentIfMissing<WorldCover>(
                 cover => cover.Initialize(placePresenter));
@@ -743,7 +743,8 @@ namespace Mmorpg.Client.App
                         inventoryWindowRequests,
                         questController,
                         progression,
-                        inventoryController.State));
+                        inventoryController.State,
+                        placeEnvironment));
             }
 
             var inventoryWindows = AddSceneComponentIfMissing<InventoryWindows>(
