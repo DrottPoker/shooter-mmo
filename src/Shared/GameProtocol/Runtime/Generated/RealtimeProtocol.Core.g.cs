@@ -303,7 +303,27 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The owner's action bar. The worker sends it after every JoinAccepted and after every stored change, before the result of that change.
         /// </summary>
-        OwnerActionBar = 59
+        OwnerActionBar = 59,
+
+        /// <summary>
+        /// One action by the connected character.
+        /// </summary>
+        PartyIntent = 60,
+
+        /// <summary>
+        /// Replaces the roster, including an empty roster on departure.
+        /// </summary>
+        PartyState = 61,
+
+        /// <summary>
+        /// Current invitation or its withdrawal.
+        /// </summary>
+        PartyInvitation = 62,
+
+        /// <summary>
+        /// A party action outcome.
+        /// </summary>
+        PartyNotice = 63
     }
 
     /// <summary>
@@ -355,6 +375,16 @@ namespace Mmorpg.GameProtocol
     // limits, and a compatibility test checks that they never exceed these.
     public static class RealtimeProtocolLimits
     {
+        /// <summary>
+        /// Seats in one party.
+        /// </summary>
+        public const int MaximumPartyMembers = 4;
+
+        /// <summary>
+        /// Characters in a party member's name.
+        /// </summary>
+        public const int MaximumPartyNameLength = 48;
+
         /// <summary>
         /// Characters in an identifier such as a session, account, World, or definition id.
         /// </summary>
@@ -512,7 +542,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 58;
+        public const ushort Version = 59;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -532,12 +562,17 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The number of LiteNetLib channels both peers configure.
         /// </summary>
-        public const byte ChannelCount = 4;
+        public const byte ChannelCount = 5;
 
         /// <summary>
         /// Reliable ordered session control: the join, the leave's answers, and the message that says why a connection ends.
         /// </summary>
         public const byte SessionChannel = 0;
+
+        /// <summary>
+        /// Reliable ordered party actions and state.
+        /// </summary>
+        public const byte SocialChannel = 4;
 
         /// <summary>
         /// Sequenced movement input from the client.
@@ -580,6 +615,8 @@ namespace Mmorpg.GameProtocol
         public const int JoinProofSize = 32;
 
         private const uint Magic = 0x4F4D4D53;
+        private const int MaximumPartyMembers = RealtimeProtocolLimits.MaximumPartyMembers;
+        private const int MaximumPartyNameLength = RealtimeProtocolLimits.MaximumPartyNameLength;
         private const int MaximumIdentifierLength = RealtimeProtocolLimits.MaximumIdentifierLength;
         private const int MaximumNameLength = RealtimeProtocolLimits.MaximumNameLength;
         private const int MaximumEquipmentSlotIdLength = RealtimeProtocolLimits.MaximumEquipmentSlotIdLength;
@@ -692,7 +729,11 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.OwnerAbilityBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ActionBarIntent, RealtimeMessageDirection.ClientToServer, OwnerChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.ActionBarIntentResult, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerActionBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.OwnerActionBar, RealtimeMessageDirection.ServerToClient, OwnerChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyIntent, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyState, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyInvitation, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyNotice, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

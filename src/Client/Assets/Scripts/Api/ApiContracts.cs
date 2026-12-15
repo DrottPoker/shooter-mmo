@@ -192,6 +192,7 @@ namespace Mmorpg.Client.Api
         public string joinTicketId;
         public string transportKey;
         public string expiresAt;
+        public long serverTimeUnixMilliseconds;
         public bool isReconnect;
     }
 
@@ -209,6 +210,10 @@ namespace Mmorpg.Client.Api
         public string joinedAt;
         public string sessionExpiresAt;
         public bool isReconnect;
+
+        // The accepted ticket's clock sample, independent of the worker's session lifetime.
+        [NonSerialized] public long serverTimeUnixMilliseconds;
+        [NonSerialized] public double sampledAtRealtime;
     }
 
     [Serializable]

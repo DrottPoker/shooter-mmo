@@ -24,6 +24,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 "world actors",
                 "mobs",
                 "combat",
+                "parties",
                 "lingering bodies",
                 "interaction revalidation",
                 "gathering",
@@ -45,6 +46,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 SimulationTickOrder.WorldActors,
                 SimulationTickOrder.Mobs,
                 SimulationTickOrder.Combat,
+                SimulationTickOrder.Parties,
                 SimulationTickOrder.LingeringBodies,
                 SimulationTickOrder.InteractionRevalidation,
                 SimulationTickOrder.Gathering,
@@ -88,7 +90,7 @@ public sealed class RealtimeFeatureRegistrationTests
         Assert.Equal(2, cadence.SnapshotIntervalTicks);
         var periodic = worked.Where(pair => pair.Value.Count > 0 && pair.Value.Count < ticks).ToArray();
         Assert.Equal(
-            ["appearances", "corpse presence", "far states", "interaction revalidation", "interest", "snapshots"],
+            ["appearances", "corpse presence", "far states", "interaction revalidation", "interest", "parties", "snapshots"],
             periodic.Select(pair => pair.Key).Order(StringComparer.Ordinal));
         foreach (var (name, workedTicks) in periodic)
         {
@@ -174,6 +176,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 typeof(ActionBarIntentHandler),
                 typeof(AdminIntentHandler),
                 typeof(ProgressionReplicator),
+                typeof(PartyFeature),
                 typeof(CharacterStatePersistence)
             ],
             hooks.PlayerJoined.Select(hook => hook.Method.DeclaringType));
@@ -181,13 +184,14 @@ public sealed class RealtimeFeatureRegistrationTests
         // persistence sees a player go while combat still holds it, and the release of a player
         // that the loop took out comes last, after persistence dropped its final state.
         Assert.Equal(
-            [typeof(CombatSystem)],
+            [typeof(CombatSystem), typeof(PartyFeature)],
             hooks.ConnectionEnded.Select(hook => hook.Method.DeclaringType));
         Assert.Equal(
             [
                 typeof(RealtimeFailureIsolation),
                 typeof(CombatSystem),
                 typeof(ProgressionReplicator),
+                typeof(PartyFeature),
                 typeof(CharacterStatePersistence)
             ],
             hooks.PlayerRemoved.Select(hook => hook.Method.DeclaringType));
@@ -254,6 +258,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 "character state flush",
                 "combat",
                 "progression",
+                "parties",
                 "peers",
                 "presence",
                 "connection bindings",

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "724093287913d290a1b0a84384877bc1749cf81372a2b1a453c3437c65501710",
+  "revision": "37e63a16c3dc3013340687f99cfd9bff2e6c872420ced315694ecba1c0f6e652",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -1559,6 +1559,98 @@
     {
       "key": "ui/login/username-hint",
       "text": "3 to 32 letters, numbers, or underscores."
+    },
+    {
+      "key": "ui/party/accept",
+      "text": "Accept"
+    },
+    {
+      "key": "ui/party/already-grouped",
+      "text": "That player is already in a party."
+    },
+    {
+      "key": "ui/party/busy",
+      "text": "That player already has a pending invitation."
+    },
+    {
+      "key": "ui/party/dead",
+      "text": "Dead"
+    },
+    {
+      "key": "ui/party/decline",
+      "text": "Decline"
+    },
+    {
+      "key": "ui/party/declined",
+      "text": "Party invitation declined."
+    },
+    {
+      "key": "ui/party/disbanded",
+      "text": "The party has disbanded."
+    },
+    {
+      "key": "ui/party/disconnected",
+      "text": "Disconnected"
+    },
+    {
+      "key": "ui/party/expired",
+      "text": "That party invitation has expired."
+    },
+    {
+      "key": "ui/party/full",
+      "text": "The party is full."
+    },
+    {
+      "key": "ui/party/header",
+      "text": "Party  {count} / {max}"
+    },
+    {
+      "key": "ui/party/invitation",
+      "text": "Party invitation from"
+    },
+    {
+      "key": "ui/party/invite",
+      "text": "Invite to party"
+    },
+    {
+      "key": "ui/party/invited",
+      "text": "Party invitation sent."
+    },
+    {
+      "key": "ui/party/leader-only",
+      "text": "Only the party leader can do that."
+    },
+    {
+      "key": "ui/party/leave",
+      "text": "Leave"
+    },
+    {
+      "key": "ui/party/manage",
+      "text": "..."
+    },
+    {
+      "key": "ui/party/promote",
+      "text": "Make leader"
+    },
+    {
+      "key": "ui/party/remove",
+      "text": "Remove"
+    },
+    {
+      "key": "ui/party/removed",
+      "text": "You were removed from the party."
+    },
+    {
+      "key": "ui/party/select",
+      "text": "That member cannot be selected here."
+    },
+    {
+      "key": "ui/party/throttled",
+      "text": "Please wait before trying again."
+    },
+    {
+      "key": "ui/party/unavailable",
+      "text": "That player is unavailable."
     },
     {
       "key": "ui/progression/experience",

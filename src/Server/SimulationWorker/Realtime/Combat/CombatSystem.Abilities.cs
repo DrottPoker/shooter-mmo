@@ -572,7 +572,7 @@ internal sealed partial class CombatSystem
             else
             {
                 projectiles.Enqueue(
-                    new Projectile(caster.EntityId, target.EntityId, strike),
+                    new Projectile(caster.EntityId, caster.Player?.Session.CharacterId, target.EntityId, strike),
                     (impactTick, projectileSequence++));
             }
         }

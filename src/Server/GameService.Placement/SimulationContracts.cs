@@ -96,6 +96,7 @@ internal sealed record JoinShardResponse(
     Guid JoinTicketId,
     byte[] TransportKey,
     DateTime ExpiresAt,
+    long ServerTimeUnixMilliseconds,
     bool IsReconnect);
 
 // The worker forwards the ticket id, the client's nonce, and its proof from the join request,

@@ -230,6 +230,19 @@ when in
 [Entity Registry And Replication](SERVICE_FEATURES.md#entity-registry-and-replication),
 and what a far viewer receives in [Detail Radius](SERVICE_FEATURES.md#detail-radius).
 
+## Day And Night
+
+The surface has a shared 75-minute day. Dawn lasts ten real minutes, daylight
+forty, dusk ten and night fifteen. The sun rises in the east and sets in the
+west. Two layers of moving clouds catch the light, and the distant haze, the
+water and the shadows change with the sky. Stars appear at dusk. The moon
+travels low across the northern sky, with enough cool light in shade to see
+the ground between the warm pools of light around lamps.
+
+Lower the [orbit camera](#orbit-camera) to see the horizon. Underground
+places keep their own light while time passes outside. The cycle changes
+only the view, with no change to simulation or visibility rules.
+
 ## Characters And Their Looks
 
 - Every player shows a human body, male or female, in the look stored with its
@@ -288,7 +301,8 @@ Every world action goes through one menu, as in RuneScape:
   open the interaction panel, where their choices are. When the interaction is
   already open, the service starts without walking.
 - A living Mob offers `Attack`, and so does another character when the Shard
-  allows player versus player. Another character that cannot be attacked, and
+  allows player versus player and the two are outside a common party.
+  Another character that cannot be attacked, and
   a Mob walking home after a fight, offer `Select` instead, which makes it the
   [target](#combat) without attacking it.
 - A corpse offers `Loot Corpse of <name>`, but the corpse of a Mob that another
@@ -630,7 +644,7 @@ wall and leaves the lake through its south wall. See
   warmly around them; in the mine torches on iron stands light only the way from the entry to
   the hall and the hall itself, and the parts beyond are dark. The camera
   passes through the walls underground instead of being pulled in by them. Back on
-  the surface the daylight is as it was.
+  the surface the light matches the [current time of day](#day-and-night).
 - A cellar and the mine open toward the camera as a building does: every outer
   wall that faces the camera drops to its 0.3 m base, and so does a length of
   the wall across the upper cellar, a post, or a pillar while, seen from above,
@@ -1272,12 +1286,29 @@ shirt's sleeve on the female body or a raised hood, let the skin come through by
 up to about 2 cm. A node's collision is an upright box aligned to the World axes,
 so a round trunk collides as a square.
 
+## Parties
+
+Right-click a visible player and choose `Invite to party`. The invitation
+appears below their own frame with `Accept` and `Decline`. Accepting the
+first invitation starts a party. Up to four characters can play together.
+
+- The crown marks the leader, who can invite more players and use `...` on
+  a member's frame to choose `Make leader` or `Remove`. Anyone can use
+  `Leave`. Leaving the World keeps a seat temporarily, as
+  [Keeping A Seat](SOCIAL_SYSTEM_DESIGN.md#keeping-a-seat) describes.
+- Each other member has a frame with name, level, health and mana, or a
+  notice when dead or disconnected. Click a visible living member's frame
+  to select them for Mend. Members cannot attack one another. On leaving
+  the party the normal Shard rules apply immediately.
+- Kill credit, experience, quest objectives and loot still follow their
+  individual rules.
+
 ## Combat
 
 Combat is target based and server authoritative:
 
 - A character has one target, which the client keeps. A left click on a living
-  Mob, on another character when the Shard allows player versus player, or
+  Mob, on a non-member when the Shard allows player versus player, or
   `Attack` in its right-click menu, makes it the target and attacks it.
   The character walks into the range of its equipped weapon, a little inside it,
   such as about 9 m for the Training Shortbow, and attacks on the weapon's

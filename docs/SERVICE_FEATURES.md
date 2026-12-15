@@ -676,7 +676,11 @@ Join placement:
     Ticket consumption and session leases use the same clock, so time spent
     waiting for a lock never shortens or extends a ticket or lease.
 13. Returns the shard, the exact endpoint metadata, `joinTicketId`, and
-    `transportKey` in base64, the only time the key reaches the client.
+    `transportKey` in base64, the only time the key reaches the client. A new
+    ticket and a reconnect ticket both include `serverTimeUnixMilliseconds`,
+    GameService UTC sampled after commit for the client's
+    [sky clock](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting). It has no role
+    in expiry, the proof or worker simulation.
 
 Selection serializes reservations on the target shard, then locks the selected
 worker. A waiting request recalculates session and ticket usage from a fresh
@@ -1185,8 +1189,8 @@ SimulationWorker uses LiteNetLib and the versioned `GameProtocol` package.
   65,536, about 6,200 with the default settings, because one snapshot broadcast
   queues an owner packet for every connection and the remote chunks the budget
   allows before they are sent.
-- Reliable messages travel ordered on three channels, the session, world, and
-  owner channels, so a lost packet holds back only its own stream, as
+- Reliable messages travel ordered on the session, world, owner and social
+  channels, so a lost packet holds back only its own stream, as
   [Channels](REALTIME_PROTOCOL.md#channels) describes; movement input uses
   sequenced delivery, and simulation snapshots use unreliable delivery. The
   worker sends every message on the channel its descriptor names.
@@ -1867,6 +1871,24 @@ SimulationWorker runs gathering as follows:
 - While a player gathers, the worker shows the tool of its `tool` slot in its
   look, as [Character Looks](#character-looks) describes.
 - Synthetic development bots cannot gather.
+
+## Parties
+
+SimulationWorker handles [party actions](REALTIME_PROTOCOL.md#parties) for
+the bound character on its loop thread. It checks visibility at invitation,
+the recipient and expiry at response, and leadership and free seats at
+acceptance. A pending invitation is bound to the current connections.
+The worker permits five invitations per character in a rolling minute and
+limits party intents per peer to three per second with a burst of six.
+Ordinary refusals give a party notice and leave the session joined.
+
+The [seat rules](SOCIAL_SYSTEM_DESIGN.md#keeping-a-seat) use simulation ticks.
+Seats, leadership and invitations live only on this worker. Combat checks
+current membership for target selection, ongoing attacks, ability casts
+and impacts. A projectile keeps the source character id so the check at
+impact still sees a retained seat after the source entity disappears.
+Friendly targeting still requires a visible, living recipient.
+The party state changes neither kill credit nor item custody.
 
 ## Target-Based Combat
 

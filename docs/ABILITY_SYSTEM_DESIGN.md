@@ -461,7 +461,7 @@ only the target of the auto attack, and every ability intent names its target.
 - A left click on a character that cannot be attacked makes it the target
   without any action, so a heal can follow, and ends an attack on another
   target, because the one target is no longer the hostile. Party frames do the
-  same once they exist.
+  same for a visible living member.
 - `Tab` makes the nearest hostile the target: a character that may be attacked
   by the rule of the click, within 40 m, in front of the camera, and in line of
   sight from the character's eyes. Each further press goes on to the next

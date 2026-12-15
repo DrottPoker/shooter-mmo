@@ -46,6 +46,7 @@ namespace Mmorpg.Client.Combat
         private WorldMenuController menu;
         private WorldInputFocus inputFocus;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
+        private IRealtimePartyChannel party;
         private LocalPlayerController localPlayer;
         private IAbilityCastSource castSource;
         private int approachIntentId;
@@ -95,8 +96,10 @@ namespace Mmorpg.Client.Combat
             CombatantViewLocator combatantViews,
             WorldMenuController worldMenu,
             WorldInputFocus focus,
-            TextCatalog uiTexts)
+            TextCatalog uiTexts,
+            IRealtimePartyChannel partyChannel = null)
         {
+            party = partyChannel;
             combatController = combat;
             realtimeSession = session;
             realtimeMovement = movement;
@@ -116,11 +119,11 @@ namespace Mmorpg.Client.Combat
         }
 
         // Whether the entity is hostile to the character by its kind: a Mob, or another player
-        // while the Shard allows player versus player. The target ring and the target frame
+        // outside the party while the Shard allows player versus player. The target ring and the target frame
         // color by it; whether it can be attacked now is CanAttack.
         public bool IsHostile(ulong entityId)
         {
-            return entityId != 0 && CombatClickRules.IsHostile(KindOf(entityId), PlayerVersusPlayer);
+            return entityId != 0 && CombatClickRules.IsHostile(KindOf(entityId), CanFightPlayer(entityId));
         }
 
         // Whether the entity can be attacked now, by the rule of the Attack option: a hostile kind
@@ -139,7 +142,7 @@ namespace Mmorpg.Client.Combat
             return CombatClickRules.CanAttack(
                 new CombatClickTarget(KindOf(entityId), entityId),
                 combat.Owner,
-                PlayerVersusPlayer,
+                CanFightPlayer(entityId),
                 state);
         }
 
@@ -216,14 +219,25 @@ namespace Mmorpg.Client.Combat
             }
         }
 
-        private bool PlayerVersusPlayer
+        public bool SelectPartyMember(ulong entityId)
         {
-            get
+            if (party?.Member(entityId) == null || !IsFriend(entityId)
+                || CombatClickRules.IsDead(combatController.State.Owner)
+                || views == null || !views.TryGetView(entityId, out _))
             {
-                return realtimeSession != null
-                    && realtimeSession.ShardRules != null
-                    && realtimeSession.ShardRules.PlayerVersusPlayer;
+                return false;
             }
+
+            SelectWithoutAttack(entityId);
+            return true;
+        }
+
+        private bool CanFightPlayer(ulong entityId)
+        {
+            return realtimeSession != null
+                && realtimeSession.ShardRules != null
+                && realtimeSession.ShardRules.PlayerVersusPlayer
+                && party?.Member(entityId) == null;
         }
 
         // A step would cancel a cast that runs or that the worker accepted and has not started.
@@ -393,7 +407,7 @@ namespace Mmorpg.Client.Combat
                 candidate,
                 actorController != null ? actorController.State : null,
                 combatController.State,
-                PlayerVersusPlayer);
+                CanFightPlayer(candidate.Player != null ? candidate.Player.NetworkEntityId : 0));
         }
 
         private ulong SelectableTarget(WorldPointerCandidate candidate)
@@ -402,7 +416,7 @@ namespace Mmorpg.Client.Combat
                 candidate,
                 actorController != null ? actorController.State : null,
                 combatController.State,
-                PlayerVersusPlayer);
+                CanFightPlayer(candidate.Player != null ? candidate.Player.NetworkEntityId : 0));
         }
 
         // Walking away, talking, or gathering ends the attack and releases the target; Examine
@@ -558,7 +572,6 @@ namespace Mmorpg.Client.Combat
             }
 
             var owner = combatController.State.Owner;
-            var playerVersusPlayer = PlayerVersusPlayer;
             var controlled = views.ControlledEntityId;
             var characterPosition = localPlayer.transform.position;
             var combatants = combatController.State.Combatants;
@@ -575,7 +588,7 @@ namespace Mmorpg.Client.Combat
                 if (TabTargetRules.IsCandidate(
                         new CombatClickTarget(KindOf(entityId), entityId),
                         owner,
-                        playerVersusPlayer,
+                        CanFightPlayer(entityId),
                         state,
                         characterPosition,
                         view.Position,

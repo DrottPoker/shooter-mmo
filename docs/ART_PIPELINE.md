@@ -6000,7 +6000,9 @@ approves a new look from screenshots before it is merged.
 - The color comes from the depth below the surface. Shallow water shows the
   ground through it, bent by ripples, with light patterns on it, and turns to
   the deep color with depth; a glancing view shows the sky and the horizon, and
-  the sun glints and sparkles on the ripples.
+  the sun or moon glints and sparkles on the ripples. The reflection follows
+  the [surface sky](UNITY_CLIENT_ARCHITECTURE.md#surface-lighting). Fog is
+  evaluated per pixel because the sea's large horizon quads cross its range.
 - Foam gathers along the shore, around everything that stands in the water, in
   lines that roll in toward a sea's shore, and in drifting patches where the
   water runs fast; churning water, such as at the foot of a waterfall, foams all

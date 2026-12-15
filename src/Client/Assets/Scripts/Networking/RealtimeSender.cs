@@ -54,7 +54,11 @@ namespace Mmorpg.Client.Networking
                 RealtimeProtocol.TryGetDescriptor(type, out var descriptor);
                 connection.Send(packet, descriptor.Channel, DeliveryMethod.ReliableOrdered);
                 diagnostics.RecordSentPacket(packet.Length);
-                diagnostics.RecordIntentSent(operationId, kind);
+                if (operationId != Guid.Empty)
+                {
+                    diagnostics.RecordIntentSent(operationId, kind);
+                }
+
                 return true;
             }
             catch (Exception exception) when (

@@ -262,10 +262,11 @@ which it copies the camera's color with the water to
 `_WaterSceneColorTexture` for the waterfalls; see [Water](ART_PIPELINE.md#water). Both
 renderers also carry `OccludedSilhouetteRendererFeature`, which draws the
 [occluded character silhouette](#occluded-character-silhouette). Every project
-material uses a URP shader, one of the project's shaders built on URP Lit, or one
-of the project's URP water shaders; the runtime fallback presentation sets both
+material uses a URP shader or one of the project's URP shaders for lit materials,
+water and sky. The runtime fallback presentation sets both
 `_BaseColor` and `_Color`, so it stays correct in any pipeline. There is no
-post-processing Volume in the scenes and no baked lighting yet.
+baked lighting. The [surface lighting](#surface-lighting) supplies a runtime
+Volume on HDR.
 
 The sun's shadow map is split into cascades by the distance from the camera,
 because one map over the whole shadow distance has texels of ten centimeters
@@ -1158,7 +1159,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `RealtimePresenceRegistry` | The spawned players with the latest look of each and of the controlled player, the spawned world actors with their newest state revision, the checks between them, the copies handed to late readers, and the clearing at the end of a session with its despawn events | The player, look, world actor, and combat channels |
 | A channel per feature in `Networking/Channels` | The handlers of the feature's message types: decode, checks, and its events, and the feature's send | Its interface, in the table below |
 | `RealtimeDiagnostics` | The packet and byte counters, the owner snapshot sequence and its loss estimate, the newest server tick, the snapshot age, the round trip time, the endpoint, and, while a measurement asks for it, the timing of reliable intents to their results | `IRealtimeDiagnostics`, which the [client measurements](#client-measurements) and `CombatServerClock` read |
-| `RealtimeSender` | The one send path: a joined session with a connected server, the intent's cached encoder, and reliable ordered delivery on the channel the intent's descriptor names, the owner channel; movement input has its own channel and wakes the transport | The channels |
+| `RealtimeSender` | A joined session with a connected server sends the cached encoder's packet on the owner or social channel named by the descriptor. Only operations with an id have result timings. Movement input has its own channel and wakes the transport. | The channels |
 | `RealtimeConnection` | The transport and what is known of its one connection: whether it runs, whether the server connected, and the endpoint | The session, the sender, and the diagnostics |
 
 | Channel interface | Server messages | Events and reads | Send |
@@ -1171,6 +1172,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
+| `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1344,14 +1346,11 @@ to the feature's controller through `Initialize`.
 The realtime protocol uses four explicit LiteNetLib channels plus unchanneled
 snapshot delivery, as [Channels](REALTIME_PROTOCOL.md#channels) describes:
 
-- The session channel 0, the world channel 2, and the owner channel 3 use
-  reliable ordered delivery: the session channel for the join, the answers to
-  a leave, and the message that ends a connection; the world channel for the
-  presence of players and world actors, their looks, corpse presence, and
-  combat; the owner channel for every intent with its answer and the owner's
-  state that they change. `RealtimeSender` sends every message on the channel
-  its descriptor names, so the leave request travels on the owner channel
-  behind the intents sent before it.
+- The reliable ordered channels separate the session (0), world (2), owner
+  (3) and social (4) streams. Session carries joins, leave answers and
+  disconnects. World carries presence, looks, corpses and combat. Owner
+  carries character operations, results and state, followed by a leave
+  request. Social carries party messages independently of those operations.
 - Channel 1 uses sequenced delivery for redundant movement input batches. A
   batch also carries the path of its newest input until an owner snapshot
   confirms that path, so a path can never arrive after the inputs that name it.
@@ -2823,6 +2822,34 @@ Limits:
 - A soft see-through garment, which a planned veil would be, would need its
   own rule: the silhouette cuts only at an alpha clip.
 
+### Surface Lighting
+
+The [day and night cycle](GAME_FEATURES.md#day-and-night) belongs to presentation.
+`WorldJoin` pairs the [ticket's server time](SERVICE_FEATURES.md#shard-discovery-and-placement)
+with the client's monotonic realtime at receipt. Only a successful join carries
+the pair into the active session, including on reconnect. `WorldTime` wraps
+elapsed seconds from the Unix epoch before converting to float and maps them
+to the four phases. No packet per frame or persistent clock is needed. The
+clock can lag by the delivery time of the ticket. An older response without a
+sample falls back to local UTC. Neither clock decides any game rule.
+
+`ClientConfig` references `Assets/Content/Config/TimeOfDay.asset` and through it
+the sky shader. To tune the look, keep its palette keys in increasing order
+from hour 0 to below 24. Colors interpolate in sRGB, wrapping across midnight.
+`WorldPlaceEnvironment` owns the scene's `WorldSky`, which sets the gradient
+ambient light, linear distance fog and reflections. A runtime global Volume
+adds bloom on HDR. Both quality levels get the halo in the shader. The single
+shadow caster fades to zero before it changes direction between the solar and
+lunar arcs. Ambient light remains throughout the handover.
+
+`WorldSky.shader` draws the discs and stars behind the two drifting layers in
+`WorldClouds.hlsl`. They sample a repeatable noise texture generated once per
+World and move by whole tiles per cycle. `WorldAtmosphere.hlsl` also supplies
+the sky gradient and glow reflected by water and waterfalls. Their existing
+ripple highlights follow the main light. Without an active surface sky the
+water keeps the authored reflection. The material, texture and effects belong
+to the World and are released with it. See [the preview and manual checks](MANUAL_TESTING.md#day-and-night).
+
 ### Places And Transitions
 
 A World is split into places joined by transitions, as
@@ -2934,10 +2961,10 @@ and the 8 passes and the ray's length bound the loop. A piece without a
 `OneSidedWall` that is not cut stops the ray as before. The boxes never change
 while the scene is loaded, and a pass allocates nothing.
 
-**The light.** `WorldPlaceEnvironment` remembers the scene's own lighting as a
-`SceneLighting` when it starts, and on `PlaceChanged` applies
-`UndergroundEnvironment` in an underground place and restores the remembered
-values exactly on the surface:
+**The light.** `WorldPlaceEnvironment` captures the original skybox and lighting
+in `SceneLighting`. On `PlaceChanged` it suspends [surface lighting](#surface-lighting)
+and applies `UndergroundEnvironment`. Returning to the surface applies the
+current time immediately, or restores the captured values when no profile exists.
 
 | Value | Underground |
 | --- | --- |
@@ -2956,7 +2983,7 @@ The sun stays `RenderSettings.sun`, enabled and casting shadows, so the bodies
 keep their shadows; the World keeps exactly one shadow-casting directional
 light. A new local player's camera gets the clear of the current place, and a
 camera that the place leaves gets its own clear back. Destroyed while its scene
-is active, the component restores the surface. A player build keeps only the
+is active, the component restores the original scene. A player build keeps only the
 linear fog variants: `GraphicsSettings` strips fog by a custom setting with only
 `Linear` kept, which an EditMode test pins.
 
@@ -5265,6 +5292,7 @@ the pointer is over the world it builds the menu for the pointer ray:
   nothing active.
 - Each `IWorldMenuProvider` adds `WorldMenuOption` values in `WorldMenuOrder`,
   whichever registered first: `CombatTargetingController` (Combat, first),
+  `PartyHud` (Party, after the player's Attack or Select),
   `WorldInteractionTargetingController` and `PlaceTransitionMenu`
   (WorldInteraction; see [Places And Transitions](#places-and-transitions)), and
   the controller itself (WalkAndExamine). A provider may block the whole menu, as combat does
@@ -5559,6 +5587,17 @@ and the local body holds and swings the tool of its Tool slot, as
 clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
 
+## Party Client
+
+`PartyHud` presents the latest session roster below the player frame. The
+channel retains the last revision even for an empty roster and clears it
+with the session. A non-modal invitation uses the current offer id.
+The menu's passive invitation preserves movement and targeting. Only
+members of the roster get frames, and only a visible living player can be
+selected from one. The combat controller checks the same membership for
+clicks, Tab, target colors and friendly abilities. Server messages remain
+authoritative for both targeting and membership.
+
 ## Combat Client
 
 Combat is server-authoritative and never predicted. `IRealtimeCombatChannel`
@@ -5746,11 +5785,11 @@ The approach follows the attack target. Its decisions live in pure classes:
   offer neither. `AttackableTarget` and `SelectableTarget` make these decisions
   for one candidate, and choosing a stored option asks again, so a target that
   died or left, or a character that died, while the menu stayed open is neither
-  attacked nor selected. Every other option except Examine, such as Walk here,
+  attacked nor selected. Other actions except Examine and Invite to party, such as Walk here,
   Talk-to, or Mine, releases the selection and sends `ClearTarget` when there is
   an attack target, and so does Escape while nothing of the interface is open.
-  `IsHostile` gives the relation by kind that colors the target ring and the
-  target frame: a Mob, or a player while the Shard allows player versus player.
+  `IsHostile` colors the target ring and frame as hostile for a Mob or a
+  player outside the party while the Shard allows player versus player.
   `CanAttack` is the Attack rule for one entity now: a hostile kind whose combat
   state the client holds and that lives, while the character lives. A Mob that
   walks home is hostile but cannot be attacked, so it is no target for a hostile

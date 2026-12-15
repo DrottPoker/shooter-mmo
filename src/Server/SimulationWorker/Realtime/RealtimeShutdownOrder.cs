@@ -21,6 +21,9 @@ internal static class RealtimeShutdownOrder
     // kill credits that cannot give experience.
     public const int Progression = 250;
 
+    // Drop the Shard's invitations and seats before the peers.
+    public const int Parties = 275;
+
     // Clears the peer table, then the interest state, the bindings, and the entities that the
     // peers and combat referred to.
     public const int Peers = 300;

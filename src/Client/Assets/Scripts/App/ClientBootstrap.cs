@@ -666,7 +666,7 @@ namespace Mmorpg.Client.App
             var placePresenter = AddSceneComponentIfMissing<PlaceTransitionPresenter>(
                 presenter => presenter.Initialize(places, localPlayer, realtime.Movement, inputFocus));
             AddSceneComponentIfMissing<WorldPlaceEnvironment>(
-                environment => environment.Initialize(placePresenter, localPlayer));
+                environment => environment.Initialize(placePresenter, localPlayer, config.TimeOfDay, clientSession));
             AddSceneComponentIfMissing<WorldCover>(
                 cover => cover.Initialize(placePresenter));
 
@@ -848,7 +848,8 @@ namespace Mmorpg.Client.App
                         combatantViews,
                         worldMenu,
                         inputFocus,
-                        texts);
+                        texts,
+                        realtime.Party);
                     windowManager.AddEscapeHandler(UiEscapeLevel.NothingOpen, () =>
                     {
                         targeting.ClearTarget();
@@ -887,6 +888,8 @@ namespace Mmorpg.Client.App
                     uiTheme));
             AddSceneComponentIfMissing<WorldQuestMarkers>(
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
+            AddSceneComponentIfMissing<PartyHud>(
+                hud => hud.Initialize(uiTheme, realtime.Party, combatTargeting, combatantViews, worldMenu, gameMessages, texts));
             var combatHud = AddSceneComponentIfMissing<CombatHud>(
                 hud => hud.Initialize(
                     uiTheme,

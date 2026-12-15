@@ -3,18 +3,19 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 58,
+    "version": 59,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
     "maximumUnreliablePacketSize": 1023,
-    "channelCount": 4,
+    "channelCount": 5,
     "channels": [
       {
         "name": "SessionChannel",
         "id": 0,
         "description": "Reliable ordered session control: the join, the leave's answers, and the message that says why a connection ends."
       },
+      { "name": "SocialChannel", "id": 4, "description": "Reliable ordered party actions and state." },
       { "name": "MovementInputChannel", "id": 1, "description": "Sequenced movement input from the client." },
       {
         "name": "WorldChannel",
@@ -34,6 +35,8 @@
     ]
   },
   "limits": [
+    { "name": "MaximumPartyMembers", "value": 4, "visibility": "public", "description": "Seats in one party." },
+    { "name": "MaximumPartyNameLength", "value": 48, "visibility": "public", "description": "Characters in a party member's name." },
     {
       "name": "MaximumIdentifierLength",
       "value": 128,
@@ -350,6 +353,37 @@
   ],
   "enums": [
     {
+      "name": "PartyIntentKind",
+      "family": "Social",
+      "description": "An action in a party.",
+      "values": [
+        { "name": "Invite", "value": 1 },
+        { "name": "Accept", "value": 2 },
+        { "name": "Decline", "value": 3 },
+        { "name": "Leave", "value": 4 },
+        { "name": "Remove", "value": 5 },
+        { "name": "Promote", "value": 6 }
+      ]
+    },
+    {
+      "name": "PartyNoticeKind",
+      "family": "Social",
+      "description": "A party notification.",
+      "values": [
+        { "name": "Invited", "value": 1 },
+        { "name": "Declined", "value": 2 },
+        { "name": "Expired", "value": 3 },
+        { "name": "Unavailable", "value": 4 },
+        { "name": "AlreadyGrouped", "value": 5 },
+        { "name": "Full", "value": 6 },
+        { "name": "LeaderOnly", "value": 7 },
+        { "name": "Throttled", "value": 8 },
+        { "name": "Removed", "value": 9 },
+        { "name": "Disbanded", "value": 10 },
+        { "name": "Busy", "value": 11 }
+      ]
+    },
+    {
       "name": "EntityKind",
       "family": "Replication",
       "description": "The kind of a replicated simulation entity.",
@@ -616,6 +650,24 @@
     }
   ],
   "structs": [
+    {
+      "name": "PartyMember",
+      "family": "Social",
+      "description": "A seat and its latest vitals on this Shard.",
+      "fields": [
+        { "name": "SeatId", "type": "u64", "minimum": 1, "description": "Stable through reconnects until the member leaves." },
+        { "name": "CharacterId", "type": "guid", "nonEmpty": true, "description": "The member." },
+        { "name": "EntityId", "type": "u64", "description": "Zero once the body leaves." },
+        { "name": "Name", "type": "string", "maxLength": "MaximumPartyNameLength", "description": "The character name." },
+        { "name": "Level", "type": "i32", "minimum": 1, "description": "Character level." },
+        { "name": "Health", "type": "i32", "minimum": 0, "description": "Character vitals." },
+        { "name": "MaximumHealth", "type": "i32", "minimum": 0, "description": "Character vitals." },
+        { "name": "Mana", "type": "i32", "minimum": 0, "description": "Character vitals." },
+        { "name": "MaximumMana", "type": "i32", "minimum": 0, "description": "Character vitals." },
+        { "name": "Dead", "type": "bool", "description": "The character is dead." },
+        { "name": "Connected", "type": "bool", "description": "The member has a live connection." }
+      ]
+    },
     {
       "name": "PlayerState",
       "family": "Movement",
@@ -1416,6 +1468,62 @@
     }
   ],
   "messages": [
+    {
+      "name": "PartyIntent",
+      "id": 60,
+      "family": "Social",
+      "direction": "clientToServer",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "One action by the connected character.",
+      "parameter": "intent",
+      "fields": [
+        { "name": "Kind", "type": "PartyIntentKind", "description": "Requested action." },
+        { "name": "TargetId", "type": "u64", "minimum": 1, "description": "Entity for Invite, invitation for Accept or Decline, seat for other actions." }
+      ]
+    },
+    {
+      "name": "PartyState",
+      "id": 61,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "Replaces the roster, including an empty roster on departure.",
+      "parameter": "state",
+      "fields": [
+        { "name": "Revision", "type": "u64", "minimum": 1, "description": "Increasing within the worker." },
+        { "name": "LeaderSeatId", "type": "u64", "description": "Zero while no member is connected." },
+        { "name": "Members", "type": "array", "items": "PartyMember", "maxCount": "MaximumPartyMembers", "distinctBy": "SeatId", "description": "Seats in join order." }
+      ]
+    },
+    {
+      "name": "PartyInvitation",
+      "id": 62,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "Current invitation or its withdrawal.",
+      "parameter": "invitation",
+      "fields": [
+        { "name": "InvitationId", "type": "u64", "description": "Zero clears the invitation." },
+        { "name": "InviterName", "type": "string", "maxLength": "MaximumPartyNameLength", "blank": "allow", "description": "Empty when withdrawn." }
+      ]
+    },
+    {
+      "name": "PartyNotice",
+      "id": 63,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "A party action outcome.",
+      "parameter": "notice",
+      "fields": [
+        { "name": "Kind", "type": "PartyNoticeKind", "description": "The reason for the notice." }
+      ]
+    },
     {
       "name": "JoinRequest",
       "id": 1,
