@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using Mmorpg.GameProtocol;
 
 namespace Mmorpg.Client.Networking
@@ -7,6 +9,9 @@ namespace Mmorpg.Client.Networking
     {
         RealtimePartyState State { get; }
         RealtimePartyInvitation Invitation { get; }
+        RealtimePartyLootRoll PendingRoll { get; }
+        int RollSecondsLeft { get; }
+        event Action<RealtimePartyLootRoll> PartyLootRollReceived;
         event Action<RealtimePartyState> PartyStateChanged;
         event Action<RealtimePartyInvitation> PartyInvitationChanged;
         event Action<RealtimePartyNotice> PartyNoticeReceived;
@@ -17,6 +22,7 @@ namespace Mmorpg.Client.Networking
     internal sealed class RealtimePartyChannel : IRealtimePartyChannel, IRealtimeSessionScoped
     {
         private static readonly Func<RealtimePartyIntent, byte[]> EncodeIntent = RealtimeProtocol.EncodePartyIntent;
+        private readonly List<(RealtimePartyLootRoll Roll, long Deadline)> pending = new List<(RealtimePartyLootRoll, long)>();
         private readonly RealtimeSession session;
         private readonly RealtimeSender sender;
 
@@ -40,6 +46,13 @@ namespace Mmorpg.Client.Networking
                 "unexpected_party_invitation",
                 "A party invitation arrived without an active simulation session.");
             messages.Register(
+                RealtimeMessageType.PartyLootRoll,
+                HandleRoll,
+                RealtimeStates.Joined,
+                RealtimeStates.Leaving,
+                "unexpected_party_loot_roll",
+                "A party loot roll arrived without an active simulation session.");
+            messages.Register(
                 RealtimeMessageType.PartyNotice,
                 HandleNotice,
                 RealtimeStates.Joined,
@@ -53,6 +66,11 @@ namespace Mmorpg.Client.Networking
         public event Action<RealtimePartyState> PartyStateChanged;
         public event Action<RealtimePartyInvitation> PartyInvitationChanged;
         public event Action<RealtimePartyNotice> PartyNoticeReceived;
+        public event Action<RealtimePartyLootRoll> PartyLootRollReceived;
+
+        public RealtimePartyLootRoll PendingRoll => pending.Count == 0 ? null : pending[0].Roll;
+        public int RollSecondsLeft => pending.Count == 0 ? 0
+            : Math.Max(0, (int)Math.Ceiling((pending[0].Deadline - Stopwatch.GetTimestamp()) / (double)Stopwatch.Frequency));
 
         public RealtimePartyMember Member(ulong entityId)
         {
@@ -80,6 +98,7 @@ namespace Mmorpg.Client.Networking
         {
             State = null;
             Invitation = null;
+            pending.Clear();
         }
 
         private void HandleState(byte[] packet)
@@ -107,6 +126,24 @@ namespace Mmorpg.Client.Networking
 
             Invitation = invitation.InvitationId != 0 ? invitation : null;
             PartyInvitationChanged?.Invoke(invitation);
+        }
+
+        private void HandleRoll(byte[] packet)
+        {
+            if (!RealtimeProtocol.TryDecodePartyLootRoll(packet, out var roll, out var error))
+            {
+                session.FailProtocol("invalid_party_loot_roll", error);
+                return;
+            }
+
+            pending.RemoveAll(entry => entry.Roll.RollId == roll.RollId);
+            if (roll.Status == RealtimePartyLootStatus.Open)
+            {
+                pending.Add((roll, Stopwatch.GetTimestamp() + roll.SecondsLeft * Stopwatch.Frequency));
+                pending.Sort((a, b) => a.Deadline.CompareTo(b.Deadline));
+            }
+
+            PartyLootRollReceived?.Invoke(roll);
         }
 
         private void HandleNotice(byte[] packet)

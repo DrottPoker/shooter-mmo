@@ -31,6 +31,7 @@ internal sealed class PartyFeature
         this.core = core;
         this.roster = roster;
         this.combat = combat;
+        combat.PartyRolls.Send = SendRoll;
         this.progression = progression;
         var rate = core.Config.MovementSimulation.TickRateHz;
         minute = (uint)rate * 60;
@@ -80,6 +81,7 @@ internal sealed class PartyFeature
 
         Notice? result = !context.PartyIntentQuota.TryConsume(1) ? Notice.Throttled : intent.Kind switch
         {
+            ActionKind.Roll or ActionKind.Pass => Answer(actor.Session.CharacterId, intent),
             ActionKind.Invite => Invite(actor, context.PeerId, intent.TargetId),
             ActionKind.Accept or ActionKind.Decline => Respond(actor, intent),
             _ => Manage(actor, intent)
@@ -87,6 +89,20 @@ internal sealed class PartyFeature
         if (result.HasValue)
         {
             Notify(actor.NetworkEntityId, result.Value);
+        }
+    }
+
+    private Notice? Answer(Guid characterId, RealtimePartyIntent intent)
+    {
+        combat.PartyRolls.Answer(characterId, intent.TargetId, intent.Kind == ActionKind.Roll);
+        return null;
+    }
+
+    private void SendRoll(Guid characterId, RealtimePartyLootRoll roll)
+    {
+        if (core.EntityRegistry.TryGetPlayerByCharacterId(characterId, out var player) && player is not null)
+        {
+            Send(player.NetworkEntityId, RealtimeProtocol.EncodePartyLootRoll(roll));
         }
     }
 
@@ -264,6 +280,7 @@ internal sealed class PartyFeature
     private void Joined(RealtimePeerContext context, PlayerSimulationEntity entity)
     {
         var id = entity.Session.CharacterId;
+        combat.PartyRolls.Joined(id);
         CancelIncoming(id);
         CancelOutgoing(id);
         if (roster.Find(id) is { } party)

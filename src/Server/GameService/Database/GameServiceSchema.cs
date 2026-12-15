@@ -65,7 +65,8 @@ public sealed class GameServiceSchema
         "202612111200_iron_sword_off_hand",
         "202612131200_admin_grant_currency",
         "202612131300_character_ability_bars",
-        "202612141200_character_action_bars"
+        "202612141200_character_action_bars",
+        "202612151200_mob_kill_currency"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

@@ -597,6 +597,7 @@ internal sealed partial class CombatSystem
         if (restored > 0)
         {
             recipient.Health += restored;
+            combatants.RecordHealing(healer, recipient);
             recipient.MarkStateChanged();
         }
 

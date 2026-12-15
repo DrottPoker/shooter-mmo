@@ -76,6 +76,13 @@ internal sealed class FarStateRefresher(
                         continue;
                     }
 
+                    if (kind == MissedStates.Combatant
+                        && presence.EncodeIncludedTag?.Invoke(entityId, entry.ConnectionId) is { } personal)
+                    {
+                        sender.SendControl(peer, personal);
+                        continue;
+                    }
+
                     if (!encoded[index])
                     {
                         packets[index] = presence.EncodeNewestState(entityId, kind, out heldBack[index]);

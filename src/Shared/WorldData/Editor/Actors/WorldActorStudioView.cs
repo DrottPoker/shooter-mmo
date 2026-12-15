@@ -692,7 +692,7 @@ namespace Mmorpg.WorldData.Editor.Actors
                 "Live corpses remain worker-owned and may disappear on restart. Durable corpses use PostgreSQL custody and restart restoration."));
             section.Add(form.Choice("Kill Credit", "killCredit", () => KillCredits, actor => actor.killCredit, (actor, value) => actor.killCredit = value, isMob));
             section.Add(ContentToolStyles.CreateHint(
-                "Tagger: the first player who damages the Mob gets the credit and alone may loot its corpse. Contributors, for world bosses: every player who damaged it nearby gets the credit and a loot roll of their own."));
+                "With Tagger, the first damaging hit fixes the party that shares one roll. With Contributors, nearby damage dealers and qualifying healers get personal boss rolls."));
             return section;
         }
 

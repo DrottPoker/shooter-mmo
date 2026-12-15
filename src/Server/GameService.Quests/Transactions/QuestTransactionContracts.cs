@@ -49,7 +49,9 @@ internal sealed record CreditMobKillCommand(
     string MobActorId,
     IReadOnlyList<string> MobTags,
     int MobLevel,
-    int MobExperiencePercent);
+    int MobExperiencePercent,
+    int CreditedPlayers = 1,
+    int MobGold = 0);
 
 // Completes a ready quest at its turn-in NPC: takes the collected items, removes what is left
 // with the quest's lineage, and grants the rewards with the chosen one.

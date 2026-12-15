@@ -323,7 +323,12 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// A party action outcome.
         /// </summary>
-        PartyNotice = 63
+        PartyNotice = 63,
+
+        /// <summary>
+        /// One character's choice or result for a rare drop.
+        /// </summary>
+        PartyLootRoll = 64
     }
 
     /// <summary>
@@ -542,7 +547,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 59;
+        public const ushort Version = 60;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -733,7 +738,8 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyIntent, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyState, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyInvitation, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.PartyNotice, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyNotice, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyLootRoll, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

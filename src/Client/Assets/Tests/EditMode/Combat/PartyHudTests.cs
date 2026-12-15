@@ -70,6 +70,29 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(world.SentCombatIntents(), Is.Empty);
         }
 
+        [Test]
+        public void RareChoicesSurviveDisbandAndMoveToTheNextStackAfterAnAnswer()
+        {
+            ShowParty();
+            void Roll(ulong id, RealtimePartyLootStatus status) => world.Harness.Deliver(RealtimeProtocol.EncodePartyLootRoll(
+                new RealtimePartyLootRoll(id, "material.wolf_pelt", 2, status, 30)));
+            Roll(4, RealtimePartyLootStatus.Open);
+            Roll(5, RealtimePartyLootStatus.Open);
+            world.Harness.Deliver(RealtimeProtocol.EncodePartyState(new RealtimePartyState(2, 0, Array.Empty<RealtimePartyMember>())));
+            hud.Refresh();
+            var prompt = hud.transform.Find("PartyHudCanvas/PartyLoot");
+            Assert.That(prompt.gameObject.activeSelf, Is.True);
+            Assert.That(prompt.Find("Item").GetComponent<TMP_Text>().text, Does.EndWith("x2"));
+            Assert.That(prompt.GetComponentsInChildren<Button>(true).Length, Is.EqualTo(2));
+            Roll(4, RealtimePartyLootStatus.Answered);
+            Roll(4, RealtimePartyLootStatus.Lost);
+            hud.Refresh();
+            Assert.That(world.Harness.Hub.Party.PendingRoll.RollId, Is.EqualTo(5ul));
+            Roll(5, RealtimePartyLootStatus.Won);
+            hud.Refresh();
+            Assert.That(prompt.gameObject.activeSelf, Is.False);
+        }
+
         private WorldMenuBuilder Options()
         {
             var builder = new WorldMenuBuilder();

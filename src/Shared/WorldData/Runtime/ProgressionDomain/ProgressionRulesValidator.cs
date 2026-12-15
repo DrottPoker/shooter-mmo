@@ -65,6 +65,7 @@ namespace Mmorpg.WorldData.Progression
                 0,
                 ProgressionRulesFormat.MaximumMobExperiencePerLevel,
                 "MobExperience.PerLevel");
+            ValidateInteger(mob.partyBonusPercent, 0, 100, "MobExperience.PartyBonusPercent");
 
             ValidateInteger(
                 difference.minimumLevels,

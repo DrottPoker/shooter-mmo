@@ -817,14 +817,13 @@ use durable corpse custody and restart restoration. Persistent Mob corpse
 behavior reuses the player-corpse transaction and expiry foundation without
 changing the topology model.
 
-A Mob corpse belongs to the player the Mob credits by the tagging rules of
-[Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters): only that player
-may open and loot it, while everyone sees the body. A world boss with contributor
-credit rolls its loot once for every credited player and leaves each a corpse of
-their own, and every player sees one body: their own corpse, or else one of the
-others, which they cannot loot. A Mob that credits no one leaves a corpse that
-everyone may loot. Live and durable corpses follow the same rules, and player
-corpses stay full loot for everyone.
+[Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) assigns loot. Each
+nonempty share becomes one owner-only corpse in the death's loot group.
+A viewer sees one body, their own share if present, otherwise a body they
+cannot loot. The worker waits for outstanding choices before creating the
+shares. Live and durable claims check ownership for both individual takes
+and Loot All. A Mob with no credited player leaves public item drops.
+Player corpses stay open to everyone.
 
 The worker rolls the quest drops of a corpse's owner after the Mob's own loot,
 so they join the loot of the player they drop for, and loot that holds only a

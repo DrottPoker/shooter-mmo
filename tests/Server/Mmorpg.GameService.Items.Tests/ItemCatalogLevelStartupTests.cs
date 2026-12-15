@@ -74,6 +74,7 @@ public sealed class ItemCatalogLevelStartupTests
             Guid characterId,
             int mobLevel,
             int mobExperiencePercent,
+            int creditedPlayers,
             CancellationToken cancellationToken)
         {
             throw new NotSupportedException();

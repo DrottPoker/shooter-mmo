@@ -56,6 +56,7 @@ internal sealed class CharacterProgression(ProgressionRules rules, CharacterProg
         Guid characterId,
         int mobLevel,
         int mobExperiencePercent,
+        int creditedPlayers,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -64,7 +65,7 @@ internal sealed class CharacterProgression(ProgressionRules rules, CharacterProg
         return GrantAsync(
             scope,
             characterId,
-            level => rules.KillExperience(level, mobLevel, mobExperiencePercent),
+            level => rules.KillExperience(level, mobLevel, mobExperiencePercent, creditedPlayers),
             CharacterExperienceSources.Kill,
             cancellationToken);
     }

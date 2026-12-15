@@ -285,7 +285,7 @@ public sealed class FighterRole : PlayingRoleBase
             return;
         }
 
-        if (combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != body.View.OwnEntityId)
+        if (!combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != body.View.OwnEntityId)
         {
             body.Stand();
             Drop(now);
@@ -585,7 +585,7 @@ public sealed class FighterRole : PlayingRoleBase
         var dead = body.View.Combatants.TryGetValue(target, out var combatant)
             && combatant.LifeState == RealtimeCombatLifeState.Dead;
         var fought = state == FighterState.Fight
-            || (combatant is not null && combatant.TaggedByEntityId == body.View.OwnEntityId);
+            || (combatant is not null && (combatant.TagIncludesViewer || combatant.TaggedByEntityId == body.View.OwnEntityId));
         target = 0;
         body.Stand();
         if ((died || dead) && fought)
@@ -722,7 +722,7 @@ public sealed class FighterRole : PlayingRoleBase
                 || !area.Contains(actor.Position.X, actor.Position.Z, GroundMargin)
                 || !body.View.Combatants.TryGetValue(actor.EntityId, out var combatant)
                 || combatant.LifeState != RealtimeCombatLifeState.Alive
-                || (combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != own)
+                || (!combatant.TagIncludesViewer && combatant.TaggedByEntityId != 0 && combatant.TaggedByEntityId != own)
                 || (combatant.TargetEntityId != 0 && combatant.TargetEntityId != own)
                 || (ignored.TryGetValue(actor.EntityId, out var until) && now < until))
             {

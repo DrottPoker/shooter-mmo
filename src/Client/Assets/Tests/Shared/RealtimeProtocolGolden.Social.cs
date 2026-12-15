@@ -25,10 +25,12 @@ namespace Mmorpg.SharedTests
                 new RealtimePartyState(2, 0, Array.Empty<RealtimePartyMember>())));
             r.Vector("Social/PartyInvitation/offer", invitation, () => RealtimeProtocol.EncodePartyInvitation(
                 new RealtimePartyInvitation(3, "A")));
+            r.Vector("Social/PartyLootRoll/open", RealtimeMessageType.PartyLootRoll, () => RealtimeProtocol.EncodePartyLootRoll(
+                new RealtimePartyLootRoll(3, "a", 1, RealtimePartyLootStatus.Open, 30)));
             r.Vector("Social/PartyNotice/full", notice, () => RealtimeProtocol.EncodePartyNotice(
                 new RealtimePartyNotice(RealtimePartyNoticeKind.Full)));
 
-            r.Rejects("Social/PartyIntent/unknown", Wire.Message(intent).U8(7).U64(3));
+            r.Rejects("Social/PartyIntent/unknown", Wire.Message(intent).U8(9).U64(3));
             r.Rejects("Social/PartyIntent/no target", Wire.Message(intent).U8(1).U64(0));
             r.Rejects("Social/PartyState/fifth seat", Wire.Message(state).U64(1).U64(1).U8(5));
             r.Rejects("Social/PartyNotice/unknown", Wire.Message(notice).U8(12));

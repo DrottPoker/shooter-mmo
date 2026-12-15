@@ -4,6 +4,7 @@ using Mmorpg.SimulationWorker.Combat;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.WorldActors;
 using Mmorpg.WorldData.Abilities;
+using Mmorpg.WorldData.Actors;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
@@ -121,11 +122,17 @@ internal sealed class Combatant
     // attacks the Mob only dodged stands in it with 0.
     public Dictionary<ulong, long> DamageLedger { get; } = [];
 
-    // The player whose damage tagged the Mob in this fight, or 0. Only the tagger gets the
-    // kill credit and the loot; the tag clears when the Mob gives up the fight.
+    // The tagger's entity can change without changing the original seats.
     public ulong TagEntityId { get; private set; }
 
     public Guid TagCharacterId { get; private set; }
+
+    public PartyTag? PartyTag { get; private set; }
+
+    public bool IncludesViewer(Guid characterId) =>
+        TagEntityId != 0 && (TagCharacterId == characterId || PartyTag?.Contains(characterId) == true);
+
+    public HashSet<Guid> Healers { get; } = [];
 
     // Every character whose hit damaged a Mob with contributor credit in this fight.
     public HashSet<Guid> Contributors { get; } = [];
@@ -288,7 +295,7 @@ internal sealed class Combatant
     }
 
     // The first player to damage an untagged Mob tags it.
-    public void Tag(ulong entityId, Guid characterId)
+    public void Tag(ulong entityId, Guid characterId, Party? party)
     {
         if (TagEntityId != 0)
         {
@@ -297,6 +304,7 @@ internal sealed class Combatant
 
         TagEntityId = entityId;
         TagCharacterId = characterId;
+        PartyTag = party is null ? null : new PartyTag(party);
         MarkStateChanged();
     }
 
@@ -316,6 +324,8 @@ internal sealed class Combatant
     public void ClearCredit()
     {
         Contributors.Clear();
+        Healers.Clear();
+        PartyTag = null;
         if (TagEntityId == 0)
         {
             return;
@@ -330,7 +340,7 @@ internal sealed class Combatant
     // maximum health names its regeneration, so viewers follow every step by
     // RealtimeCombatHealth without a new state: the next step's tick, or the current tick when
     // that step is already due.
-    public RealtimeCombatantState ToState(uint serverTick, int healthRegenerationPerSecond)
+    public RealtimeCombatantState ToState(uint serverTick, int healthRegenerationPerSecond, bool tagIncludesViewer = false)
     {
         var regenerates = Kind == CombatantKind.Player
             && IsAlive
@@ -350,7 +360,8 @@ internal sealed class Combatant
             IsAlive ? TargetEntityId : 0,
             TagEntityId,
             regenerates ? healthRegenerationPerSecond : 0,
-            regenerationTick);
+            regenerationTick,
+            tagIncludesViewer);
     }
 }
 
@@ -382,6 +393,8 @@ internal sealed class CombatantRegistry
 {
     private readonly Dictionary<ulong, Combatant> combatants = [];
 
+    private readonly HashSet<Combatant> bosses = [];
+
     public int Count => combatants.Count;
 
     public int PlayerCount { get; private set; }
@@ -390,6 +403,11 @@ internal sealed class CombatantRegistry
     {
         ArgumentNullException.ThrowIfNull(combatant);
         combatants.Add(combatant.EntityId, combatant);
+        if (combatant.Actor?.Definition.KillCredit == WorldActorKillCreditIds.Contributors)
+        {
+            bosses.Add(combatant);
+        }
+
         if (combatant.Kind == CombatantKind.Player)
         {
             PlayerCount++;
@@ -408,12 +426,30 @@ internal sealed class CombatantRegistry
             return false;
         }
 
+        bosses.Remove(combatant);
         if (combatant.Kind == CombatantKind.Player)
         {
             PlayerCount--;
         }
 
         return true;
+    }
+
+    // Only direct damage qualifies the recipient. Healing another healer cannot chain credit.
+    public void RecordHealing(Combatant healer, Combatant recipient)
+    {
+        if (healer.Player is null || recipient.Player is null || healer.EntityId == recipient.EntityId)
+        {
+            return;
+        }
+
+        foreach (var boss in bosses)
+        {
+            if (boss.IsAlive && boss.Contributors.Contains(recipient.Player.Session.CharacterId))
+            {
+                boss.Healers.Add(healer.Player.Session.CharacterId);
+            }
+        }
     }
 
     // Combatants in entity id order, so every tick is reproducible.
@@ -441,6 +477,7 @@ internal sealed class CombatantRegistry
     public void Clear()
     {
         combatants.Clear();
+        bosses.Clear();
         PlayerCount = 0;
     }
 }

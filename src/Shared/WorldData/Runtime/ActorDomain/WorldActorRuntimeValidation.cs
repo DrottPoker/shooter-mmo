@@ -606,8 +606,8 @@ namespace Mmorpg.WorldData.Actors
             foreach (var value in catalog.LootProfiles)
             {
                 var path = "runtime loot profile " + value.Id;
-                if (value.Entries == null
-                    || value.Entries.Length == 0
+                if (value.Gold < 0 || value.Entries == null
+                    || (value.Entries.Length == 0 && value.Gold == 0)
                     || value.Entries.Length > WorldActorCorpseRules.MaximumLootEntries
                     || value.Entries.Any(entry => entry == null))
                 {

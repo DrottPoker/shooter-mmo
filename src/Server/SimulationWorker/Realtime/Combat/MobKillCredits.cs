@@ -3,17 +3,64 @@ using Mmorpg.WorldData.Actors;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// A player whom a dying Mob credits with its kill. The player owns the Mob's loot, and quests
-// and experience count the kill for it.
-internal readonly record struct MobKillCredit(Guid CharacterId, ulong EntityId);
+internal readonly record struct MobKillCredit(Guid CharacterId, ulong EntityId, int Gold = 0);
 
-// Who a Mob credits, by its kill credit content. The first player who damages a tagged Mob in a
-// fight tags it, while a world boss with contributor credit remembers every player who damaged
-// it. As the Mob dies it credits those players who are still in the world within the kill
-// credit range of it. Loop-confined.
+// The tag freezes membership. The cursors alone stay shared across kills.
+internal sealed class PartyTag(Party party)
+{
+    private readonly (Guid CharacterId, ulong Seat)[] seats =
+        party.Seats.Select(seat => (seat.CharacterId, seat.Id)).ToArray();
+
+    public PartyLootRotation Rotation { get; } = party.LootRotation;
+
+    public IEnumerable<Guid> Members => seats.Select(seat => seat.CharacterId);
+
+    public bool Contains(Guid characterId) => SeatOf(characterId) != 0;
+
+    public ulong SeatOf(Guid characterId)
+    {
+        foreach (var seat in seats)
+        {
+            if (seat.CharacterId == characterId)
+            {
+                return seat.Seat;
+            }
+        }
+
+        return 0;
+    }
+}
+
+// A monotonic seat id keeps the next turn stable when someone leaves or is out of range.
+internal sealed class PartyLootRotation
+{
+    private ulong lastItem;
+    private ulong lastGold;
+
+    public int NextItem(PartyTag tag, IReadOnlyList<MobKillCredit> credits) => Next(tag, credits, ref lastItem);
+
+    public int NextGold(PartyTag tag, IReadOnlyList<MobKillCredit> credits) => Next(tag, credits, ref lastGold);
+
+    private static int Next(PartyTag tag, IReadOnlyList<MobKillCredit> credits, ref ulong last)
+    {
+        for (var index = 0; index < credits.Count; index++)
+        {
+            var seat = tag.SeatOf(credits[index].CharacterId);
+            if (seat > last)
+            {
+                last = seat;
+                return index;
+            }
+        }
+
+        last = tag.SeatOf(credits[0].CharacterId);
+        return 0;
+    }
+}
+
 internal static class MobKillCredits
 {
-    public static void RecordDamage(Combatant mob, Combatant attacker)
+    public static void RecordDamage(Combatant mob, Combatant attacker, PartyRoster parties)
     {
         if (mob.Kind != CombatantKind.Mob
             || mob.Actor is null
@@ -27,7 +74,7 @@ internal static class MobKillCredits
         switch (mob.Actor.Definition.KillCredit)
         {
             case WorldActorKillCreditIds.Tag:
-                mob.Tag(attacker.EntityId, characterId);
+                mob.Tag(attacker.EntityId, characterId, parties.Find(characterId));
                 break;
             case WorldActorKillCreditIds.Contributors:
                 mob.Contributors.Add(characterId);
@@ -35,8 +82,8 @@ internal static class MobKillCredits
         }
     }
 
-    // Credited players are ordered by character id, so loot rolls stay reproducible.
-    public static IReadOnlyList<MobKillCredit> Resolve(
+    // Party shares follow seat order. Boss rolls follow character id order.
+    public static List<MobKillCredit> Resolve(
         Combatant mob,
         SimulationEntityRegistry players,
         float rangeMeters)
@@ -46,23 +93,54 @@ internal static class MobKillCredits
             return [];
         }
 
-        if (string.Equals(mob.Actor.Definition.KillCredit, WorldActorKillCreditIds.Contributors, StringComparison.Ordinal))
+        IEnumerable<Guid> candidates;
+        if (mob.Actor.Definition.KillCredit == WorldActorKillCreditIds.Contributors)
         {
-            var credits = new List<MobKillCredit>(mob.Contributors.Count);
-            foreach (var characterId in mob.Contributors.OrderBy(id => id))
-            {
-                if (TryCredit(mob, characterId, players, rangeMeters, out var credit))
-                {
-                    credits.Add(credit);
-                }
-            }
-
-            return credits;
+            candidates = mob.Contributors.Union(mob.Healers).Order();
+        }
+        else if (mob.TagEntityId != 0)
+        {
+            candidates = mob.PartyTag?.Members ?? [mob.TagCharacterId];
+        }
+        else
+        {
+            return [];
         }
 
-        return mob.TagEntityId != 0 && TryCredit(mob, mob.TagCharacterId, players, rangeMeters, out var tagger)
-            ? [tagger]
-            : [];
+        var credits = new List<MobKillCredit>();
+        foreach (var characterId in candidates)
+        {
+            if (TryCredit(mob, characterId, players, rangeMeters, out var credit))
+            {
+                credits.Add(credit);
+            }
+        }
+
+        return credits;
+    }
+
+    public static void SplitGold(Combatant mob, List<MobKillCredit> credits, int gold)
+    {
+        if (credits.Count == 0 || gold == 0)
+        {
+            return;
+        }
+
+        var personal = mob.Actor!.Definition.KillCredit == WorldActorKillCreditIds.Contributors;
+        for (var index = 0; index < credits.Count; index++)
+        {
+            credits[index] = credits[index] with { Gold = personal ? gold : gold / credits.Count };
+        }
+
+        if (!personal)
+        {
+            for (var left = gold % credits.Count; left > 0; left--)
+            {
+                var tag = mob.PartyTag!;
+                var index = tag.Rotation.NextGold(tag, credits);
+                credits[index] = credits[index] with { Gold = credits[index].Gold + 1 };
+            }
+        }
     }
 
     // Dead or alive, a player counts while it is in the world within range of the Mob.

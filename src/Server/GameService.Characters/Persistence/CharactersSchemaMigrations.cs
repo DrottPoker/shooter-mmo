@@ -17,6 +17,7 @@ internal static class CharactersSchemaMigrations
         new(CharacterExperienceMigration.Id, CharacterExperienceMigration.Sql),
         new(AdminGrantCurrencyMigration.Id, AdminGrantCurrencyMigration.Sql),
         new(CharacterAbilityBarMigration.Id, CharacterAbilityBarMigration.Sql),
-        new(CharacterActionBarMigration.Id, CharacterActionBarMigration.Sql)
+        new(CharacterActionBarMigration.Id, CharacterActionBarMigration.Sql),
+        new(MobKillCurrencyMigration.Id, MobKillCurrencyMigration.Sql)
     ];
 }

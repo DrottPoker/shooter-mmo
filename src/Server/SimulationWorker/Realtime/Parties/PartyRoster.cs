@@ -21,6 +21,7 @@ internal sealed class Party
 {
     // Join order also determines succession.
     public List<PartySeat> Seats { get; } = [];
+    public PartyLootRotation LootRotation { get; } = new();
     public PartySeat? Leader { get; set; }
 
     public PartySeat Member(Guid id) => Seats.First(seat => seat.CharacterId == id);

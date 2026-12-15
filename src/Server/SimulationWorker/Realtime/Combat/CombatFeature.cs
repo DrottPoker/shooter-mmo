@@ -132,6 +132,7 @@ internal sealed class CombatFeature
 
         // Presence sends a combatant's newest state to a viewer that missed it.
         core.Presence.EncodeCombatantState = replicator.EncodeState;
+        core.Presence.EncodeIncludedTag = replicator.EncodeIncludedTag;
         MobDeaths = new MobDeathProcessor(
             core.Config,
             core.Clock,

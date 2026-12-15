@@ -905,7 +905,7 @@ namespace Mmorpg.Client.App
             AddSceneComponentIfMissing<WorldQuestMarkers>(
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
             AddSceneComponentIfMissing<PartyHud>(
-                hud => hud.Initialize(uiTheme, realtime.Party, combatTargeting, combatantViews, worldMenu, gameMessages, texts));
+                hud => hud.Initialize(uiTheme, realtime.Party, combatTargeting, combatantViews, worldMenu, gameMessages, texts, inventoryController.State));
             var combatHud = AddSceneComponentIfMissing<CombatHud>(
                 hud => hud.Initialize(
                     uiTheme,

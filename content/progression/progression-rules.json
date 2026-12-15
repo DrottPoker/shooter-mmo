@@ -8,7 +8,8 @@
   },
   "mobExperience": {
     "atLevelOne": 20,
-    "perLevel": 5
+    "perLevel": 5,
+    "partyBonusPercent": 10
   },
   "levelDifference": {
     "minimumLevels": 5,

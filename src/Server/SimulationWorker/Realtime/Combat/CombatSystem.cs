@@ -162,6 +162,8 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     // Closes the world interaction of a character that died; set by the composition.
     public Action<RealtimePeerContext, string, string>? CloseWorldInteraction { get; set; }
 
+    public PartyLootRolls PartyRolls => mobDeaths.Rolls;
+
     public int CombatantCount => combatants.Count;
 
     public static void AddRoute(RealtimeMessageRoutes routes, RealtimeMessageHandler handler)
@@ -1009,9 +1011,9 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
         if (target.Kind == CombatantKind.Mob)
         {
-            if (!dodged && attacker is not null)
+            if (!dodged && hit.Damage > 0 && attacker is not null)
             {
-                MobKillCredits.RecordDamage(target, attacker);
+                MobKillCredits.RecordDamage(target, attacker, parties);
             }
 
             mobs.OnAttacked(target, attackerEntityId, hit.Damage, serverTick);
@@ -1051,6 +1053,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             else
             {
                 var credits = MobKillCredits.Resolve(dead, entityRegistry, rules.KillCreditRangeMeters);
+                MobKillCredits.SplitGold(dead, credits, mobDeaths.GoldFor(dead.Actor!));
                 authority.CreditMobKills(dead.Actor!, credits);
                 mobDeaths.Begin(dead, credits);
             }

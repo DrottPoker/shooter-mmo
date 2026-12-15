@@ -3185,6 +3185,39 @@ development player. Keep both characters in view.
    On the development PvP Shard the former members can target one another
    for attack immediately.
 
+### Shared Kills
+
+Use the [party setup](#parties) and equip the attacker with the
+[Equipment Test Pack](#test-packages). Use level 1 characters with the
+same active wolf kill objective.
+
+1. With two nearby members, kill a level 2 Feral Wolf. Only one player
+   needs to attack. Both get 13 XP and one objective count. Other players
+   see the grey nameplate. The two members see one body and can claim only
+   their assigned stacks. Loot All respects ownership. A full inventory
+   leaves the stack reserved. Check the rotation across several kills,
+   counting every dropped stack, including arrows.
+2. After the first hit, remove the other player and invite a replacement.
+   Finish the same fight. The original member still gets credit in range
+   and the replacement gets none. Repeat with the tagger beyond 100 m.
+   The remaining eligible member gets all 25 XP. Reset the Mob and tag
+   again to check that the new roster applies.
+3. At the Feral Alpha, damage the boss with one character. Restore missing
+   health to that character with Mend on another. Keep a third nearby
+   without assisting. The first two receive individual rewards, the third
+   receives none. Healing only full health does not qualify.
+4. For rare items and Gold, run the isolated fixture from the repository
+   root. It supplies test drops without changing the shipped economy.
+
+```powershell
+dotnet test tests/Server/Mmorpg.SimulationWorker.Tests --filter "FullyQualifiedName~SharedKill"
+```
+
+Expect one stack per entry, one winner per rare stack, rotating remainders,
+and unchanged claim rights after the party disbands. In a test catalog
+with a rare entry, check the countdown and `Roll` / `Pass` below the
+frames, including a 30 second timeout with no votes.
+
 ## Combat
 
 In Development World 2, five Feral Wolves patrol the wolf woods southwest of

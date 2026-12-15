@@ -461,6 +461,7 @@ public sealed class WorldActorCompilerTests
     [InlineData("locomotion-speed", "locomotionProfiles[0].walkSpeed")]
     [InlineData("locomotion-patrol", "locomotionProfiles[0].patrolSpeed")]
     [InlineData("locomotion-height", "locomotionProfiles[0].collisionHeight")]
+    [InlineData("loot-gold", "lootProfiles[0].gold")]
     [InlineData("loot-empty", "lootProfiles[0].entries must contain")]
     [InlineData("loot-chance", "lootProfiles[0].entries[0].chanceBasisPoints")]
     [InlineData("loot-quantity", "lootProfiles[0].entries[0].minimumQuantity and maximumQuantity")]
@@ -518,6 +519,9 @@ public sealed class WorldActorCompilerTests
                 break;
             case "locomotion-height":
                 locomotion.CollisionHeight = locomotion.CollisionRadius * 2f;
+                break;
+            case "loot-gold":
+                loot.Gold = -1;
                 break;
             case "loot-empty":
                 loot.Entries = [];

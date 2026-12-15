@@ -27,4 +27,6 @@ internal sealed record SimulationQuestOperationRequest(
     int? MobExperiencePercent = null,
     int? Level = null,
     long? Experience = null,
-    long? Currency = null);
+    long? Currency = null,
+    int CreditedPlayers = 1,
+    int MobGold = 0);

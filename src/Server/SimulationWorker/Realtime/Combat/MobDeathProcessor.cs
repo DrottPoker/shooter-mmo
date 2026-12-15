@@ -71,13 +71,13 @@ internal sealed class MobDeath(
 
     public IReadOnlyList<MobDeathCorpse> Corpses { get; } = corpses;
 
+    public int OpenRolls { get; set; }
+
     public bool IsFinished => Corpses.All(corpse => corpse.Finished);
 }
 
-// Turns a dead Mob into its corpses and its respawn. A tagged Mob leaves one corpse for the
-// player it credits, a world boss with contributor credit one for every credited player, each
-// with a roll of its own, and a Mob that credits no one one for everyone. The owner of a corpse
-// also rolls the Mob's quest drops, which follow its own loot. A corpse is live on the worker or
+// A tagged Mob divides one roll between its credited characters. A boss rolls once per owner.
+// Quest drops are personal. Every share is a separate protected corpse, live on the worker or
 // durable in GameService, and its creation retries with the same corpse id until it succeeds.
 // Once every corpse exists, the actor despawns, and its spawn instance respawns after the
 // respawn profile's delay. A death whose rolls are empty, or whose quest drops its owner no
@@ -123,7 +123,12 @@ internal sealed class MobDeathProcessor(
     // Hears every created corpse that holds quest items for its owner.
     public Action<MobCorpseQuestDrops>? QuestDropsPlaced { get; set; }
 
+    public PartyLootRolls Rolls { get; } = new(clock, random, config.MovementSimulation.TickRateHz);
+
     public int PendingDeaths => deaths.Count;
+
+    public int GoldFor(WorldActorRuntimeState actor) =>
+        string.IsNullOrEmpty(actor.Definition.LootProfileId) ? 0 : loot.GetValueOrDefault(actor.Definition.LootProfileId)?.Gold ?? 0;
 
     // The corpse of a death that leaves one, and the id that every corpse of the death shares.
     public static Guid LootGroupIdOf(Guid deathEventId)
@@ -153,13 +158,14 @@ internal sealed class MobDeathProcessor(
         }
 
         var deathEventId = ScopedGuid.Create("mob-death", actor.RuntimeActorId);
-        var death = new MobDeath(
-            combatant,
-            actor,
-            deathEventId,
-            credits,
-            PlanCorpses(actor, deathEventId, credits));
-        if (death.Corpses.Count == 0 || corpses is null)
+        var planned = new List<MobDeathCorpse>();
+        var death = new MobDeath(combatant, actor, deathEventId, credits, planned);
+        if (corpses is not null)
+        {
+            PlanCorpses(death, planned);
+        }
+
+        if (death.Corpses.Count == 0)
         {
             // Viewers receive the lethal hit and the death before the despawn.
             despawnsAfterFlush.Add(death);
@@ -167,8 +173,22 @@ internal sealed class MobDeathProcessor(
         }
 
         deaths.Add(actor.RuntimeActorId, death);
+        if (death.OpenRolls == 0)
+        {
+            CreateShares(death);
+        }
+    }
+
+    private void CreateShares(MobDeath death)
+    {
         foreach (var corpse in death.Corpses)
         {
+            if (corpse.Loot.Count == 0 && corpse.QuestDrops.Count == 0)
+            {
+                corpse.Finished = true;
+                continue;
+            }
+
             Create(death, corpse);
         }
     }
@@ -177,6 +197,7 @@ internal sealed class MobDeathProcessor(
     // does not answer.
     public void ProcessTick()
     {
+        Rolls.ProcessTick();
         if (deaths.Count == 0)
         {
             return;
@@ -280,49 +301,75 @@ internal sealed class MobDeathProcessor(
 
     public void Clear()
     {
+        Rolls.Clear();
         deaths.Clear();
         despawnsAfterFlush.Clear();
         pendingRespawns.Clear();
     }
 
-    // A tagged Mob, and a Mob that credits no one, leave one corpse with the id of the death's
-    // loot group. A world boss with contributor credit leaves one for every credited player, in
-    // character id order, so the rolls are reproducible.
-    private IReadOnlyList<MobDeathCorpse> PlanCorpses(
-        WorldActorRuntimeState actor,
-        Guid deathEventId,
-        IReadOnlyList<MobKillCredit> credits)
+    private void PlanCorpses(MobDeath death, List<MobDeathCorpse> planned)
     {
-        var lootProfile = string.IsNullOrEmpty(actor.Definition.LootProfileId)
+        var actor = death.Actor;
+        var credits = death.Credits;
+        var profile = string.IsNullOrEmpty(actor.Definition.LootProfileId)
             ? null
             : loot.GetValueOrDefault(actor.Definition.LootProfileId);
-        var personal = credits.Count > 0
-            && string.Equals(actor.Definition.KillCredit, WorldActorKillCreditIds.Contributors, StringComparison.Ordinal);
-        if (!personal)
+        var personal = actor.Definition.KillCredit == WorldActorKillCreditIds.Contributors;
+        if (credits.Count == 0 || (!personal && credits.Count == 1))
         {
-            var shared = PlanCorpse(
-                LootGroupIdOf(deathEventId),
-                actor,
-                credits.Count == 1 ? credits[0] : null,
-                MobLootRoller.Roll(lootProfile, random));
-            return shared is null ? [] : [shared];
+            Add(death.LootGroupId, credits.Count == 1 ? credits[0] : null, MobLootRoller.Roll(profile, random));
+            return;
         }
 
-        var planned = new List<MobDeathCorpse>(credits.Count);
-        foreach (var credit in credits)
+        if (personal)
         {
-            var own = PlanCorpse(
-                ScopedGuid.Create("mob-corpse:" + credit.CharacterId.ToString("N"), deathEventId),
-                actor,
-                credit,
-                MobLootRoller.Roll(lootProfile, random));
-            if (own is not null)
+            foreach (var credit in credits)
             {
-                planned.Add(own);
+                Add(ShareId(credit), credit, MobLootRoller.Roll(profile, random));
+            }
+
+            return;
+        }
+
+        var tag = death.Combatant.PartyTag!;
+        var shares = credits.Select(_ => new List<MobCorpseLootSeed>()).ToArray();
+        foreach (var entry in MobLootRoller.Roll(profile, random))
+        {
+            if (!entry.Rare)
+            {
+                shares[tag.Rotation.NextItem(tag, credits)].Add(entry);
+                continue;
+            }
+
+            death.OpenRolls++;
+            Rolls.Start(tag, credits, entry, winner =>
+            {
+                shares[winner].Add(entry);
+                if (--death.OpenRolls == 0)
+                {
+                    CreateShares(death);
+                }
+            });
+        }
+
+        // Capture the quest candidates now, even if a player disconnects before a roll ends.
+        for (var index = 0; index < credits.Count; index++)
+        {
+            var owner = credits[index];
+            Add(ShareId(owner), owner, shares[index]);
+        }
+
+        Guid ShareId(MobKillCredit credit) =>
+            ScopedGuid.Create("mob-corpse:" + credit.CharacterId.ToString("N"), death.DeathEventId);
+
+        void Add(Guid id, MobKillCredit? owner, IReadOnlyList<MobCorpseLootSeed> items)
+        {
+            var share = PlanCorpse(id, actor, owner, items, death.OpenRolls > 0);
+            if (share is not null)
+            {
+                planned.Add(share);
             }
         }
-
-        return planned;
     }
 
     // The owner rolls the Mob's quest drops while the Mob's own loot leaves room in the corpse.
@@ -332,7 +379,8 @@ internal sealed class MobDeathProcessor(
         Guid corpseId,
         WorldActorRuntimeState actor,
         MobKillCredit? owner,
-        IReadOnlyList<MobCorpseLootSeed> loot)
+        IReadOnlyList<MobCorpseLootSeed> loot,
+        bool pending)
     {
         var ownerSession = owner is { } credit
             && combatants.TryGet(credit.EntityId, out var combatant)
@@ -346,7 +394,7 @@ internal sealed class MobDeathProcessor(
                 : questDropRoller.Roll(ownerSession, actor.Definition.Id, random)
                     .Take(WorldActorCorpseRules.MaximumQuestDropCandidates)
                     .ToArray();
-        return loot.Count == 0 && questDrops.Count == 0
+        return !pending && loot.Count == 0 && questDrops.Count == 0
             ? null
             : new MobDeathCorpse(corpseId, owner?.CharacterId, loot, questDrops)
             {

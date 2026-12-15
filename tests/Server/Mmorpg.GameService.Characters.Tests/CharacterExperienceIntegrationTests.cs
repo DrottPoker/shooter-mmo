@@ -129,7 +129,7 @@ public sealed class CharacterExperienceIntegrationTests
         Assert.Null(await InTransactionAsync(context, (progression, scope) =>
             progression.GrantExperienceAsync(scope, missing, 10, CharacterExperienceSources.Quest, None)));
         Assert.Null(await InTransactionAsync(context, (progression, scope) =>
-            progression.GrantKillExperienceAsync(scope, missing, 1, 100, None)));
+            progression.GrantKillExperienceAsync(scope, missing, 1, 100, 1, None)));
         Assert.False(await SetLevelAsync(context, missing, 2));
     }
 
@@ -248,7 +248,7 @@ public sealed class CharacterExperienceIntegrationTests
         int mobExperiencePercent)
     {
         var change = await InTransactionAsync(context, (progression, scope) =>
-            progression.GrantKillExperienceAsync(scope, characterId, mobLevel, mobExperiencePercent, None));
+            progression.GrantKillExperienceAsync(scope, characterId, mobLevel, mobExperiencePercent, 1, None));
         Assert.NotNull(change);
         return change;
     }

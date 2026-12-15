@@ -378,7 +378,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 entityId == ActorEntityId ? ControlledEntityId : ActorEntityId,
                 0,
                 0,
-                0);
+                0,
+                false);
         }
 
         public static RealtimeCombatEventBatch CombatEvents()
@@ -501,6 +502,11 @@ namespace Mmorpg.Client.Tests.EditMode
         public static RealtimePartyInvitation PartyInvitation()
         {
             return new RealtimePartyInvitation(7, "Amber");
+        }
+
+        public static RealtimePartyLootRoll PartyLootRoll()
+        {
+            return new RealtimePartyLootRoll(9, "material.wolf_pelt", 2, RealtimePartyLootStatus.Open, 30);
         }
 
         public static RealtimePartyNotice PartyNotice()

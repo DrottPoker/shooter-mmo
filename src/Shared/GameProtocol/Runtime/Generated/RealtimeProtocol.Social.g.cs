@@ -16,7 +16,20 @@ namespace Mmorpg.GameProtocol
         Decline = 3,
         Leave = 4,
         Remove = 5,
-        Promote = 6
+        Promote = 6,
+        Roll = 7,
+        Pass = 8
+    }
+
+    /// <summary>
+    /// A personal choice or result for one rare drop.
+    /// </summary>
+    public enum RealtimePartyLootStatus : byte
+    {
+        Open = 1,
+        Answered = 2,
+        Won = 3,
+        Lost = 4
     }
 
     /// <summary>
@@ -143,7 +156,7 @@ namespace Mmorpg.GameProtocol
         public RealtimePartyIntentKind Kind { get; }
 
         /// <summary>
-        /// Entity for Invite, invitation for Accept or Decline, seat for other actions.
+        /// Entity for Invite, invitation for Accept or Decline, roll for Roll or Pass, seat for other actions.
         /// </summary>
         public ulong TargetId { get; }
     }
@@ -218,6 +231,51 @@ namespace Mmorpg.GameProtocol
         /// The reason for the notice.
         /// </summary>
         public RealtimePartyNoticeKind Kind { get; }
+    }
+
+    /// <summary>
+    /// One character's choice or result for a rare drop.
+    /// </summary>
+    public sealed partial class RealtimePartyLootRoll
+    {
+        public RealtimePartyLootRoll(
+            ulong rollId,
+            string definitionId,
+            int quantity,
+            RealtimePartyLootStatus status,
+            int secondsLeft)
+        {
+            RollId = rollId;
+            DefinitionId = definitionId;
+            Quantity = quantity;
+            Status = status;
+            SecondsLeft = secondsLeft;
+        }
+
+        /// <summary>
+        /// Worker assigned entry id.
+        /// </summary>
+        public ulong RollId { get; }
+
+        /// <summary>
+        /// Item definition.
+        /// </summary>
+        public string DefinitionId { get; }
+
+        /// <summary>
+        /// Entire stack.
+        /// </summary>
+        public int Quantity { get; }
+
+        /// <summary>
+        /// Personal status.
+        /// </summary>
+        public RealtimePartyLootStatus Status { get; }
+
+        /// <summary>
+        /// Time left to choose.
+        /// </summary>
+        public int SecondsLeft { get; }
     }
 
     // Encoding, decoding, and validation of the Social family.
@@ -566,6 +624,108 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        /// <summary>
+        /// One character's choice or result for a rare drop.
+        /// </summary>
+        public static byte[] EncodePartyLootRoll(RealtimePartyLootRoll roll)
+        {
+            if (!IsValidPartyLootRoll(roll))
+            {
+                throw new ArgumentException("Party loot roll is invalid.", nameof(roll));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.PartyLootRoll, SizeOfPartyLootRoll(roll));
+            WritePartyLootRoll(ref writer, roll);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodePartyLootRoll(byte[] data, out RealtimePartyLootRoll roll, out string error)
+        {
+            roll = null;
+            if (!TryStartPacket(data, RealtimeMessageType.PartyLootRoll, out var reader, out error)
+                || !TryReadPartyLootRoll(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidPartyLootRoll(decoded))
+            {
+                error = "Party loot roll is invalid.";
+                return false;
+            }
+
+            roll = decoded;
+            return true;
+        }
+
+        private static void WritePartyLootRoll(ref PacketWriter writer, RealtimePartyLootRoll value)
+        {
+            writer.WriteUInt64(value.RollId);
+            writer.WriteString(value.DefinitionId);
+            writer.WriteInt32(value.Quantity);
+            writer.WriteByte((byte)value.Status);
+            writer.WriteInt32(value.SecondsLeft);
+        }
+
+        private static int SizeOfPartyLootRoll(RealtimePartyLootRoll value)
+        {
+            var size = 17;
+            size += StringSize(value.DefinitionId);
+            return size;
+        }
+
+        private static bool TryReadPartyLootRoll(ref PacketReader reader, out RealtimePartyLootRoll value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadUInt64(out var rollId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumDefinitionIdLength, out var definitionId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadInt32(out var quantity, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var statusByte, out error))
+            {
+                return false;
+            }
+
+            var status = (RealtimePartyLootStatus)statusByte;
+
+            if (!reader.TryReadInt32(out var secondsLeft, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimePartyLootRoll(rollId, definitionId, quantity, status, secondsLeft);
+            return true;
+        }
+
+        private static bool IsValidPartyLootRoll(RealtimePartyLootRoll value)
+        {
+            if (value == null
+                || value.RollId < 1
+                || string.IsNullOrWhiteSpace(value.DefinitionId)
+                || value.DefinitionId.Length > MaximumDefinitionIdLength
+                || value.Quantity < 1
+                || !IsDefined(value.Status)
+                || value.SecondsLeft < 0
+                || value.SecondsLeft > 30)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private static void WritePartyMember(ref PacketWriter writer, RealtimePartyMember value)
         {
             writer.WriteUInt64(value.SeatId);
@@ -671,12 +831,17 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimePartyIntentKind value)
         {
-            return (byte)value >= 1 && (byte)value <= 6;
+            return (byte)value >= 1 && (byte)value <= 8;
         }
 
         private static bool IsDefined(RealtimePartyNoticeKind value)
         {
             return (byte)value >= 1 && (byte)value <= 11;
+        }
+
+        private static bool IsDefined(RealtimePartyLootStatus value)
+        {
+            return (byte)value >= 1 && (byte)value <= 4;
         }
     }
 }

@@ -1,7 +1,7 @@
 {
   "formatVersion": 13,
   "catalogId": "core",
-  "revision": "22bef05419d58ac8e642b290d4a1313a0e27e91e69635f99c3da9946d4303eb4",
+  "revision": "2d7051a484a243d880516180f96f946b38c68818a022b63a7c1beb2b5d03f01e",
   "factions": [
     {
       "id": "city",
@@ -228,51 +228,59 @@
   "lootProfiles": [
     {
       "id": "mob.feral_alpha",
+      "gold": 0,
       "entries": [
         {
           "definitionId": "material.wolf_pelt",
           "minimumQuantity": 3,
           "maximumQuantity": 3,
-          "chanceBasisPoints": 10000
+          "chanceBasisPoints": 10000,
+          "rare": false
         },
         {
           "definitionId": "jewelry.copper_ring",
           "minimumQuantity": 1,
           "maximumQuantity": 1,
-          "chanceBasisPoints": 2500
+          "chanceBasisPoints": 2500,
+          "rare": false
         }
       ],
-      "structuralFingerprint": "71cf84bb5d4f29943d3359a3ed9fe89b1e64c7f2a501763f4508d1f25a5d1596"
+      "structuralFingerprint": "6377a542aad86388666b109895bd10f41a0f8e70b0096fe7dfa3360678a9198a"
     },
     {
       "id": "mob.feral_wolf",
+      "gold": 0,
       "entries": [
         {
           "definitionId": "material.wolf_pelt",
           "minimumQuantity": 1,
           "maximumQuantity": 1,
-          "chanceBasisPoints": 10000
+          "chanceBasisPoints": 10000,
+          "rare": false
         },
         {
           "definitionId": "ammunition.bronze_arrow",
           "minimumQuantity": 3,
           "maximumQuantity": 8,
-          "chanceBasisPoints": 4000
+          "chanceBasisPoints": 4000,
+          "rare": false
         }
       ],
-      "structuralFingerprint": "af31927978040016cd152382a7311ade6b90979055cb4ddd0821e522cb004621"
+      "structuralFingerprint": "b498f394e28fa9067481918e642b9b39e8e48b5f634018b333ac62e42f0b1482"
     },
     {
       "id": "mob.scorpion",
+      "gold": 0,
       "entries": [
         {
           "definitionId": "ammunition.bronze_arrow",
           "minimumQuantity": 1,
           "maximumQuantity": 1,
-          "chanceBasisPoints": 10000
+          "chanceBasisPoints": 10000,
+          "rare": false
         }
       ],
-      "structuralFingerprint": "cead0acde3038fa852b13c0ee921118474a2824e4411097f6279e45ceebe7a78"
+      "structuralFingerprint": "eb9dcc6803ef2eb23d4c28c6036cd3d6ce08d69e5cf5ccc609c4ea3256a468a5"
     }
   ],
   "actors": [

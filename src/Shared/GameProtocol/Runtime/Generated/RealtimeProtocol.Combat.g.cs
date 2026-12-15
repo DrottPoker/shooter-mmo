@@ -373,7 +373,8 @@ namespace Mmorpg.GameProtocol
             ulong targetEntityId,
             ulong taggedByEntityId,
             int healthRegenerationAmount,
-            uint healthRegenerationTick)
+            uint healthRegenerationTick,
+            bool tagIncludesViewer)
         {
             EntityId = entityId;
             StateRevision = stateRevision;
@@ -385,6 +386,7 @@ namespace Mmorpg.GameProtocol
             TaggedByEntityId = taggedByEntityId;
             HealthRegenerationAmount = healthRegenerationAmount;
             HealthRegenerationTick = healthRegenerationTick;
+            TagIncludesViewer = tagIncludesViewer;
         }
 
         /// <summary>
@@ -423,7 +425,7 @@ namespace Mmorpg.GameProtocol
         public ulong TargetEntityId { get; }
 
         /// <summary>
-        /// The player who tagged the Mob and alone gets its credit and loot, or 0 when no one has.
+        /// The player who tagged the Mob, or 0 when no one has.
         /// </summary>
         public ulong TaggedByEntityId { get; }
 
@@ -436,6 +438,11 @@ namespace Mmorpg.GameProtocol
         /// The server tick of the next regeneration step, or 0 when the amount is 0.
         /// </summary>
         public uint HealthRegenerationTick { get; }
+
+        /// <summary>
+        /// Whether the viewer held a seat at the first damaging hit.
+        /// </summary>
+        public bool TagIncludesViewer { get; }
     }
 
     /// <summary>
@@ -1144,7 +1151,7 @@ namespace Mmorpg.GameProtocol
                 throw new ArgumentException("Combatant state is invalid.", nameof(state));
             }
 
-            var writer = StartPacket(RealtimeMessageType.CombatantState, 50);
+            var writer = StartPacket(RealtimeMessageType.CombatantState, 51);
             WriteCombatantState(ref writer, state);
             return writer.Finish();
         }
@@ -1181,6 +1188,7 @@ namespace Mmorpg.GameProtocol
             writer.WriteUInt64(value.TaggedByEntityId);
             writer.WriteInt32(value.HealthRegenerationAmount);
             writer.WriteUInt32(value.HealthRegenerationTick);
+            writer.WriteBoolean(value.TagIncludesViewer);
         }
 
         private static bool TryReadCombatantState(ref PacketReader reader, out RealtimeCombatantState value, out string error)
@@ -1238,7 +1246,12 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeCombatantState(entityId, stateRevision, health, maximumHealth, lifeState, inCombat, targetEntityId, taggedByEntityId, healthRegenerationAmount, healthRegenerationTick);
+            if (!reader.TryReadBoolean(out var tagIncludesViewer, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeCombatantState(entityId, stateRevision, health, maximumHealth, lifeState, inCombat, targetEntityId, taggedByEntityId, healthRegenerationAmount, healthRegenerationTick, tagIncludesViewer);
             return true;
         }
 

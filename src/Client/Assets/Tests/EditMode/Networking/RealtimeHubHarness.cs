@@ -414,6 +414,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Hub.Admin.AdminIntentCompleted += result => Record("AdminIntentCompleted", "AdminIntentCompleted", result);
             Hub.Party.PartyStateChanged += value => Record("PartyStateChanged", "PartyStateChanged", value);
             Hub.Party.PartyInvitationChanged += value => Record("PartyInvitationChanged", "PartyInvitationChanged", value);
+            Hub.Party.PartyLootRollReceived += value => Record("PartyLootRollReceived", "PartyLootRollReceived", value);
             Hub.Party.PartyNoticeReceived += value => Record("PartyNoticeReceived", "PartyNoticeReceived", value);
             Hub.Quests.QuestLogChanged += change => Record("QuestLogChanged", "QuestLogChanged", change);
             Hub.Quests.QuestIntentCompleted += result => Record("QuestIntentCompleted", "QuestIntentCompleted", result);

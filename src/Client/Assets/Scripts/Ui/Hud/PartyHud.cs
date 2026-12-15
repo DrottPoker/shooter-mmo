@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Mmorpg.Client.Combat;
 using Mmorpg.Client.Gameplay;
+using Mmorpg.Client.Items;
 using Mmorpg.Client.Networking;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.GameProtocol;
@@ -29,6 +30,12 @@ namespace Mmorpg.Client.Ui
         private CombatTargetingController targeting;
         private CombatantViewLocator views;
         private WorldMenuController menu;
+        private InventoryClientState inventory;
+        private RectTransform loot;
+        private TextMeshProUGUI lootTitle;
+        private TextMeshProUGUI lootName;
+        private RealtimePartyLootRoll shownRoll;
+        private int secondsLeft = -1;
         private RectTransform invitation;
         private TextMeshProUGUI inviter;
         private RectTransform roster;
@@ -47,7 +54,8 @@ namespace Mmorpg.Client.Ui
             CombatantViewLocator combatantViews,
             WorldMenuController worldMenu,
             GameMessageLog gameMessages,
-            TextCatalog uiTexts)
+            TextCatalog uiTexts,
+            InventoryClientState inventoryState = null)
         {
             theme = uiTheme;
             party = channel;
@@ -56,18 +64,21 @@ namespace Mmorpg.Client.Ui
             menu = worldMenu;
             messages = gameMessages;
             texts = uiTexts;
+            inventory = inventoryState;
         }
 
         private void OnEnable()
         {
             menu.AddProvider(this, WorldMenuOrder.Party);
             party.PartyNoticeReceived += OnNotice;
+            party.PartyLootRollReceived += OnRoll;
         }
 
         private void OnDisable()
         {
             menu.RemoveProvider(this);
             party.PartyNoticeReceived -= OnNotice;
+            party.PartyLootRollReceived -= OnRoll;
             managing = 0;
         }
 
@@ -124,7 +135,7 @@ namespace Mmorpg.Client.Ui
         {
             if (roster == null)
             {
-                if (party.Invitation == null && (party.State == null || party.State.Members.Length == 0))
+                if (party.PendingRoll == null && party.Invitation == null && (party.State == null || party.State.Members.Length == 0))
                 {
                     return;
                 }
@@ -132,6 +143,7 @@ namespace Mmorpg.Client.Ui
                 Build();
             }
 
+            RefreshLoot();
             if (shownInvitation != party.Invitation)
             {
                 shownInvitation = party.Invitation;
@@ -203,6 +215,15 @@ namespace Mmorpg.Client.Ui
                 () => Send(Intent.Decline, shownInvitation?.InvitationId ?? 0));
             invitation.gameObject.SetActive(false);
 
+            var below = new Vector2(position.x, position.y + 52f + Row * frames.Length);
+            loot = Plate(canvas.transform, "PartyLoot", below, Width, 108f);
+            lootTitle = Label(loot, "RareDrop", 12, 8, Width - 24, theme.LabelSize, theme.GoldTextColor);
+            lootName = Label(loot, "Item", 12, 32, Width - 24, theme.BodySize, theme.TextColor);
+            ActionButton(loot, texts.Get("ui/party/roll"), 10, 64, 136,
+                () => Choose(Intent.Roll), UiButtonTone.Primary);
+            ActionButton(loot, texts.Get("ui/party/pass"), 154, 64, 136, () => Choose(Intent.Pass));
+            loot.gameObject.SetActive(false);
+
             roster = Plate(canvas.transform, "PartyRoster", position, Width, 42f);
             title = Label(roster, "Title", 12, 10, 136, theme.BodySize, theme.TitleColor);
             leader = Crown(roster, 150, 13);
@@ -252,6 +273,51 @@ namespace Mmorpg.Client.Ui
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             UiFactory.Place((RectTransform)button.transform, new Vector2(x, y), new Vector2(width, 34f));
             return button;
+        }
+
+        private void RefreshLoot()
+        {
+            if (shownRoll != party.PendingRoll)
+            {
+                shownRoll = party.PendingRoll;
+                loot.gameObject.SetActive(shownRoll != null);
+                if (shownRoll != null)
+                {
+                    lootName.text = ItemName(shownRoll);
+                }
+            }
+
+            if (shownRoll != null && secondsLeft != party.RollSecondsLeft)
+            {
+                secondsLeft = party.RollSecondsLeft;
+                lootTitle.text = texts.Format("ui/party/rare",
+                    MessageArgument.Text("seconds", secondsLeft.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+
+        private string ItemName(RealtimePartyLootRoll roll)
+        {
+            var name = inventory?.Catalog?.GetDisplayName(roll.DefinitionId) ?? roll.DefinitionId;
+            return roll.Quantity > 1 ? name + " x" + roll.Quantity.ToString(CultureInfo.InvariantCulture) : name;
+        }
+
+        private void Choose(Intent kind)
+        {
+            if (shownRoll != null && shownRoll == party.PendingRoll)
+            {
+                Send(kind, shownRoll.RollId);
+            }
+        }
+
+        private void OnRoll(RealtimePartyLootRoll roll)
+        {
+            if (roll.Status == RealtimePartyLootStatus.Won || roll.Status == RealtimePartyLootStatus.Lost)
+            {
+                var item = MessageArgument.Text("item", ItemName(roll));
+                messages.Add(roll.Status == RealtimePartyLootStatus.Won
+                    ? texts.Format("ui/party/won", item)
+                    : texts.Format("ui/party/lost", item), Time.unscaledTime);
+            }
         }
 
         private void OnNotice(RealtimePartyNotice notice)

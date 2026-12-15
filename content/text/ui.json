@@ -1723,6 +1723,26 @@
       "text": "3 to 32 letters, numbers, or underscores."
     },
     {
+      "key": "ui/party/rare",
+      "text": "Rare drop  ·  {seconds}s"
+    },
+    {
+      "key": "ui/party/roll",
+      "text": "Roll"
+    },
+    {
+      "key": "ui/party/pass",
+      "text": "Pass"
+    },
+    {
+      "key": "ui/party/won",
+      "text": "You won {item}. Collect it from the corpse."
+    },
+    {
+      "key": "ui/party/lost",
+      "text": "Another player won {item}."
+    },
+    {
       "key": "ui/party/accept",
       "text": "Accept"
     },

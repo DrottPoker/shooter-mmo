@@ -235,7 +235,7 @@ namespace Mmorpg.Client.Ui
                 mob.Aggression,
                 local,
                 sqrDistance,
-                NameplatePresentation.IsTaggedByOther(state.TaggedByEntityId, combatController.LocalEntityId),
+                !state.TagIncludesViewer && NameplatePresentation.IsTaggedByOther(state.TaggedByEntityId, combatController.LocalEntityId),
                 combatController.State.HealthAt(state, clock),
                 state.MaximumHealth,
                 now);

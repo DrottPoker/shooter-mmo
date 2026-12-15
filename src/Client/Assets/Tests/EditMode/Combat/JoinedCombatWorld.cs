@@ -268,7 +268,7 @@ namespace Mmorpg.Client.Tests.EditMode
             combatantRevisions.TryGetValue(entityId, out var revision);
             combatantRevisions[entityId] = ++revision;
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            var state = new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0);
+            var state = new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false);
             Assert.That(Combat.State.TryApplyCombatant(state, out var error), Is.True, error);
         }
 

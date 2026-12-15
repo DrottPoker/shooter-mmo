@@ -16,6 +16,7 @@ public static class CurrencySourceKinds
     public const string VendorSale = "vendor_sale";
     public const string Insurance = "insurance";
     public const string Development = "development";
+    public const string MobKill = "mob_kill";
     public const string QuestReward = "quest_reward";
     public const string AdminGrant = "admin_grant";
 }
