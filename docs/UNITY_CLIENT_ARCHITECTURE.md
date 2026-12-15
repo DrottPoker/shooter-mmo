@@ -268,6 +268,17 @@ water and sky. The runtime fallback presentation sets both
 baked lighting. The [surface lighting](#surface-lighting) supplies a runtime
 Volume on HDR.
 
+`ClientBootstrap` owns one `ClientGraphics` across scenes. It reads the local
+`Mmorpg.Graphics.v1` PlayerPrefs entry at startup. `GraphicsOptions` validates
+the rendering values and the Windows player checks the saved display against
+the current monitor's modes. A missing mode leaves the current display alone.
+With no saved settings, the project defaults stand. On first application the
+client clones the active URP asset for the current quality level. It changes
+render scale, MSAA, shadow distance and main light shadow map resolution on
+the copy. Texture mip limits and VSync use `QualitySettings`, and the FPS cap
+uses `Application.targetFrameRate`. Disposal restores the pipeline and releases
+the copy. In the Editor it also restores the original global values.
+
 The sun's shadow map is split into cascades by the distance from the camera,
 because one map over the whole shadow distance has texels of ten centimeters
 and more, which show as blocks in the shadow of a body. The orbit camera stays
@@ -1808,10 +1819,16 @@ order, independently of the update order of the components.
    through `WorldInteractionTargetingController.Cancel`; on LoginMenu the wait to
    send a busy login again stops.
 7. If none of those actions took the press, the World scene's `Fallback`
-   handler opens `GameMenu`. The two pages share a modal stack entry. The
+   handler opens `GameMenu`. Its pages share a modal stack entry. The
    shade takes pointer events, the manager suppresses window hotkeys and
    `WorldInputFocus` holds keyboard input for the interface. Escape goes
    back one page or closes the menu. The simulation keeps running.
+
+`GraphicsPage` keeps a `GraphicsEdit` draft for one visit to Settings. It
+calls `IGraphicsOutput` to preview a display change separately from rendering.
+The confirmation uses unscaled time and saves the actual display size reported
+by Unity. Escape or unloading the World during the preview restores the old
+display. See [Graphics](GAME_FEATURES.md#graphics) for the controls.
 
 The world menu, the pointer, and the scenes add their part with
 `AddEscapeHandler` and a `UiEscapeLevel`; the composition root adds those of

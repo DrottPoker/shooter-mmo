@@ -139,7 +139,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | The UI window manager: the layer table, the window stack, Escape, the keys of the interface, and the typing guard | Provisional | No dragged windows, saved positions, or docking |
 | Monitoring, the client measurements, stress tools, the network impairment proxy, and bots | Provisional | |
 | The deploy shape: the server images, the production-like stack, its smoke test, and the runbook | Provisional | One GameService and one worker on one machine with a local certificate authority and the local topology; no real host, domain, certificate, image registry, secret store, automated deployment, scheduled backup, or account recovery, as [Deployment](DEPLOYMENT.md#not-there-yet) lists |
-| The game menu | Provisional | Settings has category pages only |
+| The game menu | Provisional | [Graphics](GAME_FEATURES.md#graphics) is the first functional Settings category |
 | The client's player build, its environments, and the build stamp | Provisional | One target, Windows x64 with IL2CPP; one GameService address per environment file; no signing, installer, or update channel; the F2 Debug menu is available in release builds |
 | The panels named `Temporary` | Temporary | Move onto the UI kit |
 | The development Worlds | Temporary | Test maps, replaced by the first real World |

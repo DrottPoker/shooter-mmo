@@ -45,10 +45,26 @@ bindings and player-configurable rebinding are not implemented.
 
 The game menu keeps the World running and takes the pointer and keyboard.
 `Escape` or the close button closes it. `Settings` opens five categories,
-`Game`, `Interface`, `Graphics`, `Keybindings` and `Sound`. Each shows a
-placeholder. `Back`, the close button or `Escape` returns to the game menu.
+`Game`, `Interface`, `Graphics`, `Keybindings` and `Sound`. Only `Graphics`
+has controls. `Back`, the close button or `Escape` returns to the game menu
+and discards unapplied changes.
 `Logout` returns to CharacterSelect with the account still signed in.
 `Exit Game` closes the client or stops Play Mode in the Editor.
+
+### Graphics
+
+- Use the arrows to change screen mode (Windowed, Borderless or Fullscreen)
+  and resolution in the Windows player. In the Editor, the Game view controls
+  both. VSync takes precedence over the FPS limit. Turning it off restores
+  the last limit, including Unlimited.
+- Low, Medium and High set render scale, texture quality, shadows and MSAA
+  together. Change any of them independently and the preset reads Custom
+  until the values match a preset again. Defaults selects High, turns off
+  VSync, removes the frame cap and retains the original display.
+- Apply saves the settings locally for all characters on this client. When
+  the display changes, confirm with Keep changes within 15 seconds. Revert,
+  Escape, closing the question or letting time run out restores the previous
+  display and discards the whole edit.
 
 ## Account Entry Flow
 

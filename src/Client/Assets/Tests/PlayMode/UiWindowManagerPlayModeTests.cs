@@ -206,6 +206,47 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(inventory.IsInventoryOpen, Is.True);
         }
 
+        [UnityTest]
+        public IEnumerator GraphicsDraftSurvivesTabChangesButEscapeDiscardsIt()
+        {
+            manager.Press(UiCommand.Cancel);
+            yield return null;
+            var menu = Object.FindAnyObjectByType<GameMenu>();
+            var settings = menu.GetComponentInChildren<UiWindow>().Body.Find("Settings").GetComponent<UnityEngine.UI.Button>();
+            settings.onClick.Invoke();
+            var page = menu.GetComponentInChildren<UiWindow>();
+            var tabs = page.Body.Find("Categories/Tabs").GetComponentsInChildren<UnityEngine.UI.Button>();
+            tabs[2].onClick.Invoke();
+            yield return null;
+
+            var graphics = page.Body.Find("Categories/Options/Graphics");
+            var apply = page.Footer.Find("Apply").GetComponent<UnityEngine.UI.Button>();
+            var limit = graphics.Find("FrameLimit/Next").GetComponent<UnityEngine.UI.Button>();
+            var scale = graphics.Find("Scale/Value").GetComponent<TextMeshProUGUI>();
+            var originalScale = scale.text;
+            var limitEnabled = limit.IsInteractable();
+            Assert.That(apply.IsInteractable(), Is.False);
+            if (Application.isEditor)
+            {
+                Assert.That(graphics.Find("Mode/Next").GetComponent<UnityEngine.UI.Button>().IsInteractable(), Is.False);
+            }
+
+            graphics.Find("VSync/Next").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.That(limit.IsInteractable(), Is.EqualTo(!limitEnabled));
+            graphics.Find("Scale/Next").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            tabs[4].onClick.Invoke();
+            Assert.That(apply.gameObject.activeInHierarchy, Is.False);
+            tabs[2].onClick.Invoke();
+            Assert.That(apply.IsInteractable(), Is.True);
+            Assert.That(scale.text, Is.Not.EqualTo(originalScale));
+
+            manager.Press(UiCommand.Cancel);
+            settings.onClick.Invoke();
+            Assert.That(apply.IsInteractable(), Is.False);
+            Assert.That(scale.text, Is.EqualTo(originalScale));
+            Assert.That(limit.IsInteractable(), Is.EqualTo(limitEnabled));
+        }
+
         // A click on an older window brings it to the top of its layer, and Escape closes it
         // first.
         [UnityTest]

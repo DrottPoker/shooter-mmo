@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "dfc1bea7ed4eddfe09fb3f7841b63c321fd914972fb06372947295d2d10eaba8",
+  "revision": "fe976c3219b03d482cfbf05612efd578063e6111190641a214c9a81a6dd2bc1f",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -807,6 +807,122 @@
     {
       "key": "ui/game-menu/title",
       "text": "Game Menu"
+    },
+    {
+      "key": "ui/graphics/anti-aliasing",
+      "text": "Anti-aliasing (MSAA)"
+    },
+    {
+      "key": "ui/graphics/apply",
+      "text": "Apply"
+    },
+    {
+      "key": "ui/graphics/borderless",
+      "text": "Borderless"
+    },
+    {
+      "key": "ui/graphics/confirm",
+      "text": "Keep display settings?"
+    },
+    {
+      "key": "ui/graphics/countdown",
+      "text": "Reverting in {seconds} s"
+    },
+    {
+      "key": "ui/graphics/custom",
+      "text": "Custom"
+    },
+    {
+      "key": "ui/graphics/defaults",
+      "text": "Defaults"
+    },
+    {
+      "key": "ui/graphics/display",
+      "text": "Display"
+    },
+    {
+      "key": "ui/graphics/editor",
+      "text": "Screen mode and resolution are set by the Game view."
+    },
+    {
+      "key": "ui/graphics/exclusive",
+      "text": "Fullscreen"
+    },
+    {
+      "key": "ui/graphics/frame-limit",
+      "text": "FPS limit"
+    },
+    {
+      "key": "ui/graphics/high",
+      "text": "High"
+    },
+    {
+      "key": "ui/graphics/keep",
+      "text": "Keep changes"
+    },
+    {
+      "key": "ui/graphics/low",
+      "text": "Low"
+    },
+    {
+      "key": "ui/graphics/medium",
+      "text": "Medium"
+    },
+    {
+      "key": "ui/graphics/mode",
+      "text": "Screen mode"
+    },
+    {
+      "key": "ui/graphics/off",
+      "text": "Off"
+    },
+    {
+      "key": "ui/graphics/on",
+      "text": "On"
+    },
+    {
+      "key": "ui/graphics/preset",
+      "text": "Quality preset"
+    },
+    {
+      "key": "ui/graphics/quality",
+      "text": "Rendering"
+    },
+    {
+      "key": "ui/graphics/resolution",
+      "text": "Resolution"
+    },
+    {
+      "key": "ui/graphics/revert",
+      "text": "Revert"
+    },
+    {
+      "key": "ui/graphics/scale",
+      "text": "Render scale"
+    },
+    {
+      "key": "ui/graphics/shadows",
+      "text": "Shadows"
+    },
+    {
+      "key": "ui/graphics/sync",
+      "text": "VSync"
+    },
+    {
+      "key": "ui/graphics/synced",
+      "text": "Controlled by VSync"
+    },
+    {
+      "key": "ui/graphics/textures",
+      "text": "Textures"
+    },
+    {
+      "key": "ui/graphics/unlimited",
+      "text": "Unlimited"
+    },
+    {
+      "key": "ui/graphics/windowed",
+      "text": "Windowed"
     },
     {
       "key": "ui/inventory/arrows-left",
