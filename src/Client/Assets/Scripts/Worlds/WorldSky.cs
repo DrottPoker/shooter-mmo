@@ -23,7 +23,7 @@ namespace Mmorpg.Client.Worlds
         private readonly VolumeProfile effects;
         private readonly Bloom bloom;
         private readonly Texture2D noise;
-        private static WorldSky current;
+        private bool visible;
 
         public WorldSky(TimeOfDayProfile profile, GameObject owner)
         {
@@ -43,16 +43,15 @@ namespace Mmorpg.Client.Worlds
 
         public void Apply(float hour, Vector3 sun, Vector3 moon, float cycle)
         {
-            if (current != this)
+            if (!visible || RenderSettings.skybox != sky)
             {
-                current = this;
+                visible = true;
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 RenderSettings.ambientIntensity = 1f;
                 RenderSettings.skybox = sky;
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogStartDistance = 36f;
-                Shader.SetGlobalFloat(SkyActive, 1f);
             }
 
             var colors = profile.Evaluate(hour);
@@ -76,6 +75,7 @@ namespace Mmorpg.Client.Worlds
             RenderSettings.fogColor = Color.Lerp(colors.horizon, colors.ambient, 0.18f);
             RenderSettings.fogEndDistance = colors.fogEnd;
 
+            Shader.SetGlobalFloat(SkyActive, 1f);
             Shader.SetGlobalVector(Sun, new Vector4(sun.x, sun.y, sun.z, cycle));
             Shader.SetGlobalVector(Moon, moon);
             Shader.SetGlobalVector(Zenith, colors.zenith.linear);
@@ -90,9 +90,9 @@ namespace Mmorpg.Client.Worlds
 
         public void Hide()
         {
-            if (current == this)
+            if (visible)
             {
-                current = null;
+                visible = false;
                 Shader.SetGlobalFloat(SkyActive, 0f);
             }
 
