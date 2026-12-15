@@ -53,6 +53,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private readonly PlayerRelocation relocation;
     private readonly WorldActorStore? worldActorStore;
     private readonly CombatantRegistry combatants;
+    private readonly PartyRoster parties;
     private readonly CombatReplicator replicator;
     private readonly PlayerCombatAuthority authority;
     private readonly MobDeathProcessor mobDeaths;
@@ -109,10 +110,12 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
         CorpseViewDistributor corpseViews,
         ICollisionWorld collisionWorld,
         LingeringBodies bodies,
+        PartyRoster parties,
         CombatMetrics? metrics)
     {
         this.collisionWorld = collisionWorld;
         this.bodies = bodies;
+        this.parties = parties;
         this.config = config;
         this.rules = rules;
         this.clock = clock;
@@ -539,6 +542,11 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
                 : (RealtimeCombatErrorCodes.TargetNotAttackable, "The target cannot be attacked now.");
         }
 
+        if (InSameParty(attacker, target))
+        {
+            return (RealtimeCombatErrorCodes.TargetNotAttackable, "You cannot attack a party member.");
+        }
+
         if (!MayBeAttacked(target))
         {
             return (RealtimeCombatErrorCodes.PlayerVersusPlayerDisabled, "This Shard does not allow attacking other characters.");
@@ -559,7 +567,7 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             && combatants.TryGet(targetEntityId, out var target)
             && target.Kind == CombatantKind.Player
             && target.IsAlive
-            && !MayBeAttacked(target)
+            && (!MayBeAttacked(target) || InSameParty(caster, target))
                 ? target
                 : caster;
     }
@@ -569,6 +577,12 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
     private bool MayBeAttacked(Combatant target)
     {
         return target.Kind != CombatantKind.Player || phaseShardRules.PlayerVersusPlayer;
+    }
+
+    private bool InSameParty(Combatant attacker, Combatant target)
+    {
+        return attacker.Player is { } source && target.Player is { } recipient
+            && parties.Together(source.Session.CharacterId, recipient.Session.CharacterId);
     }
 
     private void SetTarget(Combatant attacker, ulong targetEntityId)
@@ -615,7 +629,8 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
 
         if (!combatants.TryGet(attacker.TargetEntityId, out var target)
             || !target.IsAlive
-            || !MayBeAttacked(target))
+            || !MayBeAttacked(target)
+            || InSameParty(attacker, target))
         {
             SetTarget(attacker, 0);
             return;
@@ -969,9 +984,15 @@ internal sealed partial class CombatSystem : IOwnerAmmunitionSource
             return;
         }
 
+        // Membership can change while a projectile is in flight.
+        var hasAttacker = combatants.TryGet(attackerEntityId, out var attacker);
+        if (hasAttacker && InSameParty(attacker!, target))
+        {
+            return;
+        }
+
         var hit = CombatDamageCalculator.Resolve(strike, target.Stats, itemCatalog.StatRules, random);
         var dodged = (hit.Outcome & CombatHitOutcome.Dodged) != 0;
-        var hasAttacker = combatants.TryGet(attackerEntityId, out var attacker);
         if (!dodged)
         {
             metrics?.RecordHit(target.Kind);

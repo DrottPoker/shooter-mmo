@@ -187,8 +187,10 @@ internal sealed class CombatTickFixture : IDisposable
             SessionFeature.Add(Core, playerCombat);
         }
 
-        var combat = new CombatFeature(Core, dependencies, playerCombat, questProgress, corpses, worldActorFeature);
+        var parties = new PartyRoster();
+        var combat = new CombatFeature(Core, dependencies, playerCombat, questProgress, corpses, worldActorFeature, parties);
         progression.AddHooks(Core.Registries);
+        _ = new PartyFeature(Core, parties, combat.Combat, progression.Replicator);
         if (sessions)
         {
             PersistenceFeature.Add(

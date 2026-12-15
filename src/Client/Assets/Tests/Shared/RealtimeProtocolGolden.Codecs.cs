@@ -137,6 +137,18 @@ namespace Mmorpg.SharedTests
                 [RealtimeMessageType.AdminStateChanged] = Typed<RealtimeAdminStateChanged>(
                     RealtimeProtocol.TryDecodeAdminStateChanged,
                     RealtimeProtocol.EncodeAdminStateChanged),
+                [RealtimeMessageType.PartyIntent] = Typed<RealtimePartyIntent>(
+                    RealtimeProtocol.TryDecodePartyIntent,
+                    RealtimeProtocol.EncodePartyIntent),
+                [RealtimeMessageType.PartyState] = Typed<RealtimePartyState>(
+                    RealtimeProtocol.TryDecodePartyState,
+                    RealtimeProtocol.EncodePartyState),
+                [RealtimeMessageType.PartyInvitation] = Typed<RealtimePartyInvitation>(
+                    RealtimeProtocol.TryDecodePartyInvitation,
+                    RealtimeProtocol.EncodePartyInvitation),
+                [RealtimeMessageType.PartyNotice] = Typed<RealtimePartyNotice>(
+                    RealtimeProtocol.TryDecodePartyNotice,
+                    RealtimeProtocol.EncodePartyNotice),
                 [RealtimeMessageType.QuestIntent] = Typed<RealtimeQuestIntent>(
                     RealtimeProtocol.TryDecodeQuestIntent,
                     RealtimeProtocol.EncodeQuestIntent),

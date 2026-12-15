@@ -51,7 +51,7 @@ namespace Mmorpg.Client.Tests.EditMode
         private long ownerRevision;
 
         // actions gives the character a PlayerInput with these actions, which a test enables.
-        public JoinedCombatWorld(InputActionAsset actions = null)
+        public JoinedCombatWorld(InputActionAsset actions = null, bool playerVersusPlayer = false)
         {
             Texts = FixtureTexts.CombatHud();
             Catalog = AbilityBarTests.Load(Texts);
@@ -70,7 +70,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Abilities.Initialize(Harness.Hub.Combat, Harness.Hub.Session, Harness.Hub.Movement, Catalog, () => Harness.Now);
             ActionBar = root.AddComponent<ActionBarClientController>();
             ActionBar.Initialize(Harness.Hub.Combat, Harness.Hub.Session);
-            Harness.JoinSession();
+            Harness.JoinSession(RealtimeHubHarness.JoinAccepted(playerVersusPlayer: playerVersusPlayer));
 
             var clientSession = new ClientSession(RealtimeHubHarness.Settings);
             clientSession.SignIn(new AuthResponse { accountId = Guid.NewGuid().ToString() });
@@ -126,7 +126,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Views = new CombatantViewLocator(Harness.Hub.Movement, Scene, ActorPresentation);
             Focus = new WorldInputFocus();
             Targeting = root.AddComponent<CombatTargetingController>();
-            Targeting.Initialize(Combat, Harness.Hub.Session, Harness.Hub.Movement, Actors, Inventory, Views, null, Focus, Texts);
+            Targeting.Initialize(Combat, Harness.Hub.Session, Harness.Hub.Movement, Actors, Inventory, Views, null, Focus, Texts, Harness.Hub.Party);
             Targeting.SetCastSource(Abilities);
             UpdateTargeting();
 

@@ -1158,7 +1158,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `RealtimePresenceRegistry` | The spawned players with the latest look of each and of the controlled player, the spawned world actors with their newest state revision, the checks between them, the copies handed to late readers, and the clearing at the end of a session with its despawn events | The player, look, world actor, and combat channels |
 | A channel per feature in `Networking/Channels` | The handlers of the feature's message types: decode, checks, and its events, and the feature's send | Its interface, in the table below |
 | `RealtimeDiagnostics` | The packet and byte counters, the owner snapshot sequence and its loss estimate, the newest server tick, the snapshot age, the round trip time, the endpoint, and, while a measurement asks for it, the timing of reliable intents to their results | `IRealtimeDiagnostics`, which the [client measurements](#client-measurements) and `CombatServerClock` read |
-| `RealtimeSender` | The one send path: a joined session with a connected server, the intent's cached encoder, and reliable ordered delivery on the channel the intent's descriptor names, the owner channel; movement input has its own channel and wakes the transport | The channels |
+| `RealtimeSender` | A joined session with a connected server sends the cached encoder's packet on the owner or social channel named by the descriptor. Only operations with an id have result timings. Movement input has its own channel and wakes the transport. | The channels |
 | `RealtimeConnection` | The transport and what is known of its one connection: whether it runs, whether the server connected, and the endpoint | The session, the sender, and the diagnostics |
 
 | Channel interface | Server messages | Events and reads | Send |
@@ -1171,6 +1171,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldActorChannel` | `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn` | `WorldActorSpawned`, `WorldActorStateReceived`, `WorldActorDespawned`, `SpawnedWorldActors` | none |
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
+| `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1344,14 +1345,11 @@ to the feature's controller through `Initialize`.
 The realtime protocol uses four explicit LiteNetLib channels plus unchanneled
 snapshot delivery, as [Channels](REALTIME_PROTOCOL.md#channels) describes:
 
-- The session channel 0, the world channel 2, and the owner channel 3 use
-  reliable ordered delivery: the session channel for the join, the answers to
-  a leave, and the message that ends a connection; the world channel for the
-  presence of players and world actors, their looks, corpse presence, and
-  combat; the owner channel for every intent with its answer and the owner's
-  state that they change. `RealtimeSender` sends every message on the channel
-  its descriptor names, so the leave request travels on the owner channel
-  behind the intents sent before it.
+- The reliable ordered channels separate the session (0), world (2), owner
+  (3) and social (4) streams. Session carries joins, leave answers and
+  disconnects. World carries presence, looks, corpses and combat. Owner
+  carries character operations, results and state, followed by a leave
+  request. Social carries party messages independently of those operations.
 - Channel 1 uses sequenced delivery for redundant movement input batches. A
   batch also carries the path of its newest input until an owner snapshot
   confirms that path, so a path can never arrive after the inputs that name it.
@@ -5265,6 +5263,7 @@ the pointer is over the world it builds the menu for the pointer ray:
   nothing active.
 - Each `IWorldMenuProvider` adds `WorldMenuOption` values in `WorldMenuOrder`,
   whichever registered first: `CombatTargetingController` (Combat, first),
+  `PartyHud` (Party, after the player's Attack or Select),
   `WorldInteractionTargetingController` and `PlaceTransitionMenu`
   (WorldInteraction; see [Places And Transitions](#places-and-transitions)), and
   the controller itself (WalkAndExamine). A provider may block the whole menu, as combat does
@@ -5556,6 +5555,17 @@ and the local body holds and swings the tool of its Tool slot, as
 clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
 
+## Party Client
+
+`PartyHud` presents the latest session roster below the player frame. The
+channel retains the last revision even for an empty roster and clears it
+with the session. A non-modal invitation uses the current offer id.
+The menu's passive invitation preserves movement and targeting. Only
+members of the roster get frames, and only a visible living player can be
+selected from one. The combat controller checks the same membership for
+clicks, Tab, target colors and friendly abilities. Server messages remain
+authoritative for both targeting and membership.
+
 ## Combat Client
 
 Combat is server-authoritative and never predicted. `IRealtimeCombatChannel`
@@ -5743,11 +5753,11 @@ The approach follows the attack target. Its decisions live in pure classes:
   offer neither. `AttackableTarget` and `SelectableTarget` make these decisions
   for one candidate, and choosing a stored option asks again, so a target that
   died or left, or a character that died, while the menu stayed open is neither
-  attacked nor selected. Every other option except Examine, such as Walk here,
+  attacked nor selected. Other actions except Examine and Invite to party, such as Walk here,
   Talk-to, or Mine, releases the selection and sends `ClearTarget` when there is
   an attack target, and so does Escape while nothing of the interface is open.
-  `IsHostile` gives the relation by kind that colors the target ring and the
-  target frame: a Mob, or a player while the Shard allows player versus player.
+  `IsHostile` colors the target ring and frame as hostile for a Mob or a
+  player outside the party while the Shard allows player versus player.
   `CanAttack` is the Attack rule for one entity now: a hostile kind whose combat
   state the client holds and that lives, while the character lives. A Mob that
   walks home is hostile but cannot be attacked, so it is no target for a hostile

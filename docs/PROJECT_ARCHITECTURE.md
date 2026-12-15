@@ -495,8 +495,13 @@ the compiler checks the construction order:
 - The other units it needs, which expose only what their dependents use.
 
 The units, in the order the composition creates them, are appearance, quest
-progress, player combat, items, corpses, world actors, session, combat, quests,
-admin, persistence, movement, and snapshots. Player combat and quest progress
+progress, progression, player combat, items, corpses, world actors, session,
+combat, quests, admin, parties, persistence, movement, places and snapshots.
+Combat reads a shared `PartyRoster`. `PartyFeature` owns its mutations and
+registers after progression so that a reconnect can publish the current
+level. It samples vitals after combat on its own cadence lane. The roster,
+seat deadlines and pending invitations are local to the loop thread.
+Player combat and quest progress
 are units of their own because the other operation features need the combat
 gate, and the combat gate needs quest progress, before the combat simulation and
 the quest intents can exist. A cycle that constructor arguments cannot close stays closed

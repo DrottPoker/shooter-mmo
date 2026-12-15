@@ -111,7 +111,8 @@ internal sealed class CombatFeature
         PlayerCombatFeature playerCombat,
         QuestProgressFeature quests,
         CorpseFeature corpses,
-        WorldActorFeature worldActors)
+        WorldActorFeature worldActors,
+        PartyRoster parties)
     {
         var combatants = new CombatantRegistry();
         var random = dependencies.Random
@@ -186,6 +187,7 @@ internal sealed class CombatFeature
             corpses.Views,
             core.CollisionWorld,
             core.Bodies,
+            parties,
             dependencies.Metrics)
         {
             CloseWorldInteraction = worldActors.Interactions.CloseForPeer

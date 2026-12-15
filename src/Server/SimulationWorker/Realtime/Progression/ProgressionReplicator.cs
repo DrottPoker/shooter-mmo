@@ -49,6 +49,11 @@ internal sealed class ProgressionReplicator(
 
     public int Count => byCharacter.Count;
 
+    public int LevelOf(Guid characterId)
+    {
+        return byCharacter.TryGetValue(characterId, out var stored) ? stored.Progression.Level : 1;
+    }
+
     // A joined player, also one that reconnected, learns its progression. While a session lives on
     // this worker every change of its character goes through this worker, so what the worker
     // kept for the same session is never older than the join ticket, which may have been read

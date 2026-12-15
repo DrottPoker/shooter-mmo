@@ -73,6 +73,12 @@ namespace Mmorpg.Client.Tests.EditMode
                     "TrySendAppearanceIntent",
                     hub => hub.Looks.TrySendAppearanceIntent(AppearanceIntent()),
                     () => RealtimeProtocol.EncodeAppearanceIntent(AppearanceIntent()));
+                yield return new SendCase(
+                    "TrySendPartyIntent",
+                    hub => hub.Party.TrySendPartyIntent(PartyIntent()),
+                    () => RealtimeProtocol.EncodePartyIntent(PartyIntent()),
+                    RealtimeProtocol.SocialChannel,
+                    DeliveryMethod.ReliableOrdered);
                 yield return Control(
                     "TrySendQuestIntent",
                     hub => hub.Quests.TrySendQuestIntent(QuestIntent()),
@@ -129,6 +135,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Invalid("no world intent", hub => hub.WorldInteractions.TrySendWorldInteraction(null));
                 yield return Invalid("no admin intent", hub => hub.Admin.TrySendAdminIntent(null));
                 yield return Invalid("no appearance intent", hub => hub.Looks.TrySendAppearanceIntent(null));
+                yield return Invalid("no party intent", hub => hub.Party.TrySendPartyIntent(null));
                 yield return Invalid("no quest intent", hub => hub.Quests.TrySendQuestIntent(null));
                 yield return Invalid("no combat intent", hub => hub.Combat.TrySendCombatIntent(null));
                 yield return Invalid("no ability intent", hub => hub.Combat.TrySendAbilityIntent(null));
@@ -316,7 +323,7 @@ namespace Mmorpg.Client.Tests.EditMode
             harness.TakeFailures();
         }
 
-        // Every intent travels on the owner channel, in order with the answers it gets.
+        // Owner intents travel in order with the answers they get.
         private static SendCase Control(string name, Func<RealtimeSimulationClient, bool> send, Func<byte[]> expected)
         {
             return new SendCase(name, send, expected, RealtimeProtocol.OwnerChannel, DeliveryMethod.ReliableOrdered);

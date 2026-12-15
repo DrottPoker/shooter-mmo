@@ -141,12 +141,13 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        public static RealtimeJoinAccepted JoinAccepted(bool isReconnect = false)
+        public static RealtimeJoinAccepted JoinAccepted(bool isReconnect = false, bool playerVersusPlayer = false)
         {
             return RealtimeHubMessages.JoinAccepted(
                 GameSimulationCompatibility.Revision,
                 BakedCollisionRevision,
-                isReconnect);
+                isReconnect,
+                playerVersusPlayer: playerVersusPlayer);
         }
 
         public void Frame()
@@ -411,6 +412,9 @@ namespace Mmorpg.Client.Tests.EditMode
             // The event has no argument; the state it announces is the admin channel's AdminState.
             Hub.Admin.AdminStateChanged += () => Record("AdminStateChanged", "AdminStateChanged", Hub.Admin.AdminState);
             Hub.Admin.AdminIntentCompleted += result => Record("AdminIntentCompleted", "AdminIntentCompleted", result);
+            Hub.Party.PartyStateChanged += value => Record("PartyStateChanged", "PartyStateChanged", value);
+            Hub.Party.PartyInvitationChanged += value => Record("PartyInvitationChanged", "PartyInvitationChanged", value);
+            Hub.Party.PartyNoticeReceived += value => Record("PartyNoticeReceived", "PartyNoticeReceived", value);
             Hub.Quests.QuestLogChanged += change => Record("QuestLogChanged", "QuestLogChanged", change);
             Hub.Quests.QuestIntentCompleted += result => Record("QuestIntentCompleted", "QuestIntentCompleted", result);
             Hub.Quests.QuestDropInCorpse += drop => Record("QuestDropInCorpse", "QuestDropInCorpse", drop);

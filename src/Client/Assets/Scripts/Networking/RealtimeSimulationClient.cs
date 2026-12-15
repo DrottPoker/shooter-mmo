@@ -26,6 +26,7 @@ namespace Mmorpg.Client.Networking
         private RealtimeWorldInteractionChannel worldInteractions;
         private RealtimeCombatChannel combat;
         private RealtimeQuestChannel quests;
+        private RealtimePartyChannel party;
         private RealtimeAdminChannel admin;
         private RealtimeProgressionChannel progression;
         private RealtimeCharacterStatsChannel characterStats;
@@ -78,6 +79,11 @@ namespace Mmorpg.Client.Networking
         public IRealtimeCombatChannel Combat
         {
             get { return Composed().combat; }
+        }
+
+        public IRealtimePartyChannel Party
+        {
+            get { return Composed().party; }
         }
 
         public IRealtimeQuestChannel Quests
@@ -194,6 +200,7 @@ namespace Mmorpg.Client.Networking
             worldInteractions = new RealtimeWorldInteractionChannel(session, sender, messages);
             combat = new RealtimeCombatChannel(session, presence, sender, messages);
             quests = new RealtimeQuestChannel(session, sender, messages);
+            party = new RealtimePartyChannel(session, sender, messages);
             admin = new RealtimeAdminChannel(session, sender, messages);
             progression = new RealtimeProgressionChannel(session, messages);
             characterStats = new RealtimeCharacterStatsChannel(session, messages);
