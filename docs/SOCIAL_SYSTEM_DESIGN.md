@@ -2,8 +2,8 @@
 
 This document is the source of truth for how players play and talk together:
 parties, chat on a Shard, friends, blocking, private messages, and presence, and
-which process owns each of them. Who gets credit for a kill without a party is
-in [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters), the corpse rules
+which process owns each of them. The base kill rules are in
+[Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters), the corpse rules
 are in
 [Mob Corpse Lifecycle](INVENTORY_AND_DEATH_LOOT_DESIGN.md#mob-corpse-lifecycle),
 and quest credit is in
@@ -21,8 +21,10 @@ playtest may change.
   quests, parties, and every chat channel of the Shard.
 - Friends and private messages work across Shards, and they stay online when a
   SimulationWorker restarts.
-- Playing together is worth it: a party shares its kills, sees how its members
-  are doing, and can heal them.
+- Party members can see who needs healing. Healers earn rewards for keeping
+  others alive.
+- Strangers can fight together without racing to loot a Mob. Trust still
+  matters in the wilderness, where anyone can loot a fallen player.
 - A player can always stop another player's words from reaching them.
 
 ## Decisions
@@ -44,10 +46,10 @@ playtest may change.
 
 | Part | Owns |
 | --- | --- |
-| SimulationWorker | Parties with their invitations, members, and leader; the shared tag, loot, and credit of a party's kills; what the party frames show; the Shard, party, and say channels with their limits |
-| SocialService | Friends, friend requests, blocked players, private messages, presence, invitations to another Shard, and later guilds and channels across Shards |
-| GameService | Accounts, characters, and names; the ticket for SocialService; which character is in the World and on which Shard; the chat mute of an account; the experience and the quest counts of a shared kill |
-| Unity client | The windows and frames, the chat window, and hiding the words of blocked players |
+| SimulationWorker | Party membership, invitations, leader, frame values, tags, kill credit, loot allocation, Shard chat channels, rate limits and filtering before delivery |
+| SocialService | Friends, friend requests, blocks, private messages, presence, invitations to another Shard, and later guilds and channels across Shards |
+| GameService | Accounts, characters, names, social tickets, Shard membership, chat mutes, a copy of the Shard block filter, and durable grants of items, Gold, experience and quest progress |
+| Unity client | Party frames and windows, loot choices, chat, speech bubbles and display preferences |
 
 A party is gameplay: it decides who may loot, who gets experience, and who may
 be attacked. The worker already decides all three in its own memory, so a party
@@ -96,38 +98,80 @@ when its worker restarts.
 
 **Proposed**
 
-- A tag belongs to the tagger and through the tagger to its party. Every member
-  that is in the World within the kill credit range when the Mob dies is
-  credited, whether or not it dealt damage.
-- The party that counts is the one the tagger holds a seat in as the Mob dies.
-  A character that joined during the fight is credited, and one that left is
-  not. A tagger that is gone or too far away does not take the kill from the
-  members that are there.
-- A Mob rolls its loot once, as for one player, so a party brings no more items
-  into the economy than its kills do. The corpse belongs to every credited
-  member, and each of them may take from it, first come, first served. Who is
-  credited is fixed as the Mob dies, so joining or leaving later changes
-  nothing.
-- A [quest drop](QUEST_SYSTEM_DESIGN.md#quest-drops) stays personal: it is
-  rolled for every credited member that needs it, and only that member sees it.
-- A kill counts for the kill objectives of every credited member.
-- The credited members share the Mob's experience evenly, with 10 percent on
-  top for every member beyond the first. The split and the bonus are content of
-  the progression rules. What the Mob is worth is worked out for each member
-  from its own level, with the same rails as for one player, before the split,
-  so a strong member cannot carry a low one through the levels.
+- When the first damaging hit tags a Mob, the worker records the character ids
+  holding seats in the tagger's party, or just the tagger when playing alone.
+  That list stays with the tag until the Mob dies or resets. Joining later
+  counts from the next tag. Leaving, removal and disbanding cannot take a
+  character off the list.
+- At death the worker credits each listed character in the World on that Shard
+  within the [kill credit range](GAME_DESIGN.md#mobs-and-encounters), even if
+  the character dealt no damage. It checks each character independently, so
+  the tagger can be out of range without costing anyone else the kill.
+- The worker uses that same set for quest objectives, experience and loot.
+  For example, if the leader tags a wolf, removes the healer and invites a
+  replacement, the nearby healer still earns a share of that wolf. The
+  replacement gets no share of it.
+- Gathering stays personal. The character that gathers keeps the yield.
 
-| Credited members | Each gets |
-| ---: | ---: |
-| 1 | 100 % |
-| 2 | 55 % |
-| 3 | 40 % |
-| 4 | 32.5 % |
-| 5 | 28 % |
+#### Party Loot
 
-- A world boss with contributor credit does not change: every player who
-  damaged it gets credit and a loot roll of its own, in a party or not.
-- Gathering is not shared. The yield belongs to the character that gathers.
+A tagged Mob rolls its loot table once, however many players it credits.
+With one credited player the whole roll belongs to that player. With none,
+the [corpse rules](INVENTORY_AND_DEATH_LOOT_DESIGN.md#mob-corpse-lifecycle)
+apply. With two or more, the worker divides the roll at death.
+
+| Drop | Who can claim it |
+| --- | --- |
+| Gold, when a Mob drops it | Each player gets an equal whole share. Leftover units go one each in turn, rotating across kills. |
+| Ordinary item or stack | One player per entry, in round robin order across kills, skipping players without credit for this kill. |
+| Item marked rare in the loot table | Each credited player can choose `Roll` or `Pass`. The worker picks one winner at random among those who roll, with equal chances. |
+
+- A rare item stays reserved while the choice is open. The prompt leaves
+  keyboard focus alone. Each player gets one choice per entry. The worker
+  resolves the roll when all have answered or after 30 seconds. Missing
+  answers count as `Pass`. If everyone passes, the entry follows the ordinary
+  rotation. A party change never reopens a choice.
+- Only the assigned character can take an entry, by hand or through
+  [Loot all](INVENTORY_AND_DEATH_LOOT_DESIGN.md#loot-all). An item that
+  does not fit stays reserved in the corpse until claimed or expired.
+  GameService applies each claimed Gold share once under the
+  [currency rules](INVENTORY_AND_DEATH_LOOT_DESIGN.md#character-currency).
+- [Quest drops](QUEST_SYSTEM_DESIGN.md#quest-drops) roll separately for each
+  credited player who needs them. Only that player sees and can take them.
+
+#### Experience
+
+GameService works out the Mob's value for each credited character under the
+[progression rules](GAME_DESIGN.md#progression-and-roles). It adds 10 percent
+per additional credited character and divides by the number credited. The
+bonus and split are progression content.
+
+| Credited players | Share of personal solo XP | Kills per hour relative to solo for equal XP per player |
+| ---: | ---: | ---: |
+| 1 | 100 % | 1.00x |
+| 2 | 55 % | 1.82x |
+| 3 | 40 % | 2.50x |
+| 4 | 32.5 % | 3.08x |
+| 5 | 28 % | 3.57x |
+
+The last column assumes the same Mobs and ignores rounding. Playtest actual
+XP per player per hour at comparable levels and gear, including travel and
+respawn waits. Compare solo play with groups of two to five, including a tank
+and a healer, on ordinary Mobs and on tougher encounters before tuning the
+bonus.
+
+#### World Bosses
+
+For a boss with [contributor credit](GAME_DESIGN.md#mobs-and-encounters),
+extend the damage rule to healing. A player contributes by damaging the boss
+or by restoring missing health to another player who has already damaged it
+in this fight. Healing a full health target or merely sharing a party gives
+no credit. A reset clears both kinds of contribution.
+
+The same range check at death applies to everyone, grouped or solo. Even a
+player who both deals damage and heals earns exactly one kill credit and one
+personal loot roll. Each contributor gets their full individual XP. Party
+loot and XP sharing apply only to tagged Mobs.
 
 ### Fighting Beside Each Other
 
@@ -143,6 +187,11 @@ when its worker restarts.
   other for 10 more seconds, so nobody is removed from a party in order to be
   killed at once.
 - A player corpse stays full loot for everyone, members included.
+- Under the [hostile flag](GAME_DESIGN.md#hostile-flag) rules, a player shares
+  responsibility for a party member's unlawful attack only by actively helping
+  in that fight. Attacking the victim or restoring the aggressor's health
+  during the attack counts. Joining the party, standing nearby or healing
+  after the fight carries no penalty.
 
 ### Party Frames
 
@@ -188,12 +237,15 @@ called world chat, because several Shards run the same
 | Length of a message | 200 characters |
 | Say and party, per character | 2 per second, with a burst of 5 |
 | Shard channel, per character | 1 per 3 seconds, with a burst of 3 |
+| Shard channel, per account during its first 24 hours | 1 per 15 seconds, with no burst |
 | Shard channel, for the whole Shard | 10 per second |
 | Party invitations, per character | 5 per minute |
 
+- Shard chat opens at level 1. GameService supplies the account age at join.
+  The new account limit applies across characters on the Shard in addition
+  to the usual limits. Reconnecting resets no limit.
 - A refused message is answered with a reason, and its text stays in the input
   field.
-- The limits count per character, so a reconnect does not start them again.
 - One message on the Shard channel goes to as many as 500 players, the
   [Scale Target](PROJECT_ARCHITECTURE.md#scale-target). The worker encodes it
   once and spreads the sends over ticks within a budget, so a burst of chat
@@ -221,6 +273,9 @@ called world chat, because several Shards run the same
   keeps its text.
 - A right-click on a name offers `Invite to party`, `Send message`,
   `Add friend`, and `Block`.
+- Say also appears in a speech bubble above a visible speaker. Players can
+  turn bubbles off and keep reading Say in the window. Both views use the
+  same delivered message and respect the Say filter and blocks.
 - Private messages show in the same window in a color of their own, so a player
   has one place to read.
 
@@ -248,15 +303,30 @@ called world chat, because several Shards run the same
 
 - Blocking is between accounts too, so another character does not get around
   it. An account blocks at most 200 others.
-- Blocking ends a friendship, hides presence both ways, and stops friend
-  requests and private messages. SocialService enforces these and answers the
-  blocked player as if the other were offline.
-- On the Shard the blocking player's own client hides the messages of blocked
-  players and declines their party invitations. The worker knows nothing of
-  blocks, which is safe because the filter protects only the player who runs it.
-- SocialService gives the client the character ids of every account it blocked.
-  The client keeps this list per account on disk, so blocking works on the
-  Shard also when SocialService is down at the start.
+- Blocking ends a friendship, hides presence both ways and stops friend
+  requests, Shard invitations and private messages. SocialService answers
+  the blocked player as if the other were offline.
+- On the Shard the worker checks the sender's account against each recipient's
+  filter before sending chat or a party invitation. This covers queued sends
+  and characters created after the block. The sender gets no indication that
+  delivery was suppressed.
+- The client sees the name it blocked and an opaque reference for unblocking.
+  It never receives the account's character list or a shared identifier on
+  messages that would link those characters.
+- SocialService owns the block list. On each change it sends GameService a
+  versioned copy of the blocked account ids for that recipient. GameService
+  keeps the latest copy across restarts and supplies it to the worker at join
+  and on changes through the
+  [session heartbeat](SERVICE_FEATURES.md#session-heartbeat). Older revisions
+  cannot overwrite newer ones.
+- A player can silence an account for the current session even while
+  SocialService is down. Choosing `Block` in the World also silences that
+  account immediately on the worker, covering the wait for the next filter.
+  Unblocking lifts the silence when the worker applies the new revision.
+- A permanent block stays pending until SocialService has saved it and
+  GameService has acknowledged the copy. SocialService retries unconfirmed
+  changes after an outage, including an empty list after the last unblock.
+  Previously confirmed blocks stay in force on a fresh login.
 
 ### Private Messages
 
@@ -335,7 +405,8 @@ no address of SocialService.
 | --- | --- |
 | Friendships | The two accounts, and since when |
 | Friend requests | Who asked whom, and until when |
-| Blocks | Who blocked whom |
+| Blocks | Who blocked whom and which character the player blocked by name |
+| Block filter revisions | Each account's latest revision and the revision GameService has acknowledged, even for an empty list |
 | Private messages | The id, the two accounts, the sender's character name, the text, and the time |
 | Read markers | How far an account has read each conversation |
 
@@ -348,23 +419,25 @@ of its own, and it has its own migrations, retention, and backup.
 
 - Parties and chat are realtime features of their own, registered as
   [Registering A Realtime Feature](PROJECT_ARCHITECTURE.md#registering-a-realtime-feature)
-  describes. Their state is confined to the loop thread and needs no call to
-  GameService, so both go on through a GameService outage.
-- The protocol gets a `Social` family: a chat intent with its answer and the
-  chat message, and a party intent with its answer, the invitation, the whole
-  party state by revision, and the members' values.
-- The family travels on a reliable ordered channel of its own. Nothing else
-  depends on its order, so a lost packet or a burst of chat never holds back
-  combat or items.
-- The party state names each member's character id and current entity id, so the
-  client can tell that a Mob tagged by a member is also its own.
-- A live Mob corpse belongs to a set of characters instead of one. A durable Mob
-  corpse has one owner at GameService, which stays enough while only bosses with
-  contributor credit leave one. The first tagged Mob with a durable corpse needs
-  the set there too.
-- A kill credit says how many members share the kill, and GameService applies
-  the split of the progression rules in the same transaction that grants the
-  experience today.
+  describes. Their state stays on the loop thread. Invitations, chat delivery
+  and loot choices use local state, so they need no service call per action.
+- The protocol gets a `Social` family for chat and party intents and answers,
+  messages, invitations, party state by revision, members' values, and rare
+  item choices and results. The family travels on a reliable ordered channel
+  of its own, so a lost packet or a burst of chat cannot hold up combat or
+  items.
+- Party state names each member's character id and current entity id. The
+  worker tells each viewer separately whether a tag includes their character,
+  since the party can change during the fight.
+- The worker retains the party's loot rotation until its last tag and roll
+  end, even if the party disbands. A shared live corpse tracks its credited
+  characters, open rolls and owner per entry. The worker checks the character
+  and entry on every choice and claim. Retries reuse the outcome and grant id.
+- A durable boss corpse still has one owner per contributor. A tagged Mob
+  needs durable support for shared claims before it can use a durable corpse.
+- A kill credit carries the number of characters sharing the kill, fixed at
+  death. GameService applies the split in the transaction that grants the
+  experience. Each boss contributor receives an individual credit.
 
 ## Moderation
 
@@ -380,9 +453,9 @@ of its own, and it has its own migrations, retention, and backup.
 
 | Down | Still works | Does not work |
 | --- | --- | --- |
-| SocialService | Everything on the Shard: parties, shared kills, say, party, and Shard chat, and blocking from the stored list | Friends, presence, private messages, and invitations to another Shard. The windows say that they are unavailable, and the client connects again by itself, with a growing wait of up to 30 seconds |
+| SocialService | Parties, shared kills, all Shard channels, confirmed blocks and session silencing | Friends, presence, private messages, invitations to another Shard and changes to permanent blocks. The windows show the outage and the client retries with a growing wait of up to 30 seconds. |
 | SimulationWorker | Friends, presence, and private messages | The Shard with its parties and chat. Parties are gone after the restart |
-| GameService | Parties and Shard chat within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and private messages between players who are connected | New connections to SocialService and adding a friend by name. Presence shows as unknown until GameService answers |
+| GameService | Parties, Shard chat and the worker's last block filter within its [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and private messages between connected players | New social connections, changes to the Shard block filter from SocialService and adding friends by name. Presence shows as unknown. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.
@@ -410,11 +483,12 @@ Each slice is playable by itself. The first three need no new process.
 
 1. Parties on the worker: invitations, the seat, the leader, the party frames,
    and no attacks between members.
-2. Shared kills: the party's tag, loot, quest credit, and experience.
-3. Chat on the Shard: say, party, and Shard, the chat window, the limits, the
-   chat mute, and the chat workload of the stress tool.
-4. SocialService: the process, the ticket, the connection, the social heartbeat,
-   friends, blocking, and presence.
+2. Shared kills with protected credit, party loot, quest progress, experience
+   and world boss credit for healers.
+3. Shard chat with channels, optional Say bubbles, account and character
+   limits, session silencing, chat mutes and a chat workload for stress tests.
+4. SocialService with tickets, connections, the social heartbeat, friends,
+   account blocks and their Shard filters, and presence.
 5. Private messages.
 6. Invitations to another Shard, and friends in the Shard list.
 
@@ -424,20 +498,9 @@ Each slice is playable by itself. The first three need no new process.
   guild bank would be item custody and belongs to GameService.
 - Channels across Shards, such as trade or a language.
 - Raids, or parties of more than five.
-- Loot rules such as round robin or a roll for an item.
 - Sharing a quest with the party.
 - Party members on a map, once a map exists.
 - Reporting a player, with the messages that the report is about.
 - A word filter.
 - More than one SocialService instance, which needs a way to pass messages
   between them, such as Redis.
-
-## Open Questions
-
-- Does a party that shares its loot first come, first served need a roll for
-  rare items from the start?
-- Should say show as a speech bubble over the character as well?
-- May a character write on the Shard channel from level 1, or does a minimum
-  level keep spam accounts out?
-- What does a party mean for the hostile flag, once it exists: does a member
-  share the crime of another?
