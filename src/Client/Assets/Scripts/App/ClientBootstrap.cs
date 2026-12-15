@@ -837,7 +837,7 @@ namespace Mmorpg.Client.App
             AddSceneComponentIfMissing<TemporaryWorldContextMenu>(
                 menu => menu.Initialize(worldMenu, windowManager));
             AddSceneComponentIfMissing<TemporaryGameMessagePanel>(
-                panel => panel.Initialize(gameMessages));
+                panel => panel.Initialize(gameMessages, uiTheme));
             AddSceneComponentIfMissing<ReconnectNotice>(
                 notice => notice.Initialize(uiTheme, reconnect, texts));
             AddSceneComponentIfMissing<SavingPausedNotice>(

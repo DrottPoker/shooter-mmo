@@ -1768,8 +1768,11 @@ sets a canvas order. From the bottom up:
 | `EntryScreen` | 100 | `TemporaryEntryScreen`: the content check, LoginMenu, and CharacterSelect |
 | `WorldNameplates` | 200 | `WorldNameplates` |
 | `WorldQuestMarkers` | 300 | `WorldQuestMarkers` |
+| `Speech` | 325 | Say bubbles for visible speakers |
 | `WorldCover` | 350 | `WorldCover`: the black over the World while the local player changes place |
 | `Hud` | 400 | `CombatHud`: the frames, the ability bar and the action bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
+| `Party` | 410 | `PartyHud` |
+| `Chat` | 420 | `ChatHud` |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
@@ -6175,11 +6178,10 @@ the action bar at `CombatHud.ActionBarBottom`, `HudSlotBarView.Height` plus
 `CombatHud.BarGap` higher, the message line at `CombatHud.MessageBottom` above
 the action bar, the cast bar at
 `CombatHud.CastBarBottom`, and `CombatHud.ReservedBottom` is the height they
-keep together, also while the cast bar hides. `TemporaryWorldInteractionPanel` and
-`TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`: the
-interaction panel centered, `TemporaryWorldInteractionPanel.PanelWidth` wide,
-and the game messages panel at the left edge, as wide as the canvas leaves it
-beside the interaction panel, between 240 and 620 canvas units. The experience
+keep together, also while the cast bar hides. The centered interaction
+panel stands at `CombatHud.ReservedBottom`. Chat sits at the lower left
+with game notices immediately above. Both keep the central HUD column
+clear and share a width of 240 to 620 canvas units. The experience
 bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
 the interaction panel, so it never draws over the bar, and rises at most
 `ExperienceBar.GainReach` above it.

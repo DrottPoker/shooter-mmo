@@ -131,6 +131,14 @@ echo or an explicit refusal. The latency summary includes both. Rate
 refusals and a busy Shard count as expected rejections. An accepted send
 without an echo times out. No chat text appears in the report.
 
+On 2026-12-16, `chat-500` delivered 313,122 copies across the ramp and
+steady interval. Of 1,169 requests, 686 reached the sender and 483 got
+`ShardBusy`. None timed out. The response p95 was 129 ms, the worst tick
+p99 upper bound was 8 ms and the remote update p5 was 15 Hz. This supports
+the current ten messages per second with a 256-recipient tick budget for
+this distribution. For the separate snapshot limit when the entire
+population stands together, see the `worker-only-500` baseline.
+
 ### What A Dense Run Exercises
 
 A crowd in one interest radius drives two overload paths of the worker:
@@ -2698,7 +2706,7 @@ dotnet run --project tools/StackStressGenerator -- --help
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--mode` | `worker-only` | `worker-only` or `full-stack` |
-| `--workload` | `lifecycle` | `lifecycle`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`; every workload except `lifecycle` needs `full-stack` |
+| `--workload` | `lifecycle` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Only `lifecycle` and `chat` support `worker-only`. |
 | `--authority-url` | `http://127.0.0.1:5099` | Loopback URL of the worker-only in-memory authority |
 | `--game-service-url` | `http://127.0.0.1:5000` | Loopback URL of the full-stack GameService |
 | `--postgres-connection-string` | `STACK_STRESS_POSTGRES` | Full-stack metrics and safety connection; prefer the variable |

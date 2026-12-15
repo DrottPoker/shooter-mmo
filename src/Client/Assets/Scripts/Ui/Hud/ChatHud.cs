@@ -18,7 +18,8 @@ namespace Mmorpg.Client.Ui
     [DisallowMultipleComponent]
     public sealed class ChatHud : MonoBehaviour
     {
-        internal const float Height = 212f;
+        public const float Height = 212f;
+        public const float Bottom = TemporaryGameMessagePanel.Left;
         private static readonly Color[] Colors =
         {
             Color.white, new Color(0.94f, 0.94f, 0.88f), new Color(0.47f, 0.85f, 1f), new Color(1f, 0.81f, 0.48f)
@@ -49,6 +50,7 @@ namespace Mmorpg.Client.Ui
         private string submitted;
         private int closedFrame = -1;
         private float width;
+        private float canvasWidth = -1;
 
         public void Initialize(UiTheme uiTheme, IChatConnection connection, IRealtimePartyChannel parties,
             CombatantViewLocator combatants, WorldInputFocus inputFocus, GameMessageLog messages,
@@ -128,11 +130,11 @@ namespace Mmorpg.Client.Ui
         internal void Refresh()
         {
             var canvas = (RectTransform)panel.parent;
-            var available = TemporaryGameMessagePanel.Width(canvas.rect.width);
-            if (!Mathf.Approximately(width, available))
+            if (!Mathf.Approximately(canvasWidth, canvas.rect.width))
             {
-                width = available;
-                panel.sizeDelta = new Vector2(width, Height);
+                canvasWidth = canvas.rect.width;
+                Place(panel, theme);
+                width = panel.sizeDelta.x;
                 dirty = true;
             }
 
@@ -167,6 +169,13 @@ namespace Mmorpg.Client.Ui
             }
 
             content.sizeDelta = new Vector2(0, height);
+        }
+
+        internal static void Place(RectTransform rect, UiTheme theme)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
+            rect.anchoredPosition = new Vector2(TemporaryGameMessagePanel.Left, Bottom);
+            rect.sizeDelta = new Vector2(TemporaryGameMessagePanel.Width(((RectTransform)rect.parent).rect.width, theme), Height);
         }
 
         private ChatLine MakeLine()
@@ -302,7 +311,15 @@ namespace Mmorpg.Client.Ui
             Notice(texts.Format("ui/chat/muted", MessageArgument.Text("time", date.ToString("g", CultureInfo.CurrentCulture))));
         }
 
-        private void Notice(string text) => notices.Add(text, Time.unscaledTime);
+        private void Notice(string text)
+        {
+            var lines = notices.Messages;
+            var now = Time.unscaledTime;
+            if (lines.Count == 0 || lines[lines.Count - 1].Text != text || now - lines[lines.Count - 1].Time > 3f)
+            {
+                notices.Add(text, now);
+            }
+        }
 
         private void SetChannel(Channel target)
         {
@@ -351,11 +368,9 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            var canvas = UiCanvas.Create(transform, "ChatCanvas", UiLayer.Hud, true);
-            bubbles = new SpeechBubbles(theme, views, UiCanvas.Create(transform, "SpeechCanvas", UiLayer.WorldNameplates, false));
+            var canvas = UiCanvas.Create(transform, "ChatCanvas", UiLayer.Chat, true);
+            bubbles = new SpeechBubbles(theme, views, UiCanvas.Create(transform, "SpeechCanvas", UiLayer.Speech, false));
             panel = UiFactory.Create("Chat", canvas.transform);
-            panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
-            panel.anchoredPosition = new Vector2(TemporaryGameMessagePanel.Left, CombatHud.ReservedBottom);
             panel.gameObject.AddComponent<Image>().color = new Color(0.035f, 0.05f, 0.07f, 0.76f);
 
             Filter(Channel.Say, 0, 0.15f);

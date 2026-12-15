@@ -516,7 +516,7 @@ public sealed record StressGeneratorOptions(
 
         Options:
           --mode <worker-only|full-stack>   Run mode. Default: worker-only
-          --workload <profile>              lifecycle, inventory, loot-hotspot, mixed-gameplay, or playing. Default: lifecycle
+          --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, or playing. Default: lifecycle
           --authority-url <url>             Loopback authority URL. Default: http://127.0.0.1:5099
           --game-service-url <url>          Full-stack GameService URL. Default: http://127.0.0.1:5000
           --postgres-connection-string <cs> Full-stack metrics and safety connection. Prefer STACK_STRESS_POSTGRES.

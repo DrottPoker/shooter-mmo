@@ -82,17 +82,18 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(messagePanel, Is.Not.Null);
             Assert.That(messagePanel.VisibleTexts(), Is.Empty);
 
-            // The experience bar shows only with a progression, and the panels at the bottom
-            // stand above the ability bar and its message line, which stand above the
-            // experience bar's row.
+            // The chat stands below notices and beside the central bars.
             var experienceBar = Object.FindAnyObjectByType<ExperienceBar>();
             Assert.That(experienceBar, Is.Not.Null);
             Assert.That(experienceBar.IsVisible, Is.False);
             Assert.That(Object.FindAnyObjectByType<LevelUpBanner>(), Is.Not.Null);
             Assert.That(Object.FindAnyObjectByType<LevelUpEffects>(), Is.Not.Null);
             Assert.That(
+                BottomOf(Object.FindAnyObjectByType<ChatHud>(), "Chat"),
+                Is.EqualTo(ChatHud.Bottom));
+            Assert.That(
                 BottomOf(messagePanel, TemporaryGameMessagePanel.PanelName),
-                Is.EqualTo(CombatHud.ReservedBottom));
+                Is.EqualTo(ChatHud.Bottom + ChatHud.Height + TemporaryGameMessagePanel.ColumnGap));
             Assert.That(
                 BottomOf(Object.FindAnyObjectByType<TemporaryWorldInteractionPanel>(), TemporaryWorldInteractionPanel.PanelName),
                 Is.EqualTo(CombatHud.ReservedBottom));
