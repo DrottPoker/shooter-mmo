@@ -3921,7 +3921,7 @@ three or four of them kill a lone archer in about 10 seconds.
    you for about 6 m on open ground, then idles there. It never targets or
    damages you. A second hit can change its direction and reduce its health.
 3. Defeat it. Its legs fold and its ears settle as it falls on its side.
-   The corpse holds that pose. There is no loot or experience. Check that
+   It holds that pose briefly and disappears without loot or experience. Check that
    the Rabbit respawns at its original spot after 30 seconds.
 
 ### Scorpion

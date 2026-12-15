@@ -5506,10 +5506,13 @@ with the names in `CreatureLocomotion`.
   The `MobView` finds its creature once, `MobView.Creature`, so neither this
   nor a corpse waiting for a fall looks for a component every frame.
 
-The worker despawns a dead Mob once its corpse exists. When the view of a falling
-Mob is destroyed, `WorldActorPresentationController` remembers its archetype,
-position, time, and how far into Death it was for 3 s, and the Mob's corpse
-within 1.5 m plays on that fall, as described under
+A Mob with no loot can die and despawn before the next frame.
+`CombatDeathPresentation` starts the fall on the ordered `Died` event as
+well as checking life state each frame. At despawn the actor and its interaction
+bounds leave immediately. `WorldActorPresentationController` keeps only the
+animated model for up to 3 s, so a creature without a corpse finishes falling.
+A matching corpse within 1.5 m takes over the fall and replaces the model,
+as described under
 [Corpse Client State And Presentation](#corpse-client-state-and-presentation).
 The Animator culls its transforms off screen, and `CreatureAnimator.LieDead`
 writes the corpse's pose at once anyway.

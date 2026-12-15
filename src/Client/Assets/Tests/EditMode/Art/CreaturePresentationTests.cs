@@ -460,6 +460,46 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ADespawnedRabbitFinishesItsFallUntilACorpseTakesOverOrTheTimeExpires(bool hasCorpse)
+        {
+            StandingHeight(CreaturePresentationBuilder.RabbitPrefab);
+            instance.transform.position = new Vector3(8f, 0f, -64f);
+            var position = instance.transform.position;
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var model = creature.Animator;
+            var host = new GameObject("Presentations");
+            try
+            {
+                var presentations = host.AddComponent<WorldActorPresentationController>();
+                creature.ShowLifeState(true);
+                presentations.KeepFall("mob.rabbit", creature);
+                DestroyInstance();
+                presentations.ExpireFalls(Time.time + 1f);
+                Assert.That(model != null, Is.True);
+                Assert.That(model.transform.position, Is.EqualTo(position));
+                Assert.That(model.GetComponentInParent<WorldActorView>(), Is.Null);
+                Assert.That(presentations.TryTakeFall("mob.scorpion", position, out _), Is.False);
+                if (hasCorpse)
+                {
+                    Assert.That(presentations.TryTakeFall("mob.rabbit", position, out var seconds), Is.True);
+                    Assert.That(seconds, Is.GreaterThanOrEqualTo(0f));
+                }
+                else
+                {
+                    presentations.ExpireFalls(Time.time + WorldActorPresentationController.FallHandoverSeconds + 1f);
+                }
+
+                Assert.That(model == null, Is.True);
+                Assert.That(presentations.TryTakeFall("mob.rabbit", position, out _), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
         [TestCase("corpse.mob.rabbit", "mob.rabbit")]
         [TestCase("corpse.mob.feral_wolf", "mob.feral_wolf")]
         [TestCase("corpse.mob.feral_alpha", "mob.feral_alpha")]
