@@ -42,6 +42,24 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void SharedLootSettingsSurviveAnEditorSaveAndCompilation()
+        {
+            var service = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault());
+            var workspace = service.Load();
+            var wolf = workspace.Catalog.lootProfiles.Single(profile => profile.id == "mob.feral_wolf");
+            wolf.gold = 7;
+            wolf.entries[1].rare = true;
+
+            var saved = RoundTrip(workspace.Catalog);
+            var compiled = WorldActorCompiler.Compile(saved.ToDomain(), workspace.Spawns.ToDomain(), workspace.ItemCatalog);
+            var profile = compiled.Catalog.LootProfiles.Single(value => value.Id == wolf.id);
+            Assert.That(profile.Gold, Is.EqualTo(7));
+            Assert.That(profile.Entries[0].Rare, Is.False);
+            Assert.That(profile.Entries[1].Rare, Is.True);
+            Assert.That(compiled.Catalog.Revision, Is.Not.EqualTo(workspace.CurrentRuntime.Catalog.revision));
+        }
+
+        [Test]
         public void CheckedInActorContentIsInCanonicalEditorFormat()
         {
             var paths = WorldActorEditorPaths.CreateDefault();

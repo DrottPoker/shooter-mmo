@@ -194,46 +194,54 @@
     "lootProfiles": [
         {
             "id": "mob.feral_alpha",
+            "gold": 0,
             "entries": [
                 {
                     "definitionId": "material.wolf_pelt",
                     "minimumQuantity": 3,
                     "maximumQuantity": 3,
-                    "chanceBasisPoints": 10000
+                    "chanceBasisPoints": 10000,
+                    "rare": false
                 },
                 {
                     "definitionId": "jewelry.copper_ring",
                     "minimumQuantity": 1,
                     "maximumQuantity": 1,
-                    "chanceBasisPoints": 2500
+                    "chanceBasisPoints": 2500,
+                    "rare": false
                 }
             ]
         },
         {
             "id": "mob.feral_wolf",
+            "gold": 0,
             "entries": [
                 {
                     "definitionId": "material.wolf_pelt",
                     "minimumQuantity": 1,
                     "maximumQuantity": 1,
-                    "chanceBasisPoints": 10000
+                    "chanceBasisPoints": 10000,
+                    "rare": false
                 },
                 {
                     "definitionId": "ammunition.bronze_arrow",
                     "minimumQuantity": 3,
                     "maximumQuantity": 8,
-                    "chanceBasisPoints": 4000
+                    "chanceBasisPoints": 4000,
+                    "rare": false
                 }
             ]
         },
         {
             "id": "mob.scorpion",
+            "gold": 0,
             "entries": [
                 {
                     "definitionId": "ammunition.bronze_arrow",
                     "minimumQuantity": 1,
                     "maximumQuantity": 1,
-                    "chanceBasisPoints": 10000
+                    "chanceBasisPoints": 10000,
+                    "rare": false
                 }
             ]
         }

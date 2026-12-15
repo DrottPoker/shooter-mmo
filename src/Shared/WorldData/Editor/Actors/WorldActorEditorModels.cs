@@ -289,6 +289,7 @@ namespace Mmorpg.WorldData.Editor.Actors
     public sealed class WorldActorEditorLootProfile
     {
         public string id;
+        public int gold;
         public WorldActorEditorLootEntry[] entries;
 
         public WorldActorLootProfileAuthoringEntry ToDomain()
@@ -296,6 +297,7 @@ namespace Mmorpg.WorldData.Editor.Actors
             return new WorldActorLootProfileAuthoringEntry
             {
                 Id = id,
+                Gold = gold,
                 Entries = (entries ?? Array.Empty<WorldActorEditorLootEntry>())
                     .Select(value => value.ToDomain()).ToArray()
             };
@@ -309,6 +311,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         public int minimumQuantity;
         public int maximumQuantity;
         public int chanceBasisPoints;
+        public bool rare;
 
         public WorldActorLootEntryAuthoringEntry ToDomain()
         {
@@ -317,7 +320,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                 DefinitionId = definitionId,
                 MinimumQuantity = minimumQuantity,
                 MaximumQuantity = maximumQuantity,
-                ChanceBasisPoints = chanceBasisPoints
+                ChanceBasisPoints = chanceBasisPoints,
+                Rare = rare
             };
         }
     }
@@ -382,7 +386,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         public string locomotionProfileId;
         public string lootProfileId;
 
-        // Who a Mob credits and lets loot: its tagger or, for a world boss, every contributor.
+        // Shared party tag or individual boss contributions.
         public string killCredit;
 
         public WorldActorAuthoringEntry ToDomain()

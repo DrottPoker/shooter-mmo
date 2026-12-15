@@ -1851,6 +1851,8 @@ for a `gathering` capability.
    loot profile can set `gold` to a nonnegative whole amount (default 0).
    A profile with Gold may have an empty entries array. Set an entry's
    `rare` flag to true for Roll or Pass on shared kills (default false).
+   World Actor Studio preserves both settings on save. Edit their values
+   in the catalog before opening the Studio.
    NPCs and resource nodes show a note because they are invulnerable.
 4. Set the `Authoritative Interaction Bounds`, `Local Center` and `Size`, which
    a front-view preview draws. For a resource node also set `Collision Center`
