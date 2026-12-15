@@ -11,6 +11,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 
 // Target-based combat over real UDP against the scripted GameService: attacks, arrow
 // batches, magic and mana, regeneration, Mob and player deaths, and respawns.
+[Collection(nameof(RealtimeCombatTests))]
 public sealed class RealtimeCombatTests
 {
     private const string Bow = "test.bow";

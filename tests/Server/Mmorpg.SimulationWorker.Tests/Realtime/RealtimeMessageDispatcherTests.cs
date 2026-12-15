@@ -100,7 +100,7 @@ public sealed class RealtimeMessageDispatcherTests
     [Fact]
     public void TruncatedHeaderIsAnInvalidPacket()
     {
-        var fixture = new DispatcherFixture();
+        using var fixture = new DispatcherFixture();
         var (context, peer) = fixture.AddPeer("authenticated");
 
         fixture.Dispatcher.Dispatch(peer, [0x53, 0x4D], 0, DeliveryMethod.ReliableOrdered);
@@ -112,7 +112,7 @@ public sealed class RealtimeMessageDispatcherTests
     [Fact]
     public void UnknownPeerIsDroppedWithoutCountingTheReceivedPacket()
     {
-        var fixture = new DispatcherFixture();
+        using var fixture = new DispatcherFixture();
         var peer = new RecordingPeerConnection(7);
 
         fixture.Dispatcher.Dispatch(
@@ -128,7 +128,7 @@ public sealed class RealtimeMessageDispatcherTests
     [Fact]
     public void PendingDisconnectCountsButDropsThePacket()
     {
-        var fixture = new DispatcherFixture();
+        using var fixture = new DispatcherFixture();
         var (_, peer) = fixture.AddPeer("disconnect_pending");
 
         fixture.Dispatcher.Dispatch(
@@ -144,7 +144,7 @@ public sealed class RealtimeMessageDispatcherTests
     [Fact]
     public void InboundQuotaIsCheckedBeforeTheHeader()
     {
-        var fixture = new DispatcherFixture(UdpQuotaConfig.Default with
+        using var fixture = new DispatcherFixture(UdpQuotaConfig.Default with
         {
             InboundPacketsPerSecond = 1,
             InboundPacketBurst = 1
@@ -169,7 +169,7 @@ public sealed class RealtimeMessageDispatcherTests
     public void HandlerFailureDisconnectsOnlyItsPeerWithAnInternalError()
     {
         var logger = new CapturingLogger<RealtimeMessageDispatcher>();
-        var fixture = new DispatcherFixture(logger: logger, failingHandler: "leave");
+        using var fixture = new DispatcherFixture(logger: logger, failingHandler: "leave");
         var (_, peer) = fixture.AddPeer("authenticated");
 
         fixture.Dispatcher.Dispatch(
@@ -190,7 +190,7 @@ public sealed class RealtimeMessageDispatcherTests
     [Fact]
     public void DuplicateRoutesAreRejected()
     {
-        var fixture = new DispatcherFixture();
+        using var fixture = new DispatcherFixture();
         var routes = new RealtimeMessageRoutes();
         CombatSystem.AddRoute(routes, Ignore);
         CombatSystem.AddRoute(routes, Ignore);
@@ -214,7 +214,7 @@ public sealed class RealtimeMessageDispatcherTests
         byte channel,
         DeliveryMethod delivery)
     {
-        var fixture = new DispatcherFixture();
+        using var fixture = new DispatcherFixture();
         var (_, peer) = fixture.AddPeer(state);
         var packet = RealtimeProtocol.EncodeLeaveAccepted(0);
         packet[6] = type;
@@ -328,7 +328,7 @@ public sealed class RealtimeMessageDispatcherTests
             false);
     }
 
-    private sealed class DispatcherFixture
+    private sealed class DispatcherFixture : IDisposable
     {
         private readonly RecordingPeerDirectory directory = new();
         private readonly UdpQuotaConfig quotas;
@@ -377,6 +377,8 @@ public sealed class RealtimeMessageDispatcherTests
         }
 
         public RealtimeNetworkMetrics Metrics { get; } = new();
+
+        public void Dispose() => Metrics.Dispose();
 
         public RealtimePeerRegistry Registry { get; }
 

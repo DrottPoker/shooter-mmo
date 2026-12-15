@@ -14,6 +14,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // body: others see it, it can be hit and killed, every hit keeps it its full time again, and its
 // player resumes it by coming back in time. When its time is up or its death committed it goes
 // with its final state and its session's release; when its session ended it goes at once.
+[Collection(nameof(RealtimeLingeringBodyTests))]
 public sealed class RealtimeLingeringBodyTests
 {
     private const int TickRateHz = 30;

@@ -130,8 +130,7 @@ tests at the containers, as `.env.example` shows. Never point
    Remove-Item Env:MMORPG_TEST_POSTGRES, Env:MMORPG_TEST_REDIS
    ```
 
-Expected result: every test passes and none is skipped. The run takes about a
-minute, and `Mmorpg.GameService.Items.Tests` is the slowest project. The
+Expected result: every test passes and none is skipped. The
 PostgreSQL server holds the databases of every test project with PostgreSQL
 tests, named as [Databases And Redis](#databases-and-redis) describes, until
 `down`. A second run of the same test project against the same server, started
@@ -277,18 +276,21 @@ also runs its test classes in parallel, on at most four threads, which bounds
 CPU contention and PostgreSQL connections; tests inside one class still run one
 at a time. Its classes that observe process-wide state, such as `MeterListener`
 tests, join `SerialTestCollection`, which runs alone after the parallel classes.
-Put a new Items test class there when it reads process-wide state. Every other
-test project disables parallel test execution inside its assembly with
-`[assembly: Parallelization(Mode = ParallelMode.None)]` in `AssemblyInfo.cs`,
-because its meter listener tests, static stores, and timing
-budgets assume it; those projects finish before the Items tests anyway.
+Put a new Items test class there when it reads process-wide state.
+
+In `Mmorpg.SimulationWorker.Tests`, `WorkerTestCollections` runs unmarked
+classes alone. Only independent realtime fixtures with their own harness
+and no process-wide observations opt in with `[Collection(nameof(...))]`.
+Up to three collections overlap. Keep meter listeners, static stores and
+timing budgets serial. Dispose every meter owner, including test fixtures.
+Other projects disable parallel execution within their assembly.
 
 ## Continuous Integration
 
 `.github/workflows/ci.yml` runs the checks of
 [Repository Quality Checks](../docs/LOCAL_DEVELOPMENT.md#repository-quality-checks)
-as parallel jobs for every pull request, every push to `development` and
-`main`, and manual runs. A change that touches only documentation skips them,
+as parallel jobs for every pull request, pushes to `development` and `main`,
+and manual runs. A change that touches only documentation skips them,
 as [Documentation Changes](#documentation-changes) describes:
 
 | Job | Runs |
@@ -299,6 +301,18 @@ as [Documentation Changes](#documentation-changes) describes:
 | `Observability configuration` | `tools/Verify-Observability.ps1`: the collector and Prometheus configuration, the promtool alert rule tests, and the Grafana dashboard JSON, with the images pinned in `docker-compose.observability.yml` |
 | `Server images` | `tools/Verify-Deployment.ps1`, which checks the deploy files, and the build of both server images of `deploy/Dockerfile` with Docker Buildx and a layer cache, pushed nowhere |
 | `Unity quality gate` | `tools/Run-UnityTests.ps1`: the Unity EditMode and PlayMode suites, on the self-hosted Windows runner |
+
+The backend job runs art verification, formatting and the unit tests together
+after the build. It waits for all three and requires all three exit codes to be
+zero. The local TRX verifier requires a fresh, nonempty result for each selected
+project and ignores other projects' results.
+
+Only a merge push to `development` can reuse a successful PR run. The merge
+tree and both ordered parents must match the SHA-256 digest recorded by the
+PR backend job. The first parent must be the previous tip. All seven jobs
+must have succeeded in the first attempt of the same repository's CI run
+for the second parent. Missing evidence, a rerun, a skipped job or a failed
+lookup runs the checks again. This never changes the checks required to merge.
 
 The two integration jobs start their own PostgreSQL, with its data in memory,
 and Redis service containers. NuGet packages are cached by `actions/setup-dotnet`

@@ -14,6 +14,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // interactions of the old place end. A respawn or an admin teleport into another place leaves
 // the old place the same way, and a Mob fights only players in its own place. The transitions of
 // PlaceTestLayouts lie on the flat ground of the harness World.
+[Collection(nameof(RealtimePlaceTransitionTests))]
 public sealed class RealtimePlaceTransitionTests
 {
     private const string FailedArrivalTemplate =

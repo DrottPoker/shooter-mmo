@@ -21,6 +21,10 @@ param(
     [switch]$All,
     # Prints the changed files and the checks they select, and runs nothing.
     [switch]$Plan,
+    # Keep successful command output in TestResults/checks.log.
+    [switch]$Compact,
+    # Run Unity after .NET on machines with limited resources.
+    [switch]$Sequential,
     # Runs no test of Category=Integration, so PostgreSQL and Redis are not needed.
     [switch]$SkipIntegration,
     # Leaves the Unity suites to CI.
@@ -37,6 +41,52 @@ param(
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
+# Stream into a log without changing the checks or their exit codes. A second script
+# scope keeps the output policy separate from the selection and execution logic.
+if ($Compact -and -not ($VerifyRules -or $CiGate)) {
+    $null = $PSBoundParameters.Remove("Compact")
+    $directory = [IO.Directory]::CreateDirectory((Join-Path $repositoryRoot "TestResults"))
+    $log = Join-Path $directory.FullName "checks.log"
+    $writer = [IO.StreamWriter]::new($log, $false)
+    $writer.AutoFlush = $true
+    $summary = $false
+    $inPlan = $false
+    $failures = [Collections.Generic.List[string]]::new()
+    try {
+        & $PSCommandPath @PSBoundParameters *>&1 | ForEach-Object {
+            $line = "$_"
+            $writer.WriteLine($line)
+            if ($line -eq "Summary:") { $summary = $true }
+            if ($summary -or $line -match '^Result:|^Warnings?\b|\bwarning [A-Z]+\d+:|^OK \(skipped=|^All \d+ tests|^Unity \w+ tests passed:|^  \d+/\d+ passed') {
+                Write-Host $line
+                if ($line -match '^  FAILED\s+(.+?)\s+\d+ s$') { $failures.Add($Matches[1]) }
+            }
+            elseif ($Plan -and $line -match '^  [^ ]' -and $inPlan) {
+                Write-Host ($line -replace ': .*$', '' -replace ' of projects$', '' -replace 'integration tests in .+? \(', 'integration tests (')
+            }
+            if ($line -eq "Selected checks:") { $inPlan = $true }
+        }
+        $code = $LASTEXITCODE
+        if ($null -eq $code) { throw "The checks did not return an exit code." }
+    }
+    finally {
+        $writer.Dispose()
+    }
+    if ($code -ne 0) {
+        if ($failures.Count -eq 0) { Get-Content -LiteralPath $log -Tail 30 }
+        else {
+            $show = $false
+            foreach ($line in [IO.File]::ReadLines($log)) {
+                if ($line.StartsWith("== ")) { $show = $failures.Contains($line.Substring(3)) }
+                if ($line -eq "Summary:") { break }
+                if ($show) { Write-Host $line }
+            }
+        }
+    }
+    Write-Host "Log: $log"
+    exit $code
+}
+
 # The checks a rule can name:
 #   full             the full quality gate
 #   none             nothing to check
@@ -50,6 +100,7 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 #   art              tools/art/Verify-ArtAssets.ps1
 #   blender-python   the art pipeline's Python tests in tools/art/blender/tests, without Blender
 #   deps             tools/Verify-DependencyPolicy.ps1
+#   gate-helpers     local result validation, Unity worker and CI reuse tests
 #   unity-restore    tools/ci/Test-UnityCommon.ps1
 #   crowd            tools/ci/Test-ClientCrowdCommon.ps1
 #   art-views        tools/ci/Test-ArtViews.ps1
@@ -66,6 +117,8 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $rules = @(
     @{ Pattern = '^(Directory\.Build\.(props|targets)|global\.json|Mmorpg\.slnx|\.editorconfig|\.gitattributes|tests/Directory\.Build\.props|tests/TestOutput/.+|tools/Test-Changes\.ps1)$'
         Checks = @("full"); Reason = "shared build, format, or test settings" },
+    @{ Pattern = '^tools/(Verify-TestResults|ci/(VerifiedMerge|Test-QualityGate|UnityCheck))\.ps1$'
+        Checks = @("gate-helpers"); Reason = "CI evidence and test output validation" },
     @{ Pattern = '^docs/MONITORING\.md$'
         Checks = @("test:Mmorpg.SimulationWorker.Tests"); Reason = "a realtime metric test reads it" },
     @{ Pattern = '^docs/GAME_SERVICE_MODULES\.md$'
@@ -157,7 +210,7 @@ function Invoke-Native([string]$FilePath, [string[]]$ArgumentList) {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & $FilePath @ArgumentList | Out-Host
+        & $FilePath @ArgumentList 2>&1 | ForEach-Object { Write-Host "$_" }
         $LASTEXITCODE
     }
     finally {
@@ -535,10 +588,9 @@ function Invoke-Script([string]$Name, [string[]]$ArgumentList = @()) {
 
 $results = New-Object System.Collections.Generic.List[object]
 # Runs one check; the last value its action returns must be $true for the check to pass.
-function Invoke-Check([string]$Name, [scriptblock]$Action) {
+function Invoke-Check([string]$Name, [scriptblock]$Action, $Watch = [Diagnostics.Stopwatch]::StartNew()) {
     Write-Host ""
     Write-Host "== $Name"
-    $watch = [Diagnostics.Stopwatch]::StartNew()
     $passed = $false
     try {
         $output = @(& $Action)
@@ -558,6 +610,8 @@ function Skip-Check([string]$Name, [string]$Reason) {
 Push-Location $repositoryRoot
 $temporaryFiles = New-Object System.Collections.Generic.List[string]
 $services = $null
+$unityJob = $null
+. (Join-Path $PSScriptRoot "ci/UnityCheck.ps1")
 try {
     try {
         $projects = Get-Projects
@@ -652,6 +706,7 @@ try {
     Write-Host ""
     Write-Host "Selected checks:"
     Write-Host "  the test selection rules"
+    if ($full -or $tokens.Contains("gate-helpers")) { Write-Host "  quality gate helpers" }
     if ($full) { Write-Host "  the full quality gate" }
     if ($full) { Write-Host "  PowerShell syntax of every script" }
     elseif ($scripts.Count -gt 0) { Write-Host "  PowerShell syntax of the changed scripts: $($scripts -join ', ')" }
@@ -683,7 +738,7 @@ try {
         Write-Host "  Unity tests that hold in batchmode, as CI runs them"
         Write-Host "  Unity EditMode and PlayMode tests$unityScope"
     }
-    if (-not ($full -or $scripts.Count -gt 0 -or $runDotNet -or $runUnity -or $tokens.Contains("deps") -or $tokens.Contains("art") -or $tokens.Contains("blender-python") -or $tokens.Contains("observability") -or $tokens.Contains("deploy") -or $tokens.Contains("crowd") -or $tokens.Contains("art-views"))) {
+    if (-not ($full -or $scripts.Count -gt 0 -or $runDotNet -or $runUnity -or $tokens.Contains("gate-helpers") -or $tokens.Contains("deps") -or $tokens.Contains("art") -or $tokens.Contains("blender-python") -or $tokens.Contains("observability") -or $tokens.Contains("deploy") -or $tokens.Contains("crowd") -or $tokens.Contains("art-views"))) {
         Write-Host "  nothing else; no change can affect another check"
     }
     if ($Plan) {
@@ -706,6 +761,9 @@ try {
         }
     }
     $null = Invoke-Check "Test selection rules" { Test-Rules $projects }
+    if ($full -or $tokens.Contains("gate-helpers")) {
+        $null = Invoke-Check "Quality gate helpers" { (Invoke-Script "ci/Test-QualityGate.ps1") -eq 0 }
+    }
     if ($full -or $tokens.Contains("unity-restore")) {
         $null = Invoke-Check "Unity file restore" { (Invoke-Script "ci/Test-UnityCommon.ps1") -eq 0 }
     }
@@ -763,23 +821,27 @@ try {
                 Skip-Check ".NET tests" "the build failed"
             }
             else {
+                # Unity can run the content compilers. Wait for the Release build before
+                # overlapping the two suites, and never let this worker own test services.
+                if ($runUnity -and -not $SkipUnity -and -not $Sequential) {
+                    $unityWatch = [Diagnostics.Stopwatch]::StartNew()
+                    $unityJob = Start-UnityCheck $PSScriptRoot
+                }
                 $null = Invoke-Check ".NET tests" {
                     if (-not $SkipIntegration -and $integrationNames.Count -gt 0) { $script:services = Initialize-TestServices }
                     $testTarget = New-SolutionFilter $projects $testNames "tests"
                     $temporaryFiles.Add($testTarget)
                     foreach ($name in $testNames) {
-                        Remove-Item -LiteralPath (Join-Path $repositoryRoot "TestResults\$name\test-results.trx") -ErrorAction SilentlyContinue
+                        $previous = Join-Path $repositoryRoot "TestResults\$name\test-results.trx"
+                        if (Test-Path -LiteralPath $previous) { Remove-Item -LiteralPath $previous -ErrorAction Stop }
                     }
                     $arguments = @("test", $testTarget, "--configuration", "Release", "--no-build", "--logger", "trx;LogFileName=test-results.trx")
                     # The Benchmark category runs only from its own script, as in CI.
                     $arguments += @("--filter", $(if ($SkipIntegration) { "Category!=Integration&Category!=Benchmark" } else { "Category!=Benchmark" }))
                     $passed = (Invoke-Native "dotnet" $arguments) -eq 0
                     # A skipped integration test means a missing service, so it fails like in CI.
-                    foreach ($name in $testNames) {
-                        if ((Invoke-Script "Verify-TestResults.ps1" @("-ResultsDirectory", (Join-Path $repositoryRoot "TestResults\$name"))) -ne 0) {
-                            $passed = $false
-                        }
-                    }
+                    $verificationExit = Invoke-Script "Verify-TestResults.ps1" @("-Projects", ($testNames -join ","))
+                    if ($verificationExit -ne 0) { $passed = $false }
                     $passed
                 }
             }
@@ -809,17 +871,24 @@ try {
         }
     }
     if ($runUnity -and -not $SkipUnity) {
+        if (-not $unityJob) { $unityWatch = [Diagnostics.Stopwatch]::StartNew() }
         $null = Invoke-Check "Unity tests" {
+            if ($unityJob) { return (Receive-UnityCheck $unityJob) }
             $exitCode = Invoke-Script "Run-UnityEditorTests.ps1"
             if ($exitCode -eq 3) {
                 Write-Host "  No Editor has this checkout open, so the suites run headless; a checkout without a Library imports it first."
                 $exitCode = Invoke-Script "Run-UnityTests.ps1"
             }
             $exitCode -eq 0
+        } $unityWatch
+        if ($unityJob -and $unityJob.PSBeginTime -and $unityJob.PSEndTime) {
+            # A faster Unity job can have finished long before .NET returned.
+            $results[-1].Seconds = ($unityJob.PSEndTime - $unityJob.PSBeginTime).TotalSeconds
         }
     }
 }
 finally {
+    if ($unityJob) { Close-UnityCheck $unityJob }
     Restore-TestServices $services
     foreach ($file in $temporaryFiles) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
     Pop-Location

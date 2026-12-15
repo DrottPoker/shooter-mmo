@@ -34,6 +34,9 @@ These run in CI and, when the changes call for them, in `Test-Changes.ps1`.
 | `Verify-Observability.ps1` | The monitoring stack configuration, alert rule tests, and dashboards. See [Monitoring](../docs/MONITORING.md) |
 | `Verify-Deployment.ps1` | The deploy files without starting anything: the Compose file renders, no secret has a default, no database port is published, every image tag is pinned, every service has a health check, a restart policy, and a read-only root file system, Git ignores the secrets file, the build context is small, and the secrets generator is random and silent. See [Deployment](../docs/DEPLOYMENT.md) |
 | `Verify-TestResults.ps1` | That every test in the TRX results passed, so a skipped test fails the build |
+| `ci/Test-QualityGate.ps1` | Exercises missing, failed and skipped results, Unity worker exit codes and merge evidence without external services |
+| `ci/UnityCheck.ps1` | Runs the Editor or headless Unity tests alongside .NET and collects the result |
+| `ci/VerifiedMerge.ps1` | Verifies the [CI evidence](../tests/README.md#continuous-integration) for a merge push |
 | `art/Verify-ArtAssets.ps1` | That every art asset is approved and every committed model and texture is its recorded export |
 
 ## Content And Protocol Compilers

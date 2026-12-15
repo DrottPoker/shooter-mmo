@@ -6,6 +6,20 @@ and ends with the expected result. What each feature does is described in
 `tools/Test-Changes.ps1` and CI, as
 [Checks For A Change](LOCAL_DEVELOPMENT.md#checks-for-a-change) describes.
 
+## Check The Test Runner
+
+From the repository root, run these commands in PowerShell:
+
+```powershell
+./tools/Test-Changes.ps1 -Compact -Plan -Path content/text/ui.json
+Get-Content TestResults/checks.log -TotalCount 6
+./tools/Test-Changes.ps1 -Compact -Path tools/ci/Test-QualityGate.ps1
+```
+
+Expect a short plan with both .NET and Unity, a detailed reason for the
+selection in the log and a passing summary for the helper checks. The
+helpers simulate failure and missing results without opening Unity.
+
 ## When To Use It
 
 - After a change that a player can see or that changes a flow, run the sections

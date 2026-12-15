@@ -15,7 +15,7 @@ public sealed class RealtimeCompletionProcessorTests
     [Fact]
     public void ExhaustedBudgetStillProcessesOneCompletionPerPass()
     {
-        var fixture = new ProcessorFixture();
+        using var fixture = new ProcessorFixture();
         var handler = new RecordingCompletionHandler();
         var (context, _) = fixture.AddPeer(1);
         for (var index = 0; index < 3; index++)
@@ -37,7 +37,7 @@ public sealed class RealtimeCompletionProcessorTests
     [Fact]
     public void CompletionsRunInOneFifoAcrossHandlers()
     {
-        var fixture = new ProcessorFixture();
+        using var fixture = new ProcessorFixture();
         var order = new List<string>();
         var first = new RecordingCompletionHandler("first", order);
         var second = new RecordingCompletionHandler("second", order);
@@ -55,7 +55,7 @@ public sealed class RealtimeCompletionProcessorTests
     public void FailedCompletionLogsNotifiesTheHandlerAndThenDisconnectsItsPeer()
     {
         var logger = new CapturingLogger<RealtimeCompletionProcessor>();
-        var fixture = new ProcessorFixture(logger);
+        using var fixture = new ProcessorFixture(logger);
         var (failedContext, failedPeer) = fixture.AddPeer(1);
         var (otherContext, otherPeer) = fixture.AddPeer(2);
         var order = new List<string>();
@@ -90,7 +90,7 @@ public sealed class RealtimeCompletionProcessorTests
     [Fact]
     public void FailedCompletionOfAReplacedPeerIdIsNotSentToTheNewPeer()
     {
-        var fixture = new ProcessorFixture();
+        using var fixture = new ProcessorFixture();
         var (staleContext, _) = fixture.AddPeer(1);
         var (_, currentPeer) = fixture.AddPeer(1);
         var failing = new RecordingCompletionHandler { ThrowFor = staleContext };
@@ -112,7 +112,7 @@ public sealed class RealtimeCompletionProcessorTests
             0);
     }
 
-    private sealed class ProcessorFixture
+    private sealed class ProcessorFixture : IDisposable
     {
         private readonly RecordingPeerDirectory directory = new();
 
@@ -131,6 +131,8 @@ public sealed class RealtimeCompletionProcessorTests
         }
 
         public RealtimeNetworkMetrics Metrics { get; } = new();
+
+        public void Dispose() => Metrics.Dispose();
 
         public RealtimeCompletionQueue Completions { get; } = new();
 

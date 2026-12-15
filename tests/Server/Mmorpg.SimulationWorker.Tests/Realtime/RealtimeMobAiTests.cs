@@ -9,6 +9,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // Mob brains over real UDP: detection, chase, bites, kills, the leash and the evade home,
 // defensive brains, and a crowd that shares the planning budget. The player spawns at
 // (0, 0, -1) on the 30 m test ground, which blocks no line of sight.
+[Collection(nameof(RealtimeMobAiTests))]
 public sealed class RealtimeMobAiTests
 {
     [Fact]

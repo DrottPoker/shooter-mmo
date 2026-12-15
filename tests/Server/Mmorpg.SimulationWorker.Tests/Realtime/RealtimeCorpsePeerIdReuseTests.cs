@@ -19,7 +19,7 @@ public sealed class RealtimeCorpsePeerIdReuseTests
     [Fact]
     public void StaleCompletionDoesNotCloseTheViewOfThePeerThatReusedItsId()
     {
-        var fixture = new FinalizerFixture();
+        using var fixture = new FinalizerFixture();
         var corpseId = Guid.NewGuid();
         var staleContext = fixture.Connect(ReusedPeerId);
         Assert.True(fixture.CorpseViewers.TryOpen(ReusedPeerId, corpseId, out _, out _));
@@ -54,7 +54,7 @@ public sealed class RealtimeCorpsePeerIdReuseTests
     [Fact]
     public void StaleCompletionOfThePeerThatStillOwnsItsIdReleasesItsReservation()
     {
-        var fixture = new FinalizerFixture();
+        using var fixture = new FinalizerFixture();
         var corpseId = Guid.NewGuid();
         var context = fixture.Connect(ReusedPeerId);
         var openedSession = context.Session!;
@@ -77,7 +77,7 @@ public sealed class RealtimeCorpsePeerIdReuseTests
         Assert.Empty(fixture.Peers[ReusedPeerId].Sent);
     }
 
-    private sealed class FinalizerFixture
+    private sealed class FinalizerFixture : IDisposable
     {
         private readonly RecordingPeerDirectory directory = new();
 
@@ -139,6 +139,8 @@ public sealed class RealtimeCorpsePeerIdReuseTests
         }
 
         public RealtimeNetworkMetrics Metrics { get; } = new();
+
+        public void Dispose() => Metrics.Dispose();
 
         public CorpseViewerRegistry CorpseViewers { get; } = new();
 

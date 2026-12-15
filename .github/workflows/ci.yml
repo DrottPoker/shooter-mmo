@@ -45,10 +45,14 @@ env:
 jobs:
   changes:
     name: Changed files
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       gate: ${{ steps.decide.outputs.gate }}
+      evidence: ${{ steps.decide.outputs.evidence }}
 
     steps:
       # Depth 2 holds the parents of the checked out commit, which the decision compares with.
@@ -63,6 +67,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $base = $null
           if ($env:EVENT_NAME -eq 'pull_request') {
@@ -82,6 +87,20 @@ jobs:
           else {
             Write-Host "No commit to compare with for a $($env:EVENT_NAME) event, so the jobs run."
           }
+          if ($gate -eq 'run' -and $env:EVENT_NAME -in @('push', 'pull_request')) {
+            . ./tools/ci/VerifiedMerge.ps1
+            $revision = git show -s --format='%T %P' HEAD
+            if ($LASTEXITCODE -eq 0) {
+              $identity = Get-MergeIdentity $revision
+              if ($identity -and $env:EVENT_NAME -eq 'pull_request') {
+                "evidence=$($identity.Key)" >> $env:GITHUB_OUTPUT
+              }
+              elseif ($env:EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/development' -and
+                      (Find-VerifiedMerge $identity $env:PUSH_BEFORE)) {
+                $gate = 'skip'
+              }
+            }
+          }
           Write-Host "gate=$gate"
           "gate=$gate" >> $env:GITHUB_OUTPUT
           exit 0
@@ -100,10 +119,6 @@ jobs:
       - name: Verify dependency policy
         shell: pwsh
         run: ./tools/Verify-DependencyPolicy.ps1
-
-      - name: Verify art assets
-        shell: pwsh
-        run: ./tools/art/Verify-ArtAssets.ps1
 
       # The art pipeline's kinematic cloth lays the chains as the Unity client does.
       - name: Test the art pipeline's Python
@@ -131,6 +146,10 @@ jobs:
         shell: pwsh
         run: ./tools/ci/Test-ArtViews.ps1
 
+      - name: Test quality gate helpers
+        shell: pwsh
+        run: ./tools/ci/Test-QualityGate.ps1
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -140,9 +159,6 @@ jobs:
 
       - name: Restore locked dependencies
         run: dotnet restore Mmorpg.slnx --locked-mode
-
-      - name: Verify formatting
-        run: dotnet format Mmorpg.slnx --verify-no-changes --no-restore
 
       - name: Build
         run: dotnet build Mmorpg.slnx --configuration Release --no-restore
@@ -206,14 +222,23 @@ jobs:
 
       # Every test project writes TestResults/<Project>/test-results.trx and its own
       # coverage folder, set by tests/Directory.Build.props.
-      - name: Test
-        run: >-
-          dotnet test Mmorpg.slnx
-          --configuration Release
-          --no-build
-          --filter "Category!=Integration&Category!=Benchmark"
-          --logger "trx;LogFileName=test-results.trx"
-          --collect "XPlat Code Coverage"
+      - name: Test and verify art assets and formatting
+        shell: bash
+        run: |
+          # Keep all checks in this required job. Wait for every exit code, even on failure.
+          pwsh -NoProfile -File ./tools/art/Verify-ArtAssets.ps1 &
+          art=$!
+          dotnet format Mmorpg.slnx --verify-no-changes --no-restore &
+          formatting=$!
+          dotnet test Mmorpg.slnx --configuration Release --no-build \
+            --filter "Category!=Integration&Category!=Benchmark" \
+            --logger "trx;LogFileName=test-results.trx" --collect "XPlat Code Coverage" &
+          tests=$!
+          status=0
+          wait "$art" || { echo "::error::Art verification failed"; status=1; }
+          wait "$formatting" || { echo "::error::Formatting failed"; status=1; }
+          wait "$tests" || { echo "::error::Unit tests failed"; status=1; }
+          exit "$status"
 
       - name: Verify every test ran
         shell: pwsh
@@ -227,6 +252,11 @@ jobs:
           path: TestResults
           if-no-files-found: warn
           retention-days: 14
+
+      # Only a successful PR job can supply this evidence. All seven jobs must pass.
+      - name: Verified ${{ needs.changes.outputs.evidence }}
+        if: github.event_name == 'pull_request' && needs.changes.outputs.evidence != ''
+        run: echo "Recorded the verified PR tree and both parents."
 
   integration:
     name: Integration tests (${{ matrix.suite.name }})

@@ -15,6 +15,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // same operation id, unless they stay uncertain past the retry horizon, which counts only the
 // time GameService answers. The checkpoint goes right after GameService answers again, a join
 // with a lease that does not outlast the tolerance is refused, and a stop tells every peer why.
+[Collection(nameof(RealtimeGameServiceOutageTests))]
 public sealed class RealtimeGameServiceOutageTests
 {
     private const string Unavailable = GameServiceAvailability.UnavailableCode;

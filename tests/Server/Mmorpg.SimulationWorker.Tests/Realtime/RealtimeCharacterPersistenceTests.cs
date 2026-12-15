@@ -10,6 +10,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // A character's place and vitals over real UDP against the scripted GameService: a join restores
 // them, the checkpoint saves the changed players, and a leave and a disconnect send the final state
 // with the release once the body went, as a shutdown does at once.
+[Collection(nameof(RealtimeCharacterPersistenceTests))]
 public sealed class RealtimeCharacterPersistenceTests
 {
     private static readonly TimeSpan CheckpointInterval = TimeSpan.FromMilliseconds(300);

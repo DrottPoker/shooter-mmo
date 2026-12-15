@@ -716,7 +716,6 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         private readonly Slot[] slots = [new Slot(), new Slot()];
         private readonly Lock captureGate = new();
         private long interval;
-        private int recording;
 
         public void Record(double milliseconds)
         {
@@ -728,8 +727,22 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         public void Record(double milliseconds, long taggedMicroseconds)
         {
             var microseconds = (long)Math.Ceiling(milliseconds * 1000d);
-            Interlocked.Increment(ref recording);
-            var slot = slots[Volatile.Read(ref interval) & 1];
+            // Claim a slot before writing. If capture switched intervals before
+            // the claim, retry without touching the old interval's samples.
+            Slot slot;
+            while (true)
+            {
+                var stamp = Volatile.Read(ref interval);
+                slot = slots[stamp & 1];
+                Interlocked.Increment(ref slot.Writers);
+                if (Volatile.Read(ref interval) == stamp)
+                {
+                    break;
+                }
+
+                Interlocked.Decrement(ref slot.Writers);
+            }
+
             Interlocked.Increment(ref slot.Buckets[FindBucketIndex(milliseconds)]);
             Interlocked.Add(ref slot.TotalMicroseconds, microseconds);
             RaiseMaximum(ref slot.MaximumMicroseconds, microseconds);
@@ -740,7 +753,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
                 Interlocked.Increment(ref slot.TaggedSamples);
             }
 
-            Interlocked.Decrement(ref recording);
+            Interlocked.Decrement(ref slot.Writers);
         }
 
         // A plain loop, because a predicate lambda would capture the sample and
@@ -767,11 +780,10 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         {
             lock (captureGate)
             {
-                // From here on new samples go into the other slot. A sample that read the old
-                // interval first is still counted as recording, so the wait covers it.
+                // New writers must never prolong the wait for the previous interval.
                 var slot = slots[(Interlocked.Increment(ref interval) - 1) & 1];
                 var wait = default(SpinWait);
-                while (Volatile.Read(ref recording) != 0)
+                while (Volatile.Read(ref slot.Writers) != 0)
                 {
                     wait.SpinOnce();
                 }
@@ -843,6 +855,7 @@ public sealed class RealtimePerformanceMetrics : IDisposable
         private sealed class Slot
         {
             public readonly long[] Buckets = new long[UpperBoundsMilliseconds.Length];
+            public int Writers;
             public long Samples;
             public long TotalMicroseconds;
             public long MaximumMicroseconds;

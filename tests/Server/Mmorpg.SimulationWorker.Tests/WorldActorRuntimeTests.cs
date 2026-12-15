@@ -377,7 +377,7 @@ public sealed class WorldActorRuntimeTests
     [Fact]
     public async Task InteractionUsesStartAndMaintainBoundsRanges()
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var atStartRange = CreatePlayer(harness.Session, -0.9f, -1f);
         var open = RealtimeWorldInteractionIntent.CreateOpen(
             Guid.NewGuid(),
@@ -417,7 +417,7 @@ public sealed class WorldActorRuntimeTests
     [Fact]
     public async Task InteractionRejectsOutsideStartRangeAndAuthoritativeBlockedLineOfSight()
     {
-        var clearHarness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var clearHarness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var outside = CreatePlayer(clearHarness.Session, -0.91f, -1f);
         var outsideResult = await clearHarness.Authority.ProcessAsync(
             1,
@@ -435,7 +435,7 @@ public sealed class WorldActorRuntimeTests
             SimulationQuaternion.Identity);
         var blockedWorld = new DynamicCollisionWorld(32f);
         blockedWorld.Upsert(blocker);
-        var blockedHarness = CreateAuthorityHarness(blockedWorld);
+        using var blockedHarness = CreateAuthorityHarness(blockedWorld);
         var blocked = await blockedHarness.Authority.ProcessAsync(
             1,
             CreatePlayer(blockedHarness.Session, 0f, -1f),
@@ -450,7 +450,7 @@ public sealed class WorldActorRuntimeTests
     [Fact]
     public async Task CapabilityKindAndRevisionAreServerFenced()
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var player = CreatePlayer(harness.Session, 0f, -1f);
         var opened = (await harness.Authority.ProcessAsync(1, player, CreateOpenIntent(harness), TestContext.Current.CancellationToken)).Opened;
         Assert.NotNull(opened);
@@ -484,7 +484,7 @@ public sealed class WorldActorRuntimeTests
     [InlineData("worker_runtime", "world_interaction_session_invalid")]
     public async Task InteractionRejectsInvalidAuthorityState(string failure, string expectedCode)
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var player = CreatePlayer(harness.Session, 0f, -1f);
         var intent = CreateOpenIntent(harness);
         if (failure == "stale")
@@ -551,7 +551,7 @@ public sealed class WorldActorRuntimeTests
     [Fact]
     public async Task RevalidationClosesOnlyAffectedLease()
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var firstPlayer = CreatePlayer(harness.Session, 0f, -1f);
         var secondSession = CreateSession();
         harness.SessionStore.Register(secondSession);
@@ -583,7 +583,7 @@ public sealed class WorldActorRuntimeTests
         string change,
         string expectedCode)
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var player = CreatePlayer(harness.Session, 0f, -1f);
         Assert.NotNull((await harness.Authority.ProcessAsync(1, player, CreateOpenIntent(harness), TestContext.Current.CancellationToken)).Opened);
         if (change == "despawn")
@@ -614,7 +614,7 @@ public sealed class WorldActorRuntimeTests
     [Fact]
     public async Task DisconnectRemovesOnlyThatPlayersInteractionLease()
     {
-        var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
+        using var harness = CreateAuthorityHarness(new EmptyCollisionWorld());
         var player = CreatePlayer(harness.Session, 0f, -1f);
         Assert.NotNull((await harness.Authority.ProcessAsync(1, player, CreateOpenIntent(harness), TestContext.Current.CancellationToken)).Opened);
 
