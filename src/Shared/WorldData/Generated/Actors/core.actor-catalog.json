@@ -1,7 +1,7 @@
 {
   "formatVersion": 13,
   "catalogId": "core",
-  "revision": "e0b3e692798f6b9252bc0a3648c313a56daf5549bc371e51bf4b4f2bc9fc1b4e",
+  "revision": "942bed1bcae71788c2050c985065faf2ce626ad5b1b92e5576acaad8f6b1dbb1",
   "factions": [
     {
       "id": "city",
@@ -29,6 +29,11 @@
       "id": "mob.feral_wolf",
       "actorKind": "mob",
       "structuralFingerprint": "78b5171202eaf470decff105ebc98b5017113ea33b095c654d1bb26ccff50619"
+    },
+    {
+      "id": "mob.scorpion",
+      "actorKind": "mob",
+      "structuralFingerprint": "c1480cc0248063d64e81acc70a77382e2f876674f646152a26dc9b24c2c55266"
     },
     {
       "id": "npc.city_guard",
@@ -121,6 +126,18 @@
       "attackRange": 1.5,
       "stats": [],
       "structuralFingerprint": "fc2df39ab34c7b835474922759ad7922c636df18fbc1029882a5cc64eb4b229b"
+    },
+    {
+      "id": "mob.scorpion",
+      "maximumHealth": 50,
+      "attackStyle": "melee",
+      "attackDamageType": "normal",
+      "minimumDamage": 4,
+      "maximumDamage": 9,
+      "attackIntervalSeconds": 1.8,
+      "attackRange": 0.55,
+      "stats": [],
+      "structuralFingerprint": "77df2fbb6b9609649a39cb7c90f5a341d2e04121ffb770b74b28f34a5afc12da"
     }
   ],
   "brainProfiles": [
@@ -165,6 +182,14 @@
       "collisionRadius": 0.4,
       "collisionHeight": 1.1,
       "structuralFingerprint": "88065a89a504b42fe6cb1e9b4882d97d712f31cd0d595b4ccb7963fd7c17b441"
+    },
+    {
+      "id": "mob.scorpion",
+      "walkSpeed": 2.4,
+      "patrolSpeed": 0.8,
+      "collisionRadius": 0.32,
+      "collisionHeight": 0.78,
+      "structuralFingerprint": "8f725cba1fca1843d70cebbc7ecf8d5b5d7830e2a1b1ca15cb13f9657b213883"
     }
   ],
   "lootProfiles": [
@@ -203,6 +228,18 @@
         }
       ],
       "structuralFingerprint": "af31927978040016cd152382a7311ade6b90979055cb4ddd0821e522cb004621"
+    },
+    {
+      "id": "mob.scorpion",
+      "entries": [
+        {
+          "definitionId": "ammunition.bronze_arrow",
+          "minimumQuantity": 1,
+          "maximumQuantity": 1,
+          "chanceBasisPoints": 10000
+        }
+      ],
+      "structuralFingerprint": "cead0acde3038fa852b13c0ee921118474a2824e4411097f6279e45ceebe7a78"
     }
   ],
   "actors": [
@@ -329,6 +366,47 @@
       "lootProfileId": "mob.feral_wolf",
       "killCredit": "tag",
       "structuralFingerprint": "1b8740e36bf9f720ec55170b9186188f1bbf3c99001194b30eb881d61518deb5"
+    },
+    {
+      "id": "mob.scorpion",
+      "kind": "mob",
+      "factionId": "wild",
+      "disposition": "hostile",
+      "presentationArchetypeId": "mob.scorpion",
+      "damagePolicy": "damageable",
+      "tags": [
+        "creature",
+        "wild"
+      ],
+      "interactionBounds": {
+        "centerX": 0,
+        "centerY": 0.4,
+        "centerZ": 0,
+        "sizeX": 1,
+        "sizeY": 0.8,
+        "sizeZ": 1.2
+      },
+      "collisionBounds": {
+        "centerX": 0,
+        "centerY": 0,
+        "centerZ": 0,
+        "sizeX": 0,
+        "sizeY": 0,
+        "sizeZ": 0
+      },
+      "capabilities": [],
+      "activityProfileId": "mob.standard",
+      "respawnProfileId": "mob.normal",
+      "corpsePersistenceMode": "live",
+      "corpseLifetimeSeconds": 120,
+      "level": 2,
+      "experiencePercent": 100,
+      "combatProfileId": "mob.scorpion",
+      "brainProfileId": "mob.aggressive",
+      "locomotionProfileId": "mob.scorpion",
+      "lootProfileId": "mob.scorpion",
+      "killCredit": "tag",
+      "structuralFingerprint": "9eaff1154733769434c057b9874bd940740ec78f4813499662b7873365db780a"
     },
     {
       "id": "npc.city_guard",

@@ -30,6 +30,11 @@
             "actorKind": "mob"
         },
         {
+            "id": "mob.scorpion",
+            "displayName": "Scorpion",
+            "actorKind": "mob"
+        },
+        {
             "id": "npc.city_guard",
             "displayName": "City Guard",
             "actorKind": "npc"
@@ -95,6 +100,18 @@
             "attackRange": 1.5,
             "stats": [],
             "statMultiplierPercent": 100
+        },
+        {
+            "id": "mob.scorpion",
+            "maximumHealth": 50,
+            "attackStyle": "melee",
+            "attackDamageType": "normal",
+            "minimumDamage": 4,
+            "maximumDamage": 9,
+            "attackIntervalSeconds": 1.8,
+            "attackRange": 0.55,
+            "stats": [],
+            "statMultiplierPercent": 100
         }
     ],
     "brainProfiles": [
@@ -134,6 +151,13 @@
             "patrolSpeed": 1.4,
             "collisionRadius": 0.4,
             "collisionHeight": 1.1
+        },
+        {
+            "id": "mob.scorpion",
+            "walkSpeed": 2.4,
+            "patrolSpeed": 0.8,
+            "collisionRadius": 0.32,
+            "collisionHeight": 0.78
         }
     ],
     "lootProfiles": [
@@ -168,6 +192,17 @@
                     "minimumQuantity": 3,
                     "maximumQuantity": 8,
                     "chanceBasisPoints": 4000
+                }
+            ]
+        },
+        {
+            "id": "mob.scorpion",
+            "entries": [
+                {
+                    "definitionId": "ammunition.bronze_arrow",
+                    "minimumQuantity": 1,
+                    "maximumQuantity": 1,
+                    "chanceBasisPoints": 10000
                 }
             ]
         }

@@ -1095,8 +1095,8 @@ Power. It multiplies the values that a Power gives in the same way, after they
 are computed. The compiled profile holds the final values and no multiplier,
 no Power, and no weights, and lists its stats in the order of the stat catalog.
 With 250, the Feral Wolf's 50 health and 4-9 damage become 125 and 10-23. The
-shipped profiles `mob.feral_alpha` and `mob.feral_wolf` are written with
-values, have no stats, and have the multiplier 100.
+shipped combat profiles use values, have no additional stats, and have the
+multiplier 100.
 
 Actor Studio edits combat profiles in both ways and shows each profile's Mob
 Power live, as [Actor Studio](#actor-studio) describes. To see the

@@ -17,6 +17,7 @@ namespace Mmorpg.Client.Gameplay
         private static readonly int MovingId = Animator.StringToHash(CreatureLocomotion.MovingParameter);
         private static readonly int RateId = Animator.StringToHash(CreatureLocomotion.RateParameter);
         private static readonly int AttackId = Animator.StringToHash(CreatureLocomotion.AttackParameter);
+        private static readonly int AttackVariantId = Animator.StringToHash(CreatureLocomotion.AttackVariantParameter);
         private static readonly int DeadId = Animator.StringToHash(CreatureLocomotion.DeadParameter);
         private static readonly int DeathStateId = Animator.StringToHash(CreatureLocomotion.DeathState);
 
@@ -37,6 +38,8 @@ namespace Mmorpg.Client.Gameplay
         private float runCycleSeconds;
         private float deathLength;
         private float deathStartTime = -1f;
+        private bool hasAlternateAttack;
+        private bool playAlternateNext;
 
         public Animator Animator
         {
@@ -86,11 +89,14 @@ namespace Mmorpg.Client.Gameplay
         private void OnEnable()
         {
             hasPreviousPosition = false;
+            playAlternateNext = false;
             Speed = 0f;
         }
 
         private void ReadClips()
         {
+            hasAlternateAttack = false;
+            playAlternateNext = false;
             if (!HasController)
             {
                 return;
@@ -106,6 +112,9 @@ namespace Mmorpg.Client.Gameplay
                     case CreatureLocomotion.RunClip:
                         runCycleSeconds = clip.length;
                         break;
+                    case CreatureLocomotion.AlternateAttackClip:
+                        hasAlternateAttack = true;
+                        break;
                     case CreatureLocomotion.DeathClip:
                         deathLength = clip.length;
                         break;
@@ -118,6 +127,13 @@ namespace Mmorpg.Client.Gameplay
         {
             if (HasController && !IsDead)
             {
+                // One visual per server release. Select an endpoint, never a mix of the strikes.
+                if (hasAlternateAttack)
+                {
+                    animator.SetFloat(AttackVariantId, playAlternateNext ? 1f : 0f);
+                    playAlternateNext = !playAlternateNext;
+                }
+
                 animator.SetTrigger(AttackId);
             }
         }
@@ -131,6 +147,7 @@ namespace Mmorpg.Client.Gameplay
             }
 
             IsDead = dead;
+            playAlternateNext = false;
             deathStartTime = dead ? Time.time : -1f;
             if (!HasController)
             {

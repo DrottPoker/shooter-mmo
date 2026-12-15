@@ -353,7 +353,7 @@ only you run Claude Code, and save your work before a live session.
 | `src/Client/Assets/Art/Appearance` | The appearance catalog of every body model, `<Model>_Appearance.asset`; see [Unity Import Rules](#unity-import-rules). |
 | `src/Client/Assets/Content/Bodies` | The content asset of every garment per body, `Garments/<Model>/<Garment>.asset`, and of every attachment, `Attachments/<Attachment>.asset`, which the client loads on demand; written with the catalogs, never by hand. |
 | `src/Client/Assets/Art/Fonts` | TextMesh Pro font assets of the interface, such as `LiberationSans UI SDF.asset`, TextMesh Pro's default font; how it is made is in [Text And Fonts](UNITY_CLIENT_ARCHITECTURE.md#text-and-fonts). |
-| `src/Client/Assets/Art/Animation` | Animator controllers that play the exported clips, `HumanLocomotion.controller` and `WolfLocomotion.controller`, and the avatar masks of their layers. |
+| `src/Client/Assets/Art/Animation` | Animator controllers for human and creature clips and the avatar masks of their layers. |
 | `src/Client/Assets/Art/Shaders` | `CharacterSkin.shader`, `CharacterSkinInput.hlsl`, `CharacterSkinForwardPass.hlsl`, and `CharacterSkinGBufferPass.hlsl`, the skin shader `Mmorpg/Character Skin`: URP Lit with paint layers read through the paint UV map; `Garment.shader`, `GarmentInput.hlsl`, and `GarmentForwardPass.hlsl`, the garment shader `Mmorpg/Garment`: URP Lit with dye channels, drawing both faces; `Water.shader`, the water surface shader `Mmorpg/Water`, `Waterfall.shader`, the falling water shader `Mmorpg/Waterfall`, and `WaterCommon.hlsl`, the water's clock and the sea's waves that both share; see [Water](#water). |
 | `src/Client/Assets/Art/Water` | The textures and materials of the water, made by code; see [Water](#water). |
 | `artifacts/art-previews`, `artifacts/human-base` | The review sheets, review files, and reports the scripts write. Git ignores `artifacts`. |
@@ -1748,10 +1748,12 @@ root drives it; see
 `Mob_FeralWolf.prefab` shows the wolf at its size in `M_Wolf`, and
 `Mob_FeralAlpha.prefab` at 1.3 times in `M_Mob_FeralAlpha` below
 `Assets/Art/Materials/WorldActors`, `M_Wolf`'s texture with a darker
-`_BaseColor`, the one material override a creature prefab may have. Run the
-command again after an export changes a creature's clips.
-`CreaturePresentationTests` checks the controller, both prefabs, the darker
-coat, and that the clips' speeds are the wolves' patrol and chase speeds.
+`_BaseColor`, the one material override a creature prefab may have.
+`Mob_Scorpion.prefab` uses `M_Scorpion` and `ScorpionLocomotion.controller`.
+Give a creature an `AttackAlternate` action alongside `Attack` for a second
+strike. Run the command again after a change to the exported clips or their
+speeds. `CreaturePresentationTests` checks the controllers, prefabs, speed
+thresholds against the actor profiles, attack playback, and ground clearance.
 
 ### Add A New Asset
 
@@ -1874,6 +1876,11 @@ the tail `Tail1` to `Tail4` behind the hips. Each front leg runs from `Chest`
 through `Shoulder`, `UpperArm`, `Forearm`, and `FrontFoot` to `FrontToes`, and
 each hind leg from `Hips` through `Thigh`, `Shin`, and `HindFoot` to
 `HindToes`. It has no sockets yet.
+
+`Scorpion` is a Generic rig rooted at `Carapace`. Each of its eight legs has
+`Coxa`, `Femur`, `Tibia`, and `Tarsus` bones. Each claw has a `Palp`, a
+`Forearm`, a `Palm`, and a closing `Finger`. The tail runs from `Tail1` through
+`Tail5` to `Stinger`. Each hard shell segment moves with one bone.
 
 `Bow` is the skeleton of a bow, a skinned attachment whose armature is its root
 object `Grip`: 8 deforming bones outside any Unity avatar, so it imports with a
@@ -6119,6 +6126,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Cages/Humanoid` | `cage` | none | The garment cage of the `Humanoid` skeleton, made from the male body and fitted to the male and the female, with a figure scale of 60 mm and the standard lines; see [Garment Cage](#garment-cage). |
 | `art/Characters/Human_Female` | `skinned` | `Female` | The female human base body, built by `tools/art/blender/human_build`; see [Human Base Characters](#human-base-characters). 1.70 m, in an A-pose with the arms 45 degrees out, with its source body, ten body parts, eyeballs, teeth, and tongue, an unmirrored UV map, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Blush` and `Freckles` and the eyes `Teal` and `Hazel`. |
 | `art/Characters/Human_Male` | `skinned` | `Male` | The male human base body, built like the female, 1.79 m, with the same pose and topology as the female, its source body, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Stubble` and `Clean` and the eyes `Teal` and `Brown`. It is the default body model. |
+| `art/Creatures/Scorpion` | `skinned` | `Scorpion` | Blue-black shell with amber markings, 1.14 m from tail bend to claw tips. One faceted mesh with a painted 1024 px `T_Scorpion` on `M_Scorpion`, rigged on the [Scorpion skeleton](#skeletons). `Idle` shifts the carapace, flexes the pincers and sways the tail. `Walk` and `Run` plant the feet at 0.8 and 2.4 m/s. `Attack` sweeps both claws in sequence, `AttackAlternate` brings the sting over the head, and `Death` folds the legs and uncurls the tail. |
 | `art/Creatures/Wolf` | `skinned` | `Wolf` | The wolf of the Feral Wolf and the Feral Alpha Mobs, after the reviewer's concept picture, which the file holds as its front and side reference images: a grey low poly wolf with a charcoal saddle, mane, and tail top, a cream mask, chest, belly, and legs, blue eyes, a large mane, a long bushy tail, and dark paws with four toes each, 1.78 m from the nose to the tail's tip and 1.13 m to the tips of the ears. Built by the [modeling rules](#modeling-rules) part by part, each a cage of quads subdivided once and fitted to the concept, the parts meeting at shared cage points without a seam: the head with modeled eyes, a dark lid around a domed eyeball, and an opening mouth, the legs with their paws, the trunk with the neck and the mane, and the tail. Hand-painted after the concept on one shared UV layout, 1024 px, `M_Wolf` with `T_Wolf`, the eyeballs at six times the texel density for the iris, the pupil, and the highlight. Rigged on the `Quadruped` skeleton as one mesh, `Wolf_Mesh`, its jaw, ears, and tail turning on their own bones. Its clips are its own, keyed by hand with the legs placed by their paws: `Idle` (breathing, looking about, an ear flick, and a tail sway), `Walk` (a lateral walk at 1.4 m/s, the Mobs' patrol speed), `Run` (a rotary gallop at 4.5 m/s, their chase speed, with the spine flexing), `Attack` (a lunge with the bite at frame 8), and `Death` (a fall onto its side that lies on the ground). The game shows it with `Mob_FeralWolf.prefab` and, 1.3 times larger and darker, `Mob_FeralAlpha.prefab`; see [Prefabs](#prefabs). |
 | `art/GarmentTextures/DarkBrownHair` | `texture` | none | Dark brown hair on `ShoulderHair`, 1024 px, painted by a script in the template's UVs, which run around the head through the locks and down along the hair: lighter strands of random width along the hair, deep grooves between the locks, a soft sheen around the crown, darker roots, and slightly lighter tips. Roughness 0.55. |
 | `art/GarmentTextures/IronNasalHelm` | `texture` | none | Matte wrought iron on `NasalHelm`, 1024 px, painted by a script from each texel's point and from the part of the helmet its face is, which the template marks in the face attribute `paint_part`: hammered plates darkened by patina with a few rust specks toward the rim and into the corners beside the bands, the bands a little lighter and worn bright along their edges, domed rivets down every band, round the brow band, at the cap, and two on the nasal, the iron's dark underside at the rim, and the brown leather lining below it. Roughness 0.55, metallic 0.45. |

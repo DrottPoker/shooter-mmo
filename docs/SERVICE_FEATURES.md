@@ -2407,16 +2407,17 @@ in `content/actors/catalog.json`:
   comparing every Mob with every player.
 - An active Mob thinks at the activity profile's active rate, 10 per second,
   staggered by entity id, and a moving Mob steps every tick with the player motor
-  and collision at its locomotion profile's capsule: at its patrol speed while
-  it patrols, 1.4 m/s for the wolves, and at its walk speed while it chases or
-  walks home, 4.5 m/s. Mobs do not collide with players or with each other.
+  and collision at its locomotion profile's capsule. The patrol and chase
+  speeds are 1.4 and 4.5 m/s for wolves and 0.8 and 2.4 m/s for Scorpions.
+  A Mob uses its chase speed to return home. Mobs do not collide with players
+  or with each other.
 - The brain is a state machine: `Idle` stands at the spawn, `Patrol` walks the
   spawn's patrol path with its waits, `Chase` walks toward the target, `Attack`
-  stands still and bites on the combat profile's cooldown, `Evade` walks home,
+  stands still and attacks on the combat profile's cooldown, `Evade` walks home,
   and `Dead` waits for the corpse and despawn.
 - An aggressive brain detects the nearest living player within its detection
-  range, 8 m for the Feral Wolves and 10 m for the Feral Alpha, with line of
-  sight. The defensive brain `mob.defensive` of the Grey Wolf detects no one.
+  range, 8 m for Feral Wolves and Scorpions and 10 m for the Feral Alpha,
+  with line of sight. The Grey Wolf's defensive brain `mob.defensive` detects no one.
   An attack starts a fight for every brain, also one that the Mob dodges and
   that deals, tags, and credits nothing: its attacker stands in the damage
   ledger with 0 damage. Every spawn of a Mob carries its
@@ -2426,12 +2427,12 @@ in `content/actors/catalog.json`:
 - A chasing Mob walks to half its attack range from the target and plans again
   when the target moved more than 1.5 m from the planned goal. In range with
   line of sight from its eye, at 80 percent of its capsule height, it stands,
-  faces the target, and combat lets it bite: the bite lands at once, rolls the
+  faces the target, and attacks. The hit lands at once, rolls the
   combat profile's damage, and may kill the character with the Mob as the
   recorded killer.
 - The leash and the give-up time end a fight. A Mob that is farther than its
   leash range, 30 m, from where the fight started, the spawn of an idle Mob or
-  the patrol position of a patrolling one, or that neither bit nor was hit for
+  the patrol position of a patrolling one, or that neither hit nor was hit for
   its give-up time, 10 seconds, evades: it clears its target, cannot be damaged,
   walks back, and on arrival has full health and returns to its routine. A Mob
   that cannot walk home after three routes is placed there.

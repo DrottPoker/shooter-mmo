@@ -25,6 +25,9 @@ namespace Mmorpg.Client.Editor
         public const string WolfController = "Assets/Art/Animation/WolfLocomotion.controller";
         public const string FeralWolfPrefab = "Assets/Prefabs/WorldActors/Mob_FeralWolf.prefab";
         public const string FeralAlphaPrefab = "Assets/Prefabs/WorldActors/Mob_FeralAlpha.prefab";
+        public const string ScorpionModel = "Assets/Art/Models/Creatures/Scorpion.fbx";
+        public const string ScorpionController = "Assets/Art/Animation/ScorpionLocomotion.controller";
+        public const string ScorpionPrefab = "Assets/Prefabs/WorldActors/Mob_Scorpion.prefab";
         // The Feral Alpha's darker coat: the wolf's painted texture, tinted. The Feral Wolf shows
         // the wolf's own material, so its placeholder material is removed.
         public const string FeralAlphaMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralAlpha.mat";
@@ -34,9 +37,11 @@ namespace Mmorpg.Client.Editor
         // The model's child in every creature prefab.
         public const string ModelName = "Model";
 
-        // The speeds the wolf's Walk and Run clips are made for (art/Creatures/Wolf).
+        // Speeds in meters per second at each model's authored scale.
         public const float WolfWalkSpeed = 1.4f;
         public const float WolfRunSpeed = 4.5f;
+        public const float ScorpionWalkSpeed = 0.8f;
+        public const float ScorpionRunSpeed = 2.4f;
 
         [MenuItem(MenuPath)]
         public static void BuildMenu()
@@ -49,12 +54,23 @@ namespace Mmorpg.Client.Editor
         public static void Build()
         {
             ArtMaterialCreator.CreateMissingMaterials();
-            var controller = BuildController(WolfModel, WolfController, WolfWalkSpeed, WolfRunSpeed);
-            var alpha = BuildAlphaMaterial();
-            BuildPrefab(FeralWolfPrefab, WolfModel, controller, 1f, null);
-            BuildPrefab(FeralAlphaPrefab, WolfModel, controller, FeralAlphaScale, alpha);
+            BuildCreature(WolfModel, WolfController, WolfWalkSpeed, WolfRunSpeed,
+                (FeralWolfPrefab, 1f, null), (FeralAlphaPrefab, FeralAlphaScale, BuildAlphaMaterial()));
+            BuildCreature(ScorpionModel, ScorpionController, ScorpionWalkSpeed, ScorpionRunSpeed,
+                (ScorpionPrefab, 1f, null));
             AssetDatabase.DeleteAsset(FeralWolfPlaceholderMaterial);
             AssetDatabase.SaveAssets();
+        }
+
+        private static void BuildCreature(
+            string model, string controllerPath, float walk, float run,
+            params (string Path, float Scale, Material Material)[] prefabs)
+        {
+            var controller = BuildController(model, controllerPath, walk, run);
+            foreach (var prefab in prefabs)
+            {
+                BuildPrefab(prefab.Path, model, controller, prefab.Scale, prefab.Material, walk, run);
+            }
         }
 
         public static AnimationClip Clip(string modelPath, string name)
@@ -182,8 +198,25 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        // The parameters, states, and transitions of a creature's controller from its model's clips;
-        // a persistent controller keeps its blend tree as a sub-asset.
+        // A persistent controller keeps its blend trees as sub-assets.
+        private static BlendTree Blend(AnimatorController controller, bool persistent, string state, string parameter)
+        {
+            var tree = new BlendTree
+            {
+                name = state,
+                blendType = BlendTreeType.Simple1D,
+                blendParameter = parameter,
+                useAutomaticThresholds = false,
+                hideFlags = HideFlags.HideInHierarchy,
+            };
+            if (persistent)
+            {
+                AssetDatabase.AddObjectToAsset(tree, controller);
+            }
+
+            return tree;
+        }
+
         private static void Fill(AnimatorController controller, string modelPath, float walkSpeed, float runSpeed, bool persistent)
         {
             controller.AddParameter(CreatureLocomotion.SpeedParameter, AnimatorControllerParameterType.Float);
@@ -202,19 +235,7 @@ namespace Mmorpg.Client.Editor
             idle.motion = Clip(modelPath, CreatureLocomotion.IdleClip);
             machine.defaultState = idle;
 
-            var tree = new BlendTree
-            {
-                name = CreatureLocomotion.LocomotionState,
-                blendType = BlendTreeType.Simple1D,
-                blendParameter = CreatureLocomotion.SpeedParameter,
-                useAutomaticThresholds = false,
-                hideFlags = HideFlags.HideInHierarchy,
-            };
-            if (persistent)
-            {
-                AssetDatabase.AddObjectToAsset(tree, controller);
-            }
-
+            var tree = Blend(controller, persistent, CreatureLocomotion.LocomotionState, CreatureLocomotion.SpeedParameter);
             tree.AddChild(Clip(modelPath, CreatureLocomotion.WalkClip), walkSpeed);
             tree.AddChild(Clip(modelPath, CreatureLocomotion.RunClip), runSpeed);
             var locomotion = machine.AddState(CreatureLocomotion.LocomotionState, new Vector3(300f, 100f));
@@ -224,6 +245,17 @@ namespace Mmorpg.Client.Editor
 
             var attack = machine.AddState(CreatureLocomotion.AttackState, new Vector3(600f, 50f));
             attack.motion = Clip(modelPath, CreatureLocomotion.AttackClip);
+            var alternate = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<AnimationClip>()
+                .SingleOrDefault(clip => clip.name == CreatureLocomotion.AlternateAttackClip);
+            if (alternate != null)
+            {
+                controller.AddParameter(CreatureLocomotion.AttackVariantParameter, AnimatorControllerParameterType.Float);
+                var attacks = Blend(controller, persistent, attack.name, CreatureLocomotion.AttackVariantParameter);
+                attacks.AddChild(attack.motion, 0f);
+                attacks.AddChild(alternate, 1f);
+                attack.motion = attacks;
+            }
+
             var death = machine.AddState(CreatureLocomotion.DeathState, new Vector3(600f, 200f));
             death.motion = Clip(modelPath, CreatureLocomotion.DeathClip);
 
@@ -235,11 +267,11 @@ namespace Mmorpg.Client.Editor
             stop.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.MovingParameter);
 
             // An attack plays over whatever the creature does and goes back to it at its end.
-            var bite = machine.AddAnyStateTransition(attack);
-            Configure(bite, CreatureLocomotion.AttackCrossfadeSeconds);
-            bite.canTransitionToSelf = false;
-            bite.AddCondition(AnimatorConditionMode.If, 0f, CreatureLocomotion.AttackParameter);
-            bite.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.DeadParameter);
+            var strike = machine.AddAnyStateTransition(attack);
+            Configure(strike, CreatureLocomotion.AttackCrossfadeSeconds);
+            strike.canTransitionToSelf = false;
+            strike.AddCondition(AnimatorConditionMode.If, 0f, CreatureLocomotion.AttackParameter);
+            strike.AddCondition(AnimatorConditionMode.IfNot, 0f, CreatureLocomotion.DeadParameter);
             foreach (var (target, moving) in new[] { (locomotion, true), (idle, false) })
             {
                 var back = attack.AddTransition(target);
@@ -298,12 +330,14 @@ namespace Mmorpg.Client.Editor
             string modelPath,
             RuntimeAnimatorController controller,
             float scale,
-            Material material)
+            Material material,
+            float walkSpeed,
+            float runSpeed)
         {
             var root = PrefabUtility.LoadPrefabContents(prefabPath);
             try
             {
-                if (Shows(root, modelPath, controller, scale, material))
+                if (Shows(root, modelPath, controller, scale, material, walkSpeed, runSpeed))
                 {
                     return;
                 }
@@ -347,7 +381,7 @@ namespace Mmorpg.Client.Editor
                     creature = root.AddComponent<CreatureAnimator>();
                 }
 
-                creature.Bind(animator, WolfWalkSpeed, WolfRunSpeed);
+                creature.Bind(animator, walkSpeed, runSpeed);
                 PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             }
             finally
@@ -359,7 +393,9 @@ namespace Mmorpg.Client.Editor
         // Whether a prefab already shows the model as BuildPrefab makes it: its only child, at that
         // scale, with the controller, in the material or else the model's own, bound to its
         // creature, and no mesh or collider of the root's own.
-        private static bool Shows(GameObject root, string modelPath, RuntimeAnimatorController controller, float scale, Material material)
+        private static bool Shows(
+            GameObject root, string modelPath, RuntimeAnimatorController controller,
+            float scale, Material material, float walkSpeed, float runSpeed)
         {
             if (root.transform.childCount != 1
                 || root.GetComponents<Component>().Any(component => component is MeshFilter || component is Renderer || component is Collider))
@@ -385,8 +421,8 @@ namespace Mmorpg.Client.Editor
                         : PrefabUtility.GetCorrespondingObjectFromSource(renderer).sharedMaterials))
                 && creature != null
                 && creature.Animator == animator
-                && creature.WalkSpeed == WolfWalkSpeed
-                && creature.RunSpeed == WolfRunSpeed;
+                && creature.WalkSpeed == walkSpeed
+                && creature.RunSpeed == runSpeed;
         }
     }
 }

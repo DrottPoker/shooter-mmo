@@ -1,0 +1,75 @@
+{
+    "schemaVersion": 1,
+    "kind": "skinned",
+    "target": "src/Client/Assets/Art/Models/Creatures/Scorpion.fbx",
+    "rootObjects": [
+        "Scorpion"
+    ],
+    "triangleBudget": 6600,
+    "skeleton": "Scorpion",
+    "clips": ["Idle", "Walk", "Run", "Attack", "AttackAlternate", "Death"],
+    "content": {
+        "version": 1,
+        "sourceSha256": "caffa59305e5e8e62164e7fa0fe03698aeb38c2f52b508ba1d08597925d48653",
+        "stages": {
+            "model": "48b368cfa940f3ae8c78464a0fba7706da8ff7424bb5221587eec911d71698bc",
+            "rig": "fb0f090a03cb169d65a5af5fea0124b7cb99c55810939306d3a49f2c6c4bce4b",
+            "animation": "bef2850f779b0383d8bcd4ff35ad2566e35cab9d2c9c9a02ec30bb73be4f7612"
+        },
+        "parts": {
+            "clip:Attack": "dba2ec4b5dc1fa33290be98bd6925987af2a2f343712e5d95892dc7a8380c021",
+            "clip:AttackAlternate": "189d2bb1bb70a04e795aaedf5fbb63d5ae95318f7b8c1d837044b532d9d81fb6",
+            "clip:Death": "5c98a9d84e632e402f7f8dbbcd5d5cd5ed948fc8008041081e77ab137895875d",
+            "clip:Idle": "f91a2ce6899a60372093a7c8368ebb88affcbb9107fb75f91145f6c5c67eebe9",
+            "clip:Run": "61b40a2549b8f8a7dfc56f4a5e10c02c708d747a7cb485981f0c32d4ceac60d7",
+            "clip:Walk": "e3f7ff5c301cc85a0cf50d0cc443527ed173bad160064033c365966f05b712b8",
+            "materials": "9ec7478ad9bea59ecfe32b2c415f1222f5d19c150700ab66210a9910ef007c62",
+            "shape": "596d309f2eb0162be03efccb56c8cf6f6e8497f62ad0e5ef6f820d31dcffaa5d",
+            "skeleton": "3936946b29c72c39891220bd0b362a455619289125a84758ed409e0516cb7c6f",
+            "uv": "2700c41ee9f4ae5e8400e092448afc9dc1246f8669358fa33afc26ed27eb244c",
+            "weights": "beafb2babdf9086230725f162abc7df6ef6034d2bd79f4bb26a65328d557fcf2"
+        }
+    },
+    "approvals": {
+        "model": {
+            "date": "2026-12-15",
+            "contentSha256": "48b368cfa940f3ae8c78464a0fba7706da8ff7424bb5221587eec911d71698bc"
+        },
+        "rig": {
+            "date": "2026-12-15",
+            "contentSha256": "fb0f090a03cb169d65a5af5fea0124b7cb99c55810939306d3a49f2c6c4bce4b"
+        },
+        "animation": {
+            "date": "2026-12-15",
+            "contentSha256": "bef2850f779b0383d8bcd4ff35ad2566e35cab9d2c9c9a02ec30bb73be4f7612"
+        }
+    },
+    "export": {
+        "contentSha256": "bef2850f779b0383d8bcd4ff35ad2566e35cab9d2c9c9a02ec30bb73be4f7612",
+        "targetSha256": "574b70a276ffe53c9b4e6787cac1792e2666df9e2802d15d5aa00dd62e61167f",
+        "materials": [
+            {
+                "name": "M_Scorpion",
+                "baseColor": "#FFFFFF",
+                "baseMap": "T_Scorpion",
+                "metallic": 0.0,
+                "smoothness": 0.51
+            }
+        ],
+        "textures": [
+            {
+                "name": "T_Scorpion",
+                "target": "src/Client/Assets/Art/Textures/Creatures/T_Scorpion.png",
+                "sha256": "a4d2ea000b3d10202897bd7c1093171ed3bc309195521582fa1927afabecb4c9"
+            }
+        ],
+        "clips": [
+            { "name": "Idle", "frames": 120, "loop": true },
+            { "name": "Walk", "frames": 14, "loop": true },
+            { "name": "Run", "frames": 10, "loop": true },
+            { "name": "Attack", "frames": 30, "loop": false },
+            { "name": "AttackAlternate", "frames": 33, "loop": false },
+            { "name": "Death", "frames": 45, "loop": false }
+        ]
+    }
+}
