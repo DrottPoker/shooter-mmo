@@ -36,6 +36,9 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.AttackClip)]
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.AlternateAttackClip)]
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.DeathClip)]
+        [TestCase(CreaturePresentationBuilder.RabbitModel, CreatureLocomotion.IdleClip)]
+        [TestCase(CreaturePresentationBuilder.RabbitModel, CreatureLocomotion.HopClip)]
+        [TestCase(CreaturePresentationBuilder.RabbitModel, CreatureLocomotion.DeathClip)]
         public void CreatureClipsClearTheGround(string model, string name)
         {
             var clip = AssetDatabase.LoadAllAssetsAtPath(model).OfType<AnimationClip>().Single(c => c.name == name);
@@ -83,6 +86,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 CreaturePresentationBuilder.FeralAlphaMaterial,
                 CreaturePresentationBuilder.ScorpionController,
                 CreaturePresentationBuilder.ScorpionPrefab,
+                CreaturePresentationBuilder.RabbitController,
+                CreaturePresentationBuilder.RabbitPrefab,
             };
             var before = paths.Select(path => System.IO.File.ReadAllText(path) + System.IO.File.ReadAllText(path + ".meta")).ToArray();
 
@@ -190,11 +195,18 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(CreaturePresentationBuilder.FeralWolfPrefab, 1f, "M_Wolf", "mob.feral_wolf")]
         [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Mob_FeralAlpha", "mob.feral_alpha")]
         [TestCase(CreaturePresentationBuilder.ScorpionPrefab, CreaturePresentationBuilder.ScorpionScale, "M_Scorpion", "mob.scorpion")]
+        [TestCase(CreaturePresentationBuilder.RabbitPrefab, 1f, "M_Rabbit", "mob.rabbit")]
         public void EachCreatureShowsItsOwnModelAndUsesItsProfileSpeeds(string prefabPath, float scale, string material, string actorId)
         {
-            var scorpion = prefabPath == CreaturePresentationBuilder.ScorpionPrefab;
-            var modelPath = scorpion ? CreaturePresentationBuilder.ScorpionModel : CreaturePresentationBuilder.WolfModel;
-            var controllerPath = scorpion ? CreaturePresentationBuilder.ScorpionController : CreaturePresentationBuilder.WolfController;
+            var rabbit = prefabPath == CreaturePresentationBuilder.RabbitPrefab;
+            var (modelPath, controllerPath) = prefabPath switch
+            {
+                CreaturePresentationBuilder.ScorpionPrefab =>
+                    (CreaturePresentationBuilder.ScorpionModel, CreaturePresentationBuilder.ScorpionController),
+                CreaturePresentationBuilder.RabbitPrefab =>
+                    (CreaturePresentationBuilder.RabbitModel, CreaturePresentationBuilder.RabbitController),
+                _ => (CreaturePresentationBuilder.WolfModel, CreaturePresentationBuilder.WolfController)
+            };
             var catalog = new WorldActorEditorService(WorldActorEditorPaths.CreateDefault()).Load().Catalog;
             var actor = catalog.actors.Single(entry => entry.id == actorId);
             var profile = catalog.locomotionProfiles.Single(entry => entry.id == actor.locomotionProfileId);
@@ -229,8 +241,16 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(creature.WalkSpeed, Is.EqualTo(profile.patrolSpeed));
             Assert.That(creature.RunSpeed, Is.EqualTo(profile.walkSpeed));
             var controller = (AnimatorController)animator.runtimeAnimatorController;
-            var tree = (BlendTree)States(controller.layers[0].stateMachine)[CreatureLocomotion.LocomotionState].motion;
-            Assert.That(tree.children.Select(child => child.threshold), Is.EqualTo(new[] { creature.WalkSpeed, creature.RunSpeed }));
+            var motion = States(controller.layers[0].stateMachine)[CreatureLocomotion.LocomotionState].motion;
+            if (rabbit)
+            {
+                Assert.That(Clip(motion, CreatureLocomotion.HopClip, modelPath).isLooping, Is.True);
+            }
+            else
+            {
+                var tree = (BlendTree)motion;
+                Assert.That(tree.children.Select(child => child.threshold), Is.EqualTo(new[] { creature.WalkSpeed, creature.RunSpeed }));
+            }
 
             var renderers = prefab.GetComponentsInChildren<Renderer>(true);
             Assert.That(renderers, Has.Length.EqualTo(1));
@@ -297,6 +317,42 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(shellMotion.size.y, Is.LessThan(0.01f));
             Assert.That(stingMotion.size.magnitude, Is.LessThan(0.04f));
             Assert.That(stride.size.z, Is.GreaterThan(0.18f));
+        }
+
+        [Test]
+        public void TheRabbitHopsClearOfTheGroundAndCannotStrike()
+        {
+            var height = StandingHeight(CreaturePresentationBuilder.RabbitPrefab);
+            Assert.That(height, Is.InRange(0.34f, 0.41f));
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var animator = creature.Animator;
+            creature.Bind(animator, creature.WalkSpeed, creature.RunSpeed);
+            var controller = (AnimatorController)animator.runtimeAnimatorController;
+            var states = States(controller.layers[0].stateMachine);
+            Assert.That(states.Keys, Is.EquivalentTo(new[]
+            {
+                CreatureLocomotion.IdleState, CreatureLocomotion.LocomotionState, CreatureLocomotion.DeathState,
+            }));
+            Assert.That(controller.parameters.Any(p => p.name == CreatureLocomotion.AttackParameter), Is.False);
+            creature.PlayAttack();
+            Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName(CreatureLocomotion.IdleState), Is.True);
+
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.SetBool(CreatureLocomotion.MovingParameter, true);
+            animator.Play(CreatureLocomotion.LocomotionState, 0, 0.5f);
+            animator.Update(0f);
+            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = new Mesh();
+            try
+            {
+                skin.BakeMesh(mesh);
+                var lowest = mesh.vertices.Min(v => skin.transform.TransformPoint(v).y);
+                Assert.That(lowest, Is.InRange(0.06f, 0.16f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
         }
 
         [Test]
@@ -383,6 +439,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         [TestCase(CreaturePresentationBuilder.FeralWolfPrefab)]
         [TestCase(CreaturePresentationBuilder.ScorpionPrefab)]
+        [TestCase(CreaturePresentationBuilder.RabbitPrefab)]
         public void ACreatureCorpseLiesInTheLastPoseOfDeath(string prefabPath)
         {
             var standing = StandingHeight(prefabPath);
@@ -397,9 +454,53 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(BakedHeight(instance), Is.LessThan(standing * 0.6f));
             // A dead creature cannot attack.
             creature.PlayAttack();
-            Assert.That(creature.Animator.GetBool(CreatureLocomotion.AttackParameter), Is.False);
+            if (prefabPath != CreaturePresentationBuilder.RabbitPrefab)
+            {
+                Assert.That(creature.Animator.GetBool(CreatureLocomotion.AttackParameter), Is.False);
+            }
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ADespawnedRabbitFinishesItsFallUntilACorpseTakesOverOrTheTimeExpires(bool hasCorpse)
+        {
+            StandingHeight(CreaturePresentationBuilder.RabbitPrefab);
+            instance.transform.position = new Vector3(8f, 0f, -64f);
+            var position = instance.transform.position;
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var model = creature.Animator;
+            var host = new GameObject("Presentations");
+            try
+            {
+                var presentations = host.AddComponent<WorldActorPresentationController>();
+                creature.ShowLifeState(true);
+                presentations.KeepFall("mob.rabbit", creature);
+                DestroyInstance();
+                presentations.ExpireFalls(Time.time + 1f);
+                Assert.That(model != null, Is.True);
+                Assert.That(model.transform.position, Is.EqualTo(position));
+                Assert.That(model.GetComponentInParent<WorldActorView>(), Is.Null);
+                Assert.That(presentations.TryTakeFall("mob.scorpion", position, out _), Is.False);
+                if (hasCorpse)
+                {
+                    Assert.That(presentations.TryTakeFall("mob.rabbit", position, out var seconds), Is.True);
+                    Assert.That(seconds, Is.GreaterThanOrEqualTo(0f));
+                }
+                else
+                {
+                    presentations.ExpireFalls(Time.time + WorldActorPresentationController.FallHandoverSeconds + 1f);
+                }
+
+                Assert.That(model == null, Is.True);
+                Assert.That(presentations.TryTakeFall("mob.rabbit", position, out _), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [TestCase("corpse.mob.rabbit", "mob.rabbit")]
         [TestCase("corpse.mob.feral_wolf", "mob.feral_wolf")]
         [TestCase("corpse.mob.feral_alpha", "mob.feral_alpha")]
         [TestCase("corpse.mob.scorpion", "mob.scorpion")]
@@ -442,12 +543,12 @@ namespace Mmorpg.Client.Tests.EditMode
             return machine.states.Select(child => child.state).ToDictionary(state => state.name);
         }
 
-        private static AnimationClip Clip(Motion motion, string name)
+        private static AnimationClip Clip(Motion motion, string name, string modelPath = CreaturePresentationBuilder.WolfModel)
         {
             var clip = motion as AnimationClip;
             Assert.That(clip, Is.Not.Null, name);
             Assert.That(clip.name, Is.EqualTo(name));
-            Assert.That(AssetDatabase.GetAssetPath(clip), Is.EqualTo(CreaturePresentationBuilder.WolfModel), name);
+            Assert.That(AssetDatabase.GetAssetPath(clip), Is.EqualTo(modelPath), name);
             Assert.That(clip.isHumanMotion, Is.False, name);
             return clip;
         }

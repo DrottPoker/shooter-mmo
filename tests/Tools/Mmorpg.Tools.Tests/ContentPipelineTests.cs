@@ -60,6 +60,7 @@ public sealed class ContentPipelineTests
                 "mob.feral_alpha",
                 "mob.feral_wolf",
                 "mob.grey_wolf",
+                "mob.rabbit",
                 "mob.scorpion",
                 "npc.city_guard",
                 "npc.city_services",

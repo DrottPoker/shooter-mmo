@@ -68,12 +68,13 @@ namespace Mmorpg.Client.WorldActors
         // Death it was.
         private readonly struct CreatureFall
         {
-            public CreatureFall(string presentationArchetypeId, Vector3 position, float time, float secondsIntoDeath)
+            public CreatureFall(string presentationArchetypeId, Vector3 position, float time, float secondsIntoDeath, GameObject model)
             {
                 PresentationArchetypeId = presentationArchetypeId;
                 Position = position;
                 Time = time;
                 SecondsIntoDeath = secondsIntoDeath;
+                Model = model;
             }
 
             public string PresentationArchetypeId { get; }
@@ -83,6 +84,8 @@ namespace Mmorpg.Client.WorldActors
             public float Time { get; }
 
             public float SecondsIntoDeath { get; }
+
+            public GameObject Model { get; }
         }
 
         // A corpse takes over the fall of a Mob that left this long ago at most, this near it.
@@ -161,7 +164,7 @@ namespace Mmorpg.Client.WorldActors
         {
             secondsIntoDeath = -1f;
             var now = Time.time;
-            falls.RemoveAll(fall => now - fall.Time > FallHandoverSeconds);
+            ExpireFalls(now);
             for (var index = 0; index < falls.Count; index++)
             {
                 var fall = falls[index];
@@ -171,7 +174,7 @@ namespace Mmorpg.Client.WorldActors
                     && offset.sqrMagnitude <= FallHandoverDistance * FallHandoverDistance)
                 {
                     secondsIntoDeath = fall.SecondsIntoDeath + (now - fall.Time);
-                    falls.RemoveAt(index);
+                    RemoveFall(index);
                     return true;
                 }
             }
@@ -379,10 +382,11 @@ namespace Mmorpg.Client.WorldActors
 
             foreach (var entityId in presentations.Keys.ToArray())
             {
-                DestroyPresentation(entityId);
+                DestroyPresentation(entityId, keepFall: false);
             }
 
             waiting.Clear();
+            ClearFalls();
 
             foreach (var load in prefabLoads.Values)
             {
@@ -472,7 +476,7 @@ namespace Mmorpg.Client.WorldActors
             }
             else
             {
-                Forget(entityId);
+                Forget(entityId, keepFall: true);
             }
         }
 
@@ -487,6 +491,11 @@ namespace Mmorpg.Client.WorldActors
             }
 
             var state = actorController.State;
+            if (state.Actors.Count == 0)
+            {
+                ClearFalls();
+            }
+
             goneIds.Clear();
             foreach (var entityId in presentations.Keys)
             {
@@ -506,7 +515,7 @@ namespace Mmorpg.Client.WorldActors
 
             for (var index = 0; index < goneIds.Count; index++)
             {
-                Forget(goneIds[index]);
+                Forget(goneIds[index], keepFall: false);
             }
 
             var actors = state.Actors;
@@ -530,15 +539,16 @@ namespace Mmorpg.Client.WorldActors
         }
 
         // An actor that left: its view goes, or its wait, and a move it missed while it had none.
-        private void Forget(ulong entityId)
+        private void Forget(ulong entityId, bool keepFall)
         {
-            DestroyPresentation(entityId);
+            DestroyPresentation(entityId, keepFall);
             waiting.Remove(entityId);
             missedMoves.Remove(entityId);
         }
 
         private void Update()
         {
+            ExpireFalls(Time.time);
             if (waiting.Count == 0)
             {
                 waitingUnvisited = false;
@@ -755,7 +765,65 @@ namespace Mmorpg.Client.WorldActors
             renderer.SetPropertyBlock(materialProperties);
         }
 
-        private void DestroyPresentation(ulong entityId)
+        // Keep only the animated child. The actor, interaction bounds and targeting go away
+        // immediately, even when there is no loot and no corpse to take over the animation.
+        internal void KeepFall(string archetype, CreatureAnimator creature)
+        {
+            var model = creature.Animator != null ? creature.Animator.transform : null;
+            if (model == null || model.parent != creature.transform)
+            {
+                return;
+            }
+
+            model.SetParent(transform, true);
+            falls.Add(new CreatureFall(
+                archetype, creature.transform.position, Time.time, creature.SecondsIntoDeath, model.gameObject));
+        }
+
+        internal void ExpireFalls(float now)
+        {
+            for (var index = falls.Count - 1; index >= 0; index--)
+            {
+                if (now - falls[index].Time > FallHandoverSeconds)
+                {
+                    RemoveFall(index);
+                }
+            }
+        }
+
+        private void ClearFalls()
+        {
+            while (falls.Count > 0)
+            {
+                RemoveFall(falls.Count - 1);
+            }
+        }
+
+        private void RemoveFall(int index)
+        {
+            var model = falls[index].Model;
+            falls.RemoveAt(index);
+            DestroyModel(model);
+        }
+
+        private static void DestroyModel(GameObject model)
+        {
+            if (model == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(model);
+            }
+            else
+            {
+                DestroyImmediate(model);
+            }
+        }
+
+        private void DestroyPresentation(ulong entityId, bool keepFall)
         {
             if (!presentations.Remove(entityId, out var view) || view == null)
             {
@@ -768,23 +836,12 @@ namespace Mmorpg.Client.WorldActors
                 BodyShadowScheduler.Remove(view.transform);
             }
 
-            if (creature != null && creature.IsDead)
+            if (keepFall && creature != null && creature.IsDead && view.isActiveAndEnabled && !view.IsConcealed)
             {
-                falls.Add(new CreatureFall(
-                    view.PresentationArchetypeId,
-                    view.transform.position,
-                    Time.time,
-                    creature.SecondsIntoDeath));
+                KeepFall(view.PresentationArchetypeId, creature);
             }
 
-            if (Application.isPlaying)
-            {
-                Destroy(view.gameObject);
-            }
-            else
-            {
-                DestroyImmediate(view.gameObject);
-            }
+            DestroyModel(view.gameObject);
         }
     }
 }

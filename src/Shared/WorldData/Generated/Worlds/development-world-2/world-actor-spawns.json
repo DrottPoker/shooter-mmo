@@ -2,7 +2,7 @@
   "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-2",
-  "revision": "b0ede3d55e2caf0dcf5fe108de78d129fff131e029386d5ac3d245567a7a9a64",
+  "revision": "6c80291ce3d970767bd5b815bc83e40312bae67e4b3dd9afedc99293319389be",
   "spawnSources": [
     {
       "id": "development_world_2.feral_alpha",
@@ -143,6 +143,26 @@
       "spacing": 0,
       "seed": 0,
       "structuralFingerprint": "8fe90702dc1ce621110d7fbda115329d4787d6ac4030af464ca3bb05fb451276"
+    },
+    {
+      "id": "development_world_2.meadow_rabbit",
+      "kind": "point",
+      "actorId": "mob.rabbit",
+      "instanceCount": 1,
+      "patrolPathId": "",
+      "originX": 8,
+      "originY": 0,
+      "originZ": -64,
+      "minimumX": 8,
+      "minimumZ": -64,
+      "maximumX": 8,
+      "maximumZ": -64,
+      "yawDegrees": 335,
+      "rows": 1,
+      "columns": 1,
+      "spacing": 0,
+      "seed": 0,
+      "structuralFingerprint": "7d4de4ebd763d7ad227129b129d05f0799afb338b2b9a475e4a163bdf7952099"
     },
     {
       "id": "development_world_2.mine_vein_01",
@@ -648,6 +668,17 @@
       "yawDegrees": 140,
       "patrolPathId": "",
       "structuralFingerprint": "87bdc47e468b91d445b40057a8563c1290b70da508e2372c9adfabae42133ee3"
+    },
+    {
+      "id": "development_world_2.meadow_rabbit:0000",
+      "spawnDefinitionId": "development_world_2.meadow_rabbit",
+      "actorId": "mob.rabbit",
+      "x": 8,
+      "y": 0,
+      "z": -64,
+      "yawDegrees": 335,
+      "patrolPathId": "",
+      "structuralFingerprint": "04a30b3bd086336e6d0b168378e910670f3fe8fef98dcfdbe7bc6b24712c1ef9"
     },
     {
       "id": "development_world_2.mine_vein_01:0000",

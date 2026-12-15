@@ -1006,7 +1006,8 @@ can be tested anywhere on the map; insurance always needs the NPC.
 
 A player corpse lies where and as the character fell, in the last pose of its
 death, in its body and look, wearing the garments still in it. A wolf lies on
-its side. A Scorpion folds its legs and drops its tail to the ground. A
+its side. A Rabbit folds its legs, closes its eyes and settles on its side.
+A Scorpion folds its legs and drops its tail to the ground. A
 corpse without a model of its own is a capsule. A player corpse lasts 5 minutes,
 also when it is empty. A Feral Wolf's or Scorpion's corpse lasts 2 minutes,
 and the Feral Alpha's lasts 10 minutes.
@@ -1419,8 +1420,8 @@ Combat is target based and server authoritative:
   health as numbers in it, such as `32/50`, and its level to the right of the
   bar, as tall as the bar. The level is grey for a Mob that gives the character
   no experience, as [Level And Experience](#level-and-experience) describes. The
-  bar is red for an aggressive Mob and yellow for a
-  defensive one, and grey while another player has tagged the Mob. When the
+  bar is red for an aggressive Mob, yellow for a defensive one and green for a
+  passive one. It turns grey while another player has tagged the Mob. When the
   health changes, the bar and its numbers slide to the
   new value in 0.3 seconds. A nameplate is full size within 10 m and shrinks to
   a little over half size at 40 m. It disappears when the Mob dies or walks out
@@ -1463,8 +1464,7 @@ Combat is target based and server authoritative:
   - Dodge Chance, at most 10 percent, lets the target dodge an attack, arrows and
     magic too, which then deals nothing. A dodged attack deals, tags, and
     credits nothing, but it is still an attack: it puts both sides in combat,
-    and a Mob that dodges it fights back, also a defensive Mob that was not
-    fighting.
+    and a Mob that dodges it fights back or flees according to its brain.
   - Block Chance, at most 30 percent, lets a target that did not dodge block the
     attack, which takes 75 percent off it. No shield is needed.
   - Armor reduces the physical damage of Melee and Ranged attacks, and Magic
@@ -1712,6 +1712,10 @@ Combat is target based and server authoritative:
   bite, and loot. It never attacks first, but a Grey Wolf hit by a character
   fights back like a Feral Wolf. Three Grey Wolves stand in the meadow south of
   the town in Development World 2.
+- The level 1 Rabbit in the [meadow](DEVELOPMENT_WORLDS.md#meadow) is passive.
+  It ignores nearby players. When attacked it hops away for up to about 6 m,
+  then stops. It can still be hit and never strikes back. Each new attack
+  can send it fleeing again. It has 24 health and gives no experience or loot.
 - The dog-sized Scorpion at the [quarry](DEVELOPMENT_WORLDS.md#quarry) is
   aggressive. It has 50 health at level 2, gives chase at 2.4 m/s, and alternates
   a double claw swipe with a sting over its back. Each attack is one normal

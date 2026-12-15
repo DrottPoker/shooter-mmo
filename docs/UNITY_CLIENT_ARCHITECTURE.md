@@ -5497,24 +5497,30 @@ with the names in `CreatureLocomotion`.
   feet stay planted. A larger model, such as the Feral Alpha at 1.3 times the
   size, takes longer strides and plays its clips slower at the same speed. The
   walk never plays slower than 0.3 times, so a Mob that slows to a stop does not
-  move in slow motion.
+  move in slow motion. For a model with a single `Hop` clip, Locomotion plays
+  it directly. The rate is the measured speed divided by the authored hop
+  speed at the model's scale, with the same minimum rate.
 - **Attack** on the `Attack` trigger, which `CombatProjectilePresentation` sets
   when the Mob's `AttackReleased` event arrives. It plays over whatever the Mob
   does and returns to it at its end. When the model also has an
   `AttackAlternate` clip, the state uses a 1D blend tree. Each release selects
   one endpoint of `AttackVariant`, starting at 0 and alternating with 1 on
   that client. The sequence starts over when the creature reappears or
-  revives. The choice only affects playback. A dead creature does not attack.
+  revives. The choice only affects playback. A controller without an `Attack`
+  clip has no attack state or trigger. A dead creature does not attack.
 - **Death** while `Dead` is set. `CombatDeathPresentation` tells every presented
   Mob with a `CreatureAnimator` its combatant life state each frame, so it falls
   when it dies and holds the last pose; Death returns to Idle if `Dead` clears.
   The `MobView` finds its creature once, `MobView.Creature`, so neither this
   nor a corpse waiting for a fall looks for a component every frame.
 
-The worker despawns a dead Mob once its corpse exists. When the view of a falling
-Mob is destroyed, `WorldActorPresentationController` remembers its archetype,
-position, time, and how far into Death it was for 3 s, and the Mob's corpse
-within 1.5 m plays on that fall, as described under
+A Mob with no loot can die and despawn before the next frame.
+`CombatDeathPresentation` starts the fall on the ordered `Died` event as
+well as checking life state each frame. At despawn the actor and its interaction
+bounds leave immediately. `WorldActorPresentationController` keeps only the
+animated model for up to 3 s, so a creature without a corpse finishes falling.
+A matching corpse within 1.5 m takes over the fall and replaces the model,
+as described under
 [Corpse Client State And Presentation](#corpse-client-state-and-presentation).
 The Animator culls its transforms off screen, and `CreatureAnimator.LieDead`
 writes the corpse's pose at once anyway.
@@ -6489,7 +6495,7 @@ the final interface art.
   `WorldActorSpawn` through `WorldActorClientEntry`. A Mob without a combatant
   state, a hidden Mob, and a dead one show nothing.
 - Color: `NameplatePresentation.MobHealthColor` is red for `Aggressive` and
-  yellow for `Defensive`; an unknown aggression shows red. The level shows in
+  yellow for `Defensive`. A `Passive` Mob shows green. Unknown values show red. The level shows in
   the theme's `MutedTextColor` when `NameplatePresentation.GivesNoExperience`
   says the Mob is at or below the progression's
   `HighestMobLevelWithoutExperience`, read every frame from the

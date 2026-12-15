@@ -42,6 +42,15 @@ namespace Mmorpg.SharedTests
                     aggression: RealtimeWorldActorAggression.Defensive,
                     menuOptions: new RealtimeWorldActorMenuOption[0])));
             r.Vector(
+                "WorldActors/WorldActorSpawn/passive mob",
+                spawn,
+                () => RealtimeProtocol.EncodeWorldActorSpawn(WorldActorSpawnModel(
+                    kind: RealtimeWorldActorKind.Mob,
+                    disposition: RealtimeWorldActorDisposition.Neutral,
+                    level: 1,
+                    aggression: RealtimeWorldActorAggression.Passive,
+                    menuOptions: new RealtimeWorldActorMenuOption[0])));
+            r.Vector(
                 "WorldActors/WorldActorSpawn/walking mob",
                 spawn,
                 () => RealtimeProtocol.EncodeWorldActorSpawn(WorldActorSpawnModel(
@@ -392,7 +401,8 @@ namespace Mmorpg.SharedTests
             r.Rejects("WorldActors/WorldActorSpawn/level 10001", WorldActorSpawnWire(level: 10_001));
             r.Accepts("WorldActors/WorldActorSpawn/aggressive", WorldActorSpawnWire(aggression: 1));
             r.Accepts("WorldActors/WorldActorSpawn/defensive", WorldActorSpawnWire(aggression: 2));
-            r.Rejects("WorldActors/WorldActorSpawn/aggression 3", WorldActorSpawnWire(aggression: 3));
+            r.Accepts("WorldActors/WorldActorSpawn/passive", WorldActorSpawnWire(aggression: 3));
+            r.Rejects("WorldActors/WorldActorSpawn/aggression 4", WorldActorSpawnWire(aggression: 4));
             r.Rejects("WorldActors/WorldActorSpawn/whitespace presentation", WorldActorSpawnWire(presentationArchetypeId: " "));
             r.Rejects("WorldActors/WorldActorSpawn/state revision 0", WorldActorSpawnWire(payload: ActorStatePayloadWire(stateRevision: 0)));
             r.Rejects(

@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 58,
+    "version": 59,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -445,8 +445,8 @@
     {
       "name": "WorldActorAggression",
       "family": "WorldActors",
-      "description": "Whether a Mob attacks the players it detects or fights only once damaged; None for an actor without a brain.",
-      "values": [ { "name": "None", "value": 0 }, { "name": "Aggressive", "value": 1 }, { "name": "Defensive", "value": 2 } ]
+      "description": "How a Mob reacts to players. Passive Mobs flee when attacked. None denotes an actor without a brain.",
+      "values": [ { "name": "None", "value": 0 }, { "name": "Aggressive", "value": 1 }, { "name": "Defensive", "value": 2 }, { "name": "Passive", "value": 3 } ]
     },
     {
       "name": "WorldActorActivityTier",

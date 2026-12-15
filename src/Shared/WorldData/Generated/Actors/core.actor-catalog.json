@@ -1,7 +1,7 @@
 {
   "formatVersion": 13,
   "catalogId": "core",
-  "revision": "942bed1bcae71788c2050c985065faf2ce626ad5b1b92e5576acaad8f6b1dbb1",
+  "revision": "22bef05419d58ac8e642b290d4a1313a0e27e91e69635f99c3da9946d4303eb4",
   "factions": [
     {
       "id": "city",
@@ -29,6 +29,11 @@
       "id": "mob.feral_wolf",
       "actorKind": "mob",
       "structuralFingerprint": "78b5171202eaf470decff105ebc98b5017113ea33b095c654d1bb26ccff50619"
+    },
+    {
+      "id": "mob.rabbit",
+      "actorKind": "mob",
+      "structuralFingerprint": "e07cad93b11b006dd32a03c3eba3bfdd03c8f003ce449ca6e1fc98a3ad375940"
     },
     {
       "id": "mob.scorpion",
@@ -128,6 +133,18 @@
       "structuralFingerprint": "fc2df39ab34c7b835474922759ad7922c636df18fbc1029882a5cc64eb4b229b"
     },
     {
+      "id": "mob.rabbit",
+      "maximumHealth": 24,
+      "attackStyle": "melee",
+      "attackDamageType": "normal",
+      "minimumDamage": 1,
+      "maximumDamage": 1,
+      "attackIntervalSeconds": 1.8,
+      "attackRange": 0.55,
+      "stats": [],
+      "structuralFingerprint": "4edaff2aafc47842e15dc6972af7048ce20415c02aa5c71b4abe5cc3b0ab7bdb"
+    },
+    {
       "id": "mob.scorpion",
       "maximumHealth": 50,
       "attackStyle": "melee",
@@ -164,6 +181,14 @@
       "leashRange": 30,
       "giveUpSeconds": 10,
       "structuralFingerprint": "0e263392e4ba6b17c940cb10a5df525c5539d6d682a66634b2371c628d9e19f7"
+    },
+    {
+      "id": "mob.passive",
+      "aggression": "passive",
+      "detectionRange": 0,
+      "leashRange": 6,
+      "giveUpSeconds": 3,
+      "structuralFingerprint": "551cf9c7b397f9f53b310db4b45e033e69267ea4bbd31953f56c1df4f1231b65"
     }
   ],
   "locomotionProfiles": [
@@ -182,6 +207,14 @@
       "collisionRadius": 0.4,
       "collisionHeight": 1.1,
       "structuralFingerprint": "88065a89a504b42fe6cb1e9b4882d97d712f31cd0d595b4ccb7963fd7c17b441"
+    },
+    {
+      "id": "mob.rabbit",
+      "walkSpeed": 2,
+      "patrolSpeed": 1,
+      "collisionRadius": 0.105,
+      "collisionHeight": 0.38,
+      "structuralFingerprint": "6b0c2e68fc94de2b5f55eb79c23100c98ddfec70185e984ef34f6c44e4088e74"
     },
     {
       "id": "mob.scorpion",
@@ -366,6 +399,47 @@
       "lootProfileId": "mob.feral_wolf",
       "killCredit": "tag",
       "structuralFingerprint": "1b8740e36bf9f720ec55170b9186188f1bbf3c99001194b30eb881d61518deb5"
+    },
+    {
+      "id": "mob.rabbit",
+      "kind": "mob",
+      "factionId": "wild",
+      "disposition": "neutral",
+      "presentationArchetypeId": "mob.rabbit",
+      "damagePolicy": "damageable",
+      "tags": [
+        "creature",
+        "wild"
+      ],
+      "interactionBounds": {
+        "centerX": 0,
+        "centerY": 0.19,
+        "centerZ": 0,
+        "sizeX": 0.22,
+        "sizeY": 0.38,
+        "sizeZ": 0.44
+      },
+      "collisionBounds": {
+        "centerX": 0,
+        "centerY": 0,
+        "centerZ": 0,
+        "sizeX": 0,
+        "sizeY": 0,
+        "sizeZ": 0
+      },
+      "capabilities": [],
+      "activityProfileId": "mob.standard",
+      "respawnProfileId": "mob.normal",
+      "corpsePersistenceMode": "live",
+      "corpseLifetimeSeconds": 120,
+      "level": 1,
+      "experiencePercent": 0,
+      "combatProfileId": "mob.rabbit",
+      "brainProfileId": "mob.passive",
+      "locomotionProfileId": "mob.rabbit",
+      "lootProfileId": "",
+      "killCredit": "tag",
+      "structuralFingerprint": "68845505196137ed7f57c562ef31f35f118fff86ebb808b4b5da3d0afadaccc1"
     },
     {
       "id": "mob.scorpion",

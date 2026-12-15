@@ -20,9 +20,10 @@ namespace Mmorpg.Client.Ui
         public const float FarScale = 0.55f;
 
         // Red for a Mob that attacks the players it detects, yellow for one that fights only once
-        // it is damaged, and grey for one another player tagged, whose credit and loot are theirs.
+        // it is damaged, green for a passive Mob, and grey for one another player tagged.
         public static readonly Color AggressiveColor = new Color(0.86f, 0.16f, 0.12f, 1f);
         public static readonly Color DefensiveColor = new Color(0.95f, 0.78f, 0.12f, 1f);
+        public static readonly Color PassiveColor = new Color(0.35f, 0.83f, 0.48f, 1f);
         public static readonly Color TaggedColor = new Color(0.55f, 0.55f, 0.55f, 1f);
 
         // A Mob without a known aggression shows as aggressive, the safe assumption.
@@ -31,6 +32,11 @@ namespace Mmorpg.Client.Ui
             if (taggedByOther)
             {
                 return TaggedColor;
+            }
+
+            if (aggression == RealtimeWorldActorAggression.Passive)
+            {
+                return PassiveColor;
             }
 
             return aggression == RealtimeWorldActorAggression.Defensive

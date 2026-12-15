@@ -27,13 +27,14 @@ namespace Mmorpg.GameProtocol
     }
 
     /// <summary>
-    /// Whether a Mob attacks the players it detects or fights only once damaged; None for an actor without a brain.
+    /// How a Mob reacts to players. Passive Mobs flee when attacked. None denotes an actor without a brain.
     /// </summary>
     public enum RealtimeWorldActorAggression : byte
     {
         None = 0,
         Aggressive = 1,
-        Defensive = 2
+        Defensive = 2,
+        Passive = 3
     }
 
     /// <summary>
@@ -2889,7 +2890,7 @@ namespace Mmorpg.GameProtocol
 
         private static bool IsDefined(RealtimeWorldActorAggression value)
         {
-            return (byte)value >= 0 && (byte)value <= 2;
+            return (byte)value >= 0 && (byte)value <= 3;
         }
 
         private static bool IsDefined(RealtimeWorldActorActivityTier value)

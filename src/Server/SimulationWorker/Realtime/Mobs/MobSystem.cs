@@ -181,13 +181,58 @@ internal sealed class MobSystem : IMobSnapshotSource
         return new SimulationVector3(actor.PositionX, actor.PositionY + (height * EyeHeightShare), actor.PositionZ);
     }
 
-    // The Mob attacked or took a hit, which keeps its give-up time from running out.
+    // An attack keeps the give-up timer from running out.
     public void OnEngaged(ulong entityId, uint serverTick)
     {
         if (agents.TryGetValue(entityId, out var agent))
         {
             agent.LastEngagementTick = serverTick;
         }
+    }
+
+    // A dodge still provokes a reaction. Only fighting brains remember attackers for targeting.
+    public void OnAttacked(Combatant mob, ulong attackerId, int damage, uint serverTick)
+    {
+        if (agents.TryGetValue(mob.EntityId, out var agent)
+            && agent.Brain.Aggression == WorldActorAggressionIds.Passive)
+        {
+            if (mob.Health > 0)
+            {
+                Flee(agent, attackerId, serverTick);
+            }
+
+            return;
+        }
+
+        mob.DamageLedger[attackerId] = mob.DamageLedger.GetValueOrDefault(attackerId) + damage;
+        OnEngaged(mob.EntityId, serverTick);
+    }
+
+    // One destination per hit. A new hit can redirect the flight without creating a target.
+    private void Flee(MobAgent agent, ulong attackerId, uint serverTick)
+    {
+        var origin = agent.Position;
+        var source = TryGetLivingPlayer(attackerId, out var player) && IsInPlaceOf(agent, player)
+            ? player.Player!.Movement.State.Position
+            : origin;
+        var distance = PlanarDistance(origin, source);
+        var yaw = agent.Actor.YawDegrees * (MathF.PI / 180f);
+        var x = distance > 0.0001f ? (origin.X - source.X) / distance : MathF.Sin(yaw);
+        var z = distance > 0.0001f ? (origin.Z - source.Z) / distance : MathF.Cos(yaw);
+        var range = agent.Brain.LeashRange;
+        agent.State = MobBrainState.Flee;
+        agent.LastEngagementTick = serverTick;
+        agent.WaitUntilTick = 0;
+        agent.FailedPlans = 0;
+        if (agent.IsFollowingPath)
+        {
+            StopPath(agent);
+        }
+
+        planning.Request(agent, GroundUnder(new SimulationVector3(
+            origin.X + (x * range),
+            origin.Y,
+            origin.Z + (z * range))));
     }
 
     // A player that left for another place is no attacker any more: every Mob forgets the damage
@@ -319,7 +364,7 @@ internal sealed class MobSystem : IMobSnapshotSource
         {
             case MobBrainState.Idle:
             case MobBrainState.Patrol:
-                if (TrySelectTarget(agent, players, out var target))
+                if (agent.Brain.Aggression != WorldActorAggressionIds.Passive && TrySelectTarget(agent, players, out var target))
                 {
                     Engage(agent, target, serverTick);
                     Fight(agent, players, serverTick);
@@ -332,6 +377,17 @@ internal sealed class MobSystem : IMobSnapshotSource
             case MobBrainState.Attack:
                 Fight(agent, players, serverTick);
                 return;
+            case MobBrainState.Flee:
+                var limit = CombatTicks.FromSeconds(agent.Brain.GiveUpSeconds, config.MovementSimulation.TickRateHz);
+                if ((!agent.IsFollowingPath && !agent.PlanQueued)
+                    || CombatTicks.IsReached(serverTick, agent.LastEngagementTick + limit))
+                {
+                    StopPath(agent);
+                    agent.State = agent.Patrol.Count > 0 ? MobBrainState.Patrol : MobBrainState.Idle;
+                    agent.FailedPlans = 0;
+                }
+
+                return;
             case MobBrainState.Evade:
                 WalkHome(agent, serverTick);
                 return;
@@ -339,9 +395,8 @@ internal sealed class MobSystem : IMobSnapshotSource
     }
 
     // The attacker that dealt the most damage and is still valid, then the nearest player
-    // an aggressive brain detects in range with line of sight. An attack always starts a
-    // fight, whatever the brain's aggression, also one the Mob dodged: its attacker stands in
-    // the ledger with no damage. Only a player in the Mob's own place is valid, so a
+    // an aggressive brain detects in range with line of sight. A dodged attack puts its
+    // attacker in the ledger with no damage. Only a player in the Mob's own place is valid, so a
     // projectile that lands after its shooter left does not bring the Mob after it.
     private bool TrySelectTarget(MobAgent agent, PlayerSpatialGrid players, out ulong target)
     {

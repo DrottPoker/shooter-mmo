@@ -38,7 +38,9 @@ namespace Mmorpg.Client.Gameplay
         private float runCycleSeconds;
         private float deathLength;
         private float deathStartTime = -1f;
+        private bool hasAttack;
         private bool hasAlternateAttack;
+        private bool hops;
         private bool playAlternateNext;
 
         public Animator Animator
@@ -95,7 +97,9 @@ namespace Mmorpg.Client.Gameplay
 
         private void ReadClips()
         {
+            hasAttack = false;
             hasAlternateAttack = false;
+            hops = false;
             playAlternateNext = false;
             if (!HasController)
             {
@@ -112,6 +116,12 @@ namespace Mmorpg.Client.Gameplay
                     case CreatureLocomotion.RunClip:
                         runCycleSeconds = clip.length;
                         break;
+                    case CreatureLocomotion.HopClip:
+                        hops = true;
+                        break;
+                    case CreatureLocomotion.AttackClip:
+                        hasAttack = true;
+                        break;
                     case CreatureLocomotion.AlternateAttackClip:
                         hasAlternateAttack = true;
                         break;
@@ -125,7 +135,7 @@ namespace Mmorpg.Client.Gameplay
         // The creature attacks: Attack plays once over whatever it does. A dead creature does not.
         public void PlayAttack()
         {
-            if (HasController && !IsDead)
+            if (HasController && hasAttack && !IsDead)
             {
                 // One visual per server release. Select an endpoint, never a mix of the strikes.
                 if (hasAlternateAttack)
@@ -154,7 +164,11 @@ namespace Mmorpg.Client.Gameplay
                 return;
             }
 
-            animator.ResetTrigger(AttackId);
+            if (hasAttack)
+            {
+                animator.ResetTrigger(AttackId);
+            }
+
             animator.SetBool(DeadId, dead);
             if (dead)
             {
@@ -210,17 +224,21 @@ namespace Mmorpg.Client.Gameplay
 
             // The model may be larger than its asset, such as the Feral Alpha's wolf; the root keeps
             // the actor's own scale, so its interaction bounds stay in meters.
-            CreatureLocomotion.Evaluate(
-                Speed,
-                animator.transform.lossyScale.y,
-                walkSpeed,
-                runSpeed,
-                walkCycleSeconds,
-                runCycleSeconds,
-                out var blend,
-                out var rate);
+            var scale = animator.transform.lossyScale.y;
+            float rate;
+            if (hops)
+            {
+                // A single gait, authored at the flight speed.
+                rate = Mathf.Max(Speed / (runSpeed * (scale > 0f ? scale : 1f)), CreatureLocomotion.MinimumRate);
+            }
+            else
+            {
+                CreatureLocomotion.Evaluate(
+                    Speed, scale, walkSpeed, runSpeed, walkCycleSeconds, runCycleSeconds, out var blend, out rate);
+                animator.SetFloat(SpeedId, blend);
+            }
+
             animator.SetBool(MovingId, !IsDead && Speed >= CreatureLocomotion.MovingSpeed);
-            animator.SetFloat(SpeedId, blend);
             animator.SetFloat(RateId, rate);
             animator.SetBool(DeadId, IsDead);
         }

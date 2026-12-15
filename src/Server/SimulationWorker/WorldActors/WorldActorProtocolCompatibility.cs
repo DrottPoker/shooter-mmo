@@ -120,6 +120,7 @@ internal static class WorldActorProtocolMapper
             null => RealtimeWorldActorAggression.None,
             WorldActorAggressionIds.Aggressive => RealtimeWorldActorAggression.Aggressive,
             WorldActorAggressionIds.Defensive => RealtimeWorldActorAggression.Defensive,
+            WorldActorAggressionIds.Passive => RealtimeWorldActorAggression.Passive,
             _ => throw new InvalidOperationException(
                 "Compiled Mob aggression is unsupported: " + brain.Aggression)
         };

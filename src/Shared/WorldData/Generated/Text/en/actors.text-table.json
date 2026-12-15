@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "actors",
   "locale": "en",
-  "revision": "ff04655d5c7b7232993bf5b9fc83bff4a206e24d741ba7d1741d16794a9b91b9",
+  "revision": "186e8eb9d8ae8b4aa167bcee962b519ad3d68361efc07f58c4cd74609e784c7d",
   "entries": [
     {
       "key": "actor/mob.feral_alpha/examine",
@@ -27,6 +27,14 @@
     {
       "key": "actor/mob.grey_wolf/name",
       "text": "Grey Wolf"
+    },
+    {
+      "key": "actor/mob.rabbit/examine",
+      "text": "A white tail flicks in the grass. One ear turns at the slightest sound."
+    },
+    {
+      "key": "actor/mob.rabbit/name",
+      "text": "Rabbit"
     },
     {
       "key": "actor/mob.scorpion/examine",

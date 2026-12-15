@@ -21,8 +21,45 @@ namespace Mmorpg.Client.Combat
         // Called by the composition root before the component is activated.
         public void Initialize(CombatClientController combat, CombatantViewLocator combatantViews)
         {
+            Unsubscribe();
             combatController = combat;
             views = combatantViews;
+            if (combatController != null)
+            {
+                combatController.State.EventsReceived += OnEventsReceived;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            Unsubscribe();
+        }
+
+        private void Unsubscribe()
+        {
+            if (combatController != null)
+            {
+                combatController.State.EventsReceived -= OnEventsReceived;
+            }
+        }
+
+        // A death and a despawn can arrive before the next Update, especially without loot.
+        private void OnEventsReceived(RealtimeCombatEventBatch batch)
+        {
+            if (views == null || batch.Events == null)
+            {
+                return;
+            }
+
+            foreach (var hit in batch.Events)
+            {
+                if (hit?.Kind == RealtimeCombatEventKind.Died
+                    && views.TryGetMob(hit.TargetEntityId, out var mob)
+                    && mob.Creature != null)
+                {
+                    mob.Creature.ShowLifeState(true);
+                }
+            }
         }
 
         private void Update()

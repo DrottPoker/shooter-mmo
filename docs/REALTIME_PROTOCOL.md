@@ -1039,8 +1039,8 @@ player-specific capability summary of `WorldInteractionOpened`.
 health. `Level` is a `u16` of at most `MaximumWorldActorLevel` (10,000), the
 Mob's authored level, and 0 for an NPC or resource node.
 `WorldActorAggression` is `Aggressive` for a Mob that attacks the players it
-detects, `Defensive` for one that fights only once damaged, and `None` for an
-actor without a brain. Both are static for the actor's lifetime, so a changed
+detects, `Defensive` for one that retaliates, `Passive` for one that flees
+when attacked, and `None` for an actor without a brain. Both are static for the actor's lifetime, so a changed
 value without a despawn is an identity conflict. The level limit is public, and
 `WorldActorCombatRules.MaximumLevel` in WorldData must fit it.
 

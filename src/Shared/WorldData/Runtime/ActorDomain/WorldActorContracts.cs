@@ -58,11 +58,12 @@ namespace Mmorpg.WorldData.Actors
         public const string Contributors = "contributors";
     }
 
-    // An aggressive Mob attacks a player it detects; a defensive Mob fights only once damaged.
+    // Aggressive Mobs attack on sight, defensive Mobs retaliate, and passive Mobs flee.
     public static class WorldActorAggressionIds
     {
         public const string Aggressive = "aggressive";
         public const string Defensive = "defensive";
+        public const string Passive = "passive";
     }
 
     // Bounds for Mob levels and combat, brain, locomotion, and loot profiles.
