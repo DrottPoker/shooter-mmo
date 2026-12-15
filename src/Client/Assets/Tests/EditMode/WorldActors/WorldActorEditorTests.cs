@@ -31,7 +31,9 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Assert.That(compiled.Catalog.Revision, Is.EqualTo(workspace.CurrentRuntime.Catalog.revision));
             Assert.That(compiled.Spawns.Revision, Is.EqualTo(workspace.CurrentRuntime.Spawns.revision));
-            Assert.That(compiled.Catalog.Actors, Has.Length.EqualTo(9));
+            Assert.That(compiled.Catalog.Actors, Has.Length.EqualTo(10));
+            Assert.That(compiled.Catalog.Actors.Single(actor => actor.Id == "mob.rabbit").BrainProfileId,
+                Is.EqualTo("mob.passive"));
             Assert.That(compiled.Spawns.SpawnInstances, Is.Not.Empty);
             Assert.That(
                 Array.Find(compiled.Catalog.Actors, actor => actor.Id == "npc.city_services")
