@@ -28,6 +28,8 @@ planned.
   capabilities, Mobs, resource nodes, spawns, and interaction.
 - [Quest System Design](QUEST_SYSTEM_DESIGN.md): quests, their objectives and chains, the
   quest log, turn-in and rewards, quest authoring, and the quest authority.
+- [Social System Design](SOCIAL_SYSTEM_DESIGN.md): parties and their shared kills, chat on a
+  Shard, friends, blocking, private messages, presence, and the SocialService process.
 - [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md): how bodies, garments, hair, cloth,
   and carried equipment look.
 
