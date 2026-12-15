@@ -379,6 +379,7 @@ World scene
       +-- ExperienceBar and LevelUpBanner (runtime uGUI of the UI kit)
       +-- LevelUpEffects (the golden motes of a level-up)
       +-- InventoryWindows (runtime uGUI of the UI kit, themed by UiTheme)
+      +-- GameMenu (the game menu and its Settings page)
       +-- ReconnectNotice (runtime uGUI of the UI kit) over a World whose connection is
       |   restored
       +-- SavingPausedNotice (runtime uGUI of the UI kit) while the worker says that
@@ -723,9 +724,7 @@ release build:
   the client measurements nor `Ignore Bundled Content`, through
   `Debug.isDebugBuild`, which is false in exactly the release builds.
 
-The F2 Debug menu stays in every build, because Leave Shard lives in it: it is
-the only way a player leaves a World without closing the client. That is a
-known gap until a game menu takes Leave Shard over.
+The game menu and the F2 Debug menu are available in every build.
 
 ### Content Text
 
@@ -890,7 +889,7 @@ session id, so an exit that completes late never clears a newer World:
 
 | Way out | Started by | What happens |
 | --- | --- | --- |
-| Leave Shard | The Debug menu | `Leave`: an exact-session UDP leave. A refused leave that keeps the connection joined stays in the World; otherwise the World is left and CharacterSelect loads. An accepted leave keeps its `BodySeconds` in `ClientNotices` for the countdown on CharacterSelect. While a lost connection is restored the connection is not joined to the World's session, and a leave would name that session on another connection, so nothing is sent: a join that the reconnect runs is aborted, the World is left, and CharacterSelect loads |
+| Logout or Leave Shard | The game menu or Debug menu | `Leave` requests an exact-session UDP leave and ignores a second request while waiting. A refused leave that keeps the connection joined stays in the World. Otherwise CharacterSelect loads with the account still signed in. An accepted leave keeps its `BodySeconds` in `ClientNotices` for the countdown. During reconnect the client aborts the join and leaves immediately without sending the old session id on a different connection |
 | A World scene left outside the panel flow | `ClientBootstrap`, when another scene replaces a World scene while the World is set | `Release`: a graceful leave while the connection is joined to that session, UDP closed when it fails, so the worker runs its disconnect cleanup, and then the World of that session is left. A connection joined to another session stays. An accepted leave keeps its `BodySeconds` as `Leave` does |
 | A joined World whose scene fails to load | `CharacterSelectPanel` | `Release`, as above, and CharacterSelect stays |
 | A World scene that starts without a joined connection | The Debug menu's session check | `LeaveUnjoinedWorld`: the World is left and CharacterSelect loads |
@@ -1766,7 +1765,7 @@ sets a canvas order. From the bottom up:
 | `Notices` | 700 | `SavingPausedNotice` |
 | `Panels` | 800, stacked | `TemporaryWorldInteractionPanel` |
 | `Windows` | 900, stacked | Equipment, Inventory, the storage window, the quest dialog, the quest log, and the Abilities window |
-| `Menus` | 1000, stacked | The Debug and Admin menus |
+| `Menus` | 1000, stacked | The game, Debug and Admin menus |
 | `Tooltips` | 1100 | The inventory canvas, which draws the item tooltip, the ability tooltip, the dragged item, and the dragged ability |
 | `ContextMenu` | 1200 | `TemporaryWorldContextMenu`: the world menu and its hover hint |
 | `Dialogs` | 1300 | The window manager's dialog host |
@@ -1790,9 +1789,8 @@ finds it with one raycast of the EventSystem on the frame of the press. Opening
 the storage window on new content and opening the quest dialog for an NPC focus
 them too.
 
-**Escape.** Only the manager reads Escape, and each press closes one thing, the
-top-most first, so the order never depends on the update order of the
-components:
+**Escape.** Only the manager reads Escape. It handles each press in this
+order, independently of the update order of the components.
 
 1. The dialog, which cancels its question.
 2. The text field the player types in, when a window, menu, or panel holds it:
@@ -1809,6 +1807,11 @@ components:
    interaction stops the approach and closes the open interaction or corpse
    through `WorldInteractionTargetingController.Cancel`; on LoginMenu the wait to
    send a busy login again stops.
+7. If none of those actions took the press, the World scene's `Fallback`
+   handler opens `GameMenu`. The two pages share a modal stack entry. The
+   shade takes pointer events, the manager suppresses window hotkeys and
+   `WorldInputFocus` holds keyboard input for the interface. Escape goes
+   back one page or closes the menu. The simulation keeps running.
 
 The world menu, the pointer, and the scenes add their part with
 `AddEscapeHandler` and a `UiEscapeLevel`; the composition root adds those of
@@ -1846,8 +1849,8 @@ log's question open. A new question replaces an open one.
 
 **Kits.** The permanent windows are built on the
 [UI Kit And Theme](#ui-kit-and-theme): the inventory and storage windows, the
-quest dialog, the quest log, the tracker, the dialog, the reconnect and saving
-notices, the experience bar and the level-up banner, the combat HUD, and the
+game menu, the quest dialog, the quest log, the tracker, the dialog, the
+reconnect and saving notices, the experience bar and the level-up banner, the combat HUD, and the
 nameplates and quest markers with their `WorldLabels`. The panels named
 `Temporary`, which are the entry screens, the game messages, the interaction panel, the world menu, and the Debug and Admin menus,
 keep their look from `TemporaryUiKit` and take their canvas, layer, Escape, keys,
@@ -1890,8 +1893,9 @@ the connection, which `WorldExit` hands over. Recovery writes a specific
 temporary Unity Console message rather than presenting it as an ordinary expired
 session.
 
-Logout is different from recovery. A normal `Log Out` action first asks
-GameService to revoke the active account session, then clears local state.
+The `Log Out` action on CharacterSelect first asks GameService to revoke the
+active account session, then clears local state. The game menu's `Logout` only
+leaves the World through `WorldExit`.
 
 ## Local Player Lifecycle
 

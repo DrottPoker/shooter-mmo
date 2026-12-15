@@ -45,6 +45,13 @@ namespace Mmorpg.Client.Networking
         // that the reconnect runs is closed.
         public IEnumerator Leave(Action<RealtimeClientError> onError, Action onLeft)
         {
+            // The Debug menu and the game menu can request the same leave. A second request
+            // must not take the unjoined path and abort the first one.
+            if (realtimeSession.State == RealtimeConnectionState.Leaving)
+            {
+                yield break;
+            }
+
             var world = clientSession.ActiveSimulationSession;
             if (world == null)
             {

@@ -759,6 +759,54 @@
       "text": "Waiting for the corpse..."
     },
     {
+      "key": "ui/game-menu/back",
+      "text": "Back"
+    },
+    {
+      "key": "ui/game-menu/exit",
+      "text": "Exit Game"
+    },
+    {
+      "key": "ui/game-menu/game",
+      "text": "Game"
+    },
+    {
+      "key": "ui/game-menu/graphics",
+      "text": "Graphics"
+    },
+    {
+      "key": "ui/game-menu/interface",
+      "text": "Interface"
+    },
+    {
+      "key": "ui/game-menu/keybindings",
+      "text": "Keybindings"
+    },
+    {
+      "key": "ui/game-menu/leaving",
+      "text": "Leaving the world..."
+    },
+    {
+      "key": "ui/game-menu/logout",
+      "text": "Logout"
+    },
+    {
+      "key": "ui/game-menu/placeholder",
+      "text": "No options available yet."
+    },
+    {
+      "key": "ui/game-menu/settings",
+      "text": "Settings"
+    },
+    {
+      "key": "ui/game-menu/sound",
+      "text": "Sound"
+    },
+    {
+      "key": "ui/game-menu/title",
+      "text": "Game Menu"
+    },
+    {
       "key": "ui/inventory/arrows-left",
       "text": "{count} left; spent arrows commit in batches"
     },

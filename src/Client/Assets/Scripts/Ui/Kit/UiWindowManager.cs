@@ -32,7 +32,10 @@ namespace Mmorpg.Client.Ui
 
         // What a scene does with Escape while nothing of its interface is open, such as ending
         // the attack. Every handler of this level runs.
-        NothingOpen
+        NothingOpen,
+
+        // Only when no window or scene action took this press.
+        Fallback
     }
 
     // The one window manager of a scene. The composition root creates it and hands it to every
@@ -95,8 +98,7 @@ namespace Mmorpg.Client.Ui
 
         // Called by the composition root before the component is activated. Without a local
         // player, as on the entry screens, the keyboard's Escape is the only key. With a focus,
-        // world input that reads keys, such as the camera's arrow keys, rests while the player
-        // types.
+        // world keys rest while the player types or a modal window is open.
         public void Initialize(
             UiTheme uiTheme,
             TextCatalog uiTexts,
@@ -110,14 +112,14 @@ namespace Mmorpg.Client.Ui
             inputFocus = focus;
             if (inputFocus != null)
             {
-                keyboardCapture = () => IsTyping;
+                keyboardCapture = () => IsTyping || HasModalWindow;
                 inputFocus.AddKeyboardCapture(keyboardCapture);
             }
         }
 
         // Puts a window, menu, or panel of a stacked layer on the stack, closed. Its canvas
         // takes its sorting order from the manager, and Escape closes it through close.
-        public UiStackEntry Register(string name, UiLayer layer, Canvas canvas, Action close)
+        public UiStackEntry Register(string name, UiLayer layer, Canvas canvas, Action close, bool modal = false)
         {
             if (!UiLayers.IsStacked(layer))
             {
@@ -129,14 +131,14 @@ namespace Mmorpg.Client.Ui
                 name,
                 layer,
                 canvas != null ? canvas : throw new ArgumentNullException(nameof(canvas)),
-                close);
+                close,
+                modal);
             entries.Add(entry);
             canvas.sortingOrder = UiLayers.StackedOrder(layer, 0);
             return entry;
         }
 
-        // A key of the interface went down: Escape, or a hotkey, which does nothing while the
-        // player types.
+        // Only Escape reaches a modal window or a field the player types in.
         public void Press(UiCommand command)
         {
             Press(command, TypingField());
@@ -213,12 +215,13 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            // A key typed into a text field is text.
-            if (typingField == null)
+            if (typingField == null && !HasModalWindow)
             {
                 commands[(int)command]?.Invoke();
             }
         }
+
+        private bool HasModalWindow => open.Exists(entry => entry.IsModal);
 
         internal void SetOpen(UiStackEntry entry, bool value)
         {
@@ -265,9 +268,8 @@ namespace Mmorpg.Client.Ui
 
         // Escape closes one thing per press, the top-most first: the dialog; the text field the
         // player types in, when a window, menu, or panel holds it; the world menu; what rides on
-        // the pointer; the newest window, menu, or panel; and only with nothing open what the
-        // scene does with nothing open. A field outside them, such as a field of an entry
-        // screen's form, leaves Escape to its screen.
+        // the pointer; the newest window, menu, or panel; then scene actions. Only an
+        // unhandled press reaches the fallback. An entry form leaves Escape to its screen.
         private void Cancel(TMP_InputField typingField)
         {
             if (dialog != null && dialog.IsOpen)
@@ -294,7 +296,10 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            RunEscapeHandlers(UiEscapeLevel.NothingOpen);
+            if (!RunEscapeHandlers(UiEscapeLevel.NothingOpen))
+            {
+                RunEscapeHandlers(UiEscapeLevel.Fallback);
+            }
         }
 
         private bool RunEscapeHandlers(UiEscapeLevel level)
@@ -497,13 +502,14 @@ namespace Mmorpg.Client.Ui
         private readonly UiWindowManager manager;
         private readonly Action close;
 
-        internal UiStackEntry(UiWindowManager manager, string name, UiLayer layer, Canvas canvas, Action close)
+        internal UiStackEntry(UiWindowManager manager, string name, UiLayer layer, Canvas canvas, Action close, bool modal)
         {
             this.manager = manager;
             this.close = close;
             Name = name ?? string.Empty;
             Layer = layer;
             Canvas = canvas;
+            IsModal = modal;
         }
 
         public string Name { get; }
@@ -511,6 +517,8 @@ namespace Mmorpg.Client.Ui
         public UiLayer Layer { get; }
 
         public Canvas Canvas { get; }
+
+        internal bool IsModal { get; }
 
         public bool IsOpen { get; internal set; }
 

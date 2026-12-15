@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Ui
         // Stacked: the inventory and quest windows.
         Windows,
 
-        // Stacked: the Debug and Admin menus.
+        // Stacked: the game, Debug, and Admin menus.
         Menus,
 
         // The item tooltip and the dragged item, over every window they belong to.
