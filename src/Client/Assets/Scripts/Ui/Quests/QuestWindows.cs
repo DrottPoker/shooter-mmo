@@ -22,6 +22,8 @@ namespace Mmorpg.Client.Ui
     // and own no quest rule. A QuestNoticeFeed writes the notices of every committed quest change
     // into the game messages. The dialog and the log stand on the window manager's stack in the
     // Windows layer; the quest canvas itself draws only the tracker, in the QuestTracker layer.
+    // Each grows down at most to the bottom that HudWindowRoom gives its place, for the canvas
+    // size of the moment, and its body scrolls beyond that.
     [DisallowMultipleComponent]
     public sealed class QuestWindows : MonoBehaviour
     {
@@ -42,6 +44,8 @@ namespace Mmorpg.Client.Ui
         private QuestLogWindow log;
         private QuestTracker tracker;
         private UiDialog confirmation;
+        private RectTransform root;
+        private Vector2 fittedSize = new Vector2(-1f, -1f);
         private bool placedBesideEquipment;
         private string npcActorId = string.Empty;
         private Guid dialogInteractionSessionId;
@@ -112,6 +116,7 @@ namespace Mmorpg.Client.Ui
             log.Window.SetOpen(open);
             if (open)
             {
+                FitWhenResized();
                 quests?.EnsureLoaded();
                 RefreshLog();
             }
@@ -136,6 +141,7 @@ namespace Mmorpg.Client.Ui
             dialog.SetTitle(actor.DisplayName);
             dialog.SetOpen(true);
             dialog.Focus();
+            FitWhenResized();
             quests?.EnsureLoaded();
             Refresh();
         }
@@ -151,6 +157,13 @@ namespace Mmorpg.Client.Ui
         }
 
         private void Start()
+        {
+            Begin();
+        }
+
+        // Start builds the windows and follows the states; a test that runs it by hand calls it
+        // itself.
+        internal void Begin()
         {
             BuildUi();
             windowManager.SetCommand(UiCommand.ToggleQuestLog, ToggleLog);
@@ -210,9 +223,19 @@ namespace Mmorpg.Client.Ui
 
         private void Update()
         {
-            if (dialog != null && IsEquipmentOpen != placedBesideEquipment)
+            if (dialog == null)
+            {
+                return;
+            }
+
+            if (IsEquipmentOpen != placedBesideEquipment)
             {
                 PlaceWindows();
+            }
+            else if (IsDialogOpen || IsLogOpen)
+            {
+                // A window that is open while the screen changes its size fits the new room.
+                FitWhenResized();
             }
         }
 
@@ -324,6 +347,34 @@ namespace Mmorpg.Client.Ui
                 + (placedBesideEquipment ? inventoryWindows.Equipment.Rect.sizeDelta.x + theme.WindowGap : 0f);
             dialog.Place(new Vector2(0f, 1f), new Vector2(left, -theme.WindowTop));
             log.Window.Place(new Vector2(0f, 1f), new Vector2(left + DialogWidth + theme.WindowGap, -theme.WindowTop));
+
+            // A window's bottom depends on where it stands.
+            FitToCanvas();
+        }
+
+        // Fits the windows again when the canvas size changed since the last fit.
+        private void FitWhenResized()
+        {
+            if (root.rect.size != fittedSize)
+            {
+                FitToCanvas();
+            }
+        }
+
+        // Gives the dialog and the log the room between the top at which they start and the
+        // bottom each keeps at its place, for the canvas size of now; an open one fits its body
+        // to it, and the body scrolls beyond it.
+        private void FitToCanvas()
+        {
+            fittedSize = root.rect.size;
+            foreach (var window in new[] { dialog, log.Window })
+            {
+                window.SetMaximumHeight(HudWindowRoom.MaximumHeight(window.Rect, fittedSize, theme));
+                if (window.IsOpen)
+                {
+                    window.FitBody();
+                }
+            }
         }
 
         private void Say(IReadOnlyList<string> notices)
@@ -677,11 +728,10 @@ namespace Mmorpg.Client.Ui
 
             // The root only groups the windows and draws nothing, so a click beside them still
             // reaches the world.
-            var root = UiFactory.Create("QuestRoot", canvas.transform);
+            root = UiFactory.Create("QuestRoot", canvas.transform);
             UiFactory.Fill(root);
             tracker = new QuestTracker(theme, texts, root);
             dialog = UiWindow.Create(theme, root, DialogWindowName, null, T("ui/quests/dialog-title"), DialogWidth);
-            dialog.SetMaximumBodyHeight(1080f - theme.WindowTop - theme.ScreenMargin - 220f);
             dialog.CloseRequested += CloseDialog;
             dialog.SetOpen(false);
             dialog.Attach(windowManager, UiLayer.Windows);

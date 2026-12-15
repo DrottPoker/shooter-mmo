@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Ui
 {
     // The quest log that L opens: the active quests with the current step's objectives, the
     // selected quest's text with Abandon, and the completed quests. It reads the quest state and
-    // abandons through the quest controller.
+    // abandons through the quest controller. QuestWindows places it and gives it its room.
     internal sealed class QuestLogWindow
     {
         public const string WindowName = "QuestLogWindow";
@@ -37,7 +37,6 @@ namespace Mmorpg.Client.Ui
             this.abandon = abandon;
             this.refresh = refresh;
             Window = UiWindow.Create(theme, parent, WindowName, null, texts.Get("ui/quests/log-title"), Width);
-            Window.SetMaximumBodyHeight(1080f - theme.WindowTop - theme.ScreenMargin - 220f);
             Window.SetOpen(false);
         }
 

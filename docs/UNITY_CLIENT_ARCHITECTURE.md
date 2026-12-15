@@ -3365,22 +3365,14 @@ vendor partial. Each window opens and closes on its own and sits at a fixed
 anchor from the theme's measures; the layout is
 [Inventory UI Layout](INVENTORY_AND_DEATH_LOOT_DESIGN.md#inventory-ui-layout).
 Each window starts at `UiTheme.WindowTop` below the top of the screen and grows
-down at most to the bottom that `InventoryWindows.BottomOf` gives its place,
+down at most to the bottom that [`HudWindowRoom`](#combat-hud) gives its place,
 so it never covers the HUD's bars, message line, cast bar, or a
-gained-experience label; its body scrolls beyond that. A window that stands
-over the HUD's centre column, or closer to it than `UiTheme.WindowGap`, keeps
-`InventoryWindows.Bottom`: `CombatHud.ReservedBottom` plus
-`ExperienceBar.GainReach` plus `InventoryWindows.BottomGap`, as the Abilities
-window keeps it. A window beside the column covers nothing of it and keeps
-`InventoryWindows.SideBottom`, `ExperienceBar.ReservedBottom` plus the gap,
-above the experience bar's row, whose plate grows sideways with its texts. The
-column is `CombatHud.ColumnHalfWidth` to each side of the screen's centre: the
-widest of the bars at `HudSlotBarView.FullWidth`, the message line, the cast
-bar, and `ExperienceBar.GainRightReach`. The room follows the canvas size of
-the moment: `UiWindow.SetMaximumHeight` gets it when the windows redraw and
-whenever the canvas size changes, and an open window fits its body to the new
-room. At 1920 by 1080 the Equipment and Inventory windows stand beside the
-column and get 794 canvas units, which shows the Equipment window's paper doll
+gained-experience label; its body scrolls beyond that. The room follows the
+canvas size of the moment: `UiWindow.SetMaximumHeight` gets
+`HudWindowRoom.MaximumHeight` when the windows redraw and whenever the canvas
+size changes, and an open window fits its body to the new room. At 1920 by 1080
+the Equipment and Inventory windows stand beside the HUD's centre column and get
+794 canvas units, which shows the Equipment window's paper doll
 and stats block, a body of about 580, without scrolling, and the storage window
 stands over the right end of the bars and gets 520, so a full Bank scrolls. A
 canvas for 21:9 is 935 units high and leaves a window beside the column 649, so
@@ -3390,8 +3382,8 @@ Inventory and Equipment at the canvas sizes of 1920x1080, 1920x1200,
 2560x1080, and 1024x768 and checks that every window stands inside the canvas
 below that top and above the experience bar's row, that a window over the
 column ends above it, that Equipment and Inventory stand beside the column,
-and that the Bank reaches the bottom it keeps, `SideBottom` only at 2560x1080,
-and scrolls.
+and that the Bank reaches the bottom it keeps, `HudWindowRoom.SideBottom` only
+at 2560x1080, and scrolls.
 Each window stands on the window manager's stack with a canvas of its own in
 the `Windows` layer, and the inventory canvas itself draws only the tooltip and
 the dragged item, in the `Tooltips` layer above them. The canvas root only groups
@@ -6087,18 +6079,36 @@ bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
 the interaction panel, so it never draws over the bar, and rises at most
 `ExperienceBar.GainReach` above it.
 
+`HudWindowRoom` in `Ui/Hud` is the room that this stack leaves a window of the
+`Windows` layer, and the inventory windows, the Abilities window, and the quest
+windows all take their room from it. A window that stands over the HUD's centre
+column, or closer to it than `UiTheme.WindowGap`, keeps `HudWindowRoom.Bottom`
+above the bottom of the screen: `CombatHud.ReservedBottom` plus
+`ExperienceBar.GainReach` plus `HudWindowRoom.BottomGap`, so it never covers the
+bars, their message line, the cast bar, or a gained-experience label. A window
+beside the column covers nothing of it and keeps `HudWindowRoom.SideBottom`,
+`ExperienceBar.ReservedBottom` plus the gap, above the experience bar's row,
+whose plate grows sideways with its texts. The column is
+`CombatHud.ColumnHalfWidth` to each side of the screen's centre: the widest of
+the bars at `HudSlotBarView.FullWidth`, the message line, the cast bar, and
+`ExperienceBar.GainRightReach`. `HudWindowRoom.BottomOf` gives the bottom of a
+window at its place on a canvas of a width, and `HudWindowRoom.MaximumHeight`
+the height from `UiTheme.WindowTop` below the top of a canvas of a size down to
+that bottom, which a window's owner hands to `UiWindow.SetMaximumHeight` for the
+canvas size of the moment, so the window's body scrolls beyond it.
+
 `AbilitiesWindow` in `Ui/Hud`, which `ClientBootstrap` adds after the HUD and
 the `ToggleAbilities` action on `K` toggles through the window manager, is a
 `UiWindow` of `AbilitiesWindow.Width` on a canvas of its own in the `Windows`
 layer. It stands right of the center column that the interaction panel and the
 bar's message line keep: its left edge `AbilitiesWindow.Left` right of the
 canvas center, half the interaction panel and the game messages' column gap,
-and its bottom at `AbilitiesWindow.Bottom`, `AbilitiesWindow.BottomGap` above
-the highest point a gained-experience label reaches,
-`CombatHud.ReservedBottom + ExperienceBar.GainReach`. So the character, its
-fights, the bar, its message line, the interaction panel, and the game messages
-stay in view and a drag to the bar is short. It grows up to the room below
-`UiTheme.WindowTop`, scrolling beyond it, and fits again when the canvas size
+and its bottom at `HudWindowRoom.Bottom`, the bottom of a window over the
+column, above the highest point a gained-experience label reaches, as
+`HudWindowRoom` above describes. So the character, its fights, the bar, its
+message line, the interaction panel, and the game messages stay in view and a
+drag to the bar is short. It grows up to the room below `UiTheme.WindowTop`,
+scrolling beyond it, and fits again when the canvas size
 changes; at 1024x768 the canvas is about 1663 units wide, which leaves room for
 its 460 units beside the column. Its rows, `AbilityWindowRow`, are built once when it first opens, one
 per definition of `ClientAbilityCatalog` in ordinal id order: a tile in the look
@@ -6630,7 +6640,24 @@ Choosing the `quests` capability raises
 opens the quest dialog for the NPC of the open interaction and clears the
 message of an earlier interaction action. The dialog stands at the screen's
 left edge, or beside the Equipment window while that is open, because the
-Equipment window stands there too. The dialog and the log stand on the window
+Equipment window stands there too. The dialog and the log start at
+`UiTheme.WindowTop` below the top of the screen and grow down at most to the
+bottom that [`HudWindowRoom`](#combat-hud) gives each its place, like the
+inventory windows, and their bodies scroll beyond it. `QuestWindows` hands
+`HudWindowRoom.MaximumHeight` to both after every placement, since a window's
+bottom depends on where it stands, and again when the size of its canvas root
+changed since the last fit, which it checks when a quest window opens and every
+frame while one is open; an open window then fits its body to the new room. At
+1920 by 1080 the dialog at the screen's edge stands beside the HUD's centre
+column and grows down to `HudWindowRoom.SideBottom`, while the log beside it,
+and the dialog beside an open Equipment window, stand over the column and end
+at `HudWindowRoom.Bottom`. `QuestWindowFitTests` in `Tests/EditMode/Quests`
+opens a quest log and a quest dialog whose text is longer than any screen at the
+canvas sizes of 1920x1080, 1920x1200, 2560x1080, and 1024x768 and checks that
+each window stands inside the canvas below that top, ends at the bottom of its
+place, above the bars where it stands over the column, and scrolls the rest,
+and that the dialog and the log keep the bottom of their new places when an
+Equipment window opens and closes. The dialog and the log stand on the window
 manager's stack in the `Windows` layer with the inventory windows, so the newest
 of them draws on top, and the quest canvas itself draws only the tracker.
 The dialog lists the entries; an entry shows its text, the line of
