@@ -7,6 +7,34 @@ using System;
 namespace Mmorpg.GameProtocol
 {
     /// <summary>
+    /// Chat destination.
+    /// </summary>
+    public enum RealtimeChatChannel : byte
+    {
+        Say = 1,
+        Party = 2,
+        Shard = 3
+    }
+
+    /// <summary>
+    /// Result of a send or a session filter change.
+    /// </summary>
+    public enum RealtimeChatOutcome : byte
+    {
+        Sent = 1,
+        InvalidText = 2,
+        NoParty = 3,
+        SlowDown = 4,
+        NewAccount = 5,
+        ShardBusy = 6,
+        Muted = 7,
+        Silenced = 8,
+        Cleared = 9,
+        Unavailable = 10,
+        Unmuted = 11
+    }
+
+    /// <summary>
     /// An action in a party.
     /// </summary>
     public enum RealtimePartyIntentKind : byte
@@ -276,6 +304,130 @@ namespace Mmorpg.GameProtocol
         /// Time left to choose.
         /// </summary>
         public int SecondsLeft { get; }
+    }
+
+    /// <summary>
+    /// Request delivery on one channel.
+    /// </summary>
+    public sealed partial class RealtimeChatSend
+    {
+        public RealtimeChatSend(
+            ulong operationId,
+            RealtimeChatChannel channel,
+            string text)
+        {
+            OperationId = operationId;
+            Channel = channel;
+            Text = text;
+        }
+
+        /// <summary>
+        /// Client correlation id. Zero on unsolicited notices.
+        /// </summary>
+        public ulong OperationId { get; }
+
+        /// <summary>
+        /// Audience.
+        /// </summary>
+        public RealtimeChatChannel Channel { get; }
+
+        /// <summary>
+        /// Plain text.
+        /// </summary>
+        public string Text { get; }
+    }
+
+    /// <summary>
+    /// A single delivery, including the echo to the sender.
+    /// </summary>
+    public sealed partial class RealtimeChatMessage
+    {
+        public RealtimeChatMessage(
+            Guid messageId,
+            RealtimeChatChannel channel,
+            ulong senderEntityId,
+            string name,
+            string text)
+        {
+            MessageId = messageId;
+            Channel = channel;
+            SenderEntityId = senderEntityId;
+            Name = name;
+            Text = text;
+        }
+
+        /// <summary>
+        /// Server evidence id.
+        /// </summary>
+        public Guid MessageId { get; }
+
+        /// <summary>
+        /// Audience.
+        /// </summary>
+        public RealtimeChatChannel Channel { get; }
+
+        /// <summary>
+        /// Speaking entity.
+        /// </summary>
+        public ulong SenderEntityId { get; }
+
+        /// <summary>
+        /// Character name.
+        /// </summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Plain text.
+        /// </summary>
+        public string Text { get; }
+    }
+
+    /// <summary>
+    /// Acknowledgement or change of mute status.
+    /// </summary>
+    public sealed partial class RealtimeChatResult
+    {
+        public RealtimeChatResult(
+            ulong operationId,
+            RealtimeChatOutcome outcome,
+            long mutedUntil)
+        {
+            OperationId = operationId;
+            Outcome = outcome;
+            MutedUntil = mutedUntil;
+        }
+
+        /// <summary>
+        /// Client correlation id. Zero on unsolicited notices.
+        /// </summary>
+        public ulong OperationId { get; }
+
+        /// <summary>
+        /// Status.
+        /// </summary>
+        public RealtimeChatOutcome Outcome { get; }
+
+        /// <summary>
+        /// UTC Unix seconds or zero.
+        /// </summary>
+        public long MutedUntil { get; }
+    }
+
+    /// <summary>
+    /// Silence the sender for this session or clear all silences.
+    /// </summary>
+    public sealed partial class RealtimeChatSilence
+    {
+        public RealtimeChatSilence(
+            Guid messageId)
+        {
+            MessageId = messageId;
+        }
+
+        /// <summary>
+        /// A received message or empty to clear.
+        /// </summary>
+        public Guid MessageId { get; }
     }
 
     // Encoding, decoding, and validation of the Social family.
@@ -726,6 +878,336 @@ namespace Mmorpg.GameProtocol
             return true;
         }
 
+        /// <summary>
+        /// Request delivery on one channel.
+        /// </summary>
+        public static byte[] EncodeChatSend(RealtimeChatSend request)
+        {
+            if (!IsValidChatSend(request))
+            {
+                throw new ArgumentException("Chat send is invalid.", nameof(request));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ChatSend, SizeOfChatSend(request));
+            WriteChatSend(ref writer, request);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeChatSend(byte[] data, out RealtimeChatSend request, out string error)
+        {
+            request = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ChatSend, out var reader, out error)
+                || !TryReadChatSend(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidChatSend(decoded))
+            {
+                error = "Chat send is invalid.";
+                return false;
+            }
+
+            request = decoded;
+            return true;
+        }
+
+        private static void WriteChatSend(ref PacketWriter writer, RealtimeChatSend value)
+        {
+            writer.WriteUInt64(value.OperationId);
+            writer.WriteByte((byte)value.Channel);
+            writer.WriteString(value.Text);
+        }
+
+        private static int SizeOfChatSend(RealtimeChatSend value)
+        {
+            var size = 9;
+            size += StringSize(value.Text);
+            return size;
+        }
+
+        private static bool TryReadChatSend(ref PacketReader reader, out RealtimeChatSend value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadUInt64(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var channelByte, out error))
+            {
+                return false;
+            }
+
+            var channel = (RealtimeChatChannel)channelByte;
+
+            if (!reader.TryReadString(MaximumChatTextLength, out var text, out error, allowBlank: true))
+            {
+                return false;
+            }
+
+            value = new RealtimeChatSend(operationId, channel, text);
+            return true;
+        }
+
+        private static bool IsValidChatSend(RealtimeChatSend value)
+        {
+            if (value == null
+                || value.OperationId < 1
+                || !IsDefined(value.Channel)
+                || value.Text == null
+                || value.Text.Length > MaximumChatTextLength)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A single delivery, including the echo to the sender.
+        /// </summary>
+        public static byte[] EncodeChatMessage(RealtimeChatMessage value)
+        {
+            if (!IsValidChatMessage(value))
+            {
+                throw new ArgumentException("Chat message is invalid.", nameof(value));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ChatMessage, SizeOfChatMessage(value));
+            WriteChatMessage(ref writer, value);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeChatMessage(byte[] data, out RealtimeChatMessage value, out string error)
+        {
+            value = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ChatMessage, out var reader, out error)
+                || !TryReadChatMessage(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidChatMessage(decoded))
+            {
+                error = "Chat message is invalid.";
+                return false;
+            }
+
+            value = decoded;
+            return true;
+        }
+
+        private static void WriteChatMessage(ref PacketWriter writer, RealtimeChatMessage value)
+        {
+            writer.WriteGuid(value.MessageId);
+            writer.WriteByte((byte)value.Channel);
+            writer.WriteUInt64(value.SenderEntityId);
+            writer.WriteString(value.Name);
+            writer.WriteString(value.Text);
+        }
+
+        private static int SizeOfChatMessage(RealtimeChatMessage value)
+        {
+            var size = 25;
+            size += StringSize(value.Name);
+            size += StringSize(value.Text);
+            return size;
+        }
+
+        private static bool TryReadChatMessage(ref PacketReader reader, out RealtimeChatMessage value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var messageId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var channelByte, out error))
+            {
+                return false;
+            }
+
+            var channel = (RealtimeChatChannel)channelByte;
+
+            if (!reader.TryReadUInt64(out var senderEntityId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumPartyNameLength, out var name, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadString(MaximumChatTextLength, out var text, out error, allowBlank: true))
+            {
+                return false;
+            }
+
+            value = new RealtimeChatMessage(messageId, channel, senderEntityId, name, text);
+            return true;
+        }
+
+        private static bool IsValidChatMessage(RealtimeChatMessage value)
+        {
+            if (value == null
+                || value.MessageId == Guid.Empty
+                || !IsDefined(value.Channel)
+                || value.SenderEntityId < 1
+                || string.IsNullOrWhiteSpace(value.Name)
+                || value.Name.Length > MaximumPartyNameLength
+                || value.Text == null
+                || value.Text.Length > MaximumChatTextLength)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Acknowledgement or change of mute status.
+        /// </summary>
+        public static byte[] EncodeChatResult(RealtimeChatResult value)
+        {
+            if (!IsValidChatResult(value))
+            {
+                throw new ArgumentException("Chat result is invalid.", nameof(value));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ChatResult, 17);
+            WriteChatResult(ref writer, value);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeChatResult(byte[] data, out RealtimeChatResult value, out string error)
+        {
+            value = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ChatResult, out var reader, out error)
+                || !TryReadChatResult(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidChatResult(decoded))
+            {
+                error = "Chat result is invalid.";
+                return false;
+            }
+
+            value = decoded;
+            return true;
+        }
+
+        private static void WriteChatResult(ref PacketWriter writer, RealtimeChatResult value)
+        {
+            writer.WriteUInt64(value.OperationId);
+            writer.WriteByte((byte)value.Outcome);
+            writer.WriteInt64(value.MutedUntil);
+        }
+
+        private static bool TryReadChatResult(ref PacketReader reader, out RealtimeChatResult value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadUInt64(out var operationId, out error))
+            {
+                return false;
+            }
+
+            if (!reader.TryReadByte(out var outcomeByte, out error))
+            {
+                return false;
+            }
+
+            var outcome = (RealtimeChatOutcome)outcomeByte;
+
+            if (!reader.TryReadInt64(out var mutedUntil, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeChatResult(operationId, outcome, mutedUntil);
+            return true;
+        }
+
+        private static bool IsValidChatResult(RealtimeChatResult value)
+        {
+            if (value == null
+                || !IsDefined(value.Outcome)
+                || value.MutedUntil < 0)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Silence the sender for this session or clear all silences.
+        /// </summary>
+        public static byte[] EncodeChatSilence(RealtimeChatSilence value)
+        {
+            if (!IsValidChatSilence(value))
+            {
+                throw new ArgumentException("Chat silence is invalid.", nameof(value));
+            }
+
+            var writer = StartPacket(RealtimeMessageType.ChatSilence, 16);
+            WriteChatSilence(ref writer, value);
+            return writer.Finish();
+        }
+
+        public static bool TryDecodeChatSilence(byte[] data, out RealtimeChatSilence value, out string error)
+        {
+            value = null;
+            if (!TryStartPacket(data, RealtimeMessageType.ChatSilence, out var reader, out error)
+                || !TryReadChatSilence(ref reader, out var decoded, out error)
+                || !reader.TryFinish(out error))
+            {
+                return false;
+            }
+
+            if (!IsValidChatSilence(decoded))
+            {
+                error = "Chat silence is invalid.";
+                return false;
+            }
+
+            value = decoded;
+            return true;
+        }
+
+        private static void WriteChatSilence(ref PacketWriter writer, RealtimeChatSilence value)
+        {
+            writer.WriteGuid(value.MessageId);
+        }
+
+        private static bool TryReadChatSilence(ref PacketReader reader, out RealtimeChatSilence value, out string error)
+        {
+            value = null;
+            if (!reader.TryReadGuid(out var messageId, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeChatSilence(messageId);
+            return true;
+        }
+
+        private static bool IsValidChatSilence(RealtimeChatSilence value)
+        {
+            if (value == null)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private static void WritePartyMember(ref PacketWriter writer, RealtimePartyMember value)
         {
             writer.WriteUInt64(value.SeatId);
@@ -842,6 +1324,16 @@ namespace Mmorpg.GameProtocol
         private static bool IsDefined(RealtimePartyLootStatus value)
         {
             return (byte)value >= 1 && (byte)value <= 4;
+        }
+
+        private static bool IsDefined(RealtimeChatChannel value)
+        {
+            return (byte)value >= 1 && (byte)value <= 3;
+        }
+
+        private static bool IsDefined(RealtimeChatOutcome value)
+        {
+            return (byte)value >= 1 && (byte)value <= 11;
         }
     }
 }

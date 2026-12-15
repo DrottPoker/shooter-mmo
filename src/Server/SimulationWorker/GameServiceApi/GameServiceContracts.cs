@@ -32,6 +32,14 @@ public sealed record ConsumedSimulationJoinTicketResponse(
 {
     public bool IsSyntheticBot { get; init; }
 
+    public SyntheticPlayerSpawn? SyntheticSpawn { get; init; }
+
+    public DateTime? AccountCreatedAt { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public string? ChatMuteReason { get; init; }
+
     // The lease duration lets the worker set a deadline on its own clock, so clock
     // differences between the worker and the database never move the deadline.
     public long SessionLeaseDurationMilliseconds { get; init; }
@@ -66,6 +74,9 @@ public sealed record ConsumedSimulationJoinTicketResponse(
     // datagrams. The join zeroes it once it derived them.
     public byte[] TransportKey { get; init; } = [];
 }
+
+// Optional nonpersistent start supplied by the stress authority.
+public sealed record SyntheticPlayerSpawn(string CollisionRevision, float X, float Z);
 
 // A character's saved place and vitals: the World and its collision revision when the state was
 // saved, the position and facing as the simulation's floats, and health and mana.
@@ -221,6 +232,10 @@ public sealed record SimulationSessionLeaseResponse(
     // A heartbeat's code for how the session's account session ended, account_session_replaced or
     // account_session_ended, or null while it is valid. The session goes on for the body.
     public string? AccountSessionEnded { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public string? ChatMuteReason { get; init; }
 }
 
 // VendorProfileId is the vendor profile of the validated vendor capability, or null.

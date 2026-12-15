@@ -74,6 +74,18 @@ namespace Mmorpg.Client.Tests.EditMode
                     hub => hub.Looks.TrySendAppearanceIntent(AppearanceIntent()),
                     () => RealtimeProtocol.EncodeAppearanceIntent(AppearanceIntent()));
                 yield return new SendCase(
+                    "TrySendChat",
+                    hub => hub.Chat.TrySend(ChatSend()),
+                    () => RealtimeProtocol.EncodeChatSend(ChatSend()),
+                    RealtimeProtocol.SocialChannel,
+                    DeliveryMethod.ReliableOrdered);
+                yield return new SendCase(
+                    "TrySilence",
+                    hub => hub.Chat.TrySilence(G(99)),
+                    () => RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99))),
+                    RealtimeProtocol.SocialChannel,
+                    DeliveryMethod.ReliableOrdered);
+                yield return new SendCase(
                     "TrySendPartyIntent",
                     hub => hub.Party.TrySendPartyIntent(PartyIntent()),
                     () => RealtimeProtocol.EncodePartyIntent(PartyIntent()),
@@ -136,6 +148,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Invalid("no admin intent", hub => hub.Admin.TrySendAdminIntent(null));
                 yield return Invalid("no appearance intent", hub => hub.Looks.TrySendAppearanceIntent(null));
                 yield return Invalid("no party intent", hub => hub.Party.TrySendPartyIntent(null));
+                yield return Invalid("no chat request", hub => hub.Chat.TrySend(null));
                 yield return Invalid("no quest intent", hub => hub.Quests.TrySendQuestIntent(null));
                 yield return Invalid("no combat intent", hub => hub.Combat.TrySendCombatIntent(null));
                 yield return Invalid("no ability intent", hub => hub.Combat.TrySendAbilityIntent(null));

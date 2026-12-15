@@ -80,6 +80,14 @@ public interface ISimulationBotRealtimeObserver
     {
     }
 
+    void OnChatResult(RealtimeChatResult result)
+    {
+    }
+
+    void OnChatMessage(RealtimeChatMessage message)
+    {
+    }
+
     void OnAdminIntentResult(RealtimeAdminIntentResult result)
     {
     }

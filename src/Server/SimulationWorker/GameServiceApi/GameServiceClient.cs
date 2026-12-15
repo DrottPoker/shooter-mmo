@@ -773,6 +773,9 @@ public sealed class GameServiceClient(
             // Nor a stored action bar.
             && (response.ActionBar is null
                 || (!response.IsSyntheticBot && HasSlotCount(response.ActionBar.Slots, CharacterActionBarStore.SlotCount)))
+            && (response.SyntheticSpawn is not { } spawn
+                || (response.IsSyntheticBot && !string.IsNullOrWhiteSpace(spawn.CollisionRevision)
+                    && IsFiniteCoordinate(spawn.X) && IsFiniteCoordinate(spawn.Z)))
             // A development bot has no stored place or vitals.
             && (response.SavedState is null || (!response.IsSyntheticBot && IsValidSavedState(response.SavedState)))
             // Nor a level.

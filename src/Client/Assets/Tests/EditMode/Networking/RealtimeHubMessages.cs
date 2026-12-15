@@ -504,6 +504,21 @@ namespace Mmorpg.Client.Tests.EditMode
             return new RealtimePartyInvitation(7, "Amber");
         }
 
+        public static RealtimeChatMessage ChatMessage()
+        {
+            return new RealtimeChatMessage(G(99), RealtimeChatChannel.Say, 1, "Hero", "Hello");
+        }
+
+        public static RealtimeChatSend ChatSend()
+        {
+            return new RealtimeChatSend(1, RealtimeChatChannel.Say, "Hello");
+        }
+
+        public static RealtimeChatResult ChatResult()
+        {
+            return new RealtimeChatResult(1, RealtimeChatOutcome.Sent, 0);
+        }
+
         public static RealtimePartyLootRoll PartyLootRoll()
         {
             return new RealtimePartyLootRoll(9, "material.wolf_pelt", 2, RealtimePartyLootStatus.Open, 30);

@@ -55,6 +55,17 @@ internal sealed class PartyFeature
         });
     }
 
+    public SessionSilences Silences { get; } = new();
+
+    public void WithdrawSilenced(ActiveSimulationSession recipient)
+    {
+        if (offers.TryGetValue(recipient.CharacterId, out var offer)
+            && TryOnline(offer.FromEntity, out var sender) && Silences.Contains(recipient, sender.AccountId))
+        {
+            Withdraw(recipient.CharacterId, offer);
+        }
+    }
+
     private uint Now => core.Clock.ServerTick;
 
     public static void AddRoute(RealtimeMessageRoutes routes, RealtimeMessageHandler handler)
@@ -110,7 +121,8 @@ internal sealed class PartyFeature
     {
         var from = actor.Session.CharacterId;
         if (actor.Session.IsSyntheticBot || target == actor.NetworkEntityId || !core.Presence.IsVisibleTo(peerId, target)
-            || !TryOnline(target, out var recipient) || recipient.IsSyntheticBot)
+            || !TryOnline(target, out var recipient) || recipient.IsSyntheticBot
+            || Silences.Contains(recipient, actor.Session.AccountId))
         {
             return Notice.Unavailable;
         }

@@ -8,6 +8,7 @@ internal static class AccountsSchemaMigrations
 {
     public static IReadOnlyList<DatabaseMigration> All { get; } =
     [
-        new(AccountSessionRetentionIndexMigration.Id, AccountSessionRetentionIndexMigration.Sql)
+        new(AccountSessionRetentionIndexMigration.Id, AccountSessionRetentionIndexMigration.Sql),
+        new(ChatMuteMigration.Id, ChatMuteMigration.Sql)
     ];
 }

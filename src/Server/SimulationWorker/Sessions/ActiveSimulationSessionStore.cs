@@ -236,7 +236,9 @@ public sealed class ActiveSimulationSessionStore(TimeProvider? timeProvider = nu
         Guid simulationSessionId,
         string simulationSessionToken,
         long requestedTimestamp,
-        TimeSpan leaseDuration)
+        TimeSpan leaseDuration,
+        DateTime? chatMutedUntil = null,
+        string? chatMuteReason = null)
     {
         lock (syncRoot)
         {
@@ -254,6 +256,8 @@ public sealed class ActiveSimulationSessionStore(TimeProvider? timeProvider = nu
             sessionsByCharacterId[characterId] = session with
             {
                 Lease = lease,
+                ChatMutedUntil = chatMutedUntil,
+                ChatMuteReason = chatMuteReason,
                 SessionExpiresAt = ReportedExpiry(lease)
             };
             return true;

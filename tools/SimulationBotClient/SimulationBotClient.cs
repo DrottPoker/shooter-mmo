@@ -167,6 +167,12 @@ public sealed class SimulationBotClient : IDisposable
         return session.SendWorldInteraction(intent);
     }
 
+    public bool SendChat(RealtimeChatSend request)
+    {
+        ThrowIfDisposed();
+        return session.SendChat(request);
+    }
+
     public bool SendAdminIntent(RealtimeAdminIntent intent)
     {
         ThrowIfDisposed();

@@ -24,6 +24,8 @@ internal static class RealtimeShutdownOrder
     // Drop the Shard's invitations and seats before the peers.
     public const int Parties = 275;
 
+    public const int Chat = 280;
+
     // Clears the peer table, then the interest state, the bindings, and the entities that the
     // peers and combat referred to.
     public const int Peers = 300;

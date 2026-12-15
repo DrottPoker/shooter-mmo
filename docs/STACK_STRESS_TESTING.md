@@ -19,6 +19,7 @@ does after joining:
 | Workload | Supported mode | Durable item traffic | Movement pattern | Primary use |
 | --- | --- | :---: | --- | --- |
 | `lifecycle` | `worker-only`, `full-stack` | No | Square walking loop | Preserve the comparable admission and realtime baseline |
+| `chat` | `worker-only`, `full-stack` | No | Square walking loop | Stress Shard broadcasts and measure the echo |
 | `inventory` | `full-stack` | Yes | Square walking loop | Relocate one item between Permanent Inventory slots |
 | `loot-hotspot` | `full-stack` | Yes | Stand at the shared corpse | Contend on one player's corpse with deposit and partial loot |
 | `mixed-gameplay` | `full-stack` | Yes | Step back and forth beside the corpse | Combine movement, inventory relocation, corpse deposit, and corpse loot |
@@ -114,6 +115,21 @@ PostgreSQL custody. Gameplay workloads use guarded Development-only fixture
 routes only to create each bot's initial items and, for the loot workloads, the
 shared durable corpse, which one extra fixture account sets up before the ramp.
 The measured gameplay operations never call those routes.
+
+### Chat Workload
+
+Every bot tries a Shard message every 30 seconds, staggered across 500
+slots. The `chat-500` worker-only scenario places four groups on separate
+grounds of Development World 2 through synthetic ticket positions. They
+all receive Shard chat while their movement snapshots remain local.
+The old spawn-only crowd case remains available with `worker-only-500`.
+Full-stack chat uses normal account creation and needs no inventory fixture.
+
+The generator report counts every received Shard copy in
+`gameplay.chatDeliveries`. The `shard_chat` operation ends on the sender's
+echo or an explicit refusal. The latency summary includes both. Rate
+refusals and a busy Shard count as expected rejections. An accepted send
+without an echo times out. No chat text appears in the report.
 
 ### What A Dense Run Exercises
 
@@ -349,7 +365,7 @@ sets is an error.
 | --- | --- |
 | `description` | What the scenario measures |
 | `mode` | `worker-only` or `full-stack` |
-| `workload` | `lifecycle`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`; worker-only runs only `lifecycle` |
+| `workload` | `lifecycle`, `chat`, `inventory`, `loot-hotspot`, `mixed-gameplay`, or `playing`. Worker-only supports `lifecycle` and `chat` |
 | `shardId`, `worldId` | The Shard the worker registers and its World |
 | `generator` | Generator options without their dashes and their integer values: `bots` and `duration-seconds` are required, and `ramp-step`, `ramp-interval-seconds`, `http-concurrency`, `session-validation-requests-per-bot`, the operation intervals and timeouts, `report-interval-seconds`, `seed`, and the other shape options of the [Command Reference](#command-reference) are allowed |
 | `workerSettings` | Extra worker environment variables, such as `SimulationWorker__ItemInteraction__DurableCorpseRefreshSeconds` |
@@ -364,6 +380,7 @@ sets is an error.
 | `smoke` | full-stack `mixed-gameplay` | 10 bots in one step, 40 s steady; a tooling check |
 | `worker-only-200` | worker-only `lifecycle` | 200 bots in steps of 50 five seconds apart, 60 s steady, 2 poll threads |
 | `worker-only-500` | worker-only `lifecycle` | 500 bots in steps of 100 five seconds apart, 60 s steady, 4 poll threads |
+| `chat-500` | worker-only `chat` | 500 bots in four groups, 60 s steady, 4 poll threads |
 | `mixed-100` | full-stack `mixed-gameplay` | 100 bots, 32-way admission, steps of 25 ten seconds apart, 120 s steady |
 | `mixed-250` | full-stack `mixed-gameplay` | 250 bots, 64-way admission, steps of 50 five seconds apart, 60 s steady, 2 poll threads; it completes and fails the operation time of its one shared corpse, as [What Limits The Next Tier](#what-limits-the-next-tier) describes |
 | `session-cache-on`, `session-cache-off` | full-stack `lifecycle` | The [Redis Session-cache A/B Baseline](#redis-session-cache-ab-baseline) |

@@ -8,6 +8,18 @@ namespace Mmorpg.SharedTests
     {
         private static void RegisterSocial(Registry r)
         {
+            r.Vector("Social/ChatSend/sample", RealtimeMessageType.ChatSend, () => RealtimeProtocol.EncodeChatSend(
+                new RealtimeChatSend(1, RealtimeChatChannel.Say, "A")));
+            r.Vector("Social/ChatMessage/sample", RealtimeMessageType.ChatMessage, () => RealtimeProtocol.EncodeChatMessage(
+                new RealtimeChatMessage(G(1), RealtimeChatChannel.Say, 1, "A", "B")));
+            r.Vector("Social/ChatResult/sample", RealtimeMessageType.ChatResult, () => RealtimeProtocol.EncodeChatResult(
+                new RealtimeChatResult(1, RealtimeChatOutcome.Sent, 0)));
+            r.Vector("Social/ChatSilence/sample", RealtimeMessageType.ChatSilence, () => RealtimeProtocol.EncodeChatSilence(
+                new RealtimeChatSilence(G(1))));
+            r.Rejects("Social/ChatSend/unknown", Wire.Message(RealtimeMessageType.ChatSend).U64(1).U8(4).U8(0).U8(0));
+            r.RejectsEncode("Social/ChatSend/long", () => RealtimeProtocol.EncodeChatSend(
+                new RealtimeChatSend(1, RealtimeChatChannel.Say, new string('A', 401))));
+
             const RealtimeMessageType intent = RealtimeMessageType.PartyIntent;
             const RealtimeMessageType state = RealtimeMessageType.PartyState;
             const RealtimeMessageType invitation = RealtimeMessageType.PartyInvitation;

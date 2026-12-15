@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "24b20cdfc142bd5d93f51d61bfae0f9cef3a987f9d9d61ad06968bf16b680e00",
+  "revision": "717c6d44763ec3100643aa4bc55b37202441a656cc09cbb00c904402bc62dd4c",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -307,6 +307,74 @@
     {
       "key": "ui/characters/unknown-body",
       "text": "Unknown body"
+    },
+    {
+      "key": "ui/chat/alone",
+      "text": "Join a party to use party chat."
+    },
+    {
+      "key": "ui/chat/bubbles",
+      "text": "Bubbles"
+    },
+    {
+      "key": "ui/chat/busy",
+      "text": "Shard chat is busy. Please try again shortly."
+    },
+    {
+      "key": "ui/chat/clear",
+      "text": "Unsilence all"
+    },
+    {
+      "key": "ui/chat/cleared",
+      "text": "You cleared all session silences."
+    },
+    {
+      "key": "ui/chat/command",
+      "text": "Use /say, /party or /shard."
+    },
+    {
+      "key": "ui/chat/hint",
+      "text": "Enter to chat   /s   /p   /shard"
+    },
+    {
+      "key": "ui/chat/invalid",
+      "text": "Enter 1 to 200 characters on one line."
+    },
+    {
+      "key": "ui/chat/muted",
+      "text": "Chat muted until {time}. You can still read."
+    },
+    {
+      "key": "ui/chat/party",
+      "text": "Party"
+    },
+    {
+      "key": "ui/chat/say",
+      "text": "Say"
+    },
+    {
+      "key": "ui/chat/silence",
+      "text": "Silence for this session"
+    },
+    {
+      "key": "ui/chat/silenced",
+      "text": "You silenced this player for this session."
+    },
+    {
+      "key": "ui/chat/slow",
+      "text": "Please wait before sending another message."
+    },
+    {
+      "key": "ui/chat/unavailable",
+      "text": "This chat action is unavailable."
+    },
+    {
+      "key": "ui/chat/unmuted",
+      "text": "You can write in chat again."
+    },
+    {
+      "key": "ui/chat/young",
+      "text": "New accounts can write in Shard chat once every 15 seconds."
     },
     {
       "key": "ui/combat/arrows",

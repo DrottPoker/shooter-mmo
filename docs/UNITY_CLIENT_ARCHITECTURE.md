@@ -1183,6 +1183,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
 | `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice`, `PartyLootRoll` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, `PartyLootRollReceived`, pending rolls, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
+| `IChatConnection` | `ChatMessage`, `ChatResult` | `ChatMessageReceived`, `ChatResultReceived`, `Cleared`, current history and mute deadline | `TrySend`, `TrySilence` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1360,7 +1361,7 @@ snapshot delivery, as [Channels](REALTIME_PROTOCOL.md#channels) describes:
   (3) and social (4) streams. Session carries joins, leave answers and
   disconnects. World carries presence, looks, corpses and combat. Owner
   carries character operations, results and state, followed by a leave
-  request. Social carries party messages independently of those operations.
+  request. Social carries party and chat messages independently of those operations.
 - Channel 1 uses sequenced delivery for redundant movement input batches. A
   batch also carries the path of its newest input until an owner snapshot
   confirms that path, so a path can never arrive after the inputs that name it.
@@ -5625,6 +5626,16 @@ and the local body holds and swings the tool of its Tool slot, as
 [Attachments, Tools, And Weapons](#attachments-tools-and-weapons) describes; other
 clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
+
+## Chat Client
+
+`ChatConnection` keeps up to 100 deliveries for the current connection.
+`ChatHud` filters that list below the game notices and hands visible Say
+lines to a pool of eight `SpeechBubbles`. The bubbles use the same visible
+body lookup as targeting. All three text surfaces disable rich text and
+control sequence parsing. The single-line field uses the window manager's
+keyboard capture. Only an accepted result matching the submitted draft
+clears it. See [the chat window](SOCIAL_SYSTEM_DESIGN.md#the-chat-window).
 
 ## Party Client
 

@@ -1,0 +1,16 @@
+{
+  "description": "500 moving clients in four groups sending staggered Shard messages above the global limit for a minute.",
+  "mode": "worker-only",
+  "workload": "chat",
+  "shardId": "local-shard-2",
+  "worldId": "development-world-2",
+  "generator": {
+    "bots": 500,
+    "ramp-step": 100,
+    "ramp-interval-seconds": 5,
+    "duration-seconds": 60,
+    "report-interval-seconds": 10,
+    "seed": 1337,
+    "poll-threads": 4
+  }
+}

@@ -62,7 +62,8 @@ internal sealed class CombatTickFixture : IDisposable
         AbilityCatalogRuntimeDocument? abilities = null,
         uint startTick = 0,
         TimeProvider? barClock = null,
-        bool appearanceChanges = false)
+        bool appearanceChanges = false,
+        TimeProvider? chatClock = null)
     {
         SessionStore = new ActiveSimulationSessionStore(metrics: Presence);
         Config = RealtimeServerHarness.CreateConfig(27015, new RealtimeServerHarnessOptions
@@ -190,7 +191,8 @@ internal sealed class CombatTickFixture : IDisposable
         var parties = new PartyRoster();
         var combat = new CombatFeature(Core, dependencies, playerCombat, questProgress, corpses, worldActorFeature, parties);
         progression.AddHooks(Core.Registries);
-        _ = new PartyFeature(Core, parties, combat.Combat, progression.Replicator);
+        var invitations = new PartyFeature(Core, parties, combat.Combat, progression.Replicator);
+        _ = new ChatFeature(Core, parties, invitations, chatClock);
         if (sessions)
         {
             PersistenceFeature.Add(

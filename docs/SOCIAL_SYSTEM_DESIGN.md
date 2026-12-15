@@ -12,9 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first two slices](#first-slices) are playable on a single Shard.
-Parties and shared rewards are **Implemented**. Chat and the separate
-SocialService are still planned. [Decisions](#decisions) are settled.
+The [first three slices](#first-slices) are playable on a single Shard.
+Parties, shared rewards and Shard chat are **Implemented**.
+SocialService is still planned. [Decisions](#decisions) are settled.
 The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
@@ -222,7 +222,7 @@ loot and XP sharing apply only to tagged Mobs.
 
 ### Channels
 
-**Proposed**
+**Implemented**
 
 | Channel | Reaches | Written with |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ called world chat, because several Shards run the same
 
 ### Limits
 
-**Proposed**
+**Implemented**
 
 | Limit | Value |
 | --- | --- |
@@ -265,8 +265,8 @@ called world chat, because several Shards run the same
   once and spreads the sends over ticks within a budget, so a burst of chat
   never takes a tick from the simulation. When the queue is full, new messages
   on the Shard channel are refused while say and party chat go on.
-- The stress tool gets a chat workload, and the Shard limits are set from what
-  it measures.
+- The [chat workload](STACK_STRESS_TESTING.md#chat-workload) measures delivery
+  under load. The limits remain tuning points.
 
 ### Text Rules
 
@@ -278,20 +278,24 @@ called world chat, because several Shards run the same
 
 ### The Chat Window
 
-**Proposed**
+**Implemented**
 
 - The chat window sits in the lower left corner, one list with a color per
   channel and a filter per channel. Like every window it fits each screen size.
 - `Enter` opens the input field with the channel used last, and `Enter` again
   sends and gives the keyboard back to the World. `Escape` leaves the field and
   keeps its text.
-- A right-click on a name offers `Invite to party`, `Send message`,
-  `Add friend` and `Block`. Each message has a `Report` action.
+- A right-click on a message offers `Invite to party` for the usual visible
+  target and `Silence for this session`. The latter hides future messages and
+  invitations from that account for the simulation session, including a
+  reconnect. `Unsilence all` clears the filter. The limit is 200 accounts.
+  A message must still be in the worker's evidence window to silence its
+  sender. The client never receives the sender's account id.
 - Say also appears in a speech bubble above a visible speaker. Players can
   turn bubbles off and keep reading Say in the window. Both views use the
   same delivered message and respect the Say filter and blocks.
-- Private messages show in the same window in a color of their own, so a player
-  has one place to read.
+- Later slices add `Send message`, `Add friend`, permanent `Block` and
+  `Report`. Private messages will use the same window.
 
 ## Friends And Private Messages
 
@@ -631,7 +635,7 @@ Each slice is playable by itself. The first three need no new process.
    party frames and friendly targeting between members.
 2. **Implemented**. Shared kills with protected credit, party loot, quest progress, experience
    and world boss credit for healers.
-3. Shard chat with channels, optional Say bubbles, account and character
+3. **Implemented**. Shard chat with channels, optional Say bubbles, account and character
    limits, session silencing, chat mutes and a chat workload for stress tests.
 4. SocialService with tickets, session checks, bounded queues, friends,
    account blocks, Shard filters, presence and privacy controls.

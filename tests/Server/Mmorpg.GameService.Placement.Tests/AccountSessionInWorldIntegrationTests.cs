@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Mmorpg.GameService.Accounts;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Testing;
 using Mmorpg.Testing;
@@ -15,6 +17,31 @@ public sealed class AccountSessionInWorldIntegrationTests
 
     private static readonly TimeSpan MustFinishWithin = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan MustStillWaitAfter = TimeSpan.FromSeconds(1.5);
+
+    [PostgresIntegrationFact]
+    public async Task ChatPolicyFollowsTheAccountFromJoinThroughHeartbeat()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var id = player.Registration.AccountId;
+        await using var services = new ServiceCollection().AddSingleton(context.DataSource).BuildServiceProvider();
+        Assert.Equal(1, await ChatCommandLine.TryRunAsync(services, ["chat-mute", id.ToString(), "60", "free text"]));
+        Assert.Equal(0, await ChatCommandLine.TryRunAsync(services, ["chat-mute", id.ToString(), "60", "spam"]));
+        var session = await JoinAsync(context, player);
+        Assert.NotNull(session.AccountCreatedAt);
+        Assert.True(session.ChatMutedUntil > session.AccountCreatedAt);
+        Assert.Equal("spam", session.ChatMuteReason);
+        var lease = (await context.HeartbeatSessionAsync(
+            session.SimulationSessionId, session.SimulationSessionToken, WorkerId, RuntimeId)).Lease;
+        Assert.Equal(session.ChatMutedUntil, lease!.ChatMutedUntil);
+        Assert.Equal("spam", lease.ChatMuteReason);
+
+        Assert.Equal(0, await ChatCommandLine.TryRunAsync(services, ["chat-unmute", id.ToString()]));
+        lease = (await context.HeartbeatSessionAsync(
+            session.SimulationSessionId, session.SimulationSessionToken, WorkerId, RuntimeId)).Lease;
+        Assert.Null(lease!.ChatMutedUntil);
+        Assert.Null(lease.ChatMuteReason);
+    }
 
     [PostgresIntegrationFact]
     public async Task TheHeartbeatMovesTheIdleEndOfAPlayerInTheWorldAtMostOnceAnHour()

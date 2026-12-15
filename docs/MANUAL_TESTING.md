@@ -3151,6 +3151,39 @@ Give the character the Equipment Test Pack.
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
 
+## Shard Chat
+
+Use the [party setup](#parties) with two accounts in sight on Local Shard 1.
+No assets or scenes need editing. Use matching builds of all participants.
+
+1. Press Enter, type `/s Hello <b>team</b>` and press Enter again. Check
+   both clients for one copy, with the real name, literal tags and a Say
+   bubble. Check that hotkeys work again after sending. Turn off Bubbles,
+   then Say. Only the latter should hide the line in the list too.
+2. Walk over 30 m away. Say stops reaching the other character. Before
+   grouping, `/p ready` shows a refusal and keeps the text. Group up and
+   send again. It reaches the other member even at a distance. Start a
+   draft, press Escape, then Enter. The draft and last channel remain.
+3. Send `/shard Hello`. The real Shard name labels it. On a new account
+   immediately repeat it and check the wait notice and retained input.
+   Rejoin the World. There is no replay and the wait still applies.
+4. Right-click a received line and silence the sender. Check that messages
+   and new party invitations from that account stop. Choose Unsilence all
+   and check that they resume.
+5. On a disposable stack set and lift a mute with the
+   [operator commands](SERVICE_FEATURES.md#shard-chat). Allow a session
+   heartbeat after each change. While muted the account sees a local end
+   time and can read, move and play, but every send is refused.
+
+Run the repeatable load check with the local stack stopped.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Load.ps1 -Scenario chat-500
+```
+
+Check the [chat measures](STACK_STRESS_TESTING.md#chat-workload) for successful
+echoes, bounded refusals, nonzero deliveries and no unexpected failures.
+
 ## Parties
 
 Start the local services in separate terminals at the repository root.

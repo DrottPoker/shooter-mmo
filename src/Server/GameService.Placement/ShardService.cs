@@ -546,6 +546,9 @@ internal sealed class ShardService(
             {
                 SessionLeaseDurationMilliseconds = leaseLifetimeSeconds * 1_000L,
                 SessionGeneration = simulationSession.Generation,
+                AccountCreatedAt = joinTicket.AccountCreatedAt,
+                ChatMutedUntil = joinTicket.ChatMutedUntil,
+                ChatMuteReason = joinTicket.ChatMuteReason,
                 Equipment = carryState.Equipment,
                 Appearance = appearance is null ? null : SimulationAppearance.From(appearance),
                 AbilityBar = abilityBar is null ? null : SimulationAbilityBar.From(abilityBar),
@@ -910,8 +913,12 @@ internal sealed class ShardService(
                    ticket.simulation_worker_id as "WorkerId",
                    ticket.worker_runtime_id as "WorkerRuntimeId",
                    ticket.simulation_session_id as "TargetSimulationSessionId",
-                   ticket.transport_key as "TransportKey"
+                   ticket.transport_key as "TransportKey",
+                   policy.created_at as "AccountCreatedAt",
+                   policy.chat_muted_until as "ChatMutedUntil",
+                   policy.chat_mute_reason as "ChatMuteReason"
             from simulation_join_tickets ticket
+            join {AccountsSql.ChatPolicy} policy on policy.id = ticket.account_id
             join {CharactersSql.ActiveCharacters} character
               on character.id = ticket.character_id
             join shards shard on shard.id = ticket.shard_id
@@ -1124,7 +1131,10 @@ internal sealed class ShardService(
         string WorkerId,
         string WorkerRuntimeId,
         Guid? TargetSimulationSessionId,
-        byte[] TransportKey);
+        byte[] TransportKey,
+        DateTime AccountCreatedAt,
+        DateTime? ChatMutedUntil,
+        string? ChatMuteReason);
 
     private sealed record WorkerVersionsRow(
         int ProtocolVersion,

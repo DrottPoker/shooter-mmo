@@ -1180,6 +1180,7 @@ topology names.
 | 54 | `202612131300_character_ability_bars` | Characters |
 | 55 | `202612141200_character_action_bars` | Characters |
 | 56 | `202612151200_mob_kill_currency` | Characters |
+| 57 | `202612160900_account_chat_mute` | Accounts |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.

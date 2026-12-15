@@ -181,7 +181,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             Interlocked.Increment(ref provisionedBots);
 
             FullStackCharacterInventoryResponse? inventory = null;
-            if (options.Workload != StressWorkloadProfile.Lifecycle)
+            if (options.Workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
             {
                 var fixture = await client.SeedInventoryFixtureAsync(
                     registration.SessionToken,

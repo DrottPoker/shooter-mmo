@@ -30,6 +30,14 @@ public sealed record ActiveSimulationSession(
 {
     public bool IsSyntheticBot { get; init; }
 
+    public SyntheticPlayerSpawn? SyntheticSpawn { get; init; }
+
+    public DateTime? AccountCreatedAt { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public string? ChatMuteReason { get; init; }
+
     // The character's saved place and vitals when this session started, or null when it has none.
     public SimulationSavedCharacterState? SavedState { get; init; }
 
@@ -75,6 +83,10 @@ public sealed record ActiveSimulationSession(
             ticket.IsReconnect)
         {
             IsSyntheticBot = ticket.IsSyntheticBot,
+            SyntheticSpawn = ticket.SyntheticSpawn,
+            AccountCreatedAt = ticket.AccountCreatedAt,
+            ChatMutedUntil = ticket.ChatMutedUntil,
+            ChatMuteReason = ticket.ChatMuteReason,
             SavedState = ticket.SavedState,
             Progression = ticket.Progression,
             Generation = ticket.SessionGeneration,

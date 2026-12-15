@@ -84,6 +84,9 @@ internal static class SimulationTickOrder
     // show while saving is paused.
     public const int GameServiceAvailability = 1150;
 
+    // Drain queued chat after replication and before the checkpoint.
+    public const int Chat = 1175;
+
     // Collects the players whose place or vitals changed at the checkpoint interval, on the first
     // free tick once it is due, last, so it sees this tick's movement, damage, deaths, and
     // respawns.

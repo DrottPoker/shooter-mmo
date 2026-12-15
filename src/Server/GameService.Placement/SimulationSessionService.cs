@@ -132,6 +132,7 @@ internal sealed class SimulationSessionService(
                         end)
                 where character_simulation_sessions.id = any(@LockedSessionIds)
                 returning character_simulation_sessions.id,
+                          character_simulation_sessions.account_id,
                           character_simulation_sessions.character_id,
                           character_simulation_sessions.shard_id,
                           character_simulation_sessions.simulation_worker_id,
@@ -147,8 +148,11 @@ internal sealed class SimulationSessionService(
                    refreshed.worker_runtime_id as "WorkerRuntimeId",
                    refreshed.expires_at as "ExpiresAt",
                    {SimulationAccountSessionEndSql.Of("refreshed")} as "AccountSessionEnd",
-                   refreshed.account_session_id as "AccountSessionId"
-            from refreshed_session refreshed;
+                   refreshed.account_session_id as "AccountSessionId",
+                   policy.chat_muted_until as "ChatMutedUntil",
+                   policy.chat_mute_reason as "ChatMuteReason"
+            from refreshed_session refreshed
+            join {AccountsSql.ChatPolicy} policy on policy.id = refreshed.account_id;
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -211,6 +215,8 @@ internal sealed class SimulationSessionService(
             leases[row.SimulationSessionId] = row.Lease.ToResponse(carryState, released: false) with
             {
                 LeaseDurationMilliseconds = leaseLifetimeSeconds * 1_000L,
+                ChatMutedUntil = row.ChatMutedUntil,
+                ChatMuteReason = row.ChatMuteReason,
                 AccountSessionEnded = row.AccountSessionEnd is { } end
                     ? SimulationAccountSessionEndCodes.Of(end)
                     : null
@@ -715,7 +721,9 @@ internal sealed class SimulationSessionService(
         string WorkerRuntimeId,
         DateTime ExpiresAt,
         SimulationAccountSessionEnd? AccountSessionEnd,
-        Guid? AccountSessionId)
+        Guid? AccountSessionId,
+        DateTime? ChatMutedUntil,
+        string? ChatMuteReason)
     {
         public SessionLeaseRow Lease => new(
             SimulationSessionId,

@@ -77,7 +77,8 @@ public sealed partial class MigrationHistoryTests
         "202612131200_admin_grant_currency 40342c82808b046fdd747f05f6437ff0bb0b17020e7197ccadd77b66dcb4a08a",
         "202612131300_character_ability_bars bef28fc389f529615691675664a3cc0d155e6a1d606e723848f82fa46f2d2070",
         "202612141200_character_action_bars c622a5bff9c7f32290b3a94024c00e5f5b08c06af13d1f4fe35da6379d52b028",
-        "202612151200_mob_kill_currency 249e697c9176509e1855828fb868204c2755cbdb40a4ffc1de007b52b92a96b4"
+        "202612151200_mob_kill_currency 249e697c9176509e1855828fb868204c2755cbdb40a4ffc1de007b52b92a96b4",
+        "202612160900_account_chat_mute 34531cd77e04441cdc5df68097b3e1cff56125d639124d4ad00d810afa6596e3"
     ];
 
     [Fact]

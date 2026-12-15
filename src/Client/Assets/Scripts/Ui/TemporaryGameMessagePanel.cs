@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // Temporary presentation of game messages, such as Examine descriptions, in the bottom
-    // left corner where a chat box would sit. Each message fades out after a while and the
+    // left corner above the chat window. Each message fades out after a while and the
     // panel never takes a click.
     [DisallowMultipleComponent]
     public sealed class TemporaryGameMessagePanel : MonoBehaviour
@@ -149,7 +149,7 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The panel stands in the bottom left corner above the ability bar and its message line,
+        // The panel stands in the bottom left corner above chat and the ability bar,
         // which reach this far left on a narrow screen, and grows upward with its lines. It is
         // MaximumWidth wide where the canvas has room and narrower where it would reach the
         // centred column of the interaction panel, which stands at the same height. The width
@@ -160,7 +160,7 @@ namespace Mmorpg.Client.Ui
             panel.anchorMin = Vector2.zero;
             panel.anchorMax = Vector2.zero;
             panel.pivot = Vector2.zero;
-            panel.anchoredPosition = new Vector2(Left, CombatHud.ReservedBottom);
+            panel.anchoredPosition = new Vector2(Left, CombatHud.ReservedBottom + ChatHud.Height + ColumnGap);
             panel.sizeDelta = new Vector2(Width(canvasWidth), panel.sizeDelta.y);
         }
 

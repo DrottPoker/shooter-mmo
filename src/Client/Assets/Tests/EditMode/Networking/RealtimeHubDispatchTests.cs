@@ -317,6 +317,20 @@ namespace Mmorpg.Client.Tests.EditMode
                         "AdminStateChanged")
                     .WhileLeaving(Reaction.Ignored);
                 yield return Feature(
+                        RealtimeMessageType.ChatMessage,
+                        ChatMessage,
+                        RealtimeProtocol.EncodeChatMessage,
+                        "chat_message",
+                        "ChatMessageReceived")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.ChatResult,
+                        ChatResult,
+                        RealtimeProtocol.EncodeChatResult,
+                        "chat_result",
+                        "ChatResultReceived")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
                         RealtimeMessageType.PartyState,
                         PartyState,
                         RealtimeProtocol.EncodePartyState,
@@ -431,6 +445,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Client(RealtimeProtocol.EncodeAppearanceIntent(AppearanceIntent()));
                 yield return Client(RealtimeProtocol.EncodeAdminIntent(AdminIntent()));
                 yield return Client(RealtimeProtocol.EncodePartyIntent(PartyIntent()));
+                yield return Client(RealtimeProtocol.EncodeChatSend(ChatSend()));
+                yield return Client(RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99))));
                 yield return Client(RealtimeProtocol.EncodeQuestIntent(QuestIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityIntent(AbilityIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityBarIntent(AbilityBarIntent()));

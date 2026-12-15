@@ -55,6 +55,8 @@ public sealed record StressConsumeTicketRequest(
     string RuntimeId,
     string ShardId);
 
+public sealed record StressSpawn(string CollisionRevision, float X, float Z);
+
 public sealed record StressConsumedTicketResponse(
     Guid AccountId,
     Guid CharacterId,
@@ -72,6 +74,8 @@ public sealed record StressConsumedTicketResponse(
     bool IsReconnect)
 {
     public bool IsSyntheticBot { get; init; }
+
+    public StressSpawn? SyntheticSpawn { get; init; }
 
     // Matches GameService: the worker sets its lease deadline on its own clock.
     public long SessionLeaseDurationMilliseconds { get; init; }

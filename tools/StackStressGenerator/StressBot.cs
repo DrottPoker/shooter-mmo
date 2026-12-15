@@ -36,6 +36,10 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
     private bool gameplayDraining;
     private long nextInventoryOperationTimestamp;
     private long nextLootOperationTimestamp;
+    private static readonly TimeSpan ChatInterval = TimeSpan.FromSeconds(30);
+    private long nextChat;
+    private long chatStarted;
+    private ulong chatId;
 
     public StressBot(
         StressGeneratorOptions options,
@@ -101,6 +105,12 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
 
         if (client.State != SimulationBotClientState.Joined)
         {
+            return;
+        }
+
+        if (options.Workload == StressWorkloadProfile.Chat)
+        {
+            PollChat(nowTimestamp);
             return;
         }
 
@@ -171,7 +181,7 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
         gameplayDraining = true;
     }
 
-    public bool IsGameplayIdle => pendingGameplay is null
+    public bool IsGameplayIdle => chatStarted == 0 && pendingGameplay is null
         && inventoryRefreshTask is null;
 
     public StressBotSnapshot Capture()
@@ -221,6 +231,7 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
     {
         joinedSession = session;
         var now = Stopwatch.GetTimestamp();
+        nextChat = AddDuration(now, ChatInterval * ((admission.BotIndex * 137 % 500) / 500d));
         nextInventoryOperationTimestamp = AddStagger(
             now,
             options.InventoryOperationInterval,
@@ -229,6 +240,55 @@ public sealed class StressBot : IStressBot, ISimulationBotRealtimeObserver
             now,
             options.LootOperationInterval,
             37);
+    }
+
+    private void PollChat(long now)
+    {
+        if (chatStarted != 0 && Stopwatch.GetElapsedTime(chatStarted, now) >= options.GameplayOperationTimeout)
+        {
+            gameplayMetrics.RecordTimeout("shard_chat");
+            chatStarted = 0;
+        }
+
+        if (!gameplayDraining && chatStarted == 0 && now >= nextChat)
+        {
+            nextChat = AddDuration(now, ChatInterval);
+            var request = new RealtimeChatSend(++chatId, RealtimeChatChannel.Shard, $"Chat sample {chatId}");
+            if (client.SendChat(request))
+            {
+                gameplayMetrics.RecordRequest("shard_chat");
+                chatStarted = now;
+            }
+        }
+    }
+
+    public void OnChatResult(RealtimeChatResult result)
+    {
+        if (chatStarted != 0 && result.OperationId == chatId && result.Outcome != RealtimeChatOutcome.Sent)
+        {
+            gameplayMetrics.RecordResult("shard_chat", Stopwatch.GetElapsedTime(chatStarted).TotalMilliseconds,
+                false, result.Outcome.ToString(), result.Outcome is RealtimeChatOutcome.ShardBusy
+                    or RealtimeChatOutcome.NewAccount or RealtimeChatOutcome.SlowDown);
+            chatStarted = 0;
+        }
+    }
+
+    public void OnChatMessage(RealtimeChatMessage message)
+    {
+        if (message.Channel != RealtimeChatChannel.Shard)
+        {
+            return;
+        }
+
+        gameplayMetrics.RecordChatDelivery();
+        // Measure the queued echo, not just admission to the broadcast queue.
+        if (chatStarted != 0 && message.SenderEntityId == joinedSession?.ControlledEntityId
+            && message.Text == $"Chat sample {chatId}")
+        {
+            gameplayMetrics.RecordResult("shard_chat", Stopwatch.GetElapsedTime(chatStarted).TotalMilliseconds,
+                true, null, false);
+            chatStarted = 0;
+        }
     }
 
     public void OnItemOperationResult(RealtimeItemOperationResult result)
