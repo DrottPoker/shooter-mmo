@@ -106,7 +106,8 @@ namespace Mmorpg.Client.Tests.PlayMode
                 Assert.That(sun.enabled, Is.True);
                 Assert.That(sun.shadows, Is.Not.EqualTo(LightShadows.None));
                 Assert.That(environment.OwnLight.enabled, Is.True);
-                clock.EnterWorld(ClockSample(0));
+                var midnight = ClockSample(0);
+                clock.EnterWorld(midnight);
                 yield return Until(() => !presenter.IsCovered, "the cover never cleared in the cellar");
                 Assert.That(sun.intensity, Is.EqualTo(UndergroundEnvironment.SunIntensity));
                 Assert.That(Shader.GetGlobalFloat("_WorldSkyActive"), Is.Zero);
@@ -146,6 +147,9 @@ namespace Mmorpg.Client.Tests.PlayMode
                 environment.PreviewTime(TimePreviewSource.Admin, WorldTime.Sunset, 60f);
                 yield return null;
                 Assert.That(environment.CycleSeconds, Is.GreaterThan(WorldTime.Sunset));
+                var elapsed = Time.realtimeSinceStartupAsDouble - midnight.sampledAtRealtime;
+                Assert.That(Shader.GetGlobalVector("_WorldSun").w,
+                    Is.EqualTo(WorldTime.CloudTurns(midnight.serverTimeUnixMilliseconds, elapsed)).Within(0.0001f));
                 environment.ResumeWorldTime();
                 yield return null;
                 Assert.That(Vector3.Dot(-sun.transform.forward, moon), Is.GreaterThan(0.99f));

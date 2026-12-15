@@ -2871,10 +2871,15 @@ adds bloom on HDR. Both quality levels get the halo in the shader. The single
 shadow caster fades to zero before it changes direction between the solar and
 lunar arcs. Ambient light remains throughout the handover.
 
-`WorldSky.shader` draws the discs and stars behind the two drifting layers in
-`WorldClouds.hlsl`. They sample a repeatable noise texture generated once per
-World and move by whole tiles per cycle. `WorldSky` shares the noise and linear
-cloud colors with water through shader globals. `WorldAtmosphere.hlsl` supplies
+`WorldSky.shader` draws the discs and stars behind the banks of
+`WorldClouds.hlsl`. `WorldTime.CloudTurns` uses the live clock even when the
+lighting is paused, scrubbed or accelerated. One turn takes twelve real hours,
+or half a degree per minute. `WorldSky` puts that rotation in `_WorldSun.w`.
+The shader turns the azimuth once, keeping the elevation fixed. All shapes
+and their fine detail sample those same coordinates so they move together.
+`Cloud Coverage` in the profile controls how much of each bank shows.
+The sky and water share the same silhouettes, noise and linear cloud colors.
+`WorldAtmosphere.hlsl` supplies
 the sky gradient and glow. The water samples the broad cloud shapes and
 weights directional ripple shading by the incident light so the direction
 change at twilight stays invisible. The material, texture and effects belong

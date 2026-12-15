@@ -28,6 +28,7 @@ namespace Mmorpg.Client.Gameplay
         private Light ownLight;
         private WorldSky sky;
         private IClientSession session;
+        private float cloudTurns;
 
         public float CycleSeconds { get; private set; }
 
@@ -148,23 +149,25 @@ namespace Mmorpg.Client.Gameplay
 
         private void UpdateClock(float elapsed)
         {
+            // Only the lighting clock follows the time slider.
+            var sample = session?.ActiveSimulationSession;
+            var synchronized = sample != null && sample.serverTimeUnixMilliseconds > 0;
+            var timestamp = synchronized ? sample.serverTimeUnixMilliseconds : System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var sinceSample = synchronized ? Time.realtimeSinceStartupAsDouble - sample.sampledAtRealtime : 0d;
+            cloudTurns = WorldTime.CloudTurns(timestamp, sinceSample);
             if (PreviewSource != TimePreviewSource.None)
             {
                 CycleSeconds = Mathf.Repeat(CycleSeconds + elapsed * PreviewSpeed, WorldTime.Period);
                 return;
             }
-            var sample = session?.ActiveSimulationSession;
-            // A standalone scene or an older GameService has no ticket clock.
-            CycleSeconds = sample != null && sample.serverTimeUnixMilliseconds > 0
-                ? (float)WorldTime.CycleSeconds(sample.serverTimeUnixMilliseconds, Time.realtimeSinceStartupAsDouble - sample.sampledAtRealtime)
-                : (float)WorldTime.CycleSeconds(System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 0);
+            CycleSeconds = (float)WorldTime.CycleSeconds(timestamp, sinceSample);
         }
 
         private void LightSurface()
         {
             float hour = WorldTime.Hour(CycleSeconds);
             var sun = WorldTime.SunDirection(hour);
-            sky.Apply(hour, sun, WorldTime.MoonDirection(sun), CycleSeconds / WorldTime.Period);
+            sky.Apply(hour, sun, WorldTime.MoonDirection(sun), cloudTurns);
         }
 
         // Applies the place the presenter reports now.

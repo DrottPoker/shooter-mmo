@@ -45,6 +45,21 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void CloudsDriftHalfADegreePerMinuteThroughMidnightAndReconnections()
+        {
+            const long epoch = 1_800_000_000_000L;
+            var start = WorldTime.CloudTurns(epoch, 0);
+            var minute = WorldTime.CloudTurns(epoch, 60);
+            Assert.That((minute - start) * 360f, Is.EqualTo(0.5f).Within(0.0001f));
+            Assert.That(WorldTime.CloudTurns(epoch + 60_000L, 0), Is.EqualTo(minute));
+            const long midnight = 12L * 60 * 60 * 1000;
+            var before = WorldTime.CloudTurns(midnight - 500L, 0);
+            var after = WorldTime.CloudTurns(midnight - 500L, 1);
+            Assert.That(Mathf.DeltaAngle(before * 360f, after * 360f), Is.EqualTo(0.5f / 60f).Within(0.0001f));
+            Assert.That(WorldTime.CloudTurns(midnight, 0), Is.Zero);
+        }
+
+        [Test]
         public void TheDiscsFollowOppositeArcsAndTheMoonStaysInTheLowOrbitView()
         {
             for (int i = 0; i <= 1440; i++)

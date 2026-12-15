@@ -20,16 +20,7 @@ float ReflectionDepth(float2 uv, out half4 fall)
 half3 ReflectedSky(float3 ray, half3 horizon, half3 ambient)
 {
     ray.y = abs(ray.y);
-    float3 sky = WorldAtmosphere(ray);
-    float2 plan = ray.xz / (0.21 + ray.y);
-    float density = Billows(plan * 3.6, float2(256.0 * _WorldSun.w, 0), true);
-    float base = lerp(1.05, 0.085, _WorldCloudCoverage);
-    float cover = smoothstep(base - 0.11, base + 0.125, density) * smoothstep(0.008, 0.15, ray.y);
-    float dusk = 1 - smoothstep(0.0, 0.36, abs(_WorldSun.y));
-    float warm = smoothstep(-0.25, 0.95, dot(ray, _WorldSun.xyz)) * dusk;
-    float3 light = lerp(_WorldCloudLight, _WorldGlow * 1.54, warm);
-    float3 cloud = lerp(light, _WorldCloudShade, smoothstep(base - 0.08, base + 0.24, density) * 0.83);
-    half3 result = lerp(sky, cloud, cover * 0.65);
+    half3 result = WorldClouds(WorldAtmosphere(ray), ray, true);
     if (_WorldSkyActive < 0.5)
     {
         result = _WaterUnderground > 0.5 ? ambient * half3(0.23, 0.39, 0.54)

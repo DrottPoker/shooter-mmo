@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: TimeOfDay
   m_EditorClassIdentifier: Mmorpg.Client.Core::Mmorpg.Client.Core.TimeOfDayProfile
   skyShader: {fileID: 4800000, guid: 3a0969265df195246b37be74fdd6036c, type: 3}
-  cloudCoverage: 0.53
+  cloudCoverage: 0.32
   bloom: 0.17
   waterWind: 1
   waterRain: 0
