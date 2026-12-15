@@ -600,10 +600,15 @@ public sealed class SimulationTickLoopTests
             RealtimeFailureIsolation.Code,
             RealtimeFailureIsolation.Message));
 
-        // The interval is 6,000 ticks, counted from the first tick, so the checkpoint is due at
-        // tick 6,001 and waits for the first free tick: 6,001 is corpse presence's and 6,002 a
-        // snapshot tick, so it runs at 6,003.
-        RunTicks(loop, ref nextTick, 6_000 - 100 - (allocated.Count * 1_000) + 3);
+        // Count the interval from the first tick. Other features choose their lanes at
+        // composition, so check the first free tick of this server's actual schedule.
+        const int due = 6_001;
+        var cadence = harness.Service.Server.Registries.TickCadence;
+        var scheduled = Enumerable.Range(due, config.MovementSimulation.TickRateHz + 1)
+            .First(tick => cadence.IsFreeFor((uint)tick, due));
+        RunTicks(loop, ref nextTick, scheduled - 1 - 100 - (allocated.Count * 1_000));
+        Assert.Empty(harness.GameService.Checkpoints);
+        RunTicks(loop, ref nextTick, 1);
         await harness.PollUntilAsync(() => harness.GameService.Checkpoints.Count == 1, "the due checkpoint");
         var states = Assert.Single(harness.GameService.Checkpoints).States;
         Assert.Equal(49, states.Count);

@@ -41,6 +41,9 @@ internal static class SimulationTickOrder
     // every combat change at its end.
     public const int Combat = 600;
 
+    // Sample the latest health and mana after combat.
+    public const int Parties = 625;
+
     // Ends the lingering bodies whose time is up, whose death committed, or whose session ended,
     // after combat, so a hit of this tick still keeps a body and a death that combat resolved
     // counts, and before the looks and snapshots, so a body that goes leaves its viewers before

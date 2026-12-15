@@ -44,6 +44,7 @@ public sealed class RealtimeMessageDispatcherTests
         ["invalid_combat_delivery"] = "Combat intents require the reliable ordered control channel.",
         ["invalid_appearance_delivery"] = "Appearance intents require the reliable ordered control channel.",
         ["invalid_admin_delivery"] = "Admin intents require the reliable ordered control channel.",
+        ["invalid_party_delivery"] = "Party intents require the reliable ordered social channel.",
         ["invalid_quest_delivery"] = "Quest intents require the reliable ordered control channel."
     };
 
@@ -85,6 +86,7 @@ public sealed class RealtimeMessageDispatcherTests
     [InlineData("authenticated", RealtimeMessageType.CombatIntent, "invalid_combat_delivery")]
     [InlineData("authenticated", RealtimeMessageType.AppearanceIntent, "invalid_appearance_delivery")]
     [InlineData("authenticated", RealtimeMessageType.AdminIntent, "invalid_admin_delivery")]
+    [InlineData("authenticated", RealtimeMessageType.PartyIntent, "invalid_party_delivery")]
     [InlineData("authenticated", RealtimeMessageType.QuestIntent, "invalid_quest_delivery")]
     [InlineData("authenticated", RealtimeMessageType.LeaveRequest, "unexpected_message")]
     public void EveryRouteRejectsAWrongDeliveryWithItsOwnCodeAndText(
@@ -364,6 +366,7 @@ public sealed class RealtimeMessageDispatcherTests
             CombatSystem.AddRoute(routes, Record("combat"));
             AppearanceIntentHandler.AddRoute(routes, Record("appearance"));
             AdminIntentHandler.AddRoute(routes, Record("admin"));
+            PartyFeature.AddRoute(routes, Record("party"));
             QuestIntentHandler.AddRoute(routes, Record("quest"));
             Dispatcher = new RealtimeMessageDispatcher(
                 Registry,

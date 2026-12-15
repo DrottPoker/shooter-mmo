@@ -12,9 +12,10 @@ and quest credit is in
 
 ## Status
 
-Nothing in this document is implemented. [Decisions](#decisions) are settled.
-Everything marked **Proposed**, and every number, is a starting value that a
-playtest may change.
+The [first slice](#first-slices) is playable on a single Shard. The sections
+marked **Implemented** describe that slice. Shared rewards, chat and the
+separate SocialService are still planned. [Decisions](#decisions) are settled.
+The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
 
@@ -65,17 +66,20 @@ when its worker restarts.
 
 ### Members And Invitations
 
-**Proposed**
+**Implemented**
 
-- A party has 2 to 5 members. The first accepted invitation creates it, with
+- A party has 2 to 4 members. The first accepted invitation creates it, with
   the inviting character as its leader, and it ends when fewer than two
   characters hold a seat.
-- A player invites a character on the same Shard from the right-click world
-  menu, with `Invite to party`, or by name in the party window or with
-  `/invite`. Distance does not matter.
+- Use `Invite to party` on a visible player in the right-click world menu.
+  Once an invitation arrives the two players may move apart. Invitations
+  by name and `/invite` are deferred.
 - A player without a party and a party's leader can invite. An invitation
   lasts 60 seconds. A character that is already in a party cannot be invited,
-  and the inviting player is told so.
+  and the inviting player is told so. Each recipient can have one pending
+  invitation. The worker checks leadership and capacity again on acceptance.
+  An offer never reserves a seat. Disconnecting or giving up leadership
+  cancels outstanding invitations.
 - The invited player gets a notice with `Accept` and `Decline`, never a dialog
   that takes the keyboard in a fight.
 - The leader can remove a member and hand the lead to another member. Every
@@ -83,9 +87,9 @@ when its worker restarts.
 
 ### Keeping A Seat
 
-**Proposed**
+**Implemented**
 
-- A member whose connection ended keeps its seat, whether it left, lost the
+- A member whose connection ended keeps its seat, whether it left the World, lost the
   connection, or logged out. While its body stands it counts as any
   [body](GAME_DESIGN.md#the-body-that-stays), and once the body is gone the
   seat stays for 5 more minutes. Entering the same character on the same Shard
@@ -154,11 +158,10 @@ bonus and split are progression content.
 | 2 | 55 % | 1.82x |
 | 3 | 40 % | 2.50x |
 | 4 | 32.5 % | 3.08x |
-| 5 | 28 % | 3.57x |
 
 The last column assumes the same Mobs and ignores rounding. Playtest actual
 XP per player per hour at comparable levels and gear, including travel and
-respawn waits. Compare solo play with groups of two to five, including a tank
+respawn waits. Compare solo play with groups of two to four, including a tank
 and a healer, on ordinary Mobs and on tougher encounters before tuning the
 bonus.
 
@@ -177,7 +180,7 @@ loot and XP sharing apply only to tagged Mobs.
 
 ### Fighting Beside Each Other
 
-**Proposed**
+**Implemented**
 
 - Members of one party cannot attack each other, whatever the Shard's rule set
   allows. A click on a member selects it.
@@ -185,10 +188,12 @@ loot and XP sharing apply only to tagged Mobs.
   [Ability System Design](ABILITY_SYSTEM_DESIGN.md#requirements) describes. A
   party therefore makes healing another player possible on a Shard with player
   versus player.
-- After a member leaves or is removed, it and the party cannot attack each
-  other for 10 more seconds, so nobody is removed from a party in order to be
-  killed at once.
+- Leaving, removal and disbanding restore the Shard's normal combat rules
+  immediately. Protection after leaving is deferred.
 - A player corpse stays full loot for everyone, members included.
+
+**Proposed**
+
 - Under the [hostile flag](GAME_DESIGN.md#hostile-flag) rules, a player shares
   responsibility for a party member's unlawful attack only by actively helping
   in that fight. Attacking the victim or restoring the aggressor's health
@@ -197,12 +202,13 @@ loot and XP sharing apply only to tagged Mobs.
 
 ### Party Frames
 
-**Proposed**
+**Implemented**
 
 - A frame per other member shows its name, level, health, and mana, and
   whether it is dead or disconnected. A crown marks the leader.
 - The frames show every member on the Shard, however far away. The worker sends
-  a member's values when they changed, at most twice a second.
+  membership and connection changes immediately. It samples level and
+  vitals twice a second and sends an update only when a value changes.
 - A click on a frame selects the member as the
   [target](ABILITY_SYSTEM_DESIGN.md#the-target), so a healer can work from the
   frames. A member that the client does not see cannot be selected.
@@ -533,11 +539,9 @@ shared PostgreSQL server affects both services.
   [Registering A Realtime Feature](PROJECT_ARCHITECTURE.md#registering-a-realtime-feature)
   describes. Their state stays on the loop thread. Invitations, chat delivery
   and loot choices use local state, so they need no service call per action.
-- The protocol gets a `Social` family for chat and party intents and answers,
-  messages and reports, invitations, party state by revision, members'
-  values, and rare item choices and results. The family travels on a
-  reliable ordered channel of its own, so a lost packet or a burst of chat
-  cannot hold up combat or items.
+- Extend the existing [Social family](REALTIME_PROTOCOL.md#parties) with
+  chat, reports and rare item choices. Its own reliable ordered channel
+  keeps a lost packet or a burst of chat from holding up combat or items.
 - Party state names each member's character id and current entity id. The
   worker tells each viewer separately whether a tag includes their character,
   since the party can change during the fight.
@@ -619,8 +623,8 @@ and no message about it covers the World.
 
 Each slice is playable by itself. The first three need no new process.
 
-1. Parties on the worker: invitations, the seat, the leader, the party frames,
-   and no attacks between members.
+1. **Implemented**. Parties on the worker have invitations, seats, leadership,
+   party frames and friendly targeting between members.
 2. Shared kills with protected credit, party loot, quest progress, experience
    and world boss credit for healers.
 3. Shard chat with channels, optional Say bubbles, account and character
@@ -640,7 +644,7 @@ Each slice is playable by itself. The first three need no new process.
   guild banks, money and item transfers.
 - Custom channels across Shards, such as trade or language channels, follow.
 - Guild alliances and social events come later.
-- Raids, or parties of more than five.
+- Raids, or parties of more than four.
 - Sharing a quest with the party.
 - Party members on a map, once a map exists.
 - A word filter.

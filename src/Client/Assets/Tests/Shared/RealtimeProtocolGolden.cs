@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 57;
+        public const ushort PinnedVersion = 58;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -274,7 +274,10 @@ namespace Mmorpg.SharedTests
             Expect(failures, "WorldChannel", RealtimeProtocol.WorldChannel, (byte)2);
             Expect(failures, "OwnerChannel", RealtimeProtocol.OwnerChannel, (byte)3);
             Expect(failures, "UnreliableReceiveChannel", RealtimeProtocol.UnreliableReceiveChannel, (byte)0);
-            Expect(failures, "ChannelCount", RealtimeProtocol.ChannelCount, (byte)4);
+            Expect(failures, "ChannelCount", RealtimeProtocol.ChannelCount, (byte)5);
+            Expect(failures, "SocialChannel", RealtimeProtocol.SocialChannel, (byte)4);
+            Expect(failures, "Limits.MaximumPartyMembers", RealtimeProtocolLimits.MaximumPartyMembers, 4);
+            Expect(failures, "Limits.MaximumPartyNameLength", RealtimeProtocolLimits.MaximumPartyNameLength, 48);
             Expect(failures, "MaximumInputBatchSize", RealtimeProtocol.MaximumInputBatchSize, 4);
             Expect(failures, "OwnerSimulationSnapshotPacketSize", RealtimeProtocol.OwnerSimulationSnapshotPacketSize, 54);
             Expect(failures, "MaximumSnapshotEntitiesPerChunk", RealtimeProtocol.MaximumSnapshotEntitiesPerChunk, 71);
@@ -323,7 +326,12 @@ namespace Mmorpg.SharedTests
                 + "GameServiceAvailabilityChanged=46 OwnerProgressionChanged=47 EntityLeveledUp=48 OwnerCharacterStats=49 "
                 + "OwnerPlaceTransition=50 AbilityIntent=51 AbilityIntentResult=52 OwnerAbilityState=53 "
                 + "AbilityBarIntent=54 AbilityBarIntentResult=55 OwnerAbilityBar=56 ActionBarIntent=57 "
-                + "ActionBarIntentResult=58 OwnerActionBar=59");
+                + "ActionBarIntentResult=58 OwnerActionBar=59 "
+                + "PartyIntent=60 PartyState=61 PartyInvitation=62 PartyNotice=63");
+            ExpectEnum<RealtimePartyIntentKind>(failures, "Invite=1 Accept=2 Decline=3 Leave=4 Remove=5 Promote=6");
+            ExpectEnum<RealtimePartyNoticeKind>(failures,
+                "Invited=1 Declined=2 Expired=3 Unavailable=4 AlreadyGrouped=5 Full=6 "
+                + "LeaderOnly=7 Throttled=8 Removed=9 Disbanded=10 Busy=11");
             ExpectEnum<RealtimeEntityKind>(failures, "Player=1");
             ExpectEnum<RealtimeItemOperationKind>(
                 failures,
@@ -373,12 +381,16 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 39 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 3a 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);
             ExpectTypeReader(failures, "type 0", Wire.Header(0).ToArray(), false, default);
-            ExpectTypeReader(failures, "type 60", Wire.Header(60).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 64", Wire.Header(64).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 63", Wire.Header(63).ToArray(), true, RealtimeMessageType.PartyNotice);
+            ExpectTypeReader(failures, "type 62", Wire.Header(62).ToArray(), true, RealtimeMessageType.PartyInvitation);
+            ExpectTypeReader(failures, "type 61", Wire.Header(61).ToArray(), true, RealtimeMessageType.PartyState);
+            ExpectTypeReader(failures, "type 60", Wire.Header(60).ToArray(), true, RealtimeMessageType.PartyIntent);
             ExpectTypeReader(failures, "type 59", Wire.Header(59).ToArray(), true, RealtimeMessageType.OwnerActionBar);
             ExpectTypeReader(failures, "type 58", Wire.Header(58).ToArray(), true, RealtimeMessageType.ActionBarIntentResult);
             ExpectTypeReader(failures, "type 57", Wire.Header(57).ToArray(), true, RealtimeMessageType.ActionBarIntent);
@@ -469,6 +481,7 @@ namespace Mmorpg.SharedTests
             RegisterAdmin(registry);
             RegisterQuests(registry);
             RegisterProgression(registry);
+            RegisterSocial(registry);
             return registry;
         }
 

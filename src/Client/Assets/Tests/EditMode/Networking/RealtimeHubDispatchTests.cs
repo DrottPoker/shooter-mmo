@@ -317,6 +317,27 @@ namespace Mmorpg.Client.Tests.EditMode
                         "AdminStateChanged")
                     .WhileLeaving(Reaction.Ignored);
                 yield return Feature(
+                        RealtimeMessageType.PartyState,
+                        PartyState,
+                        RealtimeProtocol.EncodePartyState,
+                        "party_state",
+                        "PartyStateChanged")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.PartyInvitation,
+                        PartyInvitation,
+                        RealtimeProtocol.EncodePartyInvitation,
+                        "party_invitation",
+                        "PartyInvitationChanged")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
+                        RealtimeMessageType.PartyNotice,
+                        PartyNotice,
+                        RealtimeProtocol.EncodePartyNotice,
+                        "party_notice",
+                        "PartyNoticeReceived")
+                    .WhileLeaving(Reaction.Ignored);
+                yield return Feature(
                         RealtimeMessageType.QuestIntentResult,
                         QuestIntentResult,
                         RealtimeProtocol.EncodeQuestIntentResult,
@@ -402,6 +423,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Client(RealtimeProtocol.EncodeCombatIntent(CombatIntent()));
                 yield return Client(RealtimeProtocol.EncodeAppearanceIntent(AppearanceIntent()));
                 yield return Client(RealtimeProtocol.EncodeAdminIntent(AdminIntent()));
+                yield return Client(RealtimeProtocol.EncodePartyIntent(PartyIntent()));
                 yield return Client(RealtimeProtocol.EncodeQuestIntent(QuestIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityIntent(AbilityIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityBarIntent(AbilityBarIntent()));
@@ -455,6 +477,27 @@ namespace Mmorpg.Client.Tests.EditMode
         public void TearDown()
         {
             harness.Dispose();
+        }
+
+        [Test]
+        public void PartyStateIsOrderedAndClearedWithTheSession()
+        {
+            harness.JoinSession();
+            var party = harness.Hub.Party;
+            harness.Deliver(RealtimeProtocol.EncodePartyInvitation(PartyInvitation()));
+            Assert.That(party.Invitation.InvitationId, Is.EqualTo(7));
+            harness.Deliver(RealtimeProtocol.EncodePartyInvitation(new RealtimePartyInvitation(0, "")));
+            Assert.That(party.Invitation, Is.Null);
+            harness.Deliver(RealtimeProtocol.EncodePartyState(PartyState()));
+            Assert.That(party.Member(PlayerEntityId).Name, Is.EqualTo("Amber"));
+            Assert.That(party.Member(0), Is.Null);
+            harness.Deliver(RealtimeProtocol.EncodePartyState(new RealtimePartyState(9, 0, Array.Empty<RealtimePartyMember>())));
+            harness.Deliver(RealtimeProtocol.EncodePartyState(PartyState()));
+            Assert.That(party.Member(PlayerEntityId), Is.Null);
+            harness.Deliver(RealtimeProtocol.EncodePartyInvitation(PartyInvitation()));
+            harness.Hub.Session.Abort();
+            Assert.That(party.State, Is.Null);
+            Assert.That(party.Invitation, Is.Null);
         }
 
         [Test]
