@@ -1,8 +1,9 @@
 # Social System Design
 
 This document is the source of truth for how players play and talk together:
-parties, chat on a Shard, friends, blocking, private messages, and presence, and
-which process owns each of them. The base kill rules are in
+parties, Shard chat, friends, presence, private messages, blocking, reports
+and invitations between Shards. It also names the process responsible for
+each part. The base kill rules are in
 [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters), the corpse rules
 are in
 [Mob Corpse Lifecycle](INVENTORY_AND_DEATH_LOOT_DESIGN.md#mob-corpse-lifecycle),
@@ -25,7 +26,8 @@ playtest may change.
   others alive.
 - Strangers can fight together without racing to loot a Mob. Trust still
   matters in the wilderness, where anyone can loot a fallen player.
-- A player can always stop another player's words from reaching them.
+- Players control who can see them online, who can write to them and which
+  conversations interrupt them. They can silence and report abuse.
 
 ## Decisions
 
@@ -46,10 +48,10 @@ playtest may change.
 
 | Part | Owns |
 | --- | --- |
-| SimulationWorker | Party membership, invitations, leader, frame values, tags, kill credit, loot allocation, Shard chat channels, rate limits and filtering before delivery |
-| SocialService | Friends, friend requests, blocks, private messages, presence, invitations to another Shard, and later guilds and channels across Shards |
-| GameService | Accounts, characters, names, social tickets, Shard membership, chat mutes, a copy of the Shard block filter, and durable grants of items, Gold, experience and quest progress |
-| Unity client | Party frames and windows, loot choices, chat, speech bubbles and display preferences |
+| SimulationWorker | Parties, shared kills, loot allocation, Shard chat, rate limits, delivery filters and recent Shard messages for reports |
+| SocialService | Friends, requests, blocks, presence and privacy, conversations, receipts, private message evidence, invitations between Shards and later guilds |
+| GameService | Account sessions, characters, names, social tickets, Shard placement and reservations, the Shard block filter copy, moderation cases, chat mutes and durable rewards |
+| Unity client | Party frames, loot choices, chat and speech bubbles, privacy controls, notifications and the report form |
 
 A party is gameplay: it decides who may loot, who gets experience, and who may
 be attacked. The worker already decides all three in its own memory, so a party
@@ -221,8 +223,9 @@ The Shard channel has the name of the Shard in the chat window. It is never
 called world chat, because several Shards run the same
 [World](PROJECT_ARCHITECTURE.md#canonical-terminology).
 
-- The worker delivers a message and forgets it. A player who joins sees nothing
-  that was written before, and no server stores the text.
+- Players see messages from the time they join. The worker keeps a short
+  window in memory for [reports](#reporting-a-message). Players cannot browse
+  that window or replay it on reconnect.
 - A dead character can write. A body without a player neither writes nor
   receives.
 - The sender sees its own message when the worker sends it out, at the same
@@ -272,7 +275,7 @@ called world chat, because several Shards run the same
   sends and gives the keyboard back to the World. `Escape` leaves the field and
   keeps its text.
 - A right-click on a name offers `Invite to party`, `Send message`,
-  `Add friend`, and `Block`.
+  `Add friend` and `Block`. Each message has a `Report` action.
 - Say also appears in a speech bubble above a visible speaker. Players can
   turn bubbles off and keep reading Say in the window. Both views use the
   same delivered message and respect the Say filter and blocks.
@@ -288,14 +291,39 @@ called world chat, because several Shards run the same
 - Friendship is between accounts. A player adds a friend by the name of any of
   its characters, which is unique across the game, and the other player accepts
   or declines.
-- A friend therefore sees whichever character the other plays. This is the cost
-  of a friendship that survives a new character, and the request says so.
-- The list shows each friend's character and whether it is in the World and on
-  which Shard, at character select, or offline and since when.
+- The request explains that friends can see the character the player is
+  using, subject to [presence and privacy](#presence-and-privacy).
 - A request is open for 30 days. An account has at most 200 friends and 50 open
   requests that it sent.
-- Character select shows on which Shards friends play, because that is where a
-  player chooses one.
+
+### Presence And Privacy
+
+**Proposed**
+
+Only friends see account presence. At character select the Shard list shows
+which friends play on each Shard. SocialService applies the same visibility
+rules there, in the friends list, in notifications and in invitations.
+A block takes precedence over every preference.
+
+| Status | What a friend sees |
+| --- | --- |
+| Online | The player is connected while the location is being confirmed. |
+| In World | The current character and Shard confirmed by GameService. |
+| Character Select | The player is choosing a character. |
+| Away | The player is idle. Activity clears the status. |
+| Do Not Disturb | The player wants quiet. Messages still arrive and count as unread, but social alerts are silent. |
+| Invisible | The same view as Offline, with no change to the last visible time while hidden. |
+| Offline | The player has no social connection. Friends see when they were last visible. |
+
+- SocialService loads the account's visibility preference before announcing
+  a connection. Invisible hides the character, Shard, activity and sign-in
+  notices, including on reconnect. A friend can still leave an offline
+  message. No delivery or read receipt reveals activity while hidden.
+- The player can set Do Not Disturb or Invisible. Otherwise the client
+  signals Away on inactivity and clears it on return. Away and Do Not
+  Disturb leave the confirmed location visible to friends.
+- Visibility affects social discovery. A character remains visible in the
+  World and in its party. Sending a message identifies the sender.
 
 ### Blocking
 
@@ -332,29 +360,73 @@ called world chat, because several Shards run the same
 
 **Proposed**
 
-- A player can write to every player who is online, and to friends also while
-  they are offline. A message to a stranger who is offline is refused, which
-  keeps unread spam away.
-- SocialService stores a message before it confirms it, and keeps it for 30
-  days. A message is at most 500 characters and follows the
-  [Text Rules](#text-rules).
-- The client picks the id of a message, so a message that is sent again after a
-  lost connection is stored once.
-- The limit is 1 message per second with a burst of 5, and at most 10 different
-  strangers per hour.
+- The recipient chooses between `Everyone` and `Friends only`. Under
+  `Everyone`, a stranger can write only to the named character while that
+  character is online and visible. A refusal never reveals another character
+  on the account. Only friends can leave offline messages.
+- Friends share one conversation across characters. Conversations between
+  strangers stay specific to the two characters to keep other names private.
+  SocialService verifies the sender's name against the account. At character
+  select the sender chooses which of their characters to write as. A change
+  in friendship never merges old conversations or reveals extra names.
+- The player can mute a conversation without blocking its sender. Muting
+  suppresses notifications and keeps the history and unread count intact.
+- SocialService keeps messages for 30 days. Conversation history loads in
+  pages, newest first. Each conversation shows its own unread count, which
+  excludes expired messages. Opening one conversation leaves the others
+  alone.
+- Each message follows the [text rules](#text-rules) and holds at most 500
+  characters. The limit is 1 message per second with a burst of 5, and at
+  most 10 different strangers per hour.
+
+#### Message Receipts
+
+| State | When it advances |
+| --- | --- |
+| Sent | SocialService commits the message and returns its server id. |
+| Delivered | The recipient's client acknowledges receipt of the message. |
+| Read | The recipient opens the conversation and the client acknowledges the messages displayed. |
+
+The client reuses its send id on retry. SocialService deduplicates by sender
+account and send id. A retry returns the original result. Reusing the id for
+another recipient or different text fails. Only acknowledged messages
+advance. Fetching the newest page leaves older unread messages unread.
+Reconnecting cannot undo a receipt. A notification alone cannot mark a
+message as read. [Privacy](#presence-and-privacy) governs which receipts the
+sender sees.
 
 ### Invitation To A Shard
 
 **Proposed**
 
-- A player can invite a friend who plays on another Shard to its own. The friend
-  gets a notice with the Shard's name.
-- Accepting leaves the current Shard and joins the other through the normal
-  flow, with the same wait until the character has fully left as
-  [Account And Character Rules](GAME_DESIGN.md#account-and-character-rules)
-  require and the same checks for capacity.
-- It is an invitation to the Shard, not to the party. The party invitation
-  follows on the Shard as for anyone else.
+1. A player invites a visible friend on another Shard. The notice names the
+   destination. Accepting asks SocialService to recheck the friendship,
+   blocks, visibility and the inviter's current Shard. SocialService records
+   a short-lived, single-use acceptance with GameService for the invited
+   account and destination.
+2. Before leaving, the invited client asks GameService over HTTPS to reserve
+   a place against that invitation. GameService checks the account, character,
+   compatibility and capacity under the same lock as
+   [placement](SERVICE_FEATURES.md#shard-discovery-and-placement). A hold can
+   coexist with the current session because it grants no join ticket.
+   If the request fails, the player stays on the original Shard and in the
+   original party.
+3. GameService holds one place per account for up to 60 seconds, bound to the
+   account session, character and destination. The hold counts against free
+   capacity for all joins. Retrying the same request reuses the hold and its
+   deadline.
+4. The client starts the normal leave only after GameService confirms a
+   valid hold. The [body stays](GAME_DESIGN.md#the-body-that-stays) for its
+   full time. Once the source session ends, GameService rechecks placement
+   and exchanges the valid hold for a normal join ticket in one transaction.
+   It counts the held place once and enforces the
+   [one-session rule](GAME_DESIGN.md#account-and-character-rules).
+
+GameService releases the hold on cancellation, expiry, failed placement or
+loss of the account session. Combat can delay departure beyond the deadline.
+If the hold expires or the destination fails during departure, the client
+explains what happened and offers the normal reconnect or Shard selection.
+A party invitation is a separate action after arrival.
 
 ## SocialService
 
@@ -373,9 +445,11 @@ being copied.
 3. SocialService consumes the ticket at GameService with service credentials of
    its own and learns the account, the account session, the names of its
    characters, and its chat mute.
-4. SocialService sends the friends, requests, blocks, and unread counts as one
-   whole state, and changes from then on. After every reconnect the whole state
-   comes again, so no missed change has to be repeated.
+4. On login and reconnect the client replaces its social state with a fresh
+   snapshot of preferences, friends, visible presence, requests and blocks.
+   The conversation list loads in pages with unread counts and receipt
+   markers. Subsequent updates carry changes only. A reconnect refreshes
+   open conversations from stored history.
 
 An account has one connection, and a newer one replaces the older. The client
 connects after the login and stays connected at character select and in the
@@ -385,19 +459,54 @@ out of the game.
 
 ### The Social Heartbeat
 
-Every 15 seconds SocialService sends GameService one batched request with the
-account sessions that are connected. GameService answers for each whether it is
-still valid, which character is in the World and on which Shard, and the chat
-mute. One call therefore covers three needs:
+**Proposed**
 
-- A connection whose account session ended is closed.
-- Presence comes from GameService and never from the client. When a client says
-  that it joined or left a Shard, SocialService only asks for that account
-  earlier.
-- A new mute takes effect within one interval.
+SocialService checks each connected account session with GameService every
+15 seconds, including players at character select. It spreads batches of
+at most 250 sessions over the interval and caps concurrent requests. A join
+or leave hint from the client can bring a check forward. Repeated hints
+coalesce. Only GameService confirms the character and Shard.
 
-The social heartbeat does not extend an account session, and GameService needs
-no address of SocialService.
+- GameService returns session validity, location and chat mute per session.
+  SocialService applies each result only to the matching connection and
+  ignores older replies. A refusal closes that connection immediately. A
+  mute takes effect within one healthy interval.
+- A missed check makes location unknown. Friends see no stale Shard or
+  invitation option. Visible accounts show as Online until verified.
+  Invisible and blocked accounts stay hidden.
+- If GameService stops answering, only friends already connected can
+  exchange private messages. Each connection has 45 seconds from its last
+  successful validation, initially the ticket check. The earlier deadline
+  governs the conversation. The last known mute still applies. Failed
+  retries never extend the deadline. SocialService closes each unverified
+  connection at its deadline and requires a fresh ticket.
+
+The social heartbeat never extends the
+[account session](SERVICE_FEATURES.md#account-session-lifetime).
+GameService needs no address for SocialService.
+
+### Slow Connections And Load Tests
+
+**Proposed**
+
+- Send a presence update only when the view allowed for that friend changes.
+  Keep just the latest pending state for each friend. Recheck visibility
+  before sending so a queued update cannot undo a block or reveal a location.
+- Bound each connection's outgoing queue by message count and bytes. If
+  combining updates cannot make room, disconnect that slow client. On
+  reconnect the snapshot and stored messages restore its state. A slow
+  reader cannot stall delivery to other players.
+- Size SocialService for all Shards together. At the
+  [scale target](PROJECT_ARCHITECTURE.md#scale-target), ten full Shards mean
+  5,000 session checks per interval, plus players at character select.
+  Exercise one instance with increasing populations, busy friend lists,
+  private messages, slow readers, simultaneous reconnects and GameService
+  outages.
+- Measure heartbeat delays, message delivery time, queue sizes, memory and
+  database load. Check that healthy sessions are verified on time, retries
+  do not duplicate messages, and gameplay stays within the
+  [quality boundary](STACK_STRESS_TESTING.md#quality-boundary). Publish a
+  capacity figure only for a workload that passes.
 
 ### Data
 
@@ -407,13 +516,16 @@ no address of SocialService.
 | Friend requests | Who asked whom, and until when |
 | Blocks | Who blocked whom and which character the player blocked by name |
 | Block filter revisions | Each account's latest revision and the revision GameService has acknowledged, even for an empty list |
-| Private messages | The id, the two accounts, the sender's character name, the text, and the time |
-| Read markers | How far an account has read each conversation |
+| Account preferences | Visibility, last visible time and who may send private messages |
+| Private messages | Server id, sender's send id, participants, sender's character name, conversation order, text and time |
+| Conversation state | Each participant's mute preference and the delivery and read state of each message |
 
 Accounts and characters are named by their GameService ids, without foreign
 keys, because they live in another database. Names are asked from GameService
 and never owned here. The database is on the same PostgreSQL server with a user
-of its own, and it has its own migrations, retention, and backup.
+of its own, and it has its own migrations, retention and backup. A bounded
+connection pool limits its share of database connections. A failure of the
+shared PostgreSQL server affects both services.
 
 ## SimulationWorker
 
@@ -422,10 +534,10 @@ of its own, and it has its own migrations, retention, and backup.
   describes. Their state stays on the loop thread. Invitations, chat delivery
   and loot choices use local state, so they need no service call per action.
 - The protocol gets a `Social` family for chat and party intents and answers,
-  messages, invitations, party state by revision, members' values, and rare
-  item choices and results. The family travels on a reliable ordered channel
-  of its own, so a lost packet or a burst of chat cannot hold up combat or
-  items.
+  messages and reports, invitations, party state by revision, members'
+  values, and rare item choices and results. The family travels on a
+  reliable ordered channel of its own, so a lost packet or a burst of chat
+  cannot hold up combat or items.
 - Party state names each member's character id and current entity id. The
   worker tells each viewer separately whether a tag includes their character,
   since the party can change during the fight.
@@ -447,23 +559,48 @@ of its own, and it has its own migrations, retention, and backup.
   every channel. A muted player can still read and play, and sees until when the
   mute lasts.
 - A GameService command sets and lifts a mute until there is an admin screen.
-- No service writes the text of a message to a log, a trace, or a metric.
+
+### Reporting A Message
+
+**Proposed**
+
+Reporting is required before public launch. A player selects `Report` on a
+message, chooses a reason and can block the sender immediately. A block
+does not depend on a report succeeding.
+
+- The client submits the server message id and reason. The service that
+  delivered the message verifies that the reporting account received it
+  and supplies the sender, time, channel and original text.
+- SimulationWorker gives every Say, party and Shard message a unique id.
+  It keeps the text and actual recipients after filtering in memory for up
+  to 5 minutes. Limits on entries and bytes can evict older messages sooner.
+  A restart clears the window. SocialService checks private messages against
+  the recipient's retained conversation.
+- Each service sends GameService the verified message and a short excerpt
+  from the same channel or conversation. The excerpt includes only messages
+  the reporter could see. GameService stores the case separately from chat
+  history. Only authorized reviewers can read the evidence. Access is
+  audited and case text expires 30 days after submission.
+- GameService confirms a report once stored. Retries for the same reporter
+  and message return the same case. If the evidence has expired or the
+  service is unavailable the player sees why the report could not be filed.
+  A report alone never mutes a player.
 
 ## When A Part Is Down
 
 | Down | Still works | Does not work |
 | --- | --- | --- |
-| SocialService | Parties, shared kills, all Shard channels, confirmed blocks and session silencing | Friends, presence, private messages, invitations to another Shard and changes to permanent blocks. The windows show the outage and the client retries with a growing wait of up to 30 seconds. |
-| SimulationWorker | Friends, presence, and private messages | The Shard with its parties and chat. Parties are gone after the restart |
-| GameService | Parties, Shard chat and the worker's last block filter within its [outage tolerance](SERVICE_FEATURES.md#gameservice-outage), and private messages between connected players | New social connections, changes to the Shard block filter from SocialService and adding friends by name. Presence shows as unknown. |
+| SocialService | Parties, shared kills, all Shard channels, Shard reports, confirmed blocks and session silencing | Friends, presence, private messages, private reports, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
+| SimulationWorker | Friends, the social connection, private messages and private reports | The affected Shard, its parties, chat and recent message evidence. Friends lose the Shard location once GameService detects the outage. |
+| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, reservations, name lookups, new moderation cases and Shard filter updates. Unverified social connections close at the deadline. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.
 
 ## Security And Abuse Controls
 
-- Clients send intents only. The worker and SocialService take the sender from
-  the connection and never from a message.
+- Clients send intents only. The worker and SocialService take the sender's
+  account from the connection and verify character ownership on the server.
 - Every text, name, list, and queue is bounded, and every intent has a rate
   limit on the server.
 - No answer to a blocked player names the block.
@@ -472,8 +609,9 @@ and no message about it covers the World.
 - SocialService has service credentials of its own, which open only its routes at
   GameService. If it is taken over, it can change no item, no character, and
   nothing in the World.
-- Private messages are personal data. Their retention is enforced, and a backup
-  is kept as the database is.
+- Private messages and report evidence are personal data. Each service
+  enforces its retention period, including after a backup restore. Message
+  text stays out of logs, traces and metrics, including when a report fails.
 - Metrics may name the channel and the outcome of a message, never an account, a
   character, or a party.
 
@@ -487,20 +625,24 @@ Each slice is playable by itself. The first three need no new process.
    and world boss credit for healers.
 3. Shard chat with channels, optional Say bubbles, account and character
    limits, session silencing, chat mutes and a chat workload for stress tests.
-4. SocialService with tickets, connections, the social heartbeat, friends,
-   account blocks and their Shard filters, and presence.
-5. Private messages.
-6. Invitations to another Shard, and friends in the Shard list.
+4. SocialService with tickets, session checks, bounded queues, friends,
+   account blocks, Shard filters, presence and privacy controls.
+5. Private conversations with history, receipts, notification preferences
+   and load tests across Shards.
+6. Friends in the Shard list and invitations with reserved capacity.
+7. Reporting and review for Shard and private messages before public launch.
 
 ## Deferred Work
 
-- Guilds with their chat. SocialService owns their members and ranks, while a
-  guild bank would be item custody and belongs to GameService.
-- Channels across Shards, such as trade or a language.
+- The next priorities are guilds, guild chat and Looking for Group.
+  SocialService owns guild membership, ranks and group listings. A group
+  forms on its Shard through normal party invitations. GameService owns
+  guild banks, money and item transfers.
+- Custom channels across Shards, such as trade or language channels, follow.
+- Guild alliances and social events come later.
 - Raids, or parties of more than five.
 - Sharing a quest with the party.
 - Party members on a map, once a map exists.
-- Reporting a player, with the messages that the report is about.
 - A word filter.
 - More than one SocialService instance, which needs a way to pass messages
   between them, such as Redis.
