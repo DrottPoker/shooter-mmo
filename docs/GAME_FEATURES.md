@@ -301,7 +301,8 @@ Every world action goes through one menu, as in RuneScape:
   open the interaction panel, where their choices are. When the interaction is
   already open, the service starts without walking.
 - A living Mob offers `Attack`, and so does another character when the Shard
-  allows player versus player. Another character that cannot be attacked, and
+  allows player versus player and the two are outside a common party.
+  Another character that cannot be attacked, and
   a Mob walking home after a fight, offer `Select` instead, which makes it the
   [target](#combat) without attacking it.
 - A corpse offers `Loot Corpse of <name>`, but the corpse of a Mob that another
@@ -325,8 +326,8 @@ Every world action goes through one menu, as in RuneScape:
   a target that left or died in the meantime does nothing and ends nothing else,
   such as an attack.
 - While the character is dead the menu offers nothing.
-- Every option except `Examine`, `Attack`, and `Select` ends an attack, as
-  walking away does, and keeps the [target](#combat).
+- Every option except `Examine`, `Invite to party`, `Attack`, and `Select` ends
+  an attack, as walking away does, and keeps the [target](#combat).
 
 Capability availability is not known before an interaction opens, so the menu
 lists every capability, and a capability that is not available says so in the
@@ -1284,12 +1285,29 @@ shirt's sleeve on the female body or a raised hood, let the skin come through by
 up to about 2 cm. A node's collision is an upright box aligned to the World axes,
 so a round trunk collides as a square.
 
+## Parties
+
+Right-click a visible player and choose `Invite to party`. The invitation
+appears below their own frame with `Accept` and `Decline`. Accepting the
+first invitation starts a party. Up to four characters can play together.
+
+- The crown marks the leader, who can invite more players and use `...` on
+  a member's frame to choose `Make leader` or `Remove`. Anyone can use
+  `Leave`. Leaving the World keeps a seat temporarily, as
+  [Keeping A Seat](SOCIAL_SYSTEM_DESIGN.md#keeping-a-seat) describes.
+- Each other member has a frame with name, level, health and mana, or a
+  notice when dead or disconnected. Click a visible living member's frame
+  to select them for Mend. Members cannot attack one another. On leaving
+  the party the normal Shard rules apply immediately.
+- Kill credit, experience, quest objectives and loot still follow their
+  individual rules.
+
 ## Combat
 
 Combat is target based and server authoritative:
 
 - A character has one target, which the client keeps. A left click on a living
-  Mob, on another character when the Shard allows player versus player, or
+  Mob, on a non-member when the Shard allows player versus player, or
   `Attack` in its right-click menu, makes it the target and attacks it.
   The character walks into the range of its equipped weapon, a little inside it,
   such as about 9 m for the Training Shortbow, and attacks on the weapon's

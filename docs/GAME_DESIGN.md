@@ -1384,10 +1384,11 @@ it is.
 
 ### PvP Combat
 
-Implemented: player versus player follows the Shard's rule set, which allows it
-on the development Shard; PvP and PvE use the same numbers; the equipment
-lockout; the killer recorded with every death; and the body that a leave or a
-lost connection leaves behind. Movement impairments and their counters are
+The Shard's rule set allows player versus player on the development Shard.
+[Party members](SOCIAL_SYSTEM_DESIGN.md#fighting-beside-each-other) cannot
+attack each other. PvP and PvE use the same numbers. The game applies the equipment
+lockout, records the killer with every death and leaves the body behind
+after a leave or a lost connection. Movement impairments and their counters are
 planned.
 
 #### Decided

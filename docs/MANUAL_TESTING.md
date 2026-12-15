@@ -3079,6 +3079,40 @@ Give the character the Equipment Test Pack.
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
 
+## Parties
+
+Start the local services in separate terminals at the repository root.
+
+```powershell
+docker compose up -d --wait
+dotnet run --project src/Server/GameService
+dotnet run --project src/Server/SimulationWorker
+```
+
+Use current clients on separate accounts. In the Editor, open `Assets/Scenes/LoginMenu.unity`,
+press Play, sign in and enter Local Shard 1. Join the same Shard with a
+development player. Keep both characters in view.
+
+1. Right-click the second character and choose `Invite to party`. The usual
+   left-click action stays first. Decline once, then invite again and accept.
+   Both players see 2 / 4 and the leader has a crown. On a fresh invitation
+   left unanswered, the buttons disappear after one minute.
+2. Click the other member's frame. The friendly target appears. Tab skips
+   that member. In range, cast Mend on a wounded member and check the health
+   and mana updates. Moving out of sight keeps the frame but prevents a new
+   selection from it.
+3. With extra accounts, fill three seats, invite two more and have both
+   accept. Exactly one joins and the other sees that the party is full.
+   Hand over leadership with `...` and `Make leader`. The crown moves and
+   only the new leader can remove another member.
+4. Disconnect the leader. The oldest connected member gets the crown, and
+   the missing member still occupies a seat. Rejoin with that character on
+   the same Shard within five minutes. Its frame returns to normal and the
+   new leader keeps the crown.
+5. Use `Remove` and `Leave`. A party with one remaining seat disappears.
+   On the development PvP Shard the former members can target one another
+   for attack immediately.
+
 ## Combat
 
 In Development World 2, five Feral Wolves patrol the wolf woods southwest of

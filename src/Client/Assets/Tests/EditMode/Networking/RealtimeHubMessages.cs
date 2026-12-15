@@ -484,6 +484,30 @@ namespace Mmorpg.Client.Tests.EditMode
             return new RealtimeAdminStateChanged(speedPercent, invulnerable);
         }
 
+        public static RealtimePartyIntent PartyIntent()
+        {
+            return new RealtimePartyIntent(RealtimePartyIntentKind.Invite, PlayerEntityId);
+        }
+
+        public static RealtimePartyState PartyState()
+        {
+            return new RealtimePartyState(8, 1, new[]
+            {
+                new RealtimePartyMember(1, G(1), PlayerEntityId, "Amber", 2, 80, 90, 8, 10, false, true),
+                new RealtimePartyMember(2, G(2), 0, "Pine", 1, 0, 90, 0, 10, true, false)
+            });
+        }
+
+        public static RealtimePartyInvitation PartyInvitation()
+        {
+            return new RealtimePartyInvitation(7, "Amber");
+        }
+
+        public static RealtimePartyNotice PartyNotice()
+        {
+            return new RealtimePartyNotice(RealtimePartyNoticeKind.Full);
+        }
+
         public static RealtimeQuestIntentResult QuestIntentResult()
         {
             return new RealtimeQuestIntentResult(G(1), RealtimeQuestIntentKind.Abandon, true, 42, null);

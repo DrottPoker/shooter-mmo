@@ -30,6 +30,7 @@ namespace Mmorpg.Client.WorldActors
     public static class WorldMenuOrder
     {
         public const int Combat = 100;
+        public const int Party = 150;
         public const int WorldInteraction = 200;
         public const int WalkAndExamine = 300;
         public const int Admin = 400;
@@ -63,8 +64,10 @@ namespace Mmorpg.Client.WorldActors
             WorldPointerCandidate candidate,
             ulong entityId,
             string argument,
-            Ray ray)
+            Ray ray,
+            bool passive = false)
         {
+            IsPassive = passive || group == WorldMenuOptionGroup.Examine;
             Provider = provider;
             Action = action;
             Group = group;
@@ -104,11 +107,8 @@ namespace Mmorpg.Client.WorldActors
         // The pointer ray the menu was built for.
         public Ray Ray { get; }
 
-        // Examine neither moves the character nor ends what it is doing.
-        public bool IsPassive
-        {
-            get { return Group == WorldMenuOptionGroup.Examine; }
-        }
+        // Examine and party invitations do not interrupt movement or combat.
+        public bool IsPassive { get; }
 
         public bool IsEmpty
         {
@@ -129,7 +129,8 @@ namespace Mmorpg.Client.WorldActors
             string targetName,
             WorldMenuTargetStyle style,
             string argument = null,
-            ulong entityId = 0)
+            ulong entityId = 0,
+            bool passive = false)
         {
             return new WorldMenuOption(
                 provider,
@@ -142,7 +143,8 @@ namespace Mmorpg.Client.WorldActors
                 candidate,
                 entityId,
                 argument,
-                default(Ray));
+                default(Ray),
+                passive);
         }
 
         public static WorldMenuOption ForWalk(IWorldMenuProvider provider, int action, string verb, Ray ray)

@@ -461,7 +461,7 @@ only the target of the auto attack, and every ability intent names its target.
 - A left click on a character that cannot be attacked makes it the target
   without any action, so a heal can follow, and ends an attack on another
   target, because the one target is no longer the hostile. Party frames do the
-  same once they exist.
+  same for a visible living member.
 - `Tab` makes the nearest hostile the target: a character that may be attacked
   by the rule of the click, within 40 m, in front of the camera, and in line of
   sight from the character's eyes. Each further press goes on to the next
@@ -471,9 +471,10 @@ only the target of the auto attack, and every ability intent names its target.
   that attacks goes on attacking the new target, and a character that does not
   attack only selects it.
 - `Escape` with nothing else to close releases the target and ends the attack.
-- Any other action in the world except examining, such as walking away, talking,
-  or gathering, ends the attack, or the character would turn back by itself, and
-  keeps the target, so the next ability or click goes on with it.
+- Any other action in the world except examining and inviting to a party, such
+  as walking away, talking, or gathering, ends the attack, or the character
+  would turn back by itself, and keeps the target, so the next ability or click
+  goes on with it.
 - An auto attack that starts on another target, such as one an ability started,
   makes that the target. An auto attack that ends, whatever ended it, keeps the
   target.

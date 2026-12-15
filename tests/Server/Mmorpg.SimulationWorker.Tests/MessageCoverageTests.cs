@@ -54,7 +54,7 @@ public sealed partial class MessageCoverageTests
             [
                 "invalid_ability_bar_intent", "invalid_action_bar_intent", "invalid_admin_intent", "invalid_appearance_intent", "invalid_character_id",
                 "invalid_corpse_operation", "invalid_item_operation", "invalid_join_request",
-                "invalid_movement_input", "invalid_quest_intent", "invalid_request",
+                "invalid_movement_input", "invalid_party_intent", "invalid_quest_intent", "invalid_request",
                 "invalid_shard_id", "invalid_simulation_target", "invalid_world_interaction",
                 "missing_join_ticket", "unknown_movement_path"
             ]

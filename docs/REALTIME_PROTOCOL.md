@@ -496,9 +496,13 @@ of every message type, generated from the schema:
 | 57 | `ActionBarIntent` | Combat | Client to server | Owner | Reliable ordered |
 | 58 | `ActionBarIntentResult` | Combat | Server to client | Owner | Reliable ordered |
 | 59 | `OwnerActionBar` | Combat | Server to client | Owner | Reliable ordered |
+| 60 | `PartyIntent` | Social | Client to server | Social | Reliable ordered |
+| 61 | `PartyState` | Social | Server to client | Social | Reliable ordered |
+| 62 | `PartyInvitation` | Social | Server to client | Social | Reliable ordered |
+| 63 | `PartyNotice` | Social | Server to client | Social | Reliable ordered |
 
 The session channel is 0, the movement input channel 1, the world channel 2,
-and the owner channel 3, as [Channels](#channels) describes, and the client
+the owner channel 3, and the social channel 4, as [Channels](#channels) describes, and the client
 receives unreliable packets on channel 0. SimulationWorker builds its route
 table from the descriptors and sends every reliable message on the channel its
 descriptor names, the Unity client and the bots check the channel and delivery
@@ -512,14 +516,15 @@ application-level tick and chunk metadata.
 
 LiteNetLib orders a reliable channel only within itself, and one lost packet
 holds back everything behind it on its channel until its resend arrives. The
-reliable messages therefore travel on three reliable ordered channels, so that
+reliable messages therefore travel on four reliable ordered channels, so that
 a lost packet of one stream never holds back the others:
 
 | Channel | Id | Carries |
 | --- | ---: | --- |
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
-| Owner | 3 | Every intent and its answer, of items, corpses, world interaction, combat and abilities, looks, admin tools, and quests; the owner's state that they and the World change: `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, and `AdminStateChanged`; `GameServiceAvailabilityChanged`; and from the client `LeaveRequest` |
+| Owner | 3 | Intents and answers for items, corpses, world interaction, combat and abilities, looks, admin tools and quests. Also `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, `AdminStateChanged`, `GameServiceAvailabilityChanged` and the client's `LeaveRequest` |
+| Social | 4 | `PartyIntent`, `PartyState`, `PartyInvitation` and `PartyNotice` in order, independently of world and owner updates |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -546,13 +551,13 @@ between them go on different channels. The dependencies are:
 | `CorpseViewStateChunk`, `CorpseViewClosed` | The `CorpseInteractionResult` that opened or changed the view, and the earlier chunks of the view |
 | Every intent result | Its intent, and the answers to the intents sent before it |
 | `GameServiceAvailabilityChanged` | The refusals with `game_service_unavailable` sent before it, which the client forgets when GameService answers again |
-| `LeaveRequest` | The intents that the player sent before it, so the worker handles them before the leave |
+| `LeaveRequest` | Earlier owner intents. A party action travels independently, so the worker can end a session before it receives that action. |
 | `LeaveAccepted`, `ServerDisconnect`, `JoinRejected` | Nothing: they end the session, so whatever the other channels still carry is dropped and never shown as a failure |
 
 Three dependencies cross the channels and are resolved where the message
 arrives instead:
 
-- Every message of the world and owner channels needs `JoinAccepted`. Since
+- Every message of the world, owner and social channels needs `JoinAccepted`. Since
   a lost `JoinAccepted` lets them arrive first, the client and the bots hold
   such a message while the join waits for its answer and handle the held
   messages in the order they arrived right after it; at most 8,192, beyond
@@ -1104,6 +1109,24 @@ arguments of the code, which name the tool kind when the tool is missing. A `Yie
 `Stopped`, because a cycle that was already in flight still completes. The
 worker always sends the `Yielded` of a committed cycle, so the client learns the
 item-state revision that holds the yield.
+
+## Parties
+
+- `PartyIntent` (60) carries the action and a nonzero id. `Invite` names a
+  visible entity. `Accept` and `Decline` name an invitation. `Leave` names
+  the sender's seat. `Remove` and `Promote` name another member's seat.
+  A new membership gets a fresh seat id, even for the same character.
+- `PartyState` (61) replaces the roster at a newer revision in this session.
+  It carries the leader's seat id and up to four seats in join order, each
+  with its seat, character and entity ids, name, level, current and maximum
+  health and mana, death and connection flags. Entity zero means the body
+  has gone. An empty roster clears membership. A disconnected member can
+  still have a body. The roster grants no visibility of entities.
+- `PartyInvitation` (62) names the offer id and inviting character. Id zero
+  with an empty name withdraws it. `PartyNotice` (63) carries a bounded
+  outcome code for local display. Only the roster changes membership.
+- These messages can arrive before world spawns and independently of combat
+  and leave traffic. The client clears party state when its session ends.
 
 ## Combat
 
