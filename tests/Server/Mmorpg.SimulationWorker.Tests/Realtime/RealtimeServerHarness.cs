@@ -176,7 +176,7 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
         Options = options;
         AbilityBars = new CharacterAbilityBarStore(options.Abilities);
         ActionBars = new CharacterActionBarStore(options.Abilities);
-        Port = FindAvailableUdpPort();
+        Port = Track(new HarnessPort()).Port;
         Config = CreateConfig(Port, options);
         GameService = new ScriptedGameServiceHandler();
         httpClient = new HttpClient(GameService)
@@ -693,10 +693,33 @@ internal sealed class RealtimeServerHarness : IAsyncDisposable
         return disposable;
     }
 
-    private static int FindAvailableUdpPort()
+    // Keep an ephemeral port unique across harnesses between selection and binding.
+    private sealed class HarnessPort : IDisposable
     {
-        using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        private static readonly HashSet<int> Reserved = [];
+
+        public HarnessPort()
+        {
+            lock (Reserved)
+            {
+                do
+                {
+                    using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+                    Port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+                }
+                while (!Reserved.Add(Port));
+            }
+        }
+
+        public int Port { get; }
+
+        public void Dispose()
+        {
+            lock (Reserved)
+            {
+                Reserved.Remove(Port);
+            }
+        }
     }
 }
 

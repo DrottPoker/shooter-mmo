@@ -61,9 +61,19 @@ public sealed class GameServiceOutageTests
         Assert.True(worker.Availability.IsAvailable);
         Assert.True(worker.Lease.IsValid);
 
+        // A pending periodic round resumes on a different continuation. Do not advance
+        // beyond its deadline until the worker has applied the renewal.
+        if (silentSeconds >= 20)
+        {
+            await worker.WaitForRenewalAsync(session, answered);
+        }
+
         // The heartbeat is back on its interval, and a session heartbeat round renewed the session
         // within it: right after the answer when a round waited for it, else at its time.
-        await worker.AdvanceAsync(Interval);
+        var toNextRound = Interval - TimeSpan.FromTicks(worker.Time.Elapsed.Ticks % Interval.Ticks);
+        await worker.AdvanceAsync(toNextRound);
+        await worker.WaitForRenewalAsync(session, worker.Time.Elapsed);
+        await worker.AdvanceAsync(Interval - toNextRound);
         Assert.Equal(answered + Interval, worker.GameService.Heartbeats.Last());
         var round = worker.GameService.SessionHeartbeats.First(time => time >= answered);
         Assert.True(round <= answered + Interval);
@@ -128,13 +138,14 @@ public sealed class GameServiceOutageTests
         await worker.AdvanceAsync(TimeSpan.FromSeconds(3));
         worker.GameService.Silent = true;
 
+        var previousHeartbeats = worker.GameService.Heartbeats.Length;
         var release = await worker.Client.ReleaseSimulationSessionAsync(
             Guid.NewGuid(),
             RealtimeServerHarness.RuntimeId,
             "token",
             CancellationToken.None);
         Assert.Equal("auth_service_unavailable", release.Error!.Code);
-        await worker.SettleAsync();
+        await worker.SettleAsync(minimumHeartbeats: previousHeartbeats + 1);
 
         // Three seconds after the last heartbeat instead of ten.
         Assert.Equal(lastAnswered + TimeSpan.FromSeconds(3), worker.GameService.Heartbeats.Last());
@@ -421,16 +432,39 @@ public sealed class GameServiceOutageTests
             }
         }
 
+        public async Task WaitForRenewalAsync(ActiveSimulationSession session, TimeSpan since)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (!GameService.SessionHeartbeats.Any(time => time >= since)
+                || !Sessions.TryGet(session.CharacterId, out var current)
+                || current?.SessionExpiresAt != UtcAt(GameService.SessionHeartbeats.Last()).AddSeconds(150))
+            {
+                await Task.Delay(1, timeout.Token);
+            }
+        }
+
         // Every service waits on the clock again and no request is in flight. A service that
         // stopped waits for nothing, so after a stop fewer timers may remain.
-        public async Task SettleAsync(int idleTimers = 3)
+        public async Task SettleAsync(int idleTimers = 3, int minimumHeartbeats = 0)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var quiet = 0;
+            var attempts = 0;
             while (quiet < 3)
             {
-                await Task.Delay(2, timeout.Token);
+                // Give due continuations a turn without sleeping on every simulated second.
+                // Back off if a request is still in flight under load.
+                if (++attempts <= 16)
+                {
+                    await Task.Yield();
+                }
+                else
+                {
+                    await Task.Delay(2, timeout.Token);
+                }
+
                 quiet = GameService.InFlight == 0
+                    && (minimumHeartbeats == 0 || GameService.Heartbeats.Length >= minimumHeartbeats)
                     && (Time.PendingTimers >= 3 || (idleTimers < 3 && Lifetime.StopRequested.Task.IsCompleted))
                         ? quiet + 1
                         : 0;

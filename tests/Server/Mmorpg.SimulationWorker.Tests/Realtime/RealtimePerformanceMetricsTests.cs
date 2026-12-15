@@ -245,6 +245,8 @@ public sealed class RealtimePerformanceMetricsTests
         const int samplesPerProducer = 200_000;
         const int capturesWhileRecording = 3;
         var cancellationToken = TestContext.Current.CancellationToken;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
         var produced = new long[producers];
         var captures = 0;
         var producing = Enumerable.Range(0, producers)
@@ -254,6 +256,11 @@ public sealed class RealtimePerformanceMetricsTests
                     long count = 0;
                     while (count < samplesPerProducer || Volatile.Read(ref captures) < capturesWhileRecording)
                     {
+                        if ((count & 1023) == 0)
+                        {
+                            deadline.Token.ThrowIfCancellationRequested();
+                        }
+
                         metrics.RecordNetworkPoll(TimeSpan.FromMilliseconds(0.25));
                         count++;
                     }
@@ -265,14 +272,21 @@ public sealed class RealtimePerformanceMetricsTests
         var all = Task.WhenAll(producing);
 
         long capturedSamples = 0;
-        while (!all.IsCompleted)
+        try
         {
-            capturedSamples += AssertWholeSamples(metrics.CaptureAndReset().NetworkPoll);
-            Interlocked.Increment(ref captures);
-            await Task.Yield();
+            while (!all.IsCompleted)
+            {
+                capturedSamples += AssertWholeSamples(metrics.CaptureAndReset().NetworkPoll);
+                Interlocked.Increment(ref captures);
+                await Task.Yield();
+            }
+        }
+        finally
+        {
+            await deadline.CancelAsync();
+            await all;
         }
 
-        await all;
         capturedSamples += AssertWholeSamples(metrics.CaptureAndReset().NetworkPoll);
         Assert.Equal(produced.Sum(), capturedSamples);
         Assert.True(captures >= capturesWhileRecording, "Too few captures ran while the samples were recorded.");

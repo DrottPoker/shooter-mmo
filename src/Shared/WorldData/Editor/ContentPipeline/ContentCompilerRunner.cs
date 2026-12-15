@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
@@ -30,6 +31,25 @@ namespace Mmorpg.WorldData.Editor
     // the Editor never accepts content that the strict command line compiler rejects.
     public sealed class ContentCompilerProcessRunner : IContentCompilerRunner
     {
+        [ThreadStatic] private static HashSet<string> builtProjects;
+
+        // A batch with fixed tool sources can reuse its own successful Release builds.
+        // Every invocation still runs the compiler against the supplied content.
+        public sealed class BuildScope : IDisposable
+        {
+            private readonly HashSet<string> previous = builtProjects;
+
+            public BuildScope()
+            {
+                builtProjects = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            public void Dispose()
+            {
+                builtProjects = previous;
+            }
+        }
+
         private const int TimeoutMilliseconds = 120000;
         private readonly string repositoryRoot;
         private readonly string toolName;
@@ -69,7 +89,9 @@ namespace Mmorpg.WorldData.Editor
             {
                 FileName = "dotnet",
                 Arguments = "run --project " + Quote(projectPath)
-                    + " --configuration Release --"
+                    + " --configuration Release"
+                    + (builtProjects?.Contains(projectPath) == true ? " --no-build" : "")
+                    + " --"
                     + " --content-root " + Quote(Path.GetFullPath(contentRoot))
                     + " --generated-root " + Quote(Path.GetFullPath(generatedRoot))
                     + (verifyOnly ? " --verify" : string.Empty),
@@ -102,6 +124,11 @@ namespace Mmorpg.WorldData.Editor
                     }
 
                     Task.WaitAll(new Task[] { standardOutput, standardError });
+                    if (process.ExitCode == 0)
+                    {
+                        builtProjects?.Add(projectPath);
+                    }
+
                     var output = CombineOutput(standardOutput.Result, standardError.Result);
                     return new ContentCompilerRunResult(process.ExitCode == 0, output);
                 }

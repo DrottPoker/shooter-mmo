@@ -15,8 +15,9 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
   the module Windows Build Support (IL2CPP), which
   [Build The Client](#build-the-client) needs. It is the version that
   `src/Client/ProjectSettings/ProjectVersion.txt` pins.
-- Python 3 for the art pipeline tests in the quality gate. They use only the
-  standard library and need no Blender. On Windows `tools/Test-Changes.ps1`
+- Python 3 for the art pipeline tests in the quality gate. Install their
+  dependencies with `python -m pip install -r tools/art/blender/tests/requirements.txt`
+  so the numerical checks run too. They need no Blender. On Windows `tools/Test-Changes.ps1`
   runs them through the `py` launcher when it is installed, because a bare
   `python` may be the store stub; use `py -3` in place of `python` there too.
 - The GitHub CLI, signed in, for the
@@ -924,7 +925,7 @@ every change. Check at three levels instead:
 2. Before every push, run the checks that the changes of the branch can affect:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1 -Compact
    ```
 
 3. CI runs the full gate. `tools/Test-Changes.ps1 -All` runs the same checks
@@ -932,8 +933,10 @@ every change. Check at three levels instead:
 
 `Test-Changes.ps1` compares the checkout with its merge base with
 `origin/development`: committed and uncommitted changes and untracked files.
-It prints every changed file with the checks it selects and why, runs them, and
-ends with a summary:
+It lists every changed file with the checks it selects and why, runs them, and
+ends with a summary. With `-Compact` the full output goes to
+`TestResults/checks.log` in this checkout. The next compact run replaces it.
+The terminal shows the summary and failures. Both modes select the same checks.
 
 - A .NET file selects the projects that contain it, through the project folder,
   a linked item, or an imported MSBuild file, and every project that references
@@ -985,7 +988,11 @@ ends with a summary:
   containers it started when it ends. A skipped test fails the check, as in CI.
   The `Benchmark` category never runs here or in CI; only
   [its own script](#measure-replication) runs it.
-- The Unity suites run through `tools/Run-UnityEditorTests.ps1` when an Editor
+- When both are selected, the Unity suites and .NET tests overlap after the
+  Release build and verifiers. Unity writes under `TestResults/Unity`, .NET
+  under each project's own directory. The script waits for both results even
+  on failure. The reported durations overlap, so their sum can exceed the
+  elapsed time. The Unity suites run through `tools/Run-UnityEditorTests.ps1` when an Editor
   has this checkout's project open, and otherwise headless through
   `tools/Run-UnityTests.ps1`. CI runs them headless, where Unity never evokes
   `WaitForEndOfFrame` and has no graphics device, so whenever the Unity suites
@@ -999,6 +1006,8 @@ Options:
 | Option | Effect |
 | --- | --- |
 | `-Plan` | Prints the changed files and the selected checks, and runs nothing |
+| `-Compact` | Prints a compact plan or check summary and keeps details in the log |
+| `-Sequential` | Runs Unity after .NET to reduce peak memory and CPU use |
 | `-Path <paths>` | Checks these repository paths instead of the changes of the branch; with `-Plan` it shows what a change to them would run |
 | `-All` | Runs the full gate |
 | `-Base <ref>` | Compares with another branch than `origin/development` |
@@ -1266,8 +1275,10 @@ never waits without a report. `-Filter` takes substrings of test full names,
 such as fixture names, separated by commas, and each filter runs as its own
 run; `-FilterType Category` or `Assembly` matches an exact category or part of
 an assembly name instead. A filtered run takes a few seconds once the scripts
-are compiled, the whole EditMode suite about 70 seconds, and the PlayMode suite
-about 30 seconds.
+are compiled. In one EditMode run, the first successful invocation builds
+each content compiler in Release. Later invocations run that build against
+their own content. The next run builds again. Normal Editor use outside
+the test run always asks .NET to check the build.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -1681,8 +1692,8 @@ The scheduled task `GitHub Actions Unity runner`, registered by
   stops when that app closes or updates, and the Unity gate then waits. Never
   start `run.cmd` by hand; use the task.
 
-The job runs for pull requests, pushes to `development` and `main`, and manual
-runs from `Actions > CI > Run workflow`. Pull requests from forks skip it.
+The job follows the [CI rules](../tests/README.md#continuous-integration).
+Start a manual run from `Actions > CI > Run workflow`. Pull requests from forks skip it.
 While the repository variable `UNITY_CI_ENABLED` is not `true`, the job shows
 as skipped. If Unity is not installed in the default Unity Hub path, the
 repository variable `UNITY_EDITOR_PATH` can name the full path to `Unity.exe`.

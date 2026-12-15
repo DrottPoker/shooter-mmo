@@ -12,6 +12,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // lingering body of a player who left. It names the Mob's level and experience percent, asks again
 // with the same operation after an uncertain answer, and commits before the player's session or
 // the worker ends. The quests it advanced reach the player without an operation.
+[Collection(nameof(RealtimeQuestCreditTests))]
 public sealed class RealtimeQuestCreditTests
 {
     private const string Wolves = "quest.fixture.wolves";

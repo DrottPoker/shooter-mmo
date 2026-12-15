@@ -34,11 +34,19 @@ Follow these rules for all future work in this repository.
   For A Change. While changing code, run only the tests that cover it: one .NET
   test project, narrowed with `--filter` when that is faster, or
   `tools/Run-UnityEditorTests.ps1 -Filter <fixture>`. Before every push, run
-  `tools/Test-Changes.ps1`, which runs the checks that the changes of the branch
+  `tools/Test-Changes.ps1 -Compact`, which runs the checks that the changes of the branch
   can affect. CI runs the full quality gate for every pull request that changes
   more than documentation, so run the full gate locally, with
   `tools/Test-Changes.ps1 -All`, only when the user asks for it.
 - Never rerun the full gate or a whole suite after each small change.
+- Keep successful output short. Use `dotnet test --verbosity quiet` with a
+  fixture filter while editing. For a failed pre-push check, inspect the
+  relevant section of `TestResults/checks.log`. Read only the failing CI
+  step and use the wait script instead of repeatedly fetching full logs.
+- Let the check script schedule Unity and .NET. Use `-Sequential` on a
+  resource-constrained machine. Never skip tests to improve timings. When
+  optimizing tests, compare the same test identities and record elapsed
+  time and output size separately from any estimates.
 - When CI fails on something that `tools/Test-Changes.ps1` did not run, fix it
   and add the missing rule to that script in the same task.
 - Run Unity tests in a running Editor with `tools/Run-UnityEditorTests.ps1`,

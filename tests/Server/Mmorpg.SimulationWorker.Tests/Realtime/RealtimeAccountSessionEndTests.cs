@@ -14,6 +14,7 @@ namespace Mmorpg.SimulationWorker.Tests.Realtime;
 // for. The worker then ends the connection with the disconnect the client got before, and the
 // character stays in the world as a lingering body for its full time, which a reconnect of the
 // new account session resumes. Nothing removes the entity or invalidates the session.
+[Collection(nameof(RealtimeAccountSessionEndTests))]
 public sealed class RealtimeAccountSessionEndTests
 {
     // A heartbeat that names the end throws the connected client out with its code, and the body

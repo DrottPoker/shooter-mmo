@@ -487,6 +487,9 @@ entries of both processes, and the trace share one id.
   64-bit Linux `CLOCK_THREAD_CPUTIME_ID`; elsewhere none, and the CPU fields
   below stay empty. The two reads around a tick cost 0.7 to 1 microsecond on
   Windows.
+- A duration capture closes one interval and waits for its outstanding
+  writers. Samples that start in the next interval cannot delay the capture.
+  Each interval's count, sum, maximum and histogram cover the same samples.
 - With `SimulationWorker:PerformanceReportPath` set, environment form
   `SimulationWorker__PerformanceReportPath`, the worker also appends each
   interval of these three lines to that file as one JSON object per line,
