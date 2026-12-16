@@ -143,6 +143,18 @@ namespace Mmorpg.SharedTests
                 [RealtimeMessageType.PartyState] = Typed<RealtimePartyState>(
                     RealtimeProtocol.TryDecodePartyState,
                     RealtimeProtocol.EncodePartyState),
+                [RealtimeMessageType.ChatSend] = Typed<RealtimeChatSend>(
+                    RealtimeProtocol.TryDecodeChatSend,
+                    RealtimeProtocol.EncodeChatSend),
+                [RealtimeMessageType.ChatMessage] = Typed<RealtimeChatMessage>(
+                    RealtimeProtocol.TryDecodeChatMessage,
+                    RealtimeProtocol.EncodeChatMessage),
+                [RealtimeMessageType.ChatResult] = Typed<RealtimeChatResult>(
+                    RealtimeProtocol.TryDecodeChatResult,
+                    RealtimeProtocol.EncodeChatResult),
+                [RealtimeMessageType.ChatSilence] = Typed<RealtimeChatSilence>(
+                    RealtimeProtocol.TryDecodeChatSilence,
+                    RealtimeProtocol.EncodeChatSilence),
                 [RealtimeMessageType.PartyInvitation] = Typed<RealtimePartyInvitation>(
                     RealtimeProtocol.TryDecodePartyInvitation,
                     RealtimeProtocol.EncodePartyInvitation),

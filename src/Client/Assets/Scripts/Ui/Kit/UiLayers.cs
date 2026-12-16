@@ -15,10 +15,13 @@ namespace Mmorpg.Client.Ui
         EntryScreen,
         WorldNameplates,
         WorldQuestMarkers,
+        Speech,
 
         // The black over the World while the local player changes place, under the HUD.
         WorldCover,
         Hud,
+        Party,
+        Chat,
 
         // The experience bar and the level-up banner, each over the HUD on a canvas of its own.
         ExperienceBar,
@@ -55,8 +58,11 @@ namespace Mmorpg.Client.Ui
             UiLayer.EntryScreen,
             UiLayer.WorldNameplates,
             UiLayer.WorldQuestMarkers,
+            UiLayer.Speech,
             UiLayer.WorldCover,
             UiLayer.Hud,
+            UiLayer.Party,
+            UiLayer.Chat,
             UiLayer.ExperienceBar,
             UiLayer.LevelUpBanner,
             UiLayer.QuestTracker,
@@ -82,10 +88,16 @@ namespace Mmorpg.Client.Ui
                     return 200;
                 case UiLayer.WorldQuestMarkers:
                     return 300;
+                case UiLayer.Speech:
+                    return 325;
                 case UiLayer.WorldCover:
                     return 350;
                 case UiLayer.Hud:
                     return 400;
+                case UiLayer.Party:
+                    return 410;
+                case UiLayer.Chat:
+                    return 420;
                 case UiLayer.ExperienceBar:
                     return 430;
                 case UiLayer.LevelUpBanner:

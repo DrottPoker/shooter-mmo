@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // Temporary presentation of game messages, such as Examine descriptions, in the bottom
-    // left corner where a chat box would sit. Each message fades out after a while and the
+    // left corner above the chat window. Each message fades out after a while and the
     // panel never takes a click.
     [DisallowMultipleComponent]
     public sealed class TemporaryGameMessagePanel : MonoBehaviour
@@ -27,6 +27,7 @@ namespace Mmorpg.Client.Ui
 
         private readonly TextMeshProUGUI[] lines = new TextMeshProUGUI[VisibleMessages];
         private GameMessageLog messages;
+        private UiTheme theme;
         private RectTransform panel;
         private float placedForWidth = -1f;
         private bool dirty = true;
@@ -57,8 +58,9 @@ namespace Mmorpg.Client.Ui
         }
 
         // Called by the composition root before the component is activated.
-        public void Initialize(GameMessageLog gameMessages)
+        public void Initialize(GameMessageLog gameMessages, UiTheme uiTheme)
         {
+            theme = uiTheme;
             messages = gameMessages;
         }
 
@@ -106,7 +108,7 @@ namespace Mmorpg.Client.Ui
             if (!Mathf.Approximately(canvasWidth, placedForWidth))
             {
                 placedForWidth = canvasWidth;
-                Place(panel);
+                Place(panel, theme);
             }
 
             var all = messages.Messages;
@@ -149,25 +151,21 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The panel stands in the bottom left corner above the ability bar and its message line,
-        // which reach this far left on a narrow screen, and grows upward with its lines. It is
-        // MaximumWidth wide where the canvas has room and narrower where it would reach the
-        // centred column of the interaction panel, which stands at the same height. The width
-        // follows the canvas, whose width the parent has.
-        internal static void Place(RectTransform panel)
+        // The notices grow upwards from the top of the chat window.
+        internal static void Place(RectTransform panel, UiTheme theme)
         {
             var canvasWidth = panel.parent is RectTransform parent ? parent.rect.width : 0f;
             panel.anchorMin = Vector2.zero;
             panel.anchorMax = Vector2.zero;
             panel.pivot = Vector2.zero;
-            panel.anchoredPosition = new Vector2(Left, CombatHud.ReservedBottom);
-            panel.sizeDelta = new Vector2(Width(canvasWidth), panel.sizeDelta.y);
+            panel.anchoredPosition = new Vector2(Left, ChatHud.Bottom + ChatHud.Height + ColumnGap);
+            panel.sizeDelta = new Vector2(Width(canvasWidth, theme), panel.sizeDelta.y);
         }
 
-        // The width that keeps ColumnGap clear of the centred interaction column.
-        internal static float Width(float canvasWidth)
+        // Chat and notices share the column left of the widest central HUD element.
+        internal static float Width(float canvasWidth, UiTheme theme)
         {
-            var room = (canvasWidth * 0.5f) - (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) - ColumnGap - Left;
+            var room = (canvasWidth * 0.5f) - CombatHud.ColumnHalfWidth(theme) - ColumnGap - Left;
             return Mathf.Clamp(room, MinimumWidth, MaximumWidth);
         }
 
@@ -177,7 +175,7 @@ namespace Mmorpg.Client.Ui
 
             var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
             panel = panelObject.GetComponent<RectTransform>();
-            Place(panel);
+            Place(panel, theme);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 2f;
             layout.childControlHeight = true;

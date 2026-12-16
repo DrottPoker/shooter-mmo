@@ -1872,6 +1872,36 @@ SimulationWorker runs gathering as follows:
   look, as [Character Looks](#character-looks) describes.
 - Synthetic development bots cannot gather.
 
+## Shard Chat
+
+SimulationWorker handles [chat](REALTIME_PROTOCOL.md#chat) on the simulation
+thread. Say checks the place and three-dimensional distance at send time.
+Party follows connected seats. A Shard broadcast snapshots the bound
+connections, encodes one packet and drains in order, at most 256 recipient
+attempts per tick across at most 16 pending messages. A later owner of a
+peer id cannot receive an earlier delivery. Session silences apply again
+at delivery and withdraw pending invitations. The worker keeps up to
+4,096 [evidence entries](SOCIAL_SYSTEM_DESIGN.md#reporting-a-message) with
+a 16 MiB budget for text, metadata and recipient lists.
+
+The [limits](SOCIAL_SYSTEM_DESIGN.md#limits) use elapsed worker time for
+refill and a rolling second for the whole Shard. GameService supplies the
+account creation time and mute on ticket consumption. A missing creation
+time gets the young-account limit except on synthetic sessions. Each
+successful session heartbeat refreshes the mute. The last known deadline
+still applies during a GameService outage.
+
+Operators can run these commands against the configured GameService database.
+Use a real account GUID in place of the example. The duration is in positive
+whole minutes. Reason codes take 1 to 48 lowercase ASCII letters, digits or
+underscores. No player endpoint grants this permission.
+
+```powershell
+$account = "00000000-0000-0000-0000-000000000001"
+dotnet run --project src/Server/GameService -- chat-mute $account 15 spam
+dotnet run --project src/Server/GameService -- chat-unmute $account
+```
+
 ## Parties
 
 SimulationWorker handles [party actions](REALTIME_PROTOCOL.md#parties) for

@@ -124,6 +124,7 @@ public sealed record StressLoadScenario(
             var workload = StrictJson.RequireString(root, "workload", source, "the scenario") switch
             {
                 "lifecycle" => StressWorkloadProfile.Lifecycle,
+                "chat" => StressWorkloadProfile.Chat,
                 "inventory" => StressWorkloadProfile.Inventory,
                 "loot-hotspot" => StressWorkloadProfile.LootHotspot,
                 "mixed-gameplay" => StressWorkloadProfile.MixedGameplay,
@@ -156,10 +157,10 @@ public sealed record StressLoadScenario(
                 throw new StressGeneratorOptionException(
                     $"'{source}': a World variant needs full-stack mode.");
             }
-            if (mode == StressRunMode.WorkerOnly && workload != StressWorkloadProfile.Lifecycle)
+            if (mode == StressRunMode.WorkerOnly && workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
             {
                 throw new StressGeneratorOptionException(
-                    $"'{source}': worker-only mode runs only the lifecycle workload.");
+                    $"'{source}': worker-only mode runs only the lifecycle and chat workloads.");
             }
 
             string? network = null;
@@ -403,7 +404,7 @@ public sealed record StressLoadPlan(
         var summaryPath = Path.Combine(runFolder, "summary.json");
         var performancePath = Path.Combine(runFolder, "worker-performance.jsonl");
         var fullStack = scenario.Mode == StressRunMode.FullStack;
-        var gameplay = scenario.Workload != StressWorkloadProfile.Lifecycle;
+        var gameplay = scenario.Workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat);
         var worldVariantPath = scenario.WorldVariant is null
             ? null
             : Path.Combine(runFolder, WorldVariantFolderName);
@@ -515,7 +516,7 @@ public sealed record StressLoadPlan(
             arguments.AddRange(
             [
                 "--mode", "worker-only",
-                "--workload", "lifecycle",
+                "--workload", StressGeneratorOptions.FormatWorkload(scenario.Workload),
                 "--authority-url", WorkerOnlyAuthorityUrl,
                 "--worker-host", "127.0.0.1",
                 "--worker-udp-port", advertisedPort.ToString(CultureInfo.InvariantCulture),

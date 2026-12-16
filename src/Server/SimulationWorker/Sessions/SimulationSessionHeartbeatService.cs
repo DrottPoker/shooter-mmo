@@ -265,7 +265,9 @@ public sealed class SimulationSessionHeartbeatService(
             session.SimulationSessionId,
             session.SimulationSessionToken,
             requestedTimestamp,
-            TimeSpan.FromMilliseconds(lease.LeaseDurationMilliseconds));
+            TimeSpan.FromMilliseconds(lease.LeaseDurationMilliseconds),
+            lease.ChatMutedUntil,
+            lease.ChatMuteReason);
         if (!refreshed)
         {
             return;

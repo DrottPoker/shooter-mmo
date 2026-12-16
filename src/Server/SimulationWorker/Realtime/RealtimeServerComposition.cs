@@ -69,7 +69,8 @@ internal static class RealtimeServerComposition
         AdminFeature.Add(core, combat, quests, playerCombat, progression);
         // The progression's hooks come after the admin feature's, which a join reaches first.
         progression.AddHooks(core.Registries);
-        _ = new PartyFeature(core, parties, combat.Combat, progression.Replicator);
+        var invitations = new PartyFeature(core, parties, combat.Combat, progression.Replicator);
+        _ = new ChatFeature(core, parties, invitations);
         PersistenceFeature.Add(core, dependencies.Persistence, host.ReleaseService.FinalStates, combat);
         MovementFeature.Add(core, combat);
         PlacesFeature.Add(core, combat);

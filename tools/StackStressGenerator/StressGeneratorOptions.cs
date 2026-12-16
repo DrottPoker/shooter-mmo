@@ -15,6 +15,7 @@ public enum StressWorkloadProfile
     Inventory,
     LootHotspot,
     MixedGameplay,
+    Chat,
     Playing
 }
 
@@ -172,7 +173,7 @@ public sealed record StressGeneratorOptions(
         var mode = ParseMode(Get(values, "mode", "worker-only"));
         var workload = ParseWorkload(Get(values, "workload", "lifecycle"));
         if (mode == StressRunMode.WorkerOnly
-            && workload != StressWorkloadProfile.Lifecycle)
+            && workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
         {
             throw new StressGeneratorOptionException(
                 "Inventory, loot, and playing workload profiles require --mode full-stack because synthetic worker-only sessions cannot mutate durable items or fight.");
@@ -245,7 +246,7 @@ public sealed record StressGeneratorOptions(
                     "Full-stack mode requires --confirm-disposable-database with the exact stress database name.");
             }
 
-            if (workload != StressWorkloadProfile.Lifecycle)
+            if (workload is not (StressWorkloadProfile.Lifecycle or StressWorkloadProfile.Chat))
             {
                 fixtureSecret = environment(FixtureSecretEnvironmentVariable)?.Trim();
                 if (string.IsNullOrWhiteSpace(fixtureSecret)
@@ -515,7 +516,7 @@ public sealed record StressGeneratorOptions(
 
         Options:
           --mode <worker-only|full-stack>   Run mode. Default: worker-only
-          --workload <profile>              lifecycle, inventory, loot-hotspot, mixed-gameplay, or playing. Default: lifecycle
+          --workload <profile>              lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, or playing. Default: lifecycle
           --authority-url <url>             Loopback authority URL. Default: http://127.0.0.1:5099
           --game-service-url <url>          Full-stack GameService URL. Default: http://127.0.0.1:5000
           --postgres-connection-string <cs> Full-stack metrics and safety connection. Prefer STACK_STRESS_POSTGRES.
@@ -723,12 +724,13 @@ public sealed record StressGeneratorOptions(
         return value.Trim().ToLowerInvariant() switch
         {
             "lifecycle" => StressWorkloadProfile.Lifecycle,
+            "chat" => StressWorkloadProfile.Chat,
             "inventory" => StressWorkloadProfile.Inventory,
             "loot-hotspot" => StressWorkloadProfile.LootHotspot,
             "mixed-gameplay" => StressWorkloadProfile.MixedGameplay,
             "playing" => StressWorkloadProfile.Playing,
             _ => throw new StressGeneratorOptionException(
-                "--workload must be lifecycle, inventory, loot-hotspot, mixed-gameplay, or playing.")
+                "--workload must be lifecycle, chat, inventory, loot-hotspot, mixed-gameplay, or playing.")
         };
     }
 
@@ -747,6 +749,7 @@ public sealed record StressGeneratorOptions(
         return workload switch
         {
             StressWorkloadProfile.Lifecycle => "lifecycle",
+            StressWorkloadProfile.Chat => "chat",
             StressWorkloadProfile.Inventory => "inventory",
             StressWorkloadProfile.LootHotspot => "loot-hotspot",
             StressWorkloadProfile.MixedGameplay => "mixed-gameplay",

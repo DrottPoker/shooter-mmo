@@ -39,6 +39,8 @@ internal sealed class RealtimePeerContext(
 
     public TokenBucket PartyIntentQuota { get; } = new(3d, 6d, timeProvider);
 
+    public long ChatMuteDeadline { get; set; }
+
     public bool JoinStarted { get; set; }
 
     // The session the peer plays, from its join until its connection ends; null before the join

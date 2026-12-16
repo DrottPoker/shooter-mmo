@@ -69,9 +69,17 @@ internal sealed class CharacterStatePersistence(
     // The join places it there once the collision around the place is loaded.
     public PlayerPlace? Place(ActiveSimulationSession session)
     {
-        if (session.IsSyntheticBot
-            || (entityRegistry.TryGetPlayerByCharacterId(session.CharacterId, out var existing)
-                && existing!.Session.SimulationSessionId == session.SimulationSessionId))
+        if (session.IsSyntheticBot)
+        {
+            // Only the stress authority supplies a spawn. Bots have no saved character state.
+            return session.SyntheticSpawn is { } spawn && spawn.CollisionRevision == collisionRevision
+                && config.Places.IsInPlace(spawn.X, spawn.Z)
+                ? new PlayerPlace(spawn.X, 0, spawn.Z, 0)
+                : null;
+        }
+
+        if (entityRegistry.TryGetPlayerByCharacterId(session.CharacterId, out var existing)
+            && existing!.Session.SimulationSessionId == session.SimulationSessionId)
         {
             return null;
         }

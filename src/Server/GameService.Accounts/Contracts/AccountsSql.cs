@@ -5,6 +5,8 @@ namespace Mmorpg.GameService.Accounts.Contracts;
 // value. The fragments use their own aliases so they never collide with the caller's.
 public static class AccountsSql
 {
+    public const string ChatPolicy = "(select id, created_at, chat_muted_until, chat_mute_reason from accounts)";
+
     // The one rule of whether an account session is active, over the account session row with
     // the given alias: it is not revoked, and its end has not passed or a live simulation session
     // holds it, so a player in the World is never logged out by the clock. isHeld builds the

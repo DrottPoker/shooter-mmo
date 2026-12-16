@@ -204,7 +204,7 @@ namespace Mmorpg.Client.Ui
 
         private void Build()
         {
-            var canvas = UiCanvas.Create(transform, "PartyHudCanvas", UiLayer.Hud, true);
+            var canvas = UiCanvas.Create(transform, "PartyHudCanvas", UiLayer.Party, true);
             var position = new Vector2(theme.ScreenMargin, theme.ScreenMargin + Top);
             invitation = Plate(canvas.transform, "PartyInvitation", position, Width, 108f);
             Label(invitation, "Invitation", 12, 8, 276, theme.LabelSize, theme.TitleColor, texts.Get("ui/party/invitation"));

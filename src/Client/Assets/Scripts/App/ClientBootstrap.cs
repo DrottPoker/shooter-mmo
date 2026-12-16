@@ -837,7 +837,7 @@ namespace Mmorpg.Client.App
             AddSceneComponentIfMissing<TemporaryWorldContextMenu>(
                 menu => menu.Initialize(worldMenu, windowManager));
             AddSceneComponentIfMissing<TemporaryGameMessagePanel>(
-                panel => panel.Initialize(gameMessages));
+                panel => panel.Initialize(gameMessages, uiTheme));
             AddSceneComponentIfMissing<ReconnectNotice>(
                 notice => notice.Initialize(uiTheme, reconnect, texts));
             AddSceneComponentIfMissing<SavingPausedNotice>(
@@ -904,6 +904,9 @@ namespace Mmorpg.Client.App
                     uiTheme));
             AddSceneComponentIfMissing<WorldQuestMarkers>(
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
+            AddSceneComponentIfMissing<ChatHud>(
+                hud => hud.Initialize(uiTheme, realtime.Chat, realtime.Party, combatantViews, inputFocus, gameMessages,
+                    texts, clientSession.SelectedShard?.displayName ?? clientSession.ActiveSimulationSession?.shardId));
             AddSceneComponentIfMissing<PartyHud>(
                 hud => hud.Initialize(uiTheme, realtime.Party, combatTargeting, combatantViews, worldMenu, gameMessages, texts, inventoryController.State));
             var combatHud = AddSceneComponentIfMissing<CombatHud>(

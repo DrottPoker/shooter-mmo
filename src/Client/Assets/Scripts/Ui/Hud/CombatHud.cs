@@ -37,7 +37,7 @@ namespace Mmorpg.Client.Ui
         // The bottom of the ability bar, the bottom of the action bar directly above it, the
         // bottom of the message line above both, the bottom of the cast bar above that, and the
         // height at the bottom of the screen that the bars and the line keep for themselves. The
-        // interaction panel and the game messages stand above it.
+        // interaction panel stands above it. Chat and notices sit to its left.
         public const float BarBottom = ExperienceBar.ReservedBottom + 4f;
         public const float BarGap = 2f;
         public const float ActionBarBottom = BarBottom + HudSlotBarView.Height + BarGap;

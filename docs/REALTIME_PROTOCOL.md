@@ -525,7 +525,7 @@ a lost packet of one stream never holds back the others:
 | Session | 0 | `JoinRequest`, `JoinAccepted`, `JoinRejected`, `LeaveAccepted`, `LeaveRejected`, and `ServerDisconnect`: the join, the answers to a leave, and the message that says why a connection ends, which [The Reason In The Disconnect](#the-reason-in-the-disconnect) also puts into the disconnect |
 | World | 2 | `EntitySpawn`, `EntityDespawn`, `EntityAppearanceChanged`, `WorldActorSpawn`, `WorldActorState`, `WorldActorDespawn`, `CorpsePresenceSnapshotChunk`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `OwnerAbilityState`, and `EntityLeveledUp`: what the client builds its picture of the World from, in order |
 | Owner | 3 | Intents and answers for items, corpses, world interaction, combat and abilities, looks, admin tools and quests. Also `CarryStateChanged`, `OwnerItemStateChanged`, `OwnerItemQuantityChanged`, `CorpseViewStateChunk`, `CorpseViewClosed`, `WorldInteractionOpened`, `WorldInteractionClosed`, `GatheringState`, `OwnerProgressionChanged`, `OwnerCharacterStats`, `OwnerPlaceTransition`, `OwnerAbilityBar`, `OwnerActionBar`, `QuestLogChanged`, `QuestDropInCorpse`, `AdminStateChanged`, `GameServiceAvailabilityChanged` and the client's `LeaveRequest` |
-| Social | 4 | `PartyIntent`, `PartyState`, `PartyInvitation`, `PartyNotice` and `PartyLootRoll` in order, independently of world and owner updates |
+| Social | 4 | Party actions, state and chat in order, independently of world and owner updates |
 
 The rule for choosing a channel: a message goes on the channel of every
 message that its receiver needs to have handled before it, so that a lost
@@ -1133,6 +1133,20 @@ item-state revision that holds the yield.
   receives only unanswered, unexpired choices.
 - These messages can arrive before world spawns and independently of combat
   and leave traffic. The client clears party state when its session ends.
+
+## Chat
+
+- `ChatSend` (65) carries a nonzero client operation id, `Say`, `Party` or
+  `Shard`, and plain text. The wire allows 400 UTF-16 units within the packet
+  limit. The worker applies the [text rules](SOCIAL_SYSTEM_DESIGN.md#text-rules).
+- `ChatMessage` (66) carries a server message GUID, channel, sender entity
+  id, server name and normalized text. It is the only echo to the author.
+- `ChatResult` (67) identifies the request, its outcome and any mute deadline
+  in UTC Unix seconds. A zero operation id denotes a filter or mute notice.
+  `Sent` acknowledges acceptance and may precede the queued echo.
+- `ChatSilence` (68) references a message the session's account received.
+  The empty GUID clears all its session silences. No account id travels on
+  these messages.
 
 ## Combat
 

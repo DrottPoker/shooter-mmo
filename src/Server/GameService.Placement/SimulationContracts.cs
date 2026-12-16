@@ -128,6 +128,12 @@ internal sealed record ConsumedSimulationJoinTicketResponse(
 {
     public bool IsSyntheticBot { get; init; }
 
+    public DateTime? AccountCreatedAt { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public string? ChatMuteReason { get; init; }
+
     // The lease duration lets the worker set a deadline on its own clock, so clock
     // differences between the worker and the database never move the deadline.
     public long SessionLeaseDurationMilliseconds { get; init; }
@@ -360,4 +366,8 @@ internal sealed record SimulationSessionLeaseResponse(
     // account_session_ended, or null while it is valid. The session goes on: the worker ends the
     // connection and keeps the character's body.
     public string? AccountSessionEnded { get; init; }
+
+    public DateTime? ChatMutedUntil { get; init; }
+
+    public string? ChatMuteReason { get; init; }
 }

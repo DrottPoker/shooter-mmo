@@ -1183,6 +1183,7 @@ clock to the internal `Initialize`. A part read before `Initialize` throws.
 | `IRealtimeWorldInteractionChannel` | `WorldInteractionOpened`, `WorldInteractionResult`, `WorldInteractionClosed`, `GatheringState` | `WorldInteractionOpened`, `WorldInteractionCompleted`, `WorldInteractionClosed`, `GatheringStateReceived` | `TrySendWorldInteraction` |
 | `IRealtimeCombatChannel` | `CombatIntentResult`, `CombatantState`, `CombatEventBatch`, `OwnerCombatState`, `AbilityIntentResult`, `OwnerAbilityState`, `OwnerAbilityBar`, `AbilityBarIntentResult`, `OwnerActionBar`, `ActionBarIntentResult` | `CombatIntentCompleted`, `CombatantStateReceived`, `CombatEventBatchReceived`, `OwnerCombatStateReceived`, `AbilityIntentCompleted`, `OwnerAbilityStateReceived`, `OwnerAbilityBarReceived`, `AbilityBarIntentCompleted`, `OwnerActionBarReceived`, `ActionBarIntentCompleted` | `TrySendCombatIntent`, `TrySendAbilityIntent`, `TrySendAbilityBarIntent`, `TrySendActionBarIntent` |
 | `IRealtimePartyChannel` | `PartyState`, `PartyInvitation`, `PartyNotice`, `PartyLootRoll` | `PartyStateChanged`, `PartyInvitationChanged`, `PartyNoticeReceived`, `PartyLootRollReceived`, pending rolls, latest roster and invitation, member lookup by entity | `TrySendPartyIntent` |
+| `IChatConnection` | `ChatMessage`, `ChatResult` | `ChatMessageReceived`, `ChatResultReceived`, `Cleared`, current history and mute deadline | `TrySend`, `TrySilence` |
 | `IRealtimeQuestChannel` | `QuestIntentResult`, `QuestLogChanged`, `QuestDropInCorpse` | `QuestIntentCompleted`, `QuestLogChanged`, `QuestDropInCorpse` | `TrySendQuestIntent` |
 | `IRealtimeAdminChannel` | `AdminIntentResult`, `AdminStateChanged` | `AdminIntentCompleted`, `AdminStateChanged`, `AdminState` | `TrySendAdminIntent`, also for the `SetLevel`, `GrantExperience`, and `GrantCurrency` kinds |
 | `IRealtimeProgressionChannel` | `OwnerProgressionChanged`, `EntityLeveledUp` | `ProgressionChanged`, `EntityLeveledUp`, `Progression`: the controlled character's latest progression as the worker sent it, null until the first one of a joined session and cleared with the session. `ProgressionClientState` follows it, see [Progression Client](#progression-client) | none |
@@ -1360,7 +1361,7 @@ snapshot delivery, as [Channels](REALTIME_PROTOCOL.md#channels) describes:
   (3) and social (4) streams. Session carries joins, leave answers and
   disconnects. World carries presence, looks, corpses and combat. Owner
   carries character operations, results and state, followed by a leave
-  request. Social carries party messages independently of those operations.
+  request. Social carries party and chat messages independently of those operations.
 - Channel 1 uses sequenced delivery for redundant movement input batches. A
   batch also carries the path of its newest input until an owner snapshot
   confirms that path, so a path can never arrive after the inputs that name it.
@@ -1767,8 +1768,11 @@ sets a canvas order. From the bottom up:
 | `EntryScreen` | 100 | `TemporaryEntryScreen`: the content check, LoginMenu, and CharacterSelect |
 | `WorldNameplates` | 200 | `WorldNameplates` |
 | `WorldQuestMarkers` | 300 | `WorldQuestMarkers` |
+| `Speech` | 325 | Say bubbles for visible speakers |
 | `WorldCover` | 350 | `WorldCover`: the black over the World while the local player changes place |
 | `Hud` | 400 | `CombatHud`: the frames, the ability bar and the action bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
+| `Party` | 410 | `PartyHud` |
+| `Chat` | 420 | `ChatHud` |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
@@ -5631,6 +5635,16 @@ and the local body holds and swings the tool of its Tool slot, as
 clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
 
+## Chat Client
+
+`ChatConnection` keeps up to 100 deliveries for the current connection.
+`ChatHud` filters that list below the game notices and hands visible Say
+lines to a pool of eight `SpeechBubbles`. The bubbles use the same visible
+body lookup as targeting. All three text surfaces disable rich text and
+control sequence parsing. The single-line field uses the window manager's
+keyboard capture. Only an accepted result matching the submitted draft
+clears it. See [the chat window](SOCIAL_SYSTEM_DESIGN.md#the-chat-window).
+
 ## Party Client
 
 The channel holds pending loot choices in deadline order for the session.
@@ -6169,11 +6183,10 @@ the action bar at `CombatHud.ActionBarBottom`, `HudSlotBarView.Height` plus
 `CombatHud.BarGap` higher, the message line at `CombatHud.MessageBottom` above
 the action bar, the cast bar at
 `CombatHud.CastBarBottom`, and `CombatHud.ReservedBottom` is the height they
-keep together, also while the cast bar hides. `TemporaryWorldInteractionPanel` and
-`TemporaryGameMessagePanel` stand at `CombatHud.ReservedBottom`: the
-interaction panel centered, `TemporaryWorldInteractionPanel.PanelWidth` wide,
-and the game messages panel at the left edge, as wide as the canvas leaves it
-beside the interaction panel, between 240 and 620 canvas units. The experience
+keep together, also while the cast bar hides. The centered interaction
+panel stands at `CombatHud.ReservedBottom`. Chat sits at the lower left
+with game notices immediately above. Both keep the central HUD column
+clear and share a width of 240 to 620 canvas units. The experience
 bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
 the interaction panel, so it never draws over the bar, and rises at most
 `ExperienceBar.GainReach` above it.

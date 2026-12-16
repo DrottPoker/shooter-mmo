@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 60,
+    "version": 61,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -15,7 +15,7 @@
         "id": 0,
         "description": "Reliable ordered session control: the join, the leave's answers, and the message that says why a connection ends."
       },
-      { "name": "SocialChannel", "id": 4, "description": "Reliable ordered party actions and state." },
+      { "name": "SocialChannel", "id": 4, "description": "Reliable ordered parties and chat." },
       { "name": "MovementInputChannel", "id": 1, "description": "Sequenced movement input from the client." },
       {
         "name": "WorldChannel",
@@ -35,6 +35,7 @@
     ]
   },
   "limits": [
+    { "name": "MaximumChatTextLength", "value": 400, "visibility": "public", "description": "UTF-16 units on the wire for up to 200 Unicode scalars." },
     { "name": "MaximumPartyMembers", "value": 4, "visibility": "public", "description": "Seats in one party." },
     { "name": "MaximumPartyNameLength", "value": 48, "visibility": "public", "description": "Characters in a party member's name." },
     {
@@ -352,6 +353,34 @@
     }
   ],
   "enums": [
+    {
+      "name": "ChatChannel",
+      "family": "Social",
+      "description": "Chat destination.",
+      "values": [
+        { "name": "Say", "value": 1 },
+        { "name": "Party", "value": 2 },
+        { "name": "Shard", "value": 3 }
+      ]
+    },
+    {
+      "name": "ChatOutcome",
+      "family": "Social",
+      "description": "Result of a send or a session filter change.",
+      "values": [
+        { "name": "Sent", "value": 1 },
+        { "name": "InvalidText", "value": 2 },
+        { "name": "NoParty", "value": 3 },
+        { "name": "SlowDown", "value": 4 },
+        { "name": "NewAccount", "value": 5 },
+        { "name": "ShardBusy", "value": 6 },
+        { "name": "Muted", "value": 7 },
+        { "name": "Silenced", "value": 8 },
+        { "name": "Cleared", "value": 9 },
+        { "name": "Unavailable", "value": 10 },
+        { "name": "Unmuted", "value": 11 }
+      ]
+    },
     {
       "name": "PartyIntentKind",
       "family": "Social",
@@ -1552,6 +1581,68 @@
         { "name": "Quantity", "type": "i32", "minimum": 1, "description": "Entire stack." },
         { "name": "Status", "type": "PartyLootStatus", "description": "Personal status." },
         { "name": "SecondsLeft", "type": "i32", "minimum": 0, "maximum": 30, "description": "Time left to choose." }
+      ]
+    },
+    {
+      "name": "ChatSend",
+      "runtimeSizeCheck": true,
+      "id": 65,
+      "family": "Social",
+      "direction": "clientToServer",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "Request delivery on one channel.",
+      "parameter": "request",
+      "fields": [
+        { "name": "OperationId", "type": "u64", "minimum": 1, "description": "Client correlation id. Zero on unsolicited notices." },
+        { "name": "Channel", "type": "ChatChannel", "description": "Audience." },
+        { "name": "Text", "type": "string", "maxLength": "MaximumChatTextLength", "blank": "allow", "description": "Plain text." }
+      ]
+    },
+    {
+      "name": "ChatMessage",
+      "runtimeSizeCheck": true,
+      "id": 66,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "A single delivery, including the echo to the sender.",
+      "parameter": "value",
+      "fields": [
+        { "name": "MessageId", "type": "guid", "nonEmpty": true, "description": "Server evidence id." },
+        { "name": "Channel", "type": "ChatChannel", "description": "Audience." },
+        { "name": "SenderEntityId", "type": "u64", "minimum": 1, "description": "Speaking entity." },
+        { "name": "Name", "type": "string", "maxLength": "MaximumPartyNameLength", "description": "Character name." },
+        { "name": "Text", "type": "string", "maxLength": "MaximumChatTextLength", "blank": "allow", "description": "Plain text." }
+      ]
+    },
+    {
+      "name": "ChatResult",
+      "id": 67,
+      "family": "Social",
+      "direction": "serverToClient",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "Acknowledgement or change of mute status.",
+      "parameter": "value",
+      "fields": [
+        { "name": "OperationId", "type": "u64", "description": "Client correlation id. Zero on unsolicited notices." },
+        { "name": "Outcome", "type": "ChatOutcome", "description": "Status." },
+        { "name": "MutedUntil", "type": "i64", "minimum": 0, "description": "UTC Unix seconds or zero." }
+      ]
+    },
+    {
+      "name": "ChatSilence",
+      "id": 68,
+      "family": "Social",
+      "direction": "clientToServer",
+      "channel": "SocialChannel",
+      "delivery": "reliableOrdered",
+      "description": "Silence the sender for this session or clear all silences.",
+      "parameter": "value",
+      "fields": [
+        { "name": "MessageId", "type": "guid", "description": "A received message or empty to clear." }
       ]
     },
     {

@@ -53,6 +53,7 @@ public sealed partial class MessageCoverageTests
             "A malformed request, packet, or intent: a defect of the client or a tampered one, which shows the unlisted text with its code",
             [
                 "invalid_ability_bar_intent", "invalid_action_bar_intent", "invalid_admin_intent", "invalid_appearance_intent", "invalid_character_id",
+                "invalid_chat_send", "invalid_chat_silence",
                 "invalid_corpse_operation", "invalid_item_operation", "invalid_join_request",
                 "invalid_movement_input", "invalid_party_intent", "invalid_quest_intent", "invalid_request",
                 "invalid_shard_id", "invalid_simulation_target", "invalid_world_interaction",

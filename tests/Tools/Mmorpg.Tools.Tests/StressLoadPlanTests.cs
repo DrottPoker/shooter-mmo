@@ -33,6 +33,7 @@ public sealed class StressLoadPlanTests
                 "smoke",
                 "worker-only-200",
                 "worker-only-500",
+                "chat-500",
                 "mixed-100",
                 "mixed-250",
                 "session-cache-on",

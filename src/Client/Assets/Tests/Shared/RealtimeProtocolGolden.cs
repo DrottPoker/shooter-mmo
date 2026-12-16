@@ -17,7 +17,7 @@ namespace Mmorpg.SharedTests
     // the list is empty and the message names every broken case.
     public static partial class RealtimeProtocolGolden
     {
-        public const ushort PinnedVersion = 60;
+        public const ushort PinnedVersion = 61;
         public const uint PinnedMagic = 0x4F4D4D53;
         private const int HeaderSize = 7;
         private const int PinnedMaximumPacketSize = 1200;
@@ -327,7 +327,10 @@ namespace Mmorpg.SharedTests
                 + "OwnerPlaceTransition=50 AbilityIntent=51 AbilityIntentResult=52 OwnerAbilityState=53 "
                 + "AbilityBarIntent=54 AbilityBarIntentResult=55 OwnerAbilityBar=56 ActionBarIntent=57 "
                 + "ActionBarIntentResult=58 OwnerActionBar=59 "
-                + "PartyIntent=60 PartyState=61 PartyInvitation=62 PartyNotice=63 PartyLootRoll=64");
+                + "PartyIntent=60 PartyState=61 PartyInvitation=62 PartyNotice=63 PartyLootRoll=64 "
+                + "ChatSend=65 ChatMessage=66 ChatResult=67 ChatSilence=68");
+            ExpectEnum<RealtimeChatChannel>(failures, "Say=1 Party=2 Shard=3");
+            ExpectEnum<RealtimeChatOutcome>(failures, "Sent=1 InvalidText=2 NoParty=3 SlowDown=4 NewAccount=5 ShardBusy=6 Muted=7 Silenced=8 Cleared=9 Unavailable=10 Unmuted=11");
             ExpectEnum<RealtimePartyIntentKind>(failures, "Invite=1 Accept=2 Decline=3 Leave=4 Remove=5 Promote=6 Roll=7 Pass=8");
             ExpectEnum<RealtimePartyLootStatus>(failures, "Open=1 Answered=2 Won=3 Lost=4");
             ExpectEnum<RealtimePartyNoticeKind>(failures,
@@ -382,12 +385,16 @@ namespace Mmorpg.SharedTests
             ExpectEnum<RealtimeItemQuantityChangeReason>(failures, "AmmunitionConsumed=1");
 
             var minimal = Wire.Message(RealtimeMessageType.LeaveAccepted).ToArray();
-            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 3c 00 05");
+            Expect(failures, "LeaveAccepted header", Hex(minimal), "53 4d 4d 4f 3d 00 05");
             ExpectTypeReader(failures, "null packet", null, false, default);
             ExpectTypeReader(failures, "six bytes", minimal.Take(6).ToArray(), false, default);
             ExpectTypeReader(failures, "header only", minimal, true, RealtimeMessageType.LeaveAccepted);
             ExpectTypeReader(failures, "type 0", Wire.Header(0).ToArray(), false, default);
-            ExpectTypeReader(failures, "type 65", Wire.Header(65).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 69", Wire.Header(69).ToArray(), false, default);
+            ExpectTypeReader(failures, "type 68", Wire.Header(68).ToArray(), true, RealtimeMessageType.ChatSilence);
+            ExpectTypeReader(failures, "type 67", Wire.Header(67).ToArray(), true, RealtimeMessageType.ChatResult);
+            ExpectTypeReader(failures, "type 66", Wire.Header(66).ToArray(), true, RealtimeMessageType.ChatMessage);
+            ExpectTypeReader(failures, "type 65", Wire.Header(65).ToArray(), true, RealtimeMessageType.ChatSend);
             ExpectTypeReader(failures, "type 64", Wire.Header(64).ToArray(), true, RealtimeMessageType.PartyLootRoll);
             ExpectTypeReader(failures, "type 63", Wire.Header(63).ToArray(), true, RealtimeMessageType.PartyNotice);
             ExpectTypeReader(failures, "type 62", Wire.Header(62).ToArray(), true, RealtimeMessageType.PartyInvitation);

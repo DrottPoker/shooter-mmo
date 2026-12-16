@@ -328,7 +328,27 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// One character's choice or result for a rare drop.
         /// </summary>
-        PartyLootRoll = 64
+        PartyLootRoll = 64,
+
+        /// <summary>
+        /// Request delivery on one channel.
+        /// </summary>
+        ChatSend = 65,
+
+        /// <summary>
+        /// A single delivery, including the echo to the sender.
+        /// </summary>
+        ChatMessage = 66,
+
+        /// <summary>
+        /// Acknowledgement or change of mute status.
+        /// </summary>
+        ChatResult = 67,
+
+        /// <summary>
+        /// Silence the sender for this session or clear all silences.
+        /// </summary>
+        ChatSilence = 68
     }
 
     /// <summary>
@@ -380,6 +400,11 @@ namespace Mmorpg.GameProtocol
     // limits, and a compatibility test checks that they never exceed these.
     public static class RealtimeProtocolLimits
     {
+        /// <summary>
+        /// UTF-16 units on the wire for up to 200 Unicode scalars.
+        /// </summary>
+        public const int MaximumChatTextLength = 400;
+
         /// <summary>
         /// Seats in one party.
         /// </summary>
@@ -547,7 +572,7 @@ namespace Mmorpg.GameProtocol
         /// <summary>
         /// The protocol version. Peers with another version never exchange messages.
         /// </summary>
-        public const ushort Version = 60;
+        public const ushort Version = 61;
 
         /// <summary>
         /// The LiteNetLib connection key.
@@ -575,7 +600,7 @@ namespace Mmorpg.GameProtocol
         public const byte SessionChannel = 0;
 
         /// <summary>
-        /// Reliable ordered party actions and state.
+        /// Reliable ordered parties and chat.
         /// </summary>
         public const byte SocialChannel = 4;
 
@@ -620,6 +645,7 @@ namespace Mmorpg.GameProtocol
         public const int JoinProofSize = 32;
 
         private const uint Magic = 0x4F4D4D53;
+        private const int MaximumChatTextLength = RealtimeProtocolLimits.MaximumChatTextLength;
         private const int MaximumPartyMembers = RealtimeProtocolLimits.MaximumPartyMembers;
         private const int MaximumPartyNameLength = RealtimeProtocolLimits.MaximumPartyNameLength;
         private const int MaximumIdentifierLength = RealtimeProtocolLimits.MaximumIdentifierLength;
@@ -739,7 +765,11 @@ namespace Mmorpg.GameProtocol
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyState, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyInvitation, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
             new RealtimeMessageDescriptor(RealtimeMessageType.PartyNotice, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
-            new RealtimeMessageDescriptor(RealtimeMessageType.PartyLootRoll, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered)
+            new RealtimeMessageDescriptor(RealtimeMessageType.PartyLootRoll, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSend, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatMessage, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatResult, RealtimeMessageDirection.ServerToClient, SocialChannel, RealtimeDelivery.ReliableOrdered),
+            new RealtimeMessageDescriptor(RealtimeMessageType.ChatSilence, RealtimeMessageDirection.ClientToServer, SocialChannel, RealtimeDelivery.ReliableOrdered)
         };
 
         /// <summary>

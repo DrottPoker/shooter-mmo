@@ -279,7 +279,7 @@ namespace, in folders that mirror the protocol families:
 | `Peers` | `RealtimePeerContext` per connection, `RealtimePeerRegistry` for the peer table, `RealtimePeerLifecycle` for connect and disconnect, `RealtimePeerSupervisor` for delayed disconnects, timeouts, invalidation, the end of an account session, and the orphan sweep. |
 | `Dispatch` | `RealtimeMessageDispatcher` applies the per-packet checks and calls one route per message type from the unauthenticated or authenticated table it builds from `RealtimeMessageRoutes`, the route table that features add to, which takes each route's channel and delivery from the generated message descriptor. |
 | `Operations` | `RealtimeCompletionQueue`, `RealtimeCompletionProcessor`, `RealtimeOperationTracker`, `AuthorityOperationScheduler`, and the completion records. |
-| `Session`, `Movement`, `Places`, `Replication`, `Items`, `Corpses`, `WorldActors`, `Combat`, `Mobs`, `Admin`, `Persistence` | One loop-side handler per feature plus, where GameService calls are involved, a `*AuthorityOperations` class for the off-loop part. `SimulationTickLoop` runs the fixed ticks with the phases that features register in the order of `SimulationTickOrder`, `EntityPresenceReplicator` owns the interest manager, `SnapshotReplicator` owns snapshot budgets and fairness, `CombatSystem` and `MobSystem` run the combat and Mob phases, and `PlayerCombatAuthority` commits arrow batches and deaths. |
+| `Session`, `Movement`, `Places`, `Replication`, `Items`, `Corpses`, `WorldActors`, `Combat`, `Mobs`, `Parties`, `Chat`, `Admin`, `Persistence` | One loop-side handler per feature plus, where GameService calls are involved, a `*AuthorityOperations` class for the off-loop part. `SimulationTickLoop` runs the fixed ticks with the phases that features register in the order of `SimulationTickOrder`, `EntityPresenceReplicator` owns the interest manager, `SnapshotReplicator` owns snapshot budgets and fairness, `CombatSystem` and `MobSystem` run the combat and Mob phases, and `PlayerCombatAuthority` commits arrow batches and deaths. |
 
 One dedicated thread, named `SimulationWorker realtime loop`, owns the realtime
 state. Each iteration polls the transport, drains completed operations within a
@@ -370,7 +370,7 @@ contract:
   looks; the interest refresh with its spawns and despawns; the far states,
   the newest states that viewers out of detail missed; the snapshots;
   corpse presence twice per second; the notice to every joined peer when
-  GameService stops or starts answering; and the character checkpoint at its
+  GameService stops or starts answering, queued chat delivery and the character checkpoint at its
   interval. The loop fills the players of the tick once, in entity id order,
   and hands every phase the server tick, those players, and the player grid.
   At most five ticks catch up before the clock resynchronizes.
@@ -401,7 +401,7 @@ contract:
   `Realtime/RealtimeShutdownOrder.cs` declares: the combat authority
   commits the arrow shots it can still name exactly and the Mob kill credits that
   wait, the place and vitals of every remaining player go into one last
-  checkpoint and stay for the session releases, and then combat state, peers,
+  checkpoint and stay for the session releases, and then combat, progression, parties, chat, peers,
   interest, bindings, entities, lingering bodies, item and carry state, corpse
   viewers, interaction leases, world actors, cached corpse views, and the
   orphan sweep state are cleared and the population gauges zeroed. `Realtime
@@ -496,11 +496,14 @@ the compiler checks the construction order:
 
 The units, in the order the composition creates them, are appearance, quest
 progress, progression, player combat, items, corpses, world actors, session,
-combat, quests, admin, parties, persistence, movement, places and snapshots.
+combat, quests, admin, parties, chat, persistence, movement, places and snapshots.
 Combat reads a shared `PartyRoster`. `PartyFeature` owns its mutations and
 registers after progression so that a reconnect can publish the current
 level. It samples vitals after combat on its own cadence lane. The roster,
 seat deadlines and pending invitations are local to the loop thread.
+`ChatFeature` reads that roster, shares session silences with invitations
+and drains its [broadcast queue](SERVICE_FEATURES.md#shard-chat) after
+replication. Its limits and evidence stay on the loop thread.
 Player combat and quest progress
 are units of their own because the other operation features need the combat
 gate, and the combat gate needs quest progress, before the combat simulation and

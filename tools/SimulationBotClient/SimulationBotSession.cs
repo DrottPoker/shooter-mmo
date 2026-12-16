@@ -241,6 +241,12 @@ public sealed class SimulationBotSession
             RealtimeProtocol.EncodeWorldInteractionIntent(intent));
     }
 
+    public bool SendChat(RealtimeChatSend request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return SendJoined(RealtimeMessageType.ChatSend, RealtimeProtocol.EncodeChatSend(request));
+    }
+
     // Only a worker that allows the development admin tools carries an admin intent out.
     public bool SendAdminIntent(RealtimeAdminIntent intent)
     {
@@ -562,6 +568,20 @@ public sealed class SimulationBotSession
                 if (Decode<RealtimeAdminStateChanged>(packet, "invalid_admin_state", RealtimeProtocol.TryDecodeAdminStateChanged, out var adminState))
                 {
                     world?.ApplyAdminState(adminState);
+                }
+
+                break;
+            case RealtimeMessageType.ChatMessage:
+                if (Decode<RealtimeChatMessage>(packet, "invalid_chat_message", RealtimeProtocol.TryDecodeChatMessage, out var chat))
+                {
+                    realtimeObserver?.OnChatMessage(chat);
+                }
+
+                break;
+            case RealtimeMessageType.ChatResult:
+                if (Decode<RealtimeChatResult>(packet, "invalid_chat_result", RealtimeProtocol.TryDecodeChatResult, out var chatResult))
+                {
+                    realtimeObserver?.OnChatResult(chatResult);
                 }
 
                 break;

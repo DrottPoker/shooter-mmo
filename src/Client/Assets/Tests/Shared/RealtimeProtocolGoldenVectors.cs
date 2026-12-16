@@ -1130,6 +1130,10 @@ namespace Mmorpg.SharedTests
                 "74 61 6c 6b 2e",
             ["Social/PartyIntent/accept"] =
                 "02 03 00 00 00 00 00 00 00",
+            ["Social/ChatSend/sample"] = "01 00 00 00 00 00 00 00 01 01 00 41",
+            ["Social/ChatMessage/sample"] = "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 01 01 00 00 00 00 00 00 00 01 00 41 01 00 42",
+            ["Social/ChatResult/sample"] = "01 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00",
+            ["Social/ChatSilence/sample"] = "10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f",
             ["Social/PartyState/roster"] =
                 "01 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 02 " +
                 "02 00 00 00 00 00 00 00 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f " +

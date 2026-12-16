@@ -20,6 +20,8 @@ public sealed record StressGameplaySummary(
     long InventoryRefreshFailures,
     IReadOnlyDictionary<string, StressGameplayOperationSummary> Operations)
 {
+    public long ChatDeliveries { get; init; }
+
     public long UnexpectedFailures => InventoryRefreshFailures
         + Operations.Values.Sum(operation =>
             operation.UnexpectedRejections
@@ -33,6 +35,9 @@ public sealed class StressGameplayMetrics(int seed)
     private readonly Dictionary<string, OperationMetrics> operations =
         new(StringComparer.Ordinal);
     private long inventoryRefreshFailures;
+    private long chatDeliveries;
+
+    public void RecordChatDelivery() => Interlocked.Increment(ref chatDeliveries);
 
     public void RecordRequest(string operation)
     {
@@ -124,7 +129,10 @@ public sealed class StressGameplayMetrics(int seed)
                             new SortedDictionary<string, long>(
                                 pair.Value.ResultCodes,
                                 StringComparer.Ordinal)),
-                        StringComparer.Ordinal));
+                        StringComparer.Ordinal))
+            {
+                ChatDeliveries = Interlocked.Read(ref chatDeliveries)
+            };
         }
     }
 

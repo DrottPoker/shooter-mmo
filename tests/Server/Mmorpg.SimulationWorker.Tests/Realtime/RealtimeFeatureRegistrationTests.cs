@@ -34,6 +34,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 "snapshots",
                 "corpse presence",
                 "game service availability",
+                "chat",
                 "character checkpoint"
             ],
             phases.Select(phase => phase.Name));
@@ -56,6 +57,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 SimulationTickOrder.Snapshots,
                 SimulationTickOrder.CorpsePresence,
                 SimulationTickOrder.GameServiceAvailability,
+                SimulationTickOrder.Chat,
                 SimulationTickOrder.CharacterCheckpoint
             ],
             phases.Select(phase => phase.Order));
@@ -259,6 +261,7 @@ public sealed class RealtimeFeatureRegistrationTests
                 "combat",
                 "progression",
                 "parties",
+                "chat",
                 "peers",
                 "presence",
                 "connection bindings",

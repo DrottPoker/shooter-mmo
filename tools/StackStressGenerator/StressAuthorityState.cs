@@ -181,6 +181,7 @@ public sealed class StressAuthorityState
                     worker.RuntimeId,
                     worker.ShardId,
                     worker.WorldId,
+                    ChatSpawn(botIndex, worker),
                     expiresAt,
                     (byte[])transportKey.Clone()));
             ticketsIssued++;
@@ -266,10 +267,30 @@ public sealed class StressAuthorityState
                     false)
                 {
                     IsSyntheticBot = true,
+                    SyntheticSpawn = ticket.Spawn,
                     SessionLeaseDurationMilliseconds = (long)SessionLeaseDuration.TotalMilliseconds,
                     TransportKey = transportKey
                 });
         }
+    }
+
+    // Four separate grounds in Development World 2 keep the broadcast independent
+    // of the snapshot budget for a single dense crowd.
+    private StressSpawn? ChatSpawn(int index, StressWorkerRegistration registration)
+    {
+        if (options.Workload != StressWorkloadProfile.Chat || registration.WorldId != "development-world-2")
+        {
+            return null;
+        }
+
+        var (x, z) = (index % 4) switch
+        {
+            0 => (-160, 40),
+            1 => (90, 90),
+            2 => (-90, -160),
+            _ => (150, -160)
+        };
+        return new StressSpawn(registration.CollisionRevision, x, z);
     }
 
     private static bool ProvesTransportKey(StressConsumeTicketRequest request, PendingTicket ticket)
@@ -510,6 +531,7 @@ public sealed class StressAuthorityState
         string WorkerRuntimeId,
         string ShardId,
         string WorldId,
+        StressSpawn? Spawn,
         DateTime ExpiresAt,
         byte[] TransportKey);
 

@@ -18,7 +18,9 @@ internal sealed class RealtimePeerSender(
     public const string SendStepName = "send";
 
     // Sends a reliable message, ordered on the channel that its protocol descriptor names.
-    public void SendControl(IRealtimePeerConnection peer, byte[] packet)
+    public void SendControl(IRealtimePeerConnection peer, byte[] packet) => TrySendControl(peer, packet);
+
+    public bool TrySendControl(IRealtimePeerConnection peer, byte[] packet)
     {
         byte channel;
         try
@@ -28,10 +30,10 @@ internal sealed class RealtimePeerSender(
         catch (ArgumentException exception)
         {
             DisconnectAfterFailedSend(peer, exception);
-            return;
+            return false;
         }
 
-        Send(peer, packet, channel, DeliveryMethod.ReliableOrdered);
+        return Send(peer, packet, channel, DeliveryMethod.ReliableOrdered);
     }
 
     public void SendUnreliable(IRealtimePeerConnection peer, byte[] packet)
@@ -55,7 +57,7 @@ internal sealed class RealtimePeerSender(
         networkMetrics.RecordSent(packet);
     }
 
-    private void Send(IRealtimePeerConnection peer, byte[] packet, byte channel, DeliveryMethod deliveryMethod)
+    private bool Send(IRealtimePeerConnection peer, byte[] packet, byte channel, DeliveryMethod deliveryMethod)
     {
         try
         {
@@ -64,10 +66,11 @@ internal sealed class RealtimePeerSender(
         catch (Exception exception)
         {
             DisconnectAfterFailedSend(peer, exception);
-            return;
+            return false;
         }
 
         networkMetrics.RecordSent(packet);
+        return true;
     }
 
     // Sends the reliable LeaveAccepted, ServerDisconnect, or JoinRejected that says why the
