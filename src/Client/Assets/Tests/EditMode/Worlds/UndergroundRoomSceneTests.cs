@@ -35,6 +35,73 @@ namespace Mmorpg.Client.Tests.EditMode
         private const float HeadRoom = 2f;
 
         [Test]
+        public void WorldScenesOnlyReferenceTheirUndergroundRoomsByAddress()
+        {
+            ForEveryWorld((world, scene, rooms) =>
+            {
+                var dependencies = AssetDatabase.GetDependencies(scene.path);
+                Assert.That(dependencies.Where(path => path.StartsWith("Assets/Prefabs/UndergroundRooms/", StringComparison.Ordinal)
+                    || path.StartsWith(CaveRelief.Directory + "/", StringComparison.Ordinal)), Is.Empty, world);
+                var addresses = new HashSet<string>();
+                foreach (var room in rooms)
+                {
+                    var place = room.Places.FindPlace(room.Group.position);
+                    var address = room.Places.RoomAddress(place);
+                    Assert.That(address, Is.EqualTo("UndergroundRooms/" + scene.name + "/" + room.Group.name));
+                    Assert.That(addresses.Add(address), Is.True, address);
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/" + address + ".prefab");
+                    Assert.That(prefab.GetComponentsInChildren<RoomCutaway>(true), Has.Length.EqualTo(1));
+                    Assert.That(prefab.transform.position, Is.EqualTo(room.Group.position));
+                }
+            });
+        }
+
+        [Test]
+        public void CaveRockFollowsTheCutAndOnlyDeepBanksReplaceTheRim()
+        {
+            var banks = 0;
+            var outcrops = new HashSet<Mesh>();
+            ForEveryRoom(room =>
+            {
+                var cuts = room.Group.GetComponent<RoomCutaway>().Pieces.Select(piece => piece.CutRoot).ToHashSet();
+                for (var index = 0; index < room.Layout.Pieces.Count; index++)
+                {
+                    var piece = room.Layout.Pieces[index];
+                    var clone = room.Clone(index);
+                    if (piece.Kind == UndergroundRoomPieceKind.Curb)
+                    {
+                        var floor = (UndergroundRoomDirection)(piece.YawDegrees / 90);
+                        var bank = room.Grid.IsWater(piece.Cell - UndergroundRoomDirections.Step(floor));
+                        Assert.That(clone.Find("Curb_Stones").GetComponent<Renderer>().enabled, Is.EqualTo(!bank));
+                        var shelf = clone.Find(CaveRelief.Bank);
+                        Assert.That(shelf != null, Is.EqualTo(bank));
+                        if (bank)
+                        {
+                            banks++;
+                            Assert.That(shelf.GetComponent<Collider>(), Is.Null);
+                            Assert.That(shelf.GetComponent<MeshFilter>().sharedMesh.bounds.min.z, Is.LessThan(-UndergroundRoomBuilder.CurbDepth));
+                        }
+                    }
+
+                    if (room.Grid.Kit != UndergroundRoomKit.Cave || piece.Kind != UndergroundRoomPieceKind.Wall
+                        || piece.Slope != 0f || (!room.Grid.Kit.WallVariants.Contains(piece.Name) && piece.Name != "WallDiagonal"))
+                    {
+                        continue;
+                    }
+
+                    var relief = clone.GetComponentsInChildren<MeshFilter>(true).Single(filter => filter.name == CaveRelief.Outcrop);
+                    Assert.That(cuts.Contains(relief.transform.parent), Is.True, clone.name);
+                    Assert.That(relief.GetComponent<Collider>(), Is.Null);
+                    Assert.That(relief.GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
+                    outcrops.Add(relief.sharedMesh);
+                }
+            });
+
+            Assert.That(outcrops.Count, Is.InRange(2, 16));
+            Assert.That(banks, Is.Positive);
+        }
+
+        [Test]
         public void EveryMappedRoomHoldsTheLayoutsPiecesFromItsKit()
         {
             ForEveryRoom(room =>
@@ -207,6 +274,17 @@ namespace Mmorpg.Client.Tests.EditMode
                     .ToArray();
                 Assert.That(chunks, Is.Not.Empty, room.Name);
                 var floorMaterial = room.Kit.transform.Find(UndergroundRoomBuilder.FloorPiece).GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
+                if (room.Grid.Kit == UndergroundRoomKit.Cave)
+                {
+                    var shaded = chunks[0].sharedMaterial;
+                    Assert.That(shaded.GetTexture("_BaseMap"), Is.EqualTo(floorMaterial.GetTexture("_BaseMap")));
+                    Assert.That(shaded.IsKeywordEnabled("_DETAIL_MULX2"), Is.True);
+                    var detail = shaded.GetTexture("_DetailAlbedoMap");
+                    Assert.That(detail, Is.Not.Null);
+                    Assert.That(detail.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+                    Assert.That(detail.width * room.Grid.Rows, Is.EqualTo(detail.height * room.Grid.Columns));
+                    floorMaterial = shaded;
+                }
                 var triangles = new List<(Vector3 A, Vector3 B, Vector3 C)>();
                 foreach (var chunk in chunks)
                 {
@@ -263,7 +341,17 @@ namespace Mmorpg.Client.Tests.EditMode
                     }
                 }
 
-                var expected = (flat * 2) + (room.Layout.Slopes.Count * 2) + room.Layout.HalfFloors.Count + (room.Layout.Margins.Count * 2);
+                var slopes = 0;
+                foreach (var slope in room.Layout.Slopes)
+                {
+                    var body = room.Grid.WaterBody(slope.Cell);
+                    var beach = room.Grid.Kit == UndergroundRoomKit.Cave && body >= 0
+                        && room.Grid.WaterBodies[body].Surface > UndergroundRoomLayout.Height(slope.Level)
+                        && room.Grid.WaterBodies[body].Surface < UndergroundRoomLayout.Height(slope.Level + slope.Rise);
+                    slopes += beach ? 8 * 8 * 2 : 2;
+                }
+
+                var expected = (flat * 2) + slopes + room.Layout.HalfFloors.Count + (room.Layout.Margins.Count * 2);
                 Assert.That(triangles, Has.Count.EqualTo(expected), room.Name + ": only flat cells, beds below bridges, slopes, open halves, and margins have floor");
             });
         }
@@ -1806,6 +1894,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             try
             {
+                using var rooms = UndergroundRoomAssets.Attach(scene);
                 assertions(scene);
             }
             finally
@@ -1896,8 +1985,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 return clone;
             }
 
-            // The components below a piece's object but those of a lining that stands below it,
-            // which is a piece of its own.
+            // Only kit components. Linings are separate pieces and relief is generated.
             public T[] Parts<T>(Transform clone)
                 where T : Component
             {
@@ -1910,6 +1998,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
 
                 return clone.GetComponentsInChildren<T>(true)
+                    .Where(part => part.name != CaveRelief.Outcrop && part.name != CaveRelief.Bank)
                     .Where(part => !linings.Any(lining => lining != clone && part.transform.IsChildOf(lining)))
                     .ToArray();
             }

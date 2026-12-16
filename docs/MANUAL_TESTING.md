@@ -1804,6 +1804,13 @@ Expected result:
 
 ### Meadow Rift
 
+In the Hierarchy, search for `t:RoomCutaway` during the walk below. Expect
+none on the surface, just Meadow Rift underground and none again on exit.
+Repeat at a different entrance such as the keep cellar. Walk down another
+level and back up. Only the current room should remain after each fade.
+Try leaving the game inside a room and rejoining. The first visible frame
+must have its floor, walls and water in place.
+
 Start the [local services](LOCAL_DEVELOPMENT.md#backend-services), open
 `Assets/Scenes/LoginMenu.unity` in the Unity Editor, enter Play Mode and
 join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
@@ -1811,11 +1818,15 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
 1. Walk into the north-facing mouth at `(44, 0, -126)`. Expect the fade to
    reveal the west entry at `(5.5, 2, 1717)` with cooler light and closer
    fog. Turn the camera behind the near wall and click the floor through it.
+   The near ridges disappear with the wall, the base stays and the far
+   rocks vary in height. Look for continuous softer shadows along their feet.
 2. Go north up the ramps, cross the chasm at `(25, 4, 1741)` and walk
    across the shallow spring. Look down at the waterfall from the east.
 3. Return to the main floor. Cross at `(43, 2.5, 1721)` on dry boards,
    then at `(43, 1, 1711)` in water. Expect wading only in the latter.
    The deeper water beside the ford stops the character.
+   Check that the rocky lip tracks the deep bank and leaves the ford open.
+   The wet strip and waterline should run smoothly across floor chunks.
 4. Follow the lake's eastern shore up to `(63, 4, 1693)`. Walk back to
    the shaft at `(84, 2, 1721)` and use it. Expect daylight or the current
    night lighting at `(110, 0, -147)`. Reenter through the hatch and

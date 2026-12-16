@@ -1117,7 +1117,7 @@ the chunks that the boxes of each underground place reach.
 `UndergroundRoomSceneTests` checks every room of every World that has a room
 map, without naming one: its group holds exactly the layout's pieces at their
 places and turns, each drawing the meshes of the kit's model or, for a wall
-that leans beside a ramp, the sheared copies of them, and besides them
+that leans beside a ramp, the sheared copies of them, with the cave relief described below, and besides them
 only the floor's meshes and colliders, the foundations, the chasms' bottoms,
 the dark of its stairs, its water, waterfalls, and the falling water of its
 Spouts, and its movement barriers;
@@ -1500,6 +1500,17 @@ every World's `world.json` from its maps:
 
 ### What The Room Builder Builds
 
+`UndergroundRoomAssets` exports each finished group to
+`Assets/Prefabs/UndergroundRooms/<Scene>/<Group>.prefab`. The rebuild
+synchronizes the [Addressables entries](UNITY_CLIENT_ARCHITECTURE.md#content-loading-with-addressables)
+and removes obsolete prefabs in that scene's generated folder. Keep hand-made
+assets elsewhere. The saved scene keeps the surface entrances, bounds,
+atmospheres, click areas and room addresses. To inspect the full geometry
+outside Play Mode, open the generated prefab. The collision bake and scene
+checks attach the prefabs temporarily under `Environment` so they see the
+same transforms and source paths. Commit the prefabs, their metadata,
+Addressables changes and generated terrain assets with the scene.
+
 The builder reads the map and the kit, `art/UndergroundKits/<kit>` as Unity
 imported it, and builds the room in its group below `Environment`, whose
 origin is the place's south-west corner at the World's ground height:
@@ -1543,7 +1554,7 @@ origin is the place's south-west corner at the World's ground height:
   flat cell as a quad, the bed below every bridge over water as a quad at the
   bed's level, every ramp cell as its slope, the open half of every
   half cell, and, for a kit with a floor margin, the strip that reaches in
-  under every wall, all in the kit floor's material, and every ledge, the
+  under every wall, all with the kit floor's base texture, and every ledge, the
   upright face between two floors of different heights or below a bridge's
   end, in the material of the kit wall's base, drawn on its side toward the
   lower floor or the bridge only and without a collider, its texture running on across cells and chunks at the scale
@@ -1559,6 +1570,18 @@ origin is the place's south-west corner at the World's ground height:
   `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
   a stair down, chasm cells, and the decks of all bridges have none: their
   pieces collide.
+- The cave kit adds deterministic rock formations to straight and diagonal
+  walls on level ground. They share meshes in `Assets/Art/Terrain/CaveRelief`
+  and follow their wall's cut root. Deep banks keep the curb collider and
+  submerged face, with irregular shelves in place of its top stones. Ledge
+  lips share the rock submesh. A ramp that crosses a water surface has
+  8 by 8 visual subdivisions with up to 4 cm of variation near the
+  waterline. The edges and center stay on the collision plane. The water
+  mesh, ramp boxes and movement rules are unchanged.
+- `CaveFloorShading` makes a linear detail texture and a Lit material
+  `M_<Scene>_<Group>Ground` beside each cave's floor chunks. Wall and rim
+  segments darken the ground, wet cells tint the adjacent bank and mineral
+  variation continues across chunks. All of this is built in the Editor.
 - Black foundations, `<Group>Foundation_<n>`, `Void` boxes without colliders
   below every wall, diagonal wall, frame, and shaft that stands above the
   room's lowest floor, in the wall's thickness from that floor up to the wall,

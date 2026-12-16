@@ -26,6 +26,8 @@ namespace Mmorpg.Client.Editor
         public const string WorldActorPrefabsGroup = "World Actor Prefabs";
         public const string WorldCollisionGroup = "World Collision";
         public const string WorldScenesGroup = "World Scenes";
+        public const string UndergroundRoomsGroup = "Underground Rooms";
+        public const string UndergroundKitsGroup = "Underground Kits";
         public const string BodyContentGroup = "Body Content";
         public const string BodyContentSharedGroup = "Body Content Shared";
         public const string WorldActorPrefabFolder = "Assets/Prefabs/WorldActors";
@@ -51,6 +53,8 @@ namespace Mmorpg.Client.Editor
             new GroupLayout(WorldActorPrefabsGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
             new GroupLayout(WorldCollisionGroup, BundledAssetGroupSchema.BundlePackingMode.PackTogether),
             new GroupLayout(WorldScenesGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
+            new GroupLayout(UndergroundRoomsGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
+            new GroupLayout(UndergroundKitsGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
             // The content of looks, one bundle per garment, attachment, and image, and what two of
             // them share; ArtAppearanceCatalogs writes their entries, see ArtBodyContentEntries.
             new GroupLayout(BodyContentGroup, BundledAssetGroupSchema.BundlePackingMode.PackSeparately),
@@ -67,6 +71,9 @@ namespace Mmorpg.Client.Editor
                 ItemPresentationCatalogFormat.IconAddressPrefix.TrimEnd('/'),
                 ItemIconsGroup),
             new FolderLayout(WorldActorPrefabFolder, WorldActorPrefabsAddress, WorldActorPrefabsGroup),
+            new FolderLayout("Assets/Art/Models/UndergroundKits", "UndergroundKits/Models", UndergroundKitsGroup),
+            new FolderLayout("Assets/Art/Materials/UndergroundKits", "UndergroundKits/Materials", UndergroundKitsGroup),
+            new FolderLayout(CaveRelief.Directory, "UndergroundKits/Relief", UndergroundKitsGroup),
             new FolderLayout(
                 WorldCollisionFolder,
                 ClientAddresses.WorldCollisionPrefix.TrimEnd('/'),
@@ -102,6 +109,7 @@ namespace Mmorpg.Client.Editor
             }
 
             settings.DefaultGroup = settings.FindGroup(ClientContentGroup);
+            UndergroundRoomAssets.SyncEntries(settings);
             foreach (var group in settings.groups.ToArray())
             {
                 if (group != null
@@ -259,6 +267,7 @@ namespace Mmorpg.Client.Editor
 
             var worldScenes = ResolveCatalogScenes(out var catalogProblems);
             problems.AddRange(catalogProblems);
+            UndergroundRoomAssets.ValidateEntries(settings, problems);
             var scenesGroup = settings.FindGroup(WorldScenesGroup);
             var sceneEntries = scenesGroup == null
                 ? new Dictionary<string, string>(StringComparer.Ordinal)

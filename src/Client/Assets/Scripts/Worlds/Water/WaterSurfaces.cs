@@ -16,6 +16,12 @@ namespace Mmorpg.Client.Worlds
         private const float CellSize = 4f;
 
         private readonly Dictionary<string, Surface> surfaces = new Dictionary<string, Surface>(StringComparer.Ordinal);
+        private WaterSurfaces streamedRoom;
+
+        public void SetStreamedRoom(RoomCutaway room)
+        {
+            streamedRoom = room == null ? null : new WaterSurfaces(room.GetComponentsInChildren<WaterBody>());
+        }
 
         public WaterSurfaces(IEnumerable<WaterBody> bodies)
         {
@@ -81,7 +87,7 @@ namespace Mmorpg.Client.Worlds
         {
             point = default;
             return bodyId != null
-                && surfaces.TryGetValue(bodyId, out var surface)
+                && (streamedRoom ?? this).surfaces.TryGetValue(bodyId, out var surface)
                 && surface.TryLocate(x, z, out point);
         }
 

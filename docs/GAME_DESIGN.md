@@ -589,7 +589,9 @@ room, a root cellar of the same rock below the town, reached down a shaft
 from a hatch, the waterside cave with the first water underground, and
 Meadow Rift with a high spring, two bridges, a ford and a lower lake.
 The root cellar's boarded exit and its pit each have an arrival-only end.
-A change of place fades through black and turns the camera. Underground,
+A change of place fades through black and turns the camera. The client
+loads only the current underground room and holds the cover until that
+room is ready. On the surface it needs no room. Underground,
 black fog limits sight. Cool light from above mixes with warm light from
 torches, candles and the player's own light, as
 [Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.

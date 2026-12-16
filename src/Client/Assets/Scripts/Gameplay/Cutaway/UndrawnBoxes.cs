@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // The undrawn boxes of one World scene's baked collision, which never change while it is
-    // loaded: the one-sided walls on the boundary of an underground room, each with a front face
+    // The undrawn boxes of the surface and its current underground room. A one-sided wall has a front face
     // toward the room, and the movement barriers that close the rock above a room's low walls. A
     // pointer ray stops on a one-sided wall only where it meets the front face from its front,
     // which is where the room ends for the player, and never on a barrier, which the player does
@@ -27,12 +26,28 @@ namespace Mmorpg.Client.Gameplay
         public const float InsideBarrier = 0.005f;
 
         private readonly List<Undrawn> boxes = new List<Undrawn>();
+        private readonly int surfaceCount;
 
         public UndrawnBoxes()
         {
         }
 
         public UndrawnBoxes(IReadOnlyList<OneSidedWall> sceneWalls, IReadOnlyList<MovementBarrier> sceneBarriers)
+        {
+            Append(sceneWalls, sceneBarriers);
+            surfaceCount = boxes.Count;
+        }
+
+        public void SetStreamedRoom(RoomCutaway room)
+        {
+            boxes.RemoveRange(surfaceCount, boxes.Count - surfaceCount);
+            if (room != null)
+            {
+                Append(room.GetComponentsInChildren<OneSidedWall>(true), room.GetComponentsInChildren<MovementBarrier>(true));
+            }
+        }
+
+        private void Append(IReadOnlyList<OneSidedWall> sceneWalls, IReadOnlyList<MovementBarrier> sceneBarriers)
         {
             for (var index = 0; sceneWalls != null && index < sceneWalls.Count; index++)
             {

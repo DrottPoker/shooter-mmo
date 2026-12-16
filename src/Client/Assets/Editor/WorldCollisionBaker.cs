@@ -199,6 +199,7 @@ namespace Mmorpg.Client.Editor
                 Debug.Log("[WORLD COLLISION] Rebuilt the water and beds of scene '" + scene.name + "' from their shapes before baking.");
             }
 
+            using var rooms = UndergroundRoomAssets.Attach(scene);
             var errors = WorldBuilder.Validate(scene)
                 .Where(issue => issue.Severity == WorldBuilderIssueSeverity.Error)
                 .ToArray();

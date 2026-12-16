@@ -1474,6 +1474,8 @@ asset directly. `ClientAddresses` lists every fixed address:
 | World Actor Prefabs | `Assets/Prefabs/WorldActors` | `WorldActorPrefabs/<file>`, loaded by GUID through the registry | Together |
 | World Collision | `Packages/com.mmorpg.world-data/Generated/WorldCollision` | `WorldCollision/<WorldId>/manifest.json` and `<chunk>.bytes` | Together |
 | World Scenes | One entry per catalog World scene | The scene name | Separately, one bundle per scene |
+| Underground Rooms | One generated prefab per underground place | `UndergroundRooms/<Scene>/<Group>` | Separately, one bundle per room |
+| Underground Kits | Kit models, materials and shared relief meshes | `UndergroundKits/Models`, `UndergroundKits/Materials`, `UndergroundKits/Relief` | Separately by folder |
 | Body Content | One entry per garment content asset per body, per attachment content asset, and per image of an option or a paint layer | `Bodies/Garments/<Model>/<Garment>.asset`, `Bodies/Attachments/<Attachment>.asset`, `Bodies/Options/<file>`, `Bodies/Paints/<file>` | Separately, one bundle per entry |
 | Body Content Shared | Every asset that two bundles would otherwise both hold, such as a garment texture's material, a template model that several garments share, and the garment shader | The asset path | Separately, one bundle per entry |
 
@@ -1484,7 +1486,7 @@ environment and build stamp that only exist while the build runs, as
 `ClientAssets` in Core loads small content synchronously: configuration,
 catalogs, icons, and collision chunks. It locates an address first, so a missing
 address becomes a structured error instead of an Addressables exception, and the
-caller releases every handle it owns. Scenes and actor prefabs load
+caller releases every handle it owns. Scenes, rooms and actor prefabs load
 asynchronously where they are used, and so does the content of the bodies' looks,
 through `ClientAssets.TryStartLoad`, as [Body Content](#body-content) describes.
 The entries of the two body content groups are not folder entries: the art
@@ -2932,6 +2934,19 @@ first matching area in source order when tolerances overlap. Configuration
 and editor validation invalidate the caches. A scene without it counts as one surface: nothing
 covers, and the light stays the scene's.
 
+**Room lifetime.** `WorldPlacesAuthoring` stores a string address per
+underground place. Surface entries are empty. The surface scene has no
+reference to a room prefab. `UndergroundRoomStream` follows the local
+character's presented place, including the first position after joining,
+respawns, teleports and corrections. It holds one Addressables handle for
+the current room. It instantiates asynchronously under an inactive parent,
+checks the cutaway and binds the room's cut roots, one-sided walls, movement
+barriers and water surfaces to the existing World readers. Leaving a room
+disables it, clears those bindings and releases the load. A superseded
+operation can finish in the background and is discarded without binding.
+The surface stays loaded. The separate collision chunk cache and the
+worker's simulation are independent of this presentation lifetime.
+
 **The presenter.** `PlaceTransitionPresenter` (`Gameplay/Places`) runs in
 `LateUpdate` at `Place`, after the characters moved and before the cutaway and
 the camera. Its movement handlers only note the message and the newest owner
@@ -2955,6 +2970,9 @@ from 0, clear, to 1, black:
    passed; or 3 s passed since the cover began, whatever else. After that
    give-up rule 1 waits until the predicted position left every volume.
 5. A new trigger while it fades takes it back up by its own rule.
+6. A pending room holds black even after the network timeout and participates
+   in World entry readiness. A failed room or a 30 second loading timeout
+   returns to character selection with the World loading failure notice.
 
 A rule that fires draws black in the same frame, and a release fades from the
 frame after, so the frame in which the character first shows in the other place
