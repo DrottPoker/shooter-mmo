@@ -51,6 +51,7 @@ internal sealed class SimulationSessionService(
         var results = new SimulationSessionHeartbeatResult?[entries.Length];
         var bots = developmentBotAuthority.HeartbeatSessions(trimmedWorkerId, runtimeId, entries);
         var databaseIds = new List<Guid>(entries.Length);
+        var revisions = new Dictionary<Guid, long>();
         var databaseTokenHashes = new List<string>(entries.Length);
         for (var index = 0; index < entries.Length; index++)
         {
@@ -62,12 +63,13 @@ internal sealed class SimulationSessionService(
             }
 
             databaseIds.Add(entry.SimulationSessionId);
+            revisions[entry.SimulationSessionId] = entry.BlockRevision;
             databaseTokenHashes.Add(TokenGenerator.HashToken(entry.SessionToken!.Trim()));
         }
 
         var leases = databaseIds.Count == 0
             ? new Dictionary<Guid, SimulationSessionLeaseResponse>()
-            : await RenewAsync(trimmedWorkerId, runtimeId, databaseIds, databaseTokenHashes, cancellationToken);
+            : await RenewAsync(trimmedWorkerId, runtimeId, databaseIds, databaseTokenHashes, revisions, cancellationToken);
         var answers = new SimulationSessionHeartbeatResult[entries.Length];
         for (var index = 0; index < entries.Length; index++)
         {
@@ -91,6 +93,7 @@ internal sealed class SimulationSessionService(
         string runtimeId,
         List<Guid> simulationSessionIds,
         List<string> sessionTokenHashes,
+        Dictionary<Guid, long> revisions,
         CancellationToken cancellationToken)
     {
         var leaseLifetimeSeconds = options.SessionLeaseLifetimeSeconds;
@@ -150,9 +153,12 @@ internal sealed class SimulationSessionService(
                    {SimulationAccountSessionEndSql.Of("refreshed")} as "AccountSessionEnd",
                    refreshed.account_session_id as "AccountSessionId",
                    policy.chat_muted_until as "ChatMutedUntil",
-                   policy.chat_mute_reason as "ChatMuteReason"
+                   policy.chat_mute_reason as "ChatMuteReason",
+                   coalesce(filter.revision, 0) as "BlockRevision",
+                   filter.blocked as "BlockedAccounts"
             from refreshed_session refreshed
-            join {AccountsSql.ChatPolicy} policy on policy.id = refreshed.account_id;
+            join {AccountsSql.ChatPolicy} policy on policy.id = refreshed.account_id
+            left join social_block_filters filter on filter.account_id = refreshed.account_id;
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -215,6 +221,8 @@ internal sealed class SimulationSessionService(
             leases[row.SimulationSessionId] = row.Lease.ToResponse(carryState, released: false) with
             {
                 LeaseDurationMilliseconds = leaseLifetimeSeconds * 1_000L,
+                BlockRevision = row.BlockRevision,
+                BlockedAccounts = row.BlockRevision > revisions[row.SimulationSessionId] ? (Guid[]?)row.BlockedAccounts : null,
                 ChatMutedUntil = row.ChatMutedUntil,
                 ChatMuteReason = row.ChatMuteReason,
                 AccountSessionEnded = row.AccountSessionEnd is { } end
@@ -723,7 +731,9 @@ internal sealed class SimulationSessionService(
         SimulationAccountSessionEnd? AccountSessionEnd,
         Guid? AccountSessionId,
         DateTime? ChatMutedUntil,
-        string? ChatMuteReason)
+        string? ChatMuteReason,
+        long BlockRevision,
+        Array? BlockedAccounts)
     {
         public SessionLeaseRow Lease => new(
             SimulationSessionId,

@@ -36,6 +36,10 @@ public sealed record ConsumedSimulationJoinTicketResponse(
 
     public DateTime? AccountCreatedAt { get; init; }
 
+    public long BlockRevision { get; init; }
+
+    public Guid[]? BlockedAccounts { get; init; }
+
     public DateTime? ChatMutedUntil { get; init; }
 
     public string? ChatMuteReason { get; init; }
@@ -195,7 +199,10 @@ public sealed record SimulationSessionHeartbeatRequest(
     string RuntimeId,
     IReadOnlyList<SimulationSessionHeartbeatEntry> Sessions);
 
-public sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string SessionToken);
+public sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string SessionToken)
+{
+    public long BlockRevision { get; init; }
+}
 
 // One answer per session of the request, in its order.
 public sealed record SimulationSessionHeartbeatResponse(IReadOnlyList<SimulationSessionHeartbeatResult> Sessions);
@@ -232,6 +239,10 @@ public sealed record SimulationSessionLeaseResponse(
     // A heartbeat's code for how the session's account session ended, account_session_replaced or
     // account_session_ended, or null while it is valid. The session goes on for the body.
     public string? AccountSessionEnded { get; init; }
+
+    public long BlockRevision { get; init; }
+
+    public Guid[]? BlockedAccounts { get; init; }
 
     public DateTime? ChatMutedUntil { get; init; }
 

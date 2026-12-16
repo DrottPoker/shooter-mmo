@@ -35,8 +35,8 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 
-$services = @("postgres", "redis", "migrate", "game-service", "simulation-worker", "proxy")
-$dotnetServices = @("migrate", "game-service", "simulation-worker")
+$services = @("postgres", "redis", "migrate", "game-service", "social-service", "simulation-worker", "proxy")
+$dotnetServices = @("migrate", "game-service", "social-service", "simulation-worker")
 $workerId = "deploy-worker-1"
 
 if (-not $ResultsDirectory) {

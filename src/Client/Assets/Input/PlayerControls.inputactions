@@ -142,6 +142,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "ToggleSocial",
+                    "type": "Button",
+                    "id": "6691abe4-2b47-42ce-a98e-14e1defe39b2",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "TargetNext",
                     "type": "Button",
                     "id": "321e2c1e-ed0f-4468-834c-a9b60c1d20df",
@@ -538,6 +547,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "ToggleAbilities",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "5166c570-c2a8-4239-8c31-23b91c1c50cb",
+                    "path": "<Keyboard>/o",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "ToggleSocial",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

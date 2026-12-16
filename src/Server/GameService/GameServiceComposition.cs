@@ -13,6 +13,7 @@ using Mmorpg.GameService.Items.Contracts;
 using Mmorpg.GameService.Placement;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Platform;
+using Mmorpg.GameService.Platform.Hosting;
 using Mmorpg.GameService.Platform.Http;
 using Mmorpg.GameService.Platform.Modules;
 using Mmorpg.GameService.Quests;

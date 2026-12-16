@@ -8,6 +8,9 @@ public static class CharactersSql
 {
     // A derived table of every character that is not deleted, with the columns other
     // modules may read. Use it in a from or join clause with the caller's own alias.
+    public const string ActiveCharactersByName =
+        "(select account_id, name, normalized_name from characters where deleted_at is null)";
+
     public const string ActiveCharacters =
         "(select id, account_id, name from characters where deleted_at is null)";
 

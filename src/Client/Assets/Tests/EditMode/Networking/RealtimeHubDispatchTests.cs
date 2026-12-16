@@ -446,7 +446,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return Client(RealtimeProtocol.EncodeAdminIntent(AdminIntent()));
                 yield return Client(RealtimeProtocol.EncodePartyIntent(PartyIntent()));
                 yield return Client(RealtimeProtocol.EncodeChatSend(ChatSend()));
-                yield return Client(RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99))));
+                yield return Client(RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99), "")));
                 yield return Client(RealtimeProtocol.EncodeQuestIntent(QuestIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityIntent(AbilityIntent()));
                 yield return Client(RealtimeProtocol.EncodeAbilityBarIntent(AbilityBarIntent()));

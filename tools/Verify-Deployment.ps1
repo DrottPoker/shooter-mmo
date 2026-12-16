@@ -71,6 +71,8 @@ $dummy = @{
     POSTGRES_PASSWORD = "verify-only-postgres-value"
     REDIS_PASSWORD = "verify-only-redis-value"
     WORKER_1_SECRET = "verify-only-worker-value"
+    SOCIAL_SERVICE_KEY = "verify-only-social-service-value"
+    SOCIAL_DB_PASSWORD = "verify-only-social-database-value"
 }
 
 # The variables of the host must not decide what is rendered: the settings with defaults are unset.
@@ -102,15 +104,15 @@ else {
     }
 
     $names = @($config.services.PSObject.Properties | ForEach-Object { $_.Name })
-    foreach ($service in @("postgres", "redis", "migrate", "game-service", "simulation-worker", "proxy")) {
+    foreach ($service in @("postgres", "redis", "migrate", "game-service", "social-init", "social-service", "simulation-worker", "proxy")) {
         if ($names -notcontains $service) { Add-Problem "The Compose file has no service $service." }
     }
 
     foreach ($name in $names) {
         $service = $config.services.$name
-        $longRunning = $name -ne "migrate"
+        $longRunning = $name -notin @("migrate", "social-init")
         $ports = @($service.ports | Where-Object { $_ })
-        if ($name -in @("postgres", "redis", "migrate", "game-service") -and $ports.Count -gt 0) {
+        if ($name -in @("postgres", "redis", "migrate", "game-service", "social-init", "social-service") -and $ports.Count -gt 0) {
             Add-Problem "$name publishes a port; it is reachable inside the stack only."
         }
 
@@ -132,7 +134,7 @@ else {
         }
 
         if ($service.read_only -ne $true) { Add-Problem "$name has a writable root file system." }
-        if ($name -in @("game-service", "simulation-worker", "migrate", "proxy") -and ($service.cap_drop -notcontains "ALL")) {
+        if ($name -in @("game-service", "social-service", "simulation-worker", "migrate", "proxy") -and ($service.cap_drop -notcontains "ALL")) {
             Add-Problem "$name does not drop its capabilities."
         }
 
@@ -172,6 +174,14 @@ else {
         if ($environmentOfService.PSObject.Properties.Name -contains "SIMULATION_WORKER_SERVICE_SECRET") { Add-Problem "$name sets the shared worker secret, which only Development accepts." }
     }
 
+    $social = $config.services.'social-service'.environment
+    if ($social.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
+        $config.services.'game-service'.environment.Social__ServiceKey -ne $dummy.SOCIAL_SERVICE_KEY -or
+        $social.ConnectionStrings__Social -notlike "*Username=shooter_social;Password=$($dummy.SOCIAL_DB_PASSWORD);*" -or
+        $social.ConnectionStrings__Postgres -or $social.SimulationWorker__GameServiceSecret) {
+        Add-Problem "SocialService must use its own service key and database login."
+    }
+
     $worker = $config.services.'simulation-worker'.environment
     if ($worker.DOTNET_ENVIRONMENT -ne "Production") { Add-Problem "simulation-worker does not run in the Production environment." }
     if ($worker.SimulationWorker__GameServiceSecret -ne $dummy.WORKER_1_SECRET) { Add-Problem "The worker's secret does not come from WORKER_1_SECRET." }
@@ -203,11 +213,11 @@ foreach ($line in $dockerfile) {
     }
 }
 
-foreach ($target in @("game-service", "simulation-worker")) {
+foreach ($target in @("game-service", "social-service", "simulation-worker")) {
     if (-not ($dockerfile | Where-Object { $_ -match "^\s*FROM\s+\S+\s+AS\s+$target\s*$" })) { Add-Problem "The Dockerfile has no target $target." }
 }
 
-if (@($dockerfile | Where-Object { $_ -match '^\s*USER\s+' }).Count -lt 2) { Add-Problem "Both runtime stages must set USER, so no service runs as root." }
+if (@($dockerfile | Where-Object { $_ -match '^\s*USER\s+' }).Count -lt 3) { Add-Problem "All runtime stages must set USER, so no service runs as root." }
 if (@($dockerfile | Where-Object { $_ -match 'dotnet restore .*--locked-mode' }).Count -eq 0) { Add-Problem "The Dockerfile must restore with --locked-mode." }
 
 Write-Host "== Build context"
@@ -229,7 +239,7 @@ try {
         if ($line -match '^([A-Z0-9_]+)=(.*)$') { $values[$Matches[1]] = $Matches[2] }
     }
 
-    foreach ($name in @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET")) {
+    foreach ($name in @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET", "SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD")) {
         if (-not $values.ContainsKey($name)) { Add-Problem "The secret generator does not write $name."; continue }
         if ($values[$name].Length -lt 32) { Add-Problem "The generated $name is shorter than 32 characters." }
         if ($values[$name] -notmatch '^[0-9a-f]+$') { Add-Problem "The generated $name is not plain hexadecimal, which connection strings need." }

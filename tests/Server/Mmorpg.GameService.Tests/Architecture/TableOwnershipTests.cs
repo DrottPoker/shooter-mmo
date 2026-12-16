@@ -27,6 +27,8 @@ public sealed partial class TableOwnershipTests
             ["shards"] = GameServiceSourceMap.Placement,
             ["simulation_workers"] = GameServiceSourceMap.Placement,
             ["simulation_assignments"] = GameServiceSourceMap.Placement,
+            ["social_tickets"] = GameServiceSourceMap.Placement,
+            ["social_block_filters"] = GameServiceSourceMap.Placement,
             ["simulation_join_tickets"] = GameServiceSourceMap.Placement,
             ["character_simulation_sessions"] = GameServiceSourceMap.Placement,
             ["item_catalog_revisions"] = GameServiceSourceMap.Items,

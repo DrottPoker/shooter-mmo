@@ -298,6 +298,7 @@ namespace Mmorpg.Client.Tests.PlayMode
                          UiCommand.ToggleEquipment,
                          UiCommand.ToggleQuestLog,
                          UiCommand.ToggleAbilities,
+                         UiCommand.ToggleSocial,
                          UiCommand.ToggleDebugMenu,
                          UiCommand.ToggleAdminMenu
                      })

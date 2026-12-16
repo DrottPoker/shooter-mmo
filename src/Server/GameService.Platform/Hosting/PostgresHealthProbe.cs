@@ -3,7 +3,7 @@ using Mmorpg.Server.Common.Health;
 using Mmorpg.Server.Common.Networking;
 using Npgsql;
 
-namespace Mmorpg.GameService.Health;
+namespace Mmorpg.GameService.Platform.Hosting;
 
 public sealed class PostgresHealthProbe(
     NpgsqlDataSource dataSource,

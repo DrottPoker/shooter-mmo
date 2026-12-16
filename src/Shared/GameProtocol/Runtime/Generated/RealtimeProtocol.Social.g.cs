@@ -419,15 +419,22 @@ namespace Mmorpg.GameProtocol
     public sealed partial class RealtimeChatSilence
     {
         public RealtimeChatSilence(
-            Guid messageId)
+            Guid messageId,
+            string pendingName)
         {
             MessageId = messageId;
+            PendingName = pendingName;
         }
 
         /// <summary>
-        /// A received message or empty to clear.
+        /// A received message or empty to clear when no name is given.
         /// </summary>
         public Guid MessageId { get; }
+
+        /// <summary>
+        /// A local character to silence while a permanent block propagates, otherwise empty.
+        /// </summary>
+        public string PendingName { get; }
     }
 
     // Encoding, decoding, and validation of the Social family.
@@ -1156,7 +1163,7 @@ namespace Mmorpg.GameProtocol
                 throw new ArgumentException("Chat silence is invalid.", nameof(value));
             }
 
-            var writer = StartPacket(RealtimeMessageType.ChatSilence, 16);
+            var writer = StartPacket(RealtimeMessageType.ChatSilence, SizeOfChatSilence(value));
             WriteChatSilence(ref writer, value);
             return writer.Finish();
         }
@@ -1184,6 +1191,14 @@ namespace Mmorpg.GameProtocol
         private static void WriteChatSilence(ref PacketWriter writer, RealtimeChatSilence value)
         {
             writer.WriteGuid(value.MessageId);
+            writer.WriteString(value.PendingName);
+        }
+
+        private static int SizeOfChatSilence(RealtimeChatSilence value)
+        {
+            var size = 16;
+            size += StringSize(value.PendingName);
+            return size;
         }
 
         private static bool TryReadChatSilence(ref PacketReader reader, out RealtimeChatSilence value, out string error)
@@ -1194,13 +1209,20 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeChatSilence(messageId);
+            if (!reader.TryReadString(MaximumPartyNameLength, out var pendingName, out error, allowBlank: true))
+            {
+                return false;
+            }
+
+            value = new RealtimeChatSilence(messageId, pendingName);
             return true;
         }
 
         private static bool IsValidChatSilence(RealtimeChatSilence value)
         {
-            if (value == null)
+            if (value == null
+                || value.PendingName == null
+                || value.PendingName.Length > MaximumPartyNameLength)
             {
                 return false;
             }

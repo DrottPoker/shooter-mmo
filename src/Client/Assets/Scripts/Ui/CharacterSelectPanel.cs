@@ -32,6 +32,7 @@ namespace Mmorpg.Client.Ui
         private ClientSession clientSession;
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
+        private SocialWindow socialWindow;
         private RealtimeSession realtimeSession;
         private ClientNotices notices;
         private string exitNotice = string.Empty;
@@ -59,8 +60,10 @@ namespace Mmorpg.Client.Ui
             RealtimeSession realtime,
             TextCatalog messageTexts,
             ClientNotices clientNotices,
-            string notice)
+            string notice,
+            SocialWindow social = null)
         {
+            socialWindow = social;
             clientSession = session;
             recovery = sessionRecovery;
             worldExit = exit;
@@ -139,7 +142,7 @@ namespace Mmorpg.Client.Ui
         private void Update()
         {
             RefreshBodyNote();
-            if (screen == null || !screen.ReadKeys() || operationState.IsBusy)
+            if (screen == null || (socialWindow != null && socialWindow.IsOpen) || !screen.ReadKeys() || operationState.IsBusy)
             {
                 return;
             }

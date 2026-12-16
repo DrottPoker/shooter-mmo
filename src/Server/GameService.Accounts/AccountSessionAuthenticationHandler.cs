@@ -24,7 +24,8 @@ internal sealed class AccountSessionAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var result = await sessionService.ResolveTokenAsync(token, Context.RequestAborted);
+        var result = await sessionService.ResolveTokenAsync(token, Context.RequestAborted,
+            extend: Context.GetEndpoint()?.Metadata.GetMetadata<PassiveSessionAttribute>() is null);
         if (result.Account is null)
         {
             challengeCode = result.ErrorCode ?? challengeCode;

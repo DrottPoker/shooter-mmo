@@ -22,6 +22,7 @@ namespace Mmorpg.Client.Ui
         Hud,
         Party,
         Chat,
+        Social,
 
         // The experience bar and the level-up banner, each over the HUD on a canvas of its own.
         ExperienceBar,
@@ -63,6 +64,7 @@ namespace Mmorpg.Client.Ui
             UiLayer.Hud,
             UiLayer.Party,
             UiLayer.Chat,
+            UiLayer.Social,
             UiLayer.ExperienceBar,
             UiLayer.LevelUpBanner,
             UiLayer.QuestTracker,
@@ -98,6 +100,8 @@ namespace Mmorpg.Client.Ui
                     return 410;
                 case UiLayer.Chat:
                     return 420;
+                case UiLayer.Social:
+                    return 425;
                 case UiLayer.ExperienceBar:
                     return 430;
                 case UiLayer.LevelUpBanner:

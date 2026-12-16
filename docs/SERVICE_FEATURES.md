@@ -1872,6 +1872,51 @@ SimulationWorker runs gathering as follows:
   look, as [Character Looks](#character-looks) describes.
 - Synthetic development bots cannot gather.
 
+## Social API
+
+GameService accepts `POST /api/social/tickets` under the account action
+limit. It requires the account bearer session and does not refresh its idle
+time. Without a configured service key it returns 503. Ticket lifetime,
+consumption and connection replacement follow
+[Connecting](SOCIAL_SYSTEM_DESIGN.md#connecting).
+
+The private GameService POST routes under `/internal/social` require
+`Authorization: Social <key>` exclusively. `consume` spends a ticket,
+`sessions` checks up to 250 session ids, `lookup` resolves a whole active
+character name, and `filters` accepts a newer account filter or an
+identical retry. An older or conflicting copy returns 409. Session results
+include active names, a mute deadline and a location only for an unexpired
+lease with a live worker runtime. No client chooses that location.
+
+SocialService reads `Social:ServiceKey` (shared only with GameService,
+at least 32 characters), `Social:GameServiceBaseUrl` (default
+`http://localhost:5000`) and `ConnectionStrings:Social` (dedicated
+PostgreSQL login, pool limit 24). `/health/live` checks the process and
+`/health/ready` probes its database. It applies its migrations on startup.
+
+The WebSocket at `/social` refuses query strings. The first JSON message
+is `{"action":"hello","version":1,"value":"<ticket>"}`. At most 128
+handshakes wait up to eight seconds each. The server sends a `snapshot`
+then `delta` messages. Changed rows replace entire previous rows by
+opaque id, `removed` drops ids, and omitted or null preferences are
+unchanged. Only friends receive presence. `filter` is `pending` until
+GameService acknowledges the current revision, then `confirmed`.
+
+- Commands are `request`, `accept`, `remove`, `block`, `unblock`,
+  `visibility`, `activity` and `hint`. `value` supplies a name or choice,
+  `id` a reference already visible to this connection. Removing a request
+  declines or cancels it. Per account, 60 actions per minute include at
+  most 12 name lookups. Each input fits in 2 KiB.
+- Each writer keeps one pending refresh, up to 32 short notices and one
+  in-flight frame of at most 256 KiB. A write times out after five seconds.
+  Heartbeats have four concurrent slots and a four-second HTTP timeout.
+  [Heartbeat rules](SOCIAL_SYSTEM_DESIGN.md#the-social-heartbeat) govern
+  outages and expiry.
+- Expired requests disappear from reads immediately. Cleanup removes up
+  to 500 each minute. Every two seconds SocialService retries up to 64
+  pending filter copies with four concurrent requests. The worker gets
+  the full filter on entry and a new list only when its revision advances.
+
 ## Shard Chat
 
 SimulationWorker handles [chat](REALTIME_PROTOCOL.md#chat) on the simulation
@@ -1879,8 +1924,9 @@ thread. Say checks the place and three-dimensional distance at send time.
 Party follows connected seats. A Shard broadcast snapshots the bound
 connections, encodes one packet and drains in order, at most 256 recipient
 attempts per tick across at most 16 pending messages. A later owner of a
-peer id cannot receive an earlier delivery. Session silences apply again
-at delivery and withdraw pending invitations. The worker keeps up to
+peer id cannot receive an earlier delivery. Session silences and account blocks apply again
+at delivery and withdraw pending invitations. The worker admits a burst
+of six filter changes per account, refilling two per second. The worker keeps up to
 4,096 [evidence entries](SOCIAL_SYSTEM_DESIGN.md#reporting-a-message) with
 a 16 MiB budget for text, metadata and recipient lists.
 

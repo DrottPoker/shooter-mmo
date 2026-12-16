@@ -1981,16 +1981,18 @@ A Shard grows up to the [Scale Target](#scale-target) inside one process, and
 the game grows beyond it with more Shards and more Fleets. A shard is never
 presented as partially distributed.
 
-The service split and deployment direction is planned as follows:
+The services have the following boundaries.
 
-- (planned) A separate SocialService process owns what crosses Shards or
-  reaches a player who is offline: friends, blocking, private messages,
-  presence, and later guilds. Parties and the chat of a Shard belong to its
+- SocialService owns the account graph and presence in a separate database.
+  It consumes short-lived tickets, verifies sessions and projects account
+  blocks through GameService's [Social API](SERVICE_FEATURES.md#social-api).
+  The worker learns the latest projection on entry and changes through its
+  normal heartbeat. Parties and the chat of a Shard belong to its
   SimulationWorker, so a Shard plays on in full while SocialService is down.
   The two processes never call each other, and
   [Social System Design](SOCIAL_SYSTEM_DESIGN.md#who-owns-what) describes who
   owns what and how SocialService works with GameService.
-- (planned) Clients use HTTPS for the GameService API, WebSocket over TLS (WSS)
+- Clients use HTTPS for the GameService API, WebSocket over TLS (WSS)
   for SocialService, and UDP for SimulationWorker gameplay.
 - SimulationWorker never permanently owns player inventory, the future auction
   house, or a durable social relation. A party is live state of its Shard and

@@ -1144,9 +1144,12 @@ item-state revision that holds the yield.
 - `ChatResult` (67) identifies the request, its outcome and any mute deadline
   in UTC Unix seconds. A zero operation id denotes a filter or mute notice.
   `Sent` acknowledges acceptance and may precede the queued echo.
-- `ChatSilence` (68) references a message the session's account received.
-  The empty GUID clears all its session silences. No account id travels on
-  these messages.
+- `ChatSilence` (68) carries a delivered message reference and a pending
+  character name. With an empty name it silences the sender, or clears
+  session silences for the empty GUID. A nonempty name requests temporary
+  suppression while an account block propagates. The worker resolves the
+  sender from evidence or a matching local character, with no lookup
+  response. No account id travels on these messages.
 
 ## Combat
 

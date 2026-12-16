@@ -32,6 +32,7 @@ namespace Mmorpg.Client.Ui
         private TextCatalog texts;
         private GameMessageLog notices;
         private IChatConnection chat;
+        private SocialWindow social;
         private IRealtimePartyChannel party;
         private CombatantViewLocator views;
         private WorldInputFocus focus;
@@ -54,10 +55,11 @@ namespace Mmorpg.Client.Ui
 
         public void Initialize(UiTheme uiTheme, IChatConnection connection, IRealtimePartyChannel parties,
             CombatantViewLocator combatants, WorldInputFocus inputFocus, GameMessageLog messages,
-            TextCatalog uiTexts, string shard)
+            TextCatalog uiTexts, string shard, SocialWindow socialWindow = null)
         {
             theme = uiTheme;
             chat = connection;
+            social = socialWindow;
             party = parties;
             views = combatants;
             focus = inputFocus;
@@ -411,12 +413,26 @@ namespace Mmorpg.Client.Ui
             input.onEndEdit.AddListener(_ => closedFrame = Time.frameCount);
 
             menu = UiFactory.Create("ChatActions", panel);
-            UiFactory.Place(menu, Vector2.zero, new Vector2(230, 76));
+            UiFactory.Place(menu, Vector2.zero, new Vector2(230, social == null ? 76 : 148));
             menu.gameObject.AddComponent<Image>().color = theme.HudPlateColor;
             var invite = UiFactory.Button(theme, menu, texts.Get("ui/party/invite"), Invite);
             var silence = UiFactory.Button(theme, menu, texts.Get("ui/chat/silence"), () => Silence(selected.MessageId));
             UiFactory.Place((RectTransform)invite.transform, new Vector2(4, 3), new Vector2(222, 34));
             UiFactory.Place((RectTransform)silence.transform, new Vector2(4, 39), new Vector2(222, 34));
+            if (social != null)
+            {
+                void OpenSocial(bool block)
+                {
+                    menu.gameObject.SetActive(false);
+                    social.FromChat(selected.Name, block);
+                }
+
+                var add = UiFactory.Button(theme, menu, texts.Get("ui/social/add"), () => OpenSocial(false));
+                var block = UiFactory.Button(theme, menu, texts.Get("ui/social/block"), () => OpenSocial(true));
+                UiFactory.Place((RectTransform)add.transform, new Vector2(4, 75), new Vector2(222, 34));
+                UiFactory.Place((RectTransform)block.transform, new Vector2(4, 111), new Vector2(222, 34));
+            }
+
             menu.gameObject.SetActive(false);
             Refresh();
         }

@@ -70,6 +70,8 @@ public sealed class TableLifecycleTests
             ["shards"] = ReferenceTable,
             ["simulation_workers"] = ReferenceTable,
             ["simulation_assignments"] = TrimmedBy("simulation_assignments"),
+            ["social_tickets"] = AccountTable,
+            ["social_block_filters"] = AccountTable,
             ["simulation_join_tickets"] = TrimmedBy("join_tickets"),
             ["character_simulation_sessions"] = TrimmedBy("simulation_sessions"),
             ["item_catalog_revisions"] = ReferenceTable,

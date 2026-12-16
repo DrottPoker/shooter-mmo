@@ -18,6 +18,7 @@ that stack, and this runbook. Everything that needs a real host is listed under
 | --- | --- | --- | --- |
 | Proxy | Ends TLS, forwards the HTTP API to GameService, sets the forwarded headers. Caddy in the stack | One per public name | TCP 443 |
 | GameService | The HTTP API: accounts, characters, placement, items, and the routes of the workers | One here; replicas share PostgreSQL and Redis | Through the proxy only |
+| SocialService | Account social features over WSS | One | Through the proxy only |
 | SimulationWorker | The realtime simulation of one Shard over UDP | One per Shard | One UDP port |
 | PostgreSQL | The durable authority for everything GameService owns | One | No |
 | Redis | Session acceleration and distributed rate limits; no game state | One | No |
@@ -37,21 +38,21 @@ GameService also audits its own database, at start and every hour, as
 
 ## The Images
 
-Both images are two targets of `deploy/Dockerfile`, built with the repository root as the build
-context:
+Build the service targets of `deploy/Dockerfile` from the repository root.
 
 ```powershell
 docker build -f deploy/Dockerfile --target game-service -t shooter-mmo/game-service:local .
+docker build -f deploy/Dockerfile --target social-service -t shooter-mmo/social-service:local .
 docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simulation-worker:local .
 ```
 
-- The build stage restores both projects with `--locked-mode`, so the lock files decide every
+- The build stage restores all projects with `--locked-mode`, so the lock files decide every
   package, and publishes them in Release as framework-dependent applications. A layer holds only
   the project, lock, and props files for the restore, so it stays cached while only code changes.
 - The runtime stages are the official chiseled .NET images of the version the projects target,
-  `aspnet` for GameService and `runtime` for the worker. A chiseled image is Ubuntu without a
+  `aspnet` for GameService and SocialService and `runtime` for the worker. A chiseled image is Ubuntu without a
   shell, a package manager, or ICU, so globalization is invariant, and it runs as the user `app`,
-  never as root. Both services write nothing outside `/tmp`, so a read-only root file system works.
+  never as root. The services write nothing outside `/tmp`, so a read-only root file system works.
 - Each image holds what its service reads at run time and nothing else. GameService: its `Config`
   folder, the World manifests, the compiled item, quest, and ability catalogs, the text tables,
   and the character appearance. The worker: its `Config` folder, the World manifests, spawns and collision
@@ -63,8 +64,8 @@ docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simu
   [Health Checks](#health-checks) describes.
 - Every image tag is pinned to a version, and Dependabot watches the Dockerfile and the Compose
   files in `deploy` and proposes the newer patch of each tag. Update the .NET runtime image by
-  changing both runtime stages and the SDK stage together to the newest patch.
-- CI builds both images for every pull request that changes more than documentation, without
+  changing all runtime stages and the SDK stage together to the newest patch.
+- CI builds all three images for every pull request that changes more than documentation, without
   pushing them anywhere, with layer caching.
 
 On the reference machine a build with nothing cached, including the restore, takes about 45
@@ -73,7 +74,7 @@ seconds, and the images are about 60 MB for GameService and 47 MB for the worker
 
 ## The Production-Like Stack
 
-`deploy/docker-compose.production-like.yml` runs the two images with PostgreSQL, Redis, and a
+`deploy/docker-compose.production-like.yml` runs the three service images with PostgreSQL, Redis, and a
 Caddy proxy in the Production environment, under the Compose project `shooter-mmo-deploy`. It
 shares no port, container, volume, or network with the development stack, the monitoring stack, or
 the load stack, and it assumes no real host. The scripts in `tools` start, test, and stop it, as
@@ -85,15 +86,19 @@ the load stack, and it assumes no real host. The scripts in `tools` start, test,
 | `redis` | `redis:7.4.12-alpine` | Redis with a password and no persistence | `redis-cli ping` |
 | `migrate` | the GameService image | `migrate`, once; GameService starts only after it ended with exit code 0 | none, it ends |
 | `game-service` | `shooter-mmo/game-service:local` | The HTTP API on port 8080 inside the stack | `probe http` of `/health/ready` |
+| `social-init` | `postgres:16.16-alpine` | Provisions the separate login and database if absent | One-shot |
+| `social-service` | `shooter-mmo/social-service:local` | Migrates the social database and handles WebSocket connections | `probe http` of `/health/ready` |
 | `simulation-worker` | `shooter-mmo/simulation-worker:local` | One worker for `local-shard-1`, UDP port 27015 inside | `probe file` of its health file |
-| `proxy` | `caddy:2.11.9-alpine` | TLS on port 8443 inside, to GameService | Caddy's admin API on its loopback |
+| `proxy` | `caddy:2.11.9-alpine` | TLS on port 8443 inside, to GameService and SocialService | Caddy's admin API on its loopback |
 
-Three networks keep the parts apart:
+Caddy routes `/social` to SocialService and refuses public `/internal/*`.
+No gameplay service waits for the social process to start.
 
 | Network | Holds | Reaches outside |
 | --- | --- | --- |
 | `edge` | The proxy and GameService, with the fixed range `EDGE_SUBNET` | No |
-| `backend` | GameService, the migration job, the worker, PostgreSQL, and Redis | No |
+| `social-edge` | The proxy and SocialService | No |
+| `backend` | GameService, SocialService, the setup jobs, the worker, PostgreSQL and Redis | No |
 | `public` | The proxy and the worker, where their published ports live | Yes |
 
 `Http:TrustedProxies` of GameService is the `edge` range, which only the proxy and GameService
@@ -107,11 +112,13 @@ requires.
 
 ### The Secrets
 
-`deploy/stack.env` holds the three secrets of the stack: `POSTGRES_PASSWORD`, `REDIS_PASSWORD`,
-and `WORKER_1_SECRET`, which is the secret of the worker `deploy-worker-1`. `tools/New-DeploySecrets.ps1`
+The stack keeps `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `WORKER_1_SECRET`,
+`SOCIAL_SERVICE_KEY` and `SOCIAL_DB_PASSWORD` in `deploy/stack.env`. The start
+script adds missing social keys without changing existing credentials.
+`tools/New-DeploySecrets.ps1`
 makes the file with random hexadecimal values when it does not exist, and
 `tools/Start-DeployStack.ps1` calls it. Git ignores the file, the Compose file requires each of
-the three and has no default for any of them, and no script prints a secret. The file is the only
+the five and has no default for any of them, and no script prints a secret. The file is the only
 place the stack's secrets live; a container sees them as environment variables, which anyone who
 can run `docker inspect` on the host can read. A real deployment keeps its secrets in the secret
 store of its platform instead.
@@ -434,6 +441,17 @@ describes: after an update, a rising `incompatible_protocol` is the number of pl
 updated yet.
 
 ## Back Up PostgreSQL
+
+Back up `shooter_social` separately on the same schedule as `shooter_mmo`.
+Keep the pair together, encrypt the dumps and restrict access. Test a
+restore into a separate database owned by `shooter_social`, using
+`pg_restore --no-owner` as that role. Restore both services to the same
+recovery point before reopening access. An older copy must never overwrite
+a newer block filter. Expired requests are ignored even before cleanup.
+
+```powershell
+cmd /c "docker compose -p shooter-mmo-deploy -f deploy/docker-compose.production-like.yml --env-file deploy/stack.env exec -T postgres pg_dump -U shooter_social -d shooter_social -Fc > social.dump"
+```
 
 PostgreSQL holds every account, character, item, and corpse; Redis holds nothing that cannot be
 rebuilt, and the proxy's authority and the images are rebuilt from the volumes and the sources. Back

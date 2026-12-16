@@ -1773,6 +1773,7 @@ sets a canvas order. From the bottom up:
 | `Hud` | 400 | `CombatHud`: the frames, the ability bar and the action bar, whose slots are the only part that takes the pointer, the message line, and the world pieces, on one canvas |
 | `Party` | 410 | `PartyHud` |
 | `Chat` | 420 | `ChatHud` |
+| `Social` | 425 | `SocialWindow` launcher, with the window itself on the Windows stack |
 | `ExperienceBar` | 430 | `ExperienceBar` |
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
@@ -1840,7 +1841,7 @@ combat and world interaction, which cannot see the UI assembly.
 
 **Keys.** The manager reads the keys of the interface from the local player's
 input actions, `Cancel`, `ToggleInventory`, `ToggleCharacterInventory`,
-`ToggleEquipmentInventory`, `ToggleQuestLog`, `ToggleAbilities`,
+`ToggleEquipmentInventory`, `ToggleQuestLog`, `ToggleAbilities`, `ToggleSocial`,
 `ToggleDebugMenu`, and `ToggleAdminMenu`, and runs the action that a window
 bound to its `UiCommand` with `SetCommand`: `B` and `I` toggle the Inventory
 window, `C` the Equipment window, `L` the quest log, `K` the Abilities window,
@@ -3125,6 +3126,7 @@ control schemes:
 | `ToggleEquipmentInventory` | Button | `<Keyboard>/c` |
 | `ToggleQuestLog` | Button | `<Keyboard>/l` |
 | `ToggleAbilities` | Button | `<Keyboard>/k` |
+| `ToggleSocial` | Button | `<Keyboard>/o` |
 | `TargetNext` | Button | `<Keyboard>/tab` |
 | `AbilitySlot1` to `AbilitySlot10` | Button | `<Keyboard>/1` to `<Keyboard>/9`, then `<Keyboard>/0` |
 | `ActionSlot1` to `ActionSlot10` | Button | A `OneModifier` composite with `modifiersOrder=1`: the modifier `<Keyboard>/shift` and the binding `<Keyboard>/1` to `<Keyboard>/9`, then `<Keyboard>/0` |
@@ -5634,6 +5636,22 @@ and the local body holds and swings the tool of its Tool slot, as
 [Attachments, Tools, And Weapons](#attachments-tools-and-weapons) describes; other
 clients learn it from the player's appearance. The worker owns every cycle and
 every stop.
+
+## Social Client
+
+`ClientBootstrap` owns `SocialClient` across scenes. Sign-in starts
+a separate ticket and WebSocket loop. Sign-out cancels it and drops
+all rows. Character selection and World transitions ask for an early
+session check. The client never sends a proposed location. A snapshot
+replaces the graph on reconnect, so an offline friend's old location
+cannot survive the transition.
+
+`SocialWindow` attaches to the scene's window manager. `ToggleSocial`
+runs behind its typing and modal guards, including the keyboard fallback
+on Character Select. The selection screen suspends its Enter and Tab
+handling while the window is open. The window renders one page at a time
+and keeps the search field across updates. See the
+[controls](GAME_FEATURES.md#social-window) and [wire contract](SERVICE_FEATURES.md#social-api).
 
 ## Chat Client
 

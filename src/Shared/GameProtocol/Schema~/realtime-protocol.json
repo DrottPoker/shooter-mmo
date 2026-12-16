@@ -3,7 +3,7 @@
   "description": "The binary realtime protocol between SimulationWorker and the Unity client. tools/ProtocolGenerator generates Runtime/Generated from this file.",
   "protocol": {
     "namespace": "Mmorpg.GameProtocol",
-    "version": 61,
+    "version": 62,
     "magic": "0x4F4D4D53",
     "connectionKey": "Mmorpg.Realtime.v9",
     "maximumPacketSize": 1200,
@@ -1642,7 +1642,8 @@
       "description": "Silence the sender for this session or clear all silences.",
       "parameter": "value",
       "fields": [
-        { "name": "MessageId", "type": "guid", "description": "A received message or empty to clear." }
+        { "name": "MessageId", "type": "guid", "description": "A received message or empty to clear when no name is given." },
+        { "name": "PendingName", "type": "string", "maxLength": "MaximumPartyNameLength", "blank": "allow", "description": "A local character to silence while a permanent block propagates, otherwise empty." }
       ]
     },
     {

@@ -8,11 +8,14 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // before charging any of them, including the account across character changes.
 internal sealed class ChatLimits(TimeProvider time)
 {
+    private readonly Dictionary<Guid, TimeSpan> filters = [];
     private readonly Dictionary<Guid, TimeSpan> local = [];
     private readonly Dictionary<Guid, TimeSpan> shard = [];
     private readonly Dictionary<Guid, TimeSpan> accounts = [];
     private readonly long start = time.GetTimestamp();
     private readonly Queue<TimeSpan> global = [];
+
+    public bool CanChangeFilter(Guid account) => Reserve(filters, account, time.GetElapsedTime(start), 0.5, 6);
 
     public Outcome Admit(ActiveSimulationSession session, Channel channel)
     {
@@ -71,6 +74,7 @@ internal sealed class ChatLimits(TimeProvider time)
     public void Prune()
     {
         var now = time.GetElapsedTime(start);
+        RemoveElapsed(filters, now);
         RemoveElapsed(local, now);
         RemoveElapsed(shard, now);
         RemoveElapsed(accounts, now);

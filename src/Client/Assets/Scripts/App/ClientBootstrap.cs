@@ -42,6 +42,7 @@ namespace Mmorpg.Client.App
         private ClientGraphics graphics;
         private WorldReconnect reconnect;
         private ApiClient apiClient;
+        private SocialClient socialClient;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private Coroutine accountSessionMonitor;
         private AsyncOperationHandle<ClientConfig> configHandle;
@@ -193,6 +194,8 @@ namespace Mmorpg.Client.App
 
             uiTheme = UiTheme.Load(out uiThemeHandle);
             apiClient = new ApiClient(clientSession.Settings.RequestTimeoutSeconds);
+            socialClient = GetOrAddComponent<SocialClient>();
+            socialClient.Initialize(clientSession, apiClient);
             bodyTint = new PlayerBodyTintSetting(PlayerPrefs.GetInt(BodyTintPreference, 0) == 1);
             bodyTint.Changed += SaveBodyTint;
             DeleteRetiredPreferences();
@@ -627,6 +630,8 @@ namespace Mmorpg.Client.App
             }
 
             var realtime = simulationClient;
+            var socialWindow = AddSceneComponentIfMissing<SocialWindow>(
+                panel => panel.Initialize(uiTheme, windowManager, texts, socialClient, realtime.Chat));
             if (scene.name == SceneNames.CharacterSelect)
             {
                 AddSceneComponentIfMissing<CharacterSelectPanel>(
@@ -637,7 +642,8 @@ namespace Mmorpg.Client.App
                         realtime.Session,
                         texts,
                         notices,
-                        TakeExitNotice()));
+                        TakeExitNotice(),
+                        socialWindow));
                 return;
             }
 
@@ -906,7 +912,7 @@ namespace Mmorpg.Client.App
                 markers => markers.Initialize(questController, inventoryController, actorPresentation, combatantViews, presentationBudget));
             AddSceneComponentIfMissing<ChatHud>(
                 hud => hud.Initialize(uiTheme, realtime.Chat, realtime.Party, combatantViews, inputFocus, gameMessages,
-                    texts, clientSession.SelectedShard?.displayName ?? clientSession.ActiveSimulationSession?.shardId));
+                    texts, clientSession.SelectedShard?.displayName ?? clientSession.ActiveSimulationSession?.shardId, socialWindow));
             AddSceneComponentIfMissing<PartyHud>(
                 hud => hud.Initialize(uiTheme, realtime.Party, combatTargeting, combatantViews, worldMenu, gameMessages, texts, inventoryController.State));
             var combatHud = AddSceneComponentIfMissing<CombatHud>(

@@ -369,7 +369,7 @@ jobs:
         shell: pwsh
         run: ./tools/Verify-Observability.ps1
 
-  # Builds the two server images of deploy/Dockerfile and pushes them nowhere: the check is that
+  # Builds the server images of deploy/Dockerfile and pushes them nowhere: the check is that
   # they still build, with the same pinned base images, the locked restore, and a Release publish.
   # Both builds share one layer cache, so a change that leaves the project files alone only
   # compiles and copies. The weekly workflow deploy-smoke.yml starts the images and plays through
@@ -399,6 +399,16 @@ jobs:
           context: .
           file: deploy/Dockerfile
           target: game-service
+          push: false
+          cache-from: type=gha,scope=server-images
+          cache-to: type=gha,scope=server-images,mode=max
+
+      - name: Build the SocialService image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: social-service
           push: false
           cache-from: type=gha,scope=server-images
           cache-to: type=gha,scope=server-images,mode=max

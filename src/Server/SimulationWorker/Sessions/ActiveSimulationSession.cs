@@ -34,6 +34,10 @@ public sealed record ActiveSimulationSession(
 
     public DateTime? AccountCreatedAt { get; init; }
 
+    public long BlockRevision { get; init; }
+
+    public Guid[]? BlockedAccounts { get; init; }
+
     public DateTime? ChatMutedUntil { get; init; }
 
     public string? ChatMuteReason { get; init; }
@@ -85,6 +89,8 @@ public sealed record ActiveSimulationSession(
             IsSyntheticBot = ticket.IsSyntheticBot,
             SyntheticSpawn = ticket.SyntheticSpawn,
             AccountCreatedAt = ticket.AccountCreatedAt,
+            BlockRevision = ticket.BlockRevision,
+            BlockedAccounts = ticket.BlockedAccounts,
             ChatMutedUntil = ticket.ChatMutedUntil,
             ChatMuteReason = ticket.ChatMuteReason,
             SavedState = ticket.SavedState,

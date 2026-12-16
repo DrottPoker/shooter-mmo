@@ -1,13 +1,14 @@
-# The two server images as two targets of one build, so they share the restore and the compile of
+# The server images as targets of one build, so they share the restore and the compile of
 # the projects both reference. The build context is the repository root, which .dockerignore
 # keeps to the server sources and the content they copy:
 #
 #   docker build -f deploy/Dockerfile --target game-service -t shooter-mmo/game-service:local .
+#   docker build -f deploy/Dockerfile --target social-service -t shooter-mmo/social-service:local .
 #   docker build -f deploy/Dockerfile --target simulation-worker -t shooter-mmo/simulation-worker:local .
 #
 # Every image tag is pinned to a version, and Dependabot proposes the newer ones. The SDK stays on
 # the feature band of global.json, and the runtime images on the newest patch of the .NET version
-# that the projects target; change the three together. docs/DEPLOYMENT.md describes the images.
+# that the projects target; change them together. docs/DEPLOYMENT.md describes the images.
 
 # The context, once, so the stages below copy from one place.
 FROM mcr.microsoft.com/dotnet/sdk:10.0.302 AS sources
@@ -26,6 +27,7 @@ ENV DOTNET_NOLOGO=true \
 WORKDIR /src
 COPY --from=restore-inputs /src ./
 RUN dotnet restore src/Server/GameService/Mmorpg.GameService.csproj --locked-mode \
+    && dotnet restore src/Server/SocialService/Mmorpg.SocialService.csproj --locked-mode \
     && dotnet restore src/Server/SimulationWorker/Mmorpg.SimulationWorker.csproj --locked-mode
 COPY --from=sources /src ./
 # Framework-dependent and portable: the runtime images provide .NET, and `dotnet <dll>` starts each
@@ -34,6 +36,8 @@ COPY --from=sources /src ./
 # wide-open settings.
 RUN dotnet publish src/Server/GameService/Mmorpg.GameService.csproj --configuration Release \
         --no-restore --output /out/game-service -p:UseAppHost=false \
+    && dotnet publish src/Server/SocialService/Mmorpg.SocialService.csproj --configuration Release \
+        --no-restore --output /out/social-service -p:UseAppHost=false \
     && dotnet publish src/Server/SimulationWorker/Mmorpg.SimulationWorker.csproj --configuration Release \
         --no-restore --output /out/simulation-worker -p:UseAppHost=false \
     && rm -rf /out/game-service/Config/appsettings.Development.json /out/game-service/Content \
@@ -48,6 +52,13 @@ COPY --from=build /out/game-service ./
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mmorpg.GameService.dll"]
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled AS social-service
+WORKDIR /app
+COPY --from=build /out/social-service ./
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Mmorpg.SocialService.dll"]
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0.15-noble-chiseled AS simulation-worker
 WORKDIR /app
