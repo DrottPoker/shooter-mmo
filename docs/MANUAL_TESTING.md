@@ -4166,8 +4166,11 @@ three or four of them kill a lone archer in about 10 seconds.
 
 1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services).
    Join Development World 2 on Local Shard 1 with a character ready for
-   combat. Go to the [beach](DEVELOPMENT_WORLDS.md#waterside) near `(-168, 3.5, 132)`. The Reef Crab has a red shell, amber eyes and two
-   different claws. It idles without attacking nearby players.
+   combat. Go to the [beach](DEVELOPMENT_WORLDS.md#waterside) near
+   `(-168, 3.5, 132)`. The Reef Crab has a red shell, amber eyes and two
+   different claws. From the front and side, check that the shell curves
+   gently across the top and the turquoise barnacles sit above it.
+   It idles without attacking nearby players.
 2. Attack the crab and move away a few meters. It runs sideways. Stop and
    watch three attacks. The narrow claw snaps, the large claw swings down,
    then the narrow claw snaps again. Each strike has one combat result.
