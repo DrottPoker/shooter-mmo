@@ -2925,7 +2925,11 @@ arrival-only end. An EditMode test checks the places and transitions field by
 field against the manifest, each click area against the colliders of its
 opening's pieces, and that no two click areas overlap. It has no
 collider and asks the shared `WorldPlaces` lookups of the worker: `FindPlace`
-and `TryFindTransitionEnd`, which never finds an arrival-only end. A scene without it counts as one surface: nothing
+and `TryFindTransitionEnd`, which never finds an arrival-only end.
+`WorldPlacesAuthoring` caches spatial indices for both queries and for
+opening clicks. The click index includes closed openings and keeps the
+first matching area in source order when tolerances overlap. Configuration
+and editor validation invalidate the caches. A scene without it counts as one surface: nothing
 covers, and the light stays the scene's.
 
 **The presenter.** `PlaceTransitionPresenter` (`Gameplay/Places`) runs in
@@ -3006,7 +3010,7 @@ in `SceneLighting`. On `PlaceChanged` it suspends [surface lighting](#surface-li
 and applies `UndergroundEnvironment`. Returning to the surface applies the
 current time immediately, or restores the captured values when no profile exists.
 
-| Value | Underground |
+| Value | Default underground preset |
 | --- | --- |
 | Player camera | Clears to a solid black |
 | Fog | Linear, black, from 35 m to 70 m |
@@ -3015,7 +3019,11 @@ current time immediately, or restores the captured values when no profile exists
 | Sun | Points straight down, color `(0.62, 0.70, 0.85)`, intensity 0.7 |
 | Own light | A point light of its own 2.6 m above the character's feet, color `(1, 0.86, 0.68)`, range 10 m, intensity 1.6, without shadows |
 
-The values were tuned by eye in the keep's cellar: with a weaker ambient light a
+The room map can select `Mineral`, stored on the scene place. It sets fog
+from 12 to 42 m, ambient light to `(0.32, 0.48, 0.62)` and sunlight to
+`(0.42, 0.84, 0.89)` at intensity 0.5. Other values stay the same.
+
+The defaults were tuned by eye in the keep's cellar: with a weaker ambient light a
 character away from every lamp is a black figure, because the light from
 straight above reaches only its head and shoulders.
 

@@ -3,17 +3,13 @@ using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.SimulationWorker.Config;
 
-// Where a character may be in the configured World: its places and the transitions between
-// them, copied from the validated manifest into flat value arrays, so the lookups that run for
-// every player on every tick scan structs and never allocate. The lookups answer as the shared
-// WorldPlaces lookups do, edges included; each is linear in the places or the transition ends.
-// A config built without a manifest, as most tests build one, has no places, which puts every
-// position in one place, and no transition. Immutable.
+// Immutable snapshot of the validated manifest. Without a manifest all positions
+// belong to a single place and there are no transitions.
 public sealed class WorldPlaceLayout
 {
     private readonly WorldManifestDocument? manifest;
-    private readonly PlaceRectangle[] places;
-    private readonly TransitionVolume[] volumes;
+    private readonly WorldBoxIndex places;
+    private readonly WorldBoxIndex volumes;
     private readonly string[] transitionIds;
     private readonly WorldPlaceArrival[] arrivals;
 
@@ -22,34 +18,19 @@ public sealed class WorldPlaceLayout
         this.manifest = manifest;
         if (manifest is null)
         {
-            places = [];
-            volumes = [];
+            places = WorldBoxIndex.Places([]);
+            volumes = WorldBoxIndex.Transitions([]);
             transitionIds = [];
             arrivals = [];
             return;
         }
 
-        places = [.. manifest.places.Select(place => new PlaceRectangle(
-            place.bounds.minimumX,
-            place.bounds.maximumX,
-            place.bounds.minimumZ,
-            place.bounds.maximumZ))];
+        places = WorldBoxIndex.Places(manifest.places);
         HasUndergroundPlace = manifest.places.Any(place =>
             string.Equals(place.kind, WorldPlaceKinds.Underground, StringComparison.Ordinal));
         transitionIds = [.. manifest.transitions.Select(transition => transition.id)];
-        // One volume per end, at index transition * 2 + end, so the index gives back the end. An
-        // end that cannot be entered gets the empty volume, which holds no point.
-        var ends = manifest.transitions.SelectMany(transition => transition.ends).ToArray();
-        volumes = [.. ends.Select(end => WorldPlaces.CanBeEntered(end)
-            ? new TransitionVolume(
-                end.volume.minimumX,
-                end.volume.maximumX,
-                end.volume.minimumY,
-                end.volume.maximumY,
-                end.volume.minimumZ,
-                end.volume.maximumZ)
-            : TransitionVolume.Empty)];
-        arrivals = [.. ends.Select(end => new WorldPlaceArrival(
+        volumes = WorldBoxIndex.Transitions(manifest.transitions);
+        arrivals = [.. manifest.transitions.SelectMany(transition => transition.ends).Select(end => new WorldPlaceArrival(
             end.arrival.x,
             end.arrival.y,
             end.arrival.z,
@@ -116,20 +97,7 @@ public sealed class WorldPlaceLayout
     // point of a layout without places.
     public int PlaceOf(float x, float z)
     {
-        if (manifest is null)
-        {
-            return 0;
-        }
-
-        for (var index = 0; index < places.Length; index++)
-        {
-            if (places[index].Contains(x, z))
-            {
-                return index;
-            }
-        }
-
-        return -1;
+        return manifest is null ? 0 : places.Find(x, 0f, z);
     }
 
     // Whether the point lies in a place of the World, edges included.
@@ -146,7 +114,8 @@ public sealed class WorldPlaceLayout
             return placeIndex >= 0;
         }
 
-        return placeIndex >= 0 && placeIndex < places.Length && places[placeIndex].Contains(x, z);
+        return placeIndex >= 0 && placeIndex < manifest.places.Length
+            && WorldPlaces.Contains(manifest.places[placeIndex].bounds, x, z);
     }
 
     // Whether both points lie in one place; always true without places.
@@ -170,19 +139,13 @@ public sealed class WorldPlaceLayout
     // never overlap.
     public bool TryFindTransitionEnd(float x, float y, float z, out int transitionIndex, out int endIndex)
     {
-        for (var index = 0; index < volumes.Length; index++)
-        {
-            if (volumes[index].Contains(x, y, z))
-            {
-                transitionIndex = index / WorldPlaces.TransitionEndCount;
-                endIndex = index % WorldPlaces.TransitionEndCount;
-                return true;
-            }
-        }
+        return volumes.TryFindTransitionEnd(x, y, z, out transitionIndex, out endIndex);
+    }
 
-        transitionIndex = -1;
-        endIndex = -1;
-        return false;
+    // Source end indices for collision prefetch, packed as transition * 2 + end.
+    internal void CollectNearEnds(float x, float z, float distance, List<int> results)
+    {
+        volumes.CollectNear(x, z, distance, results);
     }
 
     public string TransitionId(int transitionIndex)
@@ -204,43 +167,6 @@ public sealed class WorldPlaceLayout
     {
         ArgumentOutOfRangeException.ThrowIfNegative(transitionIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(transitionIndex, TransitionCount);
-    }
-
-    private readonly record struct PlaceRectangle(float MinimumX, float MaximumX, float MinimumZ, float MaximumZ)
-    {
-        public bool Contains(float x, float z)
-        {
-            return x >= MinimumX && x <= MaximumX && z >= MinimumZ && z <= MaximumZ;
-        }
-    }
-
-    private readonly record struct TransitionVolume(
-        float MinimumX,
-        float MaximumX,
-        float MinimumY,
-        float MaximumY,
-        float MinimumZ,
-        float MaximumZ)
-    {
-        // The volume of an end that is arrival only: every minimum is positive infinity and every
-        // maximum negative infinity, so no point, infinite or NaN, lies between them.
-        public static TransitionVolume Empty { get; } = new(
-            float.PositiveInfinity,
-            float.NegativeInfinity,
-            float.PositiveInfinity,
-            float.NegativeInfinity,
-            float.PositiveInfinity,
-            float.NegativeInfinity);
-
-        public bool Contains(float x, float y, float z)
-        {
-            return x >= MinimumX
-                && x <= MaximumX
-                && y >= MinimumY
-                && y <= MaximumY
-                && z >= MinimumZ
-                && z <= MaximumZ;
-        }
     }
 }
 

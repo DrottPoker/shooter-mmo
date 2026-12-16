@@ -21,6 +21,42 @@ public sealed class RealtimePlaceTransitionTests
         "[SIMULATION] Transition {TransitionId} has no walkable ground at the arrival of end {ArrivalEnd}, so no player goes through it to that end.";
 
     [Fact]
+    public async Task AColdDestinationHoldsTheWalkerInTheVolumeUntilItLoads()
+    {
+        using var streamed = new StreamedTestCollision(new Mmorpg.GameSimulation.SimulationVector3(0f, 0f, -1f));
+        await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions
+        {
+            StreamedCollision = streamed,
+            Places = PlaceTestLayouts.Surface(PlaceTestLayouts.Door)
+        });
+        var character = harness.AddCharacter("Door Walker");
+        await harness.StartAsync();
+        streamed.HoldReads();
+        try
+        {
+            var client = await harness.JoinAsync(character);
+            // The path continues past the door. A late load cannot let it cross the far edge.
+            await new Walker(harness, client).WalkUntilAsync(1, 4f, -3f, () =>
+                client.OwnerSnapshots.Any(snapshot => snapshot.State.PositionX >= 1.5f));
+            await harness.PollForAsync(TimeSpan.FromMilliseconds(400));
+            Assert.Empty(Transitions(client));
+            Assert.InRange(client.OwnerSnapshots[^1].State.PositionX, 1.5f, 2.5f);
+            Assert.True(harness.PerformanceMetrics!.CaptureAndReset().CollisionPendingSteps > 0);
+
+            streamed.ReleaseReads();
+            await harness.PollUntilAsync(
+                () => Transitions(client).Count > 0 && client.OwnerSnapshots[^1].State.PositionX < -8f,
+                "the loaded arrival");
+            Assert.Equal(PlaceTestLayouts.DoorId, Assert.Single(Transitions(client)).TransitionId);
+            AssertAt(client.OwnerSnapshots[^1].State, -9f, 10f, 0f);
+        }
+        finally
+        {
+            streamed.ReleaseReads();
+        }
+    }
+
+    [Fact]
     public async Task APlayerThatStepsIntoAVolumeStandsAtTheOtherEndsArrivalInTheSameTickAndCanWalkBack()
     {
         await using var harness = RealtimeServerHarness.Create(new RealtimeServerHarnessOptions

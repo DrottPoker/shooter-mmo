@@ -245,6 +245,7 @@ namespace Mmorpg.Client.Editor
             foreach (var room in plan.Rooms)
             {
                 Build(builder, room.Map, meshDirectory);
+                builder.SetAtmosphere(room.Map.PlaceId, room.Map.Atmosphere);
             }
 
             foreach (var transition in plan.Transitions)

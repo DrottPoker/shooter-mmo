@@ -74,6 +74,20 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void MineralLightAndFogGiveWayToTheNextRoom()
+        {
+            UndergroundEnvironment.Apply(UndergroundAtmosphere.Mineral);
+            Assert.That(RenderSettings.fogStartDistance, Is.EqualTo(12f));
+            Assert.That(RenderSettings.fogEndDistance, Is.EqualTo(42f));
+            Assert.That(sun.color.g, Is.GreaterThan(sun.color.r));
+            Assert.That(RenderSettings.ambientLight, Is.Not.EqualTo(UndergroundEnvironment.Ambient));
+            UndergroundEnvironment.Apply();
+            Assert.That(RenderSettings.ambientLight, Is.EqualTo(UndergroundEnvironment.Ambient));
+            Assert.That(RenderSettings.fogEndDistance, Is.EqualTo(UndergroundEnvironment.FogEndDistance));
+            Assert.That(sun.color, Is.EqualTo(UndergroundEnvironment.SunColor));
+        }
+
+        [Test]
         public void TheUndergroundValuesApplyAndTheSurfaceComesBackExactly()
         {
             var surface = SceneLighting.Capture();

@@ -28,6 +28,9 @@ public sealed class PlayerSimulationEntity(
     // its look shows that item in its hands.
     public string UsedEquipmentSlot { get; set; } = string.Empty;
 
+    // The transition phase checks the volume again each tick, including after a relocation.
+    internal bool WaitingForTransitionGround { get; set; }
+
     public void RefreshSession(ActiveSimulationSession refreshedSession)
     {
         ArgumentNullException.ThrowIfNull(refreshedSession);

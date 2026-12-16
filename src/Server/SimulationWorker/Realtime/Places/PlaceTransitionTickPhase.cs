@@ -90,6 +90,7 @@ internal sealed class PlaceTransitionTickPhase
     {
         foreach (var entity in tick.Players)
         {
+            entity.WaitingForTransitionGround = false;
             var position = entity.Movement.State.Position;
             if (!config.Places.TryFindTransitionEnd(position.X, position.Y, position.Z, out var transition, out var end)
                 || bodies.IsBody(entity.NetworkEntityId)
@@ -113,10 +114,10 @@ internal sealed class PlaceTransitionTickPhase
     {
         var arrivalIndex = (transition * 2) + arrivalEnd;
         var arrival = arrivals[arrivalIndex];
-        // The collision streaming keeps every arrival loaded from the start; until the first load
-        // finishes, the player waits in the volume.
+        // A late load must not let a queued path walk through the volume before the move.
         if (!collisionChunks.IsLoadedAround(new SimulationVector3(arrival.X, arrival.Y, arrival.Z)))
         {
+            entity.WaitingForTransitionGround = true;
             return;
         }
 

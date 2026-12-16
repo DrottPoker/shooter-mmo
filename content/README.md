@@ -230,6 +230,7 @@ the map loader reads `*.json` files only.
 | --- | --- |
 | `formatVersion` | `2`, `UndergroundRoomMap.FormatVersion`, the only version read |
 | `kit` | The kit the room is built of, `Masonry` or `Cave` |
+| `atmosphere` | Optional lighting preset. Omit for the default underground light or use `Mineral` for blue-green light and closer fog. The builder stores the preset on the scene place. It has no effect on collision or visibility on the server |
 | `origin` | The world `x` and `z` of the room's south-west corner, in meters. The place's bounds are the origin plus the map's size, 2 m per column and per row |
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
 | `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |

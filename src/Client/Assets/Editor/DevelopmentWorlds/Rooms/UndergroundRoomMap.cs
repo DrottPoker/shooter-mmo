@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using UnityEngine;
 
@@ -65,7 +66,7 @@ namespace Mmorpg.Client.Editor
         // misspelled.
         private static readonly string[] RootKeys =
         {
-            "formatVersion", "kit", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies", "waterWalls"
+            "formatVersion", "kit", "atmosphere", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies", "waterWalls"
         };
         private static readonly string[] OriginKeys = { "x", "z" };
         private static readonly string[] PieceKeys = { "mark", "piece", "turnDegrees", "east", "north" };
@@ -94,6 +95,10 @@ namespace Mmorpg.Client.Editor
 
         // The id of the room's place in world.json, the file's name.
         public string PlaceId { get; }
+
+        public UndergroundAtmosphere Atmosphere => document.atmosphere == nameof(UndergroundAtmosphere.Mineral)
+            ? UndergroundAtmosphere.Mineral
+            : UndergroundAtmosphere.Default;
 
         public string Kit
         {
@@ -197,6 +202,12 @@ namespace Mmorpg.Client.Editor
         private void ReadKeys(UndergroundRoomJson tree)
         {
             CheckKeys(tree, string.Empty, "a room map", RootKeys);
+            var atmosphere = tree.Get("atmosphere");
+            if (atmosphere != null && (atmosphere.Kind != UndergroundRoomJsonKind.String || atmosphere.StringValue.Length == 0))
+            {
+                fileErrors.Add(Error("atmosphere must be Default or Mineral."));
+            }
+
             var origin = tree.Get("origin");
             if (origin == null)
             {
@@ -515,6 +526,11 @@ namespace Mmorpg.Client.Editor
         // stands in its cells. Returns whether the grid can be read.
         private bool CheckFile(List<string> errors)
         {
+            if (!string.IsNullOrEmpty(document.atmosphere) && document.atmosphere != Atmosphere.ToString())
+            {
+                errors.Add(Error("atmosphere must be Default or Mineral."));
+            }
+
             if (document.formatVersion != FormatVersion)
             {
                 errors.Add(Error("formatVersion is " + document.formatVersion.ToString(CultureInfo.InvariantCulture)

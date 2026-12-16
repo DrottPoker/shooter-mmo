@@ -58,6 +58,7 @@ namespace Mmorpg.Client.Editor
 
         // The click area of every transition end's opening, named with its look.
         private readonly Bounds[] openingAreas;
+        private readonly UndergroundAtmosphere[] atmospheres;
 
         private DevelopmentWorldBuilder(
             Scene scene,
@@ -71,6 +72,12 @@ namespace Mmorpg.Client.Editor
             Palette = palette;
             openings = new TransitionOpeningKind[manifest.transitions.Length * WorldPlaces.TransitionEndCount];
             openingAreas = new Bounds[openings.Length];
+            atmospheres = new UndergroundAtmosphere[manifest.places.Length];
+        }
+
+        public void SetAtmosphere(string placeId, UndergroundAtmosphere atmosphere)
+        {
+            atmospheres[Array.FindIndex(Manifest.places, place => place.id == placeId)] = atmosphere;
         }
 
         public Scene Scene { get; }
@@ -319,7 +326,8 @@ namespace Mmorpg.Client.Editor
                 Manifest.places,
                 Manifest.transitions,
                 (TransitionOpeningKind[])openings.Clone(),
-                (Bounds[])openingAreas.Clone());
+                (Bounds[])openingAreas.Clone(),
+                atmospheres);
             if (!places.TryValidate(out var error))
             {
                 throw new InvalidOperationException(Scene.path + ": " + error);

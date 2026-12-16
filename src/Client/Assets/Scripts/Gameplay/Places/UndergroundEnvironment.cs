@@ -1,3 +1,4 @@
+using Mmorpg.Client.Worlds;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -34,28 +35,30 @@ namespace Mmorpg.Client.Gameplay
         // Sets RenderSettings and the scene's sun to the underground values. The sun keeps its
         // shadows and stays RenderSettings.sun; the camera's clear and the own light are the
         // caller's.
-        public static void Apply()
+        public static void Apply(UndergroundAtmosphere atmosphere = UndergroundAtmosphere.Default)
         {
+            var mineral = atmosphere == UndergroundAtmosphere.Mineral;
+            var ambient = mineral ? new Color(0.32f, 0.48f, 0.62f) : Ambient;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = Ambient;
+            RenderSettings.ambientLight = ambient;
 
             // The probe that Unity derives from a flat ambient color in the project's linear color
             // space, set here so that the frame that first draws the place already has it.
             var probe = new SphericalHarmonicsL2();
-            probe.AddAmbientLight(Ambient.linear);
+            probe.AddAmbientLight(ambient.linear);
             RenderSettings.ambientProbe = probe;
             RenderSettings.reflectionIntensity = ReflectionIntensity;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = FogColor;
-            RenderSettings.fogStartDistance = FogStartDistance;
-            RenderSettings.fogEndDistance = FogEndDistance;
+            RenderSettings.fogStartDistance = mineral ? 12f : FogStartDistance;
+            RenderSettings.fogEndDistance = mineral ? 42f : FogEndDistance;
             var sun = RenderSettings.sun;
             if (sun != null)
             {
                 sun.transform.rotation = SunRotation;
-                sun.color = SunColor;
-                sun.intensity = SunIntensity;
+                sun.color = mineral ? new Color(0.42f, 0.84f, 0.89f) : SunColor;
+                sun.intensity = mineral ? 0.5f : SunIntensity;
             }
         }
     }

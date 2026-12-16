@@ -1832,6 +1832,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Layout = UndergroundRoomLayout.Create(map);
                 Kit = UndergroundRoomBuilder.LoadKit(map.Kit);
                 var place = manifest.places.Single(candidate => candidate.id == map.PlaceId).bounds;
+                var placeIndex = places.FindPlace(new Vector3(place.minimumX, 0f, place.minimumZ));
+                Assert.That(places.Atmosphere(placeIndex), Is.EqualTo(map.Atmosphere), map.PlaceId);
                 var groups = scene.GetRootGameObjects()
                     .SelectMany(root => root.GetComponentsInChildren<RoomCutaway>(true))
                     .Where(room => Mathf.Abs(room.transform.position.x - place.minimumX) < Tolerance

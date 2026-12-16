@@ -1,6 +1,7 @@
 using System.Globalization;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Config;
+using Mmorpg.SimulationWorker.WorldCollision;
 using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.SimulationWorker.Realtime;
@@ -11,35 +12,26 @@ namespace Mmorpg.SimulationWorker.Realtime;
 // in the volume, so the worker does not start.
 internal static class PlaceArrivalCheck
 {
-    // The arrival of every transition end, in transition and end order.
-    public static IEnumerable<SimulationVector3> Positions(WorldPlaceLayout places)
-    {
-        ArgumentNullException.ThrowIfNull(places);
-        for (var transition = 0; transition < places.TransitionCount; transition++)
-        {
-            for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
-            {
-                var arrival = places.Arrival(transition, end);
-                yield return new SimulationVector3(arrival.X, arrival.Y, arrival.Z);
-            }
-        }
-    }
-
-    // Throws InvalidOperationException naming the first transition end whose arrival has no
-    // walkable ground in the loaded collision.
-    public static void RequireGround(SimulationWorkerConfig config, ICollisionWorld collisionWorld)
+    // Group the ends by chunk, then visit neighbouring chunks together so their windows overlap.
+    // The dynamic collision world is still empty at startup.
+    public static void LoadAndRequireGround(SimulationWorkerConfig config, WorldCollisionStreamingStore store)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ArgumentNullException.ThrowIfNull(collisionWorld);
+        ArgumentNullException.ThrowIfNull(store);
         var places = config.Places;
-        for (var transition = 0; transition < places.TransitionCount; transition++)
+        var groups = Arrivals(places)
+            .GroupBy(entry => store.ChunkAt(entry.Position))
+            .OrderByDescending(group => group.Key.Z)
+            .ThenBy(group => group.Key.X);
+        foreach (var group in groups)
         {
-            for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+            store.LoadBeforeStart([group.First().Position]);
+            foreach (var entry in group)
             {
-                var arrival = places.Arrival(transition, end);
+                var arrival = places.Arrival(entry.Transition, entry.End);
                 var state = PlayerMovementSimulation.CreateInitialState(
                     config.MovementSimulation,
-                    collisionWorld,
+                    store.CollisionWorld,
                     arrival.X,
                     arrival.Y,
                     arrival.Z,
@@ -48,8 +40,23 @@ internal static class PlaceArrivalCheck
                 {
                     throw new InvalidOperationException(string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Transition '{places.TransitionId(transition)}' has no walkable ground at the arrival of end {end} ({arrival.X}, {arrival.Y}, {arrival.Z}), so no player could go through it to that end."));
+                        $"Transition '{places.TransitionId(entry.Transition)}' has no walkable ground at the arrival of end {entry.End} ({arrival.X}, {arrival.Y}, {arrival.Z}), so no player could go through it to that end."));
                 }
+            }
+        }
+
+        var spawn = config.MovementSpawn;
+        store.LoadBeforeStart([new SimulationVector3(spawn.X, spawn.Y, spawn.Z)]);
+    }
+
+    private static IEnumerable<(int Transition, int End, SimulationVector3 Position)> Arrivals(WorldPlaceLayout places)
+    {
+        for (var transition = 0; transition < places.TransitionCount; transition++)
+        {
+            for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+            {
+                var arrival = places.Arrival(transition, end);
+                yield return (transition, end, new SimulationVector3(arrival.X, arrival.Y, arrival.Z));
             }
         }
     }

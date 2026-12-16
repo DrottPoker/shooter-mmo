@@ -1,9 +1,16 @@
 using System;
+using System.Collections.Generic;
 using Mmorpg.WorldData.Worlds;
 using UnityEngine;
 
 namespace Mmorpg.Client.Worlds
 {
+    public enum UndergroundAtmosphere
+    {
+        Default = 0,
+        Mineral = 1
+    }
+
     // The places and transitions of the World manifest in the World scene, which the world builder
     // writes on every rebuild, and the look of every transition end's opening. The copy carries
     // which ends are arrival only. The client asks it which place a point lies in and which
@@ -13,6 +20,7 @@ namespace Mmorpg.Client.Worlds
     public sealed class WorldPlacesAuthoring : MonoBehaviour
     {
         [SerializeField] private WorldPlaceDocument[] places = Array.Empty<WorldPlaceDocument>();
+        [SerializeField] private UndergroundAtmosphere[] atmospheres = Array.Empty<UndergroundAtmosphere>();
         [SerializeField] private WorldTransitionDocument[] transitions = Array.Empty<WorldTransitionDocument>();
 
         // The look of the opening of every end, at OpeningIndex(transition, end).
@@ -22,6 +30,10 @@ namespace Mmorpg.Client.Worlds
         // space box around everything the player sees as the opening. It is presentation only;
         // the worker knows the end's volume and never this box.
         [SerializeField] private Bounds[] openingAreas = Array.Empty<Bounds>();
+
+        private WorldBoxIndex placeIndex;
+        private WorldBoxIndex transitionIndex;
+        private WorldBoxIndex openingIndex;
 
         public int PlaceCount
         {
@@ -38,12 +50,32 @@ namespace Mmorpg.Client.Worlds
             WorldPlaceDocument[] worldPlaces,
             WorldTransitionDocument[] worldTransitions,
             TransitionOpeningKind[] openingKinds,
-            Bounds[] openingClickAreas)
+            Bounds[] openingClickAreas,
+            UndergroundAtmosphere[] placeAtmospheres = null)
         {
             places = worldPlaces ?? throw new ArgumentNullException(nameof(worldPlaces));
             transitions = worldTransitions ?? throw new ArgumentNullException(nameof(worldTransitions));
             openings = openingKinds ?? throw new ArgumentNullException(nameof(openingKinds));
             openingAreas = openingClickAreas ?? throw new ArgumentNullException(nameof(openingClickAreas));
+            atmospheres = placeAtmospheres ?? Array.Empty<UndergroundAtmosphere>();
+            InvalidateIndices();
+        }
+
+        private void OnValidate()
+        {
+            InvalidateIndices();
+        }
+
+        private void InvalidateIndices()
+        {
+            placeIndex = null;
+            transitionIndex = null;
+            openingIndex = null;
+        }
+
+        public UndergroundAtmosphere Atmosphere(int place)
+        {
+            return place >= 0 && place < atmospheres.Length ? atmospheres[place] : UndergroundAtmosphere.Default;
         }
 
         // Whether every transition has its two ends, and every end that can be entered a named
@@ -144,7 +176,8 @@ namespace Mmorpg.Client.Worlds
         // The index of the place whose rectangle holds the point, or -1 in no place.
         public int FindPlace(Vector3 point)
         {
-            return WorldPlaces.FindPlace(places, point.x, point.z);
+            placeIndex ??= WorldBoxIndex.Places(places);
+            return placeIndex.Find(point.x, 0f, point.z);
         }
 
         // The kind of the place, one of WorldPlaceKinds; a point in no place counts as surface.
@@ -162,7 +195,34 @@ namespace Mmorpg.Client.Worlds
         // arrival-only end.
         public bool TryFindTransitionEnd(Vector3 point, out int transition, out int end)
         {
-            return WorldPlaces.TryFindTransitionEnd(transitions, point.x, point.y, point.z, out transition, out end);
+            transitionIndex ??= WorldBoxIndex.Transitions(transitions);
+            return transitionIndex.TryFindTransitionEnd(point.x, point.y, point.z, out transition, out end);
+        }
+
+        // A boarded opening is clickable even though it has no transition volume.
+        public bool TryFindOpening(Vector3 point, float tolerance, out int transition, out int end)
+        {
+            if (openingIndex == null)
+            {
+                var boxes = new List<WorldBoxIndex.Box>(openings.Length);
+                var count = Math.Min(transitions.Length * WorldPlaces.TransitionEndCount, Math.Min(openings.Length, openingAreas.Length));
+                for (var index = 0; index < count; index++)
+                {
+                    if (openings[index] != TransitionOpeningKind.None)
+                    {
+                        var min = openingAreas[index].min;
+                        var max = openingAreas[index].max;
+                        boxes.Add(new WorldBoxIndex.Box(index, min.x, max.x, min.y, max.y, min.z, max.z));
+                    }
+                }
+
+                openingIndex = new WorldBoxIndex(boxes);
+            }
+
+            var found = openingIndex.Find(point.x, point.y, point.z, tolerance);
+            transition = found < 0 ? -1 : found / WorldPlaces.TransitionEndCount;
+            end = found < 0 ? -1 : found % WorldPlaces.TransitionEndCount;
+            return found >= 0;
         }
 
         // The index of the transition with the id, or -1.

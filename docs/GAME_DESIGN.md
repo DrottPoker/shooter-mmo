@@ -577,7 +577,7 @@ everything above the character's storey or, on the way up a stair, above the
 storey it sees over, and cut their walls on the camera's side; the clicks that
 pass hidden parts; and the characters hidden on hidden storeys, as
 [Buildings](GAME_FEATURES.md#buildings) describes; and places with the
-transitions between them, with five open-topped underground places in
+transitions between them, with six open-topped underground places in
 Development World 2, the pilot keep's upper cellar, reached down a stone stair
 through the keep's floor, and its lower cellar, a crypt with a raised part reached down a stairwell in
 the upper cellar's floor, the first level reached from another level, both
@@ -586,18 +586,15 @@ large mine below the quarry, built of a kit of rock and timber, entered through
 a mine mouth and left up a shaft to another spot of the surface, whose rock
 walls, ramps, ledge, and chasm with a bridge are the first natural underground
 room, a root cellar of the same rock below the town, reached down a shaft
-from a hatch, and a cave of the same rock entered from the waterside, the
-first water underground: a river crossed by a ford, a lake with an island, a
-spring pool, and a brook that falls into it from a terrace; transition ends
-that are arrival only, which the root cellar's way out to a boarded mouth
-outside the town's west wall and its pit down from the town use; the fade
-through black over a move between places, with the camera's turn, and the dark
-look of an underground place, its black fog, its faint light from above, the
-warm light of torches and candles, and the faint light around the player's own
-character, as
-[Moving Between Places](GAME_FEATURES.md#moving-between-places) describes; and
-the dark silhouette of the player's own character where a solid thing hides it,
-as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Planned: tunnels
+from a hatch, the waterside cave with the first water underground, and
+Meadow Rift with a high spring, two bridges, a ford and a lower lake.
+The root cellar's boarded exit and its pit each have an arrival-only end.
+A change of place fades through black and turns the camera. Underground,
+black fog limits sight. Cool light from above mixes with warm light from
+torches, candles and the player's own light, as
+[Moving Between Places](GAME_FEATURES.md#moving-between-places) describes.
+The player's character shows as a dark silhouette where a solid object
+hides it, as [Orbit Camera](GAME_FEATURES.md#orbit-camera) describes. Planned: tunnels
 under terrain whose ground fades. Only the walls and roofs of buildings and
 rooms open. A tunnel under terrain and everything else, such as a tree, a
 cliff, a prop, a pillar, a bridge, or a timber frame, stay solid in the

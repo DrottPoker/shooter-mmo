@@ -1,7 +1,6 @@
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Text;
-using Mmorpg.WorldData.Worlds;
 using UnityEngine;
 
 namespace Mmorpg.Client.WorldActors
@@ -120,33 +119,7 @@ namespace Mmorpg.Client.WorldActors
                 return false;
             }
 
-            for (var index = 0; index < places.TransitionCount; index++)
-            {
-                for (var side = 0; side < WorldPlaces.TransitionEndCount; side++)
-                {
-                    if (places.OpeningKind(index, side) == TransitionOpeningKind.None)
-                    {
-                        continue;
-                    }
-
-                    var area = places.OpeningArea(index, side);
-                    var minimum = area.min;
-                    var maximum = area.max;
-                    if (point.x >= minimum.x - AreaTolerance
-                        && point.x <= maximum.x + AreaTolerance
-                        && point.y >= minimum.y - AreaTolerance
-                        && point.y <= maximum.y + AreaTolerance
-                        && point.z >= minimum.z - AreaTolerance
-                        && point.z <= maximum.z + AreaTolerance)
-                    {
-                        transition = index;
-                        end = side;
-                        return true;
-                    }
-                }
-            }
-
-            return false;
+            return places.TryFindOpening(point, AreaTolerance, out transition, out end);
         }
 
         public void AddWorldMenuOptions(WorldMenuBuilder worldMenu)

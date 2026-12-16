@@ -17,6 +17,27 @@ public sealed class RealtimeCollisionStreamingTests
     private const string LoopThreadName = "SimulationWorker realtime loop";
     private static readonly SimulationVector3 Spawn = new(0f, 0f, -1f);
 
+    [Fact]
+    public void PrefetchFollowsOnlyEnterableEndsAndDeduplicatesACrowd()
+    {
+        var prefetch = new TransitionPrefetch(PlaceTestLayouts.Surface(PlaceTestLayouts.OneWay));
+        var anchors = new List<SimulationVector3>();
+        prefetch.AddDestinations(new SimulationVector3(-6f, 0f, 9f), anchors);
+        Assert.Empty(anchors);
+        for (var player = 0; player < 500; player++)
+        {
+            prefetch.AddDestinations(new SimulationVector3(8f - TransitionPrefetch.Distance, 0f, -9f), anchors);
+        }
+
+        Assert.Equal(new SimulationVector3(-6f, 0f, 9f), Assert.Single(anchors));
+        prefetch.Clear();
+        anchors.Clear();
+        prefetch.AddDestinations(new SimulationVector3(8f - TransitionPrefetch.Distance - 0.1f, 0f, -9f), anchors);
+        Assert.Empty(anchors);
+        prefetch.AddDestinations(Spawn, anchors);
+        Assert.Single(anchors);
+    }
+
     // A player whose chunks still load does not step and is counted; the player whose chunks are
     // in falls as usual, and the waiting one falls once its chunks arrived.
     [Fact]
