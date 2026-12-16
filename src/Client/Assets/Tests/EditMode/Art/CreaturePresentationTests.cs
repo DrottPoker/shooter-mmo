@@ -496,7 +496,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [TestCase(CreaturePresentationBuilder.ScorpionPrefab, 0.83f, 0.93f)]
-        [TestCase(CreaturePresentationBuilder.CrabPrefab, 0.55f, 0.60f)]
+        [TestCase(CreaturePresentationBuilder.CrabPrefab, 0.52f, 0.55f)]
         public void TwoAttacksAlternateAndRestartAfterDeath(string prefabPath, float minimum, float maximum)
         {
             var height = StandingHeight(prefabPath);

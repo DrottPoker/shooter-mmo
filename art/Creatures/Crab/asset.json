@@ -10,11 +10,11 @@
     "clips": ["Idle", "Run", "Attack", "AttackAlternate", "Death"],
     "content": {
         "version": 1,
-        "sourceSha256": "030548132bf5c969e2681d99a071d89d27aacd4a83f7a64825e6f57b17094f26",
+        "sourceSha256": "372df332bc51a37887fc2ee55dd0317ed9011351a526c9d98be056964803ca59",
         "stages": {
-            "model": "a0372800b433cb745e684949e3b458061765b1c4137a4703b8411e5bc5b90171",
-            "rig": "211883ddb29ce9f3a3f33a649695936a82db36cde73be144488278a8f27a9f47",
-            "animation": "0943fdb2585b1d2a56f77ead2d189606fb1015d4947a691d874d9b89c2961649"
+            "model": "e15683077e9868061aa402062e5cee8a7a604ece3a653ecfef991939f3f13f54",
+            "rig": "5e54bdcf39c0d06bde11cc16d419edfe718b9c4bf1556b455410ad4f12e39d72",
+            "animation": "7820e54e059aab23954b7ab489c96b758209dc17fb100a3aed7865cdd6671cd1"
         },
         "parts": {
             "clip:Attack": "f54b9f78d3faf51551aa77f7baa22067232193bd09aa0c7d37a379012b280e18",
@@ -23,7 +23,7 @@
             "clip:Idle": "5cee8647357e22e7c67d6669455b5523d32d83550ed4c08c4c1ff3232690d717",
             "clip:Run": "822c4df01d89138c2c66e363e2da03496cab305a87371744b90cf36c5e735435",
             "materials": "6d7168a0e1cc287fab60e310c4da7cddb05ae0a2b7d6556abb3996df9b0e42c8",
-            "shape": "437b1d9668a3563766fe17cd6ceda17cdd108bd51c43f2c239e4c4fbf7d897d8",
+            "shape": "647ad226c0f1291f960b23a71d4c1904f574efdb9dc89f1cc8a75bbd8d741dc4",
             "skeleton": "84b0ab437e6ab723f7bf500b4ed41978741149faad24c975fb308a6f03e43773",
             "uv": "597c584e6ffcb9bb2b195647582db48999be0bdabb85307fb1cb1a15f9498df1",
             "weights": "78d9ea5bfbad6b944c1cdaa8e2d96c46bf63560b36f57d0a4d3bb8130c7ad2f8"
@@ -32,20 +32,20 @@
     "approvals": {
         "model": {
             "date": "2026-12-16",
-            "contentSha256": "a0372800b433cb745e684949e3b458061765b1c4137a4703b8411e5bc5b90171"
+            "contentSha256": "e15683077e9868061aa402062e5cee8a7a604ece3a653ecfef991939f3f13f54"
         },
         "rig": {
             "date": "2026-12-16",
-            "contentSha256": "211883ddb29ce9f3a3f33a649695936a82db36cde73be144488278a8f27a9f47"
+            "contentSha256": "5e54bdcf39c0d06bde11cc16d419edfe718b9c4bf1556b455410ad4f12e39d72"
         },
         "animation": {
             "date": "2026-12-16",
-            "contentSha256": "0943fdb2585b1d2a56f77ead2d189606fb1015d4947a691d874d9b89c2961649"
+            "contentSha256": "7820e54e059aab23954b7ab489c96b758209dc17fb100a3aed7865cdd6671cd1"
         }
     },
     "export": {
-        "contentSha256": "0943fdb2585b1d2a56f77ead2d189606fb1015d4947a691d874d9b89c2961649",
-        "targetSha256": "b2f590d2dd7c1f52c75b230c17aacf6e4864e9491a52e640ed86de365259bb53",
+        "contentSha256": "7820e54e059aab23954b7ab489c96b758209dc17fb100a3aed7865cdd6671cd1",
+        "targetSha256": "cf2ecb623dac4fee5cb187250c6be982a19b9cc4391e1c0cd5fcfb56a9760300",
         "materials": [
             {
                 "name": "M_Crab",
