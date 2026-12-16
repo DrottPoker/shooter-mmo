@@ -9,6 +9,7 @@ namespace Mmorpg.Client.Editor
     {
         public int formatVersion;
         public string kit = string.Empty;
+        public string atmosphere = string.Empty;
 
         // The world x and z of the room's south-west corner.
         public UndergroundRoomPointDocument origin = new UndergroundRoomPointDocument();

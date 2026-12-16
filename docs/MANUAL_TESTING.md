@@ -1802,6 +1802,25 @@ Expected result:
   white along it; the rest of the lake lies still. When the cutaway cuts the
   wall down, the mouth's foot still shows at the water.
 
+### Meadow Rift
+
+Start the [local services](LOCAL_DEVELOPMENT.md#backend-services), open
+`Assets/Scenes/LoginMenu.unity` in the Unity Editor, enter Play Mode and
+join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
+
+1. Walk into the north-facing mouth at `(44, 0, -126)`. Expect the fade to
+   reveal the west entry at `(5.5, 2, 1717)` with cooler light and closer
+   fog. Turn the camera behind the near wall and click the floor through it.
+2. Go north up the ramps, cross the chasm at `(25, 4, 1741)` and walk
+   across the shallow spring. Look down at the waterfall from the east.
+3. Return to the main floor. Cross at `(43, 2.5, 1721)` on dry boards,
+   then at `(43, 1, 1711)` in water. Expect wading only in the latter.
+   The deeper water beside the ford stops the character.
+4. Follow the lake's eastern shore up to `(63, 4, 1693)`. Walk back to
+   the shaft at `(84, 2, 1721)` and use it. Expect daylight or the current
+   night lighting at `(110, 0, -147)`. Reenter through the hatch and
+   leave through the western frame to check both reverse journeys.
+
 ### Underground Room Details
 
 The stair panels, the black around a stair down, and the chasm's linings show

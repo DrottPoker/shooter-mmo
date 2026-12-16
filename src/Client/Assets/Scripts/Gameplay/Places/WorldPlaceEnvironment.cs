@@ -185,7 +185,9 @@ namespace Mmorpg.Client.Gameplay
             if (toUnderground)
             {
                 sky?.Hide();
-                UndergroundEnvironment.Apply();
+                UndergroundEnvironment.Apply(presenter != null && presenter.Places != null
+                    ? presenter.Places.Atmosphere(presenter.PlaceIndex)
+                    : UndergroundAtmosphere.Default);
             }
             else if (sky != null)
             {

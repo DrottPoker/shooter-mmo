@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Mmorpg.Client.Editor;
+using Mmorpg.Client.Worlds;
 using Mmorpg.WorldData.Worlds;
 using NUnit.Framework;
 using UnityEngine;
@@ -17,6 +18,18 @@ namespace Mmorpg.Client.Tests.EditMode
         public void ASmallRoomIsValid()
         {
             AssertValid(Map(WithStairUp(Rows())));
+        }
+
+        [Test]
+        public void AtmosphereIsOptionalAndMustNameAPreset()
+        {
+            var document = WithStairUp(Rows());
+            Assert.That(Map(document).Atmosphere, Is.EqualTo(UndergroundAtmosphere.Default));
+            document.atmosphere = "Mineral";
+            AssertValid(Map(document));
+            Assert.That(Map(document).Atmosphere, Is.EqualTo(UndergroundAtmosphere.Mineral));
+            document.atmosphere = "Mist";
+            AssertError(Map(document), "atmosphere must be Default or Mineral");
         }
 
         [Test]
@@ -471,6 +484,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 + " \"surface\": { \"entrance\": \"Pit\", \"x\": 40, \"z\": 20, \"facing\": \"north\" } } ] }";
             var map = LoadText(valid);
             AssertValid(map);
+            AssertHasError(LoadText(valid.Insert(1, "\"atmosphere\":\"\",")), "atmosphere must be Default or Mineral");
+            AssertHasError(LoadText(valid.Insert(1, "\"atmosphere\":null,")), "atmosphere must be Default or Mineral");
             Assert.That(map.Origin, Is.EqualTo(new Vector2(0f, 1000f)));
             Assert.That(map.Openings[0].surface.entrance, Is.EqualTo("Hatch"));
             Assert.That(map.Drops[0].surface.x, Is.EqualTo(40f));

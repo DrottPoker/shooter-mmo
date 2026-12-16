@@ -8,7 +8,7 @@
     "minimumX": -190.0,
     "maximumX": 428.0,
     "minimumZ": -190.0,
-    "maximumZ": 1454.0
+    "maximumZ": 1752.0
   },
   "undergroundStartZ": 1000.0,
   "places": [
@@ -70,6 +70,16 @@
         "maximumX": 428.0,
         "minimumZ": 1416.0,
         "maximumZ": 1454.0
+      }
+    },
+    {
+      "id": "meadow-rift",
+      "kind": "underground",
+      "bounds": {
+        "minimumX": 0.0,
+        "maximumX": 88.0,
+        "minimumZ": 1680.0,
+        "maximumZ": 1752.0
       }
     }
   ],
@@ -368,6 +378,84 @@
             "y": 2.0,
             "z": 1433.0,
             "yawDegrees": 90.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "meadow-rift-mouth",
+      "ends": [
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": 43.05,
+            "maximumX": 44.95,
+            "minimumY": 0.0,
+            "maximumY": 2.2,
+            "minimumZ": -126.0,
+            "maximumZ": -124.6
+          },
+          "arrival": {
+            "x": 44.0,
+            "y": 0.0,
+            "z": -123.1,
+            "yawDegrees": 0.0
+          }
+        },
+        {
+          "placeId": "meadow-rift",
+          "volume": {
+            "minimumX": 2.8,
+            "maximumX": 4.0,
+            "minimumY": 1.8,
+            "maximumY": 4.2,
+            "minimumZ": 1716.3,
+            "maximumZ": 1717.7
+          },
+          "arrival": {
+            "x": 5.5,
+            "y": 2.0,
+            "z": 1717.0,
+            "yawDegrees": 90.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "meadow-rift-shaft",
+      "ends": [
+        {
+          "placeId": "surface",
+          "volume": {
+            "minimumX": 111.3,
+            "maximumX": 112.7,
+            "minimumY": 0.0,
+            "maximumY": 2.0,
+            "minimumZ": -147.7,
+            "maximumZ": -146.3
+          },
+          "arrival": {
+            "x": 110.0,
+            "y": 0.0,
+            "z": -147.0,
+            "yawDegrees": 270.0
+          }
+        },
+        {
+          "placeId": "meadow-rift",
+          "volume": {
+            "minimumX": 84.0,
+            "maximumX": 85.2,
+            "minimumY": 1.8,
+            "maximumY": 4.2,
+            "minimumZ": 1720.3,
+            "maximumZ": 1721.7
+          },
+          "arrival": {
+            "x": 82.5,
+            "y": 2.0,
+            "z": 1721.0,
+            "yawDegrees": 270.0
           }
         }
       ]

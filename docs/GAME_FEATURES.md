@@ -587,7 +587,11 @@ waterside cave, a cave of the same rock with water in it: a river that runs
 from a spring pool to a lake, crossed by a ford or a timber bridge, a lake with a beach and
 an island reached over a sill, and a terrace with a pond whose brook falls
 into the spring pool. The water pours into the pond out of the cave's north
-wall and leaves the lake through its south wall. See
+wall and leaves the lake through its south wall. Meadow Rift connects the
+meadow mouth to a hatch farther east. Its upper path crosses a chasm and a
+shallow spring. Below the waterfall, a raised bridge and a ford cross the
+same river. The southern path leads to a lake and a high overlook. The
+blue-green light and closer fog belong to this cave alone. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 
 - A character walks down the keep's cellar stair from its head; a stone curb

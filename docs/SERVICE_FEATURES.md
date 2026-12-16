@@ -1668,13 +1668,18 @@ movement tiers of the snapshots do not depend on it.
 - Collision loads within `CollisionStreaming:LoadRadiusChunks` chunks, 2 by
   default, of every streaming anchor and unloads outside `UnloadRadiusChunks`,
   3 by default, which gives streaming hysteresis. The anchors are the players,
-  the World spawn, the arrival of every transition end, walking Mobs, and the
-  places that a join or an admin teleport waits for.
-- The chunks around the World spawn and around the arrival of every transition
-  end load before the realtime loop starts, and an arrival without walkable
-  ground on them stops the worker with an error that names the transition and
-  the end. After that the worker never reads, hashes, or decodes a chunk on the loop:
-  the streaming store's loader does that on one background task, in request
+  the World spawn, walking Mobs, the places that a join or an admin teleport
+  waits for, and destinations of nearby transition ends. A player within
+  15 m on both horizontal axes of an enterable volume requests the opposite
+  arrival. Players approaching the same opening share that request.
+- Before the realtime loop, the worker checks every arrival one chunk group
+  at a time, then loads the World spawn. At the default radius the store holds
+  at most 25 decoded chunks during these checks. An arrival without walkable
+  ground stops the worker with an error that names the transition and
+  the end. Those startup checks do not pin the chunks. A player entering
+  before the destination is ready waits in the volume until its ground loads.
+  After startup the worker never reads, hashes, or decodes a chunk on the loop.
+  The streaming store's loader does that on one background task, in request
   order, and the collision streaming phase only starts the loads of chunks
   that became required, takes the finished chunks in, and unloads what left
   the unload radius. It plans the required and retained chunks again only when

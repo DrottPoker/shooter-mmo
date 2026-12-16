@@ -104,15 +104,8 @@ var developmentAdminOptions =
         builder.Configuration,
         builder.Environment.IsDevelopment());
 var collisionStreamingStore = WorldCollisionLoader.LoadStreaming(config);
-// The chunks around the spawn and around every transition arrival load before the loop starts;
-// the loop then streams the rest on the store's background loader.
-collisionStreamingStore.LoadBeforeStart([
-    new SimulationVector3(
-        config.MovementSpawn.X,
-        config.MovementSpawn.Y,
-        config.MovementSpawn.Z),
-    .. PlaceArrivalCheck.Positions(config.Places)
-]);
+// Check each arrival before starting the loop, leaving only the spawn window loaded.
+PlaceArrivalCheck.LoadAndRequireGround(config, collisionStreamingStore);
 var staticCollisionWorld = collisionStreamingStore.CollisionWorld;
 if (staticCollisionWorld.ChunkCount == 0)
 {
@@ -123,8 +116,6 @@ var dynamicCollisionWorld = new DynamicCollisionWorld(staticCollisionWorld.Chunk
 var collisionWorld = new CompositeCollisionWorld(
     staticCollisionWorld,
     dynamicCollisionWorld);
-// A transition arrival without walkable ground stops the worker here.
-PlaceArrivalCheck.RequireGround(config, collisionWorld);
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(worldActorRuntime);

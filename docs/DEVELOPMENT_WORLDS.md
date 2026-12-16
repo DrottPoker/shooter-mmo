@@ -16,7 +16,7 @@ change that reference only while the shard is fully offline and drained; see
 | World ID | Unity scene | Purpose | Local shard | Playable bounds | Authoritative spawn |
 | --- | --- | --- | --- | --- | --- |
 | `development-world-1` | `DevelopmentWorld1` | Stress arena: many bots and clients on a small area | `local-shard-2`, `Local Stress Arena` | X/Z `-31` to `31` | `(0, 0, 0)`, yaw `0` |
-| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `428`, Z `-190` to `1454`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
+| `development-world-2` | `DevelopmentWorld2` | Test World: one zone for every developed feature | `local-shard-1`, `Local Shard 1` | X `-190` to `428`, Z `-190` to `1752`: the surface X/Z `-190` to `190` and the [underground area](#underground-area) from Z `1000` | `(0, 0, -12)`, yaw `0` |
 
 The checked-in SimulationWorker configuration requests `development-world-2`
 for `local-shard-1`, and its `StressArena` launch profile requests
@@ -394,8 +394,9 @@ is the first room with water, drawn in its map like its floor.
 | `quarry-mine` | underground | X `300` to `428`, Z `1000` to `1128` | The [mine](#the-mine) below the quarry, built of the cave kit: passages, a hall with pillars and a ledge, a chasm with a bridge, a side drift with Iron Veins, and a shaft up |
 | `town-root-cellar` | underground | X `0` to `20`, Z `1440` to `1454` | The [root cellar](#the-root-cellar) below the town, built of the cave kit: a landing below a shaft up, a ramp down, a store with a timber frame that leads out, and an alcove that a pit drops into |
 | `waterside-cave` | underground | X `384` to `428`, Z `1416` to `1454` | The [waterside cave](#the-waterside-cave), built of the cave kit and entered from the waterside: a river with a ford and a bridge, a lake with an island and a beach, a spring pool, and a terrace with a pond and a brook that falls into the pool |
+| `meadow-rift` | underground | X `0` to `88`, Z `1680` to `1752` | [Meadow Rift](#meadow-rift) with an upper gallery, a waterfall, a raised river crossing, a ford and a lower lake |
 
-Eight transitions join them, two of them one way only, each with an
+Ten transitions join them, two of them one way only, each with an
 arrival-only end that has no volume:
 
 | Transition | End | Place | Volume | Arrival |
@@ -416,6 +417,10 @@ arrival-only end that has no volume:
 | `town-root-cellar-pit` | Drop | `town-root-cellar` | None: arrival only | `(11, 0, 1443)`, yaw `90`, in the middle of the alcove's floor, facing east |
 | `waterside-cave-mouth` | Cave mouth | `surface` | X `-63.5` to `-62.1`, Y `0` to `2.2`, Z `129.05` to `130.95` | `(-60.6, 0, 130)`, yaw `90`, 1.5 m east of the volume at the waterside |
 | `waterside-cave-mouth` | Cave entry | `waterside-cave` | X `384.8` to `386`, Y `1.8` to `4.2`, Z `1432.3` to `1433.7` | `(387.5, 2, 1433)`, yaw `90`, 1.5 m east of the entry's wall line in the cave |
+| `meadow-rift-mouth` | Mouth | `surface` | X `43.05` to `44.95`, Y `0` to `2.2`, Z `-126` to `-124.6` | `(44, 0, -123.1)`, yaw `0` |
+| `meadow-rift-mouth` | Frame | `meadow-rift` | X `2.8` to `4`, Y `1.8` to `4.2`, Z `1716.3` to `1717.7` | `(5.5, 2, 1717)`, yaw `90` |
+| `meadow-rift-shaft` | Shaft | `meadow-rift` | X `84` to `85.2`, Y `1.8` to `4.2`, Z `1720.3` to `1721.7` | `(82.5, 2, 1721)`, yaw `270` |
+| `meadow-rift-shaft` | Hatch | `surface` | X `111.3` to `112.7`, Y `0` to `2`, Z `-147.7` to `-146.3` | `(110, 0, -147)`, yaw `270` |
 
 The way down is the stone stair of the keep's model in the floor of its room
 east of the hall, the model's west room, which follows [Buildings](ART_PIPELINE.md#buildings) for a part that
@@ -551,9 +556,9 @@ side, toward its arrival, and a ladder's top 1 m high against the south curb.
 
 The builder names the look of each end's opening, which the client's menu
 offers: the keep's cellar stair and the upper cellar's stair down are
-`StairsDown`, both stairs up `StairsUp`, the mine mouth and the waterside
-cave's mouth `PassageEntrance`, the mine's entry, the root cellar's frame, and
-the waterside cave's entry `PassageExit`, each shaft's foot
+`StairsDown`, both stairs up `StairsUp`, the mine and cave mouths
+`PassageEntrance`, their entries and the root cellar's frame
+`PassageExit`, each shaft's foot
 `LadderUp`, each hatch `LadderDown`, the root cellar's pit `PitDown`, and the
 boarded mouth of its way out `BoardedMouth`. The root cellar's drop has no
 opening. Their click areas, as
@@ -726,6 +731,26 @@ time a client and a
 SimulationWorker of that build are needed together, and every character's
 saved position resets to the spawn once.
 
+#### Meadow Rift
+
+The 44 by 36 cells in `meadow-rift.json` span 88 by 72 m. Both entrances
+open onto the 2 m floor. The western frame and eastern shaft are 77 m apart,
+beyond a single 64 m route search. The river bridge splits the route in two.
+The map selects the `Mineral` light and fog for this place alone.
+
+- The ramps on both sides reach the 4 m gallery. A timber bridge spans the
+  western chasm at Z 1741. A spout feeds the shallow spring at Y 3.65.
+- The six-meter-wide cascade falls 2 m into the plunge pool. The race flows
+  under a raised bridge at Z 1721, deck Y 2.5. At Z 1711 a second crossing
+  dips into 0.65 m of water. Its slopes lead back to either bank.
+- The race empties into the southern lake, which drains through a wall
+  outlet. Sloping shores reach the water from both sides. A higher route on
+  the east side climbs to the overlook at `(63, 4, 1693)`.
+
+`DevelopmentWorldLayoutTests.MeadowRift.cs` follows planned paths on the
+baked collision and checks heights and water depth at the four crossings.
+The scene tests cover clicks through cut walls and the serialized preset.
+
 ### Resource Node Placements
 
 Resource nodes are actors, so `actor-spawns.json` places them; the builders only
@@ -835,9 +860,9 @@ To rebuild and bake both Worlds:
 Expected result: the Console reports `[WORLD COLLISION] Baked world
 'development-world-1' at revision <revision> with ... boxes, ... meshes, ...
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
-... resource node boxes.`, and the same for `development-world-2` with 9 water
-bodies, the waterside's four and the waterside cave's five, and their deep
-water edges in 164 chunks; the revision is a SHA-256 of
+... resource node boxes.`, and the same for `development-world-2` with 14 water
+bodies, four at the waterside and five in each of the two caves, and their deep
+water edges in 173 chunks. The revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. The revision
 covers every collider's source path, its place in the scene's hierarchy, too,
@@ -1310,8 +1335,7 @@ margin:
 
 An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
-Every room, the keep's cellars, the mine, the root cellar, and the waterside
-cave in [Underground Area](#underground-area), is made of an
+Every room in [Underground Area](#underground-area) is made of an
 [underground kit](ART_PIPELINE.md#underground-kits) from a room map: a built
 room of the masonry kit, a natural room of the cave kit.
 
@@ -2059,7 +2083,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 160 chunks, at the revisions the bake reported, and
+`development-world-2` with 173 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.

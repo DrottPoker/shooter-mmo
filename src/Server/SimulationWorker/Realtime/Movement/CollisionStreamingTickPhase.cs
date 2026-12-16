@@ -2,10 +2,11 @@ using System.Diagnostics;
 using Mmorpg.GameSimulation;
 using Mmorpg.SimulationWorker.Config;
 using Mmorpg.SimulationWorker.WorldCollision;
+using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.SimulationWorker.Realtime;
 
-// Keeps the collision chunks around the players, the World spawn, the arrivals of the transitions,
+// Keeps the collision chunks around the players, the World spawn, the destinations of nearby ways,
 // the moving Mobs, and the places that a join or a teleport waits for loaded. The store plans
 // only when an anchor changed its chunk, loads on its background loader, and takes the finished
 // chunks in here; then the waiting joins and teleports whose places are loaded go back to the
@@ -20,8 +21,7 @@ internal sealed class CollisionStreamingTickPhase(
 {
     private readonly List<SimulationVector3> anchorBuffer = [];
 
-    // The arrival of every transition end, always loaded, so a transition never waits for a chunk.
-    private readonly SimulationVector3[] arrivalAnchors = ArrivalAnchorsOf(config.Places);
+    private readonly TransitionPrefetch prefetch = new(config.Places);
 
     public void AddTickPhase(SimulationTickPhases phases)
     {
@@ -44,38 +44,46 @@ internal sealed class CollisionStreamingTickPhase(
         }
 
         anchorBuffer.Clear();
+        prefetch.Clear();
         foreach (var entity in players)
         {
-            anchorBuffer.Add(new SimulationVector3(
-                entity.Movement.State.PositionX,
-                entity.Movement.State.PositionY,
-                entity.Movement.State.PositionZ));
+            var position = entity.Movement.State.Position;
+            anchorBuffer.Add(position);
+            prefetch.AddDestinations(position, anchorBuffer);
         }
 
         anchorBuffer.Add(new SimulationVector3(
             config.MovementSpawn.X,
             config.MovementSpawn.Y,
             config.MovementSpawn.Z));
-        anchorBuffer.AddRange(arrivalAnchors);
         mobs.CopyCollisionAnchorsTo(anchorBuffer);
         gate.AddAnchorsTo(anchorBuffer);
         collisionStreamingStore.Refresh(anchorBuffer);
         gate.ReleaseLoadedPlaces();
     }
+}
 
-    private static SimulationVector3[] ArrivalAnchorsOf(WorldPlaceLayout places)
+// At walking speed there are three seconds to load the far side. Keep just one anchor
+// per destination even when a crowd approaches the same opening.
+internal sealed class TransitionPrefetch(WorldPlaceLayout places)
+{
+    internal const float Distance = 15f;
+    private readonly List<int> nearby = [];
+    private readonly HashSet<int> requested = [];
+
+    public void Clear() => requested.Clear();
+
+    public void AddDestinations(SimulationVector3 position, List<SimulationVector3> anchors)
     {
-        var anchors = new SimulationVector3[places.TransitionCount * 2];
-        for (var transition = 0; transition < places.TransitionCount; transition++)
+        nearby.Clear();
+        places.CollectNearEnds(position.X, position.Z, Distance, nearby);
+        foreach (var index in nearby)
         {
-            for (var end = 0; end < 2; end++)
+            if (requested.Add(index))
             {
-                var arrival = places.Arrival(transition, end);
-                anchors[(transition * 2) + end] =
-                    new SimulationVector3(arrival.X, arrival.Y, arrival.Z);
+                var arrival = places.Arrival(index / WorldPlaces.TransitionEndCount, WorldPlaces.OtherEnd(index % WorldPlaces.TransitionEndCount));
+                anchors.Add(new SimulationVector3(arrival.X, arrival.Y, arrival.Z));
             }
         }
-
-        return anchors;
     }
 }

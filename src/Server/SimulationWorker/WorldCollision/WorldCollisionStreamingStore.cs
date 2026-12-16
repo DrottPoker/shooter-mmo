@@ -75,7 +75,9 @@ public sealed class WorldCollisionStreamingStore : IDisposable
     // How often the required and retained chunks were planned, for tests.
     public long PlanCount { get; private set; }
 
-    // Loads the chunks around the anchors synchronously, before the loop starts.
+    internal CollisionChunkCoordinate ChunkAt(SimulationVector3 position) => planner.ToChunk(position);
+
+    // Replace the startup window, keeping the overlap. Never retain all previously checked rooms.
     public void LoadBeforeStart(IEnumerable<SimulationVector3> anchors)
     {
         ArgumentNullException.ThrowIfNull(anchors);
@@ -86,6 +88,7 @@ public sealed class WorldCollisionStreamingStore : IDisposable
         }
 
         planner.FillChunks(anchorChunks, required, retained);
+        UnloadOutside(required);
         foreach (var coordinate in required)
         {
             LoadNow(coordinate);
@@ -173,19 +176,7 @@ public sealed class WorldCollisionStreamingStore : IDisposable
             }
         }
 
-        scratch.Clear();
-        foreach (var coordinate in loadedCoordinates)
-        {
-            if (!retained.Contains(coordinate))
-            {
-                scratch.Add(coordinate);
-            }
-        }
-
-        foreach (var coordinate in scratch)
-        {
-            Unload(coordinate);
-        }
+        UnloadOutside(retained);
 
         // A failure counts while its chunk is required; a later need loads it afresh.
         if (failedCoordinates.Count > 0)
@@ -203,6 +194,23 @@ public sealed class WorldCollisionStreamingStore : IDisposable
             {
                 failedCoordinates.Remove(coordinate);
             }
+        }
+    }
+
+    private void UnloadOutside(HashSet<CollisionChunkCoordinate> keep)
+    {
+        scratch.Clear();
+        foreach (var coordinate in loadedCoordinates)
+        {
+            if (!keep.Contains(coordinate))
+            {
+                scratch.Add(coordinate);
+            }
+        }
+
+        foreach (var coordinate in scratch)
+        {
+            Unload(coordinate);
         }
     }
 

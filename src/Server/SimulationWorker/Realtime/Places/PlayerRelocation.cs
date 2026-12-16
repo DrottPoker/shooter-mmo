@@ -23,6 +23,7 @@ internal sealed class PlayerRelocation(
         ArgumentNullException.ThrowIfNull(entity);
         var from = entity.Movement.State.Position;
         entity.Movement.Teleport(state);
+        entity.WaitingForTransitionGround = false;
         var to = state.Position;
         if (!throughTransition && places.AreInSamePlace(from.X, from.Z, to.X, to.Z))
         {

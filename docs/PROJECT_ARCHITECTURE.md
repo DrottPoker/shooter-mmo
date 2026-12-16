@@ -353,8 +353,8 @@ contract:
 - A tick runs the registered tick phases in the order that
   `Realtime/Movement/SimulationTickOrder.cs` declares, with the reason for each
   position; that file is the only place that decides the order. A tick runs:
-  collision streaming around the players, the World spawn, the arrivals of the
-  transitions, moving Mobs, and
+  collision streaming around the players, the World spawn, the destinations
+  of nearby openings, moving Mobs, and
   the places that a join or a teleport waits for, which takes the chunks that
   the loader finished in, unloads what left the unload radius, plans again
   only when an anchor changed its chunk, and hands the waiting joins and
@@ -1710,29 +1710,30 @@ Underground. A transition is the only way between two places; the manifest
 format is in [Game Content](../content/README.md#world-manifest).
 
 1. `SimulationWorkerConfig.Places` carries the places and transitions of the
-   validated manifest as a `WorldPlaceLayout`, copied into flat struct arrays,
-   so the lookups that run for every player on every tick never allocate; they
-   answer as the shared `WorldPlaces` lookups that the tools and the client use.
-   The transition lookup is a linear scan over the transition ends. An end that
-   is arrival only keeps its slot in the scan with an empty volume, every
-   minimum at positive and every maximum at negative infinity, which holds no
-   point, so the lookup never finds it and a position at its arrival, or at
-   the origin where its document's all-zero volume lies, goes nowhere. A config
+   validated manifest in an immutable `WorldPlaceLayout`. The client and
+   worker use `WorldBoxIndex`, a flat bounding volume hierarchy over place
+   rectangles and another over enterable volumes. Each split divides the
+   longest horizontal axis at the median. A missed node skips its whole
+   subtree. Leaves retain manifest indices, bounds include their edges, and
+   an arrival-only end has no leaf. Point queries allocate nothing. A config
    without a manifest has no places, which puts every position in one place.
    A World with an underground place needs an `InterestManagement:ExitRadius`
    below the 200 m between two underground places, as
    [Interest Management](SERVICE_FEATURES.md#interest-management)
    describes.
-2. Before its loop starts, the worker loads the collision around the World
-   spawn and the arrival of every transition end, whether the end can be
-   entered or not, and checks each arrival with
-   the state that a transition builds there. An arrival without walkable ground
+2. Before the loop, `PlaceArrivalCheck` groups all arrivals by collision
+   chunk, including both ends of a one-way link. It visits neighbouring
+   groups together. Each synchronous load keeps the overlap and drops chunks
+   outside the next load window before reading new ones. The worker checks
+   each arrival with the same movement state a transition builds there, then
+   loads the spawn window last. An arrival without walkable ground
    stops the worker with an error that names the transition and the end. The
-   collision streaming then keeps every arrival loaded, so a transition never
-   waits for a chunk. `PlaceArrivalCheck` and
-   `CollisionStreamingTickPhase.ArrivalAnchorsOf` go over both ends of every
-   transition, so the arrival of a one-way transition's end that can be
-   entered, where nobody arrives, is checked and kept loaded too.
+   streaming phase then retains only the usual anchors and prefetches
+   destinations of nearby enterable ends, as
+   [Service Features](SERVICE_FEATURES.md#collision-data-and-streaming) describes.
+   If a player reaches a volume before its destination loads, the transition
+   phase marks the player as waiting and retries on each tick. Movement holds
+   the player at the opening while ground is pending.
 3. The place transitions phase, at `SimulationTickOrder.PlaceTransitions` after
    movement and before the player grid, finds every living player whose
    position lies in the volume of a transition end that can be entered. A

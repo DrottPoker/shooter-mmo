@@ -44,10 +44,14 @@ public sealed partial class DevelopmentWorldLayoutTests
     private const float CaveBridgeSouthZ = 1442f;
     private const float CaveBridgeNorthZ = 1444f;
 
-    // The water bodies of collision.json: the four of the waterside on the surface, then the
-    // five of the cave.
+    // The bake lists the bodies by their hierarchy paths.
     private static readonly string[] CheckedInWaterBodyIds =
     [
+        "meadow-rift-cascade",
+        "meadow-rift-plunge",
+        "meadow-rift-race",
+        "meadow-rift-sink",
+        "meadow-rift-spring",
         "waterside-lake",
         "waterside-river",
         "waterside-sea",
@@ -60,7 +64,7 @@ public sealed partial class DevelopmentWorldLayoutTests
     ];
 
     [Fact]
-    public void CollisionSourceHoldsTheWaterOfTheSurfaceAndOfTheWatersideCave()
+    public void CollisionSourceHoldsTheWaterOfTheSurfaceAndBothCaves()
     {
         var path = Path.Combine(ContentLayout.WorldDirectory(RepositoryPaths.Content, TestWorld), ContentLayout.CollisionSourceFileName);
         using var document = JsonDocument.Parse(File.ReadAllText(path));

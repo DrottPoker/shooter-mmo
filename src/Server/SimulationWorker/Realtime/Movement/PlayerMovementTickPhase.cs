@@ -27,7 +27,11 @@ internal sealed class PlayerMovementTickPhase(
             try
             {
                 carrySync.ApplyLatest(entity);
-                if (collisionChunks?.CanStep(entity.Movement.State.Position) ?? true)
+                if (entity.WaitingForTransitionGround)
+                {
+                    performanceMetrics.RecordCollisionPendingStep();
+                }
+                else if (collisionChunks?.CanStep(entity.Movement.State.Position) ?? true)
                 {
                     entity.Movement.SimulateTick();
                 }
