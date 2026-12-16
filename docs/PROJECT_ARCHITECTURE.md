@@ -1984,8 +1984,9 @@ presented as partially distributed.
 The services have the following boundaries.
 
 - SocialService owns the account graph, presence and private correspondence
-  in a separate database.
-  It consumes short-lived tickets, verifies sessions and projects account
+  in a separate database. It keeps [Shard invitations](SOCIAL_SYSTEM_DESIGN.md#invitation-to-a-shard)
+  in memory. GameService alone admits players to a Shard.
+  SocialService consumes short-lived tickets, verifies sessions and projects account
   blocks through GameService's [Social API](SERVICE_FEATURES.md#social-api).
   The worker learns the latest projection on entry and changes through its
   normal heartbeat. Parties and the chat of a Shard belong to its

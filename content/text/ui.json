@@ -1883,6 +1883,54 @@
       "text": "Back"
     },
     {
+      "key": "ui/visit/invite",
+      "text": "Invite here"
+    },
+    {
+      "key": "ui/visit/explain",
+      "text": "Accept to leave your current world and join your friend. If the Shard is full, you stay at world selection."
+    },
+    {
+      "key": "ui/visit/accept",
+      "text": "Join Shard"
+    },
+    {
+      "key": "ui/visit/checking",
+      "text": "Checking the invitation..."
+    },
+    {
+      "key": "ui/visit/sent",
+      "text": "Shard invitation sent."
+    },
+    {
+      "key": "ui/visit/expired",
+      "text": "That invitation is no longer available."
+    },
+    {
+      "key": "ui/visit/full",
+      "text": "Full"
+    },
+    {
+      "key": "ui/visit/full-select",
+      "text": "That Shard is full. Choose another Shard or refresh the list."
+    },
+    {
+      "key": "ui/visit/not-available",
+      "text": "The invitation cannot be used. Choose a character and an available Shard."
+    },
+    {
+      "key": "ui/visit/wait",
+      "text": "Joining {shard} when your character leaves the previous world."
+    },
+    {
+      "key": "ui/visit/countdown",
+      "text": "Your character stays in the previous world for at least {seconds} more seconds."
+    },
+    {
+      "key": "ui/visit/cancel",
+      "text": "Cancel transfer"
+    },
+    {
       "key": "ui/mail/messages",
       "text": "Messages"
     },

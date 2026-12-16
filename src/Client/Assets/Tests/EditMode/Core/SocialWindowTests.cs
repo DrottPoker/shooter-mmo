@@ -79,6 +79,35 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void VisitRequiresAnExplicitAcceptanceForTheSameOfferCharacterAndWorldSession()
+        {
+            var offer = new SocialRow { kind = "shardInvite", id = "ref", name = "Vale", shardId = "arena", shard = "Arena" };
+            var visit = new ShardVisit(offer, "ash", "session");
+            string accepted = null;
+            client.ShardAccepted += id => accepted = id;
+            client.Apply(new SocialUpdate
+            {
+                type = "snapshot", rows = new[] { offer }, removed = new string[0], acceptedInvite = "ref"
+            });
+            Assert.That(accepted, Is.Null);
+            Assert.That(client.Rows.Single().shardId, Is.EqualTo("arena"));
+            Assert.That(client.TakeVisit(), Is.Null);
+
+            client.Apply(new SocialUpdate
+            {
+                type = "delta", rows = new SocialRow[0], removed = new[] { "ref" }, acceptedInvite = "ref"
+            });
+            Assert.That(client.Rows, Is.Empty);
+            Assert.That(visit.Matches("other", "ash", "session"), Is.False);
+            Assert.That(visit.Matches(accepted, "reed", "session"), Is.False);
+            Assert.That(visit.Matches(accepted, "ash", "another"), Is.False);
+            Assert.That(visit.Matches(accepted, "ash", "session"), Is.True);
+            client.RememberVisit(visit);
+            Assert.That(client.TakeVisit(), Is.SameAs(visit));
+            Assert.That(client.TakeVisit(), Is.Null);
+        }
+
+        [Test]
         public void LostConfirmationRetriesOnceWithTheSameIdentityAndKeepsTheDraftOnRefusal()
         {
             var commands = new System.Collections.Generic.List<SocialIntent>();

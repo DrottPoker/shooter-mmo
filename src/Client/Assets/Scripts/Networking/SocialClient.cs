@@ -20,6 +20,7 @@ namespace Mmorpg.Client.Networking
         public string status;
         public string character;
         public string shard;
+        public string shardId;
         public string lastVisible;
     }
 
@@ -32,6 +33,7 @@ namespace Mmorpg.Client.Networking
         public SocialRow[] rows;
         public string[] removed;
         public string[] notices;
+        public string acceptedInvite;
         public MailSettings mail;
         public bool inboxChanged;
         public bool receiptsChanged;
@@ -74,7 +76,22 @@ namespace Mmorpg.Client.Networking
 
         private PrivateMailbox mailbox;
         public PrivateMailbox Mail => mailbox ??= new PrivateMailbox(QueueIntent);
+        private ShardVisit visit;
         public event Action Changed;
+        public event Action<string> ShardAccepted;
+        public string CurrentShardId => session?.ActiveSimulationSession?.shardId;
+        public string CurrentCharacterId => session?.ActiveSimulationSession?.characterId ?? session?.SelectedCharacter?.id;
+        public string CurrentWorldSession => session?.ActiveSimulationSession?.simulationSessionId;
+
+        public void RememberVisit(ShardVisit destination) => visit = destination;
+
+        public ShardVisit TakeVisit()
+        {
+            var destination = visit;
+            visit = null;
+            return destination;
+        }
+
         public IEnumerable<SocialRow> Rows => rows.Values;
         public bool Connected { get; private set; }
         public string Visibility { get; private set; }
@@ -88,7 +105,7 @@ namespace Mmorpg.Client.Networking
             session.SignedIn += Connect;
             session.SignedOut += Disconnect;
             session.SelectionChanged += Hint;
-            session.WorldEntered += Hint;
+            session.WorldEntered += Entered;
             session.WorldLeft += Hint;
             if (session.IsAuthenticated)
             {
@@ -96,8 +113,15 @@ namespace Mmorpg.Client.Networking
             }
         }
 
-        public bool Send(string action, string value = null, string id = null) =>
-            QueueIntent(new SocialIntent { action = action, value = value, id = id ?? Guid.Empty.ToString() });
+        public bool Send(string action, string value = null, string id = null)
+        {
+            if (action == "acceptShard")
+            {
+                Notice = null;
+            }
+
+            return QueueIntent(new SocialIntent { action = action, value = value, id = id ?? Guid.Empty.ToString() });
+        }
 
         private bool QueueIntent(SocialIntent intent)
         {
@@ -118,10 +142,16 @@ namespace Mmorpg.Client.Networking
             }
         }
 
+        private void Entered()
+        {
+            visit = null;
+            Hint();
+        }
+
         private void Hint() => Send("hint");
 
         private static byte[] Hello(string ticket) =>
-            Encoding.UTF8.GetBytes(JsonUtility.ToJson(new SocialIntent { version = 2, action = "hello", value = ticket }));
+            Encoding.UTF8.GetBytes(JsonUtility.ToJson(new SocialIntent { version = 3, action = "hello", value = ticket }));
 
         private void Connect()
         {
@@ -269,6 +299,11 @@ namespace Mmorpg.Client.Networking
             }
 
             Mail.Sync(update);
+            if (update.type == "delta" && !string.IsNullOrEmpty(update.acceptedInvite))
+            {
+                ShardAccepted?.Invoke(update.acceptedInvite);
+            }
+
             Notice = update.notices != null && update.notices.Length > 0 ? update.notices[0] : null;
             Changed?.Invoke();
             return true;
@@ -298,6 +333,7 @@ namespace Mmorpg.Client.Networking
             }
 
             mailbox = null;
+            visit = null;
             Clear();
         }
 
@@ -308,7 +344,7 @@ namespace Mmorpg.Client.Networking
                 session.SignedIn -= Connect;
                 session.SignedOut -= Disconnect;
                 session.SelectionChanged -= Hint;
-                session.WorldEntered -= Hint;
+                session.WorldEntered -= Entered;
                 session.WorldLeft -= Hint;
             }
 

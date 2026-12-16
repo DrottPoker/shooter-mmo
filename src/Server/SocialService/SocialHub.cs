@@ -19,6 +19,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
         public long Disconnected { get; set; }
         public int Commands { get; set; }
         public int MailCommands { get; set; }
+        public Queue<(Guid Friend, long At)> Invitations { get; } = new();
         public int Lookups { get; set; }
     }
 
@@ -191,6 +192,12 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
             contact = peer.Profile.Contacts.FirstOrDefault(c => c.Id == intent.Id);
         }
 
+        if (peer.SupportsInvites && intent.Action is "inviteShard" or "acceptShard" or "declineShard")
+        {
+            await HandleInvitationAsync(peer, intent, contact, ct);
+            return;
+        }
+
         if (mail)
         {
             await MailAsync(peer, intent, ct);
@@ -348,6 +355,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
             var due = new List<SocialPeer>(count);
             foreach (var peer in peers.Values)
             {
+                peer.PruneOffers(peers, now);
                 if (now - peer.Verified >= 45_000)
                 {
                     peer.Close();
@@ -395,7 +403,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
                 }
 
                 var changed = peer.Known != (current is not null) || before.Character != current?.Character
-                    || before.Shard != current?.Shard;
+                    || before.Shard != current?.Shard || before.ShardId != current?.ShardId;
                 peer.Known = current is not null;
                 if (current is not null)
                 {
@@ -410,6 +418,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 
                 if (changed)
                 {
+                    peer.Wake();
                     Broadcast(peer);
                 }
             }

@@ -16,6 +16,7 @@ namespace Mmorpg.Client.Ui
         private readonly List<Button> characterRows = new List<Button>();
         private readonly List<string> characterRowIds = new List<string>();
         private readonly List<Button> shardRows = new List<Button>();
+        private readonly List<TextMeshProUGUI> shardDetails = new List<TextMeshProUGUI>();
         private readonly List<string> shardRowIds = new List<string>();
         private readonly List<Button> bodyButtons = new List<Button>();
         private readonly List<TextMeshProUGUI> lookValues = new List<TextMeshProUGUI>();
@@ -40,6 +41,7 @@ namespace Mmorpg.Client.Ui
         private TextMeshProUGUI statusText;
         private TextMeshProUGUI noticeText;
         private TextMeshProUGUI bodyNote;
+        private TextMeshProUGUI enterHint;
         private int shownCharactersVersion = -1;
         private int shownShardsVersion = -1;
         private CharacterCreationLook shownLook;
@@ -188,7 +190,7 @@ namespace Mmorpg.Client.Ui
             enterWorldBlocker = TemporaryEntryScreen.AddText(enterPage, string.Empty, 13, TemporaryUiKit.WarningColor);
             enterWorldButton = TemporaryEntryScreen.AddMainButton(enterPage, texts.Get("ui/characters/enter-world"), BeginJoin);
             enterWorldLabel = enterWorldButton.GetComponentInChildren<TextMeshProUGUI>();
-            TemporaryEntryScreen.AddText(
+            enterHint = TemporaryEntryScreen.AddText(
                 enterPage,
                 texts.Get("ui/characters/enter-hint"),
                 12,
@@ -267,7 +269,8 @@ namespace Mmorpg.Client.Ui
             var busy = operationState.IsBusy;
             controls.interactable = !busy;
             enterWorldButton.interactable = state.CanEnterWorld;
-            enterWorldLabel.text = texts.Get(operationState.Current == ClientOperation.JoinShard
+            enterHint.gameObject.SetActive(waiting == null);
+            enterWorldLabel.text = texts.Get(waiting != null ? "ui/visit/cancel" : operationState.Current == ClientOperation.JoinShard
                 ? "ui/characters/entering-world"
                 : "ui/characters/enter-world");
             cancelCreationButton.gameObject.SetActive(state.CanCancelCreation);
@@ -296,7 +299,7 @@ namespace Mmorpg.Client.Ui
                         AccountEntryPresentation.CharacterDetail(character, texts),
                         null,
                         TemporaryUiKit.TextSecondary,
-                        () => state.SelectCharacter(id));
+                        () => state.SelectCharacter(id), out _);
                     row.gameObject.AddComponent<TemporaryDoubleClick>().DoubleClicked += () =>
                     {
                         if (state.SelectedCharacter != null && state.SelectedCharacter.id == id)
@@ -329,6 +332,7 @@ namespace Mmorpg.Client.Ui
             {
                 shownShardsVersion = state.ShardsVersion;
                 ClearRows(shardList, shardRows, shardRowIds);
+                shardDetails.Clear();
                 foreach (var shard in shards)
                 {
                     var id = shard.id;
@@ -338,7 +342,7 @@ namespace Mmorpg.Client.Ui
                         AccountEntryPresentation.ShardDetail(shard),
                         AccountEntryPresentation.ShardAvailability(shard, texts),
                         shard.isOnline ? TemporaryUiKit.SuccessColor : TemporaryUiKit.TextMuted,
-                        () => state.SelectShard(id));
+                        () => state.SelectShard(id), out var detail);
                     row.interactable = shard.isOnline;
                     row.gameObject.AddComponent<TemporaryDoubleClick>().DoubleClicked += () =>
                     {
@@ -347,9 +351,16 @@ namespace Mmorpg.Client.Ui
                             BeginJoin();
                         }
                     };
+                    detail.richText = false;
+                    detail.parseCtrlCharacters = false;
+                    detail.overflowMode = TextOverflowModes.Ellipsis;
+                    detail.textWrappingMode = TextWrappingModes.NoWrap;
+                    shardDetails.Add(detail);
                     shardRows.Add(row);
                     shardRowIds.Add(id);
                 }
+
+                RefreshShardFriends();
             }
 
             ToneRows(shardRows, shardRowIds, state.SelectedShard != null ? state.SelectedShard.id : null);
@@ -380,7 +391,10 @@ namespace Mmorpg.Client.Ui
             string note = null;
             if (notices != null && notices.TryGetBody(out var bodyCharacterId, out var secondsLeft))
             {
-                note = AccountEntryPresentation.BodyNote(state, bodyCharacterId, secondsLeft, texts);
+                note = waiting == null
+                    ? AccountEntryPresentation.BodyNote(state, bodyCharacterId, secondsLeft, texts)
+                    : texts.Format("ui/visit/countdown", MessageArgument.Text("seconds",
+                        secondsLeft.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
 
             var visible = note != null;

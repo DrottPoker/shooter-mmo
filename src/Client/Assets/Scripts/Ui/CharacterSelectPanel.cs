@@ -33,6 +33,8 @@ namespace Mmorpg.Client.Ui
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
         private SocialWindow socialWindow;
+        private SocialClient social;
+        private ShardVisit waiting;
         private RealtimeSession realtimeSession;
         private ClientNotices notices;
         private string exitNotice = string.Empty;
@@ -64,6 +66,7 @@ namespace Mmorpg.Client.Ui
             SocialWindow social = null)
         {
             socialWindow = social;
+            this.social = socialWindow != null ? socialWindow.Social : null;
             clientSession = session;
             recovery = sessionRecovery;
             worldExit = exit;
@@ -92,6 +95,12 @@ namespace Mmorpg.Client.Ui
         // Enters the World of the chosen shard with the chosen character.
         public void BeginJoin()
         {
+            if (waiting != null)
+            {
+                CancelVisit();
+                return;
+            }
+
             var blocker = AccountEntryPresentation.EnterWorldBlocker(state, texts);
             if (!EnsureAuthenticated() || blocker != null)
             {
@@ -125,6 +134,10 @@ namespace Mmorpg.Client.Ui
 
             BuildUi();
             state.Changed += OnStateChanged;
+            if (social != null)
+            {
+                social.Changed += RefreshShardFriends;
+            }
             OnStateChanged();
             BeginOperation(
                 ClientOperation.LoadSelection,
@@ -135,6 +148,10 @@ namespace Mmorpg.Client.Ui
         private void OnDestroy()
         {
             state.Changed -= OnStateChanged;
+            if (social != null)
+            {
+                social.Changed -= RefreshShardFriends;
+            }
             apiClient?.Dispose();
             screen?.Destroy();
         }
@@ -142,6 +159,11 @@ namespace Mmorpg.Client.Ui
         private void Update()
         {
             RefreshBodyNote();
+            if (screen != null && !operationState.IsBusy && ProcessVisit())
+            {
+                return;
+            }
+
             if (screen == null || (socialWindow != null && socialWindow.IsOpen) || !screen.ReadKeys() || operationState.IsBusy)
             {
                 return;
@@ -159,6 +181,7 @@ namespace Mmorpg.Client.Ui
 
         private void OnStateChanged()
         {
+            CancelVisit();
             clientSession.Select(state.SelectedCharacter, state.SelectedShard);
             RefreshView();
         }
@@ -448,6 +471,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
+            waiting = null;
             operationStepFailed = false;
             SetStatus(progress, TemporaryUiKit.TextSecondary);
             RefreshBusy();

@@ -2,6 +2,8 @@
 # docker-compose.observability.yml: the OpenTelemetry Collector configuration, the
 # Prometheus configuration and alert rules, the alert rule unit tests, and the Grafana
 # dashboard JSON. Needs Docker; nothing is started or left running.
+param([switch]$PreferMirror)
+
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $observability = Join-Path $repositoryRoot "observability"
@@ -14,7 +16,14 @@ function Get-PinnedImage([string]$repository) {
         throw "docker-compose.observability.yml does not pin an image for $repository."
     }
 
-    return $match.Groups[1].Value
+    $image = $match.Groups[1].Value
+    if ($PreferMirror) {
+        # Newly pinned versions may not be cached yet.
+        & docker pull --quiet "mirror.gcr.io/$image" | Out-Host
+        if ($LASTEXITCODE -eq 0) { return "mirror.gcr.io/$image" }
+        Write-Host "Trying Docker Hub for $image."
+    }
+    return $image
 }
 
 function Invoke-Checked([string]$description, [string[]]$arguments) {

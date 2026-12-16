@@ -12,9 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first five slices](#first-slices) are playable. Parties, shared rewards,
-Shard chat, account friendships, presence, blocking and private conversations
-are **Implemented**. Reports and Shard invitations remain planned. [Decisions](#decisions) are settled.
+The [first six slices](#first-slices) are playable. Parties, shared rewards,
+Shard chat, account friendships, presence, blocking, private conversations
+and Shard invitations are **Implemented**. Reports remain planned. [Decisions](#decisions) are settled.
 The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
@@ -51,7 +51,7 @@ The values in **Proposed** sections are starting points for playtests.
 | --- | --- |
 | SimulationWorker | Parties, shared kills, loot allocation, Shard chat, rate limits, delivery filters and recent Shard messages for reports |
 | SocialService | Friends, requests, blocks, presence and privacy, conversations, receipts, private message evidence, invitations between Shards and later guilds |
-| GameService | Account sessions, characters, names, social tickets, Shard placement and reservations, the Shard block filter copy, moderation cases, chat mutes and durable rewards |
+| GameService | Account sessions, characters, names, social tickets, Shard placement and join tickets, the Shard block filter copy, moderation cases, chat mutes and durable rewards |
 | Unity client | Party frames, loot choices, chat and speech bubbles, privacy controls, notifications and the report form |
 
 A party is gameplay: it decides who may loot, who gets experience, and who may
@@ -316,9 +316,9 @@ called world chat, because several Shards run the same
 
 **Implemented**
 
-Only friends see account presence. The friends list shows the confirmed Shard. The
-Shard list itself will show friends with Shard invitations. SocialService applies the same visibility
-rules there, in the friends list, in notifications and in invitations.
+Only friends see account presence. The friends list shows each confirmed
+Shard. The Shard list groups friends by that same location. SocialService
+applies the same visibility rules in both lists, notifications and invitations.
 A block takes precedence over every preference.
 
 | Status | What a friend sees |
@@ -348,8 +348,7 @@ A block takes precedence over every preference.
 - Blocking is between accounts too, so another character does not get around
   it. An account blocks at most 200 others.
 - Blocking ends a friendship, hides presence both ways and stops friend
-  requests and private messages. The restriction will apply to Shard
-  invitations. A blocked request gets the same answer as an unknown name.
+  requests, private messages and Shard invitations. A blocked request gets the same answer as an unknown name.
 - On the Shard the worker checks the sender's account against each recipient's
   filter before sending chat or a party invitation. This covers queued sends
   and characters created after the block. The sender gets no indication that
@@ -420,36 +419,32 @@ leaves its unread count in Messages.
 
 ### Invitation To A Shard
 
-**Proposed**
+**Implemented**
 
-1. A player invites a visible friend on another Shard. The notice names the
-   destination. Accepting asks SocialService to recheck the friendship,
-   blocks, visibility and the inviter's current Shard. SocialService records
-   a short-lived, single-use acceptance with GameService for the invited
-   account and destination.
-2. Before leaving, the invited client asks GameService over HTTPS to reserve
-   a place against that invitation. GameService checks the account, character,
-   compatibility and capacity under the same lock as
-   [placement](SERVICE_FEATURES.md#shard-discovery-and-placement). A hold can
-   coexist with the current session because it grants no join ticket.
-   If the request fails, the player stays on the original Shard and in the
-   original party.
-3. GameService holds one place per account for up to 60 seconds, bound to the
-   account session, character and destination. The hold counts against free
-   capacity for all joins. Retrying the same request reuses the hold and its
-   deadline.
-4. The client starts the normal leave only after GameService confirms a
-   valid hold. The [body stays](GAME_DESIGN.md#the-body-that-stays) for its
-   full time. Once the source session ends, GameService rechecks placement
-   and exchanges the valid hold for a normal join ticket in one transaction.
-   It counts the held place once and enforces the
+A Shard invitation is a shortcut to ordinary [placement](SERVICE_FEATURES.md#shard-discovery-and-placement).
+It never reserves capacity, changes the order of admission or creates a party.
+
+1. A player in a World invites a visible friend on another Shard or at
+   Character Select. SocialService checks both connections, the friendship,
+   visibility and both sessions with GameService. The destination comes
+   from the inviter's confirmed character and Shard.
+2. The recipient can decline or accept once within 60 seconds. Each account
+   can send up to six invitations per minute, at most one to each friend.
+   Up to eight offers can wait on a connection. Offers disappear on
+   disconnect, loss of confirmed presence, a block, a change of inviter or
+   destination, or when the players are already on the same Shard.
+3. Acceptance repeats the checks. Only a confirmed acceptance starts the
+   normal leave. The [body stays](GAME_DESIGN.md#the-body-that-stays)
+   under the usual rules. The player can cancel the automatic join at
+   Character Select. Leaving still takes effect.
+4. The client refreshes the Shards and tries the exact destination once
+   with the selected character when the body timer permits. GameService
+   enforces compatibility, capacity and the
    [one-session rule](GAME_DESIGN.md#account-and-character-rules).
-
-GameService releases the hold on cancellation, expiry, failed placement or
-loss of the account session. Combat can delay departure beyond the deadline.
-If the hold expires or the destination fails during departure, the client
-explains what happened and offers the normal reconnect or Shard selection.
-A party invitation is a separate action after arrival.
+   Another player can take the last place at any time before the ordinary
+   join. If the Shard is full or unavailable, or combat delays departure,
+   the player stays at Character Select with the normal manual choices.
+   There is no queue, automatic retry or fallback to another Shard.
 
 ## SocialService
 
@@ -610,13 +605,13 @@ does not depend on a report succeeding.
 
 ## When A Part Is Down
 
-The table includes planned messaging, reporting and invitations.
+The table includes planned reporting.
 
 | Down | Still works | Does not work |
 | --- | --- | --- |
 | SocialService | Parties, shared kills, all Shard channels, Shard reports, confirmed blocks and session silencing | Friends, presence, private messages, private reports, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
 | SimulationWorker | Friends, the social connection, private messages and private reports | The affected Shard, its parties, chat and recent message evidence. Friends lose the Shard location once GameService detects the outage. |
-| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, reservations, name lookups, new moderation cases and Shard filter updates. Unverified social connections close at the deadline. |
+| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, Shard invitations, name lookups, new moderation cases and Shard filter updates. Unverified social connections close at the deadline. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.
@@ -653,7 +648,7 @@ Each slice is playable by itself. The first three need no new process.
    account blocks, Shard filters, presence and privacy controls.
 5. **Implemented**. Private conversations with history, receipts, notification preferences
    and load tests across Shards.
-6. Friends in the Shard list and invitations with reserved capacity.
+6. **Implemented**. Friends in the Shard list and invitations through normal admission.
 7. Reporting and review for Shard and private messages before public launch.
 
 ## Deferred Work

@@ -631,7 +631,7 @@ namespace Mmorpg.Client.App
 
             var realtime = simulationClient;
             var socialWindow = AddSceneComponentIfMissing<SocialWindow>(
-                panel => panel.Initialize(uiTheme, windowManager, texts, socialClient, realtime.Chat));
+                panel => panel.Initialize(uiTheme, windowManager, texts, socialClient, realtime.Chat, worldExit));
             if (scene.name == SceneNames.CharacterSelect)
             {
                 AddSceneComponentIfMissing<CharacterSelectPanel>(

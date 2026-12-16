@@ -240,7 +240,8 @@ namespace Mmorpg.Client.Ui
             string detail,
             string note,
             Color noteColor,
-            Action onClick)
+            Action onClick,
+            out TextMeshProUGUI detailText)
         {
             var rowObject = TemporaryUiKit.CreateUiObject("ListRow", list);
             var image = rowObject.AddComponent<Image>();
@@ -271,7 +272,7 @@ namespace Mmorpg.Client.Ui
                 Vector2.one,
                 new Vector2(14f, 2f),
                 new Vector2(-(14f + noteWidth), -6f));
-            var detailText = TemporaryUiKit.AddText(
+            detailText = TemporaryUiKit.AddText(
                 TemporaryUiKit.CreateUiObject("Detail", button.transform),
                 detail,
                 13,

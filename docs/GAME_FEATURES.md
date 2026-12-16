@@ -1341,6 +1341,23 @@ leaves gameplay available while the client reconnects.
   start a request or confirm a block. **Silence for this session** still works offline.
   **Unsilence all** leaves permanent blocks in place.
 
+### Shard Invitations
+
+Character Select shows the number of visible friends on each Shard and
+up to two active names. **Full** means a worker is running but has no free
+places. **Offline** means there is no live capacity.
+
+In the World, open **Friends** and choose **Invite here** beside a friend
+on another Shard or at Character Select. The friend opens **Requests** to
+see your character and destination and chooses **Join Shard** or **Decline**.
+
+Joining leaves the current World normally. **Cancel transfer** stops the
+automatic join during the countdown. You can also choose another character
+or Shard. Anyone can take the last place before you enter. If that happens
+you stay at Character Select and can refresh or choose another Shard.
+A [party invitation](SOCIAL_SYSTEM_DESIGN.md#members-and-invitations)
+is a separate step after arrival.
+
 ### Private Messages
 
 Open **Messages** to read your inbox, change who can contact you or

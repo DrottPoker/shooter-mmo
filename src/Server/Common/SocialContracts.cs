@@ -10,6 +10,7 @@ public sealed record SocialAccount(
     DateTime? ChatMutedUntil,
     long Generation)
 {
+    public string? ShardId { get; init; }
     public Guid[] CharacterIds { get; init; } = [];
 
     // Npgsql describes array columns as System.Array. Let Dapper set the typed properties.

@@ -33,7 +33,7 @@ internal sealed class SocialSocket(SocialHub hub, GameGateway game, IHostApplica
             lifetime.CancelAfter(TimeSpan.FromSeconds(8));
             var buffer = new byte[8192];
             var hello = await ReadAsync(socket, buffer, lifetime.Token);
-            if (hello is not { Action: "hello", Version: 1 or 2, Value.Length: 43 })
+            if (hello is not { Action: "hello", Version: 1 or 2 or 3, Value.Length: 43 })
             {
                 await socket.CloseOutputAsync(WebSocketCloseStatus.ProtocolError, "Unsupported hello", lifetime.Token);
                 return;
