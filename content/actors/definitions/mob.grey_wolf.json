@@ -5,7 +5,7 @@
     "kind": "mob",
     "factionId": "wild",
     "disposition": "neutral",
-    "presentationArchetypeId": "mob.feral_wolf",
+    "presentationArchetypeId": "mob.grey_wolf",
     "damagePolicy": "damageable",
     "tags": [
         "creature",

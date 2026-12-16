@@ -23,7 +23,7 @@ public sealed class WorldActorCompilerTests
         Assert.Equal(WorldActorTestData.FixtureWorldId, runtime.Spawns.WorldId);
         Assert.Equal(64, runtime.Catalog.Revision.Length);
         Assert.Equal(64, runtime.Spawns.Revision.Length);
-        Assert.Equal(10, runtime.Catalog.Actors.Length);
+        Assert.Equal(11, runtime.Catalog.Actors.Length);
         Assert.Equal(6, runtime.Spawns.SpawnInstances.Length);
     }
 
@@ -128,13 +128,17 @@ public sealed class WorldActorCompilerTests
     {
         var runtime = WorldActorTestData.CompileWorld("development-world-2");
 
-        Assert.Equal(10, runtime.Catalog.Actors.Length);
-        Assert.Equal(36, runtime.Spawns.SpawnInstances.Length);
+        Assert.Equal(11, runtime.Catalog.Actors.Length);
+        Assert.Equal(37, runtime.Spawns.SpawnInstances.Length);
         Assert.Single(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.rabbit");
         var rabbit = runtime.Catalog.Actors.Single(value => value.Id == "mob.rabbit");
         Assert.Equal(WorldActorAggressionIds.Passive,
             runtime.Catalog.BrainProfiles.Single(value => value.Id == rabbit.BrainProfileId).Aggression);
         Assert.Single(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.scorpion");
+        Assert.Single(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.reef_crab");
+        var crab = runtime.Catalog.Actors.Single(value => value.Id == "mob.reef_crab");
+        Assert.Equal("mob.defensive", crab.BrainProfileId);
+        Assert.Equal("mob.reef_crab", crab.PresentationArchetypeId);
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "mob.feral_alpha");
         Assert.Equal(3, runtime.Spawns.SpawnInstances.Count(value => value.ActorId == "mob.grey_wolf"));
         Assert.Contains(runtime.Spawns.SpawnInstances, value => value.ActorId == "resource.iron_vein");
@@ -460,6 +464,7 @@ public sealed class WorldActorCompilerTests
     [InlineData("brain-give-up", "brainProfiles[0].giveUpSeconds")]
     [InlineData("locomotion-speed", "locomotionProfiles[0].walkSpeed")]
     [InlineData("locomotion-patrol", "locomotionProfiles[0].patrolSpeed")]
+    [InlineData("locomotion-clearance", "locomotionProfiles[0].collisionHeight")]
     [InlineData("locomotion-height", "locomotionProfiles[0].collisionHeight")]
     [InlineData("loot-gold", "lootProfiles[0].gold")]
     [InlineData("loot-empty", "lootProfiles[0].entries must contain")]
@@ -516,6 +521,9 @@ public sealed class WorldActorCompilerTests
                 break;
             case "locomotion-patrol":
                 locomotion.PatrolSpeed = locomotion.WalkSpeed + 0.5f;
+                break;
+            case "locomotion-clearance":
+                locomotion.CollisionHeight = (locomotion.CollisionRadius * 2f) + WorldActorCombatRules.MobClearanceMargin;
                 break;
             case "locomotion-height":
                 locomotion.CollisionHeight = locomotion.CollisionRadius * 2f;

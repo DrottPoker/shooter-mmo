@@ -58,6 +58,15 @@
             "patrolPathId": ""
         },
         {
+            "id": "development_world_2.beach_crab",
+            "actorId": "mob.reef_crab",
+            "x": -168.0,
+            "y": 3.5,
+            "z": 132.0,
+            "yawDegrees": 160.0,
+            "patrolPathId": ""
+        },
+        {
             "id": "development_world_2.quarry_scorpion",
             "actorId": "mob.scorpion",
             "x": 73.0,

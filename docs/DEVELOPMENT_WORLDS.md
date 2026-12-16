@@ -259,8 +259,9 @@ generated assets below `Assets/Art/Terrain/DevelopmentWorld2`.
 | PvP arena | 40 by 40 m around `(100, 0, 0)` | A 1.2 m wall that eyes see over, 6 m openings to the west and east, four 4 m full-cover pillars, and two 1 m low covers |
 | Range lane | X `130` to `165` at Z `24` to `36` | A cyan start stripe and a stripe every 5 m, labeled up to 35 m, for measuring attack range |
 
-Development World 2 has wolves, a passive Rabbit in the [meadow](#meadow)
-and the [quarry](#quarry) Scorpion. Players can fight in the arena when the Shard allows player versus player.
+Development World 2 has wolves, a passive Rabbit in the [meadow](#meadow),
+a [quarry](#quarry) Scorpion and a [waterside](#waterside) Reef Crab.
+Players can fight in the arena when the Shard allows player versus player.
 
 ### Interest Road And Outpost
 
@@ -332,6 +333,7 @@ and the sea.
 | Bridge | `(-140, 142.8)`, 36 m down the river | A 16 by 4 m deck with its top at 4.2 m, 1 m above the water, from plateau to plateau |
 | Sea `waterside-sea` | a quarter disc around the corner `(-192, 192)`, surface at 3 m | The shore lies 60 m from the corner and the floor falls 0.15 m per meter, so the water is 1.2 m deep 52 m from the corner, and keeps falling out to the World's edge, down to a height of 0.1 m; the beach rises to the plateau over 10 m |
 | Boundary walls | the north wall starts at X `-146` and the west wall ends at Z `146` | Both end out in deep water, so the sea is the edge of the World between them |
+| Reef Crab | `(-168, 3.5, 132)` on the beach | A defensive Mob that fights back when attacked |
 | Sea beyond the World | west and north of the bounds, out to 400 m | Shows only, over a sand floor that does not collide |
 | Cave mouth | anchored at `(-63.5, 130)` at the foot of the plateau's east ramp, facing east | The library's `Mouth` of `waterside-cave-mouth`, in the group `WatersideCaveMouthEntrance` below `Environment`, the way into the [waterside cave](#the-waterside-cave) and out of it; 32 m east of the waterfall outcrop, clear of the water, the signs, and the movement course |
 

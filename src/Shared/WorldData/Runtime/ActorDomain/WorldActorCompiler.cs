@@ -1332,10 +1332,11 @@ namespace Mmorpg.WorldData.Actors
             }
 
             return IsFinite(collisionHeight)
-                && collisionHeight > (float)(collisionRadius * 2f)
+                && collisionHeight >= (float)((collisionRadius + WorldActorCombatRules.MobClearanceMargin) * 2f)
                 && collisionHeight <= WorldActorCombatRules.MaximumCollisionHeight
                 ? null
-                : "collisionHeight must exceed twice the collisionRadius and be at most "
+                : "collisionHeight must fit twice the sum of collisionRadius and the clearance margin ("
+                    + Float(WorldActorCombatRules.MobClearanceMargin) + ") and be at most "
                     + Float(WorldActorCombatRules.MaximumCollisionHeight) + ".";
         }
 

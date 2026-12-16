@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "actors",
   "locale": "en",
-  "revision": "5e581f7bc604faaa72eb127e429e4cdb4ec2808de99dd2249e3ab4db69aa4cc4",
+  "revision": "d10a37ba04cdd22b201e23b0b5512ab708641cfc89bb514d587f3ccd241a61ee",
   "entries": [
     {
       "key": "actor/mob.feral_alpha/examine",
@@ -35,6 +35,14 @@
     {
       "key": "actor/mob.rabbit/name",
       "text": "Rabbit"
+    },
+    {
+      "key": "actor/mob.reef_crab/examine",
+      "text": "Turquoise barnacles cling to its shell. One claw pinches, the other could crack a rock."
+    },
+    {
+      "key": "actor/mob.reef_crab/name",
+      "text": "Reef Crab"
     },
     {
       "key": "actor/mob.scorpion/examine",

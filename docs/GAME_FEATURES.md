@@ -1033,9 +1033,10 @@ can be tested anywhere on the map; insurance always needs the NPC.
 A player corpse lies where and as the character fell, in the last pose of its
 death, in its body and look, wearing the garments still in it. A wolf lies on
 its side. A Rabbit folds its legs, closes its eyes and settles on its side.
-A Scorpion folds its legs and drops its tail to the ground. A
+A Scorpion folds its legs and drops its tail to the ground. A Reef Crab
+sinks onto its belly with the shell uppermost and both claws on the sand. A
 corpse without a model of its own is a capsule. A player corpse lasts 5 minutes,
-also when it is empty. A Frostwolf's or Scorpion's corpse lasts 2 minutes,
+also when it is empty. A Frostwolf, Scorpion or Reef Crab leaves a corpse for 2 minutes,
 and the Frostwolf Alpha's lasts 10 minutes.
 
 When someone tags a Mob, players outside that character's party at the
@@ -1130,7 +1131,7 @@ real corpse from an offline character with the development item tools; see
   Character Bank, Recovery Storage, insurance, quests, and crafting, the City
   Guards dialogue and training, and Sergeant Hale at the outpost of Development
   World 2 quests. Every NPC and resource node is invulnerable.
-- The Frostwolf, Wary Frostwolf, Frostwolf Alpha, and Scorpion fight as described in
+- The Frostwolf, Wary Frostwolf, Frostwolf Alpha, Scorpion and Reef Crab fight as described in
   [Combat](#combat).
 - Resource nodes are gathered: Iron Veins and Oak Trees; see
   [Gathering](#gathering).
@@ -1779,6 +1780,10 @@ Combat is target based and server authoritative:
   It ignores nearby players. When attacked it hops away for up to about 6 m,
   then stops. It can still be hit and never strikes back. Each new attack
   can send it fleeing again. It has 24 health and gives no experience or loot.
+- The level 2 Reef Crab at the [beach](DEVELOPMENT_WORLDS.md#waterside)
+  has 50 health. It waits until attacked, runs sideways at 2.4 m/s and
+  alternates a quick pinch with a heavy overhead strike. Each attack deals
+  4 to 9 damage every 1.8 seconds. It drops 1 Gold and returns after 30 seconds.
 - The dog-sized Scorpion at the [quarry](DEVELOPMENT_WORLDS.md#quarry) is
   aggressive. It has 50 health at level 2, gives chase at 2.4 m/s, and alternates
   a double claw swipe with a sting over its back. Each attack is one normal

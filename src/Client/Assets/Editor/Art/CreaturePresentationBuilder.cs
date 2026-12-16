@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using Mmorpg.Client.Gameplay;
@@ -12,7 +13,7 @@ namespace Mmorpg.Client.Editor
     // Builds the presentations of the creatures with clips of their own from their exported models,
     // after CreatureLocomotion: each model's Animator controller, with Idle, Locomotion (Walk and
     // Run blended by Speed at the playback rate LocomotionRate), Attack on the Attack trigger, and
-    // Death while Dead. A hopping creature has one gait, and only creatures with an attack
+    // Death while Dead. A creature can have one gait, and only creatures with an attack
     // clip get an Attack state. Also builds the world actor prefabs, such as the Frostwolf's and the
     // larger, darker Frostwolf Alpha's. The prefabs keep their assets, so the presentation registry and
     // Addressables keep naming them. A build writes a controller or a prefab only when it differs
@@ -26,25 +27,27 @@ namespace Mmorpg.Client.Editor
         public const string WolfController = "Assets/Art/Animation/WolfLocomotion.controller";
         public const string FeralWolfPrefab = "Assets/Prefabs/WorldActors/Mob_FeralWolf.prefab";
         public const string FeralAlphaPrefab = "Assets/Prefabs/WorldActors/Mob_FeralAlpha.prefab";
+        public const string GreyWolfPrefab = "Assets/Prefabs/WorldActors/Mob_GreyWolf.prefab";
+        public const string CrabModel = "Assets/Art/Models/Creatures/Crab.fbx";
+        public const string CrabController = "Assets/Art/Animation/CrabLocomotion.controller";
+        public const string CrabPrefab = "Assets/Prefabs/WorldActors/Mob_ReefCrab.prefab";
         public const string ScorpionModel = "Assets/Art/Models/Creatures/Scorpion.fbx";
         public const string ScorpionController = "Assets/Art/Animation/ScorpionLocomotion.controller";
         public const string ScorpionPrefab = "Assets/Prefabs/WorldActors/Mob_Scorpion.prefab";
         public const string RabbitModel = "Assets/Art/Models/Creatures/Rabbit.fbx";
         public const string RabbitController = "Assets/Art/Animation/RabbitLocomotion.controller";
         public const string RabbitPrefab = "Assets/Prefabs/WorldActors/Mob_Rabbit.prefab";
-        // The Frostwolf Alpha's darker coat: the wolf's painted texture, tinted. The Frostwolf shows
-        // the wolf's own material, so its placeholder material is removed.
-        public const string FeralAlphaMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralAlpha.mat";
-        public const string FeralWolfPlaceholderMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralWolf.mat";
         public const float FeralAlphaScale = 1.3f;
         public const float ScorpionScale = 1.15f;
-        public static readonly Color FeralAlphaTint = new Color(0.58f, 0.55f, 0.56f, 1f);
+        private static readonly Color FeralAlphaTint = new Color(0.58f, 0.55f, 0.56f, 1f);
         // The model's child in every creature prefab.
         public const string ModelName = "Model";
 
         // Speeds in meters per second at each model's authored scale.
         public const float WolfWalkSpeed = 1.4f;
         public const float WolfRunSpeed = 4.5f;
+        public const float CrabPatrolSpeed = 0.8f;
+        public const float CrabRunSpeed = 2.4f;
         public const float ScorpionWalkSpeed = 0.8f;
         public const float ScorpionRunSpeed = 2.4f;
         public const float RabbitPatrolSpeed = 1f;
@@ -62,23 +65,27 @@ namespace Mmorpg.Client.Editor
         {
             ArtMaterialCreator.CreateMissingMaterials();
             BuildCreature(WolfModel, WolfController, WolfWalkSpeed, WolfRunSpeed,
-                (FeralWolfPrefab, 1f, null), (FeralAlphaPrefab, FeralAlphaScale, BuildAlphaMaterial()));
+                (FeralWolfPrefab, 1f), (GreyWolfPrefab, 1f), (FeralAlphaPrefab, FeralAlphaScale));
+            BuildCreature(CrabModel, CrabController, CrabPatrolSpeed, CrabRunSpeed, (CrabPrefab, 1f));
             BuildCreature(ScorpionModel, ScorpionController, ScorpionWalkSpeed, ScorpionRunSpeed,
-                (ScorpionPrefab, ScorpionScale, null));
+                (ScorpionPrefab, ScorpionScale));
             BuildCreature(RabbitModel, RabbitController, RabbitPatrolSpeed, RabbitHopSpeed,
-                (RabbitPrefab, 1f, null));
-            AssetDatabase.DeleteAsset(FeralWolfPlaceholderMaterial);
+                (RabbitPrefab, 1f));
             AssetDatabase.SaveAssets();
         }
 
         private static void BuildCreature(
             string model, string controllerPath, float walk, float run,
-            params (string Path, float Scale, Material Material)[] prefabs)
+            params (string Path, float Scale)[] prefabs)
         {
             var controller = BuildController(model, controllerPath, walk, run);
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>(model)
+                .GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                .SelectMany(renderer => renderer.sharedMaterials).Distinct().Single();
             foreach (var prefab in prefabs)
             {
-                BuildPrefab(prefab.Path, model, controller, prefab.Scale, prefab.Material, walk, run);
+                var material = Appearance(prefab.Path, source);
+                BuildPrefab(prefab.Path, model, controller, prefab.Scale, material, walk, run);
             }
         }
 
@@ -229,9 +236,9 @@ namespace Mmorpg.Client.Editor
         private static void Fill(AnimatorController controller, string modelPath, float walkSpeed, float runSpeed, bool persistent)
         {
             var clips = AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<AnimationClip>().ToArray();
-            var hop = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.HopClip);
+            var walkClip = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.WalkClip);
             var strikeClip = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.AttackClip);
-            if (hop == null)
+            if (walkClip != null)
             {
                 controller.AddParameter(CreatureLocomotion.SpeedParameter, AnimatorControllerParameterType.Float);
             }
@@ -255,12 +262,13 @@ namespace Mmorpg.Client.Editor
             idle.motion = Clip(modelPath, CreatureLocomotion.IdleClip);
             machine.defaultState = idle;
 
-            Motion motion = hop;
-            if (hop == null)
+            Motion motion = clips.SingleOrDefault(clip => clip.name == CreatureLocomotion.HopClip)
+                ?? Clip(modelPath, CreatureLocomotion.RunClip);
+            if (walkClip != null)
             {
                 var tree = Blend(controller, persistent, CreatureLocomotion.LocomotionState, CreatureLocomotion.SpeedParameter);
-                tree.AddChild(Clip(modelPath, CreatureLocomotion.WalkClip), walkSpeed);
-                tree.AddChild(Clip(modelPath, CreatureLocomotion.RunClip), runSpeed);
+                tree.AddChild(walkClip, walkSpeed);
+                tree.AddChild(motion, runSpeed);
                 motion = tree;
             }
 
@@ -332,26 +340,45 @@ namespace Mmorpg.Client.Editor
             transition.duration = seconds;
         }
 
-        private static Material BuildAlphaMaterial()
+        public static string AppearancePath(string prefabPath)
         {
-            var wolf = ArtModelImportRules.FindProjectMaterial("M_Wolf");
-            if (wolf == null)
+            return "Assets/Art/Materials/WorldActors/M_" + Path.GetFileNameWithoutExtension(prefabPath) + ".mat";
+        }
+
+        // Each presentation inherits the model's material. The artist owns the texture and tint
+        // overrides on the variant, so a rebuild must never copy the parent over an existing look.
+        private static Material Appearance(string prefabPath, Material source)
+        {
+            var path = AppearancePath(prefabPath);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (source == null)
             {
-                throw new InvalidOperationException("The project material M_Wolf is missing; export the wolf first.");
+                throw new InvalidOperationException("Import the model material before building " + prefabPath);
             }
 
-            var material = AssetDatabase.LoadAssetAtPath<Material>(FeralAlphaMaterial);
-            if (material == null)
+            if (material != null)
             {
-                material = new Material(wolf) { name = "M_Mob_FeralAlpha" };
-                AssetDatabase.CreateAsset(material, FeralAlphaMaterial);
+                if (material.parent != source)
+                {
+                    throw new InvalidOperationException(path + " must be a Material Variant of " + source.name);
+                }
+
+                return material;
             }
 
-            material.shader = wolf.shader;
-            material.CopyPropertiesFromMaterial(wolf);
-            material.SetColor("_BaseColor", FeralAlphaTint);
-            DevelopmentWorldPalette.ValidateAsTheInspectorDoes(material);
-            EditorUtility.SetDirty(material);
+            material = CreateAppearance(prefabPath, source);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        internal static Material CreateAppearance(string prefabPath, Material source)
+        {
+            var material = new Material(source) { parent = source, name = "M_" + Path.GetFileNameWithoutExtension(prefabPath) };
+            if (prefabPath == FeralAlphaPrefab)
+            {
+                material.SetColor("_BaseColor", FeralAlphaTint);
+            }
+
             return material;
         }
 

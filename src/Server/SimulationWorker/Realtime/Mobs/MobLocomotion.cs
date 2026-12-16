@@ -35,7 +35,7 @@ internal sealed class MobLocomotion
                 0.5f,
                 distance,
                 MaximumExpandedNodes,
-                0.05f,
+                WorldActorCombatRules.MobClearanceMargin,
                 Math.Min(MovementPathRules.MaximumLength, distance * 3f)));
 
         MovementSimulationSettings SettingsAt(float speed) => new(

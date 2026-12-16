@@ -2,8 +2,28 @@
   "formatVersion": 13,
   "catalogId": "core",
   "worldId": "development-world-2",
-  "revision": "6c80291ce3d970767bd5b815bc83e40312bae67e4b3dd9afedc99293319389be",
+  "revision": "bd34fc107110c449aa1aa1153ca1bb6695adda514e7e681acaaa286a3500a04f",
   "spawnSources": [
+    {
+      "id": "development_world_2.beach_crab",
+      "kind": "point",
+      "actorId": "mob.reef_crab",
+      "instanceCount": 1,
+      "patrolPathId": "",
+      "originX": -168,
+      "originY": 3.5,
+      "originZ": 132,
+      "minimumX": -168,
+      "minimumZ": 132,
+      "maximumX": -168,
+      "maximumZ": 132,
+      "yawDegrees": 160,
+      "rows": 1,
+      "columns": 1,
+      "spacing": 0,
+      "seed": 0,
+      "structuralFingerprint": "e36d4b860827cddb2eb911a9895d68ee4336cb5e2193fdbc9cf5deccb3d0a0ef"
+    },
     {
       "id": "development_world_2.feral_alpha",
       "kind": "point",
@@ -526,6 +546,17 @@
     }
   ],
   "spawnInstances": [
+    {
+      "id": "development_world_2.beach_crab:0000",
+      "spawnDefinitionId": "development_world_2.beach_crab",
+      "actorId": "mob.reef_crab",
+      "x": -168,
+      "y": 3.5,
+      "z": 132,
+      "yawDegrees": 160,
+      "patrolPathId": "",
+      "structuralFingerprint": "290153a27bbd9876faad2b4b3fbfa92ce2826a30d0b7ef8218a71979c018d437"
+    },
     {
       "id": "development_world_2.feral_alpha:0000",
       "spawnDefinitionId": "development_world_2.feral_alpha",

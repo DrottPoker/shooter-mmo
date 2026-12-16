@@ -1879,7 +1879,9 @@ Each presentation archetype maps to a prefab in
 prefab in the archetype's `Replaceable Prefab` field; it must be stored below
 `Assets/Prefabs/WorldActors`, an Addressables folder entry, and the field
 rejects any other prefab. The registry stores it as an Addressables reference
-and changes presentation only. An archetype without a prefab shows a tinted
+and changes presentation only. To reuse a model with a different texture or
+tint, give the new archetype its own [Mob material variant](../docs/ART_PIPELINE.md#prefabs).
+An archetype without a prefab shows a tinted
 fallback, with one warning, until one is assigned. `Create Presentation
 Registry` appears only when the registry asset is missing. How the client shows
 actors is described in

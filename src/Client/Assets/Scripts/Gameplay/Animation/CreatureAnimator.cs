@@ -40,7 +40,7 @@ namespace Mmorpg.Client.Gameplay
         private float deathStartTime = -1f;
         private bool hasAttack;
         private bool hasAlternateAttack;
-        private bool hops;
+        private bool hasWalk;
         private bool playAlternateNext;
 
         public Animator Animator
@@ -99,7 +99,7 @@ namespace Mmorpg.Client.Gameplay
         {
             hasAttack = false;
             hasAlternateAttack = false;
-            hops = false;
+            hasWalk = false;
             playAlternateNext = false;
             if (!HasController)
             {
@@ -111,13 +111,11 @@ namespace Mmorpg.Client.Gameplay
                 switch (clip.name)
                 {
                     case CreatureLocomotion.WalkClip:
+                        hasWalk = true;
                         walkCycleSeconds = clip.length;
                         break;
                     case CreatureLocomotion.RunClip:
                         runCycleSeconds = clip.length;
-                        break;
-                    case CreatureLocomotion.HopClip:
-                        hops = true;
                         break;
                     case CreatureLocomotion.AttackClip:
                         hasAttack = true;
@@ -226,9 +224,9 @@ namespace Mmorpg.Client.Gameplay
             // the actor's own scale, so its interaction bounds stay in meters.
             var scale = animator.transform.lossyScale.y;
             float rate;
-            if (hops)
+            if (!hasWalk)
             {
-                // A single gait, authored at the flight speed.
+                // A single Run or Hop cycle, authored at full speed.
                 rate = Mathf.Max(Speed / (runSpeed * (scale > 0f ? scale : 1f)), CreatureLocomotion.MinimumRate);
             }
             else

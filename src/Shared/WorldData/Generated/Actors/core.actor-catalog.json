@@ -1,7 +1,7 @@
 {
   "formatVersion": 13,
   "catalogId": "core",
-  "revision": "2d7051a484a243d880516180f96f946b38c68818a022b63a7c1beb2b5d03f01e",
+  "revision": "ac2396bc3423bb03a4afd96742c19775d9d6e8b28195f88fe8e90bc617ae4ea5",
   "factions": [
     {
       "id": "city",
@@ -31,9 +31,19 @@
       "structuralFingerprint": "78b5171202eaf470decff105ebc98b5017113ea33b095c654d1bb26ccff50619"
     },
     {
+      "id": "mob.grey_wolf",
+      "actorKind": "mob",
+      "structuralFingerprint": "6a2d4098df1fa9455e7b8c09bd005d740c92cabaec47bc08c5ac4c7389dd9062"
+    },
+    {
       "id": "mob.rabbit",
       "actorKind": "mob",
       "structuralFingerprint": "e07cad93b11b006dd32a03c3eba3bfdd03c8f003ce449ca6e1fc98a3ad375940"
+    },
+    {
+      "id": "mob.reef_crab",
+      "actorKind": "mob",
+      "structuralFingerprint": "c1361a6154c66ab6729b38f66557a5135f16d4c5c9dac33365be690945601dfc"
     },
     {
       "id": "mob.scorpion",
@@ -145,6 +155,18 @@
       "structuralFingerprint": "4edaff2aafc47842e15dc6972af7048ce20415c02aa5c71b4abe5cc3b0ab7bdb"
     },
     {
+      "id": "mob.reef_crab",
+      "maximumHealth": 50,
+      "attackStyle": "melee",
+      "attackDamageType": "normal",
+      "minimumDamage": 4,
+      "maximumDamage": 9,
+      "attackIntervalSeconds": 1.8,
+      "attackRange": 0.55,
+      "stats": [],
+      "structuralFingerprint": "80952b32cf7980966d490022e406866a1236741ed235fb3c99aa33e3d8e7793d"
+    },
+    {
       "id": "mob.scorpion",
       "maximumHealth": 50,
       "attackStyle": "melee",
@@ -217,6 +239,14 @@
       "structuralFingerprint": "6b0c2e68fc94de2b5f55eb79c23100c98ddfec70185e984ef34f6c44e4088e74"
     },
     {
+      "id": "mob.reef_crab",
+      "walkSpeed": 2.4,
+      "patrolSpeed": 0.8,
+      "collisionRadius": 0.24,
+      "collisionHeight": 0.6,
+      "structuralFingerprint": "1e0adb9b87544cbcda83a598baec1241b6ef10f6b57ed2cff8f9b88bfabc03d4"
+    },
+    {
       "id": "mob.scorpion",
       "walkSpeed": 2.4,
       "patrolSpeed": 0.8,
@@ -267,6 +297,12 @@
         }
       ],
       "structuralFingerprint": "b498f394e28fa9067481918e642b9b39e8e48b5f634018b333ac62e42f0b1482"
+    },
+    {
+      "id": "mob.reef_crab",
+      "gold": 1,
+      "entries": [],
+      "structuralFingerprint": "e11de9df716f07052a9459261ae450431f68cbd354311a2bd99c9f0b41476967"
     },
     {
       "id": "mob.scorpion",
@@ -372,7 +408,7 @@
       "kind": "mob",
       "factionId": "wild",
       "disposition": "neutral",
-      "presentationArchetypeId": "mob.feral_wolf",
+      "presentationArchetypeId": "mob.grey_wolf",
       "damagePolicy": "damageable",
       "tags": [
         "creature",
@@ -406,7 +442,7 @@
       "locomotionProfileId": "mob.quadruped",
       "lootProfileId": "mob.feral_wolf",
       "killCredit": "tag",
-      "structuralFingerprint": "1b8740e36bf9f720ec55170b9186188f1bbf3c99001194b30eb881d61518deb5"
+      "structuralFingerprint": "8fcbb3bce5e887f02cd138cc90d20554ac6c9854cec66311ff48726f3c80d8a8"
     },
     {
       "id": "mob.rabbit",
@@ -448,6 +484,47 @@
       "lootProfileId": "",
       "killCredit": "tag",
       "structuralFingerprint": "68845505196137ed7f57c562ef31f35f118fff86ebb808b4b5da3d0afadaccc1"
+    },
+    {
+      "id": "mob.reef_crab",
+      "kind": "mob",
+      "factionId": "wild",
+      "disposition": "neutral",
+      "presentationArchetypeId": "mob.reef_crab",
+      "damagePolicy": "damageable",
+      "tags": [
+        "creature",
+        "wild"
+      ],
+      "interactionBounds": {
+        "centerX": 0,
+        "centerY": 0.3,
+        "centerZ": 0.11,
+        "sizeX": 1.58,
+        "sizeY": 0.6,
+        "sizeZ": 1.27
+      },
+      "collisionBounds": {
+        "centerX": 0,
+        "centerY": 0,
+        "centerZ": 0,
+        "sizeX": 0,
+        "sizeY": 0,
+        "sizeZ": 0
+      },
+      "capabilities": [],
+      "activityProfileId": "mob.standard",
+      "respawnProfileId": "mob.normal",
+      "corpsePersistenceMode": "live",
+      "corpseLifetimeSeconds": 120,
+      "level": 2,
+      "experiencePercent": 100,
+      "combatProfileId": "mob.reef_crab",
+      "brainProfileId": "mob.defensive",
+      "locomotionProfileId": "mob.reef_crab",
+      "lootProfileId": "mob.reef_crab",
+      "killCredit": "tag",
+      "structuralFingerprint": "0c40b827ae8676e543374291cf4d1b75caedb87eca920b1734041f7df70c2011"
     },
     {
       "id": "mob.scorpion",

@@ -1746,14 +1746,28 @@ prefab instance in the child `Model`, with the controller on its Animator, no
 root motion, and transforms culled off screen, and a `CreatureAnimator` on the
 root drives it; see
 [Creature Animation](UNITY_CLIENT_ARCHITECTURE.md#creature-animation).
-`Mob_FeralWolf.prefab` shows the wolf at its size in `M_Wolf`, and
-`Mob_FeralAlpha.prefab` at 1.3 times in `M_Mob_FeralAlpha` below
-`Assets/Art/Materials/WorldActors`, `M_Wolf`'s texture with a darker
-`_BaseColor`, the one material override a creature prefab may have.
+
+Each Mob prefab has a Material Variant under `Assets/Art/Materials/WorldActors`.
+For instance, `Mob_FeralWolf`, `Mob_GreyWolf` and `Mob_FeralAlpha` share the
+wolf mesh, controller and parent material `M_Wolf`. The alpha is 1.3 times as
+large and its variant darkens the coat. A rebuild preserves the variant's
+overrides. A fallen Mob and its corpse use the same look as the living Mob.
+
+To change one Mob's look, select its `M_Mob_<Name>` variant in the Inspector.
+Under **Surface Inputs**, set the **Base Map** texture, its color swatch or
+both. Use a texture painted for this model's UVs. White keeps the texture's
+colors. Revert either property to inherit it from the parent again.
+
+To add another look of a creature, duplicate its prefab in
+`Assets/Prefabs/WorldActors` under a unique name. Pass the new prefab path
+and scale to that model's `BuildCreature` call. Run **Build Creature
+Presentations** to create its own material variant. Assign the prefab to a
+separate [presentation archetype](../content/README.md) in Actor Studio.
+Only actors that share a look should share an archetype.
+
 `Mob_Scorpion.prefab` scales the model by 1.15 to about 1.32 m from the tail
-bend to the claw tips. It uses `M_Scorpion` and `ScorpionLocomotion.controller`.
-`Mob_Rabbit.prefab` uses `M_Rabbit` and `RabbitLocomotion.controller`. Its
-`Hop` action replaces the walk and run pair. It has no attack action.
+bend to the claw tips. `Mob_Rabbit.prefab` has only the `Hop` gait and no
+attack. `Mob_ReefCrab.prefab` uses `Run` for all travel.
 Give a creature an `AttackAlternate` action alongside `Attack` for a second
 strike. Run the command again after a change to the exported clips or their
 speeds. `CreaturePresentationTests` checks the controllers, prefabs, speed
@@ -1885,9 +1899,9 @@ each hind leg from `Hips` through `Thigh`, `Shin`, and `HindFoot` to
 head. Each side has a foreleg, a hind leg with a hock, independent paws, two
 ear bones and a blink bone. The nose and tail move independently.
 
-`Scorpion` is a Generic rig rooted at `Carapace`. Each of its eight legs has
+`Crab` and `Scorpion` are Generic rigs rooted at `Carapace`. Each of the eight legs has
 `Coxa`, `Femur`, `Tibia`, and `Tarsus` bones. Each claw has a `Palp`, a
-`Forearm`, a `Palm`, and a closing `Finger`. The tail runs from `Tail1` through
+`Forearm`, a `Palm`, and a closing `Finger`. Only the scorpion has a tail, from `Tail1` through
 `Tail5` to `Stinger`. Each hard shell segment moves with one bone.
 
 `Bow` is the skeleton of a bow, a skinned attachment whose armature is its root
@@ -6151,6 +6165,7 @@ length of each clip in `frames` in the `clips` of its export record in
 | `art/Cages/Humanoid` | `cage` | none | The garment cage of the `Humanoid` skeleton, made from the male body and fitted to the male and the female, with a figure scale of 60 mm and the standard lines; see [Garment Cage](#garment-cage). |
 | `art/Characters/Human_Female` | `skinned` | `Female` | The female human base body, built by `tools/art/blender/human_build`; see [Human Base Characters](#human-base-characters). 1.70 m, in an A-pose with the arms 45 degrees out, with its source body, ten body parts, eyeballs, teeth, and tongue, an unmirrored UV map, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Blush` and `Freckles` and the eyes `Teal` and `Hazel`. |
 | `art/Characters/Human_Male` | `skinned` | `Male` | The male human base body, built like the female, 1.79 m, with the same pose and topology as the female, its source body, and the `Humanoid` rig with eyelids. Its skin is plain, in one colour, under the underwear, which is paint of its own; the faces `Stubble` and `Clean` and the eyes `Teal` and `Brown`. It is the default body model. |
+| `art/Creatures/Crab` | `skinned` | `Crab` | The Reef Crab has a vermilion shell, ivory markings and turquoise barnacles on one 1024 px `T_Crab` map. Its 41-bone rig rocks and flexes the claws in `Idle`, turns sideways for `Run` at 2.4 m/s, snaps the narrow claw in `Attack` and brings the crusher down in `AttackAlternate`. In `Death` the legs give way and the shell stays upright. |
 | `art/Creatures/Rabbit` | `skinned` | `Rabbit` | A wild rabbit around 0.42 m long with an amber and charcoal coat, pale muzzle and white tail. One mesh with the 1024 px `T_Rabbit` on `M_Rabbit`. `Idle` turns its ears, blinks and scents the air. `Hop` is a 16-frame cycle at 2 m/s. `Death` folds its legs and settles onto its side with closed eyes. |
 | `art/Creatures/Scorpion` | `skinned` | `Scorpion` | Blue-black shell with amber markings, 1.14 m from tail bend to claw tips. One faceted mesh with a painted 1024 px `T_Scorpion` on `M_Scorpion`, rigged on the [Scorpion skeleton](#skeletons). `Idle` shifts the carapace, flexes the pincers and sways the tail. `Walk` and `Run` plant the feet at 0.8 and 2.4 m/s. `Attack` sweeps both claws in sequence, `AttackAlternate` brings the sting over the head, and `Death` folds the legs and uncurls the tail. |
 | `art/Creatures/Wolf` | `skinned` | `Wolf` | The Frostwolf, Wary Frostwolf and Frostwolf Alpha share one faceted `Wolf_Mesh` on the `Quadruped` skeleton. The packed concept shows the front and side views. The wolf measures 1.78 m from nose to tail and 1.13 m to the ear tips. The 1024 px `T_Wolf` on `M_Wolf` paints the blue saddle, white ruff, cyan eyes, ice crystals and dark toes. In `Idle` it breathes, scans the area, flicks an ear and sways its tail. It walks at 1.4 m/s in `Walk` and gallops at 4.5 m/s in `Run`. In `Attack` it draws back, lunges and snaps its jaws. In `Death` it rolls onto its side and the legs settle. See [Prefabs](#prefabs) for the alpha variant. |

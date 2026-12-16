@@ -41,9 +41,23 @@ MonoBehaviour:
       m_SubObjectType: 
       m_SubObjectGUID: 
       m_EditorAssetChanged: 0
+  - presentationArchetypeId: mob.grey_wolf
+    prefab:
+      m_AssetGUID: 8a60db28c33e35c429376ab82c852a71
+      m_SubObjectName:
+      m_SubObjectType:
+      m_SubObjectGUID:
+      m_EditorAssetChanged: 0
   - presentationArchetypeId: mob.rabbit
     prefab:
       m_AssetGUID: 28205ce809c59d240b2bcd7f3e569eac
+      m_SubObjectName:
+      m_SubObjectType:
+      m_SubObjectGUID:
+      m_EditorAssetChanged: 0
+  - presentationArchetypeId: mob.reef_crab
+    prefab:
+      m_AssetGUID: 18d0e61a8ce75e54a9f5667b61529071
       m_SubObjectName:
       m_SubObjectType:
       m_SubObjectGUID:
