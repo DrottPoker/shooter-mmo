@@ -130,6 +130,10 @@ internal sealed record ConsumedSimulationJoinTicketResponse(
 
     public DateTime? AccountCreatedAt { get; init; }
 
+    public long BlockRevision { get; init; }
+
+    public Guid[]? BlockedAccounts { get; init; }
+
     public DateTime? ChatMutedUntil { get; init; }
 
     public string? ChatMuteReason { get; init; }
@@ -317,7 +321,10 @@ internal sealed record SimulationSessionHeartbeatRequest(
     string? RuntimeId,
     SimulationSessionHeartbeatEntry[]? Sessions);
 
-internal sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string? SessionToken);
+internal sealed record SimulationSessionHeartbeatEntry(Guid SimulationSessionId, string? SessionToken)
+{
+    public long BlockRevision { get; init; }
+}
 
 // One answer per session of a heartbeat, in the request's order.
 internal sealed record SimulationSessionHeartbeatResponse(SimulationSessionHeartbeatResult[] Sessions);
@@ -366,6 +373,10 @@ internal sealed record SimulationSessionLeaseResponse(
     // account_session_ended, or null while it is valid. The session goes on: the worker ends the
     // connection and keeps the character's body.
     public string? AccountSessionEnded { get; init; }
+
+    public long BlockRevision { get; init; }
+
+    public Guid[]? BlockedAccounts { get; init; }
 
     public DateTime? ChatMutedUntil { get; init; }
 

@@ -29,6 +29,7 @@ internal sealed class PartyFeature
     public PartyFeature(RealtimeCoreServices core, PartyRoster roster, CombatSystem combat, ProgressionReplicator progression)
     {
         this.core = core;
+        Silences = new SessionSilences(core.SessionStore);
         this.roster = roster;
         this.combat = combat;
         combat.PartyRolls.Send = SendRoll;
@@ -55,7 +56,7 @@ internal sealed class PartyFeature
         });
     }
 
-    public SessionSilences Silences { get; } = new();
+    public SessionSilences Silences { get; }
 
     public void WithdrawSilenced(ActiveSimulationSession recipient)
     {
@@ -121,8 +122,7 @@ internal sealed class PartyFeature
     {
         var from = actor.Session.CharacterId;
         if (actor.Session.IsSyntheticBot || target == actor.NetworkEntityId || !core.Presence.IsVisibleTo(peerId, target)
-            || !TryOnline(target, out var recipient) || recipient.IsSyntheticBot
-            || Silences.Contains(recipient, actor.Session.AccountId))
+            || !TryOnline(target, out var recipient) || recipient.IsSyntheticBot)
         {
             return Notice.Unavailable;
         }
@@ -165,6 +165,11 @@ internal sealed class PartyFeature
 
         var offer = new Invitation(++nextOffer, from, actor.NetworkEntityId, to, target, unchecked(Now + minute));
         recent.Enqueue(offer);
+        if (Silences.Contains(recipient, actor.Session.AccountId))
+        {
+            return Notice.Invited;
+        }
+
         offers.Add(to, offer);
         Send(target, RealtimeProtocol.EncodePartyInvitation(new RealtimePartyInvitation(offer.Id, actor.Session.CharacterName)));
         return Notice.Invited;
@@ -180,7 +185,8 @@ internal sealed class PartyFeature
 
         Withdraw(id, offer);
         if (CombatTicks.IsReached(Now, offer.Deadline)
-            || !TryOnline(offer.FromEntity, out var inviter) || inviter.CharacterId != offer.From)
+            || !TryOnline(offer.FromEntity, out var inviter) || inviter.CharacterId != offer.From
+            || Silences.Contains(actor.Session, inviter.AccountId))
         {
             return Notice.Expired;
         }

@@ -28,6 +28,10 @@ public sealed class SimulationSessionHeartbeatService(
     private readonly CommittedCarryApplier carryApplier = new(itemStateStore, sessionStore);
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
 
+    private volatile bool sendingBatches;
+
+    internal bool IsSendingBatches => sendingBatches;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(config.SimulationSessionHeartbeatInterval, time);
@@ -116,17 +120,26 @@ public sealed class SimulationSessionHeartbeatService(
         while (true)
         {
             var failed = new ConcurrentQueue<ActiveSimulationSession[]>();
-            await BoundedAsync.ForEachAsync(
-                batches,
-                config.SimulationSessionHeartbeatMaxConcurrency,
-                async (batch, token) =>
-                {
-                    if (await HeartbeatBatchAsync(batch, token))
+            sendingBatches = true;
+            try
+            {
+                await BoundedAsync.ForEachAsync(
+                    batches,
+                    config.SimulationSessionHeartbeatMaxConcurrency,
+                    async (batch, token) =>
                     {
-                        failed.Enqueue(batch);
-                    }
-                },
-                cancellationToken);
+                        if (await HeartbeatBatchAsync(batch, token))
+                        {
+                            failed.Enqueue(batch);
+                        }
+                    },
+                    cancellationToken);
+            }
+            finally
+            {
+                sendingBatches = false;
+            }
+
             if (failed.IsEmpty)
             {
                 metrics?.RecordHeartbeatRound(true);
@@ -173,9 +186,16 @@ public sealed class SimulationSessionHeartbeatService(
             batch
                 .Select(session => new SimulationSessionHeartbeatEntry(
                     session.SimulationSessionId,
-                    session.SimulationSessionToken))
+                    session.SimulationSessionToken)
+                { BlockRevision = session.BlockRevision })
                 .ToArray());
         GameServiceResult<SimulationSessionHeartbeatResponse> result;
+        // A queued batch may have waited while the registry detected an outage.
+        if (availability is { IsAvailable: false })
+        {
+            return true;
+        }
+
         var requestedTimestamp = sessionStore.GetTimestamp();
         try
         {
@@ -267,7 +287,9 @@ public sealed class SimulationSessionHeartbeatService(
             requestedTimestamp,
             TimeSpan.FromMilliseconds(lease.LeaseDurationMilliseconds),
             lease.ChatMutedUntil,
-            lease.ChatMuteReason);
+            lease.ChatMuteReason,
+            lease.BlockRevision,
+            lease.BlockedAccounts);
         if (!refreshed)
         {
             return;

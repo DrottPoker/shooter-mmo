@@ -1,6 +1,6 @@
 # Starts the production-like stack of deploy/docker-compose.production-like.yml: GameService and a
 # SimulationWorker in the Production environment behind a TLS proxy, with PostgreSQL and Redis. It
-# makes deploy/stack.env with random secrets when the file is missing, builds the two images,
+# makes deploy/stack.env with random secrets when the file is missing, builds the images,
 # starts the containers, waits until every service is healthy, and prints where the stack
 # listens. The stack is never a deployment: it runs on this machine only, and nothing here
 # assumes a real host.
@@ -26,6 +26,8 @@ if (-not (Test-Path -LiteralPath $script:DeployEnvFile)) {
     New-DeployEnvFile
     Write-DeployStep "Made deploy/stack.env with random secrets. Git ignores it, and nothing prints it."
 }
+
+Add-DeploySocialSecrets
 
 # A port that another program holds stops the start with Docker's own message, so say it first. A
 # stack that already runs holds its own ports.

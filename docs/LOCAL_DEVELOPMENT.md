@@ -29,7 +29,7 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
 ## Local Environment File
 
-GameService, SimulationWorker, and Docker Compose read local credentials and
+GameService, SocialService, SimulationWorker, and Docker Compose read local credentials and
 connection strings from the ignored `.env` file in the repository root. Create
 it once and replace every `replace-with-...` placeholder:
 
@@ -115,6 +115,7 @@ The local services use these addresses:
 | `127.0.0.1:5432` | PostgreSQL |
 | `127.0.0.1:6379` | Redis |
 | `http://localhost:5000` | GameService |
+| `ws://localhost:5010/social` | SocialService |
 | `0.0.0.0:27015/udp` | The default SimulationWorker of `local-shard-1`; clients connect to `127.0.0.1:27015` |
 | `0.0.0.0:27016/udp` | The stress arena SimulationWorker of `local-shard-2`; clients connect to `127.0.0.1:27016` |
 
@@ -131,6 +132,30 @@ optional monitoring stack, described in [Monitoring](MONITORING.md).
 Run each process in its own terminal from the repository root. `dotnet run`
 builds the project and starts it in the Development environment through its
 launch profile, which the development tools and the Admin menu need.
+
+### Run SocialService
+
+For the local social features, start the development database and run the
+initializer before starting GameService. It adds only missing social
+settings to the ignored `.env` and creates a separate database and login.
+Run it again after recreating the PostgreSQL volume.
+
+```powershell
+docker compose up -d --wait
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Initialize-SocialService.ps1
+```
+
+[Start or restart GameService](#run-gameservice), then in a separate terminal run
+
+```powershell
+dotnet run --project src/Server/SocialService
+```
+
+Expect `http://localhost:5010/health/ready` to return 200. With an HTTP
+game address the client uses the same host on port 5010. With HTTPS it
+uses WSS at the same host and port. See the
+[manual check](MANUAL_TESTING.md#social-window) and [settings](SERVICE_FEATURES.md#social-api).
+Gameplay remains available without the social process.
 
 ### Run GameService
 
@@ -318,7 +343,7 @@ PostgreSQL and Redis and keeps the data.
 ## Run The Production-Like Stack
 
 The services run as two `dotnet run` processes in the Development environment. The
-production-like stack runs the two server images in the Production environment, behind a TLS
+production-like stack runs the server images in the Production environment, behind a TLS
 proxy, with PostgreSQL and Redis that have passwords and publish no port: the way a deployment
 runs them. It runs on this machine only and assumes no real host. [Deployment](DEPLOYMENT.md)
 describes the stack, every setting, and what a real deployment needs on top. It shares no
@@ -328,13 +353,14 @@ port, container, or volume with the development stack, so both can run at once.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Start-DeployStack.ps1
 ```
 
-Expected result: the script makes `deploy/stack.env` with three random secrets when the file does
-not exist, which Git ignores and nothing prints, builds both images, starts the containers, waits
+Expected result: the script makes `deploy/stack.env` with random secrets when the file does
+not exist, which Git ignores and nothing prints, builds the images, starts the containers, waits
 until every service is healthy, copies the proxy's root certificate to
 `artifacts/deploy-stack/root-ca.crt`, and prints where the stack listens:
 
 | Address | Service |
 | --- | --- |
+| `wss://localhost:8443/social` | SocialService through the same proxy |
 | `https://localhost:8443` | GameService through the TLS proxy; trust the root certificate above to reach it |
 | `127.0.0.1:28015/udp` | The SimulationWorker of `local-shard-1`, the address it advertises |
 

@@ -12,8 +12,8 @@ $script:DeployTelemetryFile = Join-Path $script:DeployRoot "deploy/docker-compos
 $script:DeployEnvFile = Join-Path $script:DeployRoot "deploy/stack.env"
 $script:DeployPostgresVolume = "$($script:DeployProject)_postgres_data"
 
-# The services that run until they are stopped, and the one-shot job that must finish first.
-$script:DeployLongRunningServices = @("postgres", "redis", "game-service", "simulation-worker", "proxy")
+# The services that run until they are stopped, and the setup jobs they depend on.
+$script:DeployLongRunningServices = @("postgres", "redis", "game-service", "social-service", "simulation-worker", "proxy")
 
 function Write-DeployStep([string]$Message) {
     Write-Host "[deploy] $Message"
@@ -85,7 +85,7 @@ function Get-DeployEndpoints {
 # The names of the secrets that the Compose file requires, and what stands in for them in a call
 # that needs none. The stand-in is a placeholder that GameService and the worker refuse to start
 # with outside Development.
-$script:DeploySecretNames = @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET")
+$script:DeploySecretNames = @("POSTGRES_PASSWORD", "REDIS_PASSWORD", "WORKER_1_SECRET", "SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD")
 $script:DeployStandInSecret = "replace-with-a-secret-the-stack-never-started"
 
 # Runs the action with what the Compose file requires. Without the environment file, which only a
@@ -193,7 +193,15 @@ function New-DeployRandomSecret([int]$ByteCount = 24) {
     -join ($bytes | ForEach-Object { $_.ToString("x2") })
 }
 
-# Writes the environment file with three new random secrets. It never prints them.
+# Upgrade an existing stack without changing the credentials of a live volume.
+function Add-DeploySocialSecrets {
+    $missing = @("SOCIAL_SERVICE_KEY", "SOCIAL_DB_PASSWORD") | Where-Object { -not (Get-DeployEnvFileValue $_) }
+    foreach ($name in $missing) {
+        [IO.File]::AppendAllText($script:DeployEnvFile, "`n$name=$(New-DeployRandomSecret)`n", (New-Object Text.UTF8Encoding $false))
+    }
+}
+
+# Writes the environment file with new random secrets. It never prints them.
 function New-DeployEnvFile {
     $lines = @(
         "# Made by tools/New-DeploySecrets.ps1 for the production-like stack. Git ignores this file.",
@@ -201,6 +209,8 @@ function New-DeployEnvFile {
         "# alone does not change it: remove the volumes first with tools/Stop-DeployStack.ps1 -RemoveVolumes.",
         "POSTGRES_PASSWORD=$(New-DeployRandomSecret)",
         "REDIS_PASSWORD=$(New-DeployRandomSecret)",
+        "SOCIAL_SERVICE_KEY=$(New-DeployRandomSecret)",
+        "SOCIAL_DB_PASSWORD=$(New-DeployRandomSecret)",
         "# The secret of the worker deploy-worker-1: GameService holds it, and the worker presents it.",
         "WORKER_1_SECRET=$(New-DeployRandomSecret)"
     )

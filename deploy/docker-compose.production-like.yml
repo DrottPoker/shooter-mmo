@@ -28,7 +28,7 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
 
-# The image builds of the two services, which the migration job shares with GameService.
+# The service image builds, which the migration job shares with GameService.
 x-game-service-build: &game-service-build
   context: ..
   dockerfile: deploy/Dockerfile
@@ -45,6 +45,7 @@ x-game-service-environment: &game-service-environment
   AllowedHosts: localhost;game-service
   # The edge network holds the proxy and GameService only, so trusting it trusts the proxy.
   Http__TrustedProxies: ${EDGE_SUBNET:-10.213.77.0/28}
+  Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
   ServiceAuthentication__SimulationWorkers__deploy-worker-1: ${WORKER_1_SECRET:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
 
 services:
@@ -108,6 +109,50 @@ services:
     tmpfs:
       - /tmp
     restart: "no"
+    logging: *logging
+
+  social-init:
+    image: postgres:16.16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      SOCIAL_DB_PASSWORD: ${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1}
+    entrypoint: ["psql", "-X", "-h", "postgres", "-U", "shooter_mmo", "-d", "shooter_mmo", "-f", "/social.sql"]
+    volumes:
+      - ./provision-social.sql:/social.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+    <<: *hardening
+    restart: "no"
+    logging: *logging
+
+  social-service:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: social-service
+    image: shooter-mmo/social-service:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Social__GameServiceBaseUrl: http://game-service:8080
+      Social__ServiceKey: ${SOCIAL_SERVICE_KEY:?Run tools/New-DeploySecrets.ps1}
+      ConnectionStrings__Social: Host=postgres;Database=shooter_social;Username=shooter_social;Password=${SOCIAL_DB_PASSWORD:?Run tools/New-DeploySecrets.ps1};GSS Encryption Mode=Disable
+    depends_on:
+      social-init:
+        condition: service_completed_successfully
+    networks: [backend, social-edge]
+    <<: *hardening
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "dotnet", "Mmorpg.SocialService.dll", "probe", "http", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 45s
+    restart: unless-stopped
     logging: *logging
 
   game-service:
@@ -196,6 +241,7 @@ services:
     networks:
       - public
       - edge
+      - social-edge
     <<: *hardening
     tmpfs:
       - /tmp
@@ -217,6 +263,8 @@ networks:
       config:
         - subnet: ${EDGE_SUBNET:-10.213.77.0/28}
   # Everything that talks to each other behind the proxy. No route leads out of it.
+  social-edge:
+    internal: true
   backend:
     internal: true
   # Where published ports live: the proxy and the worker.

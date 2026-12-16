@@ -27,6 +27,7 @@ to check each feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 | `C` | Opens or closes the Equipment window |
 | `L` | Opens or closes the [quest log](#quests) |
 | `K` | Opens or closes the [Abilities window](#combat) |
+| `O` | Opens or closes the [Social window](#social-window) on Character Select and in the World |
 | `1` to `9`, `0` | Uses the slot of the [ability bar](#combat) |
 | `Shift`+`1` to `9`, `0` | Uses the slot of the [action bar](#combat) |
 | `Shift`, held while dragging a stack | Drags half of the stack |
@@ -1317,6 +1318,26 @@ the node's size. In the highest frames of the strokes some garments, such as a
 shirt's sleeve on the female body or a raised hood, let the skin come through by
 up to about 2 cm. A node's collision is an upright box aligned to the World axes,
 so a round trunk collides as a square.
+
+## Social Window
+
+Press `O` or choose **Social**. The shortcut rests while typing. Escape
+leaves a text field first, then closes the window. An offline indicator
+leaves gameplay available while the client reconnects.
+
+- **Friends** shows the name used to make the friendship, status, confirmed
+  character and Shard, or last visible time. Enter an exact character name
+  and choose **Add friend**. The server introduces you by your current
+  character or, at Character Select, your first character alphabetically.
+- **Requests** shows sent and received requests. Accept, decline or cancel
+  one here. **Blocked** lists account blocks by the name used to block.
+  Confirming a block removes the friendship. Unblocking does not restore it.
+- **Visible**, **Do Not Disturb** and **Invisible** follow the
+  [privacy rules](SOCIAL_SYSTEM_DESIGN.md#presence-and-privacy). After five
+  idle minutes, Away clears on keyboard or pointer activity.
+- Right-click another player's Shard chat line to start a request or
+  confirm a block. **Silence for this session** still works offline.
+  **Unsilence all** leaves permanent blocks in place.
 
 ## Parties
 

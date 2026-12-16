@@ -1,0 +1,80 @@
+using System.Net.Http.Headers;
+using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.GameService.Platform.Database;
+using Mmorpg.GameService.Platform.Hosting;
+using Mmorpg.Server.Common.Configuration;
+using Mmorpg.Server.Common.Health;
+using Mmorpg.SocialService;
+using Npgsql;
+
+if (ContainerProbe.IsProbe(args))
+{
+    Environment.ExitCode = await ContainerProbe.RunAsync(args, Console.Out, CancellationToken.None);
+    return;
+}
+
+var builder = WebApplication.CreateBuilder(args);
+var config = builder.Configuration;
+config.AddOptionalDotEnvFile(Directory.GetCurrentDirectory(), AppContext.BaseDirectory);
+config.AddEnvironmentVariables().AddCommandLine(args);
+if (config["Social:ServiceKey"] is not { Length: >= 32 } key ||
+    config.GetConnectionString("Social") is not { Length: > 0 } connectionString)
+{
+    throw new InvalidOperationException("Configure Social:ServiceKey and ConnectionStrings:Social.");
+}
+
+var db = new NpgsqlConnectionStringBuilder(connectionString)
+{
+    ApplicationName = "Mmorpg.SocialService",
+    MaxPoolSize = 24,
+    CommandTimeout = 5,
+    Timeout = 5
+};
+if (string.IsNullOrWhiteSpace(db.Database) || string.IsNullOrWhiteSpace(db.Username))
+{
+    throw new InvalidOperationException("SocialService requires a dedicated database and login.");
+}
+
+var address = new Uri(config["Social:GameServiceBaseUrl"] ?? "http://localhost:5000");
+builder.Services.AddSingleton(new PlatformOptions(db.ConnectionString, string.Empty, TimeSpan.FromSeconds(2), true));
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(db.ConnectionString));
+builder.Services.AddSingleton<DatabaseMigrationRunner>();
+builder.Services.AddSingleton<PostgresHealthProbe>();
+builder.Services.AddSingleton(_ =>
+{
+    var http = new HttpClient(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+    })
+    {
+        BaseAddress = new Uri(address, "/internal/social/"),
+        Timeout = TimeSpan.FromSeconds(4)
+    };
+    http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Social", key);
+    return http;
+});
+builder.Services.AddSingleton<GameGateway>();
+builder.Services.AddSingleton<SocialStore>();
+builder.Services.AddSingleton<SocialHub>();
+builder.Services.AddSingleton<SocialSocket>();
+builder.Services.AddHostedService<SocialMaintenance>();
+
+// No request URLs or socket payloads in the logs.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+await using var app = builder.Build();
+var runner = app.Services.GetRequiredService<DatabaseMigrationRunner>();
+await runner.ApplyUnlessAheadAsync([SocialSchema.Initial], app.Lifetime.ApplicationStopping);
+
+app.UseWebSockets(new WebSocketOptions
+{
+    KeepAliveInterval = TimeSpan.FromSeconds(15),
+    KeepAliveTimeout = TimeSpan.FromSeconds(10)
+});
+app.MapGet("/health/live", () => Results.Ok(new { service = "SocialService", status = "live" }));
+app.MapGet("/health/ready", async (PostgresHealthProbe probe, CancellationToken ct) =>
+    (await probe.CheckAsync(ct)).IsReachable
+        ? Results.Ok(new { service = "SocialService", status = "ready" })
+        : Results.StatusCode(503));
+app.Map("/social", (HttpContext context, SocialSocket socket) => socket.RunAsync(context));
+await app.RunAsync();

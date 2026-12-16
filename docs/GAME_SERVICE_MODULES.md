@@ -182,7 +182,7 @@ inside the modules.
 | Platform | `schema_migrations`; advisory locks `7104202607071600` (one migration) and `7104202611180900` (one whole migrate-and-seed) |
 | Accounts | `accounts`, `account_sessions` |
 | Characters | `characters`, including `currency`, `level`, and `experience`, `character_currency_ledger`, `character_appearances`, `character_ability_bars`, `character_action_bars`, `character_simulation_states`, and `character_data_steps` |
-| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions` |
+| Placement | `world_definitions`, `fleets`, `simulation_nodes`, `shards`, `simulation_workers`, `simulation_assignments`, `simulation_join_tickets`, `character_simulation_sessions`, `social_tickets`, `social_block_filters` |
 | Quests | `quest_catalogs`, `quest_definitions`, `character_quest_logs`, `character_active_quests`, `character_quest_progress`, and `character_completed_quests`; the quest catalog advisory lock `7104202611042200` |
 | Economy | none; the vendor profiles and tool kinds that it reads are Items' catalog tables |
 | Content | none |
@@ -1069,6 +1069,12 @@ statement that waits for a session locks one session at most, and retention
 skips locked sessions. A session that one of them waited for is checked again
 in its newest version, so a session released meanwhile is skipped.
 
+Placement keeps at most one outstanding social ticket and one filter copy
+per account. Issuing a ticket replaces the previous hash and clears up to
+64 expired tickets. Consuming deletes it atomically, then checks the exact
+account and session. A filter revision survives the last unblock to reject
+old copies. Neither table holds a session open.
+
 The session heartbeat locks its sessions in a statement of its own inside a
 short transaction and renews them in the next statement. That statement reads
 the account sessions with a snapshot taken after the lock, so it sees what a
@@ -1181,6 +1187,7 @@ topology names.
 | 55 | `202612141200_character_action_bars` | Characters |
 | 56 | `202612151200_mob_kill_currency` | Characters |
 | 57 | `202612160900_account_chat_mute` | Accounts |
+| 58 | `202612161500_social_access` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
@@ -1797,6 +1804,7 @@ the statement ids.
 | S80 | The worker ability bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterAbilityBars.SaveAsync` in `SimulationAbilityBarService`, through the shared `SimulationCharacterBarChange` |
 | S81 | Ticket consume reads the character's stored action bar | Chr R | `ICharacterActionBars.ReadAsync` in `ShardService` |
 | S82 | The worker action bar route stores a whole bar | Chr L, W | `ICharacterLocks.LockActiveForItemMutationAsync`, then `ICharacterActionBars.SaveAsync` in `SimulationActionBarService`, through the shared `SimulationCharacterBarChange` |
+| S83 | Placement checks a social session, reads its character names, current lease and mute, or looks up an exact name | Acc R, Chr R | `AccountsSql.ActiveSessions`, `AccountsSql.ChatPolicy`, `CharactersSql.ActiveCharacters`, `CharactersSql.ActiveCharactersByName` in `SocialEndpoints` |
 
 Notes on specific statements:
 

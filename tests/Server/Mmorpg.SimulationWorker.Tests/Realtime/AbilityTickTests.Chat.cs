@@ -57,13 +57,45 @@ public sealed partial class AbilityTickTests
         Assert.Equal(Outcome.Silenced, Silence(fixture, listener, id));
         Assert.Equal(0ul, Invitation(listener));
         PartyAction(fixture, sender, RealtimePartyIntentKind.Invite, listener.EntityId);
-        Assert.Equal(RealtimePartyNoticeKind.Unavailable, LatestNotice(sender));
+        Assert.Equal(RealtimePartyNoticeKind.Invited, LatestNotice(sender));
+        Assert.Equal(0ul, Invitation(listener));
         fixture.RunTick();
         Assert.Single(Chat(listener));
         Assert.Single(Chat(stranger));
         Assert.Equal(Outcome.Cleared, Silence(fixture, listener, Guid.Empty));
         Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Say));
         Assert.Equal(2, Chat(listener).Count);
+    }
+
+    [Fact]
+    public void ChatDeliveryAndPartyInvitesReadNewFiltersEvenOnAnExistingPeer()
+    {
+        using var fixture = Fixture();
+        var (sender, listener) = Pair(fixture);
+        var session = listener.Entity.Session;
+        void Apply(long revision, Guid[] blocked) => Assert.True(fixture.SessionStore.Refresh(
+            session.CharacterId, session.SimulationSessionId, session.SimulationSessionToken,
+            fixture.SessionStore.GetTimestamp(), TimeSpan.FromMinutes(5),
+            blockRevision: revision, blockedAccounts: blocked));
+
+        Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Shard));
+        Apply(2, [sender.Entity.Session.AccountId]);
+        Apply(1, []);
+        fixture.RunTick();
+        Assert.Empty(Chat(listener));
+        Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Say));
+        Assert.Empty(Chat(listener));
+        PartyAction(fixture, sender, RealtimePartyIntentKind.Invite, listener.EntityId);
+        Assert.Equal(RealtimePartyNoticeKind.Invited, LatestNotice(sender));
+        Assert.Empty(listener.Received<RealtimePartyInvitation>(RealtimeMessageType.PartyInvitation, RealtimeProtocol.TryDecodePartyInvitation));
+        Apply(3, []);
+        var packet = RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(Guid.Empty, sender.Entity.Session.CharacterName));
+        DispatchChat(fixture, listener, RealtimeMessageType.ChatSilence, packet);
+        Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Say));
+        Assert.Empty(Chat(listener));
+        Apply(5, []);
+        Assert.Equal(Outcome.Sent, Say(fixture, sender, Channel.Say));
+        Assert.Single(Chat(listener));
     }
 
     [Fact]
@@ -181,13 +213,18 @@ public sealed partial class AbilityTickTests
         ChatAction(fixture, player, RealtimeMessageType.ChatSend, RealtimeProtocol.EncodeChatSend(new RealtimeChatSend(1, channel, text)));
 
     private static Outcome Silence(CombatTickFixture fixture, CombatTickPlayer player, Guid id) =>
-        ChatAction(fixture, player, RealtimeMessageType.ChatSilence, RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(id)));
+        ChatAction(fixture, player, RealtimeMessageType.ChatSilence, RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(id, "")));
 
     private static Outcome ChatAction(CombatTickFixture fixture, CombatTickPlayer player, RealtimeMessageType type, byte[] packet)
+    {
+        DispatchChat(fixture, player, type, packet);
+        return Result(player).Outcome;
+    }
+
+    private static void DispatchChat(CombatTickFixture fixture, CombatTickPlayer player, RealtimeMessageType type, byte[] packet)
     {
         var route = fixture.Core.Registries.Routes.Authenticated.Single(entry => entry.Type == type);
         Assert.Equal(RealtimeProtocol.SocialChannel, route.Channel);
         route.Handler(new RealtimeInboundMessage(player.Peer, player.Context, type, packet, route.Channel, route.Delivery));
-        return Result(player).Outcome;
     }
 }

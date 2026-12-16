@@ -3155,6 +3155,33 @@ Give the character the Equipment Test Pack.
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
 
+## Social Window
+
+Follow [Run SocialService](LOCAL_DEVELOPMENT.md#run-socialservice) and
+the two-client [party setup](#parties). Use different accounts with at
+least one character each. No scene, prefab or Inspector edits are needed.
+
+1. On Character Select press `O`. Check Friends, Requests and Blocked.
+   Type a name with an o in it. The field keeps focus and Enter does not
+   enter the World. Escape leaves the field. Press `O` to close and reopen.
+2. Enter the other character's whole name and choose Add friend. Check
+   the privacy explanation and accept in Requests on the other client.
+   Each sees the other at Character Select. Enter the World on one client.
+   The other should see its active character and Shard after verification.
+3. In the World use `O` to choose Do Not Disturb, then Invisible. Check
+   the first status retains the location and the second shows Offline.
+   Stop SocialService with Ctrl+C. Both clients can keep playing and
+   using Shard chat. Start it again with
+   `dotnet run --project src/Server/SocialService`. Wait up to 30 seconds
+   for the next retry. The friendship returns and Invisible stays hidden.
+4. Choose Visible and join the same Shard. Right-click a received chat
+   line, choose Block and confirm. Check the friendship disappears, the
+   filter finishes saving and chat and party invitations stop. Unsilence
+   all must leave the block in force. Reconnect as a different character
+   on the blocked account. The same restrictions apply.
+5. On Blocked choose Unblock. After the worker heartbeat chat can arrive
+   again. No friendship returns until a new request is accepted.
+
 ## Shard Chat
 
 Use the [party setup](#parties) with two accounts in sight on Local Shard 1.

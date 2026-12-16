@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Placement.Contracts;
 using Mmorpg.GameService.Placement.Development;
@@ -24,6 +25,10 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, SocialAuthenticationHandler>(
+            SocialAuthenticationHandler.Policy, _ => { });
+        services.AddAuthorizationBuilder().AddPolicy(SocialAuthenticationHandler.Policy, policy =>
+            policy.AddAuthenticationSchemes(SocialAuthenticationHandler.Policy).RequireAuthenticatedUser());
         services.AddSingleton(options);
         services.AddSingleton(options.Worlds);
         services.AddSingleton(options.DevelopmentSimulationBots);
@@ -55,6 +60,7 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapSimulationEndpoints();
+        endpoints.MapSocialEndpoints();
         endpoints.MapDevelopmentSimulationBotEndpoints(options.DevelopmentSimulationBots);
     }
 }

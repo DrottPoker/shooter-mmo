@@ -70,6 +70,9 @@ public sealed class ActiveSimulationSessionStore(TimeProvider? timeProvider = nu
                 ForgetAccountSessionEndLocked(session.SimulationSessionId);
                 sessionsByCharacterId[session.CharacterId] = session with
                 {
+                    BlockRevision = Math.Max(session.BlockRevision, existingSession.BlockRevision),
+                    BlockedAccounts = session.BlockRevision < existingSession.BlockRevision
+                        ? existingSession.BlockedAccounts : session.BlockedAccounts,
                     JoinedAt = existingSession.JoinedAt,
                     IsReconnect = true
                 };
@@ -238,7 +241,9 @@ public sealed class ActiveSimulationSessionStore(TimeProvider? timeProvider = nu
         long requestedTimestamp,
         TimeSpan leaseDuration,
         DateTime? chatMutedUntil = null,
-        string? chatMuteReason = null)
+        string? chatMuteReason = null,
+        long blockRevision = 0,
+        Guid[]? blockedAccounts = null)
     {
         lock (syncRoot)
         {
@@ -253,8 +258,11 @@ public sealed class ActiveSimulationSessionStore(TimeProvider? timeProvider = nu
             }
 
             var lease = new SessionLease(requestedTimestamp, leaseDuration);
+            var changed = blockRevision > session.BlockRevision && blockedAccounts is not null;
             sessionsByCharacterId[characterId] = session with
             {
+                BlockRevision = changed ? blockRevision : session.BlockRevision,
+                BlockedAccounts = changed ? blockedAccounts : session.BlockedAccounts,
                 Lease = lease,
                 ChatMutedUntil = chatMutedUntil,
                 ChatMuteReason = chatMuteReason,

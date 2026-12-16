@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "717c6d44763ec3100643aa4bc55b37202441a656cc09cbb00c904402bc62dd4c",
+  "revision": "5bea5a86900e753a21a6aa3fccc17b78d1cc2b3854b59eb7abca6ccb0412ac73",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -2107,6 +2107,166 @@
     {
       "key": "ui/quests/tracker-ready",
       "text": "Ready to turn in"
+    },
+    {
+      "key": "ui/social/accept",
+      "text": "Accept"
+    },
+    {
+      "key": "ui/social/add",
+      "text": "Add friend"
+    },
+    {
+      "key": "ui/social/away",
+      "text": "Away"
+    },
+    {
+      "key": "ui/social/block",
+      "text": "Block"
+    },
+    {
+      "key": "ui/social/blocked",
+      "text": "Blocking removes the friendship and applies to all characters on the account."
+    },
+    {
+      "key": "ui/social/blocks",
+      "text": "Blocked"
+    },
+    {
+      "key": "ui/social/cancel",
+      "text": "Cancel"
+    },
+    {
+      "key": "ui/social/clear",
+      "text": "Back"
+    },
+    {
+      "key": "ui/social/confirm",
+      "text": "Confirm block"
+    },
+    {
+      "key": "ui/social/decline",
+      "text": "Decline"
+    },
+    {
+      "key": "ui/social/dnd",
+      "text": "Do Not Disturb"
+    },
+    {
+      "key": "ui/social/empty-blocks",
+      "text": "No blocked accounts."
+    },
+    {
+      "key": "ui/social/empty-friends",
+      "text": "No friends yet. Enter a character name to send a request."
+    },
+    {
+      "key": "ui/social/empty-requests",
+      "text": "No open requests."
+    },
+    {
+      "key": "ui/social/friends",
+      "text": "Friends"
+    },
+    {
+      "key": "ui/social/hidden",
+      "text": "You appear offline to friends. Your character stays visible in the World."
+    },
+    {
+      "key": "ui/social/hint",
+      "text": "Exact character name"
+    },
+    {
+      "key": "ui/social/incoming",
+      "text": "Received"
+    },
+    {
+      "key": "ui/social/invisible",
+      "text": "Invisible"
+    },
+    {
+      "key": "ui/social/last",
+      "text": "Last seen {time}"
+    },
+    {
+      "key": "ui/social/limited",
+      "text": "Too many actions. Please wait a moment."
+    },
+    {
+      "key": "ui/social/next",
+      "text": "Next"
+    },
+    {
+      "key": "ui/social/offline",
+      "text": "Offline"
+    },
+    {
+      "key": "ui/social/online",
+      "text": "Online"
+    },
+    {
+      "key": "ui/social/outage",
+      "text": "Social is unavailable. Reconnecting automatically."
+    },
+    {
+      "key": "ui/social/pending",
+      "text": "Saving Shard filters..."
+    },
+    {
+      "key": "ui/social/previous",
+      "text": "Previous"
+    },
+    {
+      "key": "ui/social/privacy",
+      "text": "Friends can see your active character and Shard unless you are invisible."
+    },
+    {
+      "key": "ui/social/quiet",
+      "text": "Social alerts are silent. Friends can still see your character and Shard."
+    },
+    {
+      "key": "ui/social/remove",
+      "text": "Remove"
+    },
+    {
+      "key": "ui/social/requests",
+      "text": "Requests"
+    },
+    {
+      "key": "ui/social/retry",
+      "text": "Social offline"
+    },
+    {
+      "key": "ui/social/select",
+      "text": "Character Select"
+    },
+    {
+      "key": "ui/social/sent",
+      "text": "Sent"
+    },
+    {
+      "key": "ui/social/title",
+      "text": "Social"
+    },
+    {
+      "key": "ui/social/toggle",
+      "text": "Social [O]"
+    },
+    {
+      "key": "ui/social/unavailable",
+      "text": "That action is unavailable. Check the name or try again later."
+    },
+    {
+      "key": "ui/social/unblock",
+      "text": "Unblock"
+    },
+    {
+      "key": "ui/social/visible",
+      "text": "Visible"
+    },
+    {
+      "key": "ui/social/world",
+      "text": "In World"
     },
     {
       "key": "ui/transitions/boarded-mouth",

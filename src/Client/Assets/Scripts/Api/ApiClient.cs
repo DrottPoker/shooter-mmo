@@ -7,6 +7,12 @@ using UnityEngine.Networking;
 
 namespace Mmorpg.Client.Api
 {
+    [Serializable]
+    public sealed class SocialTicket
+    {
+        public string ticket;
+    }
+
     // The GameService call that issues a join ticket for a character on a shard: the one call
     // that entering a World shares with the reconnect, which tests replace.
     public interface IJoinTicketApi
@@ -137,6 +143,13 @@ namespace Mmorpg.Client.Api
                 sessionToken,
                 onSuccess,
                 onError);
+        }
+
+        public IEnumerator CreateSocialTicket(string address, string sessionToken,
+            Action<SocialTicket> onSuccess, Action<ApiError> onError)
+        {
+            return SendJson("POST", CombineUrl(address, "/api/social/tickets"),
+                null, sessionToken, onSuccess, onError);
         }
 
         public IEnumerator GetCharacters(

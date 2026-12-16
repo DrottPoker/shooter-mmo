@@ -5,6 +5,9 @@ namespace Mmorpg.GameService.Accounts.Contracts;
 // value. The fragments use their own aliases so they never collide with the caller's.
 public static class AccountsSql
 {
+    public static string ActiveSessions(Func<string, string> isHeld) =>
+        $"(select id, account_id from account_sessions s where {IsActiveSession("s", isHeld)})";
+
     public const string ChatPolicy = "(select id, created_at, chat_muted_until, chat_mute_reason from accounts)";
 
     // The one rule of whether an account session is active, over the account session row with

@@ -12,9 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first three slices](#first-slices) are playable on a single Shard.
-Parties, shared rewards and Shard chat are **Implemented**.
-SocialService is still planned. [Decisions](#decisions) are settled.
+The [first four slices](#first-slices) are playable. Parties, shared rewards,
+Shard chat, account friendships, presence and blocking are **Implemented**.
+Private conversations, reports and Shard invitations remain planned. [Decisions](#decisions) are settled.
 The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
@@ -294,14 +294,15 @@ called world chat, because several Shards run the same
 - Say also appears in a speech bubble above a visible speaker. Players can
   turn bubbles off and keep reading Say in the window. Both views use the
   same delivered message and respect the Say filter and blocks.
-- Later slices add `Send message`, `Add friend`, permanent `Block` and
-  `Report`. Private messages will use the same window.
+- A player can also open the [Social window](GAME_FEATURES.md#social-window)
+  from a sender's name to add a friend or confirm a permanent block.
+  Private messaging and reports are planned.
 
 ## Friends And Private Messages
 
 ### Friends
 
-**Proposed**
+**Implemented**
 
 - Friendship is between accounts. A player adds a friend by the name of any of
   its characters, which is unique across the game, and the other player accepts
@@ -309,14 +310,14 @@ called world chat, because several Shards run the same
 - The request explains that friends can see the character the player is
   using, subject to [presence and privacy](#presence-and-privacy).
 - A request is open for 30 days. An account has at most 200 friends and 50 open
-  requests that it sent.
+  requests that it sent. Up to 200 incoming requests can wait for an answer.
 
 ### Presence And Privacy
 
-**Proposed**
+**Implemented**
 
-Only friends see account presence. At character select the Shard list shows
-which friends play on each Shard. SocialService applies the same visibility
+Only friends see account presence. The friends list shows the confirmed Shard. The
+Shard list itself will show friends with Shard invitations. SocialService applies the same visibility
 rules there, in the friends list, in notifications and in invitations.
 A block takes precedence over every preference.
 
@@ -342,13 +343,13 @@ A block takes precedence over every preference.
 
 ### Blocking
 
-**Proposed**
+**Implemented**
 
 - Blocking is between accounts too, so another character does not get around
   it. An account blocks at most 200 others.
 - Blocking ends a friendship, hides presence both ways and stops friend
-  requests, Shard invitations and private messages. SocialService answers
-  the blocked player as if the other were offline.
+  requests. The same restriction will apply to Shard invitations and private
+  messages. A blocked request gets the same answer as an unknown name.
 - On the Shard the worker checks the sender's account against each recipient's
   filter before sending chat or a party invitation. This covers queued sends
   and characters created after the block. The sender gets no indication that
@@ -364,8 +365,10 @@ A block takes precedence over every preference.
   cannot overwrite newer ones.
 - A player can silence an account for the current session even while
   SocialService is down. Choosing `Block` in the World also silences that
-  account immediately on the worker, covering the wait for the next filter.
-  Unblocking lifts the silence when the worker applies the new revision.
+  local sender immediately through recent delivery evidence or a matching
+  online character name. This temporary silence covers the next filter or
+  45 seconds. The permanent filter lasts until an explicit unblock reaches
+  the worker. A separate session silence still lasts for that session.
 - A permanent block stays pending until SocialService has saved it and
   GameService has acknowledged the copy. SocialService retries unconfirmed
   changes after an outage, including an empty list after the last unblock.
@@ -446,9 +449,9 @@ A party invitation is a separate action after arrival.
 ## SocialService
 
 SocialService is an ASP.NET Core process, `src/Server/SocialService`, with one
-instance at first. What it needs of GameService's hosting, migration runner, and
-health checks moves to a shared server project when it is built, rather than
-being copied.
+instance. It shares the configuration and container probe in Server.Common
+and the migration runner and PostgreSQL probe in GameService.Platform.
+See [Social API](SERVICE_FEATURES.md#social-api) for the contract.
 
 ### Connecting
 
@@ -462,9 +465,8 @@ being copied.
    characters, and its chat mute.
 4. On login and reconnect the client replaces its social state with a fresh
    snapshot of preferences, friends, visible presence, requests and blocks.
-   The conversation list loads in pages with unread counts and receipt
-   markers. Subsequent updates carry changes only. A reconnect refreshes
-   open conversations from stored history.
+   Subsequent updates carry changes only. Conversation history and receipts
+   belong to [private messages](#private-messages).
 
 An account has one connection, and a newer one replaces the older. The client
 connects after the login and stays connected at character select and in the
@@ -474,7 +476,7 @@ out of the game.
 
 ### The Social Heartbeat
 
-**Proposed**
+**Implemented**
 
 SocialService checks each connected account session with GameService every
 15 seconds, including players at character select. It spreads batches of
@@ -489,10 +491,9 @@ coalesce. Only GameService confirms the character and Shard.
 - A missed check makes location unknown. Friends see no stale Shard or
   invitation option. Visible accounts show as Online until verified.
   Invisible and blocked accounts stay hidden.
-- If GameService stops answering, only friends already connected can
-  exchange private messages. Each connection has 45 seconds from its last
-  successful validation, initially the ticket check. The earlier deadline
-  governs the conversation. The last known mute still applies. Failed
+- If GameService stops answering, each connection has 45 seconds from its last
+  successful validation, initially the ticket check. The last known mute
+  still applies. Failed
   retries never extend the deadline. SocialService closes each unverified
   connection at its deadline and requires a fresh ticket.
 
@@ -502,7 +503,7 @@ GameService needs no address for SocialService.
 
 ### Slow Connections And Load Tests
 
-**Proposed**
+**Implemented** queue rules. Capacity testing across Shards remains planned.
 
 - Send a presence update only when the view allowed for that friend changes.
   Keep just the latest pending state for each friend. Recheck visibility
@@ -527,13 +528,11 @@ GameService needs no address for SocialService.
 
 | Table | Holds |
 | --- | --- |
-| Friendships | The two accounts, and since when |
-| Friend requests | Who asked whom, and until when |
-| Blocks | Who blocked whom and which character the player blocked by name |
-| Block filter revisions | Each account's latest revision and the revision GameService has acknowledged, even for an empty list |
-| Account preferences | Visibility, last visible time and who may send private messages |
-| Private messages | Server id, sender's send id, participants, sender's character name, conversation order, text and time |
-| Conversation state | Each participant's mute preference and the delivery and read state of each message |
+| `contacts` | One account pair and the introduction names. Accepting replaces the request expiry with a friendship start time. |
+| `blocks` | Opaque reference, owner, target and name at the time of the block |
+| `preferences` | Visibility, last visible time, current filter revision and last acknowledged revision |
+
+Private messages and conversation state are planned.
 
 Accounts and characters are named by their GameService ids, without foreign
 keys, because they live in another database. Names are asked from GameService
@@ -600,6 +599,8 @@ does not depend on a report succeeding.
 
 ## When A Part Is Down
 
+The table includes planned messaging, reporting and invitations.
+
 | Down | Still works | Does not work |
 | --- | --- | --- |
 | SocialService | Parties, shared kills, all Shard channels, Shard reports, confirmed blocks and session silencing | Friends, presence, private messages, private reports, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
@@ -637,7 +638,7 @@ Each slice is playable by itself. The first three need no new process.
    and world boss credit for healers.
 3. **Implemented**. Shard chat with channels, optional Say bubbles, account and character
    limits, session silencing, chat mutes and a chat workload for stress tests.
-4. SocialService with tickets, session checks, bounded queues, friends,
+4. **Implemented**. SocialService with tickets, session checks, bounded queues, friends,
    account blocks, Shard filters, presence and privacy controls.
 5. Private conversations with history, receipts, notification preferences
    and load tests across Shards.

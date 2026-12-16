@@ -13,7 +13,7 @@ namespace Mmorpg.Client.Networking
         event Action<RealtimeChatResult> ChatResultReceived;
         event Action Cleared;
         bool TrySend(RealtimeChatSend request);
-        bool TrySilence(Guid messageId);
+        bool TrySilence(Guid messageId, string pendingName = "");
     }
 
     internal sealed class ChatConnection : IChatConnection, IRealtimeSessionScoped
@@ -46,9 +46,9 @@ namespace Mmorpg.Client.Networking
             return sender.TrySendIntent(request, RealtimeProtocol.EncodeChatSend, "Chat", null, Guid.Empty);
         }
 
-        public bool TrySilence(Guid messageId)
+        public bool TrySilence(Guid messageId, string pendingName = "")
         {
-            return sender.TrySendIntent(new RealtimeChatSilence(messageId), RealtimeProtocol.EncodeChatSilence,
+            return sender.TrySendIntent(new RealtimeChatSilence(messageId, pendingName), RealtimeProtocol.EncodeChatSilence,
                 "Chat silence", null, Guid.Empty);
         }
 

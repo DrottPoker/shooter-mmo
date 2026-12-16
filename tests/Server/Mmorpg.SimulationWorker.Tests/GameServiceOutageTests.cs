@@ -463,7 +463,8 @@ public sealed class GameServiceOutageTests
                     await Task.Delay(2, timeout.Token);
                 }
 
-                quiet = GameService.InFlight == 0
+                // A periodic timer stays armed while its batch is still preparing the HTTP call.
+                quiet = !sessionHeartbeat.IsSendingBatches && GameService.InFlight == 0
                     && (minimumHeartbeats == 0 || GameService.Heartbeats.Length >= minimumHeartbeats)
                     && (Time.PendingTimers >= 3 || (idleTimers < 3 && Lifetime.StopRequested.Task.IsCompleted))
                         ? quiet + 1

@@ -207,6 +207,37 @@ internal sealed class ChatFeature
             return;
         }
 
+        if (!limits.CanChangeFilter(session.AccountId))
+        {
+            Reply(message.Peer, 0, Outcome.SlowDown);
+            return;
+        }
+
+        if (request.PendingName.Length > 0)
+        {
+            // Only affect this recipient. Never confirm whether a name is on this Shard.
+            var target = evidence.SenderOf(request.MessageId, session.AccountId);
+            if (target is null)
+            {
+                foreach (var context in core.Peers.Contexts)
+                {
+                    if (context.Session is { } candidate &&
+                        string.Equals(candidate.CharacterName, request.PendingName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        target = candidate.AccountId;
+                        break;
+                    }
+                }
+            }
+
+            if (target is { } other && other != session.AccountId && invitations.Silences.Add(session, other, pending: true))
+            {
+                invitations.WithdrawSilenced(session);
+            }
+
+            return;
+        }
+
         if (request.MessageId == Guid.Empty)
         {
             invitations.Silences.Clear(session.SimulationSessionId);
@@ -235,7 +266,7 @@ internal sealed class ChatFeature
     {
         limits.Prune();
         evidence.Prune();
-        invitations.Silences.Prune(core.SessionStore);
+        invitations.Silences.Prune();
         foreach (var context in core.Peers.Contexts)
         {
             if (context.Session is not { } session || !core.SessionStore.TryGet(session.CharacterId, out var current)
@@ -244,6 +275,7 @@ internal sealed class ChatFeature
                 continue;
             }
 
+            invitations.WithdrawSilenced(current);
             var until = MuteDeadline(current);
             if (until != context.ChatMuteDeadline && core.Peers.TryGetCurrentPeer(context, out var peer))
             {

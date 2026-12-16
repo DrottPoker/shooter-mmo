@@ -156,7 +156,8 @@ internal sealed class SessionService(
 
     public async Task<AccountSessionAuthenticationResult> ResolveTokenAsync(
         string token,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool extend = true)
     {
         var tokenHash = TokenGenerator.HashToken(token);
 
@@ -185,7 +186,7 @@ internal sealed class SessionService(
             with extended_session as (
                 update account_sessions account_session
                 set expires_at = {AccountSessionActivity.EndSql("account_session")}
-                where account_session.token_hash = @TokenHash
+                where @Extend and account_session.token_hash = @TokenHash
                   and {AccountSessionActivity.ExtendsSql("account_session", references)}
                 returning account_session.expires_at
             )
@@ -205,7 +206,7 @@ internal sealed class SessionService(
         var session = await connection.QuerySingleOrDefaultAsync<AccountSessionAuthenticationRow>(
             new CommandDefinition(
                 sql,
-                AccountSessionActivity.EndParameters(options, new { TokenHash = tokenHash }),
+                AccountSessionActivity.EndParameters(options, new { TokenHash = tokenHash, Extend = extend }),
                 cancellationToken: cancellationToken));
 
         if (session is null)

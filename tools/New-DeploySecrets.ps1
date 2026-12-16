@@ -15,7 +15,8 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "DeployStackCommon.ps1")
 
 if ((Test-Path -LiteralPath $script:DeployEnvFile) -and -not $Force) {
-    Write-DeployStep "deploy/stack.env exists and is kept."
+    Add-DeploySocialSecrets
+    Write-DeployStep "Existing secrets kept. Added any missing social settings."
     exit 0
 }
 
@@ -28,5 +29,5 @@ if ($Force -and (Test-DeployDocker)) {
 }
 
 New-DeployEnvFile
-Write-DeployStep "Made deploy/stack.env with three new random secrets."
+Write-DeployStep "Made deploy/stack.env with new random secrets."
 exit 0

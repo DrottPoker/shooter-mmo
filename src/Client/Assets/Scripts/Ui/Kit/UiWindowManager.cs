@@ -17,6 +17,7 @@ namespace Mmorpg.Client.Ui
         ToggleEquipment,
         ToggleQuestLog,
         ToggleAbilities,
+        ToggleSocial,
         ToggleDebugMenu,
         ToggleAdminMenu
     }
@@ -97,7 +98,7 @@ namespace Mmorpg.Client.Ui
         }
 
         // Called by the composition root before the component is activated. Without a local
-        // player, as on the entry screens, the keyboard's Escape is the only key. With a focus,
+        // player, as on the entry screens, the keyboard handles Escape and Social. With a focus,
         // world keys rest while the player types or a modal window is open.
         public void Initialize(
             UiTheme uiTheme,
@@ -398,6 +399,11 @@ namespace Mmorpg.Client.Ui
             if (input == null || !input.IsConfigured)
             {
                 var keyboard = Keyboard.current;
+                if (keyboard != null && keyboard.oKey.wasPressedThisFrame)
+                {
+                    Press(UiCommand.ToggleSocial, typing);
+                }
+
                 if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
                 {
                     Press(UiCommand.Cancel, typing);
@@ -429,6 +435,11 @@ namespace Mmorpg.Client.Ui
             if (input.ToggleQuestLogPressedThisFrame)
             {
                 Press(UiCommand.ToggleQuestLog, typing);
+            }
+
+            if (input.ToggleSocialPressedThisFrame)
+            {
+                Press(UiCommand.ToggleSocial, typing);
             }
 
             if (input.ToggleAbilitiesPressedThisFrame)

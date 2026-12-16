@@ -15,7 +15,7 @@ namespace Mmorpg.SharedTests
             r.Vector("Social/ChatResult/sample", RealtimeMessageType.ChatResult, () => RealtimeProtocol.EncodeChatResult(
                 new RealtimeChatResult(1, RealtimeChatOutcome.Sent, 0)));
             r.Vector("Social/ChatSilence/sample", RealtimeMessageType.ChatSilence, () => RealtimeProtocol.EncodeChatSilence(
-                new RealtimeChatSilence(G(1))));
+                new RealtimeChatSilence(G(1), "A")));
             r.Rejects("Social/ChatSend/unknown", Wire.Message(RealtimeMessageType.ChatSend).U64(1).U8(4).U8(0).U8(0));
             r.RejectsEncode("Social/ChatSend/long", () => RealtimeProtocol.EncodeChatSend(
                 new RealtimeChatSend(1, RealtimeChatChannel.Say, new string('A', 401))));

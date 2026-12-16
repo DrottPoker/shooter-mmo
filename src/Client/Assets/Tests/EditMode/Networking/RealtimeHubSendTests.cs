@@ -82,7 +82,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 yield return new SendCase(
                     "TrySilence",
                     hub => hub.Chat.TrySilence(G(99)),
-                    () => RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99))),
+                    () => RealtimeProtocol.EncodeChatSilence(new RealtimeChatSilence(G(99), "")),
                     RealtimeProtocol.SocialChannel,
                     DeliveryMethod.ReliableOrdered);
                 yield return new SendCase(
