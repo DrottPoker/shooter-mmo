@@ -78,7 +78,12 @@ public sealed class WorldBoxIndexTests
     {
         volume = new WorldVolumeDocument
         {
-            minimumX = x, maximumX = x + 2, minimumY = y, maximumY = y + 2, minimumZ = z, maximumZ = z + 1
+            minimumX = x,
+            maximumX = x + 2,
+            minimumY = y,
+            maximumY = y + 2,
+            minimumZ = z,
+            maximumZ = z + 1
         }
     };
 }
