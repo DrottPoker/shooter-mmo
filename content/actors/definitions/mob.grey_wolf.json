@@ -1,7 +1,7 @@
 {
     "id": "mob.grey_wolf",
-    "displayName": "Grey Wolf",
-    "examineText": "A shy grey wolf. It keeps its distance unless provoked.",
+    "displayName": "Wary Frostwolf",
+    "examineText": "A cautious frostwolf. It keeps its distance unless provoked.",
     "kind": "mob",
     "factionId": "wild",
     "disposition": "neutral",

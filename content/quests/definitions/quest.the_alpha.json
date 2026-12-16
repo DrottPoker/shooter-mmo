@@ -13,7 +13,7 @@
     "tags": [
         "development"
     ],
-    "offerText": "The pack follows an alpha, a scarred brute that lairs southwest of the woods. Kill it and bring me its fang as proof.",
+    "offerText": "The pack follows an alpha, a dark-coated frostwolf that lairs southwest of the woods. Kill it and bring me its fang as proof.",
     "progressText": "The alpha still lives. I can hear the pack at night.",
     "completionText": "That is the alpha's fang, no doubt about it. The woods will be quieter now. Take your pick from the armory.",
     "startItems": [],
@@ -24,7 +24,7 @@
                 {
                     "id": "feral_alpha",
                     "kind": "kill",
-                    "text": "Feral Alpha slain",
+                    "text": "Frostwolf Alpha slain",
                     "count": 1,
                     "actorIds": [
                         "mob.feral_alpha"

@@ -27,6 +27,8 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.IdleClip)]
+        [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.AttackClip)]
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.WalkClip)]
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.RunClip)]
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.DeathClip)]
@@ -74,7 +76,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // A build that changes nothing rewrites nothing: the controller, the prefabs, and the
-        // Feral Alpha's material stay exactly as they are on disk.
+        // Frostwolf Alpha's material stay exactly as they are on disk.
         [Test]
         public void BuildingTheCreaturesAgainRewritesNothing()
         {
@@ -277,7 +279,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(tint.r, Is.LessThan(coat.r));
             Assert.That(tint.g, Is.LessThan(coat.g));
             Assert.That(tint.b, Is.LessThan(coat.b));
-            // The Feral Wolf shows the wolf's own material.
+            // The Frostwolf shows the wolf's own material.
             Assert.That(
                 AssetDatabase.LoadAssetAtPath<Material>(CreaturePresentationBuilder.FeralWolfPlaceholderMaterial),
                 Is.Null);
@@ -410,7 +412,7 @@ namespace Mmorpg.Client.Tests.EditMode
             CreatureLocomotion.Evaluate(0f, 1f, Walk, Run, WalkCycle, RunCycle, out _, out rate);
             Assert.That(rate, Is.EqualTo(CreatureLocomotion.MinimumRate));
 
-            // The Feral Alpha's longer strides cover the same ground in fewer steps.
+            // The Frostwolf Alpha's longer strides cover the same ground in fewer steps.
             CreatureLocomotion.Evaluate(Walk, 1.3f, Walk, Run, WalkCycle, RunCycle, out blend, out rate);
             Assert.That(blend, Is.EqualTo(Walk));
             Assert.That(rate, Is.EqualTo(1f / 1.3f).Within(1e-5f));

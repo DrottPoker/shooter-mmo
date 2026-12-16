@@ -26,7 +26,8 @@ BLENDER_OPTIONS = {"--background", "--factory-startup", "--python-use-system-env
 scene = load("art_pipeline/scene.py", "ArtPipelineError", "parse_args")
 texture = load("art_pipeline/texture.py", "DYE_LEVEL")
 content = load("art_pipeline/content.py", "PROOF_EDITS")
-cli = load("art_pipeline_cli.py", "_parser", "_bodies", "_pairs", "_held_attachments", texture=texture, content=content)
+cli = load("art_pipeline_cli.py", "_parser", "_bodies", "_pairs", "_held_attachments",
+           "_prepare_clip_export", texture=texture, content=content)
 
 
 def subcommands() -> dict[str, argparse.ArgumentParser]:
@@ -45,6 +46,17 @@ def powershell(*names: str) -> str:
 
 def all_powershell(*leave_out: str) -> str:
     return "\n".join(path.read_text(encoding="utf-8") for path in sorted(ART_SCRIPTS.glob("*.ps1")) if path.name not in leave_out)
+
+
+class ClipExportTests(unittest.TestCase):
+    def test_an_unplayed_rig_gets_an_animation_block_only_for_clips(self):
+        prepared = []
+        rig = types.SimpleNamespace(animation_data_create=lambda: prepared.append("Wolf"))
+        for kind, clips in [("static", ""), ("skinned", ""), ("skinned", "Walk,Run"), ("animations", "Idle")]:
+            args = argparse.Namespace(kind=kind, clips=clips, roots="Wolf")
+            cli._prepare_clip_export(args, {"Wolf": rig})
+            self.assertEqual(prepared, ["Wolf"] if clips else [])
+            prepared.clear()
 
 
 class ScriptArgumentTests(unittest.TestCase):

@@ -120,7 +120,7 @@ load.
 | High cover | `(±20, 0, 17)`, 4 by 3 by 0.8 m | |
 | Service booth | Mira at `(0, 0, 25)` facing the spawn | Trade, bank, recovery, insurance, and quests |
 | Gathering field | Nine Iron Veins, 3 by 3, 4 m apart, centered at `(24, 0, 0)` | Shared veins for gathering contention |
-| Wolf pen | X `-31` to `-17`, Z `-7` to `7`, 2 m walls with a 5 m opening to the east | Four Feral Wolves patrol inside and attack players near the opening |
+| Wolf pen | X `-31` to `-17`, Z `-7` to `7`, 2 m walls with a 5 m opening to the east | Four Frostwolves patrol inside and attack players near the opening |
 | Platform | 1 m high, X `4` to `16`, Z `-27` to `-21` | A 10 degree ramp from the north and four 0.25 m stairs from the south |
 
 ## Development World 2: Test World
@@ -143,7 +143,7 @@ each direction, 30 to 110 m from the town, so every zone is a short walk away.
 | 172 m away       | guards, houses   | range lane       |
 +------------------+------------------+------------------+
 | Wolf woods       | Meadow           | Quarry           |
-| wolves and the   | Grey Wolves,     | seven Iron Veins |
+| wolves and the   | Wary Frostwolves | seven Iron Veins |
 | alpha lair       | oak grove        | the mine mouth   |
 +------------------+------------------+------------------+
 ```
@@ -278,9 +278,9 @@ and walking back reverses it.
 
 | Element | Position or area | Notes |
 | --- | --- | --- |
-| Feral Wolves | Five in the spawn area X/Z `-120` to `-90` | They patrol `(-116, -116)`, `(-94, -110)`, `(-100, -92)`, and `(-118, -96)` |
+| Frostwolves | Five in the spawn area X/Z `-120` to `-90` | They patrol `(-116, -116)`, `(-94, -110)`, `(-100, -92)`, and `(-118, -96)` |
 | Trees | 16 trees around the wolf area | Trunks collide; crowns only block the view |
-| Alpha lair | A ring of seven rocks around `(-160, 0, -160)`, open to the northeast | The Feral Alpha boss stands in the middle |
+| Alpha lair | A ring of seven rocks around `(-160, 0, -160)`, open to the northeast | The Frostwolf Alpha boss stands in the middle |
 
 ### Quarry
 
@@ -302,7 +302,8 @@ on flat ground away from every Mob, road, and building.
 
 The meadow south of the town is open ground with six greybox trees, for crowds of
 bots and players. A Rabbit waits at `(8, 0, -64)` on its northern edge. See
-[the manual check](MANUAL_TESTING.md#rabbit). Three Grey Wolves, defensive Mobs that only fight back, stand
+[the manual check](MANUAL_TESTING.md#rabbit). Three Wary Frostwolves, defensive
+Mobs that only fight back, stand
 in its spawn area X `-20` to `-4`, Z `-100` to `-84`, so a yellow nameplate can
 be seen and a Mob can be fought without being attacked first. East of them, toward the quarry, the oak grove holds four Oak
 Trees, the resource nodes that a Woodcutting Axe chops down, at `(38, 0, -80)`,
@@ -501,7 +502,7 @@ Its passages are two cells, 4 m, wide. The heights are the map's levels of
 | --- | --- | --- | --- |
 | Entry | X `304` to `328`, Z `1062` to `1068`, narrower at its north | 4 | The kit's `Frame` of `quarry-mine-mouth`'s end 1 in its west wall, the opening at Z `1064.3` to `1065.7` on the wall's line X `304`; a torch |
 | Passage to the hall | X `324` to `328`, from the entry south to Z `1042`, then east into the hall | 4 | A torch on its west wall; timber sets |
-| Hall | X `334` to `362`, Z `1034` to `1052`, its south corners cut | 4 | Four `Pillar`s at `(341, 1039)`, `(349, 1039)`, `(341, 1047)`, and `(349, 1047)`; two torches; three Feral Wolves at `(344, 1042.5)`, `(353, 1038)`, and `(344, 1049)` |
+| Hall | X `334` to `362`, Z `1034` to `1052`, its south corners cut | 4 | Four `Pillar`s at `(341, 1039)`, `(349, 1039)`, `(341, 1047)`, and `(349, 1047)`; two torches; three Frostwolves at `(344, 1042.5)`, `(353, 1038)`, and `(344, 1049)` |
 | Ledge | X `334` to `362`, Z `1052` to `1056`, its north corners cut | 6.5 | A shelf 2.5 m above the hall along its north side, its edge toward the hall a 2.5 m face; a torch |
 | Ramp | X `360` to `362`, Z `1042` to `1052` | 4 to 6.5 | Five ramp cells along the hall's east wall that rise north onto the ledge, 0.5 m per cell |
 | Climb | X `378` to `382`, from the passage east of the hall at Z `1036` north to Z `1084` | 4 to 9 | Ten ramp cells, Z `1046` to `1066`, rise 5 m toward the north; dark |

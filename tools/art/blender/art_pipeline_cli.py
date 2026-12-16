@@ -374,6 +374,12 @@ def _sheet_check(name: str, band: str, covers: bool, units: check_cache.Units):
     return checked
 
 
+def _prepare_clip_export(args, objects) -> None:
+    # Blender skips all actions on a rig without an AnimData block, even with All Actions on.
+    if args.kind in ("skinned", "animations") and args.clips:
+        objects[args.roots].animation_data_create()
+
+
 def _rest_bones(labels: list[str]) -> None:
     """Puts every armature exactly at rest with the scene at frame 0, so the FBX export, which writes the
     bones as they are posed, writes no residue of the checks, whether they were computed or cached."""
@@ -795,6 +801,7 @@ def main() -> int:
             # What the garment cage and garments read from the body, so a change of only its images
             # leaves them as they are.
             print(f"ART_FIT {body_files.fingerprint(bpy.data.objects[roots[0]], bodies.source_body(roots[0]))}")
+        _prepare_clip_export(args, bpy.data.objects)
         # Only a building, an underground room, and an underground kit carry lights.
         lit = args.building or args.underground_room or args.underground_kit
         export_fbx(args.kind, args.target, lights=lit)

@@ -62,7 +62,7 @@ temporary. The checked-in actor definitions are in
 
 `NPC` and `Mob` are not interchangeable. An NPC is not a generic name for every
 non-player character. A Mob is the canonical name for a combat enemy such as a
-Feral Wolf. A vendor, quest giver, crafter, trainer, banker, or city guard is an
+Frostwolf. A vendor, quest giver, crafter, trainer, banker, or city guard is an
 NPC. A resource node is neither: it is a world object that players gather from,
 and it reuses the actor content, spawn, identity, interest, interaction, and
 lease foundation unchanged.

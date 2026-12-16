@@ -407,7 +407,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 view.RemoveSelectedCombatProfiles();
                 Assert.That(view.Workspace.Catalog.combatProfiles.Select(profile => profile.id), Does.Contain("mob.feral_alpha"));
                 Assert.That(view.StatusType, Is.EqualTo(UnityEngine.UIElements.HelpBoxMessageType.Warning));
-                Assert.That(view.StatusText, Does.Contain("Feral Alpha (mob.feral_alpha)"));
+                Assert.That(view.StatusText, Does.Contain("Frostwolf Alpha (mob.feral_alpha)"));
 
                 Assert.That(view.RenameCombatProfile("mob.feral_wolf", "mob.wolf"), Is.True);
                 Assert.That(WolfProfileIds(view), Is.EqualTo(new[] { "mob.wolf", "mob.wolf" }));
@@ -464,7 +464,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
         // Switching from values to a Power keeps the values within rounding, and back gives the
         // values that the Power gave; each switch is one undo step. A Mob of Power 0, here the
-        // Feral Wolf lowered to 10 health, has no Power that gives its values back, so its switch
+        // Frostwolf lowered to 10 health, has no Power that gives its values back, so its switch
         // is refused.
         [Test]
         public void SwitchingBetweenValuesAndPowerKeepsTheValuesAsOneUndoStepEach()
@@ -675,7 +675,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 .text;
         }
 
-        // The Feral Wolf with 10 health instead of 50: 1.3 x sqrt(10 x 72.2) - 50 is below 0, so
+        // The Frostwolf with 10 health instead of 50: 1.3 x sqrt(10 x 72.2) - 50 is below 0, so
         // its Power is 0.
         private void LowerTheFeralWolfToPowerZero()
         {

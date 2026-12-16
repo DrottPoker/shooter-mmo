@@ -21,12 +21,12 @@
     "presentationArchetypes": [
         {
             "id": "mob.feral_alpha",
-            "displayName": "Feral Alpha",
+            "displayName": "Frostwolf Alpha",
             "actorKind": "mob"
         },
         {
             "id": "mob.feral_wolf",
-            "displayName": "Feral Wolf",
+            "displayName": "Frostwolf",
             "actorKind": "mob"
         },
         {

@@ -42,9 +42,9 @@ Implemented:
   their stats and their [Gear Power](#gear-power), and the Equipment window
   shows the character's.
 - Mobs that patrol, detect players, chase, attack, and walk home past their
-  leash, with loot, corpses, and respawn: the Feral Wolf and the Feral Alpha
+  leash, with loot, corpses, and respawn: the Frostwolf and the Frostwolf Alpha
   boss. The first player who damages a Mob tags it and alone may loot it,
-  while the Feral Alpha gives every player who damaged it a loot roll of their
+  while the Frostwolf Alpha gives every player who damaged it a loot roll of their
   own.
 - A durable character level that gates equipment. Characters gain experience
   from Mob kills and quest rewards and level up, with an experience bar and a
@@ -420,7 +420,7 @@ describes. Gear gives a character its strength through stats.
   their damage, and the Mobs of today keep their values. Armor on gear is a
   small number, on the scale of a hit and not of health, which is why a point
   of it is worth more than a point of Health. With the leather pieces and the
-  helm, 11 Armor, a Feral Wolf deals about 30 % less, the Feral Alpha about
+  helm, 11 Armor, a Frostwolf deals about 30 % less, the Frostwolf Alpha about
   22 % less, and an Iron Sword about 16 % less.
 - The list grows. A later system brings its own stats, such as the elemental
   resistances and a threat multiplier.
@@ -1252,7 +1252,7 @@ with drinking for mana, no style gets free recovery during a fight.
 
 ## Mobs And Encounters
 
-Implemented: the Feral Wolf, the Feral Alpha boss, and the defensive Grey Wolf
+Implemented: the Frostwolf, the Frostwolf Alpha boss, and the defensive Wary Frostwolf
 with the Mob rules below, one attack each, and no abilities. How a Mob is
 defined, scheduled, and
 respawned is in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md), and
@@ -1297,7 +1297,7 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
   the experience split and how players share the loot.
 - Selected world bosses have no tag. Damage dealers and qualifying healers
   within the same range receive individual credit and personal loot.
-- The Feral Alpha is the first boss: stronger than a wolf, slower to return,
+- The Frostwolf Alpha is the first boss: stronger than a wolf, slower to return,
   with a durable corpse, and with contributor credit.
 - Player and Mob values are tuned together: the starting weapon values keep a
   duel between equally equipped characters inside the PvP time-to-kill target,
@@ -1331,10 +1331,10 @@ it is.
   Power, because that is what a weapon's damage counts. So the Mob's Power is
   1.3 times the square root, less the base health of a character, and never
   below 0. A Mob with much health and little damage thereby fights weaker than
-  the sum of its values says. The Feral Alpha, with 240 health and 7-12 damage
+  the sum of its values says. The Frostwolf Alpha, with 240 health and 7-12 damage
   every 2.4 seconds, has a defensive side of 240 and an offensive side of
-  about 79, so its Power is 1.3 x sqrt(240 x 79) - 50, about 129. A Feral
-  Wolf, with 50 health and 4-9 damage every 1.8 seconds, has Power 28. A Mob
+  about 79, so its Power is 1.3 x sqrt(240 x 79) - 50, about 129. A Frostwolf,
+  with 50 health and 4-9 damage every 1.8 seconds, has Power 28. A Mob
   that comes out below 0 has Power 0: any armed character beats it.
 - Level and Power are separate. Two Mobs of one level may have different
   Powers, and an elite has far more Power than an ordinary Mob of its level.

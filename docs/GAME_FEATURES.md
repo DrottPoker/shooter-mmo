@@ -314,8 +314,8 @@ Every world action goes through one menu, as in RuneScape:
 - The menu lists every target under the pointer, up to 100 m from the camera,
   nearest first, and never targets hidden behind solid geometry. Each target's
   actions come first, then `Walk here`, then `Examine` for each target. A wolf in
-  front of an Iron Vein gives `Attack Feral Wolf`, `Mine Iron Vein`, `Walk here`,
-  `Examine Feral Wolf`, `Examine Iron Vein`, and `Cancel`.
+  front of an Iron Vein gives `Attack Frostwolf`, `Mine Iron Vein`, `Walk here`,
+  `Examine Frostwolf`, `Examine Iron Vein`, and `Cancel`.
 - An NPC or resource node offers one option per capability, in the order its
   content lists them, with the verb from the content, such as `Quests`,
   `Talk-to`, `Trade`, `Bank`, `Recover`, `Insure`, and `Craft` for Mira the
@@ -335,14 +335,15 @@ Every world action goes through one menu, as in RuneScape:
   player tagged offers only `Examine`.
 - `Walk here` is always offered and walks to the ground under the pointer.
 - `Examine` shows the target's short description from the actor content in the
-  message area in the bottom left corner, such as "A lean, hungry wolf. It eyes
-  you like a meal." A corpse shows "The remains of <name>." The area shows the
+  message area in the bottom left corner, such as "Ice crystals rise from its white
+  ruff. Its pale blue eyes follow your every move." A corpse shows "The remains
+  of <name>." The area shows the
   newest five messages, and each fades out after 12 seconds. A target the player
   cannot reach also leaves a message there.
 - Target names are colored by kind: NPCs and Mobs yellow, objects such as
   resource nodes cyan, corpses orange, and other characters white.
 - Next to the pointer, the left-click option is shown with the number of other
-  options, such as `Attack Feral Wolf / 3 more options`. Bare ground shows
+  options, such as `Attack Frostwolf / 3 more options`. Bare ground shows
   nothing.
 - The menu closes when an option or `Cancel` is chosen, on a click elsewhere in
   the world, on `Escape`, or when the pointer moves a short distance away from
@@ -571,7 +572,7 @@ with an altar, and a stair there leads back up. A timber frame in the quarry's
 east rock wall is the mouth of a mine, a large natural cave whose walls of
 painted rock are only 2.5 m high, so the camera sees over them, with timber sets
 holding the roof along its passages: a lit passage leads to a hall with
-four rock pillars, three Feral Wolves, and a ledge up a ramp, and from there dark
+four rock pillars, three Frostwolves, and a ledge up a ramp, and from there dark
 passages climb 5 m to a sharp bend, cross a deep black chasm on a timber bridge
 between stone curbs, and
 lead to a shaft whose ladder climbs to open ground in the World's south-east
@@ -1034,12 +1035,12 @@ death, in its body and look, wearing the garments still in it. A wolf lies on
 its side. A Rabbit folds its legs, closes its eyes and settles on its side.
 A Scorpion folds its legs and drops its tail to the ground. A
 corpse without a model of its own is a capsule. A player corpse lasts 5 minutes,
-also when it is empty. A Feral Wolf's or Scorpion's corpse lasts 2 minutes,
-and the Feral Alpha's lasts 10 minutes.
+also when it is empty. A Frostwolf's or Scorpion's corpse lasts 2 minutes,
+and the Frostwolf Alpha's lasts 10 minutes.
 
 When someone tags a Mob, players outside that character's party at the
 first hit see a grey nameplate. They may still fight it. At death the
-eligible players nearby share the kill. The Feral Alpha gives damage
+eligible players nearby share the kill. The Frostwolf Alpha gives damage
 dealers and qualifying healers individual credit. See
 [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills).
 
@@ -1076,7 +1077,7 @@ complete state has arrived, and `Close` and `Loot All` below them.
   contents, and onto your empty Bag slot equips it with everything in it. An
   empty corpse Bag, such as a spare one from the corpse inventory, drops into an
   empty slot like any item.
-- A live Mob corpse, such as a Feral Wolf's, cannot take an item back, so its loot
+- A live Mob corpse, such as a Frostwolf's, cannot take an item back, so its loot
   fills an empty slot or tops up a stack of the same item in the inventory or
   the equipment, but never swaps, and it gives only whole stacks.
 - Bank and Recovery Storage items cannot enter a corpse, and an equipped item
@@ -1129,7 +1130,7 @@ real corpse from an offline character with the development item tools; see
   Character Bank, Recovery Storage, insurance, quests, and crafting, the City
   Guards dialogue and training, and Sergeant Hale at the outpost of Development
   World 2 quests. Every NPC and resource node is invulnerable.
-- The Feral Wolf, Grey Wolf, Feral Alpha, and Scorpion fight as described in
+- The Frostwolf, Wary Frostwolf, Frostwolf Alpha, and Scorpion fight as described in
   [Combat](#combat).
 - Resource nodes are gathered: Iron Veins and Oak Trees; see
   [Gathering](#gathering).
@@ -1172,7 +1173,8 @@ personal, and its progress survives death, leaving, and Shard switches.
   is not offered.
 - Choosing an entry shows the quest's text, below it
   `Recommended Gear Power 250` when the quest's author recommends one, the
-  current objectives with their progress, such as `Feral Wolves slain 3/5`, and the rewards: Gold, items, and
+  current objectives with their progress, such as `Frostwolves slain 3/5`, and
+  the rewards: Gold, items, and
   the items to choose one of. An offer already counts the carried items of a
   collect objective, such as `Wolf Pelts 1/3`. `Accept` takes the quest and gives its start items,
   `Complete` turns it in once a reward is chosen and the rewards fit, which the
@@ -1186,7 +1188,7 @@ personal, and its progress survives death, leaving, and Shard switches.
   them, and collect objectives count the carried items. A quest item that a Mob
   drops lies in the corpse of the player whose quest needs it.
 - The game messages report every change: `Quest accepted: <quest>`, progress
-  such as `Feral Wolves slain 3/5` or, for carried items, `Wolf Pelts 2/3`,
+  such as `Frostwolves slain 3/5` or, for carried items, `Wolf Pelts 2/3`,
   `Quest updated: <quest>` when a quest moves to its next step, after the last
   count of the step it finished, such as `Iron Ore mined 5/5`,
   `<quest> is ready to turn in.` once a quest is done, also when looting its last
@@ -1530,7 +1532,7 @@ Combat is target based and server authoritative:
     and reduce damage with Armor or Magic Defense. Today's Mobs have none of
     them, so their bites are never critical and they never dodge, block, or
     reduce damage. With the Leather Jerkin, Nasal Helm, Leather Boots, and
-    Leather Gloves, 11 Armor, a Feral Wolf's bites deal about 30 percent less.
+    Leather Gloves, 11 Armor, a Frostwolf's bites deal about 30 percent less.
 - Dying is described in [Death](#death).
 - Abilities, as [Ability System Design](ABILITY_SYSTEM_DESIGN.md) describes,
   are used from the ability bar, described below, on the target. Heavy Strike
@@ -1740,22 +1742,24 @@ Combat is target based and server authoritative:
   screens, ends above them, and a window beside them at the edge of the screen
   grows down to just above the experience bar's row; what does not fit
   scrolls, such as a full Bank.
-- Feral Wolves are aggressive: a Feral Wolf notices a living character within
-  8 m that it can see, runs to it at 4.5 m/s, and bites for 4 to 9 every 1.8
+- Frostwolves have a white ruff, a dark blue mask and turquoise ice crystals
+  along their backs. The alpha is larger and darker than the rest of the pack.
+- A Frostwolf charges any living character it sees within 8 m. It runs at
+  4.5 m/s and bites for 4 to 9 damage every 1.8
   seconds. A wolf hit by a character always fights back. A wolf that is lured more than 30 m
   from where the fight started, or that neither bites nor is hit for 10 seconds,
   turns back home, cannot be damaged on the way, and arrives with full health.
   Wolves walk their patrol path between fights.
-- A Feral Wolf is level 2, has 50 health, drops a Wolf Pelt and sometimes Bronze
-  Arrows, and returns after 30 seconds. The Feral Alpha boss is level 5, has 240
+- A Frostwolf is level 2, has 50 health, drops a Wolf Pelt and sometimes Bronze
+  Arrows, and returns after 30 seconds. The Frostwolf Alpha boss is level 5, has 240
   health, notices characters within 10 m, bites for 7 to 12 every 2.4 seconds,
   drops three Wolf Pelts and sometimes a Copper Ring in a durable corpse, and
   returns after 300 seconds. In Development World 2 five wolves live in the wolf
-  woods southwest of the town, and the Feral Alpha stands in its lair; in
+  woods southwest of the town, and the Frostwolf Alpha stands in its lair; in
   Development World 1 four wolves patrol a pen west of the spawn.
-- The Grey Wolf is a defensive level 1 wolf with the Feral Wolf's model, health,
-  bite, and loot. It never attacks first, but a Grey Wolf hit by a character
-  fights back like a Feral Wolf. Three Grey Wolves stand in the meadow south of
+- The Wary Frostwolf is a defensive level 1 wolf with the Frostwolf's model, health,
+  bite, and loot. It never attacks first, but a Wary Frostwolf hit by a character
+  fights back like a Frostwolf. Three Wary Frostwolves stand in the meadow south of
   the town in Development World 2.
 - The level 1 Rabbit in the [meadow](DEVELOPMENT_WORLDS.md#meadow) is passive.
   It ignores nearby players. When attacked it hops away for up to about 6 m,

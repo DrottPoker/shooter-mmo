@@ -113,7 +113,7 @@ Every quest definition has:
   chooses one.
 - Texts: the offer, the progress text that the turn-in NPC says while the quest
   is not ready, the completion text, and one line per objective, such as
-  `Feral Wolves slain`.
+  `Frostwolves slain`.
 - Whether the quest is repeatable.
 - Content tags for authoring and filters, such as the area a quest belongs to.
 
@@ -134,9 +134,9 @@ every World. A quest NPC offers its quests wherever a World places it.
   progress refers to it, a kind with the fields of that kind, a required count,
   and its line of text.
 
-A short quest has one step, such as `Kill 5 Feral Wolves`. A longer one walks
-the player through a small story: `Talk to the guard`, then `Kill 5 Feral
-Wolves`, then return to the giver.
+A short quest has one step, such as `Kill 5 Frostwolves`. A longer one walks
+the player through a small story: `Talk to the guard`, then `Kill 5 Frostwolves`,
+then return to the giver.
 
 ### Requirements And Availability
 
@@ -576,10 +576,10 @@ as [UI And UX Principles](GAME_DESIGN.md#ui-and-ux-principles) describes:
   current step's objectives and their progress, shows the selected quest's text,
   offers `Abandon` with a confirmation, and lists the completed quests.
 - The tracker on the right side of the screen shows the objectives of the active
-  quests, such as `Feral Wolves slain 3/5`, and `Ready to turn in` for a quest
+  quests, such as `Frostwolves slain 3/5`, and `Ready to turn in` for a quest
   that is done.
 - The game message panel reports every change: an accepted quest, progress such
-  as `Feral Wolf slain 3/5`, a completed step, a quest ready to turn in, a
+  as `Frostwolves slain 3/5`, a completed step, a quest ready to turn in, a
   completed or abandoned quest, and a quest drop in a corpse.
 
 ## Development Tools

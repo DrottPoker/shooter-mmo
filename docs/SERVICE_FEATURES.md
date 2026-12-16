@@ -2515,8 +2515,8 @@ in `content/actors/catalog.json`:
   2 m/s. A failed or completed route ends the flight. The Mob stays vulnerable
   and resumes its routine without the heal or credit reset of `Evade`.
 - An aggressive brain detects the nearest living player within its detection
-  range, 8 m for Feral Wolves and Scorpions and 10 m for the Feral Alpha,
-  with line of sight. The Grey Wolf's defensive brain `mob.defensive` detects no one.
+  range, 8 m for Frostwolves and Scorpions and 10 m for the Frostwolf Alpha,
+  with line of sight. The Wary Frostwolf's defensive brain `mob.defensive` detects no one.
   An attack starts a fight for either of these brains, even one the Mob dodges and
   that deals, tags, and credits nothing: its attacker stands in the damage
   ledger with 0 damage. Every spawn of a Mob carries its
