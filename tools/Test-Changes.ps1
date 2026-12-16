@@ -104,6 +104,7 @@ if ($Compact -and -not ($VerifyRules -or $CiGate)) {
 #   unity-restore    tools/ci/Test-UnityCommon.ps1
 #   crowd            tools/ci/Test-ClientCrowdCommon.ps1
 #   art-views        tools/ci/Test-ArtViews.ps1
+#   ci-images        the integration and BuildKit manifests in the CI workflow
 #   observability    tools/Verify-Observability.ps1
 #   deploy           tools/Verify-Deployment.ps1
 #   verify-content   the item catalog, world collision, world actor, quest catalog, ability catalog, and
@@ -129,6 +130,8 @@ $rules = @(
         Checks = @("none"); Reason = "documentation"; SkipsCi = $true },
     @{ Pattern = '^(deploy/.+|\.dockerignore|\.gitignore|\.github/workflows/deploy-smoke\.yml|tools/(Initialize-SocialService|New-DeploySecrets|Start-DeployStack|Stop-DeployStack|Test-DeployStack|Verify-Deployment|DeployStackCommon)\.ps1)$'
         Checks = @("deploy"); Reason = "the production-like stack: its Compose file, Dockerfile, build context, and secrets are checked without starting it; the weekly workflow starts it" },
+    @{ Pattern = '^\.github/workflows/ci\.yml$'
+        Checks = @("ci-images", "all-tests", "observability", "deploy"); Reason = "CI container images, integration tests and deployment checks" },
     @{ Pattern = '^(\.github/.+|\.mcp\.json|\.env\.example|docker-compose\.yml|docker-compose\.stack-stress\.yml)$'
         Checks = @("none"); Reason = "read by no local check; CI runs its own workflow" },
     @{ Pattern = '^docker-compose\.test\.yml$'
@@ -716,6 +719,7 @@ try {
     if ($full -or $tokens.Contains("deps")) { Write-Host "  dependency policy" }
     if ($full -or $tokens.Contains("art")) { Write-Host "  art assets" }
     if ($full -or $tokens.Contains("blender-python")) { Write-Host "  art pipeline Python tests" }
+    if ($tokens.Contains("ci-images")) { Write-Host "  CI image manifests" }
     if ($full -or $tokens.Contains("observability")) { Write-Host "  observability configuration" }
     if ($full -or $tokens.Contains("deploy")) { Write-Host "  deploy files" }
     if ($runDotNet) {
@@ -789,8 +793,23 @@ try {
             (Invoke-Native $python (@($pythonArguments) + @("-m", "unittest", "discover", "-s", (Join-Path $repositoryRoot "tools/art/blender/tests")))) -eq 0
         }
     }
+    $monitoringArguments = @()
+    if ($tokens.Contains("ci-images")) {
+        $monitoringArguments = @("-PreferMirror")
+        $null = Invoke-Check "CI image manifests" {
+            $workflow = Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot ".github/workflows/ci.yml")
+            $images = [regex]::Matches($workflow, '(?m)^\s*(?:image:|driver-opts: image=)\s*(mirror\.gcr\.io/\S+)')
+            if ($images.Count -lt 3) { throw "Expected the PostgreSQL, Redis and BuildKit images in the CI workflow." }
+            foreach ($image in $images) {
+                $reference = $image.Groups[1].Value
+                Write-Host $reference
+                if ((Invoke-Native "docker" @("buildx", "imagetools", "inspect", $reference, "--format", "{{.Manifest.Digest}}")) -ne 0) { return $false }
+            }
+            $true
+        }
+    }
     if ($full -or $tokens.Contains("observability")) {
-        $null = Invoke-Check "Observability configuration" { (Invoke-Script "Verify-Observability.ps1") -eq 0 }
+        $null = Invoke-Check "Observability configuration" { (Invoke-Script "Verify-Observability.ps1" $monitoringArguments) -eq 0 }
     }
     if ($full -or $tokens.Contains("deploy")) {
         $null = Invoke-Check "Deploy files" { (Invoke-Script "Verify-Deployment.ps1") -eq 0 }

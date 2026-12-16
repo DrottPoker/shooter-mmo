@@ -278,11 +278,12 @@ jobs:
       MMORPG_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=shooter_mmo_tests;Username=shooter_mmo_tests;Password=shooter_mmo_tests_password
       MMORPG_TEST_REDIS: 127.0.0.1:6379
 
+    # Use Google's public Docker Hub mirror to avoid shared runner pull limits.
     # PostgreSQL keeps its data in memory, as in docker-compose.test.yml, because the
     # tests create a database per test.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_DB: shooter_mmo_tests
           POSTGRES_USER: shooter_mmo_tests
@@ -296,7 +297,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -367,7 +368,7 @@ jobs:
       # docker-compose.observability.yml.
       - name: Verify the monitoring stack configuration
         shell: pwsh
-        run: ./tools/Verify-Observability.ps1
+        run: ./tools/Verify-Observability.ps1 -PreferMirror
 
   # Builds the server images of deploy/Dockerfile and pushes them nowhere: the check is that
   # they still build, with the same pinned base images, the locked restore, and a Release publish.
@@ -392,6 +393,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Build the GameService image
         uses: docker/build-push-action@v7

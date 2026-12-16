@@ -300,7 +300,7 @@ as [Documentation Changes](#documentation-changes) describes:
 | `Integration tests (items)` | `Category=Integration` in `Mmorpg.GameService.Items.Tests` |
 | `Integration tests (other)` | `Category=Integration` in every other test project |
 | `Observability configuration` | `tools/Verify-Observability.ps1`: the collector and Prometheus configuration, the promtool alert rule tests, and the Grafana dashboard JSON, with the images pinned in `docker-compose.observability.yml` |
-| `Server images` | `tools/Verify-Deployment.ps1`, which checks the deploy files, and the build of both server images of `deploy/Dockerfile` with Docker Buildx and a layer cache, pushed nowhere |
+| `Server images` | `tools/Verify-Deployment.ps1`, which checks the deploy files, and the build of all three server images of `deploy/Dockerfile` with Docker Buildx and a layer cache, pushed nowhere |
 | `Unity quality gate` | `tools/Run-UnityTests.ps1`: the Unity EditMode and PlayMode suites, on the self-hosted Windows runner |
 
 The backend job runs art verification, formatting and the unit tests together
@@ -315,6 +315,13 @@ must have succeeded in the first attempt of the same repository's CI run
 for the second parent. Missing evidence, a rerun, a skipped job or a failed
 lookup runs the checks again. This never changes the checks required to merge.
 
+Hosted runners use the public Docker Hub mirror at `mirror.gcr.io` for
+PostgreSQL, Redis and BuildKit to avoid shared pull limits. Monitoring tries
+the same mirror first, then Docker Hub if a pinned version is missing.
+Changes to the CI workflow select these manifest checks and monitoring
+images in `tools/Test-Changes.ps1`, along with the integration and deploy
+checks. Normal local Compose runs use their original image names.
+
 The two integration jobs start their own PostgreSQL, with its data in memory,
 and Redis service containers. NuGet packages are cached by `actions/setup-dotnet`
 from the `packages.lock.json` files. Every test project writes one TRX file to
@@ -323,7 +330,7 @@ fails the job when any test in them did not run or pass. Each job uploads its
 `TestResults` folder as an artifact. The observability job needs no .NET and
 runs the pinned Collector and Prometheus images through the runner's Docker.
 The images job needs no .NET either: it checks the deploy files and builds the
-two images with the layer cache of the Actions cache, so a change that leaves
+three images with the layer cache of the Actions cache, so a change that leaves
 the project and lock files alone only compiles and copies.
 
 ### Documentation Changes
