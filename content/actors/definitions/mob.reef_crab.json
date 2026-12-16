@@ -1,0 +1,42 @@
+{
+    "id": "mob.reef_crab",
+    "displayName": "Reef Crab",
+    "examineText": "Turquoise barnacles cling to its shell. One claw pinches, the other could crack a rock.",
+    "kind": "mob",
+    "factionId": "wild",
+    "disposition": "neutral",
+    "presentationArchetypeId": "mob.reef_crab",
+    "damagePolicy": "damageable",
+    "tags": [
+        "creature",
+        "wild"
+    ],
+    "interactionBounds": {
+        "centerX": 0.0,
+        "centerY": 0.3,
+        "centerZ": 0.11,
+        "sizeX": 1.58,
+        "sizeY": 0.6,
+        "sizeZ": 1.27
+    },
+    "collisionBounds": {
+        "centerX": 0.0,
+        "centerY": 0.0,
+        "centerZ": 0.0,
+        "sizeX": 0.0,
+        "sizeY": 0.0,
+        "sizeZ": 0.0
+    },
+    "capabilities": [],
+    "activityProfileId": "mob.standard",
+    "respawnProfileId": "mob.normal",
+    "corpsePersistenceMode": "live",
+    "corpseLifetimeSeconds": 120.0,
+    "level": 2,
+    "experiencePercent": 100,
+    "combatProfileId": "mob.reef_crab",
+    "brainProfileId": "mob.defensive",
+    "locomotionProfileId": "mob.reef_crab",
+    "lootProfileId": "mob.reef_crab",
+    "killCredit": "tag"
+}

@@ -3350,6 +3350,7 @@ In Development World 2, five Frostwolves patrol the wolf woods southwest of
 town, the Frostwolf Alpha stands in its lair at `(-160, 0, -160)`, and three
 defensive Wary Frostwolves stand in the meadow south of town around
 `(-12, 0, -92)`. A [Scorpion](#scorpion) guards the approach to the quarry.
+A [Reef Crab](#reef-crab-and-mob-appearances) lives on the beach.
 Give the character the Equipment Test Pack.
 
 ### Bow Combat Loop
@@ -3482,12 +3483,9 @@ its Mob Power shows only in the Mob table.
 
 1. Print the Mob table:
    `dotnet run --project tools/MobTable --configuration Release`. Expected
-   result: three rows sorted by Mob Power, each with the multiplier `100 %`,
-   no stats (`-`), and `values` in the `Written` column, because every shipped
-   profile is written with values: `mob.feral_wolf`, level 2, 50 health, `4-9`
-   every `1.8 s`, DPS `3.61`, Mob Power `28.1`; `mob.grey_wolf`, level 1,
-   with the same profile and the same values; and `mob.feral_alpha`, level 5,
-   240 health, `7-12` every `2.4 s`, DPS `3.96`, Mob Power `129.2`.
+   result is six rows sorted by Mob Power with a multiplier of `100 %`.
+   The Rabbit comes first, then the two smaller wolves, the Reef Crab and
+   the Scorpion at Power `28.1`, then the Frostwolf Alpha at Power `129.2`.
 2. For a local test, stop GameService and SimulationWorker, and in
    `content/actors/catalog.json` give the `mob.feral_wolf` combat profile the
    stats `{ "statId": "armor", "value": 20 }` and
@@ -4163,6 +4161,28 @@ three or four of them kill a lone archer in about 10 seconds.
 3. Defeat it. Its legs fold and its ears settle as it falls on its side.
    It holds that pose briefly and disappears without loot or experience. Check that
    the Rabbit respawns at its original spot after 30 seconds.
+
+### Reef Crab And Mob Appearances
+
+1. [Run the local stack and client](LOCAL_DEVELOPMENT.md#backend-services).
+   Join Development World 2 on Local Shard 1 with a character ready for
+   combat. Go to the [beach](DEVELOPMENT_WORLDS.md#waterside) near `(-168, 3.5, 132)`. The Reef Crab has a red shell, amber eyes and two
+   different claws. It idles without attacking nearby players.
+2. Attack the crab and move away a few meters. It runs sideways. Stop and
+   watch three attacks. The narrow claw snaps, the large claw swings down,
+   then the narrow claw snaps again. Each strike has one combat result.
+3. Defeat the crab. Its body sinks as the legs fold and its claws settle
+   on the ground. Its shell stays on top throughout. On the sloping beach,
+   check from the side that the legs and claws follow the sand as the body
+   becomes a corpse. Loot 1 Gold.
+4. In a local test, follow the [material variant steps](ART_PIPELINE.md#prefabs)
+   for `M_Mob_GreyWolf`. Give the variant a distinct tint and a second wolf
+   texture. Rebuild the creature presentations and rejoin. Only the Wary
+   Frostwolves and their corpses should change. Revert both overrides.
+5. With the Editor open, run
+   `./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter CreaturePresentationTests`.
+   Expect all tests to pass, including the sideways run, upright collapse,
+   attack alternation and material checks.
 
 ### Scorpion
 

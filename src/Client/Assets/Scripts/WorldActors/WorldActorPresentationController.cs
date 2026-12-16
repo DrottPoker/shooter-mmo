@@ -732,6 +732,10 @@ namespace Mmorpg.Client.WorldActors
             }
 
             view.Initialize(actor);
+            if (view is MobView living && living.Creature != null)
+            {
+                BindCreatureGround(living.Creature);
+            }
 
             // A Mob that walked off its pose while its prefab loaded is shown where it is next.
             if (view is MobView created && MissedAMove(actor, missedMoves))
@@ -778,6 +782,11 @@ namespace Mmorpg.Client.WorldActors
             model.SetParent(transform, true);
             falls.Add(new CreatureFall(
                 archetype, creature.transform.position, Time.time, creature.SecondsIntoDeath, model.gameObject));
+        }
+
+        internal void BindCreatureGround(CreatureAnimator creature)
+        {
+            creature.BindGround(realtimeMovement?.MovementSession);
         }
 
         internal void ExpireFalls(float now)

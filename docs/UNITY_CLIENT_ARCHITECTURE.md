@@ -5522,6 +5522,11 @@ move faster than 20 m/s as a placement, and drives the Animator of the prefab's
 `Model` child. `CreaturePresentationBuilder` builds a controller per model
 with the names in `CreatureLocomotion`.
 
+The Reef Crab's model follows the walkable surface normal under its root.
+The living Mob and its corpse tilt only the visual child. Their network pose
+and interaction bounds stay unchanged. A change of pose or streamed collision
+revision refreshes the normal. Without a surface the model stays upright.
+
 - **Idle** below 0.1 m/s.
 - **Locomotion** blends `Walk` and `Run` on `Speed` at the patrol and chase
   speeds of the model's locomotion profile.
@@ -5530,9 +5535,10 @@ with the names in `CreatureLocomotion`.
   feet stay planted. A larger model, such as the Frostwolf Alpha at 1.3 times the
   size, takes longer strides and plays its clips slower at the same speed. The
   walk never plays slower than 0.3 times, so a Mob that slows to a stop does not
-  move in slow motion. For a model with a single `Hop` clip, Locomotion plays
-  it directly. The rate is the measured speed divided by the authored hop
-  speed at the model's scale, with the same minimum rate.
+  move in slow motion. With a single gait, Locomotion plays `Hop` or `Run`
+  directly at the measured speed divided by the full speed at the model's
+  scale, with the same minimum rate. The crab turns sideways in the run clip
+  while its actor root follows the server heading.
 - **Attack** on the `Attack` trigger, which `CombatProjectilePresentation` sets
   when the Mob's `AttackReleased` event arrives. It plays over whatever the Mob
   does and returns to it at its end. When the model also has an

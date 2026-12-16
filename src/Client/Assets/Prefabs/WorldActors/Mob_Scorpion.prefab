@@ -30,7 +30,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 3875825526286795260}
+  - {fileID: 4035237833154275203}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &4946003446920876033
@@ -45,10 +45,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a6b053e2b647ac74fb2c6c9a09815264, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Mmorpg.Client.Gameplay::Mmorpg.Client.Gameplay.CreatureAnimator
-  animator: {fileID: 7145416090335222662}
+  animator: {fileID: 7989429416492891641}
   walkSpeed: 0.8
   runSpeed: 2.4
---- !u!1001 &3621751421093422615
+--- !u!1001 &4578667755177099368
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -108,6 +108,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 600191002288641872, guid: f67cb6eb8d8f5994b9a5999c40838e2e, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value:
+      objectReference: {fileID: 2100000, guid: a19741777cc785a4c895a8fe0d2e4b8c, type: 2}
     - target: {fileID: 919132149155446097, guid: f67cb6eb8d8f5994b9a5999c40838e2e, type: 3}
       propertyPath: m_Name
       value: Model
@@ -121,13 +125,13 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: f67cb6eb8d8f5994b9a5999c40838e2e, type: 3}
---- !u!4 &3875825526286795260 stripped
+--- !u!4 &4035237833154275203 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: f67cb6eb8d8f5994b9a5999c40838e2e, type: 3}
-  m_PrefabInstance: {fileID: 3621751421093422615}
+  m_PrefabInstance: {fileID: 4578667755177099368}
   m_PrefabAsset: {fileID: 0}
---- !u!95 &7145416090335222662 stripped
+--- !u!95 &7989429416492891641 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: f67cb6eb8d8f5994b9a5999c40838e2e, type: 3}
-  m_PrefabInstance: {fileID: 3621751421093422615}
+  m_PrefabInstance: {fileID: 4578667755177099368}
   m_PrefabAsset: {fileID: 0}

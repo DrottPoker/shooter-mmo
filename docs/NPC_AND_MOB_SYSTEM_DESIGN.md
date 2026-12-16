@@ -199,7 +199,7 @@ Every Mob references a combat, brain, and locomotion profile in
 | --- | --- | --- |
 | Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range, stats, stat multiplier, or a Power with weights in place of the health, damage, and stats | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model); the stats, the multiplier, and the Power follow the rules below |
 | Brain | aggression (`aggressive` or `defensive`), detection range, leash range, give-up time | An aggressive brain needs a detection range, and the leash range exceeds it |
-| Locomotion | walk speed, patrol speed, collision radius and height | The patrol speed is above 0 and at most the walk speed, and the capsule height exceeds twice its radius |
+| Locomotion | walk speed, patrol speed, collision radius and height | The patrol speed is above 0 and at most the walk speed, and the capsule height is at least twice the sum of its radius and the 0.05 m pathfinding clearance margin |
 | Loot | ordered entries of item definition, quantity range, and chance in basis points | Every entry names a non-quest item definition whose stack holds the largest quantity |
 
 A Mob without a loot profile drops nothing. Loot rolls follow the authored entry

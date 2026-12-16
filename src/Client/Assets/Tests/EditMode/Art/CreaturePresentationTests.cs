@@ -3,6 +3,7 @@ using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.WorldActors;
+using Mmorpg.GameSimulation;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Editor.Actors;
 using NUnit.Framework;
@@ -32,6 +33,11 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.WalkClip)]
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.RunClip)]
         [TestCase(CreaturePresentationBuilder.WolfModel, CreatureLocomotion.DeathClip)]
+        [TestCase(CreaturePresentationBuilder.CrabModel, CreatureLocomotion.IdleClip)]
+        [TestCase(CreaturePresentationBuilder.CrabModel, CreatureLocomotion.RunClip)]
+        [TestCase(CreaturePresentationBuilder.CrabModel, CreatureLocomotion.AttackClip)]
+        [TestCase(CreaturePresentationBuilder.CrabModel, CreatureLocomotion.AlternateAttackClip)]
+        [TestCase(CreaturePresentationBuilder.CrabModel, CreatureLocomotion.DeathClip)]
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.IdleClip)]
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.WalkClip)]
         [TestCase(CreaturePresentationBuilder.ScorpionModel, CreatureLocomotion.RunClip)]
@@ -75,8 +81,7 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // A build that changes nothing rewrites nothing: the controller, the prefabs, and the
-        // Frostwolf Alpha's material stay exactly as they are on disk.
+        // Rebuilding preserves the controllers, prefabs and artist-owned material overrides.
         [Test]
         public void BuildingTheCreaturesAgainRewritesNothing()
         {
@@ -85,12 +90,16 @@ namespace Mmorpg.Client.Tests.EditMode
                 CreaturePresentationBuilder.WolfController,
                 CreaturePresentationBuilder.FeralWolfPrefab,
                 CreaturePresentationBuilder.FeralAlphaPrefab,
-                CreaturePresentationBuilder.FeralAlphaMaterial,
+                CreaturePresentationBuilder.GreyWolfPrefab,
+                CreaturePresentationBuilder.CrabController,
+                CreaturePresentationBuilder.CrabPrefab,
                 CreaturePresentationBuilder.ScorpionController,
                 CreaturePresentationBuilder.ScorpionPrefab,
                 CreaturePresentationBuilder.RabbitController,
                 CreaturePresentationBuilder.RabbitPrefab,
             };
+            paths = paths.Concat(paths.Where(path => path.EndsWith(".prefab", System.StringComparison.Ordinal))
+                .Select(CreaturePresentationBuilder.AppearancePath)).ToArray();
             var before = paths.Select(path => System.IO.File.ReadAllText(path) + System.IO.File.ReadAllText(path + ".meta")).ToArray();
 
             CreaturePresentationBuilder.Build();
@@ -194,15 +203,20 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertTransition(death, states[CreatureLocomotion.IdleState], AnimatorConditionMode.IfNot, CreatureLocomotion.DeadParameter);
         }
 
+        [TestCase(CreaturePresentationBuilder.GreyWolfPrefab, 1f, "M_Wolf", "mob.grey_wolf")]
+        [TestCase(CreaturePresentationBuilder.CrabPrefab, 1f, "M_Crab", "mob.reef_crab")]
         [TestCase(CreaturePresentationBuilder.FeralWolfPrefab, 1f, "M_Wolf", "mob.feral_wolf")]
-        [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Mob_FeralAlpha", "mob.feral_alpha")]
+        [TestCase(CreaturePresentationBuilder.FeralAlphaPrefab, CreaturePresentationBuilder.FeralAlphaScale, "M_Wolf", "mob.feral_alpha")]
         [TestCase(CreaturePresentationBuilder.ScorpionPrefab, CreaturePresentationBuilder.ScorpionScale, "M_Scorpion", "mob.scorpion")]
         [TestCase(CreaturePresentationBuilder.RabbitPrefab, 1f, "M_Rabbit", "mob.rabbit")]
         public void EachCreatureShowsItsOwnModelAndUsesItsProfileSpeeds(string prefabPath, float scale, string material, string actorId)
         {
             var rabbit = prefabPath == CreaturePresentationBuilder.RabbitPrefab;
+            var crab = prefabPath == CreaturePresentationBuilder.CrabPrefab;
             var (modelPath, controllerPath) = prefabPath switch
             {
+                CreaturePresentationBuilder.CrabPrefab =>
+                    (CreaturePresentationBuilder.CrabModel, CreaturePresentationBuilder.CrabController),
                 CreaturePresentationBuilder.ScorpionPrefab =>
                     (CreaturePresentationBuilder.ScorpionModel, CreaturePresentationBuilder.ScorpionController),
                 CreaturePresentationBuilder.RabbitPrefab =>
@@ -242,11 +256,12 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(creature.Animator, Is.SameAs(animator));
             Assert.That(creature.WalkSpeed, Is.EqualTo(profile.patrolSpeed));
             Assert.That(creature.RunSpeed, Is.EqualTo(profile.walkSpeed));
+            Assert.That(creature.FollowsGround, Is.EqualTo(crab));
             var controller = (AnimatorController)animator.runtimeAnimatorController;
             var motion = States(controller.layers[0].stateMachine)[CreatureLocomotion.LocomotionState].motion;
-            if (rabbit)
+            if (rabbit || crab)
             {
-                Assert.That(Clip(motion, CreatureLocomotion.HopClip, modelPath).isLooping, Is.True);
+                Assert.That(Clip(motion, rabbit ? CreatureLocomotion.HopClip : CreatureLocomotion.RunClip, modelPath).isLooping, Is.True);
             }
             else
             {
@@ -257,7 +272,11 @@ namespace Mmorpg.Client.Tests.EditMode
             var renderers = prefab.GetComponentsInChildren<Renderer>(true);
             Assert.That(renderers, Has.Length.EqualTo(1));
             Assert.That(renderers[0], Is.InstanceOf<SkinnedMeshRenderer>());
-            Assert.That(renderers[0].sharedMaterials.Select(value => value.name), Is.All.EqualTo(material));
+            var variant = renderers[0].sharedMaterials.Single();
+            Assert.That(AssetDatabase.GetAssetPath(variant), Is.EqualTo(CreaturePresentationBuilder.AppearancePath(prefabPath)));
+            Assert.That(variant.parent, Is.SameAs(ArtModelImportRules.FindProjectMaterial(material)));
+            Assert.That(variant.GetTexture("_BaseMap"), Is.Not.Null);
+            Assert.That(variant.HasColor("_BaseColor"), Is.True);
 
             // A Mob shows an instance, which culls its pose off screen as the prefab does.
             instance = Object.Instantiate(prefab);
@@ -265,24 +284,143 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void TheFeralAlphaWearsTheWolfsCoatDarker()
+        public void TheFeralAlphaDefaultsToADarkerWolfCoat()
         {
             var wolf = ArtModelImportRules.FindProjectMaterial("M_Wolf");
-            var alpha = AssetDatabase.LoadAssetAtPath<Material>(CreaturePresentationBuilder.FeralAlphaMaterial);
-            Assert.That(wolf, Is.Not.Null);
-            Assert.That(alpha, Is.Not.Null);
-            Assert.That(alpha.shader, Is.SameAs(wolf.shader));
-            Assert.That(alpha.GetTexture("_BaseMap"), Is.Not.Null);
-            Assert.That(alpha.GetTexture("_BaseMap"), Is.SameAs(wolf.GetTexture("_BaseMap")));
-            var tint = alpha.GetColor("_BaseColor");
-            var coat = wolf.GetColor("_BaseColor");
-            Assert.That(tint.r, Is.LessThan(coat.r));
-            Assert.That(tint.g, Is.LessThan(coat.g));
-            Assert.That(tint.b, Is.LessThan(coat.b));
-            // The Frostwolf shows the wolf's own material.
-            Assert.That(
-                AssetDatabase.LoadAssetAtPath<Material>(CreaturePresentationBuilder.FeralWolfPlaceholderMaterial),
-                Is.Null);
+            var alpha = CreaturePresentationBuilder.CreateAppearance(CreaturePresentationBuilder.FeralAlphaPrefab, wolf);
+            try
+            {
+                Assert.That(alpha.shader, Is.SameAs(wolf.shader));
+                Assert.That(alpha.GetTexture("_BaseMap"), Is.SameAs(wolf.GetTexture("_BaseMap")));
+                var tint = alpha.GetColor("_BaseColor");
+                var coat = wolf.GetColor("_BaseColor");
+                Assert.That(tint.r, Is.LessThan(coat.r));
+                Assert.That(tint.g, Is.LessThan(coat.g));
+                Assert.That(tint.b, Is.LessThan(coat.b));
+            }
+            finally
+            {
+                Object.DestroyImmediate(alpha);
+            }
+        }
+
+        [Test]
+        public void MobTextureAndTintOverridesDoNotChangeTheModelOrItsOtherVariants()
+        {
+            var wolf = ArtModelImportRules.FindProjectMaterial("M_Wolf");
+            var original = wolf.GetTexture("_BaseMap");
+            var tint = wolf.GetColor("_BaseColor");
+            var sibling = AssetDatabase.LoadAssetAtPath<Material>(
+                CreaturePresentationBuilder.AppearancePath(CreaturePresentationBuilder.GreyWolfPrefab));
+            var previousTexture = sibling.GetTexture("_BaseMap");
+            var previousTint = sibling.GetColor("_BaseColor");
+            var variant = CreaturePresentationBuilder.CreateAppearance(CreaturePresentationBuilder.FeralWolfPrefab, wolf);
+            try
+            {
+                variant.SetTexture("_BaseMap", Texture2D.blackTexture);
+                variant.SetColor("_BaseColor", Color.cyan);
+                Assert.That(variant.GetTexture("_BaseMap"), Is.SameAs(Texture2D.blackTexture));
+                Assert.That(variant.GetColor("_BaseColor"), Is.EqualTo(Color.cyan));
+                Assert.That(wolf.GetTexture("_BaseMap"), Is.SameAs(original));
+                Assert.That(wolf.GetColor("_BaseColor"), Is.EqualTo(tint));
+                Assert.That(sibling.GetTexture("_BaseMap"), Is.SameAs(previousTexture));
+                Assert.That(sibling.GetColor("_BaseColor"), Is.EqualTo(previousTint));
+            }
+            finally
+            {
+                Object.DestroyImmediate(variant);
+            }
+        }
+
+        [Test]
+        public void CrabRestsOnTheSlopeWithoutMovingItsInteractionRoot()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CreaturePresentationBuilder.CrabPrefab);
+            instance = Object.Instantiate(prefab);
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var world = FixtureCollisionWorld.Create();
+            var settings = new CharacterCollisionSettings(0.4f, 1.8f, 0.35f, 45f, 0.2f, 0.25f, 4);
+            var rampHeight = 0.4f + 0.25f / Mathf.Cos(12f * Mathf.Deg2Rad);
+            var position = new Vector3(0f, rampHeight - 0.001f, -7f);
+            var yaw = Quaternion.Euler(0f, 160f, 0f);
+            instance.transform.SetPositionAndRotation(position, yaw);
+            var normal = Quaternion.Euler(12f, 0f, 0f) * Vector3.up;
+            creature.LieDead(-1f);
+            creature.AlignModel(world, settings);
+            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = new Mesh();
+            try
+            {
+                skin.BakeMesh(mesh);
+                var lowest = mesh.vertices.Min(vertex =>
+                    Vector3.Dot(skin.transform.TransformPoint(vertex) - position, normal));
+                Assert.That(lowest, Is.EqualTo(0f).Within(0.005f));
+                Assert.That(Vector3.Angle(creature.Animator.transform.up, normal), Is.LessThan(0.1f));
+                Assert.That(instance.transform.position, Is.EqualTo(position));
+                Assert.That(Quaternion.Angle(instance.transform.rotation, yaw), Is.LessThan(0.1f));
+                instance.transform.position = Vector3.zero;
+                creature.AlignModel(world, settings);
+                Assert.That(Quaternion.Angle(creature.Animator.transform.rotation, yaw), Is.LessThan(0.1f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        [Test]
+        public void CrabRunsSidewaysAndCollapsesUprightWhenItDies()
+        {
+            const string model = CreaturePresentationBuilder.CrabModel;
+            instance = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+            var shell = skin.bones.Single(bone => bone.name == "Carapace");
+            var fingers = skin.bones
+                .Where(bone => bone.name.StartsWith("Finger_", System.StringComparison.Ordinal)).ToArray();
+            Assert.That(fingers, Has.Length.EqualTo(2));
+            Assert.That(fingers.All(bone => bone.position.z > shell.position.z), Is.True, "Both claws face forward.");
+            var rest = shell.rotation;
+            var height = shell.position.y;
+            var run = CreaturePresentationBuilder.Clip(model, CreatureLocomotion.RunClip);
+            run.SampleAnimation(instance, 0f);
+            Assert.That(Quaternion.Angle(rest, shell.rotation), Is.InRange(85f, 95f));
+            var death = CreaturePresentationBuilder.Clip(model, CreatureLocomotion.DeathClip);
+            var frames = Mathf.RoundToInt(death.length * death.frameRate);
+            for (var frame = 0; frame <= frames; frame++)
+            {
+                death.SampleAnimation(instance, death.length * frame / frames);
+                Assert.That(Quaternion.Angle(rest, shell.rotation), Is.LessThan(15f));
+                Assert.That(shell.position.y, Is.LessThanOrEqualTo(height + 0.005f));
+            }
+
+            // The shell pivot stays above the sand. Its underside must come to rest on it.
+            var bones = skin.bones;
+            var weights = skin.sharedMesh.boneWeights;
+            var mesh = new Mesh();
+            try
+            {
+                skin.BakeMesh(mesh);
+                var vertices = mesh.vertices;
+                for (var index = 0; index < bones.Length; index++)
+                {
+                    var bone = bones[index];
+                    if (bone != shell && !bone.name.StartsWith("Tarsus", System.StringComparison.Ordinal)
+                        && !bone.name.StartsWith("Palm_", System.StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var lowest = vertices.Where((vertex, i) => weights[i].boneIndex0 == index)
+                        .Min(vertex => skin.transform.TransformPoint(vertex).y);
+                    Assert.That(lowest, Is.EqualTo(0f).Within(0.005f), bone.name);
+                }
+
+                Assert.That(shell.position.y, Is.LessThan(height - 0.15f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
         }
 
         [Test]
@@ -357,11 +495,12 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        [Test]
-        public void ScorpionAttacksAlternateBetweenTheClawsAndTheStingAndRestartAfterDeath()
+        [TestCase(CreaturePresentationBuilder.ScorpionPrefab, 0.83f, 0.93f)]
+        [TestCase(CreaturePresentationBuilder.CrabPrefab, 0.55f, 0.60f)]
+        public void TwoAttacksAlternateAndRestartAfterDeath(string prefabPath, float minimum, float maximum)
         {
-            var height = StandingHeight(CreaturePresentationBuilder.ScorpionPrefab);
-            Assert.That(height, Is.InRange(0.83f, 0.93f));
+            var height = StandingHeight(prefabPath);
+            Assert.That(height, Is.InRange(minimum, maximum));
             var creature = instance.GetComponent<CreatureAnimator>();
             var animator = creature.Animator;
             creature.Bind(animator, creature.WalkSpeed, creature.RunSpeed);
@@ -505,6 +644,8 @@ namespace Mmorpg.Client.Tests.EditMode
         [TestCase("corpse.mob.rabbit", "mob.rabbit")]
         [TestCase("corpse.mob.feral_wolf", "mob.feral_wolf")]
         [TestCase("corpse.mob.feral_alpha", "mob.feral_alpha")]
+        [TestCase("corpse.mob.grey_wolf", "mob.grey_wolf")]
+        [TestCase("corpse.mob.reef_crab", "mob.reef_crab")]
         [TestCase("corpse.mob.scorpion", "mob.scorpion")]
         [TestCase("corpse.mob", null)]
         [TestCase("corpse.mob.", null)]

@@ -30,8 +30,18 @@
             "actorKind": "mob"
         },
         {
+            "id": "mob.grey_wolf",
+            "displayName": "Wary Frostwolf",
+            "actorKind": "mob"
+        },
+        {
             "id": "mob.rabbit",
             "displayName": "Rabbit",
+            "actorKind": "mob"
+        },
+        {
+            "id": "mob.reef_crab",
+            "displayName": "Reef Crab",
             "actorKind": "mob"
         },
         {
@@ -119,6 +129,18 @@
             "statMultiplierPercent": 100
         },
         {
+            "id": "mob.reef_crab",
+            "maximumHealth": 50,
+            "attackStyle": "melee",
+            "attackDamageType": "normal",
+            "minimumDamage": 4,
+            "maximumDamage": 9,
+            "attackIntervalSeconds": 1.8,
+            "attackRange": 0.55,
+            "stats": [],
+            "statMultiplierPercent": 100
+        },
+        {
             "id": "mob.scorpion",
             "maximumHealth": 50,
             "attackStyle": "melee",
@@ -184,6 +206,13 @@
             "collisionHeight": 0.38
         },
         {
+            "id": "mob.reef_crab",
+            "walkSpeed": 2.4,
+            "patrolSpeed": 0.8,
+            "collisionRadius": 0.24,
+            "collisionHeight": 0.6
+        },
+        {
             "id": "mob.scorpion",
             "walkSpeed": 2.4,
             "patrolSpeed": 0.8,
@@ -231,6 +260,11 @@
                     "rare": false
                 }
             ]
+        },
+        {
+            "id": "mob.reef_crab",
+            "gold": 1,
+            "entries": []
         },
         {
             "id": "mob.scorpion",

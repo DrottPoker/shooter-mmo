@@ -78,6 +78,7 @@ namespace Mmorpg.WorldData.Actors
         public const float MaximumGiveUpSeconds = 600f;
         public const float MaximumWalkSpeed = 20f;
         public const float MaximumCollisionRadius = 4f;
+        public const float MobClearanceMargin = 0.05f;
         public const float MaximumCollisionHeight = 16f;
         public const int MaximumLootQuantity = 1_000_000;
         public const int MaximumLootChanceBasisPoints = 10_000;
