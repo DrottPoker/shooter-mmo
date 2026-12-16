@@ -163,6 +163,28 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void ShardInvitationCannotFollowTheDefaultSelectionWhenItsDestinationIsFullOrMissing()
+        {
+            var state = new CharacterSelectState();
+            state.SetCharacters(new[] { Character("a") }, "a");
+            var full = Shard("two", false);
+            full.capacity = 2;
+            var texts = FixtureTexts.Ui();
+            Assert.That(AccountEntryPresentation.ShardAvailability(full, texts), Is.EqualTo(texts.Get("ui/visit/full")));
+
+            state.SetShards(new[] { Shard("one", true), full }, "two");
+            Assert.That(state.SelectedShard.id, Is.EqualTo("one"));
+            Assert.That(state.CanEnterWorld, Is.True);
+            Assert.That(state.CanJoinInvitation("a", "two"), Is.False);
+            state.SetShards(new[] { Shard("one", true) }, "two");
+            Assert.That(state.CanJoinInvitation("a", "two"), Is.False);
+
+            state.SetShards(new[] { Shard("one", true), Shard("two", true) }, "two");
+            Assert.That(state.CanJoinInvitation("a", "two"), Is.True);
+            Assert.That(state.CanJoinInvitation("b", "two"), Is.False);
+        }
+
+        [Test]
         public void TheChosenCharacterAndShardSurviveARefresh()
         {
             var texts = FixtureTexts.Ui();
@@ -360,8 +382,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 regionCode = "LOCAL",
                 fleetDisplayName = "Local Development",
                 isOnline = online,
-                activePlayers = 3,
-                capacity = 100
+                activePlayers = online ? 3 : 0,
+                capacity = online ? 100 : 0
             };
         }
     }

@@ -54,6 +54,11 @@ namespace Mmorpg.Client.Ui
             get { return SelectedCharacter != null && SelectedShard != null; }
         }
 
+        // A refresh may select a fallback Shard for manual entry. Never follow it automatically.
+        public bool CanJoinInvitation(string characterId, string shardId) =>
+            !IsCreating && CanEnterWorld && !string.IsNullOrEmpty(characterId) && !string.IsNullOrEmpty(shardId)
+            && SelectedCharacter.id == characterId && SelectedShard.id == shardId;
+
         // Chooses the preferred character when it is listed, else keeps the chosen one, else the
         // first.
         public void SetCharacters(CharacterResponse[] value, string preferredId)

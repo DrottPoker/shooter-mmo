@@ -100,12 +100,12 @@ internal static class SocialEndpoints
                      where owned.account_id = active.account_id order by name, id) as "Names",
                array(select id from {CharactersSql.ActiveCharacters} owned
                      where owned.account_id = active.account_id order by name, id) as "CharacterIds",
-               place.name as "Character", place.shard as "Shard",
+               place.name as "Character", place.shard as "Shard", place.shard_id as "ShardId",
                policy.chat_muted_until as "ChatMutedUntil", {generation} as "Generation"
         from {AccountsSql.ActiveSessions(SimulationAccountSessionReferences.Held)} active
         join {AccountsSql.ChatPolicy} policy on policy.id = active.account_id
         left join lateral (
-            select character.name, shard.display_name as shard
+            select character.name, shard.display_name as shard, shard.id as shard_id
             from character_simulation_sessions lease
             join {CharactersSql.ActiveCharacters} character on character.id = lease.character_id
             join shards shard on shard.id = lease.shard_id

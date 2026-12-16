@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Net.WebSockets;
-using System.Text.Json;
 using Mmorpg.Server.Common.Social;
 using Mmorpg.Testing;
 using Npgsql;
@@ -56,7 +54,7 @@ public sealed class SocialTrafficTests(ITestOutputHelper output)
             Assert.Equal(2 * width, peer.Friends.Count());
             sessions[i] = peer;
             old?.Dispose();
-            using var sink = new Reader();
+            using var sink = new SocialFrameReader();
             await hub.Send(peer, sink, token)!;
             Assert.Equal("snapshot", sink.Last.GetProperty("type").GetString());
         }
@@ -77,7 +75,7 @@ public sealed class SocialTrafficTests(ITestOutputHelper output)
                 await hub.HandleAsync(sender, intent, token);
                 await hub.HandleAsync(sender, intent, token);
                 queueBytes[pair] = sender.QueuedBytes;
-                using var sink = new Reader();
+                using var sink = new SocialFrameReader();
                 await hub.Send(sender, sink, token)!;
                 var first = sink.Last.GetProperty("result").GetProperty("message").GetGuid();
                 await hub.Send(sender, sink, token)!;
@@ -139,30 +137,5 @@ public sealed class SocialTrafficTests(ITestOutputHelper output)
                 lifetime?.Dispose();
             }
         }
-    }
-
-    private sealed class Reader : WebSocket
-    {
-        public JsonElement Last { get; private set; }
-
-        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType,
-            bool endOfMessage, CancellationToken cancellationToken)
-        {
-            Last = JsonSerializer.Deserialize<JsonElement>(buffer);
-            return Task.CompletedTask;
-        }
-
-        public override WebSocketCloseStatus? CloseStatus => null;
-        public override string? CloseStatusDescription => null;
-        public override WebSocketState State => WebSocketState.Open;
-        public override string? SubProtocol => null;
-        public override void Abort() => throw new NotSupportedException();
-        public override Task CloseAsync(WebSocketCloseStatus status, string? description, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public override Task CloseOutputAsync(WebSocketCloseStatus status, string? description, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken ct) =>
-            throw new NotSupportedException();
-        public override void Dispose() { }
     }
 }

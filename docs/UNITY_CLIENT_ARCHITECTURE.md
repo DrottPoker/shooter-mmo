@@ -5646,6 +5646,16 @@ session check. The client never sends a proposed location. A snapshot
 replaces the graph on reconnect, so an offline friend's old location
 cannot survive the transition.
 
+The Shard list groups visible friends by `shardId`. `SocialWindow` matches
+an acceptance to the requested offer, character and World session before
+calling `WorldExit`. `SocialClient` carries a one-use `ShardVisit` through
+the scene change. At Character Select the visit needs no leave.
+`CharacterSelectPanel` refreshes the list. The normal selection can fall
+back to the first online Shard, so `CanJoinInvitation` requires an exact
+match before starting `WorldJoin`. Manual changes, cancellation or opening
+Social during the body countdown stop that automatic attempt. Signing out
+or entering a World clears the visit.
+
 The account's `PrivateMailbox` keeps a pending private send across scene
 changes and resends its original intent on a new snapshot. Sign-out
 drops the mailbox. Invalidation flags coalesce while a page is in

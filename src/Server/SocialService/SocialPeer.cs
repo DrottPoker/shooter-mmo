@@ -8,14 +8,14 @@ namespace Mmorpg.SocialService;
 internal sealed record Intent(string Action, string? Value = null, Guid Id = default, int Version = 0,
     Guid Before = default, Guid SendId = default, string? To = null, string? AsName = null, Guid[]? Ids = null);
 internal sealed record Row(Guid Id, string Kind, string Name, string? Status = null,
-    string? Character = null, string? Shard = null, DateTime? LastVisible = null);
+    string? Character = null, string? Shard = null, DateTime? LastVisible = null, string? ShardId = null);
 internal sealed record Update(string Type, string? Visibility, string? Filter, Row[] Rows, Guid[] Removed, string[] Notices,
-    MailSettings? Mail = null, bool InboxChanged = false, bool ReceiptsChanged = false);
+    MailSettings? Mail = null, bool InboxChanged = false, bool ReceiptsChanged = false, Guid? AcceptedInvite = null);
 internal sealed record MailSettings(string[] Names, string? Character, bool Everyone, DateTime? MutedUntil);
 
 // Mutable connection state is protected by SocialHub. A wakeup is a hint, never a cached
 // payload. The writer projects the latest permitted rows just before sending.
-internal sealed class SocialPeer(SocialAccount account, Profile profile, long now, CancellationTokenSource lifetime, int version = 1)
+internal sealed partial class SocialPeer(SocialAccount account, Profile profile, long now, CancellationTokenSource lifetime, int version = 1)
 {
     internal const int MaximumBytes = 256 * 1024;
     private readonly Channel<bool> wake = Channel.CreateBounded<bool>(1);
@@ -30,7 +30,8 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
     private bool? pending;
 
     internal int QueuedBytes => queuedBytes;
-    public bool SupportsMail => version == 2;
+    public bool SupportsMail => version >= 2;
+    public bool SupportsInvites => version >= 3;
     public SocialAccount Account { get; set; } = account;
     public Guid Id => Account.AccountId;
     public Profile Profile { get; set; } = profile;
@@ -92,7 +93,8 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
 
         var status = !Known ? "online" : Profile.Visibility == "dnd" ? "dnd" : Away ? "away" :
             Account.Character is null ? "select" : "world";
-        return new Row(edge.Id, edge.Kind, edge.Name, status, Known ? Account.Character : null, Known ? Account.Shard : null);
+        return new Row(edge.Id, edge.Kind, edge.Name, status, Known ? Account.Character : null, Known ? Account.Shard : null,
+            ShardId: Known ? Account.ShardId : null);
     }
 
     public static Row Offline(Contact edge) => new(edge.Id, edge.Kind, edge.Name, "offline", LastVisible: edge.LastVisible);
@@ -125,12 +127,13 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
             }
         }
 
+        var accepted = ProjectOffers(peers, changed, removed);
         foreach (var id in removed)
         {
             sent.Remove(id);
         }
 
-        if (!settingsChanged && !inboxChanged && !receiptsChanged && visibility == Profile.Visibility && pending == Profile.Pending
+        if (accepted is null && !settingsChanged && !inboxChanged && !receiptsChanged && visibility == Profile.Visibility && pending == Profile.Pending
             && changed.Count + removed.Count + notices.Count == 0)
         {
             return null;
@@ -140,7 +143,7 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
             visibility == Profile.Visibility ? null : Profile.Visibility,
             pending == Profile.Pending ? null : Profile.Pending ? "pending" : "confirmed",
             changed.ToArray(), removed.ToArray(), notices.ToArray(),
-            settingsChanged ? next : null, inboxChanged, receiptsChanged);
+            settingsChanged ? next : null, inboxChanged, receiptsChanged, accepted);
         settings = next;
         inboxChanged = receiptsChanged = false;
         if (replies.Count != 0)

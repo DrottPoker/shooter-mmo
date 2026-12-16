@@ -1886,8 +1886,8 @@ The private GameService POST routes under `/internal/social` require
 character name, and `filters` accepts a newer account filter or an
 identical retry. An older or conflicting copy returns 409. Session results
 include active names and matching character ids in the same order, a mute
-deadline and a location only for an unexpired
-lease with a live worker runtime. No client chooses that location.
+deadline and a location (character name, Shard display name and `shardId`)
+only for an unexpired lease with a live worker runtime. No client chooses that location.
 
 SocialService reads `Social:ServiceKey` (shared only with GameService,
 at least 32 characters), `Social:GameServiceBaseUrl` (default
@@ -1896,7 +1896,8 @@ PostgreSQL login, pool limit 24). `/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
 
 The WebSocket at `/social` refuses query strings. The first JSON message
-is `{"action":"hello","version":2,"value":"<ticket>"}`. At most 128
+is `{"action":"hello","version":3,"value":"<ticket>"}`. Versions 1 and 2
+remain supported. At most 128
 handshakes wait up to eight seconds each. The server sends a `snapshot`
 then `delta` messages. Changed rows replace entire previous rows by
 opaque id, `removed` drops ids, and omitted or null preferences are
@@ -1919,6 +1920,18 @@ GameService acknowledges the current revision, then `confirmed`.
   to 500 each minute. Every two seconds SocialService retries up to 64
   pending filter copies with four concurrent requests. The worker gets
   the full filter on entry and a new list only when its revision advances.
+
+### Shard Invitation Protocol
+
+Version 3 adds invitations. A confirmed friend location includes the stable
+`shardId`. Send `inviteShard` with the friendship `id`. Both clients must
+support invitations. SocialService sends the recipient a `shardInvite` row
+with its own opaque `id`, the inviter's active `name`, `shard` and `shardId`.
+Use that row id for `declineShard` or `acceptShard`. The usual `removed`
+array drops the offer. Only a successful acceptance returns its id in
+`acceptedInvite` on a delta to the recipient. The client still needs an
+ordinary GameService join ticket. See [Invitation To A Shard](SOCIAL_SYSTEM_DESIGN.md#invitation-to-a-shard)
+for expiry, limits and admission rules.
 
 ### Private Message Protocol
 

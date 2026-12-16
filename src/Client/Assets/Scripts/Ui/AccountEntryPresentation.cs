@@ -89,6 +89,11 @@ namespace Mmorpg.Client.Ui
         // Such as "Online 3 / 100", or "Offline".
         public static string ShardAvailability(ShardResponse shard, TextCatalog texts)
         {
+            if (shard != null && !shard.isOnline && shard.capacity > 0)
+            {
+                return texts.Get("ui/visit/full");
+            }
+
             return shard != null && shard.isOnline
                 ? texts.Format(
                     "ui/characters/shard-online",

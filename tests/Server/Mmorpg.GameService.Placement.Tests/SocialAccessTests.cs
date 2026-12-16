@@ -30,6 +30,7 @@ public sealed class SocialAccessTests
         Assert.Equal(player.Character.Name, Assert.Single(account.Names));
         Assert.Equal(player.Character.Id, Assert.Single(account.CharacterIds));
         Assert.Null(account.Character);
+        Assert.Null(account.ShardId);
         Assert.Equal(401, Status(Assert.Single(attempts, result => Status(result) != 200)));
 
         var expired = await Issue();
@@ -77,6 +78,7 @@ public sealed class SocialAccessTests
             await SocialEndpoints.Validate(new([player.Account.SessionId]), db, policy, default)));
         Assert.Equal(player.Character.Name, online.Character);
         Assert.NotEmpty(online.Shard!);
+        Assert.Equal(shard, online.ShardId);
 
         async Task<SimulationSessionLeaseResponse> Renew()
         {

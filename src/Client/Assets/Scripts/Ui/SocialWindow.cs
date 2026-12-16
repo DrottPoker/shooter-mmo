@@ -42,12 +42,14 @@ namespace Mmorpg.Client.Ui
         public bool IsOpen => window != null && window.IsOpen;
 
         public void Initialize(UiTheme uiTheme, UiWindowManager windows, TextCatalog catalog,
-            SocialClient social, IChatConnection connection)
+            SocialClient social, IChatConnection connection, WorldExit exit = null)
         {
             manager = windows;
             theme = uiTheme;
             texts = catalog;
             client = social;
+            worldExit = exit;
+            client.ShardAccepted += Accepted;
             chat = connection;
             lastActivity = Time.unscaledTime;
             root = (RectTransform)UiCanvas.Create(transform, "SocialCanvas", UiLayer.Social, true).transform;
@@ -84,6 +86,7 @@ namespace Mmorpg.Client.Ui
             if (client != null)
             {
                 client.Changed -= Changed;
+                client.ShardAccepted -= Accepted;
             }
         }
 
@@ -106,7 +109,13 @@ namespace Mmorpg.Client.Ui
 
         private void Changed()
         {
-            var requests = client.Rows.Count(r => r.kind == "incoming") + (client.Mail.Inbox?.alerts ?? 0);
+            if (accepting != null && (!client.Connected || client.Notice == "limited" ||
+                !client.Rows.Any(r => r.id == accepting.OfferId)))
+            {
+                accepting = null;
+            }
+
+            var requests = client.Rows.Count(r => r.kind == "incoming" || r.kind == "shardInvite") + (client.Mail.Inbox?.alerts ?? 0);
             var badge = client.Visibility == "dnd" || requests == 0 ? "" : " (" + requests + ")";
             UiFactory.SetButtonLabel(toggle, client.Connected ? texts.Get("ui/social/toggle") + badge : texts.Get("ui/social/retry") + " [O]");
             dirty = true;
@@ -119,6 +128,11 @@ namespace Mmorpg.Client.Ui
             if (window == null)
             {
                 Build();
+            }
+
+            if (!show)
+            {
+                accepting = null;
             }
 
             window.SetOpen(show);
@@ -189,6 +203,7 @@ namespace Mmorpg.Client.Ui
 
         private void Select(int index)
         {
+            accepting = null;
             scrollToTop = true;
             tab = index;
             if (tab == MailTab && !client.Mail.Writing)
@@ -260,6 +275,7 @@ namespace Mmorpg.Client.Ui
                 client.Visibility == "dnd" ? "ui/social/quiet" : "ui/social/privacy");
             feedback.text = !client.Connected ? texts.Get("ui/social/outage") : client.Pending ? texts.Get("ui/social/pending") :
                 client.Notice == "limited" ? texts.Get("ui/social/limited") : client.Notice != null ? texts.Get("ui/social/unavailable") : "";
+            RefreshInvitationState();
             RefreshMail();
             feedback.gameObject.SetActive(feedback.text.Length != 0);
 
@@ -286,7 +302,8 @@ namespace Mmorpg.Client.Ui
 
         private void DrawList()
         {
-            var items = client.Rows.Where(r => Category(r) == tab).OrderBy(r => r.kind == "sent" || r.status == "offline")
+            var items = client.Rows.Where(r => Category(r) == tab).OrderByDescending(r => r.kind == "shardInvite")
+                .ThenBy(r => r.kind == "sent" || r.status == "offline")
                 .ThenBy(r => r.name, StringComparer.OrdinalIgnoreCase).ToArray();
             if (items.Length == 0)
             {
@@ -299,6 +316,12 @@ namespace Mmorpg.Client.Ui
             foreach (var item in items.Skip(page * PageSize).Take(PageSize))
             {
                 var row = Row(list, "Contact", 52);
+                if (item.kind == "shardInvite")
+                {
+                    DrawInvitation(row, item);
+                    continue;
+                }
+
                 var color = item.status == "offline" ? theme.MutedTextColor : theme.TextColor;
                 Label(row, "Player", Describe(item), color, 52);
                 if (item.kind == "block")
@@ -309,6 +332,12 @@ namespace Mmorpg.Client.Ui
 
                 if (item.kind == "friend")
                 {
+                    if (CanInvite(item))
+                    {
+                        UiFactory.Button(theme, row, texts.Get("ui/visit/invite"), () => Submit("inviteShard", null, item.id),
+                            UiButtonTone.Normal, 112);
+                    }
+
                     UiFactory.Button(theme, row, texts.Get("ui/mail/message"), () => Compose(item.name, item.id),
                         UiButtonTone.Primary, 100);
                 }
@@ -342,6 +371,12 @@ namespace Mmorpg.Client.Ui
             var detail = Status(item.kind == "friend" ? item.status : item.kind);
             if (!string.IsNullOrEmpty(item.character))
             {
+                if (CanInvite(item))
+                {
+                    var name = item.name == item.character ? item.name : item.name + " / " + item.character;
+                    return name + "\n" + (item.status == "world" ? "" : detail + "   ") + item.shard;
+                }
+
                 detail += "   " + item.character + " / " + item.shard;
             }
             else if (DateTime.TryParse(item.lastVisible, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var seen))

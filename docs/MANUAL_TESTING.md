@@ -3184,6 +3184,37 @@ least one character each. No scene, prefab or Inspector edits are needed.
 5. On Blocked choose Unblock. After the worker heartbeat chat can arrive
    again. No friendship returns until a new request is accepted.
 
+## Shard Invitations
+
+Use the [Social window setup](#social-window) with two visible friends
+and [both local Shards](LOCAL_DEVELOPMENT.md#run-the-stress-arena-shard).
+For a capacity test run the second worker in its own terminal with two places.
+
+```powershell
+dotnet run --project src/Server/SimulationWorker --launch-profile StressArena -- --SimulationWorker:MaxConnections=2
+```
+
+1. Enter Local Stress Arena as A. At Character Select on B check that A
+   appears on that row. Have A press `O`, open Friends and choose Invite
+   here. On B open Requests, check A's name and the destination, then
+   decline. Neither client should move.
+2. Enter Local Shard 1 as B. After the one-minute invitation limit,
+   invite B again. Before accepting, use a third account to join Local
+   Stress Arena. It should take the last place. On B choose Join Shard.
+   Check that B leaves normally and stays at Character Select. The arena
+   shows Full. Refresh and normal selection still work. B must never enter
+   another Shard automatically.
+3. Free the last place and wait for the body to leave. Invite B at
+   Character Select with a character chosen. Accept and check that B enters
+   A's Shard without joining a party.
+4. Repeat from different Worlds with room at the destination. Check the
+   body countdown and Cancel transfer. Cancel once and check that B stays
+   at Character Select. Repeat without cancelling and check that B enters
+   A's Shard after the countdown.
+5. Leave an offer unanswered for 60 seconds. It should disappear. Repeat
+   with the inviter going Invisible or blocking the recipient while the
+   offer is open. No old offer should move either player.
+
 ## Private Messages
 
 Use the [Social window setup](#social-window) with two accounts. Start

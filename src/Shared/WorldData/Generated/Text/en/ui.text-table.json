@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "b63a8b8fea1f41615874a8c9e96a9272e33353f85219134eb8f7c89f460ea028",
+  "revision": "b120e788c7e55be88572bafc9bb121546cf3d2e364eba1943ca271128435f908",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -2591,6 +2591,54 @@
     {
       "key": "ui/vendor/whole-quantity",
       "text": "Enter a whole quantity."
+    },
+    {
+      "key": "ui/visit/accept",
+      "text": "Join Shard"
+    },
+    {
+      "key": "ui/visit/cancel",
+      "text": "Cancel transfer"
+    },
+    {
+      "key": "ui/visit/checking",
+      "text": "Checking the invitation..."
+    },
+    {
+      "key": "ui/visit/countdown",
+      "text": "Your character stays in the previous world for at least {seconds} more seconds."
+    },
+    {
+      "key": "ui/visit/expired",
+      "text": "That invitation is no longer available."
+    },
+    {
+      "key": "ui/visit/explain",
+      "text": "Accept to leave your current world and join your friend. If the Shard is full, you stay at world selection."
+    },
+    {
+      "key": "ui/visit/full",
+      "text": "Full"
+    },
+    {
+      "key": "ui/visit/full-select",
+      "text": "That Shard is full. Choose another Shard or refresh the list."
+    },
+    {
+      "key": "ui/visit/invite",
+      "text": "Invite here"
+    },
+    {
+      "key": "ui/visit/not-available",
+      "text": "The invitation cannot be used. Choose a character and an available Shard."
+    },
+    {
+      "key": "ui/visit/sent",
+      "text": "Shard invitation sent."
+    },
+    {
+      "key": "ui/visit/wait",
+      "text": "Joining {shard} when your character leaves the previous world."
     },
     {
       "key": "ui/world/attack",
