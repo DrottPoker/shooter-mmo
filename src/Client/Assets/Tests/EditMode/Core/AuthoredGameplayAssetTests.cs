@@ -1795,6 +1795,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             try
             {
+                using var rooms = UndergroundRoomAssets.Attach(scene);
                 assertions(scene);
             }
             finally

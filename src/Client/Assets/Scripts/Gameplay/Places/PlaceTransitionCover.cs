@@ -17,6 +17,7 @@ namespace Mmorpg.Client.Gameplay
     //    GiveUpSeconds passed since the cover began. After a give-up rule 1 waits until the
     //    predicted position has left every volume.
     // 5. A new trigger while it fades takes it back to 1 by the rule that fired.
+    // 6. While the destination room loads, it stays black regardless of network timeouts.
     public sealed class PlaceTransitionCover
     {
         public const float FadeOutSeconds = 0.25f;
@@ -118,7 +119,7 @@ namespace Mmorpg.Client.Gameplay
         // One frame with the place of the presented position and whether the predicted position is
         // inside a transition end's volume. Returns true when the place changed, also for the
         // first place.
-        public bool Advance(float deltaTime, int presentedPlace, bool predictedInVolume)
+        public bool Advance(float deltaTime, int presentedPlace, bool predictedInVolume, bool loadingRoom = false)
         {
             var delta = Mathf.Max(0f, deltaTime);
             frame++;
@@ -166,6 +167,12 @@ namespace Mmorpg.Client.Gameplay
             if (covering && ShouldRelease())
             {
                 Release();
+            }
+
+            // A network timeout can release prediction, but it cannot reveal an unloaded room.
+            if (loadingRoom)
+            {
+                Alpha = 1f;
             }
 
             return changed;

@@ -682,13 +682,26 @@ namespace Mmorpg.Client.App
             // The buildings open above the local player's storey and the rooms it stands in; the
             // scene's readers share what the controller hides, also when the scene already had
             // the controller.
-            var cutaway = AddSceneComponentIfMissing<BuildingCutawayController>(
-                controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, rooms, buildingCutawayFadeShader)).State;
+            var cutawayController = AddSceneComponentIfMissing<BuildingCutawayController>(
+                controller => controller.Initialize(new WorldCutaway(), localPlayer, buildings, rooms, buildingCutawayFadeShader));
+            var cutaway = cutawayController.State;
 
             // The walls of the underground rooms that are drawn toward the room only, and the
             // barriers above their low walls, which are not drawn at all: a click passes them
             // wherever they are not drawn.
             var undrawnBoxes = new UndrawnBoxes(sceneWalls, sceneBarriers);
+            var waterSurfaces = WaterSurfaces.FromScene(scene);
+            placePresenter.SetRoomStream(new UndergroundRoomStream(placePresenter.transform, room =>
+            {
+                cutawayController.SetStreamedRoom(room);
+                undrawnBoxes.SetStreamedRoom(room);
+                waterSurfaces.SetStreamedRoom(room);
+            }, error =>
+            {
+                ClientLog.Warning(ClientLogCategory.Client, error);
+                notices.Post(CharacterSelectPanel.WorldSceneLoadFailedCode);
+                ClientSceneLoader.LoadCharacterSelect();
+            }));
             WorldSceneContext sceneContext = null;
             foreach (var context in contexts)
             {
@@ -708,6 +721,7 @@ namespace Mmorpg.Client.App
                     cutaway,
                     undrawnBoxes);
                 sceneContext = sceneContext != null ? sceneContext : context;
+                context.AddEntryReadiness(placePresenter);
             }
 
             AddSceneComponentIfMissing<GameMenu>(
@@ -812,7 +826,7 @@ namespace Mmorpg.Client.App
                     realtime.Movement,
                     sceneContext,
                     actorPresentation,
-                    WaterSurfaces.FromScene(scene),
+                    waterSurfaces,
                     waterRingMaterial,
                     waterSprayMaterial));
             // With nothing of the interface open, Escape stops an approach and closes the open

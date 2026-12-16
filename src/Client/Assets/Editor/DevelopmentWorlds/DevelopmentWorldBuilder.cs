@@ -240,7 +240,6 @@ namespace Mmorpg.Client.Editor
 
         public void Finish(string logTag)
         {
-            WritePlaces();
             foreach (var child in Environment.GetComponentsInChildren<Transform>(true))
             {
                 child.gameObject.isStatic = true;
@@ -279,13 +278,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            if (!EditorSceneManager.SaveScene(Scene))
-            {
-                throw new InvalidOperationException(Scene.path + " could not be saved after rebuilding.");
-            }
-
-            AssetDatabase.SaveAssets();
-            Debug.Log(
+            var report =
                 "[" + logTag + "] Rebuilt the environment with "
                 + Environment.GetComponentsInChildren<BoxCollider>(true).Length
                 + " collision boxes, "
@@ -294,14 +287,22 @@ namespace Mmorpg.Client.Editor
                 + Environment.GetComponentsInChildren<TerrainCollider>(true).Length
                 + " terrains, and "
                 + Environment.GetComponentsInChildren<WaterBody>(true).Length
-                + " water bodies. Actor content was not changed.");
+                + " water bodies. Actor content was not changed.";
+            WritePlaces(UndergroundRoomAssets.Export(this));
+            if (!EditorSceneManager.SaveScene(Scene))
+            {
+                throw new InvalidOperationException(Scene.path + " could not be saved after rebuilding.");
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log(report);
         }
 
         // Writes the manifest's places and transitions with the named openings into the scene's
         // places object below the Gameplay root, which the client reads at runtime. A transition
         // end that can be entered and whose opening no builder named fails the rebuild; an
         // arrival-only end may have no opening.
-        private void WritePlaces()
+        private void WritePlaces(string[] roomAddresses)
         {
             var gameplay = FindGameObject(Scene, "Gameplay");
             if (gameplay == null)
@@ -327,7 +328,8 @@ namespace Mmorpg.Client.Editor
                 Manifest.transitions,
                 (TransitionOpeningKind[])openings.Clone(),
                 (Bounds[])openingAreas.Clone(),
-                atmospheres);
+                atmospheres,
+                roomAddresses);
             if (!places.TryValidate(out var error))
             {
                 throw new InvalidOperationException(Scene.path + ": " + error);

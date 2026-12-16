@@ -13,6 +13,20 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private PlaceTransitionCover cover;
 
+        [Test]
+        public void LoadingHoldsTheFirstPlaceAndCorrectionsPastTheNetworkTimeout()
+        {
+            foreach (var place in new[] { Cellar, Surface, Cellar })
+            {
+                Assert.That(cover.Advance(Frame, place, false, true), Is.True);
+                cover.Advance(PlaceTransitionCover.GiveUpSeconds + Frame, place, false, true);
+                cover.Advance(PlaceTransitionCover.FadeInSeconds + Frame, place, false, true);
+                Assert.That(cover.Alpha, Is.EqualTo(1f));
+                cover.Advance(PlaceTransitionCover.FadeInSeconds + Frame, place, false);
+                Assert.That(cover.IsCovered, Is.False);
+            }
+        }
+
         [SetUp]
         public void SetUp()
         {

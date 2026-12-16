@@ -242,9 +242,10 @@ namespace Mmorpg.Client.Editor
             var manifest = builder.Manifest;
             var plan = UndergroundRoomSync.Plan(WorldDirectory(manifest.worldId), manifest);
             RequirePlannedEnds(manifest, plan);
+            var relief = new CaveRelief();
             foreach (var room in plan.Rooms)
             {
-                Build(builder, room.Map, meshDirectory);
+                Build(builder, room.Map, meshDirectory, relief);
                 builder.SetAtmosphere(room.Map.PlaceId, room.Map.Atmosphere);
             }
 
@@ -345,7 +346,7 @@ namespace Mmorpg.Client.Editor
             builder.NameArrivalOpening(transitionId, endIndex, plan.OpeningKind, plan.Area);
         }
 
-        private static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory)
+        private static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory, CaveRelief relief)
         {
             var placeId = map.PlaceId;
             var groupName = GroupName(placeId);
@@ -371,7 +372,7 @@ namespace Mmorpg.Client.Editor
             var room = new Room(builder, map, group, groupName);
             room.PlacePieces();
             room.ShearPieces(meshDirectory);
-            room.BuildCutaway();
+            room.BuildCutaway(relief);
             room.BuildFloor(meshDirectory);
             room.BuildFloorColliders();
             room.BuildFoundations();
@@ -612,7 +613,7 @@ namespace Mmorpg.Client.Editor
             // ends, where it stays in place, so the cut hides it with that wall and a click
             // passes it with that wall. The kit's own description of a piece is
             // import data and leaves the scene.
-            public void BuildCutaway()
+            public void BuildCutaway(CaveRelief relief)
             {
                 var cutIndices = new int[clones.Length];
                 var count = 0;
@@ -627,6 +628,11 @@ namespace Mmorpg.Client.Editor
                 {
                     var clone = clones[index];
                     var kitPiece = clone.GetComponent<UndergroundKitPiece>();
+                    if (grid.Kit == UndergroundRoomKit.Cave)
+                    {
+                        relief.Build(grid, layout.Pieces[index], clone.transform, kitPiece != null ? kitPiece.CutRoot : null);
+                    }
+
                     if (kitPiece == null)
                     {
                         continue;
@@ -710,6 +716,10 @@ namespace Mmorpg.Client.Editor
                 var floorRenderer = KitRenderer(kit.transform.Find(FloorPiece));
                 var baseRenderer = KitRenderer(kit.transform.Find(WallPiece + "/" + WallPiece + BaseSuffix));
                 var floorScale = UvPerMeter(floorRenderer.GetComponent<MeshFilter>().sharedMesh, Vector3.up);
+                var floorMaterial = grid.Kit == UndergroundRoomKit.Cave
+                    ? CaveFloorShading.Build(meshDirectory + "/M_" + builder.Scene.name + "_" + groupName + "Ground",
+                        floorRenderer.sharedMaterial, floorScale, grid, layout)
+                    : floorRenderer.sharedMaterial;
                 var baseScale = UvPerMeter(baseRenderer.GetComponent<MeshFilter>().sharedMesh, Vector3.forward);
                 var chunkCells = grid.Kit.FloorChunkCells;
                 const float cellSize = UndergroundRoomMap.CellSize;
@@ -746,7 +756,16 @@ namespace Mmorpg.Client.Editor
                         .Select(point => new Vector3(point.x, Mathf.Lerp(low, high, (Vector2.Dot(point - center, up) / cellSize) + 0.5f), point.y))
                         .ToArray();
                     var normal = new Vector3(-up.x * (high - low), cellSize, -up.y * (high - low)).normalized;
-                    Chunk(slope.Cell).AddFloorPolygon(points, normal, floorScale);
+                    var body = grid.WaterBody(slope.Cell);
+                    if (grid.Kit == UndergroundRoomKit.Cave && body >= 0
+                        && grid.WaterBodies[body].Surface > low && grid.WaterBodies[body].Surface < high)
+                    {
+                        Chunk(slope.Cell).AddBeach(points, normal, floorScale, grid.WaterBodies[body].Surface);
+                    }
+                    else
+                    {
+                        Chunk(slope.Cell).AddFloorPolygon(points, normal, floorScale);
+                    }
                 }
 
                 foreach (var half in layout.HalfFloors)
@@ -785,7 +804,16 @@ namespace Mmorpg.Client.Editor
                 foreach (var ledge in layout.Ledges)
                 {
                     var middle = (ledge.Start + ledge.End) * 0.5f;
-                    Chunk(CellAt(middle - (ledge.Normal * (cellSize * 0.5f)))).AddFace(ledge, baseScale);
+                    var upper = CellAt(middle - (ledge.Normal * (cellSize * 0.5f)));
+                    var lower = CellAt(middle + (ledge.Normal * (cellSize * 0.5f)));
+                    var chunk = Chunk(upper);
+                    chunk.AddFace(ledge, baseScale);
+                    if (grid.Kit == UndergroundRoomKit.Cave && !grid.IsWater(upper)
+                        && grid.Kind(lower) != UndergroundRoomCellKind.Bridge && grid.Kind(lower) != UndergroundRoomCellKind.Chasm
+                        && grid.Kind(upper) != UndergroundRoomCellKind.Bridge && (ledge.End - ledge.Start).magnitude >= cellSize)
+                    {
+                        chunk.AddShelf(ledge, baseScale, grid.IsWater(lower));
+                    }
                 }
 
                 var prefix = "M_" + builder.Scene.name + "_" + groupName + "Floor_";
@@ -801,8 +829,8 @@ namespace Mmorpg.Client.Editor
                         : new[] { chunk.FloorTriangles };
                     var mesh = BuiltMeshes.CreateOrUpdate(path, chunk.Vertices, chunk.Normals, chunk.Uvs, submeshes, true);
                     var materials = chunk.HasFaces
-                        ? new[] { floorRenderer.sharedMaterial, baseRenderer.sharedMaterial }
-                        : new[] { floorRenderer.sharedMaterial };
+                        ? new[] { floorMaterial, baseRenderer.sharedMaterial }
+                        : new[] { floorMaterial };
                     BuiltMeshes.AddFloorObject(group, FloorChunkName(groupName, entry.Key.X, entry.Key.Z), chunk.Origin, mesh, materials);
                 }
 
@@ -1443,6 +1471,99 @@ namespace Mmorpg.Client.Editor
             public bool HasFaces
             {
                 get { return FaceTriangles.Count > 0; }
+            }
+
+            // Only ramps that cross the waterline need finer triangles. Keep cell edges and the
+            // center exact, and limit the visual displacement from the collision plane to 4 cm.
+            public void AddBeach(Vector3[] corners, Vector3 normal, float scale, float surface)
+            {
+                const int steps = 8;
+                var first = Vertices.Count;
+                for (var z = 0; z <= steps; z++)
+                {
+                    for (var x = 0; x <= steps; x++)
+                    {
+                        var point = corners[0] + (corners[1] - corners[0]) * (z / (float)steps)
+                            + (corners[3] - corners[0]) * (x / (float)steps);
+                        if (x != 0 && z != 0 && x != steps && z != steps && (x != steps / 2 || z != steps / 2))
+                        {
+                            var band = Mathf.Clamp01(1f - Mathf.Abs(surface - point.y) / 0.24f);
+                            var noise = Mathf.PerlinNoise(point.x * 0.91f, point.z * 0.91f);
+                            point.y += Mathf.Clamp((noise - 0.5f) * 0.16f, -0.04f, 0.04f) * band;
+                        }
+
+                        Vertices.Add(point - Origin);
+                        Normals.Add(normal);
+                        Uvs.Add(new Vector2(point.x, point.z) * scale);
+                        if (x > 0 && z > 0)
+                        {
+                            var a = first + (z - 1) * (steps + 1) + x - 1;
+                            var b = a + steps + 1;
+                            FloorTriangles.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1 });
+                        }
+                    }
+                }
+            }
+
+            // A broken lip runs from just inside the upper floor down to the toe of a ledge.
+            // It shares the chunk's rock submesh and pinches shut at both ends.
+            public void AddShelf(UndergroundRoomFace face, float scale, bool water)
+            {
+                const int steps = 7;
+                var along = new Vector2(-face.Normal.y, face.Normal.x);
+                var forward = Vector2.Dot(face.End - face.Start, along) > 0f;
+                var first = Vertices.Count;
+                for (var i = 0; i <= steps; i++)
+                {
+                    var t = (forward ? i : steps - i) / (float)steps;
+                    var p = Vector2.Lerp(face.Start, face.End, t);
+                    var bottom = Mathf.Lerp(face.StartBottom, face.EndBottom, t);
+                    var top = Mathf.Lerp(face.StartTop, face.EndTop, t);
+                    var grain = Mathf.PerlinNoise(p.x * 1.65f + 2.4f, p.y * 1.65f);
+                    var weight = Mathf.Min(1f, (top - bottom) * 3f) * Mathf.Clamp01(Mathf.Min(t, 1f - t) * 5f);
+                    var reach = (water ? 0.75f : 0.31f) * weight * (0.52f + grain);
+                    AddPoint(reach, bottom - 0.015f);
+                    AddPoint(reach * (0.43f + grain * 0.49f), Mathf.Lerp(bottom, top, 0.32f + grain * 0.41f));
+                    AddPoint(reach * 0.19f, top + weight * (0.02f + grain * 0.06f));
+                    AddPoint(-reach * 0.9f, top - 0.025f);
+
+                    void AddPoint(float offset, float y)
+                    {
+                        var plan = p + face.Normal * offset;
+                        Vertices.Add(new Vector3(plan.x, y, plan.y) - Origin);
+                        Normals.Add(Vector3.zero);
+                        Uvs.Add(new Vector2(Vector2.Dot(along, p), y - offset) * scale);
+                    }
+
+                    if (i > 0)
+                    {
+                        for (var row = 0; row < 3; row++)
+                        {
+                            var index = first + (i - 1) * 4 + row;
+                            Triangle(index, index + 1, index + 5);
+                            Triangle(index, index + 5, index + 4);
+                        }
+                    }
+                }
+
+                for (var index = first; index < Vertices.Count; index++)
+                {
+                    Normals[index] = Normals[index].normalized;
+                }
+
+                void Triangle(int a, int b, int c)
+                {
+                    var normal = Vector3.Cross(Vertices[b] - Vertices[a], Vertices[c] - Vertices[a]);
+                    if (normal.sqrMagnitude < 0.0000001f)
+                    {
+                        return;
+                    }
+
+                    FaceTriangles.AddRange(new[] { a, b, c });
+                    Normals[a] += normal;
+                    Normals[b] += normal;
+                    Normals[c] += normal;
+                }
             }
 
             // A cell's quad at its height, facing up, its texture in room-space meters.

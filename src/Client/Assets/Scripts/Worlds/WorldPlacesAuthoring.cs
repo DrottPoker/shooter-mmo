@@ -21,6 +21,7 @@ namespace Mmorpg.Client.Worlds
     {
         [SerializeField] private WorldPlaceDocument[] places = Array.Empty<WorldPlaceDocument>();
         [SerializeField] private UndergroundAtmosphere[] atmospheres = Array.Empty<UndergroundAtmosphere>();
+        [SerializeField] private string[] roomAddresses = Array.Empty<string>();
         [SerializeField] private WorldTransitionDocument[] transitions = Array.Empty<WorldTransitionDocument>();
 
         // The look of the opening of every end, at OpeningIndex(transition, end).
@@ -51,13 +52,15 @@ namespace Mmorpg.Client.Worlds
             WorldTransitionDocument[] worldTransitions,
             TransitionOpeningKind[] openingKinds,
             Bounds[] openingClickAreas,
-            UndergroundAtmosphere[] placeAtmospheres = null)
+            UndergroundAtmosphere[] placeAtmospheres = null,
+            string[] undergroundRooms = null)
         {
             places = worldPlaces ?? throw new ArgumentNullException(nameof(worldPlaces));
             transitions = worldTransitions ?? throw new ArgumentNullException(nameof(worldTransitions));
             openings = openingKinds ?? throw new ArgumentNullException(nameof(openingKinds));
             openingAreas = openingClickAreas ?? throw new ArgumentNullException(nameof(openingClickAreas));
             atmospheres = placeAtmospheres ?? Array.Empty<UndergroundAtmosphere>();
+            roomAddresses = undergroundRooms ?? Array.Empty<string>();
             InvalidateIndices();
         }
 
@@ -78,12 +81,36 @@ namespace Mmorpg.Client.Worlds
             return place >= 0 && place < atmospheres.Length ? atmospheres[place] : UndergroundAtmosphere.Default;
         }
 
+        // Plain addresses keep the room bundles out of the parent scene's dependencies.
+        public string RoomAddress(int place)
+        {
+            return place >= 0 && place < roomAddresses.Length ? roomAddresses[place] : null;
+        }
+
         // Whether every transition has its two ends, and every end that can be entered a named
         // opening and a click area of positive size that holds the horizontal middle of the end's
         // volume. An arrival-only end has no volume: it may have no opening, kind None with an
         // empty area, and an opening it has needs an area of positive size anywhere.
         public bool TryValidate(out string error)
         {
+            if (roomAddresses.Length != 0)
+            {
+                if (roomAddresses.Length != places.Length)
+                {
+                    error = "The room addresses do not match the places.";
+                    return false;
+                }
+
+                for (var index = 0; index < places.Length; index++)
+                {
+                    if (IsUnderground(index) != !string.IsNullOrWhiteSpace(roomAddresses[index]))
+                    {
+                        error = "Room address missing or assigned to a surface at " + places[index].id + ".";
+                        return false;
+                    }
+                }
+            }
+
             var endCount = transitions.Length * WorldPlaces.TransitionEndCount;
             if (openings.Length != endCount)
             {

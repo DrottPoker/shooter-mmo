@@ -173,6 +173,23 @@ namespace Mmorpg.Client.Gameplay
             parts = CollectParts(decision, roomDecision);
         }
 
+        // Keep the surface bindings and the WorldCutaway shared by all readers.
+        public void SetStreamedRoom(RoomCutaway room)
+        {
+            ShowEverything();
+            DestroyFadeMaterials(decision.PartCount);
+            roomDecision = new RoomCutawayDecision(room != null ? new[] { room } : null);
+            var next = new Part[decision.PartCount + roomDecision.PartCount];
+            System.Array.Copy(parts, next, decision.PartCount);
+            if (room != null)
+            {
+                var roomParts = CollectParts(new BuildingCutawayDecision(null), roomDecision);
+                System.Array.Copy(roomParts, 0, next, decision.PartCount, roomParts.Length);
+            }
+
+            parts = next;
+        }
+
         private void LateUpdate()
         {
             var player = localPlayer != null ? localPlayer.Controller : null;
@@ -470,10 +487,11 @@ namespace Mmorpg.Client.Gameplay
             return copy;
         }
 
-        private void DestroyFadeMaterials()
+        private void DestroyFadeMaterials(int first = 0)
         {
-            foreach (var part in parts)
+            for (var index = first; index < parts.Length; index++)
             {
+                var part = parts[index];
                 foreach (var material in part.FadeMaterials)
                 {
                     if (material == null)

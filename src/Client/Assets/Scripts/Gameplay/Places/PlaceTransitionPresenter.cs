@@ -17,11 +17,26 @@ namespace Mmorpg.Client.Gameplay
     // underground, where the camera passes the walls. While the cover shows, the pointer does not
     // reach the World. The handlers only note what arrived, because their order against the local
     // player's own snapshot handler is not fixed; LateUpdate acts before the cutaway and the camera.
-    // Without the scene's places or a local player it does nothing.
+    // Losing the local player releases any streamed room.
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(PresentationExecutionOrder.Place)]
-    public sealed class PlaceTransitionPresenter : MonoBehaviour
+    public sealed class PlaceTransitionPresenter : MonoBehaviour, IWorldEntryReadiness
     {
+        private UndergroundRoomStream roomStream;
+
+        public bool IsReadyForEntry => roomStream == null || roomStream.IsReady;
+
+        public void SetRoomStream(UndergroundRoomStream stream)
+        {
+            roomStream?.Dispose();
+            roomStream = stream;
+        }
+
+        private void OnDestroy()
+        {
+            roomStream?.Dispose();
+        }
+
         private readonly PlaceTransitionCover cover = new PlaceTransitionCover();
         private WorldPlacesAuthoring places;
         private LocalPlayerSource localPlayers;
@@ -134,6 +149,7 @@ namespace Mmorpg.Client.Gameplay
 
             if (places == null || player == null)
             {
+                roomStream?.Show(null, 0f);
                 ClearArrivals();
                 return;
             }
@@ -173,7 +189,9 @@ namespace Mmorpg.Client.Gameplay
                     out _);
             }
 
-            if (!cover.Advance(Time.unscaledDeltaTime, places.FindPlace(player.transform.position), inVolume))
+            var currentPlace = places.FindPlace(player.transform.position);
+            roomStream?.Show(places.RoomAddress(currentPlace), Time.unscaledDeltaTime);
+            if (!cover.Advance(Time.unscaledDeltaTime, currentPlace, inVolume, !IsReadyForEntry))
             {
                 return;
             }
