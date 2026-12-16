@@ -28,6 +28,7 @@ public sealed class SocialAccessTests
         var account = Value<SocialAccount>(Assert.Single(attempts, result => Status(result) == 200));
         Assert.Equal(player.Account.AccountId, account.AccountId);
         Assert.Equal(player.Character.Name, Assert.Single(account.Names));
+        Assert.Equal(player.Character.Id, Assert.Single(account.CharacterIds));
         Assert.Null(account.Character);
         Assert.Equal(401, Status(Assert.Single(attempts, result => Status(result) != 200)));
 

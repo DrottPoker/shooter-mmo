@@ -78,6 +78,61 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(client.Visibility, Is.EqualTo("invisible"));
         }
 
+        [Test]
+        public void LostConfirmationRetriesOnceWithTheSameIdentityAndKeepsTheDraftOnRefusal()
+        {
+            var commands = new System.Collections.Generic.List<SocialIntent>();
+            var mailbox = new PrivateMailbox(intent => { commands.Add(intent); return true; });
+            var snapshot = new SocialUpdate
+            {
+                type = "snapshot",
+                mail = new MailSettings { names = new[] { "Ash", "Reed" } }
+            };
+            mailbox.Sync(snapshot);
+            mailbox.NextCharacter();
+            mailbox.Open("Vale");
+            mailbox.Draft = "Hello";
+            Assert.That(mailbox.Submit(), Is.True);
+            Assert.That(mailbox.Submit(), Is.False);
+            mailbox.Offline();
+            mailbox.Sync(snapshot);
+            var sends = commands.Where(c => c.action == "send").ToArray();
+            Assert.That(sends.Length, Is.EqualTo(2));
+            Assert.That(sends[0].sendId, Is.EqualTo(sends[1].sendId));
+            Assert.That(sends[0].asName, Is.EqualTo("Reed"));
+            Assert.That(sends[0].to, Is.EqualTo("Vale"));
+            mailbox.Apply(new SocialUpdate { type = "sent", error = "unavailable", sendId = sends[1].sendId });
+            Assert.That(mailbox.Draft, Is.EqualTo("Hello"));
+            Assert.That(mailbox.Sending, Is.False);
+            mailbox.Sync(new SocialUpdate { mail = new MailSettings { names = new[] { "Ash", "Reed" }, character = "Ash" } });
+            Assert.That(mailbox.AsName, Is.EqualTo("Ash"));
+        }
+
+        [Test]
+        public void DeliveryIsSeparateFromReadingAndLatePagesCannotReplaceTheOpenConversation()
+        {
+            var commands = new System.Collections.Generic.List<SocialIntent>();
+            var mailbox = new PrivateMailbox(intent => { commands.Add(intent); return true; });
+            var empty = System.Guid.Empty.ToString();
+            mailbox.Sync(new SocialUpdate { type = "snapshot", mail = new MailSettings { names = new[] { "Ash" } } });
+            var delivery = new[] { new PrivateLetter { id = "One" }, new PrivateLetter { id = "Two" } };
+            mailbox.Apply(new SocialUpdate
+            {
+                type = "inbox", before = empty, inbox = new InboxPage { delivery = delivery, unread = 2 }
+            });
+            Assert.That(commands.Last().action, Is.EqualTo("delivered"));
+            Assert.That(commands.Last().ids, Is.EqualTo(new[] { "One", "Two" }));
+            mailbox.Open("Vale", "First", true);
+            mailbox.Open("Cliff", "Second", true);
+            mailbox.Apply(new SocialUpdate { type = "history", before = empty, id = "First", history = new HistoryPage() });
+            Assert.That(mailbox.History, Is.Null);
+            Assert.That(commands.Last().id, Is.EqualTo("Second"));
+            Assert.That(commands.Any(c => c.action == "read"), Is.False);
+            mailbox.MarkDisplayed(new System.Collections.Generic.List<string> { "Two" });
+            mailbox.MarkDisplayed(new System.Collections.Generic.List<string> { "Two" });
+            Assert.That(commands.Single(c => c.action == "read").ids, Is.EqualTo(new[] { "Two" }));
+        }
+
         [TestCase("https://play.example:8443", "wss://play.example:8443/social")]
         [TestCase("http://localhost:5000", "ws://localhost:5010/social")]
         public void AddressContainsNoCredentials(string game, string expected)

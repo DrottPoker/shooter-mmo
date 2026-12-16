@@ -12,9 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first four slices](#first-slices) are playable. Parties, shared rewards,
-Shard chat, account friendships, presence and blocking are **Implemented**.
-Private conversations, reports and Shard invitations remain planned. [Decisions](#decisions) are settled.
+The [first five slices](#first-slices) are playable. Parties, shared rewards,
+Shard chat, account friendships, presence, blocking and private conversations
+are **Implemented**. Reports and Shard invitations remain planned. [Decisions](#decisions) are settled.
 The values in **Proposed** sections are starting points for playtests.
 
 ## Goals
@@ -348,8 +348,8 @@ A block takes precedence over every preference.
 - Blocking is between accounts too, so another character does not get around
   it. An account blocks at most 200 others.
 - Blocking ends a friendship, hides presence both ways and stops friend
-  requests. The same restriction will apply to Shard invitations and private
-  messages. A blocked request gets the same answer as an unknown name.
+  requests and private messages. The restriction will apply to Shard
+  invitations. A blocked request gets the same answer as an unknown name.
 - On the Shard the worker checks the sender's account against each recipient's
   filter before sending chat or a party invitation. This covers queued sends
   and characters created after the block. The sender gets no indication that
@@ -376,9 +376,9 @@ A block takes precedence over every preference.
 
 ### Private Messages
 
-**Proposed**
+**Implemented**
 
-- The recipient chooses between `Everyone` and `Friends only`. Under
+- The recipient chooses between `Everyone` and `Friends only` (default). Under
   `Everyone`, a stranger can write only to the named character while that
   character is online and visible. A refusal never reveals another character
   on the account. Only friends can leave offline messages.
@@ -387,6 +387,8 @@ A block takes precedence over every preference.
   SocialService verifies the sender's name against the account. At character
   select the sender chooses which of their characters to write as. A change
   in friendship never merges old conversations or reveals extra names.
+  An old thread stays readable. Start a new conversation after the scope
+  changes. A reused character name cannot take over an earlier thread.
 - The player can mute a conversation without blocking its sender. Muting
   suppresses notifications and keeps the history and unread count intact.
 - SocialService keeps messages for 30 days. Conversation history loads in
@@ -411,7 +413,10 @@ another recipient or different text fails. Only acknowledged messages
 advance. Fetching the newest page leaves older unread messages unread.
 Reconnecting cannot undo a receipt. A notification alone cannot mark a
 message as read. [Privacy](#presence-and-privacy) governs which receipts the
-sender sees.
+sender sees. A receipt acknowledged while hidden or blocked stays private.
+A later acknowledgement of a higher state while visible can publish that
+new state. A conversation mute removes its badge from the launcher and
+leaves its unread count in Messages.
 
 ### Invitation To A Shard
 
@@ -503,7 +508,8 @@ GameService needs no address for SocialService.
 
 ### Slow Connections And Load Tests
 
-**Implemented** queue rules. Capacity testing across Shards remains planned.
+**Implemented** queue rules and a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload).
+Full-stack capacity testing remains planned.
 
 - Send a presence update only when the view allowed for that friend changes.
   Keep just the latest pending state for each friend. Recheck visibility
@@ -530,9 +536,14 @@ GameService needs no address for SocialService.
 | --- | --- |
 | `contacts` | One account pair and the introduction names. Accepting replaces the request expiry with a friendship start time. |
 | `blocks` | Opaque reference, owner, target and name at the time of the block |
-| `preferences` | Visibility, last visible time, current filter revision and last acknowledged revision |
+| `preferences` | Visibility, last visible time, filter revisions, private audience and next send time |
+| `conversations` | Sorted account pair, optional corresponding character ids, labels, mute for each side and latest position |
+| `private_messages` | Server and client ids, routing and author, text, send time and private and published receipt states |
 
-Private messages and conversation state are planned.
+The `mailboxes` view selects each owner's side of the conversation. The
+database orders concurrent sends by a sequence. Only opaque ids leave the
+service. History and unread queries filter on the retention deadline even
+before the cleanup pass runs.
 
 Accounts and characters are named by their GameService ids, without foreign
 keys, because they live in another database. Names are asked from GameService
@@ -640,7 +651,7 @@ Each slice is playable by itself. The first three need no new process.
    limits, session silencing, chat mutes and a chat workload for stress tests.
 4. **Implemented**. SocialService with tickets, session checks, bounded queues, friends,
    account blocks, Shard filters, presence and privacy controls.
-5. Private conversations with history, receipts, notification preferences
+5. **Implemented**. Private conversations with history, receipts, notification preferences
    and load tests across Shards.
 6. Friends in the Shard list and invitations with reserved capacity.
 7. Reporting and review for Shard and private messages before public launch.

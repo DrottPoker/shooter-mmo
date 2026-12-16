@@ -31,9 +31,9 @@ internal sealed class SocialSocket(SocialHub hub, GameGateway game, IHostApplica
         try
         {
             lifetime.CancelAfter(TimeSpan.FromSeconds(8));
-            var buffer = new byte[2048];
+            var buffer = new byte[8192];
             var hello = await ReadAsync(socket, buffer, lifetime.Token);
-            if (hello is not { Action: "hello", Version: 1, Value.Length: 43 })
+            if (hello is not { Action: "hello", Version: 1 or 2, Value.Length: 43 })
             {
                 await socket.CloseOutputAsync(WebSocketCloseStatus.ProtocolError, "Unsupported hello", lifetime.Token);
                 return;
@@ -46,7 +46,7 @@ internal sealed class SocialSocket(SocialHub hub, GameGateway game, IHostApplica
                 return;
             }
 
-            peer = await hub.AttachAsync(account, verified, lifetime);
+            peer = await hub.AttachAsync(account, verified, lifetime, hello.Version);
             if (peer is null)
             {
                 return;

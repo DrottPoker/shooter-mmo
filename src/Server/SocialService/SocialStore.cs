@@ -5,15 +5,15 @@ using Npgsql;
 namespace Mmorpg.SocialService;
 
 internal sealed record Contact(Guid Id, Guid Other, string Name, string Kind, DateTime? LastVisible);
-internal sealed record Profile(string Visibility, bool Pending, Contact[] Contacts);
+internal sealed record Profile(string Visibility, bool Pending, Contact[] Contacts, bool Everyone = false);
 
-internal sealed class SocialStore(NpgsqlDataSource db)
+internal sealed partial class SocialStore(NpgsqlDataSource db)
 {
     public async Task<Profile> LoadAsync(Guid account, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
         using var rows = await connection.QueryMultipleAsync(new CommandDefinition("""
-            select visibility, revision > acknowledged from preferences where account_id = @account;
+            select visibility, revision > acknowledged, everyone from preferences where account_id = @account;
             with edges as (
                 select id, recipient as other, recipient_name as name,
                        case when friends_since is null then 'sent' else 'friend' end as kind
@@ -29,8 +29,8 @@ internal sealed class SocialStore(NpgsqlDataSource db)
             from edges e left join preferences p on p.account_id = e.other and e.kind = 'friend'
             order by e.id;
             """, new { account }, cancellationToken: ct));
-        var settings = await rows.ReadSingleOrDefaultAsync<(string Visibility, bool Pending)>();
-        return new Profile(settings.Visibility ?? "visible", settings.Pending, (await rows.ReadAsync<Contact>()).ToArray());
+        var settings = await rows.ReadSingleOrDefaultAsync<(string Visibility, bool Pending, bool Everyone)>();
+        return new Profile(settings.Visibility ?? "visible", settings.Pending, (await rows.ReadAsync<Contact>()).ToArray(), settings.Everyone);
     }
 
     public async Task SetVisibilityAsync(Guid account, string visibility, CancellationToken ct)

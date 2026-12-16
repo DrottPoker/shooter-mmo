@@ -11,10 +11,10 @@ using UnityEngine.UI;
 namespace Mmorpg.Client.Ui
 {
     // One window per scene, backed by the same account connection.
-    public sealed class SocialWindow : MonoBehaviour
+    public sealed partial class SocialWindow : MonoBehaviour
     {
         private const int PageSize = 8;
-        private static readonly string[] Tabs = { "ui/social/friends", "ui/social/requests", "ui/social/blocks" };
+        private static readonly string[] Tabs = { "ui/social/friends", "ui/social/requests", "ui/social/blocks", "ui/mail/messages" };
         private static readonly string[] Empty = { "ui/social/empty-friends", "ui/social/empty-requests", "ui/social/empty-blocks" };
         private static readonly string[] Preferences = { "visible", "dnd", "invisible" };
         private UiWindowManager manager;
@@ -29,7 +29,7 @@ namespace Mmorpg.Client.Ui
         private Transform list;
         private TMP_Text description;
         private TMP_Text feedback;
-        private readonly Button[] tabs = new Button[3];
+        private readonly Button[] tabs = new Button[Tabs.Length];
         private readonly Button[] preferences = new Button[3];
         private int tab;
         private int page;
@@ -106,7 +106,7 @@ namespace Mmorpg.Client.Ui
 
         private void Changed()
         {
-            var requests = client.Rows.Count(r => r.kind == "incoming");
+            var requests = client.Rows.Count(r => r.kind == "incoming") + (client.Mail.Inbox?.alerts ?? 0);
             var badge = client.Visibility == "dnd" || requests == 0 ? "" : " (" + requests + ")";
             UiFactory.SetButtonLabel(toggle, client.Connected ? texts.Get("ui/social/toggle") + badge : texts.Get("ui/social/retry") + " [O]");
             dirty = true;
@@ -160,6 +160,7 @@ namespace Mmorpg.Client.Ui
                 tabs[i] = UiFactory.Button(theme, navigation, texts.Get(Tabs[i]), () => Select(index));
             }
 
+            tabs[MailTab] = UiFactory.Button(theme, navigation, texts.Get("ui/mail/messages"), () => Select(MailTab));
             description = Label(window.Body, "Privacy", "", theme.MutedTextColor, 42);
             var search = Row(window.Body, "Find", theme.FieldHeight);
             nameField = UiFactory.Field(theme, search, "CharacterName", "", texts.Get("ui/social/hint"), null, TMP_InputField.ContentType.Standard);
@@ -167,6 +168,7 @@ namespace Mmorpg.Client.Ui
             nameField.textComponent.parseCtrlCharacters = false;
             UiFactory.Button(theme, search, texts.Get("ui/social/add"), () => Submit("request", nameField.text.Trim()), UiButtonTone.Primary, 128);
             UiFactory.Button(theme, search, texts.Get("ui/social/block"), () => Confirm(nameField.text.Trim(), null), UiButtonTone.Danger, 98);
+            BuildMail(search);
             feedback = Label(window.Body, "Feedback", "", theme.WarningColor, 28);
             list = UiFactory.Column(window.Body, "Contacts", 6).transform;
         }
@@ -187,7 +189,12 @@ namespace Mmorpg.Client.Ui
 
         private void Select(int index)
         {
+            scrollToTop = true;
             tab = index;
+            if (tab == MailTab && !client.Mail.Writing)
+            {
+                client.Mail.PageInbox();
+            }
             page = 0;
             confirmName = confirmId = null;
             dirty = true;
@@ -239,7 +246,12 @@ namespace Mmorpg.Client.Ui
             for (var i = 0; i < tabs.Length; i++)
             {
                 tabs[i].interactable = i != tab;
-                UiFactory.SetButtonLabel(tabs[i], texts.Get(Tabs[i]) + " (" + client.Rows.Count(r => Category(r) == i) + ")");
+                var count = i == MailTab ? client.Mail.Inbox?.unread ?? 0 : client.Rows.Count(r => Category(r) == i);
+                UiFactory.SetButtonLabel(tabs[i], texts.Get(Tabs[i]) + " (" + count + ")");
+            }
+
+            for (var i = 0; i < preferences.Length; i++)
+            {
                 preferences[i].interactable = client.Connected && client.Visibility != Preferences[i];
             }
 
@@ -248,6 +260,7 @@ namespace Mmorpg.Client.Ui
                 client.Visibility == "dnd" ? "ui/social/quiet" : "ui/social/privacy");
             feedback.text = !client.Connected ? texts.Get("ui/social/outage") : client.Pending ? texts.Get("ui/social/pending") :
                 client.Notice == "limited" ? texts.Get("ui/social/limited") : client.Notice != null ? texts.Get("ui/social/unavailable") : "";
+            RefreshMail();
             feedback.gameObject.SetActive(feedback.text.Length != 0);
 
             UiFactory.ClearChildren(list);
@@ -258,6 +271,10 @@ namespace Mmorpg.Client.Ui
                 UiFactory.Button(theme, confirm, texts.Get("ui/social/clear"), () => Select(tab), UiButtonTone.Normal, 84);
                 UiFactory.Button(theme, confirm, texts.Get("ui/social/confirm"), () => Submit("block", confirmName, confirmId),
                     UiButtonTone.Danger, 164);
+            }
+            else if (client.Connected && tab == MailTab)
+            {
+                DrawMail();
             }
             else if (client.Connected)
             {
@@ -288,6 +305,12 @@ namespace Mmorpg.Client.Ui
                 {
                     UiFactory.Button(theme, row, texts.Get("ui/social/unblock"), () => Submit("unblock", null, item.id), UiButtonTone.Normal, 112);
                     continue;
+                }
+
+                if (item.kind == "friend")
+                {
+                    UiFactory.Button(theme, row, texts.Get("ui/mail/message"), () => Compose(item.name, item.id),
+                        UiButtonTone.Primary, 100);
                 }
 
                 if (item.kind == "incoming")

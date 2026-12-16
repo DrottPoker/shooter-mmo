@@ -1,0 +1,208 @@
+using Mmorpg.Server.Common.Social;
+using Mmorpg.Testing;
+using Npgsql;
+
+namespace Mmorpg.SocialService.Tests;
+
+public sealed class PrivateMessageTests
+{
+    internal static readonly PostgresTestTemplate Template = new("privatemail", async connectionString =>
+    {
+        await using var db = NpgsqlDataSource.Create(connectionString);
+        await using var command = db.CreateCommand(SocialSchema.Initial.Sql + SocialSchema.Mail.Sql);
+        await command.ExecuteNonQueryAsync();
+    });
+
+    internal static async Task<Guid> BefriendAsync(SocialStore store, Guid a, Guid b)
+    {
+        Assert.True(await store.ChangeAsync(a, "request", default, new(b, "Bee"), "Ash", default));
+        var edge = (await store.LoadAsync(b, default)).Contacts.Single(c => c.Other == a);
+        Assert.True(await store.ChangeAsync(b, "accept", edge.Id, new(a, "Ash"), null, default));
+        return edge.Id;
+    }
+
+    [PostgresIntegrationFact]
+    public async Task PrivateHistoryRequiresMembershipAndReceiptsAdvanceOnlyForAcknowledgedMessages()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var outsider = Guid.NewGuid();
+        var key = Guid.NewGuid();
+        var to = new Destination(b, "Bee");
+        Assert.Null((await store.PostAsync(a, "Ash", to, key, "AB", "First", default)).Result);
+        await BefriendAsync(store, a, b);
+        var sent = (await store.PostAsync(a, "Ash", to, key, "AB", "First", default)).Result!;
+        var second = (await store.PostAsync(a, "Alt", to, Guid.NewGuid(), "AB", "Second", default)).Result!;
+        Assert.Equal(sent.Id, second.Id);
+        Assert.Equal(sent.Id, await store.FriendConversationAsync(b, a, default));
+        Assert.Equal(Guid.Empty, await store.FriendConversationAsync(outsider, a, default));
+        Assert.Equal(sent, (await store.RetryAsync(a, key, "AB", "First", default)).Result);
+        Assert.Null((await store.RetryAsync(a, key, "AB", "Other", default)).Result);
+        Assert.Null((await store.RetryAsync(a, key, "AC", "First", default)).Result);
+        Assert.Null(await store.HistoryAsync(outsider, sent.Id, default, default));
+        Assert.False(await store.MuteAsync(outsider, sent.Id, true, default));
+        Assert.True(await store.MuteAsync(b, sent.Id, true, default));
+        var inbox = await store.InboxAsync(b, default, default);
+        Assert.Equal(0, inbox.Alerts);
+        Assert.Equal(2, inbox.Unread);
+        Assert.Equal(2, Assert.Single(inbox.Threads).Unread);
+        Assert.Equal(2, inbox.Delivery.Length);
+        Task<Guid[]> Ack(Guid recipient, bool read) => store.AcknowledgeMessagesAsync(recipient, [second.Message], read, default);
+        Task<History?> History() => store.HistoryAsync(a, sent.Id, default, default);
+        Assert.Empty(await Ack(a, true));
+        Assert.Empty(await Ack(outsider, true));
+        Assert.Equal(a, Assert.Single(await Ack(b, false)));
+        Assert.Equal(1, (await History())!.Messages.First().Receipt);
+        Assert.Equal(2, (await store.InboxAsync(b, default, default)).Unread);
+        Assert.Equal(a, Assert.Single(await Ack(b, true)));
+        Assert.Empty(await Ack(b, false));
+        var messages = (await History())!.Messages;
+        Assert.Equal(2, messages.First().Receipt);
+        Assert.Equal(0, messages.Last().Receipt);
+        Assert.Equal(1, (await store.InboxAsync(b, default, default)).Unread);
+        await store.SetVisibilityAsync(b, "invisible", default);
+        Assert.Empty(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default));
+        await store.SetVisibilityAsync(b, "visible", default);
+        Assert.Empty(await store.AcknowledgeMessagesAsync(b, [sent.Message], true, default));
+        Assert.Equal(0, (await History())!.Messages.Last().Receipt);
+        Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task CharacterPairsNeverMergeWithFriendHistoryAndBlocksStopBothDirections()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var pair = new Destination(b, "Bee", Guid.NewGuid(), Guid.NewGuid());
+        async Task<Confirmation?> Post(Destination to) =>
+            (await store.PostAsync(a, "Ash", to, Guid.NewGuid(), "pair", "Hello", default)).Result;
+        Assert.Null(await Post(pair));
+        await store.SetAudienceAsync(b, true, default);
+        var first = (await Post(pair))!;
+        var second = (await Post(pair with { Actor = Guid.NewGuid() }))!;
+        Assert.NotEqual(first.Id, second.Id);
+        var route = await store.ResolveAsync(a, first.Id, default);
+        Assert.Equal(pair.Actor, route!.Actor);
+        Assert.Equal(pair.Target, route.Target);
+        Assert.Null(await store.ResolveAsync(Guid.NewGuid(), first.Id, default));
+        await store.SetVisibilityAsync(b, "invisible", default);
+        Assert.Null(await Post(pair));
+        await BefriendAsync(store, a, b);
+        var friend = (await Post(new Destination(b, "Bee")))!;
+        Assert.NotEqual(first.Id, friend.Id);
+        Assert.Equal(3, (await store.InboxAsync(b, default, default)).Threads.Length);
+        await store.SetVisibilityAsync(b, "visible", default);
+        await store.SetAudienceAsync(a, true, default);
+        Assert.True(await store.ChangeAsync(b, "block", default, new(a, "Ash"), null, default));
+        Assert.Null(await Post(pair));
+        Assert.Null((await store.PostAsync(b, "Bee", new(a, "Ash", pair.Target, pair.Actor),
+            Guid.NewGuid(), "other", "Reply", default)).Result);
+        Assert.Empty(await store.AcknowledgeMessagesAsync(b, [first.Message], true, default));
+    }
+
+    [PostgresIntegrationFact]
+    public async Task BurstIsBoundedAndPagingAndRetentionNeverMarkUnseenMessagesRead()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        await BefriendAsync(store, a, b);
+        for (var i = 0; i < 10; i++)
+        {
+            if (i == 5)
+            {
+                await using var command = db.CreateCommand("update preferences set next_send = now() + interval '10 seconds'");
+                await command.ExecuteNonQueryAsync();
+                Assert.Equal("limited", (await store.PostAsync(a, "Ash", new(b, "Bee"),
+                    Guid.NewGuid(), "AB", "Limit", default)).Error);
+                command.CommandText = "update preferences set next_send = null";
+                await command.ExecuteNonQueryAsync();
+            }
+
+            Assert.Null((await store.PostAsync(a, "Ash", new(b, "Bee"), Guid.NewGuid(), "AB", $"Line {i}", default)).Error);
+        }
+
+        var thread = Assert.Single((await store.InboxAsync(b, default, default)).Threads);
+        var latest = await store.HistoryAsync(b, thread.Id, default, default);
+        Assert.True(latest!.More);
+        Assert.Equal("Line 9", latest.Messages[0].Body);
+        await store.AcknowledgeMessagesAsync(b, latest.Messages.Select(m => m.Id).ToArray(), true, default);
+        var older = await store.HistoryAsync(b, thread.Id, latest.Messages.Last().Id, default);
+        Assert.False(older!.More);
+        Assert.Equal(2, older.Thread.Unread);
+        Assert.Equal("Line 0", older.Messages.Last().Body);
+        await using var expire = db.CreateCommand("update private_messages set sent = now() - interval '31 days'");
+        await expire.ExecuteNonQueryAsync();
+        Assert.Null(await store.HistoryAsync(b, thread.Id, default, default));
+        Assert.Equal(0, (await store.InboxAsync(b, default, default)).Unread);
+        await store.PurgeMailAsync(default);
+        expire.CommandText = "select count(*)::int from private_messages";
+        Assert.Equal(0, await expire.ExecuteScalarAsync());
+    }
+
+    [PostgresIntegrationFact]
+    public async Task OnlyTenDifferentStrangersPerHourAndTheInboxCanPagePastEight()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var owner = Guid.NewGuid();
+        var actor = Guid.NewGuid();
+        for (var i = 1; i <= 11; i++)
+        {
+            var account = Guid.NewGuid();
+            await store.SetAudienceAsync(account, true, default);
+            await using var refill = db.CreateCommand("update preferences set next_send = null");
+            await refill.ExecuteNonQueryAsync();
+            var sent = await store.PostAsync(owner, "Ash", new(account, $"Other{i}", actor, Guid.NewGuid()),
+                Guid.NewGuid(), "Test", "Hi", default);
+            Assert.Equal(i > 10 ? "limited" : null, sent.Error);
+        }
+
+        var newest = await store.InboxAsync(owner, default, default);
+        Assert.True(newest.More);
+        var older = await store.InboxAsync(owner, newest.Threads.Last().Cursor, default);
+        Assert.False(older.More);
+        Assert.Equal(2, older.Threads.Length);
+        Assert.Equal(10, newest.Threads.Concat(older.Threads).Select(t => t.Id).Distinct().Count());
+    }
+
+    [PostgresIntegrationFact]
+    public async Task HubRejectsImpersonationMuteAndControlCharactersButFriendsCanSendDuringMissedCheck()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var account = new SocialAccount(Guid.NewGuid(), Guid.NewGuid(), ["Ash", "Reed"], "Ash", "Shard",
+            DateTime.UtcNow.AddMinutes(10), 1)
+        { CharacterIds = [Guid.NewGuid(), Guid.NewGuid()] };
+        var other = Guid.NewGuid();
+        var friend = await BefriendAsync(store, account.AccountId, other);
+        using var http = new HttpClient();
+        var hub = new SocialHub(store, new GameGateway(http));
+        using var life = new CancellationTokenSource();
+        var now = Environment.TickCount64;
+        var peer = (await hub.AttachAsync(account, now, life, 2))!;
+        Task Send(string name, string body) => hub.HandleAsync(peer,
+            new Intent("send", body, friend, SendId: Guid.NewGuid(), AsName: name), default);
+        await Send("Ash", "Muted");
+        hub.Apply([peer], [account with { ChatMutedUntil = null }], now);
+        await Send("Reed", "Inactive alt");
+        await Send("Other", "Unknown");
+        await Send("Ash", "bad\nline");
+        await Send("Ash", new string('x', 501));
+        Assert.Empty((await store.InboxAsync(other, default, default)).Threads);
+        hub.Apply([peer], null, now);
+        var body = "e\u0301" + new string('x', 499);
+        await Send("Ash", " " + body + " ");
+        Assert.Equal(body.Normalize(), Assert.Single((await store.InboxAsync(other, default, default)).Delivery).Body);
+    }
+}

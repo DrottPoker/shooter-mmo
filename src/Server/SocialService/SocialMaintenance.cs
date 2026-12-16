@@ -81,6 +81,7 @@ internal sealed class SocialMaintenance(SocialHub hub, SocialStore store, GameGa
         {
             try
             {
+                await store.PurgeMailAsync(ct);
                 foreach (var id in await store.ExpireAsync(ct))
                 {
                     await hub.ReloadAsync(id, ct);

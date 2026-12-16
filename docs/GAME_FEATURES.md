@@ -1337,9 +1337,23 @@ leaves gameplay available while the client reconnects.
 - **Visible**, **Do Not Disturb** and **Invisible** follow the
   [privacy rules](SOCIAL_SYSTEM_DESIGN.md#presence-and-privacy). After five
   idle minutes, Away clears on keyboard or pointer activity.
-- Right-click another player's Shard chat line to start a request or
-  confirm a block. **Silence for this session** still works offline.
+- Right-click another player's Shard chat line to write a message,
+  start a request or confirm a block. **Silence for this session** still works offline.
   **Unsilence all** leaves permanent blocks in place.
+
+### Private Messages
+
+Open **Messages** to read your inbox, change who can contact you or
+enter an exact character name. Choose **Message** beside a friend to
+open the same conversation from any Shard. At Character Select use the
+button beside **Write as** to switch between your characters. In the
+World you write as the active character.
+
+Type in the footer and press Enter or **Send**. The latest message
+appears first. Use **Older** and **Newest** to page through history.
+**Inbox** returns to the list. **Mute** turns off a conversation's
+launcher badge. The Messages tab still counts unread messages. See
+[private message rules and receipts](SOCIAL_SYSTEM_DESIGN.md#private-messages).
 
 ## Parties
 

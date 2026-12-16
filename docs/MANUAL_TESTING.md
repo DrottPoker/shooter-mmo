@@ -3184,6 +3184,35 @@ least one character each. No scene, prefab or Inspector edits are needed.
 5. On Blocked choose Unblock. After the worker heartbeat chat can arrive
    again. No friendship returns until a new request is accepted.
 
+## Private Messages
+
+Use the [Social window setup](#social-window) with two accounts. Start
+at Character Select with two characters on one account. When available
+use different Shards for the two players.
+
+1. Accept a friendship. Press `O`, choose **Message** beside the friend,
+   choose a character beside **Write as** and send `<b>hello</b>`.
+   The tags appear literally. Expect Delivered after the other client
+   receives the message and Read once its focused window shows the row.
+2. Sign the recipient out. Send a message and expect Sent. Sign back in
+   and check that delivery resumes. With more than eight unread messages,
+   open the newest page and check that older rows stay unread until seen.
+   Open **Older** and **Newest** and check for missing or duplicate rows.
+3. Mute the conversation. A new message increments Messages without
+   adding a launcher badge. Try Do Not Disturb, then Invisible. Reading
+   while Invisible must leave the sender's receipt unchanged.
+4. Switch characters. Friends keep their thread. Remove the friendship
+   and try sending again. The old thread is readable. With Friends only
+   the send fails and leaves the draft. Choose Everyone on the recipient,
+   enter the World visibly and address the exact active name in Messages.
+   Expect a separate conversation. An offline, hidden or blocked target
+   gets the same generic refusal. No alternative character is offered.
+5. Stop SocialService and start it again with
+   `dotnet run --project src/Server/SocialService`. Check that one
+   pending send appears at most once and earlier receipts survive.
+   Sign out and check that another account cannot see the previous inbox.
+   No Unity asset or Inspector changes are required.
+
 ## Shard Chat
 
 Use the [party setup](#parties) with two accounts in sight on Local Shard 1.

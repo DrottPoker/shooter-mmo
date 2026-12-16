@@ -64,7 +64,7 @@ builder.Services.AddHostedService<SocialMaintenance>();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 await using var app = builder.Build();
 var runner = app.Services.GetRequiredService<DatabaseMigrationRunner>();
-await runner.ApplyUnlessAheadAsync([SocialSchema.Initial], app.Lifetime.ApplicationStopping);
+await runner.ApplyUnlessAheadAsync([SocialSchema.Initial, SocialSchema.Mail], app.Lifetime.ApplicationStopping);
 
 app.UseWebSockets(new WebSocketOptions
 {

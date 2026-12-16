@@ -10,7 +10,7 @@ public sealed class SocialTests
     private static readonly PostgresTestTemplate Template = new("social", async connectionString =>
     {
         await using var db = NpgsqlDataSource.Create(connectionString);
-        await using var command = db.CreateCommand(SocialSchema.Initial.Sql);
+        await using var command = db.CreateCommand(SocialSchema.Initial.Sql + SocialSchema.Mail.Sql);
         await command.ExecuteNonQueryAsync();
     });
 

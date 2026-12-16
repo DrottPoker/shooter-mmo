@@ -1983,7 +1983,8 @@ presented as partially distributed.
 
 The services have the following boundaries.
 
-- SocialService owns the account graph and presence in a separate database.
+- SocialService owns the account graph, presence and private correspondence
+  in a separate database.
   It consumes short-lived tickets, verifies sessions and projects account
   blocks through GameService's [Social API](SERVICE_FEATURES.md#social-api).
   The worker learns the latest projection on entry and changes through its

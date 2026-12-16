@@ -413,7 +413,7 @@ namespace Mmorpg.Client.Ui
             input.onEndEdit.AddListener(_ => closedFrame = Time.frameCount);
 
             menu = UiFactory.Create("ChatActions", panel);
-            UiFactory.Place(menu, Vector2.zero, new Vector2(230, social == null ? 76 : 148));
+            UiFactory.Place(menu, Vector2.zero, new Vector2(230, social == null ? 76 : 184));
             menu.gameObject.AddComponent<Image>().color = theme.HudPlateColor;
             var invite = UiFactory.Button(theme, menu, texts.Get("ui/party/invite"), Invite);
             var silence = UiFactory.Button(theme, menu, texts.Get("ui/chat/silence"), () => Silence(selected.MessageId));
@@ -431,6 +431,12 @@ namespace Mmorpg.Client.Ui
                 var block = UiFactory.Button(theme, menu, texts.Get("ui/social/block"), () => OpenSocial(true));
                 UiFactory.Place((RectTransform)add.transform, new Vector2(4, 75), new Vector2(222, 34));
                 UiFactory.Place((RectTransform)block.transform, new Vector2(4, 111), new Vector2(222, 34));
+                var message = UiFactory.Button(theme, menu, texts.Get("ui/mail/message"), () =>
+                {
+                    menu.gameObject.SetActive(false);
+                    social.Compose(selected.Name);
+                });
+                UiFactory.Place((RectTransform)message.transform, new Vector2(4, 147), new Vector2(222, 34));
             }
 
             menu.gameObject.SetActive(false);

@@ -5,22 +5,32 @@ using Mmorpg.Server.Common.Social;
 
 namespace Mmorpg.SocialService;
 
-internal sealed record Intent(string Action, string? Value = null, Guid Id = default, int Version = 0);
+internal sealed record Intent(string Action, string? Value = null, Guid Id = default, int Version = 0,
+    Guid Before = default, Guid SendId = default, string? To = null, string? AsName = null, Guid[]? Ids = null);
 internal sealed record Row(Guid Id, string Kind, string Name, string? Status = null,
     string? Character = null, string? Shard = null, DateTime? LastVisible = null);
-internal sealed record Update(string Type, string? Visibility, string? Filter, Row[] Rows, Guid[] Removed, string[] Notices);
+internal sealed record Update(string Type, string? Visibility, string? Filter, Row[] Rows, Guid[] Removed, string[] Notices,
+    MailSettings? Mail = null, bool InboxChanged = false, bool ReceiptsChanged = false);
+internal sealed record MailSettings(string[] Names, string? Character, bool Everyone, DateTime? MutedUntil);
 
 // Mutable connection state is protected by SocialHub. A wakeup is a hint, never a cached
 // payload. The writer projects the latest permitted rows just before sending.
-internal sealed class SocialPeer(SocialAccount account, Profile profile, long now, CancellationTokenSource lifetime)
+internal sealed class SocialPeer(SocialAccount account, Profile profile, long now, CancellationTokenSource lifetime, int version = 1)
 {
     internal const int MaximumBytes = 256 * 1024;
     private readonly Channel<bool> wake = Channel.CreateBounded<bool>(1);
     private readonly List<string> notices = [];
     private readonly Dictionary<Guid, Row> sent = [];
+    private readonly Queue<byte[]> replies = [];
+    private int queuedBytes;
+    private bool inboxChanged;
+    private bool receiptsChanged;
+    private MailSettings? settings;
     private string? visibility;
     private bool? pending;
 
+    internal int QueuedBytes => queuedBytes;
+    public bool SupportsMail => version == 2;
     public SocialAccount Account { get; set; } = account;
     public Guid Id => Account.AccountId;
     public Profile Profile { get; set; } = profile;
@@ -50,6 +60,29 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
         Wake();
     }
 
+    public void Invalidate(bool receiptsOnly = false)
+    {
+        if (SupportsMail)
+        {
+            receiptsChanged |= receiptsOnly;
+            inboxChanged |= !receiptsOnly;
+            Wake();
+        }
+    }
+
+    public void Enqueue(byte[] bytes)
+    {
+        if (replies.Count >= 16 || queuedBytes + bytes.Length > MaximumBytes)
+        {
+            Close();
+            return;
+        }
+
+        replies.Enqueue(bytes);
+        queuedBytes += bytes.Length;
+        Wake();
+    }
+
     public Row Project(Contact edge)
     {
         if (Invisible || Closed)
@@ -67,6 +100,17 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
     public Task? Send(WebSocket socket, Dictionary<Guid, SocialPeer> peers, CancellationToken ct)
     {
         var initial = visibility is null;
+        if (!initial && replies.TryDequeue(out var reply))
+        {
+            queuedBytes -= reply.Length;
+            Wake();
+            return socket.SendAsync(new ArraySegment<byte>(reply), WebSocketMessageType.Text, true, ct);
+        }
+
+        var next = SupportsMail ? new MailSettings(Account.Names, Account.Character, Profile.Everyone, Account.ChatMutedUntil) : null;
+        var settingsChanged = next is not null && (settings is null || next.Character != settings.Character
+            || next.MutedUntil != settings.MutedUntil || next.Everyone != settings.Everyone
+            || !settings.Names.SequenceEqual(next.Names));
         var changed = new List<Row>();
         var removed = new HashSet<Guid>(sent.Keys);
         foreach (var edge in Profile.Contacts)
@@ -86,7 +130,7 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
             sent.Remove(id);
         }
 
-        if (visibility == Profile.Visibility && pending == Profile.Pending
+        if (!settingsChanged && !inboxChanged && !receiptsChanged && visibility == Profile.Visibility && pending == Profile.Pending
             && changed.Count + removed.Count + notices.Count == 0)
         {
             return null;
@@ -95,7 +139,14 @@ internal sealed class SocialPeer(SocialAccount account, Profile profile, long no
         var update = new Update(initial ? "snapshot" : "delta",
             visibility == Profile.Visibility ? null : Profile.Visibility,
             pending == Profile.Pending ? null : Profile.Pending ? "pending" : "confirmed",
-            changed.ToArray(), removed.ToArray(), notices.ToArray());
+            changed.ToArray(), removed.ToArray(), notices.ToArray(),
+            settingsChanged ? next : null, inboxChanged, receiptsChanged);
+        settings = next;
+        inboxChanged = receiptsChanged = false;
+        if (replies.Count != 0)
+        {
+            Wake();
+        }
         visibility = Profile.Visibility;
         pending = Profile.Pending;
         notices.Clear();
