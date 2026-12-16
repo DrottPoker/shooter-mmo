@@ -48,6 +48,7 @@ MonoBehaviour:
   animator: {fileID: 3384180532863254595}
   walkSpeed: 0.8
   runSpeed: 2.4
+  followGround: 1
 --- !u!1001 &9195668648715091410
 PrefabInstance:
   m_ObjectHideFlags: 0

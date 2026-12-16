@@ -1,3 +1,5 @@
+using Mmorpg.Client.Networking;
+using Mmorpg.GameSimulation;
 using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
@@ -32,6 +34,15 @@ namespace Mmorpg.Client.Gameplay
         [SerializeField, Min(0.1f)]
         private float runSpeed = 4.5f;
 
+        [SerializeField]
+        private bool followGround;
+
+        private NetworkMovementSession groundSession;
+        private CollisionQueryBuffer groundQuery;
+        private Vector3 sampledPosition;
+        private Quaternion sampledRotation;
+        private int sampledRevision;
+        private bool hasGroundSample;
         private bool hasPreviousPosition;
         private Vector3 previousPosition;
         private float walkCycleSeconds;
@@ -58,6 +69,8 @@ namespace Mmorpg.Client.Gameplay
             get { return runSpeed; }
         }
 
+        public bool FollowsGround => followGround;
+
         // The smoothed ground speed the creature moves at, in meters per second.
         public float Speed { get; private set; }
 
@@ -75,12 +88,70 @@ namespace Mmorpg.Client.Gameplay
         }
 
         // Binds the Animator, as a prefab does in its own fields; for code that builds a creature.
-        public void Bind(Animator target, float walk, float run)
+        public void Bind(Animator target, float walk, float run, bool alignToGround = false)
         {
             animator = target;
             walkSpeed = walk;
             runSpeed = run;
+            followGround = alignToGround;
             ReadClips();
+        }
+
+        // Only the visual child tilts. The actor pose and interaction bounds stay authoritative.
+        public void BindGround(NetworkMovementSession session)
+        {
+            groundSession = followGround ? session : null;
+            if (groundSession == null)
+            {
+                if (hasGroundSample)
+                {
+                    animator.transform.localRotation = Quaternion.identity;
+                    hasGroundSample = false;
+                }
+
+                return;
+            }
+
+            hasGroundSample = false;
+            AlignWithGround();
+        }
+
+        private void LateUpdate()
+        {
+            if (groundSession != null)
+            {
+                AlignWithGround();
+            }
+        }
+
+        private void AlignWithGround()
+        {
+            var revision = groundSession.CollisionStream.Revision;
+            transform.GetPositionAndRotation(out var position, out var rotation);
+            if (hasGroundSample && sampledRevision == revision
+                && sampledPosition == position && sampledRotation == rotation)
+            {
+                return;
+            }
+
+            sampledRevision = revision;
+            sampledPosition = position;
+            sampledRotation = rotation;
+            hasGroundSample = true;
+            AlignModel(groundSession.CollisionWorld, groundSession.Settings.CharacterCollision);
+        }
+
+        internal void AlignModel(ICollisionWorld world, CharacterCollisionSettings settings)
+        {
+            // A replicated rest position can lie a few millimeters below the terrain.
+            const float maximumRise = 0.01f;
+            var position = transform.position;
+            groundQuery ??= new CollisionQueryBuffer();
+            var found = KinematicCharacterMotor.TryFindWalkableGroundSurface(
+                world, settings, new SimulationVector3(position.x, position.y, position.z),
+                maximumRise, settings.GroundSnapDistance, groundQuery, out _, out var normal);
+            var up = found ? new Vector3(normal.X, normal.Y, normal.Z) : Vector3.up;
+            animator.transform.rotation = Quaternion.FromToRotation(Vector3.up, up) * transform.rotation;
         }
 
         private void Awake()

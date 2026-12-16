@@ -440,7 +440,7 @@ namespace Mmorpg.Client.Editor
                     creature = root.AddComponent<CreatureAnimator>();
                 }
 
-                creature.Bind(animator, walkSpeed, runSpeed);
+                creature.Bind(animator, walkSpeed, runSpeed, modelPath == CrabModel);
                 PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             }
             finally
@@ -481,7 +481,8 @@ namespace Mmorpg.Client.Editor
                 && creature != null
                 && creature.Animator == animator
                 && creature.WalkSpeed == walkSpeed
-                && creature.RunSpeed == runSpeed;
+                && creature.RunSpeed == runSpeed
+                && creature.FollowsGround == (modelPath == CrabModel);
         }
     }
 }

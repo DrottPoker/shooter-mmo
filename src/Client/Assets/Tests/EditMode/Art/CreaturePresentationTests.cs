@@ -3,6 +3,7 @@ using System.Linq;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.WorldActors;
+using Mmorpg.GameSimulation;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Editor.Actors;
 using NUnit.Framework;
@@ -255,6 +256,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(creature.Animator, Is.SameAs(animator));
             Assert.That(creature.WalkSpeed, Is.EqualTo(profile.patrolSpeed));
             Assert.That(creature.RunSpeed, Is.EqualTo(profile.walkSpeed));
+            Assert.That(creature.FollowsGround, Is.EqualTo(crab));
             var controller = (AnimatorController)animator.runtimeAnimatorController;
             var motion = States(controller.layers[0].stateMachine)[CreatureLocomotion.LocomotionState].motion;
             if (rabbit || crab)
@@ -327,6 +329,42 @@ namespace Mmorpg.Client.Tests.EditMode
             finally
             {
                 Object.DestroyImmediate(variant);
+            }
+        }
+
+        [Test]
+        public void CrabRestsOnTheSlopeWithoutMovingItsInteractionRoot()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CreaturePresentationBuilder.CrabPrefab);
+            instance = Object.Instantiate(prefab);
+            var creature = instance.GetComponent<CreatureAnimator>();
+            var world = FixtureCollisionWorld.Create();
+            var settings = new CharacterCollisionSettings(0.4f, 1.8f, 0.35f, 45f, 0.2f, 0.25f, 4);
+            var rampHeight = 0.4f + 0.25f / Mathf.Cos(12f * Mathf.Deg2Rad);
+            var position = new Vector3(0f, rampHeight - 0.001f, -7f);
+            var yaw = Quaternion.Euler(0f, 160f, 0f);
+            instance.transform.SetPositionAndRotation(position, yaw);
+            var normal = Quaternion.Euler(12f, 0f, 0f) * Vector3.up;
+            creature.LieDead(-1f);
+            creature.AlignModel(world, settings);
+            var skin = instance.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = new Mesh();
+            try
+            {
+                skin.BakeMesh(mesh);
+                var lowest = mesh.vertices.Min(vertex =>
+                    Vector3.Dot(skin.transform.TransformPoint(vertex) - position, normal));
+                Assert.That(lowest, Is.EqualTo(0f).Within(0.005f));
+                Assert.That(Vector3.Angle(creature.Animator.transform.up, normal), Is.LessThan(0.1f));
+                Assert.That(instance.transform.position, Is.EqualTo(position));
+                Assert.That(Quaternion.Angle(instance.transform.rotation, yaw), Is.LessThan(0.1f));
+                instance.transform.position = Vector3.zero;
+                creature.AlignModel(world, settings);
+                Assert.That(Quaternion.Angle(creature.Animator.transform.rotation, yaw), Is.LessThan(0.1f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
             }
         }
 

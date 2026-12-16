@@ -5522,6 +5522,11 @@ move faster than 20 m/s as a placement, and drives the Animator of the prefab's
 `Model` child. `CreaturePresentationBuilder` builds a controller per model
 with the names in `CreatureLocomotion`.
 
+The Reef Crab's model follows the walkable surface normal under its root.
+The living Mob and its corpse tilt only the visual child. Their network pose
+and interaction bounds stay unchanged. A change of pose or streamed collision
+revision refreshes the normal. Without a surface the model stays upright.
+
 - **Idle** below 0.1 m/s.
 - **Locomotion** blends `Walk` and `Run` on `Speed` at the patrol and chase
   speeds of the model's locomotion profile.

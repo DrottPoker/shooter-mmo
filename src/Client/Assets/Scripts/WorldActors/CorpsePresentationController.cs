@@ -407,6 +407,8 @@ namespace Mmorpg.Client.WorldActors
                     lyingBounds.Add(prefab, bounds);
                 }
 
+                // Measure the shared lying bounds before tilting this model to its slope.
+                actorPresentations.BindCreatureGround(creature);
                 var box = presentation.AddComponent<BoxCollider>();
                 box.center = bounds.center;
                 box.size = bounds.size + new Vector3(0.1f, 0.1f, 0.1f);

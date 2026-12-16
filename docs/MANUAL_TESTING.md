@@ -4141,7 +4141,9 @@ three or four of them kill a lone archer in about 10 seconds.
    watch three attacks. The narrow claw snaps, the large claw swings down,
    then the narrow claw snaps again. Each strike has one combat result.
 3. Defeat the crab. Its body sinks as the legs fold and its claws settle
-   on the ground. Its shell stays on top throughout. Loot 1 Gold.
+   on the ground. Its shell stays on top throughout. On the sloping beach,
+   check from the side that the legs and claws follow the sand as the body
+   becomes a corpse. Loot 1 Gold.
 4. In a local test, follow the [material variant steps](ART_PIPELINE.md#prefabs)
    for `M_Mob_GreyWolf`. Give the variant a distinct tint and a second wolf
    texture. Rebuild the creature presentations and rejoin. Only the Wary
