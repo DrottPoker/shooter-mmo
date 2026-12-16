@@ -32,6 +32,16 @@ namespace Mmorpg.Client.Networking
         public SocialRow[] rows;
         public string[] removed;
         public string[] notices;
+        public MailSettings mail;
+        public bool inboxChanged;
+        public bool receiptsChanged;
+        public string id;
+        public string before;
+        public InboxPage inbox;
+        public HistoryPage history;
+        public string sendId;
+        public MailConfirmation result;
+        public string error;
     }
 
     [Serializable]
@@ -40,7 +50,12 @@ namespace Mmorpg.Client.Networking
         public int version;
         public string action;
         public string value;
-        public string id;
+        public string id = Guid.Empty.ToString();
+        public string before = Guid.Empty.ToString();
+        public string sendId = Guid.Empty.ToString();
+        public string to;
+        public string asName;
+        public string[] ids;
     }
 
     // One account socket across scenes. All state changes run on the Unity thread.
@@ -57,6 +72,8 @@ namespace Mmorpg.Client.Networking
         private bool away;
         private int retry;
 
+        private PrivateMailbox mailbox;
+        public PrivateMailbox Mail => mailbox ??= new PrivateMailbox(QueueIntent);
         public event Action Changed;
         public IEnumerable<SocialRow> Rows => rows.Values;
         public bool Connected { get; private set; }
@@ -79,14 +96,17 @@ namespace Mmorpg.Client.Networking
             }
         }
 
-        public bool Send(string action, string value = null, string id = null)
+        public bool Send(string action, string value = null, string id = null) =>
+            QueueIntent(new SocialIntent { action = action, value = value, id = id ?? Guid.Empty.ToString() });
+
+        private bool QueueIntent(SocialIntent intent)
         {
             if (!Connected || commands.Count >= 16)
             {
                 return false;
             }
 
-            commands.Enqueue(Encode(action, value, id));
+            commands.Enqueue(Encoding.UTF8.GetBytes(JsonUtility.ToJson(intent)));
             return true;
         }
 
@@ -100,11 +120,8 @@ namespace Mmorpg.Client.Networking
 
         private void Hint() => Send("hint");
 
-        private static byte[] Encode(string action, string value, string id) =>
-            Encoding.UTF8.GetBytes(JsonUtility.ToJson(new SocialIntent
-            {
-                version = 1, action = action, value = value, id = id ?? Guid.Empty.ToString()
-            }));
+        private static byte[] Hello(string ticket) =>
+            Encoding.UTF8.GetBytes(JsonUtility.ToJson(new SocialIntent { version = 2, action = "hello", value = ticket }));
 
         private void Connect()
         {
@@ -160,7 +177,7 @@ namespace Mmorpg.Client.Networking
         {
             var connection = socket = new ClientWebSocket();
             await connection.ConnectAsync(address, token);
-            await connection.SendAsync(new ArraySegment<byte>(Encode("hello", ticket, null)),
+            await connection.SendAsync(new ArraySegment<byte>(Hello(ticket)),
                 WebSocketMessageType.Text, true, token);
             var buffer = new byte[MaximumBytes];
             var count = 0;
@@ -170,6 +187,7 @@ namespace Mmorpg.Client.Networking
                 while (!read.IsCompleted)
                 {
                     token.ThrowIfCancellationRequested();
+                    mailbox?.Flush();
                     if (commands.Count == 0)
                     {
                         await Task.Yield();
@@ -208,6 +226,12 @@ namespace Mmorpg.Client.Networking
 
         internal bool Apply(SocialUpdate update)
         {
+            if (Connected && update != null && Mail.Apply(update))
+            {
+                Changed?.Invoke();
+                return true;
+            }
+
             if (update == null || update.rows == null || update.removed == null)
             {
                 return false;
@@ -244,6 +268,7 @@ namespace Mmorpg.Client.Networking
                 Pending = update.filter == "pending";
             }
 
+            Mail.Sync(update);
             Notice = update.notices != null && update.notices.Length > 0 ? update.notices[0] : null;
             Changed?.Invoke();
             return true;
@@ -257,6 +282,7 @@ namespace Mmorpg.Client.Networking
             lifetime = null;
             socket = null;
             commands.Clear();
+            mailbox?.Offline();
             rows.Clear();
             Connected = away = Pending = false;
             Notice = Visibility = null;
@@ -271,6 +297,7 @@ namespace Mmorpg.Client.Networking
                 loop = null;
             }
 
+            mailbox = null;
             Clear();
         }
 

@@ -50,6 +50,37 @@ placement, or database behavior. Use
 long-running visible population beside a real local Unity player. That tool is
 not a repeatable capacity benchmark.
 
+## Private Message Workload
+
+The separate SocialService integration fixture exercises one hub, the
+real PostgreSQL schema and JSON frames with simulated session checks and
+socket readers. Run it against a disposable [test database](LOCAL_DEVELOPMENT.md)
+with `MMORPG_TEST_POSTGRES` set. Its name must contain `test`.
+
+```powershell
+$env:MMORPG_SOCIAL_PLAYERS = "1000"
+try {
+    dotnet test tests/Server/Mmorpg.SocialService.Tests -c Release --filter "FullyQualifiedName~SocialTrafficTests" --logger "console;verbosity=detailed"
+} finally {
+    Remove-Item Env:MMORPG_SOCIAL_PLAYERS
+}
+```
+
+Use even populations from 20 (the CI default) through 5000. The fixture
+distributes accounts across ten Shard labels with up to 50 friends per
+player. It submits one send per pair twice with 32 concurrent pairs,
+checks exact ids and delivery acknowledgements, fills a slow writer,
+replaces all sessions, then checks a healthy sweep and a simulated
+GameService outage through expiry.
+
+The `Social load` line reports elapsed send time, p95 from the first send
+through retry and inbox delivery, time to process a due heartbeat sweep,
+queued reply bytes, managed heap at the end and message table size with
+indexes. This test isolates service costs. It excludes network latency,
+real ticket and session queries, gameplay and worker ticks. It cannot
+establish a live player capacity. Use the full-stack scenarios below to
+check the gameplay boundary separately.
+
 ## Architecture
 
 ### Worker-only Mode

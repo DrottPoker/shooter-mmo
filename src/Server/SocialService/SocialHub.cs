@@ -5,7 +5,7 @@ namespace Mmorpg.SocialService;
 
 // One instance. Account locks serialize a roster change with sign-in and sign-out.
 // The registry lock protects only local state, never a database or network wait.
-internal sealed class SocialHub(SocialStore store, GameGateway game)
+internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 {
     private readonly Lock sync = new();
     private readonly Dictionary<Guid, SocialPeer> peers = [];
@@ -18,6 +18,7 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
         public long Window { get; set; } = now;
         public long Disconnected { get; set; }
         public int Commands { get; set; }
+        public int MailCommands { get; set; }
         public int Lookups { get; set; }
     }
 
@@ -52,7 +53,7 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
         }
     }
 
-    public async Task<SocialPeer?> AttachAsync(SocialAccount account, long verified, CancellationTokenSource lifetime)
+    public async Task<SocialPeer?> AttachAsync(SocialAccount account, long verified, CancellationTokenSource lifetime, int version = 1)
     {
         SocialPeer? peer = null;
         await LockedAsync(account.AccountId, account.AccountId, async () =>
@@ -77,7 +78,7 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
                     old.Close();
                 }
 
-                peer = new SocialPeer(account, profile, verified, lifetime);
+                peer = new SocialPeer(account, profile, verified, lifetime, version);
                 peers[id] = peer;
                 peer.Wake();
                 Broadcast(peer);
@@ -141,6 +142,8 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
 
     public async Task HandleAsync(SocialPeer peer, Intent intent, CancellationToken ct)
     {
+        var mail = peer.SupportsMail && intent.Action is "inbox" or "history" or "audience" or "mute"
+            or "send" or "delivered" or "read";
         var lookup = intent.Action is "request" or "block" && intent.Id == Guid.Empty;
         var now = Environment.TickCount64;
         Contact? contact;
@@ -156,10 +159,16 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
             if (now - budget.Window >= 60_000)
             {
                 budget.Window = now;
-                budget.Commands = budget.Lookups = 0;
+                budget.Commands = budget.MailCommands = budget.Lookups = 0;
             }
 
-            if (++budget.Commands > 60 || (lookup && ++budget.Lookups > 12))
+            if (mail && ++budget.MailCommands > 360)
+            {
+                peer.Close();
+                return;
+            }
+
+            if (!mail && (++budget.Commands > 60 || (lookup && ++budget.Lookups > 12)))
             {
                 peer.Notify("limited");
                 return;
@@ -180,6 +189,12 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
             }
 
             contact = peer.Profile.Contacts.FirstOrDefault(c => c.Id == intent.Id);
+        }
+
+        if (mail)
+        {
+            await MailAsync(peer, intent, ct);
+            return;
         }
 
         if (intent.Action == "visibility" && intent.Value is "visible" or "dnd" or "invisible")
@@ -386,6 +401,11 @@ internal sealed class SocialHub(SocialStore store, GameGateway game)
                 {
                     peer.Verified = sent;
                     peer.Account = current;
+                    if (peer.SupportsMail && (before.ChatMutedUntil != current.ChatMutedUntil
+                        || before.Character != current.Character || !before.Names.SequenceEqual(current.Names)))
+                    {
+                        peer.Wake();
+                    }
                 }
 
                 if (changed)

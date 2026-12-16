@@ -1883,6 +1883,130 @@
       "text": "Back"
     },
     {
+      "key": "ui/mail/messages",
+      "text": "Messages"
+    },
+    {
+      "key": "ui/mail/message",
+      "text": "Message"
+    },
+    {
+      "key": "ui/mail/inbox",
+      "text": "Inbox"
+    },
+    {
+      "key": "ui/mail/everyone",
+      "text": "Everyone"
+    },
+    {
+      "key": "ui/mail/friends",
+      "text": "Friends only"
+    },
+    {
+      "key": "ui/mail/allow",
+      "text": "Allow messages from"
+    },
+    {
+      "key": "ui/mail/tip",
+      "text": "Only friends can leave offline messages. Anyone else must use your current, visible character name."
+    },
+    {
+      "key": "ui/mail/write",
+      "text": "Write a private message"
+    },
+    {
+      "key": "ui/mail/send",
+      "text": "Send"
+    },
+    {
+      "key": "ui/mail/sending",
+      "text": "Sending"
+    },
+    {
+      "key": "ui/mail/as",
+      "text": "Write as"
+    },
+    {
+      "key": "ui/mail/none",
+      "text": "Create a character first."
+    },
+    {
+      "key": "ui/mail/empty",
+      "text": "No conversations yet. Choose a friend or enter a character name above."
+    },
+    {
+      "key": "ui/mail/start",
+      "text": "Start a private conversation"
+    },
+    {
+      "key": "ui/mail/older",
+      "text": "Older"
+    },
+    {
+      "key": "ui/mail/latest",
+      "text": "Newest"
+    },
+    {
+      "key": "ui/mail/open",
+      "text": "Open"
+    },
+    {
+      "key": "ui/mail/mute",
+      "text": "Mute"
+    },
+    {
+      "key": "ui/mail/unmute",
+      "text": "Unmute"
+    },
+    {
+      "key": "ui/mail/muted",
+      "text": "Muted"
+    },
+    {
+      "key": "ui/mail/sent",
+      "text": "Sent"
+    },
+    {
+      "key": "ui/mail/delivered",
+      "text": "Delivered"
+    },
+    {
+      "key": "ui/mail/read",
+      "text": "Read"
+    },
+    {
+      "key": "ui/mail/invalid",
+      "text": "Enter a single line of up to 500 characters."
+    },
+    {
+      "key": "ui/mail/limited",
+      "text": "Slow down and try again. Your draft is saved."
+    },
+    {
+      "key": "ui/mail/unavailable",
+      "text": "Cannot send to this character. Check the name or try later."
+    },
+    {
+      "key": "ui/mail/until",
+      "text": "Chat muted until"
+    },
+    {
+      "key": "ui/mail/history",
+      "text": "No messages on this page."
+    },
+    {
+      "key": "ui/mail/loading",
+      "text": "Loading messages..."
+    },
+    {
+      "key": "ui/mail/own",
+      "text": "as"
+    },
+    {
+      "key": "ui/mail/new",
+      "text": "Unread"
+    },
+    {
       "key": "ui/chat/say",
       "text": "Say"
     },

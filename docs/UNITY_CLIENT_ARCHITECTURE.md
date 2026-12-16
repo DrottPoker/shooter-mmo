@@ -5646,6 +5646,15 @@ session check. The client never sends a proposed location. A snapshot
 replaces the graph on reconnect, so an offline friend's old location
 cannot survive the transition.
 
+The account's `PrivateMailbox` keeps a pending private send across scene
+changes and resends its original intent on a new snapshot. Sign-out
+drops the mailbox. Invalidation flags coalesce while a page is in
+flight. Replies must match the open conversation and cursor. The client
+acknowledges delivery for the letters received in the inbox response.
+Only a focused, foreground window acknowledges read ids after layout,
+as their rows enter the viewport. The composer stays in the fixed
+footer when the body scrolls. Private text never enters the Shard log.
+
 `SocialWindow` attaches to the scene's window manager. `ToggleSocial`
 runs behind its typing and modal guards, including the keyboard fallback
 on Character Select. The selection screen suspends its Enter and Tab

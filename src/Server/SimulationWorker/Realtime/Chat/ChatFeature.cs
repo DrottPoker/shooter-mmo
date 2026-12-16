@@ -1,6 +1,5 @@
-using System.Globalization;
-using System.Text;
 using Mmorpg.GameProtocol;
+using Mmorpg.Server.Common.Social;
 using Mmorpg.SimulationWorker.Entities;
 using Mmorpg.SimulationWorker.Sessions;
 using Channel = Mmorpg.GameProtocol.RealtimeChatChannel;
@@ -296,19 +295,5 @@ internal sealed class ChatFeature
         evidence.Clear();
     }
 
-    internal static string? Normalize(string input)
-    {
-        foreach (var rune in input.EnumerateRunes())
-        {
-            if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.LineSeparator
-                or UnicodeCategory.ParagraphSeparator || rune.Value is 0x061C or 0x200E or 0x200F
-                or (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069))
-            {
-                return null;
-            }
-        }
-
-        var text = input.Trim().Normalize(NormalizationForm.FormC);
-        return text.Length > 0 && text.EnumerateRunes().Count() <= 200 ? text : null;
-    }
+    internal static string? Normalize(string input) => ChatText.Normalize(input, 200);
 }

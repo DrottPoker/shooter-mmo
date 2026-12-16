@@ -97,7 +97,9 @@ internal static class SocialEndpoints
     private static string SessionQuery(string generation) => $"""
         select active.id as "SessionId", active.account_id as "AccountId",
                array(select name from {CharactersSql.ActiveCharacters} owned
-                     where owned.account_id = active.account_id order by name) as "Names",
+                     where owned.account_id = active.account_id order by name, id) as "Names",
+               array(select id from {CharactersSql.ActiveCharacters} owned
+                     where owned.account_id = active.account_id order by name, id) as "CharacterIds",
                place.name as "Character", place.shard as "Shard",
                policy.chat_muted_until as "ChatMutedUntil", {generation} as "Generation"
         from {AccountsSql.ActiveSessions(SimulationAccountSessionReferences.Held)} active

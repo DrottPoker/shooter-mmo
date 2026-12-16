@@ -38,4 +38,56 @@ internal static class SocialSchema
             unique (owner, target)
         );
         """);
+
+    public static readonly DatabaseMigration Mail = new("202612161900_private_messages", """
+        alter table preferences add column everyone boolean not null default false;
+        alter table preferences add column next_send timestamptz;
+
+        create table conversations (
+            id uuid primary key default gen_random_uuid(),
+            a uuid not null,
+            b uuid not null check (a < b),
+            actor_a uuid,
+            actor_b uuid,
+            name_a text not null,
+            name_b text not null,
+            muted_a boolean not null default false,
+            muted_b boolean not null default false,
+            latest bigint not null,
+            updated timestamptz not null default now(),
+            check ((actor_a is null) = (actor_b is null)),
+            unique nulls not distinct (a, b, actor_a, actor_b)
+        );
+        create index inbox_a on conversations (a, latest desc);
+        create index inbox_b on conversations (b, latest desc);
+        create index inactive_threads on conversations (updated);
+
+        create sequence mail_order;
+        create table private_messages (
+            id uuid primary key default gen_random_uuid(),
+            position bigint not null unique,
+            conversation uuid not null references conversations(id),
+            sender uuid not null,
+            recipient uuid not null check (sender <> recipient),
+            send_id uuid not null,
+            address text not null,
+            author text not null,
+            body text not null check (length(body) between 1 and 500),
+            sent timestamptz not null default now(),
+            receipt smallint not null default 0 check (receipt between 0 and 2),
+            published smallint not null default 0 check (published between 0 and receipt),
+            unique (sender, send_id)
+        );
+        create index conversation_page on private_messages (conversation, position desc);
+        create index incoming_unread on private_messages (recipient, conversation, sent) where receipt < 2;
+        create index awaiting_delivery on private_messages (recipient, position) where receipt = 0;
+        create index outgoing_recent on private_messages (sender, sent desc);
+        create index message_expiry on private_messages (sent);
+
+        create view mailboxes as
+            select id, a as owner, b as other, actor_a as actor, actor_b as target,
+                   name_a as own, name_b as name, muted_a as muted, latest, updated from conversations
+            union all
+            select id, b, a, actor_b, actor_a, name_b, name_a, muted_b, latest, updated from conversations;
+        """);
 }

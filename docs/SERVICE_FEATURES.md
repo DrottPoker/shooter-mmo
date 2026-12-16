@@ -1885,7 +1885,8 @@ The private GameService POST routes under `/internal/social` require
 `sessions` checks up to 250 session ids, `lookup` resolves a whole active
 character name, and `filters` accepts a newer account filter or an
 identical retry. An older or conflicting copy returns 409. Session results
-include active names, a mute deadline and a location only for an unexpired
+include active names and matching character ids in the same order, a mute
+deadline and a location only for an unexpired
 lease with a live worker runtime. No client chooses that location.
 
 SocialService reads `Social:ServiceKey` (shared only with GameService,
@@ -1895,7 +1896,7 @@ PostgreSQL login, pool limit 24). `/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
 
 The WebSocket at `/social` refuses query strings. The first JSON message
-is `{"action":"hello","version":1,"value":"<ticket>"}`. At most 128
+is `{"action":"hello","version":2,"value":"<ticket>"}`. At most 128
 handshakes wait up to eight seconds each. The server sends a `snapshot`
 then `delta` messages. Changed rows replace entire previous rows by
 opaque id, `removed` drops ids, and omitted or null preferences are
@@ -1906,9 +1907,11 @@ GameService acknowledges the current revision, then `confirmed`.
   `visibility`, `activity` and `hint`. `value` supplies a name or choice,
   `id` a reference already visible to this connection. Removing a request
   declines or cancels it. Per account, 60 actions per minute include at
-  most 12 name lookups. Each input fits in 2 KiB.
+  most 12 name lookups, shared with private addressing. Each input fits in 8 KiB.
 - Each writer keeps one pending refresh, up to 32 short notices and one
-  in-flight frame of at most 256 KiB. A write times out after five seconds.
+  in-flight frame of at most 256 KiB. Private replies have a separate
+  limit of 16 frames and 256 KiB in total. Overload closes the socket.
+  A write times out after five seconds.
   Heartbeats have four concurrent slots and a four-second HTTP timeout.
   [Heartbeat rules](SOCIAL_SYSTEM_DESIGN.md#the-social-heartbeat) govern
   outages and expiry.
@@ -1916,6 +1919,34 @@ GameService acknowledges the current revision, then `confirmed`.
   to 500 each minute. Every two seconds SocialService retries up to 64
   pending filter copies with four concurrent requests. The worker gets
   the full filter on entry and a new list only when its revision advances.
+
+### Private Message Protocol
+
+Version 1 still supports the original roster. Version 2 adds the owner's
+`mail` settings (available names, current character, audience and mute
+deadline). The flags `inboxChanged` and `receiptsChanged` prompt fresh
+queries. Each account has 360 mail operations per minute across reconnects.
+[Private Messages](SOCIAL_SYSTEM_DESIGN.md#private-messages) defines the
+separate send limits, retention and privacy rules.
+
+- `audience` takes `friends` or `everyone`. `mute` takes a conversation
+  `id` and `on` or `off`.
+- `send` takes `asName`, `value`, a unique UUID `sendId` and either `to`
+  (an exact name) or `id` (friend or conversation). The server checks
+  ownership, current character and account mute. Strangers require fresh
+  GameService confirmation for both sessions. Friends can use their last
+  verified identity during the heartbeat grace period. A `sent` response
+  returns the same send id and either conversation and message ids or an
+  error. A retry matches the original address, author and normalized body.
+- `inbox` returns the owner's summaries, unread and unmuted totals and
+  up to eight full undelivered letters. `history` takes the conversation
+  or friend id. Both page newest first, eight entries at a time. For
+  older results use the last summary cursor or last message id as
+  `before`. Each reply echoes the cursor. Only participants can read.
+- `delivered` and `read` take up to eight message `ids`. Only the
+  recipient can advance those rows. History uses receipt values 0 for
+  Sent, 1 for Delivered and 2 for Read. Once a minute cleanup removes
+  up to 10,000 expired messages and 1,000 empty expired conversations.
 
 ## Shard Chat
 
