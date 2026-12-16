@@ -516,7 +516,7 @@ Needs the stack and a character that entered `Local Shard 1`, as
 start the second worker with the `StressArena` launch profile too.
 
 1. Walk well away from the spawn and turn to face a landmark.
-2. Lose some health, for example by letting a Feral Wolf bite you, and spend
+2. Lose some health, for example by letting a Frostwolf bite you, and spend
    some mana with a staff if you carry one. Walk out of combat and note the
    health and mana in the combat HUD.
 3. Press F2, click `Leave Shard`, wait at least 25 seconds, so the body left
@@ -886,7 +886,7 @@ actors, and the compiled quest catalog carry no text, as
    joins as before, because the catalog revision did not change. Restore the
    files with `git restore content/items src/Shared/WorldData/Generated/Text`.
 3. Open `MMORPG > Tools > Content > Actor Studio`, change the examine text of
-   the Feral Wolf, and save. Expected result: `git status --short` lists
+   the Frostwolf, and save. Expected result: `git status --short` lists
    `content/actors/` and `Generated/Text/en/actors.text-table.json`, and neither
    `Generated/Actors/core.actor-catalog.json` nor any `world-actor-spawns.json`. Start Play Mode without restarting the worker and
    examine a wolf: the new text shows. Restore the files with
@@ -1561,7 +1561,7 @@ Needs the stack and a character in `Local Shard 1`.
    hall's floor below the ledge's edge. Walk back up to the ledge's west end
    and click the top of the rock south-west of it, beyond the hall's west wall,
    then the hall's floor just inside that wall.
-5. Walk toward a Feral Wolf in the hall until it attacks, then run back along
+5. Walk toward a Frostwolf in the hall until it attacks, then run back along
    the passage to the entry, left-click its frame, and go back in through the
    mine mouth.
 6. From the hall's east side walk the dark passage east and north up the climb,
@@ -2030,16 +2030,17 @@ the Training Shortbow with the Bronze Arrows and the Starter Pickaxe.
    and `Cancel`. Choose `Mine Iron Vein`. Expected result: the character walks
    to the vein and starts mining.
 8. Walk to the wolf woods southwest of the town and right-click a wolf.
-   Expected result: `Attack Feral Wolf`, `Walk here`, `Examine Feral Wolf`, and
+   Expected result: `Attack Frostwolf`, `Walk here`, `Examine Frostwolf`, and
    `Cancel`; when another target, such as a second wolf, stands behind it, its
-   options follow in distance order. Choose `Examine Feral Wolf` while
-   attacking. Expected result: the attack goes on, and "A lean, hungry wolf. It
-   eyes you like a meal." appears. Right-click the ground and press Escape.
+   options follow in distance order. Choose `Examine Frostwolf` while
+   attacking. Expected result: the attack goes on, and "Ice crystals rise from its
+   white ruff. Its pale blue eyes follow your every move." appears. Right-click
+   the ground and press Escape.
    Expected result: the menu closes and the attack goes on. Choose `Walk here`.
    Expected result: the attack ends, the character walks, and the wolf stays the
    target.
 9. Kill a wolf and right-click its corpse. Expected result: `Loot Corpse of
-   Feral Wolf` in orange, `Walk here`, `Examine Corpse of Feral Wolf`, and
+   Frostwolf` in orange, `Walk here`, `Examine Corpse of Frostwolf`, and
    `Cancel`. Left-click the corpse. Expected result: the character walks to it
    and the corpse opens.
 10. Let a wolf kill the character. Expected result: while `You died` counts
@@ -2169,13 +2170,13 @@ Join Development World 2 with a new character, as
    `! Wolves at the Gate`. `Pelts and Fangs` is missing, because it needs Wolves
    at the Gate first.
 2. Choose `Wolves at the Gate`. Expected result: Mira's offer text,
-   `Feral Wolves slain 0/5` under `OBJECTIVES`, and `20 Gold` under `REWARDS`,
+   `Frostwolves slain 0/5` under `OBJECTIVES`, and `20 Gold` under `REWARDS`,
    with `Back` and `Accept` below.
 3. Press `Accept`. Expected result: the game messages say
    `Quest accepted: Wolves at the Gate`, and the dialog lists
    `? Wolves at the Gate (in progress)`.
-4. Kill a Feral Wolf at the gate. Expected result: the game messages say
-   `Feral Wolves slain 1/5`. After the fifth, they also say
+4. Kill a Frostwolf at the gate. Expected result: the game messages say
+   `Frostwolves slain 1/5`. After the fifth, they also say
    `Wolves at the Gate is ready to turn in.`
 5. Open Mira's quests again and choose `? Wolves at the Gate (Complete)`, then
    press `Complete`. Expected result: Mira's completion text, the game messages
@@ -2247,7 +2248,7 @@ Join Development World 2 with a new character, as
    yellow `?` over him, because the Sealed Letter is ready to hand in. Turn the
    quest in. Expected result: his marker turns into a yellow `!` for
    `The Sergeant's Request`.
-4. Kill five Feral Wolves and walk back to Mira. Expected result: a yellow `?`
+4. Kill five Frostwolves and walk back to Mira. Expected result: a yellow `?`
    over her for `Wolves at the Gate`.
 
 The EditMode tests `QuestClientTests` and `WorldQuestMarkerTests` cover the
@@ -2259,12 +2260,12 @@ which Development World 2 has none of.
 Continue with a character that completed Wolves at the Gate, as
 [The Quest Dialog](#the-quest-dialog) describes.
 
-1. Accept `Pelts and Fangs` at Mira and kill Feral Wolves at the gate.
+1. Accept `Pelts and Fangs` at Mira and kill Frostwolves at the gate.
    Expected result: about every other wolf, the game messages say
-   `Feral Wolf dropped Wolf Fang for Pelts and Fangs.`, and that wolf's corpse
+   `Frostwolf dropped Wolf Fang for Pelts and Fangs.`, and that wolf's corpse
    holds the Wolf Fang. Loot it. Expected result: the game messages say
    `Wolf Fangs 1/2`.
-2. Once you carry two Wolf Fangs, kill another Feral Wolf. Expected result: no
+2. Once you carry two Wolf Fangs, kill another Frostwolf. Expected result: no
    drop message, because the quest needs no more fangs.
 
 ### The Development Chain
@@ -2277,14 +2278,14 @@ the Iron Sword and, in the Tool slot, the Starter Pickaxe. The Admin menu's
 fights and the walks without changing any quest rule.
 
 1. At Mira, accept `Wolves at the Gate` and `A Letter for the Outpost`. Kill
-   five Feral Wolves in the woods around `(-105, 0, -105)` and loot each corpse
-   with `Loot all`. Expected result: `Feral Wolves slain 1/5` up to `5/5`, then
+   five Frostwolves in the woods around `(-105, 0, -105)` and loot each corpse
+   with `Loot all`. Expected result: `Frostwolves slain 1/5` up to `5/5`, then
    `Wolves at the Gate is ready to turn in.`, and Wolf Pelts in the inventory.
 2. Turn in Wolves at the Gate at Mira. Expected result: 20 Gold more, and the
    dialog offers `Pelts and Fangs` at once. Choose it. Expected result: the
    offer already counts the carried pelts, such as `Wolf Pelts 1/3`. Accept it.
-3. Kill and loot Feral Wolves until the quest is ready. Expected result: about
-   every other wolf, `Feral Wolf dropped Wolf Fang for Pelts and Fangs.`, the
+3. Kill and loot Frostwolves until the quest is ready. Expected result: about
+   every other wolf, `Frostwolf dropped Wolf Fang for Pelts and Fangs.`, the
    counts reach `Wolf Pelts 3/3` and `Wolf Fangs 2/2`, and the game messages
    say `Pelts and Fangs is ready to turn in.`
 4. Turn it in at Mira. Expected result: `Complete` waits for a reward choice.
@@ -2309,9 +2310,9 @@ fights and the walks without changing any quest rule.
    the inventory, the game messages say
    `Ore for the Quartermaster is ready to turn in.`, and Hale shows a yellow
    `?`. Turn the quest in at Hale. Expected result: 15 Gold more.
-9. Kill the Feral Alpha at `(-160, 0, -160)` and loot its corpse. Expected
-   result: `Feral Alpha slain 1/1` and
-   `Feral Alpha dropped Alpha's Fang for The Alpha.`, and after the loot
+9. Kill the Frostwolf Alpha at `(-160, 0, -160)` and loot its corpse. Expected
+   result: `Frostwolf Alpha slain 1/1` and
+   `Frostwolf Alpha dropped Alpha's Fang for The Alpha.`, and after the loot
    `Alpha's Fang 1/1` and `The Alpha is ready to turn in.`
 10. Turn it in at Hale, choosing a weapon. Expected result: 50 Gold more, the
     Alpha's Fang leaves the inventory, the chosen weapon arrives, and Hale says
@@ -2412,7 +2413,7 @@ checks one outcome:
   `fixture.letter` with the quest's lineage. The wrong NPC, a missing required
   quest, a full inventory, and a second acceptance are refused and change
   nothing.
-- Two credited Feral Wolf kills bring `wolves` to 2, and a third changes
+- Two credited Frostwolf kills bring `wolves` to 2, and a third changes
   nothing; a kill credit takes the up to 32 tags an actor may carry, and a
   quest that the catalog does not hold never holds back the credit of the
   others. The gathering yields that count for the errand are checked in
@@ -2429,9 +2430,9 @@ checks one outcome:
   and the chosen item; without room for them, nothing changes.
 - Abandoning the errand removes its letter with the `quest_abandoned` reason,
   and Mira grants a lost start item again, never a second one.
-- With `quest.fixture.trophies` accepted, two live Feral Wolf quest drops each
+- With `quest.fixture.trophies` accepted, two live Frostwolf quest drops each
   grant a `fixture.trophy` with the quest's lineage, and a third, one before the
-  acceptance, one from a Grey Wolf, and one that names no quest are refused.
+  acceptance, one from a Wary Frostwolf, and one that names no quest are refused.
   Loot all takes the two trophies the quest needs and leaves the third in the
   corpse. A durable Mob corpse keeps the trophy its owner needs, which the owner
   then loots, and is not created when its only loot is a trophy nobody needs.
@@ -2443,7 +2444,7 @@ checks one outcome:
   also when the worker asks again, and none for a corpse of ore alone.
 - The worker's quest drop read for three rolled trophies answers the two the
   quest needs, and after one trophy was looted only one; before the acceptance
-  and for a Grey Wolf it answers none, and another session token is refused
+  and for a Wary Frostwolf it answers none, and another session token is refused
   with `simulation_session_invalid`.
 
 Then run the worker's side of the same actions:
@@ -2458,8 +2459,8 @@ quest log, refuses the errand at the guard with `quest_npc_access_required`,
 accepts it at Mira, which grants the letter, and abandons it, which takes the
 letter back; each action reaches the player as a `QuestLogChanged` from the
 revision before it, sent before the action's result. Through the same routes, a
-credited Feral Wolf kill brings the hunt's `wolves` to 1 once, also when the
-worker asks again with the same operation, a Grey Wolf counts for nothing, and
+credited Frostwolf kill brings the hunt's `wolves` to 1 once, also when the
+worker asks again with the same operation, a Wary Frostwolf counts for nothing, and
 an Iron Vein yield with the pickaxe brings the errand's `ore` to 1. With the
 trophies accepted, the worker's quest drop read for three rolled trophies
 answers two, a trophy looted with the quest's lineage counts, and the next
@@ -2482,8 +2483,8 @@ Then run the worker's kill and gathering credits:
 dotnet test tests/Server/Mmorpg.SimulationWorker.Tests --configuration Release --filter "FullyQualifiedName~RealtimeQuestCreditTests|FullyQualifiedName~GatheringQuestLogTests|FullyQualifiedName~QuestProgressFilterTests|FullyQualifiedName~RealtimeGatheringTests"
 ```
 
-Expected result: every test passes. An archer on the wolves hunt kills a Feral
-Wolf, and the worker sends one `credit_mob_kill` for `mob.feral_wolf` with its
+Expected result: every test passes. An archer on the wolves hunt kills a
+Frostwolf, and the worker sends one `credit_mob_kill` for `mob.feral_wolf` with its
 tags, level, and experience percent; the player gets a `QuestLogChanged` without
 an operation id that moves `wolves` to 1. A kill that no quest asks for still
 sends one credit, for the experience, and changes no quest log; only a kill of
@@ -2497,8 +2498,9 @@ accept committed. A leave waits for the credit of the last kill and survives
 a death while it waits, a wolf that a player tagged and another player killed
 after the tagger started to leave credits nobody, and a stopping worker counts
 the kills that still wait
-in the lane, deciding each one after the one before it, so a Grey Wolf behind
-the Feral Wolf that finishes a step counts for the next step. An Iron Vein yield names `resource.iron_vein`
+in the lane, deciding each one after the one before it, so a Wary Frostwolf behind
+the Frostwolf that finishes a step counts for the next step. An Iron Vein yield
+names `resource.iron_vein`
 while the errand needs ore and none once the ore is done, a retry sends the same
 request, and a lost answer makes the worker read the quest log again.
 
@@ -2509,7 +2511,7 @@ dotnet test tests/Server/Mmorpg.SimulationWorker.Tests --configuration Release -
 ```
 
 Expected result: every test passes. An archer on `quest.fixture.trophies` kills
-a Feral Wolf, and its corpse holds the wolf's own loot and then a
+a Frostwolf, and its corpse holds the wolf's own loot and then a
 `fixture.trophy` that names the quest; the archer gets a `QuestDropInCorpse`
 for the trophy, and looting it sends the quest with the grant. A wolf without loot of its own leaves a corpse with only the trophy,
 and none when GameService answers that the quest needs no more trophies. A
@@ -2653,7 +2655,7 @@ Join Development World 2 with a new character, press F3, and choose `Quests`.
    inventory, the Wolf Pelts stay, the game messages say
    `Quest abandoned: Pelts and Fangs`, and the quest shows
    `needs an earlier quest` again.
-5. Accept Wolves at the Gate, press `Complete: Feral Wolves slain`, and turn
+5. Accept Wolves at the Gate, press `Complete: Frostwolves slain`, and turn
    the quest in at Mira. Expected result: Mira completes it as usual, and the
    tab shows it as `completed`. Press `Reset all quests`. Expected result:
    Wolves at the Gate shows `available` again.
@@ -3228,7 +3230,7 @@ Use the [party setup](#parties) and equip the attacker with the
 [Equipment Test Pack](#test-packages). Use level 1 characters with the
 same active wolf kill objective.
 
-1. With two nearby members, kill a level 2 Feral Wolf. Only one player
+1. With two nearby members, kill a level 2 Frostwolf. Only one player
    needs to attack. Both get 13 XP and one objective count. Other players
    see the grey nameplate. The two members see one body and can claim only
    their assigned stacks. Loot All respects ownership. A full inventory
@@ -3239,7 +3241,7 @@ same active wolf kill objective.
    and the replacement gets none. Repeat with the tagger beyond 100 m.
    The remaining eligible member gets all 25 XP. Reset the Mob and tag
    again to check that the new roster applies.
-3. At the Feral Alpha, damage the boss with one character. Restore missing
+3. At the Frostwolf Alpha, damage the boss with one character. Restore missing
    health to that character with Mend on another. Keep a third nearby
    without assisting. The first two receive individual rewards, the third
    receives none. Healing only full health does not qualify.
@@ -3257,9 +3259,9 @@ frames, including a 30 second timeout with no votes.
 
 ## Combat
 
-In Development World 2, five Feral Wolves patrol the wolf woods southwest of
-town, the Feral Alpha stands in its lair at `(-160, 0, -160)`, and three
-defensive Grey Wolves stand in the meadow south of town around
+In Development World 2, five Frostwolves patrol the wolf woods southwest of
+town, the Frostwolf Alpha stands in its lair at `(-160, 0, -160)`, and three
+defensive Wary Frostwolves stand in the meadow south of town around
 `(-12, 0, -92)`. A [Scorpion](#scorpion) guards the approach to the quarry.
 Give the character the Equipment Test Pack.
 
@@ -3274,10 +3276,10 @@ Give the character the Equipment Test Pack.
 2. Press C and equip the Training Shortbow in `Main Hand` and the Bronze Arrows
    in `Ammunition`. Expected result: the frame shows `Arrows 500`.
 3. Walk to the wolf woods with several clicks and hover a wolf. Expected
-   result: `Attack Feral Wolf` appears next to the pointer with the number of
+   result: `Attack Frostwolf` appears next to the pointer with the number of
    further options.
 4. Left-click a wolf from more than 10 m away. Expected result: the target frame
-   shows `Feral Wolf` with `50 / 50`, the character walks to about 9 m and
+   shows `Frostwolf` with `50 / 50`, the character walks to about 9 m and
    stops, the status reads `Attacking`, arrows fly, white damage numbers from 11
    to 21, the bow's 10 to 18 plus the arrow's 1 to 3, rise above the wolf's
    nameplate, its health bar slides down, and the arrow count
@@ -3312,12 +3314,12 @@ Give the character the Equipment Test Pack.
 ### The Target
 
 Equip the Training Shortbow with Bronze Arrows and walk to the meadow south of
-the town, where three defensive Grey Wolves stand, so they never attack first.
+the town, where three defensive Wary Frostwolves stand, so they never attack first.
 
 1. Stand about 15 m from the wolves with the camera turned toward them and press
    Tab. Expected result: a red ring lies flat on the ground under the nearest
-   Grey Wolf, a little wider than its body, and the target frame shows
-   `Grey Wolf` with `50 / 50` on the dark plate with a thin red border. The
+   Wary Frostwolf, a little wider than its body, and the target frame shows
+   `Wary Frostwolf` with `50 / 50` on the dark plate with a thin red border. The
    character neither walks nor shoots, and the player frame shows no attack
    status.
 2. Press Tab three more times. Expected result: the ring moves to the next
@@ -3335,12 +3337,12 @@ the town, where three defensive Grey Wolves stand, so they never attack first.
 6. Press Escape with no window open. Expected result: the ring disappears, the
    target frame closes, the shooting stops, and the player frame shows no
    attack status.
-7. Attack a Grey Wolf until it dies. Expected result: the ring disappears with
+7. Attack a Wary Frostwolf until it dies. Expected result: the ring disappears with
    the target frame when it dies.
-8. Lure a Feral Wolf more than 30 m from where its fight started, so it turns
+8. Lure a Frostwolf more than 30 m from where its fight started, so it turns
    home, and hover it. Expected result: the wolf is still the target, the target
    frame shows it with `Returning home`, the red ring follows it home, and
-   nothing is shot; `Select Feral Wolf` appears next to the pointer. Press Escape
+   nothing is shot; `Select Frostwolf` appears next to the pointer. Press Escape
    and left-click the wolf. Expected result: the frame and the ring come back,
    and nothing is shot.
 9. Press Tab while the character stands, then click the ground a few times and
@@ -3358,9 +3360,9 @@ another character and the ring's colors.
 ### Gear Stats In A Fight
 
 Needs a character with the Equipment Test Pack and the Leather Boots and Leather
-Gloves, such as from the Outfits Test Pack, near the Feral Wolves.
+Gloves, such as from the Outfits Test Pack, near the Frostwolves.
 
-1. Without armor, let a Feral Wolf bite the character a dozen times and note the
+1. Without armor, let a Frostwolf bite the character a dozen times and note the
    damage numbers above the character. Expected result: plain white numbers from
    4 to 9.
 2. Equip the Leather Jerkin, the Leather Boots, and the Leather Gloves, and let
@@ -3405,18 +3407,18 @@ its Mob Power shows only in the Mob table.
    `{ "statId": "dodge_chance", "value": 10 }`. Run
    `dotnet run --project tools/WorldActorCompiler` and print the Mob table
    again. Expected result: both wolves show `armor 20, dodge_chance 10` and Mob
-   Power `71.0`, and the Feral Alpha keeps `129.2`.
-3. Start both services, and attack a Feral Wolf with the Iron Sword. Expected
+   Power `71.0`, and the Frostwolf Alpha keeps `129.2`.
+3. Start both services, and attack a Frostwolf with the Iron Sword. Expected
    result: the damage numbers are 8 to 15 instead of 11 to 19, and about one hit
    in ten shows `Dodged`. To see that a dodge starts a fight, raise
    `dodge_chance` to 100 in the profile and its `highestValue` in
    `content/items/catalog.json` for this test, compile both, and shoot an idle
-   Grey Wolf, which shares the profile, with the Training Shortbow. Expected
+   Wary Frostwolf, which shares the profile, with the Training Shortbow. Expected
    result: the first arrow shows `Dodged`, the wolf keeps its full health and
    its nameplate stays untagged, and it runs to the character and bites.
 4. Set `statMultiplierPercent` of the same profile to `250` and remove the
    stats, then compile and print the table. Expected result: both wolves show
-   125 health, `10-23`, `250 %`, and Mob Power `146.8`, now above the Feral
+   125 health, `10-23`, `250 %`, and Mob Power `146.8`, now above the Frostwolf
    Alpha. A value of `0` or a stat such as `health` stops the compiler with an
    error that names the field, such as
    `combatProfiles[1].statMultiplierPercent must be between 1 and 10000.`.
@@ -3452,7 +3454,7 @@ to run.
    the toolbar. Expected result: the list shows `mob.feral_alpha` with
    `values | Mob Power 129.2` and `mob.feral_wolf` with
    `values | Mob Power 28.1`, and the problems panel shows `No problems found.`.
-2. Select `mob.feral_alpha`. Expected result: `Used by` names the Feral Alpha,
+2. Select `mob.feral_alpha`. Expected result: `Used by` names the Frostwolf Alpha,
    and the `Result` section shows `Health 240`, `Damage 7-12 every 2.4 s`,
    `Damage Per Second 3.96`, `Stats none`, and `Mob Power 129.2`.
 3. Set `Written With` to `Power`. Expected result: `Power` 129,
@@ -3485,7 +3487,7 @@ to run.
    `content/actors/catalog.json` and to
    `src/Shared/WorldData/Generated/Actors/core.actor-catalog.json`, and every
    other profile's text unchanged. Select `mob.feral_alpha` and click `Remove`:
-   nothing is removed, and the status names the Feral Alpha that uses it.
+   nothing is removed, and the status names the Frostwolf Alpha that uses it.
 8. Restore the files with
    `git restore content/actors src/Shared/WorldData/Generated` and click
    `Reload` in the window.
@@ -3528,7 +3530,7 @@ Sword: buy one from Mira with `Trade`.
    `Gear Power 38`; the right-click puts the sword into `Off Hand`. The
    Equipment window's Gear Power rises from the one sword's 38 to 56, as the
    off-hand sword counts its damage at half.
-2. Attack a Grey Wolf. Expected result: the character walks into the swords'
+2. Attack a Wary Frostwolf. Expected result: the character walks into the swords'
    2.5 m reach, a damage number rises about every 1.2 seconds, and the numbers
    alternate between the main hand's 11 to 19 and the off hand's 6 to 10. A
    critical hit or a block shows as for any hit.
@@ -3556,7 +3558,7 @@ another character, near the first.
    grips, also while it walks and jogs. Press C: the character on the Equipment
    window's pedestal holds both swords too. The second client sees both swords
    on the first character.
-2. Attack a Grey Wolf and watch the swings from the side. Expected result: the
+2. Attack a Wary Frostwolf and watch the swings from the side. Expected result: the
    cuts alternate right, left, right: the right hand's cut steps in with the
    left foot, and the left hand's cut is its mirror, the left arm cocking and
    cutting the same way and the step going in with the right foot, each landing
@@ -3619,7 +3621,7 @@ back at its end.
    slot 2's tooltip reads `Weapon range` and `Deals 150% of weapon damage + 40%
    of Melee Power`. Equip the Training Shortbow instead: slot 2's tooltip reads
    the same, since a bow is no melee weapon. Equip the sword again.
-4. Press Tab until the ring lies under a Grey Wolf about 8 m away, without
+4. Press Tab until the ring lies under a Wary Frostwolf about 8 m away, without
    attacking it. Expected result: slot 2 has a red edge, out of range. Press
    `2`. Expected result: the character attacks the wolf, walks to it, and once
    it stands there cuts with Heavy Strike: slot 2 flashes, a damage number of
@@ -3638,18 +3640,18 @@ back at its end.
    [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff, and
    [Casting Mend](#casting-mend) uses Mend.
 8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
-   Arrows and attack a Grey Wolf, which the character shoots from a distance.
+   Arrows and attack a Wary Frostwolf, which the character shoots from a distance.
    Expected result: slot 2 is grey and much darker. Press `2`. Expected result:
    `You need a melee weapon.`
-9. Attack a Grey Wolf with the sword until its health bar is low, and finish it
+9. Attack a Wary Frostwolf with the sword until its health bar is low, and finish it
    with `2`. Expected result: the wolf dies at the strike's damage number, as
    from a blow of the sword: it plays its death, its corpse opens with loot as
    [Mob Corpses](#mob-corpses) describes, and the experience bar gains what a
-   Grey Wolf gives, as for any kill.
-10. Use Heavy Strike on a Grey Wolf from the second client's character as well.
+   Wary Frostwolf gives, as for any kill.
+10. Use Heavy Strike on a Wary Frostwolf from the second client's character as well.
     Expected result: the first client sees the other character cut at once and
     the damage number rise.
-11. Once Heavy Strike's cooldown ended, walk next to a Grey Wolf and press Tab
+11. Once Heavy Strike's cooldown ended, walk next to a Wary Frostwolf and press Tab
     until the ring lies under it, without attacking it, then left-click slot 2.
     Expected result: the strike lands as with the key, and the character goes on
     attacking the wolf with the sword, with the status `Attacking` and the ring
@@ -3666,10 +3668,10 @@ back at its end.
     is used. Let the wolves kill the character and press `2` before the respawn.
     Expected result: nothing is used; every slot with an ability is grey and
     much darker.
-14. Once Heavy Strike's cooldown ended, attack a Grey Wolf with the sword and
+14. Once Heavy Strike's cooldown ended, attack a Wary Frostwolf with the sword and
     walk about 35 m away with clicks on the ground, until the wolf turns back
     and runs home. Right-click the wolf while it runs. Expected result: the
-    menu offers `Select Grey Wolf` and no `Attack`. Press Escape to close it.
+    menu offers `Select Wary Frostwolf` and no `Attack`. Press Escape to close it.
     Expected result: the ring still lies under the wolf, the target frame shows
     `Returning home`, and slot 2 has the red border. Press `2`. Expected
     result: the character neither attacks the wolf nor walks toward it, and the
@@ -3695,7 +3697,7 @@ the Oak Staff, and keep no gear that adds Magic Power, so the Equipment window
 shows `Magic Power 0`. Join with the default bar, `FB` on slot 1, and open the
 Debug menu (F2) on its `Abilities` tab beside the game.
 
-1. Look at slot 1 without a target, then select a Grey Wolf about 6 m away with
+1. Look at slot 1 without a target, then select a Wary Frostwolf about 6 m away with
    Tab, without attacking it. Expected result: slot 1 is a dimmed blue `FB`
    tile with a red border without a target, and fully bright with the wolf in
    range; it is no longer grey.
@@ -3763,7 +3765,7 @@ its `Abilities` tab beside the game.
    drops by 15, slot 3 starts its 10 second cooldown, and no number rises, since
    nothing was missing. The Debug menu's `Last result` reads
    `ability.mend: used`.
-2. Attack a Grey Wolf with the sword and let it bite until the player frame
+2. Attack a Wary Frostwolf with the sword and let it bite until the player frame
    shows about 20 health missing, then press `3` with the wolf still the
    target. Expected result: the character stops swinging during the cast while
    the ring stays under the wolf. At the release a green `+25`, or less when
@@ -3822,7 +3824,7 @@ whose bar was never changed, such as a new one, with an Iron Sword in
    reads `1: ability.fire_bolt`, `3: ability.mend`, and
    `10: ability.heavy_strike`, and the HUD shows `HS` on slot 10 and an empty
    frame on slot 2.
-3. Select a Grey Wolf next to the character with Tab and press `0`. Expected
+3. Select a Wary Frostwolf next to the character with Tab and press `0`. Expected
    result: Heavy Strike lands as from slot 2 before.
 4. Press `ability.heavy_strike` under `Use on your target` once its cooldown
    ended, then step `Slot` to `10 (key 0)` and press `Clear slot`, and press
@@ -3862,7 +3864,7 @@ catalog lacks and `ability_bar_rate_limited`.
 
 The Abilities window changes the ability bar by drag and drop, as
 [Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, `FB`,
-`HS`, and `ME` on slots 1 to 3, and select a Grey Wolf next to the character
+`HS`, and `ME` on slots 1 to 3, and select a Wary Frostwolf next to the character
 with Tab.
 
 1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom,
@@ -3922,8 +3924,8 @@ At Mira's `Trade` tab buy one Minor Healing Potion and two Minor Mana Potions,
    result: the line above the bar says `That would have no effect.`, the
    potion stays, nothing is marked red, `Item cooldowns` reads `none`, and the
    Inventory window shows no refusal text and its grid does not move.
-3. Mana regenerates only out of combat, so spend it in a fight. Select a Grey
-   Wolf in the meadow south of the town and attack it. While the fight goes on,
+3. Mana regenerates only out of combat, so spend it in a fight. Select a Wary
+   Frostwolf in the meadow south of the town and attack it. While the fight goes on,
    press `3`, wait out Mend's 10 second cooldown, and press `3` again, so Mend
    spends its 15 mana twice; if the wolf dies first, attack the next one. Note
    the mana and, while the status still reads `Attacking` or the wolf still
@@ -3935,13 +3937,13 @@ At Mira's `Trade` tab buy one Minor Healing Potion and two Minor Mana Potions,
 4. Right-click the other Minor Mana Potion while the cooldown runs. Expected
    result: the line says `That is not ready yet.`, the potion stays, and the
    Inventory window shows no refusal text and its grid does not move.
-5. Select a Grey Wolf, attack it, and let it bite until about 20 health is
+5. Select a Wary Frostwolf, attack it, and let it bite until about 20 health is
    missing. Once `Item cooldowns` reads `none`, right-click the Minor Healing
    Potion while the sword swings. Expected result: a green number rises over
    the character, never more than the missing health and at most `+40`, the
    health rises by it, the potion is gone, and the attack goes on with the
    status `Attacking`. The global cooldown of the bar does not start.
-6. Wait out the cooldown while out of combat. Attack a Grey Wolf again and
+6. Wait out the cooldown while out of combat. Attack a Wary Frostwolf again and
    press `3`, so Mend spends 15 mana in the fight, wait out its cooldown, press
    `3` once more, and right-click the last Minor Mana Potion during the 2
    second cast. Expected result: the cast goes on and lands, the potion is
@@ -3982,7 +3984,7 @@ close the interaction, and press `I`.
 4. Hover slot `S1`. Expected result: the Minor Healing Potion's tooltip shows
    above the bars with `Carried 2`, its `Use:` line, and its cooldown, inside
    the screen and over no slot.
-5. Close Inventory, select a Grey Wolf in the meadow south of the town, and let
+5. Close Inventory, select a Wary Frostwolf in the meadow south of the town, and let
    it bite until about 20 health is missing. Press `Shift+1`. Expected result:
    a green number rises over the character, the count on `S1` drops to `1`,
    and both `S1` and `S2` darken with one sweep and count the shared cooldown
@@ -4020,7 +4022,7 @@ cover it. The worker's tests cover a bar with an item that is not a consumable,
 
 The HUD must fit every supported screen without overlap, as
 [Combat HUD](UNITY_CLIENT_ARCHITECTURE.md#combat-hud) describes. Join, select a
-Grey Wolf with Tab so the target frame shows, and open the interaction panel of
+Wary Frostwolf with Tab so the target frame shows, and open the interaction panel of
 an NPC nearby. In the Game view, pick each of these sizes in turn: 1280x720,
 1920x1080, 2560x1080, 3840x2160, and 1024x768.
 
@@ -4094,24 +4096,24 @@ three or four of them kill a lone archer in about 10 seconds.
 
 ### Mob Nameplates
 
-1. Walk south out of the town gate into the meadow, toward the three Grey
-   Wolves. Expected result: once a wolf is within 40 m, a nameplate appears
-   over it, also at full health: `Grey Wolf` over a thin yellow bar with `50/50`
+1. Walk south out of the town gate into the meadow, toward the three Wary
+   Frostwolves. Expected result: once a wolf is within 40 m, a nameplate appears
+   over it, also at full health: `Wary Frostwolf` over a thin yellow bar with `50/50`
    in it and `1` to the right of the bar, as tall as the bar. All text is sharp
    and white with a black outline, also with the Game view zoomed in. The wolves
    do not come for the character.
-2. Walk toward a Grey Wolf from 40 m away. Expected result: its nameplate starts
+2. Walk toward a Wary Frostwolf from 40 m away. Expected result: its nameplate starts
    at a little over half size and grows until it is full size at about 10 m,
    always resting just above the wolf.
-3. Walk to the wolf woods southwest of the town. Expected result: every Feral
-   Wolf within 40 m has a red bar with `50/50` and level `2`, and a nearer
-   nameplate draws over a farther one. At the lair the Feral Alpha has a red bar
+3. Walk to the wolf woods southwest of the town. Expected result: every Frostwolf
+   within 40 m has a red bar with `50/50` and level `2`, and a nearer
+   nameplate draws over a farther one. At the lair the Frostwolf Alpha has a red bar
    with `240/240` and level `5`. A wolf farther than 40 m has no nameplate.
-4. With the shortbow, attack a Grey Wolf. Expected result: each hit slides the
+4. With the shortbow, attack a Wary Frostwolf. Expected result: each hit slides the
    bar and its numbers down to the new health in about 0.3 seconds, for example
    from `50/50` through the numbers in between to `32/50`, instead of jumping;
    the damage number rises above the nameplate, the target frame shows the new
-   health at once, and the Grey Wolf now bites back.
+   health at once, and the Wary Frostwolf now bites back.
 5. Kill it. Expected result: its nameplate disappears with it, and the wolf
    that returns 30 seconds later shows `50/50` at once.
 6. Walk away from a wolf until it is more than 40 m away. Expected result: its
@@ -4119,8 +4121,8 @@ three or four of them kill a lone archer in about 10 seconds.
 
 ### Death And Respawn
 
-1. Press B and C to open the Inventory and Equipment windows, and let the Feral
-   Alpha or several wolves kill the character.
+1. Press B and C to open the Inventory and Equipment windows, and let the
+   Frostwolf Alpha or several wolves kill the character.
 
 Expected result: `You died` with `Respawning in 5 s` counting down appears
 above the open windows, clicks do nothing while the character is dead, and
@@ -4168,13 +4170,13 @@ the [second client](#add-a-second-client); the first character fights, the
 second watches, and the F2 Debug menu shows where each stands.
 
 1. Equip the first character with the Training Shortbow and the Bronze Arrows
-   and let it attack a Grey Wolf in the meadow around `(-12, 0, -92)`. Stand
+   and let it attack a Wary Frostwolf in the meadow around `(-12, 0, -92)`. Stand
    the second character about 60 m north of the wolf, near `(-12, 0, -32)`.
    Expected result: the second client shows the archer draw and loose every
    shot, the arrows fly, the damage numbers rise over the wolf, and the wolf's
    health bar slides down with each hit, as next to the fight.
 2. Walk the second character to about 90 m north of the fight, near
-   `(-12, 0, -2)`, and let the first attack another Grey Wolf. Expected
+   `(-12, 0, -2)`, and let the first attack another Wary Frostwolf. Expected
    result: the archer plays no draw, no arrow flies, and no damage number
    rises, and nothing keeps hanging: no bow stays drawn and no arrow stays in
    the air. When the wolf dies, it falls at once.
@@ -4202,7 +4204,7 @@ between a corpse and carried storage shows on both sides at once.
 
 A Mob corpse lies as the Mob's own model in the last pose of its Death clip,
 turned as it died; a Mob without a model of its own lies as a generic capsule.
-A Feral Wolf's corpse lives in the worker for 120 seconds, and the Feral
+A Frostwolf's corpse lives in the worker for 120 seconds, and the Frostwolf
 Alpha's is durable for 600 seconds. Actor Studio (`MMORPG > Tools > Content >
 Actor Studio`) shows these values as `Corpse Persistence` and `Corpse Lifetime
 Seconds` of each Mob.
@@ -4224,7 +4226,7 @@ Seconds` of each Mob.
 5. Kill a wolf, then restart SimulationWorker before its corpse expires, and
    join again. Expected result: the wolf corpse is gone, because a live corpse
    exists only in the worker.
-6. Kill the Feral Alpha, which has 240 health; `Invulnerable` from the Admin
+6. Kill the Frostwolf Alpha, which has 240 health; `Invulnerable` from the Admin
    menu helps. Expected result: its corpse holds three Wolf Pelts and sometimes
    a Copper Ring. Restart SimulationWorker and join again. Expected result: the
    Alpha's corpse lies where it died with the same loot, and it expires 10
@@ -4234,20 +4236,20 @@ Seconds` of each Mob.
 
 Join one character in the Editor and another in the
 [second client](#add-a-second-client), both with a Training Shortbow and Bronze
-Arrows, and walk both to the Feral Wolves in the wolf woods of Development World
+Arrows, and walk both to the Frostwolves in the wolf woods of Development World
 2.
 
 1. Shoot a wolf with the first character. Expected result: in the second client
    the wolf's nameplate bar turns grey, while it stays red in the first.
 2. Shoot the same wolf with the second character too, until it dies. Expected
-   result: the first character's corpse menu offers `Loot Corpse of Feral Wolf`,
+   result: the first character's corpse menu offers `Loot Corpse of Frostwolf`,
    while the second client's right-click menu on the corpse offers only
-   `Examine Corpse of Feral Wolf` and `Walk here`. The first character opens and
+   `Examine Corpse of Frostwolf` and `Walk here`. The first character opens and
    loots the corpse as usual.
 3. Shoot a wolf with the first character and run away until the wolf gives up
    and walks home. Expected result: the grey bar in the second client turns red
    again as the wolf turns home, and the next player to hit it tags it.
-4. Fight the Feral Alpha with both characters until it dies; `Invulnerable`
+4. Fight the Frostwolf Alpha with both characters until it dies; `Invulnerable`
    from the Admin menu helps. Expected result: the Alpha's nameplate never turns
    grey, and each character finds one Alpha corpse that it may loot, with its
    own loot. A third character that did not fight sees one corpse that offers
@@ -4258,7 +4260,7 @@ Arrows, and walk both to the Feral Wolves in the wolf woods of Development World
 
 GameService grants experience on the server, and the client shows what the
 worker sends, as [Level And Experience](GAME_FEATURES.md#level-and-experience)
-describes; the check compares both with the database. A Feral Wolf is level 2 with
+describes; the check compares both with the database. A Frostwolf is level 2 with
 `experiencePercent` 100 in `content/actors/definitions/mob.feral_wolf.json`, so
 by the [progression rules](../content/README.md#progression-rules) it gives a
 level 1 or 2 character `20 + 5 * (2 - 1)` = 25 experience, and level 1 needs 100
@@ -4276,15 +4278,15 @@ take its id from `--dev-items-list` as
    `Level 1  ·  Human Male  ·  ...` for the character, and in the World the
    experience bar at the bottom centre says `Level 1`, is empty, and shows
    `0 / 100 XP`, without a `+` text. The Equipment window (`C`) shows `LEVEL 1`
-   over the paper doll. The Feral Wolves' level `2` on their nameplates is white.
-2. Accept `Wolves at the Gate` at Mira and kill one Feral Wolf in the wolf woods
+   over the paper doll. The Frostwolves' level `2` on their nameplates is white.
+2. Accept `Wolves at the Gate` at Mira and kill one Frostwolf in the wolf woods
    of Development World 2. Expected result: `1 | 25`, and the quest tracker
    counts one wolf of five. The bar slides to a quarter, shows `25 / 100 XP`,
    and `+25 XP` rises in violet with a dark outline above its right end and
    fades. The level, the bar, and the numbers stand on one dark plate that ends
    a little past the level on the left and the numbers on the right, and the
    numbers read clearly over green ground.
-3. Kill three more Feral Wolves. Expected result: `2 | 0`: the fourth kill
+3. Kill three more Frostwolves. Expected result: `2 | 0`: the fourth kill
    brings the experience to 100, which makes level 2 with nothing left over. On
    the fourth kill the bar runs to full and starts again from empty, it says
    `Level 2` and `0 / 150 XP`, the banner `Level up` over `Level 2` shows in the
@@ -4293,7 +4295,7 @@ take its id from `--dev-items-list` as
    head and is easy to see at 1080p, and the Equipment window shows `LEVEL 2`
    at once. A second client that sees the character sees the motes too, without
    a banner.
-4. Kill the fifth Feral Wolf and turn the quest in at Mira. Expected result:
+4. Kill the fifth Frostwolf and turn the quest in at Mira. Expected result:
    `2 | 25` after the kill, and `2 | 145` after the turn-in, which adds the
    quest's `rewardExperience` of 120 in
    `content/quests/definitions/quest.wolves_at_the_gate.json`. The bar shows
@@ -4303,11 +4305,11 @@ take its id from `--dev-items-list` as
    `145 / 150 XP` at once, without a `+` text or a banner.
 6. Set the level to 8 on the Admin menu's `Level` tab, as
    [The Level Tab Of The Admin Menu](#the-level-tab-of-the-admin-menu)
-   shows. Expected result: the level of the Grey Wolves (1) and the Feral Wolves
+   shows. Expected result: the level of the Wary Frostwolves (1) and the Frostwolves
    (2) on their nameplates turns grey at once, because a level 8 character gets
-   no experience from Mobs more than 5 levels below it, and the Feral Alpha's 5
+   no experience from Mobs more than 5 levels below it, and the Frostwolf Alpha's 5
    stays white; the `No XP at or below` column of the progression table shows
-   2 in the row of level 8. Set level 7. Expected result: only the Grey Wolves'
+   2 in the row of level 8. Set level 7. Expected result: only the Wary Frostwolves'
    1 is grey. Set level 2. Expected result: every level is white.
 
 ### Loot All
@@ -4327,7 +4329,7 @@ looter.
    inventory. What does not fit stays in the corpse, and when nothing fits, the
    game messages say `Nothing in the corpse fits in your equipment or
    inventory.`
-3. Kill a Feral Wolf, open its corpse, and click `Loot All`. Expected result:
+3. Kill a Frostwolf, open its corpse, and click `Loot All`. Expected result:
    the pelt goes to the inventory, and the empty corpse closes with its window
    and the message `The corpse is empty.`
 
@@ -4817,10 +4819,14 @@ these checks. [Art Pipeline](ART_PIPELINE.md#assets) describes each asset.
    The mesh pattern should continue across the moving sleeve seam.
    Toggle `IronGreataxe` and watch the right wrist and elbow from above.
    The hand follows the forearm and the upper arm keeps its width.
-7. On level ground, watch a Feral Wolf patrol, run and fall. The paws should
-   roll through each step and the legs should settle on the ground during
-   the fall. For a repeatable check in the open Editor run
-   `./tools/Run-UnityEditorTests.ps1 -Filter CreaturePresentationTests`.
+7. In Development World 2, watch a Wary Frostwolf near `(-12, 0, -92)`.
+   Its ears flick and its head turns. Check the white ruff, blue coat and
+   turquoise ice crystals from the front, side and above. In the wolf woods
+   near `(-105, 0, -105)`, watch a Frostwolf walk, gallop and lunge with its jaws
+   open. Its paws should stay planted during contact. When it dies it falls
+   onto its side and the legs settle. The Frostwolf Alpha in the lair is
+   larger and darker. For a repeatable check in the open Editor run
+   `./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter CreaturePresentationTests`.
    The imported mesh stays within 12 mm of the floor at its deepest contact.
 
 ### Human Bodies And Clips
@@ -5171,7 +5177,7 @@ protocol, and before a playtest.
 
 2. Join `Local Shard 1` with the Editor and press F2.
 3. Click a far point of the ground, then a point behind you, and walk a route
-   with turns for half a minute; stand still; attack a Grey Wolf in the meadow
+   with turns for half a minute; stand still; attack a Wary Frostwolf in the meadow
    south of the town until it dies and loot it; open Mira and sell an item; leave
    with `Leave Shard` and enter again.
 4. Stop the proxy with `Ctrl+C` and start it again with `normal`, then `poor`,
@@ -5269,7 +5275,7 @@ Expected result:
 
 - A 1920 by 1080 window shows the arena from the spawn: the bots appear around
   the player, stand and walk for a minute, leave, and come back; in the churn
-  bots keep appearing and vanishing; in the Mob runs Grey Wolves walk around
+  bots keep appearing and vanishing; in the Mob runs Wary Frostwolves walk around
   the four corners of the arena and never attack the player, and when they
   first come into view they appear a few a frame, the nearest first, each with
   its nameplate.

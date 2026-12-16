@@ -2,31 +2,31 @@
   "formatVersion": 1,
   "tableId": "actors",
   "locale": "en",
-  "revision": "186e8eb9d8ae8b4aa167bcee962b519ad3d68361efc07f58c4cd74609e784c7d",
+  "revision": "5e581f7bc604faaa72eb127e429e4cdb4ec2808de99dd2249e3ab4db69aa4cc4",
   "entries": [
     {
       "key": "actor/mob.feral_alpha/examine",
-      "text": "The leader of the pack, scarred and heavy. The other wolves follow its lead."
+      "text": "A great frostwolf with a dark coat and a crown of ice. The pack follows its lead."
     },
     {
       "key": "actor/mob.feral_alpha/name",
-      "text": "Feral Alpha"
+      "text": "Frostwolf Alpha"
     },
     {
       "key": "actor/mob.feral_wolf/examine",
-      "text": "A lean, hungry wolf. It eyes you like a meal."
+      "text": "Ice crystals rise from its white ruff. Its pale blue eyes follow your every move."
     },
     {
       "key": "actor/mob.feral_wolf/name",
-      "text": "Feral Wolf"
+      "text": "Frostwolf"
     },
     {
       "key": "actor/mob.grey_wolf/examine",
-      "text": "A shy grey wolf. It keeps its distance unless provoked."
+      "text": "A cautious frostwolf. It keeps its distance unless provoked."
     },
     {
       "key": "actor/mob.grey_wolf/name",
-      "text": "Grey Wolf"
+      "text": "Wary Frostwolf"
     },
     {
       "key": "actor/mob.rabbit/examine",

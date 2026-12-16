@@ -1,7 +1,7 @@
 {
     "id": "mob.feral_wolf",
-    "displayName": "Feral Wolf",
-    "examineText": "A lean, hungry wolf. It eyes you like a meal.",
+    "displayName": "Frostwolf",
+    "examineText": "Ice crystals rise from its white ruff. Its pale blue eyes follow your every move.",
     "kind": "mob",
     "factionId": "wild",
     "disposition": "hostile",

@@ -1,7 +1,7 @@
 {
     "id": "mob.feral_alpha",
-    "displayName": "Feral Alpha",
-    "examineText": "The leader of the pack, scarred and heavy. The other wolves follow its lead.",
+    "displayName": "Frostwolf Alpha",
+    "examineText": "A great frostwolf with a dark coat and a crown of ice. The pack follows its lead.",
     "kind": "mob",
     "factionId": "wild",
     "disposition": "hostile",

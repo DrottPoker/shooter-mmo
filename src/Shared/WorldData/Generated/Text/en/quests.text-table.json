@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "quests",
   "locale": "en",
-  "revision": "e431b6e9d98a943078e64eab90cf236d6e36b91c902e05f6ca17bbd7689a4b54",
+  "revision": "e1cdb1f39c65d313d69ede2a319d36347681355bf78d3924c29019e7411d5656",
   "entries": [
     {
       "key": "quest/quest.letter_for_the_outpost/completion",
@@ -102,7 +102,7 @@
     },
     {
       "key": "quest/quest.the_alpha/offer",
-      "text": "The pack follows an alpha, a scarred brute that lairs southwest of the woods. Kill it and bring me its fang as proof."
+      "text": "The pack follows an alpha, a dark-coated frostwolf that lairs southwest of the woods. Kill it and bring me its fang as proof."
     },
     {
       "key": "quest/quest.the_alpha/progress",
@@ -114,7 +114,7 @@
     },
     {
       "key": "quest/quest.the_alpha/step/hunt/objective/feral_alpha/text",
-      "text": "Feral Alpha slain"
+      "text": "Frostwolf Alpha slain"
     },
     {
       "key": "quest/quest.the_alpha/title",
@@ -126,7 +126,7 @@
     },
     {
       "key": "quest/quest.wolves_at_the_gate/offer",
-      "text": "Feral wolves prowl the woods west of town, and the traders are scared to take the road. Thin the pack: bring down five of them."
+      "text": "Frostwolves prowl the woods west of town, and the traders are scared to take the road. Thin the pack: bring down five of them."
     },
     {
       "key": "quest/quest.wolves_at_the_gate/progress",
@@ -134,7 +134,7 @@
     },
     {
       "key": "quest/quest.wolves_at_the_gate/step/hunt/objective/feral_wolves/text",
-      "text": "Feral Wolves slain"
+      "text": "Frostwolves slain"
     },
     {
       "key": "quest/quest.wolves_at_the_gate/title",

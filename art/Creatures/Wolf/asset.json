@@ -10,42 +10,42 @@
     "clips": ["Idle", "Walk", "Run", "Attack", "Death"],
     "content": {
         "version": 1,
-        "sourceSha256": "3f92c01816f5eb9bedb83400ca4ba9cd5d5c1c01a1844f3714d32e63ba348cc6",
+        "sourceSha256": "418d8de5d55a3f9f16caa95ccc2a1662ce12818f11c64d0a4d24db611dde68f3",
         "stages": {
-            "model": "6d20cf5c0b8bafe94f20aa50dcc556f8168107acff77514932678eb519be952b",
-            "rig": "453f4338d13aa75bcc0350f3454e21d7523572e0d0c0f932ecc0a4e82ab56a6d",
-            "animation": "f8bd6f5874044c9957a354f41c3c17ee19e652e548d2997e6a107759edb178d6"
+            "model": "f115b0f54b656ad6b4beee1eaa3baaff480ac2be900600179b047cd7cf4e505e",
+            "rig": "2db35609689e62c7ce2fc988819eacfbff07c5b6c024799996648a76f0555278",
+            "animation": "b6120c6af30159db806fd1af9d8293d467c86e385ecb4af33dfb319324da8f66"
         },
         "parts": {
-            "clip:Attack": "87ebf4302bc3622fc7976ac4912a7933a6aee5f559b22617e55994073acb5b3f",
-            "clip:Death": "b13b90f38979c0066fd7cca318806354726338603f234c42e61a795e25b20cff",
-            "clip:Idle": "a101f9cd3e4e2d3442e5c12c0e2dbe81cfb1a3547cde6987151ffff6db864e91",
-            "clip:Run": "9dbc4193825a887fa1176c1d791cf3440cefff4caac729fcbf16d38bb3e8bae3",
-            "clip:Walk": "2f56545891866faa7b9caffcfcf99d7dba48f7ab141bc598d33980bc350424fd",
-            "materials": "ee5b1997647c16a1b28bb7546399e0b05618f47ae82ac91021243081912e45f6",
-            "shape": "e91e169cd091b85ed4c79bf51d6ef920182119644e16b3c514f9d786d7d94020",
-            "skeleton": "49c6fafb7d9952c1325cd424073df8afc48244c61cf162323de2178460578374",
-            "uv": "fa9f3fd1dab6febbbe67b37bc021100ad8c025965ec8cc96d9d5b23c38073a5f",
-            "weights": "f10277ead7a58af78f26164b7ba98954a0720d2bf9f18f1c628e2ac409c6e78b"
+            "clip:Attack": "b7e68049e35958b0d2a7055b5846553ab958f37da2300eacdd9abefe045a14e9",
+            "clip:Death": "a4c258bddd2acd7cca51e13800e6c88b3b434b07de01a0dbdab94ec71a09a4db",
+            "clip:Idle": "0c3d5e612f834d448050ae048058e5aec07579fb580c1c8f4a88afecb6d68e58",
+            "clip:Run": "4bd7d309592b0dbfd7ba3d190609466f61ae42af2f9a3567dd6fda4230138c4c",
+            "clip:Walk": "1ea680eec4eee24fd991191c5d455896bd7e5fd80eee9d2e151361b380a4b4be",
+            "materials": "e58a5f4be3ff3be84a9548f50fd05a9822def5fbb8cf6d3d8a67991261212c81",
+            "shape": "b34281f04458d4f5768f26b54ed696c8befc1bd551bdf6f0c6f20c500ee199d8",
+            "skeleton": "eaf49478fcd758fc6a2a2c1ab9e5c7f6697c2b8a1012334783fee84c063db60d",
+            "uv": "c87afbbfe5314729c2b68dd7daae20f797db3346187e899afddf71ed3054a2b3",
+            "weights": "8c63087d90b5ebac9b7bc2049bfa5f518577b971bf96cdb649ee30d63972b41c"
         }
     },
     "approvals": {
         "model": {
-            "date": "2026-10-30",
-            "contentSha256": "6d20cf5c0b8bafe94f20aa50dcc556f8168107acff77514932678eb519be952b"
+            "date": "2026-12-16",
+            "contentSha256": "f115b0f54b656ad6b4beee1eaa3baaff480ac2be900600179b047cd7cf4e505e"
         },
         "rig": {
-            "date": "2026-10-30",
-            "contentSha256": "453f4338d13aa75bcc0350f3454e21d7523572e0d0c0f932ecc0a4e82ab56a6d"
+            "date": "2026-12-16",
+            "contentSha256": "2db35609689e62c7ce2fc988819eacfbff07c5b6c024799996648a76f0555278"
         },
         "animation": {
-            "date": "2026-12-14",
-            "contentSha256": "f8bd6f5874044c9957a354f41c3c17ee19e652e548d2997e6a107759edb178d6"
+            "date": "2026-12-16",
+            "contentSha256": "b6120c6af30159db806fd1af9d8293d467c86e385ecb4af33dfb319324da8f66"
         }
     },
     "export": {
-        "contentSha256": "f8bd6f5874044c9957a354f41c3c17ee19e652e548d2997e6a107759edb178d6",
-        "targetSha256": "f2745e71daa169df78cad4e44cde516bf35398f5cdbf93b720339cd000db0090",
+        "contentSha256": "b6120c6af30159db806fd1af9d8293d467c86e385ecb4af33dfb319324da8f66",
+        "targetSha256": "da7fcf64b6112d37273122e51653e9310ad3831fbfa2bb156a400401d8c17412",
         "materials": [
             {
                 "name": "M_Wolf",
@@ -59,7 +59,7 @@
             {
                 "name": "T_Wolf",
                 "target": "src/Client/Assets/Art/Textures/Creatures/T_Wolf.png",
-                "sha256": "0a22062132322050a8c98cd2bb8e4e274055c333ab7bf76cfcb26e0a6015182e"
+                "sha256": "6247e3b2669f69102322c5bdab8c1ac5fa7f76ec893b0309e21bdea4953f165b"
             }
         ],
         "clips": [

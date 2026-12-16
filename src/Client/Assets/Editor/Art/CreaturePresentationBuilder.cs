@@ -13,8 +13,8 @@ namespace Mmorpg.Client.Editor
     // after CreatureLocomotion: each model's Animator controller, with Idle, Locomotion (Walk and
     // Run blended by Speed at the playback rate LocomotionRate), Attack on the Attack trigger, and
     // Death while Dead. A hopping creature has one gait, and only creatures with an attack
-    // clip get an Attack state. Also builds the world actor prefabs, such as the Feral Wolf's and the
-    // larger, darker Feral Alpha's. The prefabs keep their assets, so the presentation registry and
+    // clip get an Attack state. Also builds the world actor prefabs, such as the Frostwolf's and the
+    // larger, darker Frostwolf Alpha's. The prefabs keep their assets, so the presentation registry and
     // Addressables keep naming them. A build writes a controller or a prefab only when it differs
     // from what the build makes, so building again without a change rewrites nothing. Run MMORPG >
     // Tools > Art Pipeline > Build Creature Presentations after an export of a creature changes its
@@ -32,7 +32,7 @@ namespace Mmorpg.Client.Editor
         public const string RabbitModel = "Assets/Art/Models/Creatures/Rabbit.fbx";
         public const string RabbitController = "Assets/Art/Animation/RabbitLocomotion.controller";
         public const string RabbitPrefab = "Assets/Prefabs/WorldActors/Mob_Rabbit.prefab";
-        // The Feral Alpha's darker coat: the wolf's painted texture, tinted. The Feral Wolf shows
+        // The Frostwolf Alpha's darker coat: the wolf's painted texture, tinted. The Frostwolf shows
         // the wolf's own material, so its placeholder material is removed.
         public const string FeralAlphaMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralAlpha.mat";
         public const string FeralWolfPlaceholderMaterial = "Assets/Art/Materials/WorldActors/M_Mob_FeralWolf.mat";

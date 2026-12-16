@@ -100,7 +100,7 @@ namespace Mmorpg.Client.Editor
             builder.Sign(field, "FieldSign", new Vector3(17f, 0f, -9f), 0f, "IRON VEINS\nNine shared veins");
         }
 
-        // Four Feral Wolves patrol behind 2 m walls; the east opening faces the arena.
+        // Four Frostwolves patrol behind 2 m walls; the east opening faces the arena.
         private static void BuildWolfPen(DevelopmentWorldBuilder builder)
         {
             var pen = builder.Group(builder.Environment, "WolfPen");
@@ -110,7 +110,7 @@ namespace Mmorpg.Client.Editor
             builder.Box(pen, "PenSouthWall", new Vector3(-24f, 1f, -7.5f), new Vector3(14f, 2f, 1f), palette.Rock);
             builder.Box(pen, "PenEastWallNorth", new Vector3(-16.5f, 1f, 5.25f), new Vector3(1f, 2f, 5.5f), palette.Rock);
             builder.Box(pen, "PenEastWallSouth", new Vector3(-16.5f, 1f, -5.25f), new Vector3(1f, 2f, 5.5f), palette.Rock);
-            builder.Sign(pen, "PenSign", new Vector3(-14f, 0f, -10f), 90f, "WOLF PEN\nFour Feral Wolves");
+            builder.Sign(pen, "PenSign", new Vector3(-14f, 0f, -10f), 90f, "WOLF PEN\nFour Frostwolves");
         }
 
         // A 1 m platform with a 10 degree ramp from the north and stairs from the south, so

@@ -225926,7 +225926,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'WOLF WOODS
 
-    Five Feral Wolves'
+    Five Frostwolves'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
   m_sharedMaterial: {fileID: 6941340735875778128, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
@@ -294689,7 +294689,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'ALPHA LAIR
 
-    Feral Alpha boss'
+    Frostwolf Alpha'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
   m_sharedMaterial: {fileID: 6941340735875778128, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
@@ -338944,7 +338944,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'ALPHA LAIR
 
-    Feral Alpha boss'
+    Frostwolf Alpha'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
   m_sharedMaterial: {fileID: 6941340735875778128, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
@@ -346513,7 +346513,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'WOLF WOODS
 
-    Five Feral Wolves'
+    Five Frostwolves'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}
   m_sharedMaterial: {fileID: 6941340735875778128, guid: 579e4bc29693b1145b7fb439e7e87fb5, type: 2}

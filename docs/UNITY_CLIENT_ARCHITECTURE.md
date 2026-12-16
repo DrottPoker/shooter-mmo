@@ -4786,12 +4786,12 @@ describes. It makes four kinds of measurement, each with a table of its own in
   what a spawn and a despawn cost, from a crowd near the 200 of the standing
   table. The client measurements count no managed allocation per frame, so the
   churn reports none.
-- **Mobs.** 100 and 200 walking Grey Wolves and no bots: a World variant from
+- **Mobs.** 100 and 200 walking Wary Frostwolves and no bots: a World variant from
   `tools/load/client-crowd-mobs.json` with a quarter of the Mobs in each corner
   of the arena, each quarter on a patrol around its corner, written with
   `StackStressGenerator world-variant`. Mobs have no collision, so the variant
-  keeps the collision revision that the client checks at the join, and a Grey
-  Wolf never attacks, so the player stands undisturbed. The arrival of the
+  keeps the collision revision that the client checks at the join, and a Wary
+  Frostwolf never attacks, so the player stands undisturbed. The arrival of the
   Mobs, from the first frame after the World showed as above, and
   60 seconds with all of them shown: the frame times, the frames over 33.3 ms,
   the starvation, and the memory.
@@ -5503,7 +5503,7 @@ per-frame presentation walks them in; nothing on screen depends on it. The
 grounded presentation of a Mob uses the session's character capsule, because the
 protocol does not carry a Mob's locomotion capsule; on walkable slopes its slope
 support offset therefore differs from the worker's by a few centimetres, within
-4 cm for the Feral Alpha on a 30 degree slope. Mob presentation never loads
+4 cm for the Frostwolf Alpha on a 30 degree slope. Mob presentation never loads
 collision chunks; outside the resident chunks it shows the replicated height
 unchanged.
 
@@ -5525,7 +5525,7 @@ with the names in `CreatureLocomotion`.
   speeds of the model's locomotion profile.
   `CreatureLocomotion.Evaluate` sets the blend parameter and the playback rate
   `LocomotionRate` so the blended stride covers the ground the Mob moves, and the
-  feet stay planted. A larger model, such as the Feral Alpha at 1.3 times the
+  feet stay planted. A larger model, such as the Frostwolf Alpha at 1.3 times the
   size, takes longer strides and plays its clips slower at the same speed. The
   walk never plays slower than 0.3 times, so a Mob that slows to a stop does not
   move in slow motion. For a model with a single `Hop` clip, Locomotion plays
@@ -6725,11 +6725,11 @@ windows in `Mmorpg.Client.Ui` present it.
   carried. When none of these waits, a quest that the NPC gives and that
   `QuestRules.Evaluate` holds back only for the level shows a grey `!`.
 - `QuestNotices` writes the game messages of a committed change: an accepted
-  quest, counted progress such as `Feral Wolves slain 3/5`, a step that moved on
+  quest, counted progress such as `Frostwolves slain 3/5`, a step that moved on
   after the full counts of the objectives the change finished, and a completed or
   abandoned quest. `QuestClientController.QuestDropped`
   passes on every `QuestDropInCorpse`, and `QuestNotices.ForDrop` writes it as
-  `Feral Wolf dropped 2 x Wolf Fang for Pelts and Fangs.` `QuestProgressWatcher` follows every
+  `Frostwolf dropped 2 x Wolf Fang for Pelts and Fangs.` `QuestProgressWatcher` follows every
   quest change and every inventory change and writes the progress that carried
   items make, such as `Wolf Pelts 2/3`, and a quest that became ready to turn in,
   whatever made it ready, once. A load of the quest log starts it over without

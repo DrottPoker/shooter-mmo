@@ -100,13 +100,13 @@ namespace Mmorpg.Client.Editor
             builder.Sign(road, "OutpostSign", new Vector3(OutpostCenter.x + 12f, 0f, 6f), 90f, "OUTPOST\n172 m from town");
         }
 
-        // Wolves roam X/Z -120 to -90 between trees; the Feral Alpha waits in a ring of rocks
+        // Wolves roam X/Z -120 to -90 between trees; the Frostwolf Alpha waits in a ring of rocks
         // around (-160, -160) that opens to the northeast.
         private static void BuildWolfWoods(DevelopmentWorldBuilder builder)
         {
             var woods = builder.Group(builder.Environment, "WolfWoods");
             var palette = builder.Palette;
-            builder.Sign(woods, "WoodsSign", new Vector3(-62f, 0f, -58f), 45f, "WOLF WOODS\nFive Feral Wolves");
+            builder.Sign(woods, "WoodsSign", new Vector3(-62f, 0f, -58f), 45f, "WOLF WOODS\nFive Frostwolves");
             for (var index = 0; index < WoodsTrees.Length; index++)
             {
                 Tree(builder, woods, "Tree" + (index + 1).ToString("00"), WoodsTrees[index], index);
@@ -126,7 +126,7 @@ namespace Mmorpg.Client.Editor
                     new Vector3(7f, height, 4f), palette.Rock, true, -(90f + angleDegrees));
             }
 
-            builder.Sign(woods, "LairSign", new Vector3(-142f, 0f, -146f), 45f, "ALPHA LAIR\nFeral Alpha boss");
+            builder.Sign(woods, "LairSign", new Vector3(-142f, 0f, -146f), 45f, "ALPHA LAIR\nFrostwolf Alpha");
         }
 
         // Seven Iron Veins: a 2 by 2 group around (84, 0, -84) and three single veins, inside
