@@ -128,7 +128,7 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
                     }
                 }
 
-                friend.Wake();
+                friend.PresenceChanged(edge.Id);
             }
         }
     }
@@ -184,8 +184,13 @@ internal sealed partial class SocialHub(SocialStore store, GameGateway game)
 
             if (intent.Action == "activity")
             {
-                peer.Away = intent.Value == "away";
-                Broadcast(peer);
+                var away = intent.Value == "away";
+                if (peer.Away != away)
+                {
+                    peer.Away = away;
+                    Broadcast(peer);
+                }
+
                 return;
             }
 

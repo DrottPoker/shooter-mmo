@@ -107,6 +107,30 @@ public sealed class PrivateMessageTests
     }
 
     [PostgresIntegrationFact]
+    public async Task DeniedOrFailedPostDoesNotSpendQuotaOrCreateAThread()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        var owner = Guid.NewGuid();
+        var friend = Guid.NewGuid();
+        var ct = TestContext.Current.CancellationToken;
+        await BefriendAsync(store, owner, friend);
+        Task<(Confirmation? Result, string? Error)> Post(Guid recipient, string body) =>
+            store.PostAsync(owner, "Ash", new(recipient, "Bee"), Guid.NewGuid(), "AB", body, ct);
+
+        Assert.Equal("unavailable", (await Post(Guid.NewGuid(), "Hello")).Error);
+        var error = await Assert.ThrowsAsync<PostgresException>(() => Post(friend, ""));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
+        await using var check = db.CreateCommand("""
+            select not exists (select from preferences where next_send is not null)
+                and not exists (select from conversations)
+                and not exists (select from private_messages)
+            """);
+        Assert.Equal(true, await check.ExecuteScalarAsync(ct));
+    }
+
+    [PostgresIntegrationFact]
     public async Task BurstIsBoundedAndPagingAndRetentionNeverMarkUnseenMessagesRead()
     {
         await using var lease = await PostgresTestDatabase.LeaseAsync(Template);

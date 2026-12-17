@@ -503,12 +503,16 @@ GameService needs no address for SocialService.
 
 ### Slow Connections And Load Tests
 
-**Implemented** queue rules and a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload).
+**Implemented** queue rules, a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload)
+and a [WebSocket benchmark](STACK_STRESS_TESTING.md#socialservice-websocket-benchmark).
 Full-stack capacity testing remains planned.
 
 - Send a presence update only when the view allowed for that friend changes.
   Keep just the latest pending state for each friend. Recheck visibility
   before sending so a queued update cannot undo a block or reveal a location.
+  The writer tracks changed friendship ids and projects them from live
+  state. A new roster or a change to the set of Shard offers requires a
+  full comparison so that the client also receives removals.
 - Bound each connection's outgoing queue by message count and bytes. If
   combining updates cannot make room, disconnect that slow client. On
   reconnect the snapshot and stored messages restore its state. A slow
@@ -535,10 +539,12 @@ Full-stack capacity testing remains planned.
 | `conversations` | Sorted account pair, optional corresponding character ids, labels, mute for each side and latest position |
 | `private_messages` | Server and client ids, routing and author, text, send time and private and published receipt states |
 
-The `mailboxes` view selects each owner's side of the conversation. The
-database orders concurrent sends by a sequence. Only opaque ids leave the
-service. History and unread queries filter on the retention deadline even
-before the cleanup pass runs.
+The `mailboxes` view selects each owner's side of the conversation. While
+the hub holds both account locks, a single PostgreSQL statement checks
+policy, spends the send quota, advances the thread and inserts the message.
+A failed insert rolls back all those writes. The database orders concurrent
+sends by a sequence. Only opaque ids leave the service. History and unread
+queries filter on the retention deadline even before the cleanup pass runs.
 
 Accounts and characters are named by their GameService ids, without foreign
 keys, because they live in another database. Names are asked from GameService

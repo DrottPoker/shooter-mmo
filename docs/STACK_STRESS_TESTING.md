@@ -50,6 +50,65 @@ placement, or database behavior. Use
 long-running visible population beside a real local Unity player. That tool is
 not a repeatable capacity benchmark.
 
+## SocialService WebSocket Benchmark
+
+Run [the manual check](MANUAL_TESTING.md#socialservice-benchmark) with
+`tools/Measure-Social.ps1`. The Release test starts Kestrel on a loopback
+port and uses the service's WebSocket handler, hub, maintenance tasks and
+PostgreSQL store with a 24-connection pool. It leases a fresh
+[test database](../tests/README.md#databases-and-redis). A simulated
+GameService answers ticket and session requests in memory. The clients
+and service share the test process. No game login, gameplay, proxy, TLS
+or external network is involved. These numbers measure a local workload.
+They cannot establish a production player limit.
+
+With `MMORPG_TEST_POSTGRES` set, supply a running test database. Otherwise
+the script reads the test setting from `.env`, reuses the running test
+PostgreSQL container or starts and removes its own with Docker Compose.
+The [private message workload](#private-message-workload) separately
+exercises retries, backpressure, reconnects and outages.
+
+`-Players` takes 20 to 5000 accounts (default 1000). `-GroupSize` takes an
+even divisor of that count from 2 to 200 (default 100). Everyone in a
+group is friends with everyone else. Characters span ten Shard labels.
+After a discarded run with 200 accounts, the benchmark starts fresh and
+reports four phases.
+
+| Phase | Sample and latency |
+| --- | --- |
+| `connect` | One connection from opening the WebSocket through the version 3 hello and checked roster snapshot, up to 64 at once |
+| `presence` | One recipient from the group's first player's activity command to the matching status. Two warm-up waves precede twelve timed waves alternating Away and in the World. Each wave waits for every recipient. |
+| `mail` | One private message per pair, up to 64 pairs at once. Time runs from send through confirmation, inbox notification, fetch, delivery acknowledgement and receipt notification back to the sender. The test checks message ids and stored receipts. |
+| `heartbeat` | One session from a simultaneous change of all account mutes until its owner sees the new setting. Every client sends a hint to bring its next check forward. |
+
+`artifacts/social/<timestamp>/result.json` holds sample counts, elapsed
+seconds, completed samples per second, nearest-rank p50, p95 and p99 in
+milliseconds, and process-wide managed bytes allocated per sample,
+including client work. Compare the same player and group sizes on the
+same idle machine over several runs. Timing has no CI threshold. A dropped
+connection, missing update, wrong delivery or timeout fails the run.
+
+### SocialService Measurements
+
+These are medians of three runs per version with 5000 clients in groups of
+100 on Windows, an Intel Core Ultra 7 270K Plus, .NET 10.0.15 and the Docker
+test database. The reference is the benchmark on commit `845261fc`.
+Each pair of columns compares that reference with incremental presence
+projection and a single atomic statement for posting a letter.
+
+| Phase | Samples | Reference/s | Optimized/s | Reference p95 ms | Optimized p95 ms | Reference bytes/sample | Optimized bytes/sample |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Connect | 5000 | 1202 | 1716 | 79.3 | 55.9 | 276525 | 196985 |
+| Presence | 59400 | 12417 | 28995 | 431.3 | 113.1 | 19514 | 6400 |
+| Mail | 2500 | 1844 | 2082 | 53.6 | 55.2 | 113054 | 59995 |
+| Heartbeat | 5000 | 9541 | 9545 | 522.8 | 520.1 | 20899 | 8226 |
+
+The largest cost was rebuilding every row and the removal set under the
+hub lock on a single friend's change. Presence p95 ranged from 428 to
+451 ms before and 89 to 127 ms after. Mail throughput rose while mail
+p95 overlapped across runs (50 to 57 ms before, 51 to 56 ms after).
+Heartbeat throughput remained close to the pace of the scheduled batches.
+
 ## Private Message Workload
 
 The separate SocialService integration fixture exercises one hub, the

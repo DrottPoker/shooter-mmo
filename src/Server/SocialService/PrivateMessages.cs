@@ -55,69 +55,59 @@ internal sealed partial class SocialStore
         return (previous.Message != Guid.Empty, previous.Same ? new(previous.Thread, previous.Message) : null);
     }
 
-    // The hub serializes operations on both accounts. Check durable policy and spend the
-    // account's token in the same transaction as the message, including after a restart.
+    // The hub holds both account locks. One statement checks policy, spends a token and
+    // stores the letter atomically without holding the locks across multiple round trips.
     public async Task<(Confirmation? Result, string? Error)> PostAsync(Guid owner, string author,
         Destination to, Guid sendId, string address, string body, CancellationToken ct)
     {
         await using var connection = await db.OpenConnectionAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
         var args = new { owner, author, to.Other, to.Name, to.Actor, to.Target, sendId, address, body };
-        CommandDefinition Sql(string text) => new(text, args, tx, cancellationToken: ct);
-        var allowed = await connection.ExecuteScalarAsync<bool>(Sql("""
-            select @owner <> @Other and not exists (
-                select from blocks where (owner = @owner and target = @Other) or (owner = @Other and target = @owner)
-            ) and case when @Actor::uuid is null then exists (
-                select from contacts where friends_since is not null and
-                    ((sender = @owner and recipient = @Other) or (sender = @Other and recipient = @owner))
-            ) else exists (
-                select from preferences where account_id = @Other and everyone and visibility <> 'invisible'
-            ) end
-            """));
-        if (!allowed)
-        {
-            return (null, "unavailable");
-        }
-
-        if (to.Target.HasValue && !await connection.ExecuteScalarAsync<bool>(Sql("""
-            select count(distinct m.recipient) < 10 or bool_or(m.recipient = @Other)
-            from private_messages m join conversations c on c.id = m.conversation
-            where m.sender = @owner and m.sent > now() - interval '1 hour' and c.actor_a is not null
-            """)))
-        {
-            return (null, "limited");
-        }
-
-        if (await connection.ExecuteAsync(Sql("""
-            insert into preferences (account_id, next_send) values (@owner, now() + interval '1 second')
-            on conflict (account_id) do update
-            set next_send = greatest(now(), preferences.next_send) + interval '1 second'
-            where preferences.next_send is null or preferences.next_send <= now() + interval '4 seconds'
-            """)) == 0)
-        {
-            return (null, "limited");
-        }
-
-        var result = await connection.QuerySingleAsync<Confirmation>(Sql("""
-            with thread as (
+        var result = await connection.QuerySingleAsync<(bool Allowed, Guid? Thread, Guid? Message)>(new CommandDefinition("""
+            with allowed as (
+                select @owner as sender where @owner <> @Other and not exists (
+                    select from blocks where (owner = @owner and target = @Other) or (owner = @Other and target = @owner)
+                ) and case when @Actor::uuid is null then exists (
+                    select from contacts where friends_since is not null
+                        and least(sender, recipient) = least(@owner, @Other)
+                        and greatest(sender, recipient) = greatest(@owner, @Other)
+                ) else exists (
+                    select from preferences where account_id = @Other and everyone and visibility <> 'invisible'
+                ) end
+            ), spent as (
+                insert into preferences (account_id, next_send)
+                select sender, now() + interval '1 second' from allowed
+                where @Target::uuid is null or (
+                    select count(distinct m.recipient) < 10 or bool_or(m.recipient = @Other)
+                    from private_messages m join conversations c on c.id = m.conversation
+                    where m.sender = @owner and m.sent > now() - interval '1 hour' and c.actor_a is not null
+                )
+                on conflict (account_id) do update
+                set next_send = greatest(now(), preferences.next_send) + interval '1 second'
+                where preferences.next_send is null or preferences.next_send <= now() + interval '4 seconds'
+                returning account_id
+            ), thread as (
                 insert into conversations (a, b, actor_a, actor_b, name_a, name_b, latest)
                 select least(@owner, @Other), greatest(@owner, @Other),
                        case when @owner < @Other then @Actor::uuid else @Target::uuid end,
                        case when @owner < @Other then @Target::uuid else @Actor::uuid end,
                        case when @owner < @Other then @author else @Name end,
                        case when @owner < @Other then @Name else @author end, nextval('mail_order')
+                from spent
                 on conflict (a, b, actor_a, actor_b) do update
                     set latest = excluded.latest, updated = now(),
                         name_a = case when excluded.a = @owner then excluded.name_a else conversations.name_a end,
                         name_b = case when excluded.b = @owner then excluded.name_b else conversations.name_b end
                 returning id, latest
+            ), posted as (
+                insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body)
+                select latest, id, @owner, @Other, @sendId, @address, @author, @body from thread
+                returning conversation, id
             )
-            insert into private_messages (position, conversation, sender, recipient, send_id, address, author, body)
-            select latest, id, @owner, @Other, @sendId, @address, @author, @body from thread
-            returning conversation as "Id", id as "Message"
-            """));
-        await tx.CommitAsync(ct);
-        return (result, null);
+            select exists (select from allowed), (select conversation from posted), (select id from posted)
+            """, args, cancellationToken: ct));
+        return result is { Thread: { } thread, Message: { } message }
+            ? (new Confirmation(thread, message), null)
+            : (null, result.Allowed ? "limited" : "unavailable");
     }
 
     private const string SummaryColumns = """

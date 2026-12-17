@@ -21,6 +21,8 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     private readonly Channel<bool> wake = Channel.CreateBounded<bool>(1);
     private readonly List<string> notices = [];
     private readonly Dictionary<Guid, Row> sent = [];
+    private readonly HashSet<Guid> changedFriends = [];
+    private Contact[]? projectedContacts;
     private readonly Queue<byte[]> replies = [];
     private int queuedBytes;
     private bool inboxChanged;
@@ -48,6 +50,16 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
     public void Close() => lifetime.Cancel();
     public void Wake() => wake.Writer.TryWrite(true);
     public ValueTask<bool> WaitAsync(CancellationToken ct) => wake.Reader.ReadAsync(ct);
+
+    public void PresenceChanged(Guid friendship)
+    {
+        if (projectedContacts == Profile.Contacts)
+        {
+            changedFriends.Add(friendship);
+        }
+
+        Wake();
+    }
 
     public void Notify(string notice)
     {
@@ -113,10 +125,20 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
         var settingsChanged = next is not null && (settings is null || next.Character != settings.Character
             || next.MutedUntil != settings.MutedUntil || next.Everyone != settings.Everyone
             || !settings.Names.SequenceEqual(next.Names));
+
+        // A reload replaces the array. Offers can also add or remove rows independently.
+        // For presence alone, recheck only the affected friendships against live peers.
+        var refresh = projectedContacts != Profile.Contacts || Offers.Count != 0;
         var changed = new List<Row>();
-        var removed = new HashSet<Guid>(sent.Keys);
-        foreach (var edge in Profile.Contacts)
+        var removed = refresh ? new HashSet<Guid>(sent.Keys) : [];
+        var contacts = refresh || changedFriends.Count != 0 ? Profile.Contacts : [];
+        foreach (var edge in contacts)
         {
+            if (!refresh && !changedFriends.Contains(edge.Id))
+            {
+                continue;
+            }
+
             var row = edge.Kind != "friend" ? new Row(edge.Id, edge.Kind, edge.Name)
                 : peers.TryGetValue(edge.Other, out var other) ? other.Project(edge) : Offline(edge);
             removed.Remove(row.Id);
@@ -128,6 +150,8 @@ internal sealed partial class SocialPeer(SocialAccount account, Profile profile,
         }
 
         var accepted = ProjectOffers(peers, changed, removed);
+        projectedContacts = Offers.Count == 0 ? Profile.Contacts : null;
+        changedFriends.Clear();
         foreach (var id in removed)
         {
             sent.Remove(id);
