@@ -7053,6 +7053,9 @@ How to run the suites, in the Editor or headless, is in
 - Keep [cave editing](DEVELOPMENT_WORLDS.md#underground) in the editor.
   The room map owns the data. A temporary `CaveDraft` records Undo and
   `CavePreview` draws a mesh for the selected room using its derived grid.
+  A drag collects each cell once, batches its overlay and applies edits
+  to map layers by row on release. The water brush finds connected parts
+  only for the touched ponds. Validation still checks the entire room.
   Brush input never exports assets or bakes collision. `CaveRoomBuild`
   validates the World plan on apply and reuses the room builder and per-room
   Addressables export. Keep the full collision bake separate from painting.

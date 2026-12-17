@@ -942,7 +942,8 @@ namespace Mmorpg.Client.Editor
                 {
                     var from = cell + UndergroundRoomDirections.Step(direction);
                     var toward = UndergroundRoomDirections.Opposite(direction);
-                    if (!IsWalkable(grid, entries, from))
+                    if (!grid.Contains(from) || (!grid.IsWater(from) && leaves[from.x, from.y, WalkState(false, false)])
+                        || !IsWalkable(grid, entries, from))
                     {
                         continue;
                     }
@@ -956,7 +957,8 @@ namespace Mmorpg.Client.Editor
                             continue;
                         }
 
-                        foreach (var fromDeep in new[] { false, true })
+                        var inWater = grid.IsWater(from) && (fromBed || !grid.IsWaterBridge(from));
+                        foreach (var fromDeep in inWater ? BothDepths : ShallowOnly)
                         {
                             var state = WalkState(fromBed, fromDeep);
                             if (leaves[from.x, from.y, state] || !CanWade(grid, from, fromBed, fromDeep, toward, bed, out var arrivesDeep)
@@ -1023,6 +1025,8 @@ namespace Mmorpg.Client.Editor
         // floor.
         private static readonly bool[] BothFloors = { false, true };
         private static readonly bool[] DeckOnly = { false };
+        private static readonly bool[] BothDepths = { false, true };
+        private static readonly bool[] ShallowOnly = { false };
 
         // Whether a walker on the cell, on the bed below a bridge over water when fromBed is set,
         // deep when it stands where the water reaches WaterRules.BlockDepth, steps across the

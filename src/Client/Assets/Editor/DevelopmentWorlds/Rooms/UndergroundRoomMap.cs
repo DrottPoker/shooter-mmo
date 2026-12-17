@@ -56,8 +56,8 @@ namespace Mmorpg.Client.Editor
         // The characters of rows besides rock, floor, slope cells, and marks.
         private const string CellCharacters = "/\\~=|";
 
-        // The highest level, z.
-        private const int HighestLevel = 35;
+        public const int HighestLevel = 35;
+        public const int LowestCaveLevel = -26;
 
         // How far a place's size may differ from the map's, in meters.
         private const float BoundsTolerance = 0.001f;
@@ -350,7 +350,7 @@ namespace Mmorpg.Client.Editor
             return index.ToString(CultureInfo.InvariantCulture);
         }
 
-        // A character of levels as a level: 0 to 9, then a to z for 10 to 35, or -1.
+        // Uppercase is reserved for cave floors below ground. Masonry still starts at zero.
         public static int ParseLevel(char character)
         {
             if (character >= '0' && character <= '9')
@@ -358,12 +358,30 @@ namespace Mmorpg.Client.Editor
                 return character - '0';
             }
 
-            return character >= 'a' && character <= 'z' ? 10 + (character - 'a') : -1;
+            if (character >= 'A' && character <= 'Z')
+            {
+                return -1 - (character - 'A');
+            }
+
+            return character >= 'a' && character <= 'z' ? 10 + (character - 'a') : int.MinValue;
+        }
+
+        public static char LevelMark(int level)
+        {
+            if (level < LowestCaveLevel || level > HighestLevel)
+            {
+                throw new ArgumentOutOfRangeException(nameof(level));
+            }
+
+            return level < 0 ? (char)('A' - level - 1) : "0123456789abcdefghijklmnopqrstuvwxyz"[level];
         }
 
         // Every error of the file and its grid. The grid's rules are checked once the file has the
         // right shape, kit, characters, marks, and openings.
-        public IReadOnlyList<string> Validate()
+        public IReadOnlyList<string> Validate() => ValidateGrid(null);
+
+        // The editor already has the derived grid for the current draft. File validation builds its own.
+        internal IReadOnlyList<string> ValidateGrid(UndergroundRoomGrid grid)
         {
             var errors = new List<string>(fileErrors);
             if (!CheckFile(errors))
@@ -371,7 +389,7 @@ namespace Mmorpg.Client.Editor
                 return errors;
             }
 
-            var grid = CreateGrid();
+            grid ??= CreateGrid();
             CheckDrops(grid, errors);
             CheckRing(grid, errors);
             CheckCorners(grid, errors);
@@ -1026,7 +1044,8 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            ready &= CheckLayerCharacters("levels", document.levels, character => ParseLevel(character) >= 0 && ParseLevel(character) <= HighestLevel, null, errors);
+            var minimumLevel = kit == UndergroundRoomKit.Cave ? LowestCaveLevel : 0;
+            ready &= CheckLayerCharacters("levels", document.levels, character => ParseLevel(character) >= minimumLevel, null, errors);
             ready &= CheckLayerCharacters(
                 "partitions",
                 document.partitions,
@@ -1641,6 +1660,13 @@ namespace Mmorpg.Client.Editor
                 var (cell, bed, deep) = queue.Dequeue();
                 foreach (var direction in UndergroundRoomDirections.All)
                 {
+                    // Dry cells have only one state. Wet cells may have a bed or another depth.
+                    var next = cell + UndergroundRoomDirections.Step(direction);
+                    if (!grid.Contains(next) || (!grid.IsWater(next) && states[next.x, next.y, WalkState(false, false)]))
+                    {
+                        continue;
+                    }
+
                     if (!TryEnter(grid, entries, cell, bed, direction, out var to, out var toBed)
                         || !CanStep(grid, cell, bed, to, toBed, direction)
                         || !CanWade(grid, cell, bed, deep, direction, toBed, out var arrivesDeep)
@@ -1723,7 +1749,15 @@ namespace Mmorpg.Client.Editor
                 return true;
             }
 
-            return entries.Exists(opening => opening.Entry == cell);
+            foreach (var opening in entries)
+            {
+                if (opening.Entry == cell)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         // A step that TryEnter lets across the edge between two walkable neighbors: through a

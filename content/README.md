@@ -234,7 +234,7 @@ the map loader reads `*.json` files only.
 | `atmosphere` | Optional lighting preset. Omit for the default underground light or use `Mineral` for blue-green light and closer fog. The builder stores the preset on the scene place. It has no effect on collision or visibility on the server |
 | `origin` | The world `x` and `z` of the room's south-west corner, in meters. The place's bounds are the origin plus the map's size, 2 m per column and per row |
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
-| `levels` | Optional, every cell `0` when left out: one character per cell, the cell's height in steps of 0.5 m, `0` to `9` and then `a` to `z` for 10 to 35; a slope cell's level is its low end; ignored for rock and for the cells of a `StairUp`, a `Frame`, or a `Shaft` |
+| `levels` | Optional, all cells default to `0`. One character per cell in steps of 0.5 m. `0` to `9` and `a` to `z` encode levels 0 through 35. In `Cave` only, `A` to `Z` encode levels -1 through -26. A slope stores its low end. Rock and the cells of a `StairUp`, `Frame` or `Shaft` ignore the level. |
 | `partitions` | Optional, none when left out, `Masonry` only: one character per cell for a wall inside the room on its west or south edge |
 | `water` | Optional, no water when left out: one character per cell, `.` for a cell without water, the `mark` of the body of `waterBodies` whose water lies on it, or on a rock cell the `mark` of a water wall of `waterWalls`, as [Water](#water) describes |
 | `waterBodies` | Optional, none when left out: the room's bodies of water, each a `mark`, an `id`, a `kind`, `Lake` or `River`, and a `surface`, and for a `River` the body it flows into or the `Outlet` it ends in, `to`, and optionally its `speed` |
@@ -378,6 +378,14 @@ deeper than 1.2 m. A body's fields:
 | `surface` | The height of the body's surface in the room's space, in meters, so the water on a flat cell of level `l` is `surface - 0.5 l` m deep |
 | `to` | A `River`'s only: the `mark` of the body it flows into, which may itself be a `River`, but no river flows on round in a ring; or the `mark` of its own `Outlet`, where it ends, as [Water Through A Wall](#water-through-a-wall) describes |
 | `speed` | A `River`'s only, optional: how fast it flows in its middle, in m/s, above 0; `0.8` when left out |
+
+World Builder uses ordinary lakes for [painted ponds](../docs/DEVELOPMENT_WORLDS.md#cave-brushes).
+It recognizes an unlinked lake named `pond-1`, `pond-2` and so on by its
+uniform bed 0.65 m below its surface, without bridges or water walls.
+Keep other IDs for hand-authored lakes. The beach is a wet ramp rising
+two levels to the bank. For example, on a level-zero floor the pond bed
+and low end of the ramp use `B` (-1 m), with the surface at -0.35 m.
+This extends the level alphabet of format 2. Existing maps need no conversion.
 
 The waterside cave's river, which flows on into its lake, for example:
 
