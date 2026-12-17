@@ -126,4 +126,57 @@ public sealed class SocialTests
         }
         Assert.True(peer.Closed);
     }
+
+    [PostgresIntegrationFact]
+    public async Task QueuedPresenceUsesTheLatestVisibilityAndNeverRestoresARemovedFriend()
+    {
+        await using var lease = await PostgresTestDatabase.LeaseAsync(Template);
+        await using var db = NpgsqlDataSource.Create(lease.ConnectionString);
+        var store = new SocialStore(db);
+        using var http = new HttpClient();
+        var hub = new SocialHub(store, new GameGateway(http));
+        using var reader = new SocialFrameReader();
+        using var owner = new CancellationTokenSource();
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        var ct = TestContext.Current.CancellationToken;
+        static SocialAccount Account(string name) =>
+            new(Guid.NewGuid(), Guid.NewGuid(), [name], name, "North", null, 1);
+        var a = Account("Ash");
+        var b = Account("Bee");
+        var c = Account("Cee");
+        var ab = await PrivateMessageTests.BefriendAsync(store, a.AccountId, b.AccountId);
+        var ac = await PrivateMessageTests.BefriendAsync(store, a.AccountId, c.AccountId);
+        var now = Environment.TickCount64;
+        var viewer = (await hub.AttachAsync(a, now, owner))!;
+        await hub.Send(viewer, reader, ct)!;
+        var bee = (await hub.AttachAsync(b, now, first))!;
+        var cee = (await hub.AttachAsync(c, now, second))!;
+        await hub.HandleAsync(bee, new("activity", "away"), ct);
+        await hub.HandleAsync(cee, new("activity", "away"), ct);
+        await hub.Send(viewer, reader, ct)!;
+        var rows = reader.Last.GetProperty("rows");
+        Assert.Equal(2, rows.GetArrayLength());
+        Assert.All(rows.EnumerateArray(), row => Assert.Equal("away", row.GetProperty("status").GetString()));
+
+        await hub.HandleAsync(bee, new("activity", "active"), ct);
+        await hub.HandleAsync(bee, new("visibility", "invisible"), ct);
+        await hub.Send(viewer, reader, ct)!;
+        var hidden = Assert.Single(reader.Last.GetProperty("rows").EnumerateArray());
+        Assert.Equal(ab, hidden.GetProperty("id").GetGuid());
+        Assert.Equal("offline", hidden.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("shard").ValueKind);
+        Assert.Equal(JsonValueKind.String, hidden.GetProperty("lastVisible").ValueKind);
+
+        await hub.HandleAsync(cee, new("activity", "active"), ct);
+        await hub.HandleAsync(viewer, new("remove", Id: ac), ct);
+        await hub.Send(viewer, reader, ct)!;
+        Assert.Equal(ac, Assert.Single(reader.Last.GetProperty("removed").EnumerateArray()).GetGuid());
+        Assert.All(reader.Last.GetProperty("rows").EnumerateArray(), row =>
+        {
+            Assert.Equal(ab, row.GetProperty("id").GetGuid());
+            Assert.Equal("offline", row.GetProperty("status").GetString());
+        });
+        Assert.Null(hub.Send(viewer, reader, ct));
+    }
 }

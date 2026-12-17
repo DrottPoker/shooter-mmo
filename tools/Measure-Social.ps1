@@ -52,7 +52,13 @@ try {
 
     $result = Get-Content -LiteralPath $env:MMORPG_SOCIAL_RESULT -Raw | ConvertFrom-Json
     Write-Host "$Players players, $($result.friends) friends per player. $env:MMORPG_SOCIAL_RESULT"
-    $result.phases | Format-Table name, samples, seconds, perSecond, p50Ms, p95Ms, p99Ms, allocatedBytesPerSample -AutoSize |
+    $result.phases | Format-Table name, samples,
+        @{ Label = "Seconds"; Expression = { [math]::Round($_.seconds, 3) } },
+        @{ Label = "Samples/s"; Expression = { [math]::Round($_.perSecond) } },
+        @{ Label = "p50 ms"; Expression = { [math]::Round($_.p50Ms, 1) } },
+        @{ Label = "p95 ms"; Expression = { [math]::Round($_.p95Ms, 1) } },
+        @{ Label = "p99 ms"; Expression = { [math]::Round($_.p99Ms, 1) } },
+        @{ Label = "Bytes/sample"; Expression = { $_.allocatedBytesPerSample } } -AutoSize |
         Out-String -Width 160 | Write-Host
 }
 finally {
