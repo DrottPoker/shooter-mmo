@@ -86,6 +86,7 @@ art has one how-to:
 | Confirm that every source, approval, and export is current, such as after an edit of the bodies | the sync scripts and their review sheets | [Check That The Art Sources Are Current](#check-that-the-art-sources-are-current) |
 | Measure how closely a model follows its reference pictures | `Compare-ArtReference.ps1` | [Compare A Model With Its Reference Pictures](#compare-a-model-with-its-reference-pictures) |
 | Look at clothes and cloth in motion and tune the cloth's springs | `MMORPG > Tools > Art Pipeline > Wardrobe` in Unity | [The Wardrobe](#the-wardrobe) |
+| Create item art or tune the slot surface | Style D sheets in `art/ItemIcons` and the UI theme Inspector | [Item Icons](#item-icons) |
 | Change the look of the windows: frames, slots, icons, silhouettes, fonts | the SVG files in `Assets/Art/Ui/Sprites`, then `MMORPG > Tools > UI > Build UI Theme` | [UI Art](#ui-art) |
 
 Weapons, shields, quivers, and backpacks are [attachments](#attachments):
@@ -5948,10 +5949,59 @@ the wall's.
    materials, the fade variants and `ClientConfig` when they changed, and their
    `.meta` files together.
 
+## Item Icons
+
+Use the approved **Style D** illustrations for inventory items. The visual
+references are [equipment](../art/ItemIcons/inventory-gear.png),
+[supplies](../art/ItemIcons/inventory-supplies.png) and
+[clothing](../art/ItemIcons/inventory-clothing.png). Open them before drawing.
+They show the artwork on a dark proof background. Only the isolated object
+goes into the client. The sheets stay outside the Unity project.
+
+1. Read the definition, its display name and its presentation. Match the shape,
+   materials and dye of the in-world item where available. For a variant, start
+   with the existing icon and keep the silhouette, angle and scale. Compare the
+   two potion bottles or the three wool hoods.
+2. Use 2D AI illustration with the closest sheet and sibling icon as visual
+   inputs. Describe the specific object in this reusable prompt. Do not render
+   a 3D model or use a screenshot of a populated slot as the art source.
+
+   > Draw one [item, defining shape, materials and colors] on transparent
+   > background, square canvas. Match the attached Style D fantasy RPG icons.
+   > A clear silhouette with a slightly exaggerated identifying feature, broad
+   > angular planes, matte colors, warm upper-left light and cool shadow.
+   > Use a few crisp highlights on metal and glass. Center the whole object,
+   > filling about 85 to 90 percent of the square. Angle long tools and weapons
+   > up to the right. Keep clothing upright. No outlines, tiny triangles, grit,
+   > oil strokes, realism, cartoon proportions, external shadow, glow, frame,
+   > text, numbers, slot texture or rarity color.
+
+3. Check the silhouette over both light and dark backgrounds, then at 42 pixels
+   beside similar items. Keep every edge transparent and remove any matte or
+   grid lines. Export one RGBA PNG named `<definitionId>.png` following
+   [Item Catalog Authoring](../content/items/README.md). Select the Sprite
+   in the item's presentation, save and bake, then commit the PNG, its Unity
+   metadata and the presentation change together. Keep the gameplay revision
+   unchanged for artwork alone.
+4. Review in the theme Inspector and in [Inventory Windows](MANUAL_TESTING.md#inventory-windows).
+   Check at normal size with a stack count and policy badge where applicable.
+   Compare the new item with its closest reference in Play Mode.
+
+### Tune The Inventory Surface
+
+Select `Assets/Content/Config/UiTheme.asset`. The Inspector's **Inventory Slots**
+group sets **Background Tint**, **Stone Texture** and **Hover Light** in percent.
+Change **Rarity Common** to tune the common color. **Preview only** accepts
+another item Sprite. **Preview tint** compares example colors on the normal
+and hovered slot without changing the catalog or the live item's rarity.
+The three sliders also update open inventory slots in Play Mode. Save intended
+theme edits with File > Save Project. Rebuilding the UI theme preserves them.
+Check the result with [Inventory Slot Theme](MANUAL_TESTING.md#inventory-slot-theme).
+
 ## UI Art
 
-The look of the permanent windows comes from SVG files and one theme, not from
-Blender: frames, slot states, buttons, fields, the carry meter, icons, and the
+The permanent windows use one theme. Apart from the [item art](#item-icons)
+and `SlotSlate.png`, frames, slot states, buttons, fields, the carry meter, icons, and the
 silhouettes of empty slots are vector drawings in
 `src/Client/Assets/Art/Ui/Sprites`, and `Assets/Content/Config/UiTheme.asset`
 holds them together with the fonts, colors, and measures; see
@@ -5968,7 +6018,7 @@ approves a new look from screenshots of the running windows before it is merged.
 - Draw an icon or silhouette in white on a 128 by 128 view box, since the theme
   tints it: the window icons and the close button in the title color, the
   silhouettes in a faint grey. A frame that shows a color of the game, such as
-  the item frame of the rarity color, is white too. The coin and the pedestal
+  the temporary rollback mark, is white too. The coin and the pedestal
   keep their own colors.
 - Fill a gradient that a frame stretches as a plain rectangle, over a solid
   rounded one where the frame has round corners, as `WindowFrame.svg` does. The

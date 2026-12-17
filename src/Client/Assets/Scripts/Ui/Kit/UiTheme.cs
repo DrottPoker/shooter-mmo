@@ -45,7 +45,6 @@ namespace Mmorpg.Client.Ui
         public Color SlotTint = Color.white;
         public Color SeparatorColor = new Color(0.62f, 0.52f, 0.33f, 0.55f);
         public Color SilhouetteColor = new Color(0.62f, 0.66f, 0.66f, 0.30f);
-        public Color HoverColor = new Color(0.95f, 0.85f, 0.60f, 0.85f);
         public Color DropValidColor = new Color(0.40f, 0.85f, 0.45f, 1f);
         public Color DropInvalidColor = new Color(0.95f, 0.35f, 0.30f, 1f);
         public Color RollbackColor = new Color(0.95f, 0.30f, 0.25f, 1f);
@@ -74,9 +73,23 @@ namespace Mmorpg.Client.Ui
         [Tooltip("The ring under a selected target that the character cannot attack.")]
         public Color TargetFriendlyColor = new Color(0.30f, 0.85f, 0.38f, 0.85f);
 
-        [Header("Rarity Frame Colors")]
-        [Tooltip("The frame of every item until items have a rarity.")]
-        public Color RarityCommon = Color.white;
+        [Header("Inventory Slots")]
+        [Range(0, 60), Tooltip("Strength of the background gradient in percent.")]
+        public int BackgroundTint = 34;
+        [Range(0, 50), Tooltip("Strength of the stone relief near the edges in percent.")]
+        public int StoneTexture = 23;
+        [Range(0, 50), Tooltip("Strength of the soft light inside a hovered slot in percent.")]
+        public int HoverLight = 25;
+        [Tooltip("All items use the common background until the catalog defines rarity.")]
+        public Color RarityCommon = new Color32(150, 166, 176, 255);
+
+        public Color SlotWashColor(Color tint)
+        {
+            return new Color(tint.r, tint.g, tint.b, BackgroundTint * 0.01f);
+        }
+
+        public Color SlotSlateColor => new Color(1f, 1f, 1f, StoneTexture * 0.01f);
+        public Color SlotHoverColor => new Color(0.99f, 0.97f, 0.89f, HoverLight * 0.01f);
 
         [Header("Measures")]
         public float SlotSize = 54f;
@@ -127,9 +140,11 @@ namespace Mmorpg.Client.Ui
 
         [Header("Slot Sprites")]
         public Sprite SlotBackground;
-        [Tooltip("Nine-sliced frame around an item, tinted with its rarity color.")]
+        public Sprite SlotWash;
+        public Sprite SlotSlate;
+        [Tooltip("Temporary correction mark when an inventory operation rolls back.")]
         public Sprite ItemFrame;
-        [Tooltip("Nine-sliced highlight for hover and drop feedback, tinted.")]
+        [Tooltip("Nine-sliced drop feedback, tinted.")]
         public Sprite SlotHighlight;
         [Tooltip("Nine-sliced soft glow inside a slot that takes a dragged item, tinted.")]
         public Sprite SlotGlow;

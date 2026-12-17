@@ -60,7 +60,7 @@ Accounts, characters, and items are global: a character is not bound to one regi
 | Movement and collision | Click-to-move with client-planned routes, prediction, reconciliation, shared checksummed collision with terrain, lakes, rivers, and sea that are waded and stop at deep water, stylized water with foam, waterfalls, and wakes, and buildings that open above the character's storey with their walls cut on the camera's side, and the first open-topped underground places, the pilot keep's upper and lower cellars in Development World 2, entered down a stone stair through the keep's floor and joined by a stairwell, and the mine below the quarry, built of a kit of rock with ramps that rise and fall, and the waterside cave, the first room with water drawn in its map, a river with a ford, a lake, and a waterfall, Meadow Rift with a high spring and a lower lake, the fade through black between places and the dark look of underground places, and a dark silhouette of the player's own character where a solid thing hides it | Fishing, dynamic collision, tunnels under terrain whose ground fades |
 | World building | [World Builder](DEVELOPMENT_WORLDS.md#world-builder) for manual and scripted placement of terrain tiles, editable strokes, water, props, actor spawns and the player start | Further authoring tools as new environments need them |
 | World actors | NPCs with composable capabilities, Mobs, resource nodes, visual spawn authoring, the world menu, server-validated interaction | Durable unique actors, dialogue, crafting, and trainer operations |
-| Items and inventory | Item catalog, slot inventory, equipment, Bags, Bank, Recovery Storage, policies, carry weight, predicted inventory moves | Consume and use, final inventory UI |
+| Items and inventory | Item catalog, item icons, slot inventory, equipment, Bags, Bank, Recovery Storage, policies, carry weight, predicted inventory moves | Consume and use, final inventory UI |
 | Death and corpses | Death partition, durable player corpses, live and durable Mob corpses, concurrent looting, Loot all | Final corpse presentation |
 | Economy | Gold with a ledger, one NPC vendor with fixed prices, and an audit of items and gold over the whole database | More vendors, player trading, auction house |
 | Gathering and professions | Mining and woodcutting on shared nodes | Profession levels, crafting |
@@ -138,7 +138,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | The content tools and the World Builder | Provisional | |
 | Water in underground rooms: the water layer, bodies, and water walls of a room map, their rules, and the surfaces, flows, foam, waterfalls, curbs, and the water that falls from a `Spout` and flows into an `Outlet` that the layout derives from them | Provisional | The waterside cave and Meadow Rift in Development World 2 have water, each fed through a `Spout` in its north wall and drained through an `Outlet` in its south wall. Only the cave kit holds water, since the masonry kit has neither ramps out of it nor a curb, nor a `Spout` or an `Outlet`. A body's surface is level, so a river does not fall along its course but only over a waterfall into a lower body. The look's numbers, the flow, the foam, and the churn, are first values not yet tuned in play |
 | The client's realtime hub, session state, and scene flow | Provisional | The reconnect window mirrors the worker's 20 s body time in the client's configuration instead of coming from the worker |
-| The UI kit and the windows built on it | Provisional | |
+| The UI kit, item illustrations and the windows built on it | Provisional | |
 | The UI window manager: the layer table, the window stack, Escape, the keys of the interface, and the typing guard | Provisional | No dragged windows, saved positions, or docking |
 | Monitoring, the client measurements, stress tools, the network impairment proxy, and bots | Provisional | |
 | The deploy shape: the server images, the production-like stack, its smoke test, and the runbook | Provisional | One GameService and one worker on one machine with a local certificate authority and the local topology; no real host, domain, certificate, image registry, secret store, automated deployment, scheduled backup, or account recovery, as [Deployment](DEPLOYMENT.md#not-there-yet) lists |
@@ -146,7 +146,7 @@ redesigned goes back to Provisional in the pull request that starts the redesign
 | The client's player build, its environments, and the build stamp | Provisional | One target, Windows x64 with IL2CPP; one GameService address per environment file; no signing, installer, or update channel; the F2 Debug menu is available in release builds |
 | The panels named `Temporary` | Temporary | Move onto the UI kit |
 | The development Worlds | Temporary | Test maps, replaced by the first real World |
-| Placeholder item icons | Temporary | |
+| Missing item art fallback | Temporary | A grey cube when an item has no available icon |
 
 ## Where To Read Next
 

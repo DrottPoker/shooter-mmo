@@ -575,8 +575,10 @@ fixed place on the screen, below the HUD:
 - Opening or closing a window never moves another, and windows never overlap.
   The windows are small enough to leave the middle of the screen to the world,
   which keeps taking clicks beside and between them.
-- The frame around an item shows its rarity color. Items have no rarity yet, so
-  every frame is the common color, white.
+- Each slot owns a thin neutral rim, even when empty. An occupied slot adds a
+  shaded background with stone relief strongest at the edges. Hover softly
+  lights the inside edge. Item art carries no frame. The background tint is
+  the place for rarity when defined. All items currently use Common.
 - While the character wears an item that can be lowered, such as the Wool Hood,
   a button at the Equipment window's head slot lowers or raises it. The server
   stores the choice with the character's look and every client shows it, as

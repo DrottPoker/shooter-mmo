@@ -3531,10 +3531,13 @@ equipment slot whose drop validator accepts the payload glows with the theme's
 `SlotGlow` sprite, breathing through `UiPulse`. Every slot is a square of the
 theme's slot size; the Inventory and storage windows show their grids in five
 columns, and Permanent Inventory draws no heading.
-An occupied slot draws the item's icon from `ClientItemCatalog.LoadIcon` in a
-frame of `ItemRarityPresentation.FrameColor`, which is the theme's common color
-for every item until items have a rarity; only an item whose icon cannot load
-falls back to its name as text. `InventorySlotPresentation` builds slot labels,
+The root `SlotBackground` owns the rim and pointer hits. Inside it, an occupied
+`ItemSlotView` draws a common gradient wash, masked slate, then the transparent
+icon from `ClientItemCatalog.LoadIcon`. `SlotSlateImportRules` bakes the radial
+fade into one shared sprite at import. Search dims the surface and icon together.
+Hover uses a steady `SlotGlow`, independently of the drop pulse, validity
+highlight and temporary rollback mark. Only an item whose icon and fallback
+cannot load shows its name as text. `InventorySlotPresentation` builds slot labels,
 badges, and tooltip text as pure functions, and `InventorySearch` decides which
 items the search dims. The windows bind slot specifications to `ItemSlotView`
 and draw the tooltip through `InventoryTooltipView`; it never shows during a
@@ -3637,7 +3640,7 @@ code change; what goes where stays in the windows' code.
   loaded through Addressables as `Config/UiTheme.asset`. `ClientBootstrap` loads
   it with `UiTheme.Load` and passes it on; without it the windows draw with
   defaults. It holds the title and body fonts, text sizes, text and element
-  colors, the rarity colors, measures such as the slot size and the windows'
+  colors, [slot surface settings](ART_PIPELINE.md#tune-the-inventory-surface), measures such as the slot size and the windows'
   distance from the screen edges, and the sprites: frames, slot states, controls,
   icons, and a silhouette per equipment slot id and per accepted Bag tag.
 - `UiFactory` builds themed texts, headings, buttons, icon buttons, fields, rows,

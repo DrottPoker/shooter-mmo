@@ -104,14 +104,19 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void EveryItemHasTheCommonFrameUntilItemsHaveARarity()
+        public void SlotControlsScaleTheThreeLayersIndependently()
         {
             var theme = UnityEngine.ScriptableObject.CreateInstance<UiTheme>();
             try
             {
-                theme.RarityCommon = new UnityEngine.Color(0.9f, 0.9f, 0.9f, 1f);
-                Assert.That(ItemRarityPresentation.FrameColor(theme, catalog, "fixture.sword"), Is.EqualTo(theme.RarityCommon));
-                Assert.That(ItemRarityPresentation.FrameColor(theme, catalog, "fixture.ore"), Is.EqualTo(theme.RarityCommon));
+                theme.BackgroundTint = 40;
+                theme.StoneTexture = 0;
+                theme.HoverLight = 15;
+                var wash = theme.SlotWashColor(theme.RarityCommon);
+                Assert.That(wash.r, Is.EqualTo(theme.RarityCommon.r));
+                Assert.That(wash.a, Is.EqualTo(0.4f).Within(0.001f));
+                Assert.That(theme.SlotSlateColor.a, Is.Zero);
+                Assert.That(theme.SlotHoverColor.a, Is.EqualTo(0.15f).Within(0.001f));
             }
             finally
             {

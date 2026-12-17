@@ -27,7 +27,6 @@ namespace Mmorpg.Client.Ui
         public bool Blocked;
         public bool Dimmed;
         public bool RolledBack;
-        public Color FrameColor = Color.white;
         public string Badge = string.Empty;
         public Action OnRightClick;
 
@@ -50,7 +49,7 @@ namespace Mmorpg.Client.Ui
     }
 
     // One square item slot: its background, the silhouette of an empty slot, the item's icon
-    // in a frame of its rarity color, its quantity and policy badges, a lock while blocked, a
+    // over a tinted stone surface, its quantity and policy badges, a lock while blocked, a
     // glow while a dragged item may go there, and highlights for hover and drop feedback. A
     // slot is built once and bound again whenever what it shows changes, so redrawing never
     // rebuilds it.
@@ -60,6 +59,7 @@ namespace Mmorpg.Client.Ui
         public const string QuantityLabelName = "Quantity";
         public const string IconName = "Icon";
         public const string DropTargetGlowName = "DropTargetGlow";
+        public const float RimWidth = 2f;
 
         private static readonly Color FallbackSlotColor = new Color(0.07f, 0.10f, 0.11f, 1f);
 
@@ -68,10 +68,12 @@ namespace Mmorpg.Client.Ui
         private InventoryTooltipView tooltip;
         private TextCatalog texts;
         private Image background;
+        private Image wash;
+        private Image slate;
         private CanvasGroup content;
         private Image silhouette;
         private Image icon;
-        private Image frame;
+        private Image rollback;
         private TextMeshProUGUI nameText;
         private TextMeshProUGUI quantity;
         private TextMeshProUGUI badge;
@@ -121,6 +123,7 @@ namespace Mmorpg.Client.Ui
                 ? InventorySlotVisualState.Occupied
                 : Spec.Blocked ? InventorySlotVisualState.Blocked : InventorySlotVisualState.Empty;
             slotView.Configure(Spec.Key, state, item?.DefinitionId, Spec.Dimmed);
+            RefreshSurface();
 
             silhouette.gameObject.SetActive(item == null && Spec.Silhouette != null && !Spec.Blocked);
             if (silhouette.gameObject.activeSelf)
@@ -138,15 +141,7 @@ namespace Mmorpg.Client.Ui
             nameText.gameObject.SetActive(item != null && Spec.Icon == null);
             nameText.text = item != null ? Spec.DisplayName : string.Empty;
 
-            frame.gameObject.SetActive(item != null);
-            if (item != null)
-            {
-                UiFactory.SetSprite(frame, theme.ItemFrame, Spec.RolledBack ? theme.RollbackColor : Spec.FrameColor);
-                if (theme.ItemFrame == null)
-                {
-                    frame.color = new Color(0f, 0f, 0f, 0f);
-                }
-            }
+            rollback.gameObject.SetActive(item != null && Spec.RolledBack);
 
             var quantityText = item == null
                 ? string.Empty
@@ -220,6 +215,17 @@ namespace Mmorpg.Client.Ui
             tooltipTrigger.Configure(tooltip, value);
         }
 
+        // The Inspector also refreshes visible slots when tuning the theme in Play Mode.
+        public void RefreshSurface()
+        {
+            var occupied = Spec?.Item != null;
+            wash.enabled = occupied && theme.SlotWash != null && theme.BackgroundTint > 0;
+            slate.enabled = occupied && theme.SlotSlate != null && theme.StoneTexture > 0;
+            wash.color = theme.SlotWashColor(theme.RarityCommon);
+            slate.color = theme.SlotSlateColor;
+            hover.color = theme.SlotHoverColor;
+        }
+
         public void OnPointerEnter(PointerEventData eventData)
         {
             hover.enabled = hoverable && (coordinator == null || !coordinator.IsDragging);
@@ -266,12 +272,17 @@ namespace Mmorpg.Client.Ui
             content.blocksRaycasts = false;
             content.interactable = false;
 
+            // Meet the inner edge of the permanent two-unit slot rim.
+            wash = UiFactory.Image(contentRect, "Wash", theme.SlotWash, Color.white);
+            slate = UiFactory.Image(contentRect, "Slate", theme.SlotSlate, Color.white);
+            UiFactory.Fill(wash.rectTransform, RimWidth);
+            UiFactory.Fill(slate.rectTransform, RimWidth);
             silhouette = UiFactory.Image(contentRect, "Silhouette", null, theme.SilhouetteColor);
             UiFactory.Fill(silhouette.rectTransform, theme.SlotSize * 0.2f);
             icon = UiFactory.Image(contentRect, IconName, null, Color.white);
             UiFactory.Fill(icon.rectTransform, theme.IconInset);
-            frame = UiFactory.Image(contentRect, "Frame", theme.ItemFrame, Color.white);
-            UiFactory.Fill(frame.rectTransform);
+            rollback = UiFactory.Image(contentRect, "Rollback", theme.ItemFrame, theme.RollbackColor);
+            UiFactory.Fill(rollback.rectTransform);
             nameText = UiFactory.BodyText(theme, contentRect, "Name", theme.SmallSize, theme.TextColor, TextAlignmentOptions.Center);
             nameText.textWrappingMode = TextWrappingModes.Normal;
             nameText.overflowMode = TextOverflowModes.Truncate;
@@ -305,8 +316,8 @@ namespace Mmorpg.Client.Ui
                 theme.DropTargetGlowFloor);
             glow.gameObject.SetActive(false);
 
-            hover = UiFactory.Image(transform, "Hover", theme.SlotHighlight, theme.HoverColor);
-            UiFactory.Fill(hover.rectTransform);
+            hover = UiFactory.Image(transform, "Hover", theme.SlotGlow, theme.SlotHoverColor);
+            UiFactory.Fill(hover.rectTransform, RimWidth);
             hover.enabled = false;
             highlight = UiFactory.Image(transform, "DropHighlight", theme.SlotHighlight, theme.DropValidColor);
             UiFactory.Fill(highlight.rectTransform);

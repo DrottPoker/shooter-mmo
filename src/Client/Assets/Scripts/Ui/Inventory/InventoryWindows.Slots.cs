@@ -177,7 +177,7 @@ namespace Mmorpg.Client.Ui
             return spec;
         }
 
-        // The look every item slot shares: icon, rarity frame, name, policy badge, search dim,
+        // The look every item slot shares: icon, name, policy badge, search dim,
         // and rollback mark.
         internal ItemSlotSpec ItemSpec(InventoryItem item, string key)
         {
@@ -195,7 +195,6 @@ namespace Mmorpg.Client.Ui
 
             spec.DisplayName = catalog != null ? catalog.GetDisplayName(item.DefinitionId) : item.DefinitionId;
             spec.Icon = catalog?.LoadIcon(item.DefinitionId);
-            spec.FrameColor = ItemRarityPresentation.FrameColor(theme, catalog, item.DefinitionId);
             spec.Badge = InventorySlotPresentation.PolicyBadge(item);
             spec.Dimmed = !InventorySearch.Matches(catalog, item.DefinitionId, searchQuery);
             spec.RolledBack = IsRolledBack(item);

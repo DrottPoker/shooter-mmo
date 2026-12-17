@@ -78,13 +78,32 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(sizes[0].x, Is.EqualTo(windows.Theme.SlotSize).Within(0.01f));
             Assert.That(sizes[0].y, Is.EqualTo(sizes[0].x));
 
-            // An occupied slot shows the item's icon in its rarity frame; an empty equipment
-            // slot shows its silhouette.
+            // Both slots keep the same rim. Only the occupied slot has a tinted surface.
             var occupied = View(views, "inventory:0");
             var icon = occupied.transform.Find("Content/Icon");
             Assert.That(icon.gameObject.activeSelf, Is.True);
             Assert.That(icon.GetComponent<Image>().sprite, Is.SameAs(catalog.LoadIcon(occupied.ItemDefinitionId)));
-            Assert.That(occupied.transform.Find("Content/Frame").GetComponent<Image>().color, Is.EqualTo(windows.Theme.RarityCommon));
+            var empty = View(views, "inventory:1");
+            Assert.That(occupied.GetComponent<Image>().sprite, Is.SameAs(windows.Theme.SlotBackground));
+            Assert.That(empty.GetComponent<Image>().sprite, Is.SameAs(windows.Theme.SlotBackground));
+            Assert.That(occupied.transform.Find("Content/Rollback").gameObject.activeSelf, Is.False);
+            foreach (var layer in new[] { "Content/Wash", "Content/Slate" })
+            {
+                var image = occupied.transform.Find(layer).GetComponent<Image>();
+                Assert.That(image.raycastTarget, Is.False);
+                Assert.That(image.transform.GetSiblingIndex(), Is.LessThan(icon.GetSiblingIndex()));
+                Assert.That(image.rectTransform.offsetMin, Is.EqualTo(Vector2.one * ItemSlotView.RimWidth));
+                Assert.That(empty.transform.Find(layer).GetComponent<Image>().enabled, Is.False);
+            }
+
+            var slot = occupied.GetComponent<ItemSlotView>();
+            var hover = occupied.transform.Find("Hover").GetComponent<Image>();
+            slot.OnPointerEnter(null);
+            Assert.That(hover.enabled, Is.True);
+            Assert.That(hover.sprite, Is.SameAs(windows.Theme.SlotGlow));
+            Assert.That(hover.color, Is.EqualTo(windows.Theme.SlotHoverColor));
+            slot.OnPointerExit(null);
+            Assert.That(hover.enabled, Is.False);
             Assert.That(occupied.transform.Find("Content/Name").gameObject.activeSelf, Is.False);
             Assert.That(View(views, "inventory:1").transform.Find("Content/Icon").gameObject.activeSelf, Is.False);
             var emptyHead = views.FirstOrDefault(view => view.SlotKey == "equipment:head" && view.VisualState == InventorySlotVisualState.Empty);

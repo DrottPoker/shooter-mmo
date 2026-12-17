@@ -16,6 +16,9 @@ Follow these rules for all future work in this repository.
 - Verify frontend changes with typecheck when practical.
 - Draw all Unity UI text with TextMesh Pro, never with the legacy uGUI `Text`,
   which blurs when the canvas scales.
+- Before creating or changing an item icon, read "Item Icons" in
+  `docs/ART_PIPELINE.md` and inspect the linked Style D reference sheets.
+  Follow its generation, export and in-game review steps.
 - Every system has a maturity level, Foundation, Provisional, or Temporary, as
   `docs/PROJECT_OVERVIEW.md` defines under Engineering Standard and lists per
   system. The level decides how settled a design is, never the code quality:
