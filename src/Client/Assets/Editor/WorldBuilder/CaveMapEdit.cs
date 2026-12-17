@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using Mmorpg.WorldData.Worlds;
 using UnityEngine;
@@ -9,7 +8,7 @@ using UnityEngine;
 namespace Mmorpg.Client.Editor
 {
     // One room in memory. Keep the author's marks, even where the builder infers a diagonal.
-    internal sealed class CaveMapEdit
+    internal sealed partial class CaveMapEdit
     {
         public const int MinimumSize = 12;
         public const int MaximumSize = 128;
@@ -215,7 +214,9 @@ namespace Mmorpg.Client.Editor
             while (Map.Openings.Any(o => o.transition == id + (hatch ? "-shaft" : "-mouth")));
 
             tree.Get("openings").Add(Opening(id, hatch, mark, sides[0], anchor, facing));
-            return ChangeCells(tree, new[] { niche }, mark, Grid.Level(entry), true);
+            var changes = new Layers(this, tree);
+            changes.Set(niche, mark, Grid.Level(entry));
+            return changes.Finish(structureChanged: true);
         }
 
         public string Round(bool enabled)
@@ -259,60 +260,7 @@ namespace Mmorpg.Client.Editor
 
         public string Paint(IEnumerable<Vector2Int> stroke, bool fill, int level)
         {
-            var cells = stroke.Where(p => CanPaint(p, fill)).ToArray();
-            return cells.Length == 0 ? text : ChangeCells(UndergroundRoomJson.Parse(text), cells, fill ? '#' : '.', fill ? 0 : level);
-        }
-
-        private string ChangeCells(UndergroundRoomJson tree, IEnumerable<Vector2Int> cells, char mark, int level,
-            bool addedOpening = false)
-        {
-            var edits = new List<(int Start, int Length, string Value)>();
-            var rows = tree.Get("rows");
-            var levels = tree.Get("levels");
-            if (levels != null && levels.Items.Count == 0)
-            {
-                levels = null;
-            }
-            foreach (var group in cells.GroupBy(p => p.y))
-            {
-                var line = data.rows[group.Key].ToCharArray();
-                var heights = levels == null ? null : data.levels[group.Key].ToCharArray();
-                foreach (var p in group)
-                {
-                    line[p.x] = mark;
-                    if (heights != null)
-                    {
-                        heights[p.x] = "0123456789abcdefghijklmnopqrstuvwxyz"[level];
-                    }
-                }
-
-                Replace(rows, group.Key, new string(line));
-                if (heights != null)
-                {
-                    Replace(levels, group.Key, new string(heights));
-                }
-            }
-
-            if (addedOpening)
-            {
-                return Write(tree);
-            }
-
-            // A brush stroke should only change the touched lines of a hand-authored map.
-            var output = new StringBuilder(text);
-            foreach (var change in edits.OrderByDescending(e => e.Start))
-            {
-                output.Remove(change.Start, change.Length).Insert(change.Start, change.Value);
-            }
-
-            return output.ToString();
-
-            void Replace(UndergroundRoomJson layer, int index, string value)
-            {
-                var previous = layer.Items[index];
-                layer.ReplaceString(index, value);
-                edits.Add((previous.StringStart, previous.Text.Length, layer.Items[index].Text));
-            }
+            return Paint(stroke, fill ? CaveBrush.Fill : CaveBrush.Carve, level);
         }
 
         private string Write(UndergroundRoomJson tree)

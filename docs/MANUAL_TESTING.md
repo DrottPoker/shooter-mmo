@@ -5147,7 +5147,7 @@ checkout, so the script shows that it starts and stops both.
 
 Check the [World Builder](DEVELOPMENT_WORLDS.md#world-builder) in Unity Edit
 Mode without the stack. With saved scenes and the Editor open, run
-`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderCaveTests,WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderCaveBrushTests,WorldBuilderCaveTests,WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
 from the repository root. All selected tests should pass.
 
 ### Cave painting and entrances
@@ -5176,6 +5176,27 @@ and choose `MMORPG > Tools > World Builder > Underground`.
    the ladder. Expect to arrive outside the moved hatch. Walk back the
    other way. Check that the client loads only the current room and
    releases it on the surface.
+
+### Cave brushes
+
+In a disposable checkout, start a new cave in DevelopmentWorld2 as above.
+Carve a broad chamber. Use separate areas of level floor for these checks.
+
+1. With `Height > Raise`, drag over a patch twice. Expect a 1 m plateau
+   even where a drag doubles back. Paint `Ramp` along its low side. Check
+   that the arrows point uphill. Try `Lower` below the starting floor
+   and use `Level` from the original floor to flatten that patch.
+2. With `Water`, drag on level-zero floor. Expect a blue pond and an
+   uphill arrow. Extend from the pond. Drain a strip through its middle
+   leaving room for two beaches. Check two water IDs, then undo the split.
+3. With `Chasm`, cut a strip on dry floor. Restore part of it and redo
+   the stroke after undo. Check that Preview shows the height step, ramp,
+   water and dark opening. Until apply, expect no changed map or prefab.
+4. Apply room and reopen the cave. Check the same heights and pond.
+   Apply + Bake and restart the local stack. In Play Mode, walk into
+   the pond and back out, up the ramp and around the gap. Expect wading,
+   a reachable plateau and no path onto the chasm. Exit the cave.
+   The room and its pond should unload.
 
 ### Terrain, props and spawns
 

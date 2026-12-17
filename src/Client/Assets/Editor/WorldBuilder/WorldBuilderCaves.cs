@@ -16,8 +16,12 @@ namespace Mmorpg.Client.Editor
     [Serializable]
     internal sealed partial class WorldBuilderCaves
     {
-        private enum Tool { None, Carve, Fill, Preview, PickWall, PlaceNew, PlaceExtra, Move }
+        private enum Tool { None, Carve, Fill, Height, Water, Chasm, Preview, PickWall, PlaceNew, PlaceExtra, Move }
         private enum Entrance { Mouth, Hatch }
+        private static readonly Tool[] Modes = { Tool.Carve, Tool.Fill, Tool.Height, Tool.Water, Tool.Chasm, Tool.Preview };
+        private static readonly CaveBrush[] Heights = { CaveBrush.Raise, CaveBrush.Lower, CaveBrush.Level, CaveBrush.Ramp };
+        private static readonly CaveBrush[] Water = { CaveBrush.Water, CaveBrush.Drain };
+        private static readonly CaveBrush[] Chasms = { CaveBrush.Chasm, CaveBrush.Restore };
 
         [Serializable]
         private sealed class MapHeader
@@ -34,6 +38,12 @@ namespace Mmorpg.Client.Editor
         [SerializeField] private bool gridLines = true;
         private VisualElement panel;
         private VisualElement body;
+        private VisualElement brushOptions;
+        private Label heading;
+        private Label hint;
+        private Button applyButton;
+        private Button bakeButton;
+        private CaveBrush brushMode;
         private Label status;
         private Action<bool> dirtyChanged;
         private WorldManifestDocument world;
@@ -82,6 +92,8 @@ namespace Mmorpg.Client.Editor
                 panel.style.display = DisplayStyle.None;
                 panel = null;
                 body = null;
+                brushOptions = null;
+                hint = null;
                 status = null;
             }
         }
@@ -188,17 +200,19 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            var heading = new Label(id + "    " + edit.Map.Size.x + " x " + edit.Map.Size.y + " m" + (Dirty ? "    (edited)" : ""));
+            heading = new Label();
             heading.style.unityFontStyleAndWeight = FontStyle.Bold;
             body.Add(heading);
             var modes = Row();
-            foreach (var mode in new[] { Tool.Carve, Tool.Fill, Tool.Preview })
+            foreach (var mode in Modes)
             {
                 Button(modes, mode.ToString(), () => Activate(mode));
             }
 
             Button(modes, "Surface", Stop);
             body.Add(modes);
+            brushOptions = Row();
+            body.Add(brushOptions);
             var brush = new SliderInt("Brush (cells)", 0, 5) { value = radius, name = "cave-brush" };
             void BrushLabel() => brush.label = "Diameter " + (2 * radius + 1) * UndergroundRoomMap.CellSize + " m";
             BrushLabel();
@@ -212,7 +226,8 @@ namespace Mmorpg.Client.Editor
             grid.RegisterValueChangedCallback(e => { gridLines = e.newValue; SceneView.RepaintAll(); });
             toggles.Add(grid);
             body.Add(toggles);
-            body.Add(ContentToolStyles.CreateHint("Drag in Scene. Start on a floor to carry its height. Gold marks entrances. Purple marks protected details. Esc returns to the surface."));
+            hint = ContentToolStyles.CreateHint(string.Empty);
+            body.Add(hint);
             var ways = new Foldout { text = "Surface entrances", value = expanded };
             ways.RegisterValueChangedCallback(e => expanded = e.newValue);
             for (var i = 0; i < edit.Map.Openings.Count; i++)
@@ -243,13 +258,21 @@ namespace Mmorpg.Client.Editor
             ways.Add(ContentToolStyles.CreateHint("Pick a wall then the surface to add an entrance. Move keeps its direction unless you change Surface facing after choosing Move."));
             body.Add(ways);
             var actions = Row();
-            Button(actions, "Apply room", () => Apply(false)).SetEnabled(error == null);
-            Button(actions, "Apply + Bake", () => Apply(true)).SetEnabled(error == null);
+            applyButton = Button(actions, "Apply room", () => Apply(false));
+            bakeButton = Button(actions, "Apply + Bake", () => Apply(true));
             Button(actions, "Discard", () => { if (CanReplace()) { Discard(); BuildPanel(); } });
             body.Add(actions);
             body.Add(ContentToolStyles.CreateHint("Apply saves the room and any changed entrances. Bake Collision once after your last edit, before playing."));
-            Feedback(error ?? string.Empty, error != null);
+            UpdateDraftStatus();
             Highlight();
+        }
+
+        private void UpdateDraftStatus()
+        {
+            heading.text = id + "    " + edit.Map.Size.x + " x " + edit.Map.Size.y + " m" + (Dirty ? "    (edited)" : "");
+            applyButton.SetEnabled(error == null);
+            bakeButton.SetEnabled(error == null);
+            Feedback(error ?? string.Empty, error != null);
         }
 
         private int MaximumWidth => Mathf.Clamp(
@@ -297,10 +320,43 @@ namespace Mmorpg.Client.Editor
 
         private void Highlight()
         {
-            foreach (var mode in new[] { Tool.Carve, Tool.Fill, Tool.Preview })
+            if (brushOptions == null || hint == null)
+            {
+                return;
+            }
+
+            foreach (var mode in Modes)
             {
                 body?.Q<Button>("cave-" + mode)?.EnableInClassList("content-chain-node--selected", mode == tool);
             }
+
+            var choices = tool == Tool.Height ? Heights : tool == Tool.Water ? Water : tool == Tool.Chasm ? Chasms : null;
+            brushOptions.Clear();
+            brushOptions.style.display = choices == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (choices != null)
+            {
+                foreach (var option in choices)
+                {
+                    var label = option == CaveBrush.Water ? "Paint pond" : option == CaveBrush.Chasm ? "Cut" : option.ToString();
+                    var button = Button(brushOptions, label, () =>
+                    {
+                        brushMode = option;
+                        Highlight();
+                        Feedback(error ?? string.Empty, error != null);
+                        SceneView.RepaintAll();
+                    });
+                    button.EnableInClassList("content-chain-node--selected", brushMode == option);
+                }
+            }
+
+            hint.text = tool switch
+            {
+                Tool.Height => "Raise or lower by 0.5 m per stroke. Level copies the starting floor and flattens ramps. Paint Ramp along the lower edge of a 0.5 or 1 m step.",
+                Tool.Water => "Paint on level floor to dig a wading pond with a way out. Drag from a pond to extend it. Drain restores the bank height. Rivers and custom water are protected.",
+                Tool.Chasm => "Cut an opening on level ground. Restore puts the floor back at its original height. Keep a path between entrances.",
+                Tool.Preview => "Alt orbits the layout. Choose a brush to return to the map.",
+                _ => "Drag in Scene. Start on a floor to carry its height. Gold marks entrances. Purple marks protected details. Esc returns to the surface."
+            };
         }
 
         private static void RequireEditMode()
@@ -393,7 +449,7 @@ namespace Mmorpg.Client.Editor
         private void RefreshEdit()
         {
             edit = new CaveMapEdit(CaveRoomBuild.MapPath(draftWorld, id), draft.Text);
-            error = edit.Map.Validate().FirstOrDefault();
+            error = edit.Map.ValidateGrid(edit.Grid).FirstOrDefault();
             dirtyChanged?.Invoke(Dirty);
             UpdatePreview();
         }

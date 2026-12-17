@@ -9,6 +9,7 @@ namespace Mmorpg.Client.Editor
     internal sealed partial class WorldBuilderCaves
     {
         private readonly HashSet<Vector2Int> stroke = new HashSet<Vector2Int>();
+        private readonly List<Vector3> feedbackCells = new List<Vector3>();
         private CavePreview preview;
         private SceneView roomView;
         private Vector3 pivot;
@@ -19,7 +20,8 @@ namespace Mmorpg.Client.Editor
         private int floorLevel;
         private Vector2Int last;
 
-        private bool InRoom => tool == Tool.Carve || tool == Tool.Fill || tool == Tool.Preview || tool == Tool.PickWall;
+        private static bool Painting(Tool mode) => mode is Tool.Carve or Tool.Fill or Tool.Height or Tool.Water or Tool.Chasm;
+        private bool InRoom => Painting(tool) || tool == Tool.Preview || tool == Tool.PickWall;
         private Vector3 Origin => new Vector3(edit.Map.Origin.x, world.groundHeight, edit.Map.Origin.y);
 
         public void Stop()
@@ -48,6 +50,7 @@ namespace Mmorpg.Client.Editor
 
             control = 0;
             stroke.Clear();
+            feedbackCells.Clear();
         }
 
         private void Locate(UndergroundRoomSurfaceDocument surface)
@@ -66,10 +69,27 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            var keep = InRoom && roomView == view && tool != Tool.Preview && (next == Tool.Carve || next == Tool.Fill || next == Tool.PickWall);
+            var keep = InRoom && roomView == view && tool != Tool.Preview && (Painting(next) || next == Tool.PickWall);
             if (!keep)
             {
                 Stop();
+            }
+            else
+            {
+                EndStroke();
+                Feedback(error ?? string.Empty, error != null);
+            }
+
+            if (next != tool)
+            {
+                brushMode = next switch
+                {
+                    Tool.Fill => CaveBrush.Fill,
+                    Tool.Height => CaveBrush.Raise,
+                    Tool.Water => CaveBrush.Water,
+                    Tool.Chasm => CaveBrush.Chasm,
+                    _ => CaveBrush.Carve
+                };
             }
 
             tool = next;
@@ -96,10 +116,6 @@ namespace Mmorpg.Client.Editor
             else if (!InRoom)
             {
                 Feedback("Click flat ground for the entrance. Esc cancels.");
-            }
-            else if (tool == Tool.Preview && error == null)
-            {
-                Feedback("Layout preview. Alt orbits. Choose Carve or Fill to keep painting.");
             }
 
             Highlight();
@@ -199,21 +215,25 @@ namespace Mmorpg.Client.Editor
 
                 control = GUIUtility.hotControl = handle;
                 last = cell;
-                floorLevel = edit.FloorLevel(cell);
+                floorLevel = edit.Sample(cell, brushMode);
             }
 
             if (control != 0 && (down || up || input.type == EventType.MouseDrag))
             {
                 var bounded = new Vector2Int(Mathf.Clamp(cell.x, 0, edit.Grid.Columns - 1), Mathf.Clamp(cell.y, 0, edit.Grid.Rows - 1));
-                CaveDraft.Extend(stroke, last, bounded, radius);
+                CaveDraft.Extend(stroke, last, bounded, radius, TrackCell);
                 last = bounded;
                 input.Use();
                 if (up)
                 {
-                    var fill = tool == Tool.Fill;
-                    var text = edit.Paint(stroke, fill, floorLevel);
-                    EndStroke();
-                    Run(() => Change(text, fill ? "Fill cave" : "Carve cave"));
+                    try
+                    {
+                        Run(CommitStroke);
+                    }
+                    finally
+                    {
+                        EndStroke();
+                    }
                 }
             }
 
@@ -221,6 +241,28 @@ namespace Mmorpg.Client.Editor
             {
                 DrawBrush(cell);
             }
+        }
+
+        private void TrackCell(Vector2Int p)
+        {
+            if (edit.CanPaint(p, brushMode, floorLevel))
+            {
+                feedbackCells.Add(CavePreview.Center(p, edit.Grid.Rows));
+            }
+        }
+
+        private void CommitStroke()
+        {
+            var text = edit.Paint(stroke, brushMode, floorLevel);
+            if (text == draft.Text)
+            {
+                Feedback(error ?? "No editable cells here. Check the selected brush and floor height.", true);
+                return;
+            }
+
+            draft.Change(text, brushMode + " cave");
+            RefreshEdit();
+            UpdateDraftStatus();
         }
 
         private void DrawGrid()
@@ -243,22 +285,23 @@ namespace Mmorpg.Client.Editor
 
         private void DrawBrush(Vector2Int cell)
         {
-            var fill = tool == Tool.Fill;
-            using var scope = new Handles.DrawingScope(fill ? new Color(1f, 0.38f, 0.22f, 0.85f) : new Color(0.35f, 1f, 0.7f, 0.85f));
-            var lift = Origin + Vector3.up * 0.05f;
-            foreach (var p in stroke)
+            var tint = brushMode switch
             {
-                if (edit.CanPaint(p, fill))
-                {
-                    Handles.DrawSolidDisc(lift + CavePreview.Center(p, edit.Grid.Rows), Vector3.up, 0.96f);
-                }
-            }
+                CaveBrush.Fill or CaveBrush.Lower or CaveBrush.Drain => new Color(1f, 0.42f, 0.24f),
+                CaveBrush.Water => new Color(0.16f, 0.78f, 1f),
+                CaveBrush.Chasm => new Color(0.7f, 0.52f, 0.98f),
+                CaveBrush.Raise or CaveBrush.Ramp or CaveBrush.Level => new Color(1f, 0.85f, 0.33f),
+                _ => new Color(0.35f, 1f, 0.7f)
+            };
+            using var scope = new Handles.DrawingScope(tint);
+            var lift = Origin + Vector3.up * 0.05f;
+            preview.DrawStroke(lift, feedbackCells, tint);
 
             if (edit.Grid.Contains(cell))
             {
                 var center = lift + CavePreview.Center(cell, edit.Grid.Rows);
                 Handles.DrawWireDisc(center, Vector3.up, tool == Tool.PickWall ? 1f : (radius + 0.5f) * UndergroundRoomMap.CellSize);
-                Handles.Label(center, "  " + cell.x + ", " + cell.y);
+                Handles.Label(center, "  " + cell.x + ", " + cell.y + "    " + edit.Describe(cell));
             }
         }
 

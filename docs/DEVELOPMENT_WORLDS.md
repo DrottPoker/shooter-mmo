@@ -1932,12 +1932,13 @@ If the active World changes, return to its scene to finish or discard the draft.
 3. Drag `Carve` to open a passage or `Fill` to put rock back. Start on
    a floor to carry its height. Set the brush diameter, toggle `Grid` and
    use `Organic corners` to infer diagonal edges while keeping simple
-   floor and rock marks. The rim, entrances (gold), landings, water and
-   special marks are protected. Use the [map file](../content/README.md#underground-room-maps)
-   for masonry, heights, water, pieces and links between rooms.
-4. Use `Preview` and Alt to orbit the layout. This shows elevations, ramps
-   and walls before the detailed rock meshes are built. Return to `Carve`
-   or `Fill` to edit. `Surface` or Esc restores the previous Scene view.
+   floor and rock marks. The [cave brushes](#cave-brushes) edit terrain
+   inside the room. Gold marks entrances. The rim, landings and authored
+   pieces are protected. Use the [map file](../content/README.md#underground-room-maps)
+   for masonry, custom waterways, bridges, pieces and links between rooms.
+4. Use `Preview` and Alt to orbit the layout. This shows elevations, ramps,
+   water, chasms and walls before the detailed rock meshes are built.
+   Select any brush to edit. `Surface` or Esc restores the previous Scene view.
 5. Under `Surface entrances`, use `Locate` to visit an entrance.
    `Move` keeps its direction unless you change `Surface facing` after
    choosing Move. Pick the new surface point. For `Add entrance`, choose
@@ -1952,6 +1953,26 @@ If the active World changes, return to its scene to finish or discard the draft.
 7. Use `Apply + Bake` after the last edit, or use `Bake Collision` once
    for the active scene. Rebuild the local server with the updated collision
    before playing. Commit the map and generated outputs together.
+
+#### Cave brushes
+
+Use the same diameter slider and drag in the Scene view for all brushes.
+The label under the pointer shows the cell and height in meters, or the
+water surface and body name. White arrows point uphill.
+
+| Tool | How to use it |
+| --- | --- |
+| Height | `Raise` and `Lower` change dry floor by 0.5 m once per drag, including below the starting height. Drag `Level` from the height to copy. It can flatten dry ramps. |
+| Height > Ramp | Paint the lower edge of a 0.5 or 1 m step with flat floor behind it. The ramp faces uphill automatically. A wide brush can make several parallel ramps. Build taller climbs in stages. |
+| Water > Paint pond | Drag on flat floor to make a wading pond. The brush lowers the bed by 1 m and makes a ramp back to dry land. A single click needs a second cell for the ramp. Leave a straight shore with a clear landing. Start on a pond to extend it at its bank height. |
+| Water > Drain | Paint over a pond to restore its original floor. A single isolated wet cell left by draining is restored too. |
+| Chasm | `Cut` opens a gap in level floor and adds a curb at the edge on build. `Restore` brings back the floor at its previous height. Keep a route between entrances. |
+
+Ponds that join become one lake. Splitting one gives the largest part the
+old ID and other parts new IDs. Check references before joining or draining
+a named pond. The tool leaves rivers, water walls, bridges and custom lakes
+to the [map workflow](../content/README.md#water). Keep ponds clear of
+chasms. An invalid layout blocks apply until you correct it or undo.
 
 ### Placement
 
