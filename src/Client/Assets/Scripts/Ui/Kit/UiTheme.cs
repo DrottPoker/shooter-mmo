@@ -75,11 +75,11 @@ namespace Mmorpg.Client.Ui
 
         [Header("Inventory Slots")]
         [Range(0, 60), Tooltip("Strength of the background gradient in percent.")]
-        public int BackgroundTint = 34;
+        public int BackgroundTint = 36;
         [Range(0, 50), Tooltip("Strength of the stone relief near the edges in percent.")]
-        public int StoneTexture = 23;
+        public int StoneTexture = 22;
         [Range(0, 50), Tooltip("Strength of the soft light inside a hovered slot in percent.")]
-        public int HoverLight = 25;
+        public int HoverLight = 20;
         [Tooltip("All items use the common background until the catalog defines rarity.")]
         public Color RarityCommon = new Color32(150, 166, 176, 255);
 
@@ -151,11 +151,15 @@ namespace Mmorpg.Client.Ui
         public Sprite LockIcon;
         public Sprite HoodToggleIcon;
 
+        [Header("Ability Icons")]
+        [Tooltip("Illustrations keyed by the full ability id. Missing art falls back to initials.")]
+        public List<SpriteEntry> AbilityIcons = new List<SpriteEntry>();
+
         [Header("Slot Silhouettes")]
         [Tooltip("The faint picture of an empty equipment slot, by equipment slot id.")]
-        public List<SilhouetteEntry> EquipmentSilhouettes = new List<SilhouetteEntry>();
+        public List<SpriteEntry> EquipmentSilhouettes = new List<SpriteEntry>();
         [Tooltip("The faint picture of an empty specialized Bag slot, by accepted tag id.")]
-        public List<SilhouetteEntry> TagSilhouettes = new List<SilhouetteEntry>();
+        public List<SpriteEntry> TagSilhouettes = new List<SpriteEntry>();
         [Tooltip("The picture of an empty slot without its own silhouette.")]
         public Sprite FallbackSilhouette;
 
@@ -174,6 +178,11 @@ namespace Mmorpg.Client.Ui
             fallback.TitleFont = TMP_Settings.defaultFontAsset;
             fallback.BodyFont = TMP_Settings.defaultFontAsset;
             return fallback;
+        }
+
+        public Sprite AbilityIcon(string abilityId)
+        {
+            return Find(AbilityIcons, abilityId);
         }
 
         // The silhouette of an empty equipment slot, or the fallback.
@@ -202,7 +211,7 @@ namespace Mmorpg.Client.Ui
             return FallbackSilhouette;
         }
 
-        private static Sprite Find(List<SilhouetteEntry> entries, string id)
+        private static Sprite Find(List<SpriteEntry> entries, string id)
         {
             if (entries == null || string.IsNullOrEmpty(id))
             {
@@ -221,7 +230,7 @@ namespace Mmorpg.Client.Ui
         }
 
         [Serializable]
-        public sealed class SilhouetteEntry
+        public sealed class SpriteEntry
         {
             public string Id = string.Empty;
             public Sprite Sprite;

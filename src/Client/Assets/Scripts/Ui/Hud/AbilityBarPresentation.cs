@@ -6,13 +6,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Ui
 {
-    // How a slot of the ability bar or the action bar looks: the placeholder icon of an ability, a
-    // flat tile in its combat style's color with the initials of its name, and the texts and
-    // colors of the states that both bars share. Only a Ready slot draws its tile at full
-    // brightness: a slot that cannot reach a target or lacks the mana dims its tile behind a
-    // bright edge, a cooldown darkens it under the sweep and its seconds in place of the
-    // initials, and an unavailable ability, or an item the character does not carry, turns grey
-    // and dark. The slot whose ability the character casts wears a gold border over every state.
+    // Both bars share status feedback over their icons or fallback initials.
+    // A cast adds a gold border, even while a cooldown sweep covers the tile.
     public static class AbilityBarPresentation
     {
         public const float FlashSeconds = 0.3f;
@@ -29,7 +24,7 @@ namespace Mmorpg.Client.Ui
         public static readonly Color CastingEdgeColor = new Color(1f, 0.80f, 0.25f, 1f);
 
         // The share of its brightness a tile keeps behind an edge, under a running cooldown, and
-        // when its ability is unavailable, which also drains its color.
+        // when its ability is unavailable, which also drains the fallback tile color.
         public const float EdgeBrightness = 0.55f;
         public const float CooldownBrightness = 0.4f;
         public const float UnavailableBrightness = 0.3f;
@@ -119,7 +114,7 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The tile of an ability in its combat style's color for the slot's state.
+        // Modulate white for sprites or the fallback color for initials.
         public static Color TileColor(AbilitySlotStatus status, Color styleColor)
         {
             switch (status)

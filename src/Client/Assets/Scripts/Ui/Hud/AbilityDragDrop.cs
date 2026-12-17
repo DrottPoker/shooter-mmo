@@ -176,8 +176,7 @@ namespace Mmorpg.Client.Ui
             return TryBegin(payload, initials, color, null, size, eventData);
         }
 
-        // Starts a drag with a tile of the icon, such as an item's, or without one of the
-        // initials on the color.
+        // Carry the source icon or its fallback initials at full brightness.
         public bool TryBegin(AbilityDragPayload payload, string initials, Color color, Sprite icon, float size, PointerEventData eventData)
         {
             if (IsDragging || string.IsNullOrEmpty(payload.Id))
@@ -193,14 +192,7 @@ namespace Mmorpg.Client.Ui
             if (ghost != null)
             {
                 var tile = AbilityTile.Create(theme, ghost.Rect, 1f, false);
-                if (icon != null)
-                {
-                    tile.ShowIcon(icon);
-                }
-                else
-                {
-                    tile.Show(initials ?? string.Empty, color, theme.TextColor);
-                }
+                tile.Show(icon, initials ?? string.Empty, color, theme.TextColor);
             }
 
             Move(eventData);

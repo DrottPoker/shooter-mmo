@@ -273,7 +273,7 @@ namespace Mmorpg.Client.Ui
                         payload = AbilityDragPayload.ForWindowRow(ability.Id);
                         initials = row.Initials;
                         color = row.TileColor;
-                        icon = null;
+                        icon = row.Icon;
                         return true;
                     },
                     null);
@@ -367,6 +367,8 @@ namespace Mmorpg.Client.Ui
         // The tile in the look of a bar slot, which a drag picks up.
         public RectTransform Tile { get; private set; }
 
+        public Sprite Icon { get; private set; }
+
         public string Initials { get; private set; }
 
         public Color TileColor { get; private set; }
@@ -407,7 +409,8 @@ namespace Mmorpg.Client.Ui
             var row = layout.gameObject.AddComponent<AbilityWindowRow>();
             row.Ability = ability;
             var name = catalog != null ? catalog.GetDisplayName(ability.Id) : ability.Id;
-            row.Initials = AbilityBarPresentation.Initials(name);
+            row.Icon = theme.AbilityIcon(ability.Id);
+            row.Initials = row.Icon == null ? AbilityBarPresentation.Initials(name) : string.Empty;
             row.TileColor = AbilityBarPresentation.StyleColor(ability.CombatStyle);
 
             row.Tile = UiFactory.Create("Tile", layout.transform);
@@ -416,7 +419,7 @@ namespace Mmorpg.Client.Ui
             tileLayout.minWidth = theme.SlotSize;
             tileLayout.preferredHeight = theme.SlotSize;
             tileLayout.minHeight = theme.SlotSize;
-            AbilityTile.Create(theme, row.Tile, 1f, true).Show(row.Initials, row.TileColor, theme.TextColor);
+            AbilityTile.Create(theme, row.Tile, 1f, true).Show(row.Icon, row.Initials, row.TileColor, theme.TextColor);
 
             var column = UiFactory.Column(layout.transform, "Text", 2f);
             column.childAlignment = TextAnchor.MiddleLeft;

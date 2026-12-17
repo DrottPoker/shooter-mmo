@@ -8,20 +8,8 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // One square slot of a bar of the HUD, which the ability bar and the action bar share: its
-    // frame, the icon of what it holds, the key in its corner, and the look of its state, as
-    // AbilityBarPresentation decides it. An ability shows its placeholder icon, its initials on
-    // the color of its combat style; an item shows its own icon, or its initials when it has
-    // none, and its carried count in the bottom right corner. A cooldown darkens the icon under a
-    // sweeping wedge and shows its seconds large in place of the initials, the global cooldown
-    // sweeps without them, missing mana dims the icon behind a bright blue edge, a target out of
-    // reach dims it behind a bright red edge, an unavailable ability or an item the character
-    // does not carry turns grey and dark, and an empty slot is its frame alone. A use flashes the
-    // icon under the seconds and the key. While the character casts the slot's ability, a gold
-    // border marks it over its state. The frame takes the pointer: a left click presses the slot,
-    // and a hover with a mouse asks for its tooltip. While a slot of a bar is dragged, a slot that
-    // takes it glows, and the slot under the pointer shows the drop highlight too; a dragged item
-    // of the inventory colors the item drop highlight of the slot under the pointer.
+    // The ability and action bars share this slot. The frame handles pointer events.
+    // State feedback overlays the icon or fallback initials, below the key and timer.
     [DisallowMultipleComponent]
     public sealed class HudSlotView : MonoBehaviour,
         IPointerClickHandler,
@@ -131,7 +119,7 @@ namespace Mmorpg.Client.Ui
             get { return icon.color; }
         }
 
-        // The icon of the item the slot shows, or null.
+        // The icon of the ability or item the slot shows, or null.
         public Sprite IconSprite
         {
             get { return icon.sprite; }
@@ -266,25 +254,16 @@ namespace Mmorpg.Client.Ui
             return view;
         }
 
-        // The ability's placeholder icon, or none for an empty slot.
-        public void SetAbility(string abilityInitials, Color color)
+        public void SetAbility(string abilityInitials, Color color, Sprite abilityIcon = null)
         {
-            hasContent = abilityInitials != null;
-            icon.sprite = null;
-            icon.preserveAspect = false;
-            ShowContent(abilityInitials, color);
+            ShowContent(abilityIcon, abilityInitials, color);
         }
 
         // An item's own icon, or its initials on the plain tile color when it has none; or none
         // for an empty slot, without an item or initials. The count stays as it was.
         public void SetItem(Sprite itemIcon, string itemInitials)
         {
-            hasContent = itemIcon != null || itemInitials != null;
-            icon.sprite = itemIcon;
-            icon.preserveAspect = itemIcon != null;
-            ShowContent(
-                itemIcon != null ? string.Empty : itemInitials,
-                itemIcon != null ? Color.white : AbilityBarPresentation.OtherColor);
+            ShowContent(itemIcon, itemInitials, AbilityBarPresentation.OtherColor);
         }
 
         // The carried count in the bottom right corner, or none for a negative count. The text
@@ -317,7 +296,7 @@ namespace Mmorpg.Client.Ui
             {
                 shownStatus = state.Status;
                 icon.color = AbilityBarPresentation.TileColor(state.Status, tileColor);
-                SetActive(initials.gameObject, AbilityBarPresentation.ShowsInitials(state.Status));
+                SetActive(initials.gameObject, icon.sprite == null && AbilityBarPresentation.ShowsInitials(state.Status));
                 initials.color = AbilityBarPresentation.InitialsColor(state.Status, textColor);
                 edge.SetColor(AbilityBarPresentation.EdgeColor(state.Status));
                 var sweeps = AbilityBarPresentation.Sweeps(state.Status);
@@ -407,11 +386,14 @@ namespace Mmorpg.Client.Ui
             HoverEnded?.Invoke(this);
         }
 
-        private void ShowContent(string shownInitials, Color color)
+        private void ShowContent(Sprite sprite, string fallbackInitials, Color fallbackColor)
         {
-            tileColor = color;
+            hasContent = sprite != null || fallbackInitials != null;
+            tileColor = sprite != null ? Color.white : fallbackColor;
+            icon.sprite = sprite;
+            icon.preserveAspect = sprite != null;
             icon.gameObject.SetActive(hasContent);
-            initials.text = shownInitials ?? string.Empty;
+            initials.text = sprite != null ? string.Empty : fallbackInitials ?? string.Empty;
             shownStatus = (AbilitySlotStatus)(-1);
             ApplyState(AbilitySlotState.Of(hasContent ? AbilitySlotStatus.Ready : AbilitySlotStatus.Empty));
         }

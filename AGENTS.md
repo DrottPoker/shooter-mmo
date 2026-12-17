@@ -23,6 +23,9 @@ Follow these rules for all future work in this repository.
 - Before creating or changing an item icon, read "Item Icons" in
   `docs/ART_PIPELINE.md` and inspect the linked Style D reference sheets.
   Follow its generation, export and in-game review steps.
+- Before creating or changing an ability icon, read "Ability Icons" in
+  `docs/ART_PIPELINE.md` and inspect the approved A+C sheet. Use its 2D
+  style and check the result at bar size with the key and cooldown visible.
 - Every system has a maturity level, Foundation, Provisional, or Temporary, as
   `docs/PROJECT_OVERVIEW.md` defines under Engineering Standard and lists per
   system. The level decides how settled a design is, never the code quality:

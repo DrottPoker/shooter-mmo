@@ -1629,16 +1629,16 @@ Combat is target based and server authoritative:
   ability in id order, Fire Bolt on 1, Heavy Strike on 2, and Mend on 3. The bar
   can be changed at any time, also in combat and while dead, and a change leaves
   the cooldowns as they are; the Abilities window, described below, changes
-  it. The slots are
-  empty until the worker sent the bar after the join. A slot shows a colored tile with the
-  ability's initials, red for Melee, green for Ranged, blue for Magic, and grey
-  otherwise, and its key in bold white with a dark outline. A cooldown darkens
-  the tile with a sweep and counts the seconds down in a large bright number
-  with a dark outline in place of the initials, with one decimal below 3
-  seconds; the global cooldown sweeps without a number. Only a slot that can be
+  it. The slots stay empty until the worker sends the bar after joining.
+  Each ability has the same illustration on the bar, in Abilities and under
+  the pointer during a drag. If the client lacks the art, it shows the
+  ability's initials on a tile in its combat style's color. The key appears
+  in bold white with a dark outline. A cooldown darkens the icon with a
+  sweep and counts down in large bright digits with a dark outline and one
+  decimal below 3 seconds. The global cooldown sweeps without a number. Only a slot that can be
   used now is fully bright. One that cannot says why: a dimmed tile with a
   bright blue border without enough mana, a dimmed tile with a bright red border
-  without a fitting target or out of range, and a grey, much darker tile for a
+  without a fitting target or out of range, and a much darker tile for a
   weapon of the wrong style, while dead, or for an ability that the worker
   answered it cannot use yet, until the next join or until the worker uses it.
   Mend's slot never lacks a target: it lands on the character itself, and only

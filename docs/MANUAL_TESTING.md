@@ -3732,11 +3732,11 @@ back at its end.
 
 1. Look at the bar without a target. Expected result: ten square slots on one
    dark plate just above the experience bar, with the keys `1` to `9` and `0`
-   in bold white with a dark outline in their top left corners, clear of the
-   initials. Slot 1 is a grey, much darker `FB` tile, Fire Bolt, which needs a
-   magic weapon; slot 2 a dimmed red `HS` tile with a bright red border, Heavy
-   Strike without a target; slot 3 a grey `ME` tile, Mend, the only fully
-   bright slot; slots 4 to 10 are empty frames.
+   in bold white with a dark outline in their top left corners. Fire Bolt's
+   orange flame is dark in slot 1 because it needs a magic weapon. Heavy
+   Strike's blue sword in slot 2 is dim with a bright red border because it
+   needs a target. Mend's star and green leaves in slot 3 are fully bright.
+   No initials cover the art. Slots 4 to 10 are empty frames.
 2. Press `2`. Expected result: `You need a target.` shows in yellow with a
    dark outline on a line just above the bar, and fades out after about 3
    seconds.
@@ -3760,19 +3760,19 @@ back at its end.
    hit, beside the sword's own 11 to 19, and the sword's blows keep their
    rhythm.
 5. Watch the bar after the strike. Expected result: slot 2 darkens with a sweep
-   that runs back over 12 seconds, its initials give way to a large bright
+   that runs back over 12 seconds. The sword stays behind a large bright
    number with a dark outline that counts `12` down in whole seconds and then
    `2.9`, `2.8`, and so on below 3 seconds, and the flash of the strike never
    hides the number. Slot 3 shows a sweep without a number for the 1.5 seconds
    of the global cooldown.
 6. Press `2` again within 12 seconds. Expected result: `Not ready yet.`
 7. Press `1`. Expected result: `You need a magic weapon.`, and Fire Bolt's
-   slot stays grey for the sword; nothing else happens.
+   slot stays dark with the sword equipped. Nothing else happens.
    [Casting Fire Bolt](#casting-fire-bolt) uses Fire Bolt with a staff, and
    [Casting Mend](#casting-mend) uses Mend.
 8. Once Heavy Strike's cooldown ended, equip the Training Shortbow with Bronze
    Arrows and attack a Wary Frostwolf, which the character shoots from a distance.
-   Expected result: slot 2 is grey and much darker. Press `2`. Expected result:
+   Expected result: slot 2 is much darker. Press `2`. Expected result:
    `You need a melee weapon.`
 9. Attack a Wary Frostwolf with the sword until its health bar is low, and finish it
    with `2`. Expected result: the wolf dies at the strike's damage number, as
@@ -3797,8 +3797,7 @@ back at its end.
 13. Open the Admin menu (F3), click into a text field of its `Progression` tab,
     and type `2`. Expected result: the digit goes into the field and no ability
     is used. Let the wolves kill the character and press `2` before the respawn.
-    Expected result: nothing is used; every slot with an ability is grey and
-    much darker.
+    Expected result: nothing is used. Every ability icon is much darker.
 14. Once Heavy Strike's cooldown ended, attack a Wary Frostwolf with the sword and
     walk about 35 m away with clicks on the ground, until the wolf turns back
     and runs home. Right-click the wolf while it runs. Expected result: the
@@ -3825,13 +3824,12 @@ It needs a Magic weapon in `Main Hand`: give the offline character the
 `Give Individual Item`, with the
 [Inventory Item Grants Window](#inventory-item-grants-window), then join, equip
 the Oak Staff, and keep no gear that adds Magic Power, so the Equipment window
-shows `Magic Power 0`. Join with the default bar, `FB` on slot 1, and open the
+shows `Magic Power 0`. Join with the default bar, Fire Bolt on slot 1, and open the
 Debug menu (F2) on its `Abilities` tab beside the game.
 
 1. Look at slot 1 without a target, then select a Wary Frostwolf about 6 m away with
-   Tab, without attacking it. Expected result: slot 1 is a dimmed blue `FB`
-   tile with a red border without a target, and fully bright with the wolf in
-   range; it is no longer grey.
+   Tab, without attacking it. Expected result: Fire Bolt's flame is dim with
+   a red border without a target and fully bright with the wolf in range.
 2. Note the mana in the player frame and press `1`. Expected result: a cast bar
    shows centred just above the line above the ability bar, never over the bar,
    the line, or the panels above it. It reads `Fire Bolt` on the left and the
@@ -3873,7 +3871,7 @@ Debug menu (F2) on its `Abilities` tab beside the game.
    runs the character does not walk again, also when the wolf moves; a walk you
    order still walks and cancels the cast.
 8. Equip the Iron Sword during a cast. Expected result: the cast is cancelled
-   as in step 5, and slot 1 turns grey for the sword. Equip the Oak Staff again.
+   as in step 5, and slot 1 darkens with the sword. Equip the Oak Staff again.
 
 A cast that has no line of sight or too little mana at its release, a dual
 wielder's attack rhythm after a cast, and a cast that crosses the wrap of the
@@ -3884,7 +3882,7 @@ layout on every supported screen size.
 ### Casting Mend
 
 Mend heals the character or a friendly target after a 2 second cast, as
-[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, `ME` on
+[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, Mend on
 slot 3, an Iron Sword in `Main Hand`, and no gear that adds Healing Power, so
 the Equipment window shows `Healing Power 0`, and open the Debug menu (F2) on
 its `Abilities` tab beside the game.
@@ -3953,7 +3951,7 @@ whose bar was never changed, such as a new one, with an Iron Sword in
    `Place ability.heavy_strike`, step `Slot` to `2 (key 2)` with `>`, and press
    `Clear slot`. Expected result: `Last change` reads `stored` after each, `Bar`
    reads `1: ability.fire_bolt`, `3: ability.mend`, and
-   `10: ability.heavy_strike`, and the HUD shows `HS` on slot 10 and an empty
+   `10: ability.heavy_strike`, and the HUD shows Heavy Strike on slot 10 and an empty
    frame on slot 2.
 3. Select a Wary Frostwolf next to the character with Tab and press `0`. Expected
    result: Heavy Strike lands as from slot 2 before.
@@ -3966,7 +3964,7 @@ whose bar was never changed, such as a new one, with an Iron Sword in
 5. Place Heavy Strike in slot 10 again, then press `Place ability.mend` twice
    quickly. Expected result: the status line reads
    `Placing ability.mend in slot 10.`, `Last change` reads `stored`, `Bar`
-   ends with `10: ability.mend`, and the HUD shows `ME` on slot 10. The local
+   ends with `10: ability.mend`, and the HUD shows Mend on slot 10. The local
    worker answers a change within a few milliseconds, so the second press
    comes after the answer; a press while a change still waits would send
    nothing and read `Your ability bar is still being saved.` in the status
@@ -3983,7 +3981,7 @@ whose bar was never changed, such as a new one, with an Iron Sword in
    in slot 1, `ability.heavy_strike` in slot 2, and `ability.mend` in slot 3,
    and clear slots 4 to 10. Expected result: `Bar` reads
    `1: ability.fire_bolt`, `2: ability.heavy_strike`, and `3: ability.mend`,
-   and the HUD shows `FB`, `HS`, and `ME` on slots 1 to 3 and empty frames on
+   and the HUD shows Fire Bolt, Heavy Strike, and Mend on slots 1 to 3 and empty frames on
    slots 4 to 10.
 
 The default bar is the abilities of the catalog in id order, which the worker
@@ -3994,30 +3992,30 @@ catalog lacks and `ability_bar_rate_limited`.
 ### The Abilities Window
 
 The Abilities window changes the ability bar by drag and drop, as
-[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, `FB`,
-`HS`, and `ME` on slots 1 to 3, and select a Wary Frostwolf next to the character
-with Tab.
+[Combat](GAME_FEATURES.md#combat) describes. Join with the default bar, Fire Bolt,
+Heavy Strike and Mend on slots 1 to 3. Select a Wary Frostwolf next to the
+character with Tab.
 
 1. Press `K`. Expected result: the `ABILITIES` window opens at the bottom,
    right of the center column and above where a `+N XP` label rises, with a
    hint and three rows: Fire
    Bolt `12 Mana, 2 s cast, 8 s cooldown`, Heavy Strike
    `No cost, Instant, 12 s cooldown`, and Mend
-   `15 Mana, 2 s cast, 10 s cooldown`, each with its tile as on the bar. The
-   character, the wolf, the bar, the frames, and the game messages stay in
-   view.
+   `15 Mana, 2 s cast, 10 s cooldown`, each with the same art as on the bar,
+   at full brightness without a key or timer. The character, the wolf, the
+   bar, the frames and the game messages stay in view.
 2. Hover each row, the last one too. Expected result: the ability's tooltip
    shows left of the window with a small gap, level with the row, inside the
    screen, and never over the window, the bar, or the line above the bar.
 3. Press `I` and drag Heavy Strike's tile over an item of Inventory and then
-   onto slot 5. Expected result: while you drag, the tile follows the pointer
-   over the windows, no tooltip shows, not even over the item or a slot, every
-   slot glows, and slot 5 shows a brighter highlight while the pointer is over
-   it; after the drop slot 5 shows `HS`.
-4. Drag Mend's tile onto slot 1. Expected result: slot 1 shows `ME`; Fire Bolt
-   left the bar.
+   onto slot 5. Expected result: the same blue sword follows the pointer
+   over the windows at full brightness. No tooltip shows. Every slot glows,
+   and slot 5 shows a brighter highlight while the pointer is over it.
+   After the drop slot 5 shows Heavy Strike.
+4. Drag Mend's tile onto slot 1. Expected result: Mend replaces Fire Bolt
+   in slot 1.
 5. Drag slot 1 onto slot 5. Expected result: while you drag, slot 1 fades and
-   does not glow; after the drop slot 1 shows `HS` and slot 5 `ME`.
+   does not glow. After the drop slot 1 shows Heavy Strike and slot 5 Mend.
 6. Drag slot 5 onto the ground beside the bar, then drag slot 3 onto the
    window. Expected result: both slots empty, and the character does not walk.
 7. Start a drag of slot 1 and press `Escape`, then start one and right-click
@@ -4043,7 +4041,7 @@ cover it, and a change the worker refuses shows its reason on that line.
 
 A right-click on a carried potion drinks it, as
 [Combat](GAME_FEATURES.md#combat) describes. Join with a new character, which
-has 100 Gold, 50 health, and 100 mana, and the default bar with `ME` on slot 3.
+has 100 Gold, 50 health, and 100 mana, and the default bar with Mend on slot 3.
 At Mira's `Trade` tab buy one Minor Healing Potion and two Minor Mana Potions,
 25 Gold each, close the interaction, open the Debug menu (F2) on its
 `Abilities` tab beside the game, and press `I`.

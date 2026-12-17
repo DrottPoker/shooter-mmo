@@ -82,7 +82,7 @@ without their restart check, as
 [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
 describes. The
 bar has ten slots and shows the character's stored bar as the worker sends it;
-the keys 1 to 9 and 0 or a click use a slot on the selected target. A slot shows a placeholder icon, its key, the running
+the keys 1 to 9 and 0 or a click use a slot on the selected target. A slot shows the ability's icon, its key, the running
 cooldown and the global cooldown, and why it cannot be used now. A slot that
 shows Out of range attacks a hostile target, which walks the character in, and
 uses the ability once it stands still in range, as

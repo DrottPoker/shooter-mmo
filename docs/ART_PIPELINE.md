@@ -87,6 +87,7 @@ art has one how-to:
 | Measure how closely a model follows its reference pictures | `Compare-ArtReference.ps1` | [Compare A Model With Its Reference Pictures](#compare-a-model-with-its-reference-pictures) |
 | Look at clothes and cloth in motion and tune the cloth's springs | `MMORPG > Tools > Art Pipeline > Wardrobe` in Unity | [The Wardrobe](#the-wardrobe) |
 | Create item art or tune the slot surface | Style D sheets in `art/ItemIcons` and the UI theme Inspector | [Item Icons](#item-icons) |
+| Illustrate a spell or weapon ability | A+C sheet in `art/AbilityIcons` and the UI theme builder | [Ability Icons](#ability-icons) |
 | Change the look of the windows: frames, slots, icons, silhouettes, fonts | the SVG files in `Assets/Art/Ui/Sprites`, then `MMORPG > Tools > UI > Build UI Theme` | [UI Art](#ui-art) |
 
 Weapons, shields, quivers, and backpacks are [attachments](#attachments):
@@ -5990,18 +5991,60 @@ goes into the client. The sheets stay outside the Unity project.
 ### Tune The Inventory Surface
 
 Select `Assets/Content/Config/UiTheme.asset`. The Inspector's **Inventory Slots**
-group sets **Background Tint**, **Stone Texture** and **Hover Light** in percent.
-Change **Rarity Common** to tune the common color. **Preview only** accepts
+group defaults to **Background Tint** 36%, **Stone Texture** 22% and
+**Hover Light** 20%. Change **Rarity Common** to tune the common color. **Preview only** accepts
 another item Sprite. **Preview tint** compares example colors on the normal
 and hovered slot without changing the catalog or the live item's rarity.
 The three sliders also update open inventory slots in Play Mode. Save intended
 theme edits with File > Save Project. Rebuilding the UI theme preserves them.
 Check the result with [Inventory Slot Theme](MANUAL_TESTING.md#inventory-slot-theme).
 
+## Ability Icons
+
+Use the [approved A+C sheet](../art/AbilityIcons/spells-ac.png) as the visual
+reference for every spell and weapon ability. Open it before generating art.
+From left to right, Heavy Strike has a steel-blue blade and one descending arc,
+Fire Bolt has an orange S-shaped tail and a gold tip, and Mend has a mint star
+above two crossing green leaves. The sheet stays outside Unity.
+
+1. Read the [ability definition](../content/README.md#abilities). Pick one
+   recognizable action, a dominant silhouette and a color family. Use the
+   sheet and the closest existing icon as visual inputs to 2D AI illustration.
+   Let A set the broad angular planes and contrast (about 85%). Use C only
+   for a tapered curve within the action (about 15%). Express movement through
+   the shape. Keep light close to its source.
+2. Adapt this prompt to the ability and its direction of travel.
+
+   > Draw one square, full-bleed 2D fantasy RPG ability icon matching the
+   > attached A+C sheet. Show [action, direction, silhouette and colors] on
+   > a dark, subtly varied [hue] background. Use a few large matte facets,
+   > crisp cuts and a clear silhouette for a mid-poly game. Shape one gentle
+   > tapered sweep into the motif. Limit the highlight to one small area.
+   > Keep the upper left quiet for a key and the center readable under a
+   > cooldown number. Check the silhouette at 38 pixels. No 3D render,
+   > realism, fine detail, grain, particles, rays, bloom, text, frame or UI.
+
+3. Export one opaque 256 by 256 RGB PNG per ability. Keep the dark background
+   to all four edges. Exclude neighboring art and gutters. Name it after the
+   full id, for example `ability.fire_bolt.png`, and place it in
+   `src/Client/Assets/Art/Ui/Sprites/Abilities/`. Preserve the existing
+   `.meta` when replacing art. `IconImportRules` imports a single full-rect
+   sRGB Sprite with mipmaps, trilinear filtering and clamp wrapping.
+4. In Unity run `MMORPG > Tools > UI > Build UI Theme`. Check **Ability Icons**
+   on `Assets/Content/Config/UiTheme.asset`. Commit the PNG, its Unity metadata
+   and any theme changes together. Artwork alone leaves the ability catalog
+   unchanged. `UiThemeTests` checks the mapping against the bundled catalog.
+5. In Play Mode compare the [bar](MANUAL_TESTING.md#abilities) and
+   [Abilities window](MANUAL_TESTING.md#the-abilities-window) with the reference
+   at normal slot size (54 canvas units) and around 38 screen pixels. Check
+   the key, unavailable state, cooldown number and drag preview. The UI draws
+   all frames and feedback. Keep them out of the illustration.
+
 ## UI Art
 
-The permanent windows use one theme. Apart from the [item art](#item-icons)
-and `SlotSlate.png`, frames, slot states, buttons, fields, the carry meter, icons, and the
+The permanent windows use one theme. Apart from [item art](#item-icons),
+[ability icons](#ability-icons) and `SlotSlate.png`, frames, slot states,
+buttons, fields, the carry meter, icons, and the
 silhouettes of empty slots are vector drawings in
 `src/Client/Assets/Art/Ui/Sprites`, and `Assets/Content/Config/UiTheme.asset`
 holds them together with the fonts, colors, and measures; see
@@ -6029,7 +6072,7 @@ approves a new look from screenshots of the running windows before it is merged.
 - Draw a soft glow as one-pixel strokes that fade inward, as `SlotGlow.svg`
   does, instead of a gradient; strokes two or more pixels wide show as steps at
   the slot size.
-- A sprite's file name is its theme field, such as `ItemFrame.svg` for
+- An SVG sprite's file name is its theme field, such as `ItemFrame.svg` for
   `ItemFrame`. `Silhouette_<slot id>.svg` is the empty picture of an equipment
   slot, such as `Silhouette_head.svg`, `Tag_<tag id>.svg` that of a specialized
   Bag slot, such as `Tag_potion.svg`, and `FallbackSilhouette.svg` that of a slot

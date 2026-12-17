@@ -4,9 +4,7 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // The look of an ability's tile, which a slot of the bars, a row of the Abilities window, and a
-    // dragged slot share: the slot's frame, and inside it the placeholder icon, the ability's
-    // initials on the color of its combat style, until definitions have icons, or an item's icon.
+    // Both bars, the Abilities window and the dragged tile share the same frame and icon.
     internal readonly struct AbilityTile
     {
         private static readonly Color FallbackFrameColor = new Color(0.05f, 0.06f, 0.07f, 0.9f);
@@ -50,35 +48,15 @@ namespace Mmorpg.Client.Ui
             return new AbilityTile(frame, icon, initials);
         }
 
-        // Shows an ability's initials on its color as a ready slot draws them, or the frame alone
-        // for null.
-        public void Show(string abilityInitials, Color color, Color textColor)
+        // A ready tile uses the original colors of the art or a readable fallback.
+        public void Show(Sprite sprite, string initials, Color fallbackColor, Color textColor)
         {
-            var shown = abilityInitials != null;
-            if (Icon.gameObject.activeSelf != shown)
-            {
-                Icon.gameObject.SetActive(shown);
-            }
-
-            Icon.sprite = null;
-            Icon.color = shown ? color : Color.clear;
+            Icon.sprite = sprite;
+            Icon.preserveAspect = sprite != null;
+            Icon.color = sprite != null ? Color.white : fallbackColor;
             Initials.color = textColor;
-            Initials.text = abilityInitials ?? string.Empty;
-        }
-
-        // Shows an item's icon at full color without initials, such as a dragged slot of the
-        // action bar.
-        public void ShowIcon(Sprite itemIcon)
-        {
-            if (!Icon.gameObject.activeSelf)
-            {
-                Icon.gameObject.SetActive(true);
-            }
-
-            Icon.sprite = itemIcon;
-            Icon.preserveAspect = true;
-            Icon.color = Color.white;
-            Initials.text = string.Empty;
+            Initials.text = sprite != null ? string.Empty : initials;
+            Initials.gameObject.SetActive(sprite == null);
         }
     }
 }
