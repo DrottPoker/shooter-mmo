@@ -10,8 +10,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Editor
 {
-    // Time only the shared world's read, solve and write jobs. Stagger the strides and keep
-    // animation, dressing, capacity growth and shader work outside the timing interval.
+    // Measure the shared world's read, solve and write jobs separately from CPU skinning.
+    // Keep animation, dressing, capacity growth and shader work outside the timing intervals.
     public static class ClothBenchmark
     {
         private const string Menu = "MMORPG/Tools/Art Pipeline/Benchmark Cloth";
@@ -23,7 +23,7 @@ namespace Mmorpg.Client.Editor
         private static bool CanRun() => !EditorApplication.isPlayingOrWillChangePlaymode;
 
         [MenuItem(Menu)]
-        private static void Measure() => UnityEngine.Debug.Log(Run());
+        private static void Measure() => UnityEngine.Debug.Log(Run() + MeasureSkinning());
 
         public static string Run()
         {
@@ -108,6 +108,69 @@ namespace Mmorpg.Client.Editor
                 {
                     ClothChainSolver.ForgetSharedMeasures();
                 }
+            }
+        }
+
+        // BakeMesh measures CPU skinning of the combined character in isolation. It forces a
+        // CPU bake even on GPU-skinned platforms, so it cannot estimate rendering time.
+        public static string MeasureSkinning()
+        {
+            if (!CanRun())
+            {
+                throw new InvalidOperationException("Run the skinning benchmark out of Play Mode.");
+            }
+
+            const int repeats = 10;
+            const int warmup = 45;
+            var text = new StringBuilder("Combined character, CPU BakeMesh (us), p50/p95 per run");
+            var offset = new Vector3(0f, 0.3f, -3.2f);
+            var baked = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                foreach (var body in WardrobePreview.Bodies())
+                {
+                    using var preview = new WardrobePreview(body);
+                    preview.Wear(new[] { "WoolRobe", "WoolCloak", "LeatherBoots" });
+                    preview.Play(ClothStressMotion.Named("Jog"));
+                    var renderer = Array.Find(preview.Body.GetComponentsInChildren<SkinnedMeshRenderer>(),
+                        part => part.name == PlayerBodyAppearance.CombinedRendererName);
+                    if (renderer == null || renderer.sharedMesh == null)
+                    {
+                        throw new InvalidOperationException("Missing combined character mesh on " + body.Name);
+                    }
+
+                    var mesh = renderer.sharedMesh;
+                    text.AppendLine().Append(body.Name).Append(" ").Append(mesh.vertexCount).Append(" vertices, ")
+                        .Append(mesh.triangles.Length / 3).Append(" triangles");
+                    var samples = new double[Frames];
+                    for (var run = 0; run < 3; run++)
+                    {
+                        for (var frame = -warmup; frame < Frames; frame++)
+                        {
+                            preview.Step(Step, offset);
+                            var start = Stopwatch.GetTimestamp();
+                            for (var i = 0; i < repeats; i++)
+                            {
+                                renderer.BakeMesh(baked);
+                            }
+
+                            var elapsed = Stopwatch.GetTimestamp() - start;
+                            if (frame >= 0)
+                            {
+                                samples[frame] = elapsed * 1_000_000.0 / Stopwatch.Frequency / repeats;
+                            }
+                        }
+
+                        Array.Sort(samples);
+                        text.Append(FormattableString.Invariant($"  {samples[Frames / 2 - 1]:F1}/{samples[Frames * 95 / 100 - 1]:F1}"));
+                    }
+                }
+
+                return text.ToString();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(baked);
             }
         }
 

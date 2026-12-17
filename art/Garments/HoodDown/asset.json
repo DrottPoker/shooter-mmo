@@ -47,7 +47,7 @@
                 "target": "src/Client/Assets/Art/Models/Garments/HoodDown_Male.fbx",
                 "sha256": "02c6b0422e58f655c78308ff35ed37e69300b4003b8a9e8429d52f646532d7da",
                 "data": "src/Client/Assets/Art/Models/Garments/HoodDown_Male.json",
-                "dataSha256": "afd1fcde1f906088646635c54a1052f829f23a071cb6c63d9a3314489789ed1d"
+                "dataSha256": "c7f5ee51f69ef6532d21b9f1140bad39de574a3ef490edd2caba10b5bf423748"
             },
             {
                 "body": "Female",
@@ -55,15 +55,15 @@
                 "target": "src/Client/Assets/Art/Models/Garments/HoodDown_Female.fbx",
                 "sha256": "dd8cb92dbb5765124c799c4c83cc571980cdea8a88955a01a9403702e03472d2",
                 "data": "src/Client/Assets/Art/Models/Garments/HoodDown_Female.json",
-                "dataSha256": "a173cb94e4b1b651d84a33ef009f0507f5359196c8e5fbe6bbc1d9537410f91f"
+                "dataSha256": "7b12e3f53979b5a7d0cae9f757ad976958dbb700904e649815114ace1e9d85c6"
             }
         ],
         "pairSources": [
             { "garment": "art/Garments/Boots", "contentSha256": "f11559e35c950bcf38c60d3f6d11652556a73241a478c7b30be516f0056988dd" },
-            { "garment": "art/Garments/Cloak", "contentSha256": "dc2284848ac85fa7fc04855aa40d998117c1d7eab00de0b2996e01baad1915aa" },
+            { "garment": "art/Garments/Cloak", "contentSha256": "0a51535e0e131124bf5f524ca8cc01effc0baf555072489258a2b155f6d6c1b3" },
             { "garment": "art/Garments/Gloves", "contentSha256": "ecf028fd1e499e5cbf927aaf8bd9b5a30f54ab9bc5249bda647b2367907a439f" },
             { "garment": "art/Garments/LongShirt", "contentSha256": "e331a1bc3f57916e4d2f59d93302412b69346c83b2f28bbe32521270df5b1552" },
-            { "garment": "art/Garments/Robe", "contentSha256": "505ec6385b33c35ea0341546250cb4e2a02243810b8346fb5906f713a641f4f8" },
+            { "garment": "art/Garments/Robe", "contentSha256": "cdef117f247f48eafdd6e0c3d8f55aa4cef210dd85a991024b16b05824b3f24d" },
             { "garment": "art/Garments/Shirt", "contentSha256": "8703b8d320285c8481f5d5540a4123b93f7f627e2e764c1d3c1377a1dd4b8e57" },
             { "garment": "art/Garments/ShoulderHair", "contentSha256": "afd64b79f38b910bd6b62c6930172b67c679e39acea8cca80f9e02cca24f9fcf" },
             { "garment": "art/Garments/Trousers", "contentSha256": "904d12d467beb1e1689e6413eca8223aec3ca3afe9a3b58319cc9e86eca1abcd" }
