@@ -1,6 +1,7 @@
 using Mmorpg.Client.Ui;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Sprites;
 
 namespace Mmorpg.Client.Editor.Ui
 {
@@ -83,13 +84,64 @@ namespace Mmorpg.Client.Editor.Ui
 
         private static void Draw(Rect rect, Sprite sprite, Color color)
         {
-            if (sprite != null)
+            if (sprite == null || Event.current.type != EventType.Repaint || rect.width <= 0f || rect.height <= 0f)
             {
-                var old = GUI.color;
-                GUI.color = color;
-                GUI.DrawTexture(rect, sprite.texture, ScaleMode.ScaleToFit);
+                return;
+            }
+
+            var old = GUI.color;
+            GUI.color = color;
+            try
+            {
+                if (sprite.border == Vector4.zero)
+                {
+                    GUI.DrawTexture(rect, sprite.texture, ScaleMode.ScaleToFit);
+                    return;
+                }
+
+                DrawSliced(rect, sprite);
+            }
+            finally
+            {
                 GUI.color = old;
             }
+        }
+
+        // Match UiFactory.SetSprite on the inventory canvas (100 reference pixels per unit).
+        private static void DrawSliced(Rect rect, Sprite sprite)
+        {
+            var border = sprite.border * (100f / sprite.pixelsPerUnit);
+            var x = SliceAxis(rect.x, rect.width, border.x, border.z);
+            var y = SliceAxis(rect.y, rect.height, border.w, border.y);
+            var outer = DataUtility.GetOuterUV(sprite);
+            var inner = DataUtility.GetInnerUV(sprite);
+            var u = new Vector4(outer.x, inner.x, inner.z, outer.z);
+            // IMGUI rows start at the top. Texture coordinates start at the bottom.
+            var v = new Vector4(outer.w, inner.w, inner.y, outer.y);
+            for (var row = 0; row < 3; row++)
+            {
+                for (var col = 0; col < 3; col++)
+                {
+                    var target = Rect.MinMaxRect(x[col], y[row], x[col + 1], y[row + 1]);
+                    if (target.width > 0f && target.height > 0f)
+                    {
+                        var uv = Rect.MinMaxRect(u[col], v[row + 1], u[col + 1], v[row]);
+                        GUI.DrawTextureWithTexCoords(target, sprite.texture, uv);
+                    }
+                }
+            }
+        }
+
+        internal static Vector4 SliceAxis(float start, float length, float first, float last)
+        {
+            var end = start + length;
+            if (first + last > length)
+            {
+                var middle = start + length * first / (first + last);
+                return new Vector4(start, middle, middle, end);
+            }
+
+            return new Vector4(start, start + first, end - last, end);
         }
 
         private static void RefreshSlots()

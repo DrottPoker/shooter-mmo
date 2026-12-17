@@ -2779,7 +2779,9 @@ the same carry values and revision return, and movement works.
 1. Select `Assets/Content/Config/UiTheme.asset` in the Project window. In the
    Inspector, choose an item Sprite in **Preview only**, then change **Preview
    tint**. The same item appears in Normal and Hover with a different
-   background hue. Changing the preview leaves the asset unmodified.
+   background hue. Changing the preview leaves the asset unmodified. Temporarily
+   raise **Slot Size** to 80. The rim and hover light keep their widths as the
+   center grows. Restore the original size before entering Play Mode.
 2. With Inventory open in Play Mode, note the current slider values. Set
    **Stone Texture** to zero. The rock faces disappear and the gradient stays.
    Set **Background Tint** to zero. Only the dark slot remains under the icon.
