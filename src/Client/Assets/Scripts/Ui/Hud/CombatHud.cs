@@ -228,7 +228,7 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The initials of an ability's placeholder icon, from its name.
+        // Derive initials from the localized name when the client lacks art.
         internal string InitialsOf(string abilityId)
         {
             return AbilityBarPresentation.Initials(abilityCatalog != null ? abilityCatalog.GetDisplayName(abilityId) : abilityId);
@@ -1054,9 +1054,11 @@ namespace Mmorpg.Client.Ui
                 }
 
                 slotAbilities[index] = ability;
+                var icon = theme.AbilityIcon(ability?.Id);
                 barView[index].SetAbility(
-                    ability != null ? InitialsOf(ability.Id) : null,
-                    ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color));
+                    ability != null && icon == null ? InitialsOf(ability.Id) : null,
+                    ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color),
+                    icon);
                 if (useFlow.QueuedSlotIndex == index)
                 {
                     useFlow.Clear();
@@ -1085,9 +1087,9 @@ namespace Mmorpg.Client.Ui
         {
             var ability = slotAbilities[slotIndex];
             id = ability != null ? ability.Id : null;
-            initials = ability != null ? InitialsOf(ability.Id) : null;
+            initials = barView[slotIndex].Initials;
             color = ability != null ? AbilityBarPresentation.StyleColor(ability.CombatStyle) : default(Color);
-            icon = null;
+            icon = barView[slotIndex].IconSprite;
             return ability != null;
         }
 

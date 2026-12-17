@@ -88,7 +88,35 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // Every ability of the catalog in ordinal id order, each with its initials on its tile, its
+        [Test]
+        public void TheBarKeepsTheIconBehindCooldownAndClearsItWhenTheSlotEmpties()
+        {
+            JoinWithBar(Mend, "", "", "", "", "", "", "", "", "");
+            // Edit Mode has no HUD update to show the bar after joining.
+            hud.Bar.gameObject.SetActive(true);
+            var slot = hud.Bar[0];
+            var icon = theme.AbilityIcon(Mend);
+            Assert.That(icon, Is.Not.Null);
+            slot.ApplyState(new AbilitySlotState(AbilitySlotStatus.OnCooldown, 5f, 0.5f));
+            Assert.That(slot.IconSprite, Is.SameAs(icon));
+            Assert.That(slot.SecondsText, Is.EqualTo("5"));
+            Assert.That(slot.SweepFraction, Is.EqualTo(0.5f));
+            slot.ApplyState(AbilitySlotState.Of(AbilitySlotStatus.Ready));
+            Assert.That(slot.TileColor, Is.EqualTo(Color.white));
+            Assert.That(slot.AreInitialsVisible, Is.False);
+            Assert.That(slot.KeyLabel, Is.EqualTo("1"));
+
+            slot.SetAbility("FB", AbilityBarPresentation.MagicColor);
+            Assert.That(slot.IconSprite, Is.Null);
+            Assert.That(slot.Initials, Is.EqualTo("FB"));
+            Assert.That(slot.AreInitialsVisible, Is.True);
+            slot.SetAbility(null, default, icon);
+            slot.SetAbility(null, default);
+            Assert.That(slot.IconSprite, Is.Null);
+            Assert.That(slot.Status, Is.EqualTo(AbilitySlotStatus.Empty));
+        }
+
+        // Every ability of the catalog in ordinal id order, each with its illustrated tile, its
         // name, and its cost, cast time, and cooldown; a catalog that is missing lists nothing and
         // says so.
         [Test]
@@ -98,7 +126,15 @@ namespace Mmorpg.Client.Tests.EditMode
 
             Assert.That(window.Rows.Select(row => row.Ability.Id), Is.EqualTo(new[] { FireBolt, HeavyStrike, Mend }));
             Assert.That(window.Rows.Select(row => row.NameText.text), Is.EqualTo(new[] { "Fire Bolt", "Heavy Strike", "Mend" }));
-            Assert.That(window.Rows.Select(row => row.Initials), Is.EqualTo(new[] { "FB", "HS", "ME" }));
+            Assert.That(window.Rows.Select(row => row.Initials), Has.All.Empty);
+            foreach (var row in window.Rows)
+            {
+                var image = row.Tile.Find("Icon").GetComponent<Image>();
+                Assert.That(image.sprite, Is.Not.Null);
+                Assert.That(image.sprite, Is.SameAs(theme.AbilityIcon(row.Ability.Id)));
+                Assert.That(image.color, Is.EqualTo(Color.white));
+                Assert.That(image.transform.Find("Initials").gameObject.activeSelf, Is.False);
+            }
             Assert.That(
                 window.Rows.Select(row => row.DetailText.text),
                 Is.EqualTo(new[]
@@ -176,7 +212,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(hud.AbilityDrag.IsDragging, Is.True);
             Assert.That(hud.AbilityDrag.ActivePayload.Id, Is.EqualTo(FireBolt));
             Assert.That(hud.AbilityDrag.GhostRect, Is.Not.Null, "The tile follows the pointer.");
-            Assert.That(hud.AbilityDrag.GhostRect.GetComponentInChildren<TMPro.TextMeshProUGUI>().text, Is.EqualTo("FB"));
+            Assert.That(hud.AbilityDrag.GhostRect.Find("Icon").GetComponent<Image>().sprite, Is.SameAs(row.Icon));
             Assert.That(Highlights(), Has.All.EqualTo(AbilityDropHighlight.Target), "Every slot takes an ability from the window.");
 
             var target = Target(3);
@@ -190,10 +226,11 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(hud.AbilityDrag.GhostRect, Is.Null);
             Assert.That(Highlights(), Has.All.EqualTo(AbilityDropHighlight.None));
             Assert.That(SentBars().Single(), Is.EqualTo(new[] { HeavyStrike, "", "", FireBolt, "", "", "", "", "", "" }));
-            Assert.That(hud.Bar[3].Initials, Is.Empty, "Nothing changes before the worker sends the bar.");
+            Assert.That(hud.Bar[3].IconSprite, Is.Null, "Nothing changes before the worker sends the bar.");
 
             AnswerLastChange();
-            Assert.That(hud.Bar[3].Initials, Is.EqualTo("FB"));
+            Assert.That(hud.Bar[3].IconSprite, Is.SameAs(theme.AbilityIcon(FireBolt)));
+            Assert.That(hud.Bar[3].Initials, Is.Empty);
 
             // Onto a slot with an ability, the dragged one replaces it.
             Drag(window.Rows.Single(candidate => candidate.Ability.Id == Mend).Tile.GetComponent<AbilityDragSource>(), 0);
@@ -216,6 +253,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(pointer.pointerDrag, Is.Not.Null);
             source.OnBeginDrag(pointer);
             Assert.That(hud.AbilityDrag.ActivePayload.SourceSlotIndex, Is.EqualTo(0));
+            Assert.That(hud.AbilityDrag.GhostRect.Find("Icon").GetComponent<Image>().sprite, Is.SameAs(theme.AbilityIcon(HeavyStrike)));
             Assert.That(hud.Bar[0].DropHighlight, Is.EqualTo(AbilityDropHighlight.None), "The slot the ability left.");
             Assert.That(hud.Bar[9].DropHighlight, Is.EqualTo(AbilityDropHighlight.Target));
             Assert.That(source.GetComponent<CanvasGroup>().alpha, Is.EqualTo(AbilityDragSource.DraggedAlpha), "The slot fades while dragged.");
@@ -227,6 +265,8 @@ namespace Mmorpg.Client.Tests.EditMode
 
             // Onto an empty slot, the ability moves there.
             AnswerLastChange();
+            Assert.That(hud.Bar[0].IconSprite, Is.SameAs(theme.AbilityIcon(Mend)));
+            Assert.That(hud.Bar[9].IconSprite, Is.SameAs(theme.AbilityIcon(HeavyStrike)));
             Drag(Source(2), 5);
             Assert.That(SentBars().Last(), Is.EqualTo(new[] { Mend, "", "", "", "", FireBolt, "", "", "", HeavyStrike }));
         }
@@ -333,6 +373,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 false,
                 new RealtimeError(RealtimeAbilityBarErrorCodes.Invalid, "The ability is not in the catalog."))));
             Assert.That(hud.MessageText, Is.EqualTo("That ability cannot go on your bar."));
+            Assert.That(hud.Bar[1].IconSprite, Is.Null);
             Assert.That(hud.Bar[1].Initials, Is.Empty);
         }
 

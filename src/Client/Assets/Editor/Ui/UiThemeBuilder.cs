@@ -99,6 +99,7 @@ namespace Mmorpg.Client.Editor.Ui
                 }
             }
 
+            theme.AbilityIcons = Entries(sprites, "ability.", keepPrefix: true);
             theme.EquipmentSilhouettes = Entries(sprites, EquipmentSilhouettePrefix);
             theme.TagSilhouettes = Entries(sprites, TagSilhouettePrefix);
             theme.TitleFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(TitleFontPath);
@@ -109,7 +110,7 @@ namespace Mmorpg.Client.Editor.Ui
                 + (missing.Count > 0 ? "; without a sprite: " + string.Join(", ", missing) : ".");
         }
 
-        // The sprites of the UI sprite folder by file name.
+        // The sprites of the UI sprite folder by file name, including full ability ids.
         public static Dictionary<string, Sprite> LoadSprites()
         {
             var sprites = new Dictionary<string, Sprite>(StringComparer.Ordinal);
@@ -134,12 +135,17 @@ namespace Mmorpg.Client.Editor.Ui
             }
         }
 
-        private static List<UiTheme.SilhouetteEntry> Entries(Dictionary<string, Sprite> sprites, string prefix)
+        private static List<UiTheme.SpriteEntry> Entries(
+            Dictionary<string, Sprite> sprites, string prefix, bool keepPrefix = false)
         {
             return sprites
                 .Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal))
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new UiTheme.SilhouetteEntry { Id = pair.Key.Substring(prefix.Length), Sprite = pair.Value })
+                .Select(pair => new UiTheme.SpriteEntry
+                {
+                    Id = keepPrefix ? pair.Key : pair.Key.Substring(prefix.Length),
+                    Sprite = pair.Value
+                })
                 .ToList();
         }
 

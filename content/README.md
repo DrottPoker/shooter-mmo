@@ -1219,6 +1219,8 @@ everything it needs.
 `globalCooldownSeconds`, the one global cooldown that every ability shares,
 above 0 and at most 10 seconds. Every file in `abilities/definitions` is one
 ability of [Ability Definitions](../docs/ABILITY_SYSTEM_DESIGN.md#ability-definitions).
+For the client illustration that goes with each id, follow
+[Ability Icons](../docs/ART_PIPELINE.md#ability-icons).
 Every field is required, except that `weaponRequirement` and `range` may be
 `null` or left out where the table allows it:
 

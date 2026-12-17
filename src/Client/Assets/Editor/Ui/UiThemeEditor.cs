@@ -27,7 +27,7 @@ namespace Mmorpg.Client.Editor.Ui
 
         private void OnEnable()
         {
-            preview = AssetDatabase.LoadAssetAtPath<Sprite>(ItemIconImportRules.IconPathPrefix + "weapon.oak_staff.png");
+            preview = AssetDatabase.LoadAssetAtPath<Sprite>(IconImportRules.ItemPathPrefix + "weapon.oak_staff.png");
             Undo.undoRedoPerformed += RefreshSlots;
         }
 

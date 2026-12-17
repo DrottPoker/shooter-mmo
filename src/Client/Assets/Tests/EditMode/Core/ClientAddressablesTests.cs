@@ -102,7 +102,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(AssetDatabase.LoadAssetAtPath<Sprite>(placeholderPath), Is.Not.Null);
 
             var iconPaths = AssetDatabase
-                .FindAssets("t:Texture2D", new[] { ItemIconImportRules.IconPathPrefix.TrimEnd('/') })
+                .FindAssets("t:Texture2D", new[] { IconImportRules.ItemPathPrefix.TrimEnd('/') })
                 .Select(AssetDatabase.GUIDToAssetPath)
                 .ToArray();
             Assert.That(iconPaths, Does.Contain(placeholderPath));
@@ -111,7 +111,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 Assert.That(importer.textureType, Is.EqualTo(TextureImporterType.Sprite), path);
                 Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single), path);
-                Assert.That(importer.maxTextureSize, Is.EqualTo(ItemIconImportRules.MaximumIconSize), path);
+                Assert.That(importer.maxTextureSize, Is.EqualTo(IconImportRules.MaximumIconSize), path);
                 Assert.That(importer.mipmapEnabled, Is.True, path);
                 Assert.That(importer.alphaIsTransparency, Is.True, path);
                 Assert.That(importer.wrapMode, Is.EqualTo(TextureWrapMode.Clamp), path);
@@ -128,7 +128,7 @@ namespace Mmorpg.Client.Tests.EditMode
             try
             {
                 Assert.That(source.LoadImage(File.ReadAllBytes(path)), Is.True, path);
-                var size = ItemIconImportRules.MaximumIconSize;
+                var size = IconImportRules.MaximumIconSize;
                 Assert.That(source.width, Is.EqualTo(size), path);
                 Assert.That(source.height, Is.EqualTo(size), path);
                 var pixels = source.GetPixels32();

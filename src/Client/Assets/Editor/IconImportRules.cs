@@ -6,17 +6,20 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Editor
 {
-    // Every image below the item icon folder imports as one UI Sprite. Mipmaps keep an icon
+    // Each item or ability illustration imports as one UI Sprite. Mipmaps keep an icon
     // smooth where a slot draws it smaller than its texture.
-    public sealed class ItemIconImportRules : AssetPostprocessor
+    public sealed class IconImportRules : AssetPostprocessor
     {
-        public const string IconPathPrefix =
+        public const string ItemPathPrefix =
             ClientAddresses.ContentRoot + ItemPresentationCatalogFormat.IconAddressPrefix;
+        public const string AbilityPathPrefix = Ui.UiSpriteImportRules.SpriteFolder + "Abilities/";
         public const int MaximumIconSize = 256;
 
         public static bool AppliesTo(string assetPath)
         {
-            return assetPath != null && assetPath.StartsWith(IconPathPrefix, StringComparison.Ordinal);
+            return assetPath != null
+                && (assetPath.StartsWith(ItemPathPrefix, StringComparison.Ordinal)
+                    || assetPath.StartsWith(AbilityPathPrefix, StringComparison.Ordinal));
         }
 
         public static void ApplySettings(TextureImporter importer)

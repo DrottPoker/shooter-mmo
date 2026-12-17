@@ -93,6 +93,13 @@ MonoBehaviour:
   SlotGlow: {fileID: 3286163911610860551, guid: 529b320856bb8a54682374de5d9132bf, type: 3}
   LockIcon: {fileID: 3286163911610860551, guid: efc3157c43cf1a0479963330c4f7fc72, type: 3}
   HoodToggleIcon: {fileID: 3286163911610860551, guid: 771d7a6d9df61214d932309995022df9, type: 3}
+  AbilityIcons:
+  - Id: ability.fire_bolt
+    Sprite: {fileID: 21300000, guid: d86385f5a9d18e64e84a57f6c83ec53f, type: 3}
+  - Id: ability.heavy_strike
+    Sprite: {fileID: 21300000, guid: f5327ea1baa27c84d8be02b9f336d204, type: 3}
+  - Id: ability.mend
+    Sprite: {fileID: 21300000, guid: db4d976823647764b9199138f2a32fd1, type: 3}
   EquipmentSilhouettes:
   - Id: ammunition
     Sprite: {fileID: 3286163911610860551, guid: 885ce0b41c61e26419348930da8cd670, type: 3}

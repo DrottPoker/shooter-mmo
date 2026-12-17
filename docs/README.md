@@ -59,7 +59,8 @@ What exists today.
 How to work on a part of the project.
 
 - [Local Development](LOCAL_DEVELOPMENT.md) and [Manual Testing](MANUAL_TESTING.md).
-- [Art Pipeline](ART_PIPELINE.md): 3D models from Blender to Unity, with every how-to.
+- [Art Pipeline](ART_PIPELINE.md): 3D models from Blender to Unity, UI art,
+  [item icons](ART_PIPELINE.md#item-icons) and [ability icons](ART_PIPELINE.md#ability-icons).
 - [Development Worlds](DEVELOPMENT_WORLDS.md) covers the two development maps,
   how to rebuild them and how to use the World Builder to sculpt terrain,
   paint caves, connect entrances and place water, props and spawns.

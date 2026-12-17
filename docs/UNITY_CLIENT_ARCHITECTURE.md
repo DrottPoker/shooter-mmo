@@ -85,7 +85,7 @@ largest, is split by area:
 
 | Folder | Holds |
 | --- | --- |
-| `Editor` | `ClientAddressablesLayout`, `ItemIconImportRules`, and `WorldCollisionBaker` |
+| `Editor` | `ClientAddressablesLayout`, `IconImportRules`, and `WorldCollisionBaker` |
 | `Editor/Art` | The import side of the art pipeline: model import rules, appearance catalogs, project materials, topology maps, manifests, and `CreaturePresentationBuilder`, and `GameViewCapture`, the [capture of the game views](ART_PIPELINE.md#capturing-the-views-from-the-game) in Play Mode |
 | `Editor/Cloth` | Cloth measurement, the stress motions, and the cloth fixtures for the art pipeline's checks |
 | `Editor/Wardrobe` | The Wardrobe window and its preview |
@@ -3250,7 +3250,7 @@ Addressables address is stored in the catalog's `iconAddress` field, below
 lifetime. An item without an icon of its own, or whose icon is missing, shows
 the shared placeholder `ItemPresentationCatalogLoader.PlaceholderIconAddress`,
 `Items/Icons/placeholder.png`, so every item has an icon to draw.
-`ItemIconImportRules` in the Editor assembly imports every image below
+`IconImportRules` in the Editor assembly imports every image below
 `Assets/Content/Items/Icons` as one UI Sprite: mipmapped and trilinear, clamped,
 at most 256 texels a side, and compressed in high quality. HTTP responses carry only stable definition ids and instance state.
 
@@ -6096,13 +6096,16 @@ ability bar's slots; [the action bar](#the-action-bar-on-the-hud) shows items in
 the same slot. The bar keeps
 `UiTheme.SlotSize` while it fits between the screen margins and shrinks every
 slot and gap by the same share on a narrower canvas. A slot's frame is its only
-raycast target, so a click on a slot never reaches the World. It draws a tile in
-the color of the ability's combat style with its initials until definitions
-have icons, the key at `HudSlotView.KeySize` in its top left corner, a
-radial sweep with the seconds left of the ability's own cooldown in place of
-the initials, at up to `HudSlotView.SecondsSize` and one decimal below 3
+raycast target, so a click on a slot never reaches the World. The bar and the
+Abilities window resolve the full ability id through `UiTheme.AbilityIcon`
+and pass the same Sprite to the drag preview. The theme holds direct
+references built from [Ability Icons](ART_PIPELINE.md#ability-icons).
+If a served ability has no local art, the tile falls back to initials in
+the combat style's color. A slot draws the key at `HudSlotView.KeySize`
+in its top left corner, a radial sweep with the seconds left of the
+ability's own cooldown at up to `HudSlotView.SecondsSize` and one decimal below 3
 seconds, a sweep without a number for the global cooldown, a blue border
-without mana, a red border without a fitting target or out of range, a grey,
+without mana, a red border without a fitting target or out of range, a
 much darker tile when unavailable, only the frame when empty, a short flash
 after a use, which lies under the seconds, and, over every state, a gold
 `HudEdge` in `AbilityBarPresentation.CastingEdgeColor` on the slot of the
@@ -6113,7 +6116,7 @@ frame, so the EditMode tests drive it without a World. Only Ready and the global
 keep the tile fully bright; every state with a border also dims it. The border
 is a `HudEdge` of `HudSlotView.EdgeWidth` canvas units with a dark inner
 line, so it shows on a tile of its own color. Back to front, a slot holds the
-icon with its initials, the sweep, the flash, the border, the cast mark, the
+icon or fallback initials, the sweep, the flash, the border, the cast mark, the
 drop highlights, the seconds, and the key. `AbilityBarPresentation` holds these rules and the tenths' texts, made
 once; a slot keeps its whole-second text while
 that second lasts and writes its look only where the state changed, so the bar

@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Reflection;
 using Mmorpg.Client.Core;
+using Mmorpg.Client.Editor;
 using Mmorpg.Client.Editor.Ui;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
@@ -38,6 +39,25 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(theme.TitleFont, Is.Not.Null);
             Assert.That(theme.BodyFont, Is.Not.Null);
             Assert.That(theme.FallbackSilhouette, Is.Not.Null);
+        }
+
+        [Test]
+        public void EachBundledAbilityHasItsOwnFullSizeSprite()
+        {
+            var abilities = AbilityBarTests.Load(FixtureTexts.CombatHud()).Definitions;
+            Assert.That(theme.AbilityIcons.Select(entry => entry.Id), Is.EqualTo(abilities.Select(ability => ability.Id)));
+            foreach (var ability in abilities)
+            {
+                var path = IconImportRules.AbilityPathPrefix + ability.Id + ".png";
+                var sprite = theme.AbilityIcon(ability.Id);
+                Assert.That(sprite, Is.Not.Null, path);
+                Assert.That(AssetDatabase.GetAssetPath(sprite), Is.EqualTo(path));
+                Assert.That(sprite.rect.size, Is.EqualTo(Vector2.one * IconImportRules.MaximumIconSize));
+                Assert.That(sprite.texture.mipmapCount, Is.GreaterThan(1));
+                Assert.That(sprite.texture.wrapMode, Is.EqualTo(TextureWrapMode.Clamp));
+            }
+
+            Assert.That(theme.AbilityIcon("ability.unknown"), Is.Null);
         }
 
         // A frame sprite keeps its corners when it stretches, so it is nine-sliced.
