@@ -164,12 +164,19 @@ public sealed class SocialSocketBenchmarkTests(ITestOutputHelper output)
                 output.WriteLine(phase.ToString());
             }
 
-            foreach (var client in clients)
+            // Let the single listener close first. Client-initiated TCP shutdown leaves
+            // thousands of ephemeral ports in TIME_WAIT across consecutive runs.
+            try
             {
-                client.Dispose();
+                await app.StopAsync(CancellationToken.None);
             }
-
-            await app.StopAsync(CancellationToken.None);
+            finally
+            {
+                foreach (var client in clients)
+                {
+                    client.Dispose();
+                }
+            }
         }
     }
 }
