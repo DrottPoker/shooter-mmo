@@ -75,11 +75,11 @@ namespace Mmorpg.Client.Ui
 
         [Header("Inventory Slots")]
         [Range(0, 60), Tooltip("Strength of the background gradient in percent.")]
-        public int BackgroundTint = 34;
+        public int BackgroundTint = 36;
         [Range(0, 50), Tooltip("Strength of the stone relief near the edges in percent.")]
-        public int StoneTexture = 23;
+        public int StoneTexture = 22;
         [Range(0, 50), Tooltip("Strength of the soft light inside a hovered slot in percent.")]
-        public int HoverLight = 25;
+        public int HoverLight = 20;
         [Tooltip("All items use the common background until the catalog defines rarity.")]
         public Color RarityCommon = new Color32(150, 166, 176, 255);
 

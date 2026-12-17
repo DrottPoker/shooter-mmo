@@ -5991,8 +5991,8 @@ goes into the client. The sheets stay outside the Unity project.
 ### Tune The Inventory Surface
 
 Select `Assets/Content/Config/UiTheme.asset`. The Inspector's **Inventory Slots**
-group sets **Background Tint**, **Stone Texture** and **Hover Light** in percent.
-Change **Rarity Common** to tune the common color. **Preview only** accepts
+group defaults to **Background Tint** 36%, **Stone Texture** 22% and
+**Hover Light** 20%. Change **Rarity Common** to tune the common color. **Preview only** accepts
 another item Sprite. **Preview tint** compares example colors on the normal
 and hovered slot without changing the catalog or the live item's rarity.
 The three sliders also update open inventory slots in Play Mode. Save intended

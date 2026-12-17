@@ -48,9 +48,9 @@ MonoBehaviour:
   SearchDimAlpha: 0.25
   TargetHostileColor: {r: 0.86, g: 0.16, b: 0.12, a: 0.85}
   TargetFriendlyColor: {r: 0.3, g: 0.85, b: 0.38, a: 0.85}
-  BackgroundTint: 34
-  StoneTexture: 23
-  HoverLight: 25
+  BackgroundTint: 36
+  StoneTexture: 22
+  HoverLight: 20
   RarityCommon: {r: 0.5882353, g: 0.6509804, b: 0.6901961, a: 1}
   SlotSize: 54
   SlotSpacing: 6
