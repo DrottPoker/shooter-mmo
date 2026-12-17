@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Mmorpg.Client.Editor.Ui
 {
@@ -15,7 +16,18 @@ namespace Mmorpg.Client.Editor.Ui
         public const string ManifestPath = SpriteFolder + "ui-sprites.json";
 
         // Raise to reimport every UI sprite after a change of these rules.
-        private const uint Version = 1;
+        private const uint Version = 2;
+        private const string RasterizationDependency = "Mmorpg/UI/SvgRasterization";
+
+        [InitializeOnLoadMethod]
+        private static void RegisterRasterizationMode()
+        {
+            if (!AssetDatabase.IsAssetImportWorkerProcess())
+            {
+                var mode = SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null ? "headless" : "graphics";
+                AssetDatabase.RegisterCustomDependency(RasterizationDependency, Hash128.Compute(mode));
+            }
+        }
 
         public static bool AppliesTo(string assetPath)
         {
@@ -65,6 +77,12 @@ namespace Mmorpg.Client.Editor.Ui
         {
             if (AppliesTo(assetPath))
             {
+                // A headless import can cache a solid grey texture. Rasterize it again with a GPU.
+                if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                {
+                    context.DependsOnCustomDependency(RasterizationDependency);
+                }
+
                 Apply(assetImporter, LoadManifest().Find(Path.GetFileName(assetPath)));
             }
         }

@@ -2776,6 +2776,10 @@ the same carry values and revision return, and movement works.
 
 ### Inventory Slot Theme
 
+When checking a new checkout that ran headless tests before opening the Editor,
+verify that the Inspector preview has a dark rim and a shaded center on first
+open. A solid grey square indicates a cached SVG without rasterized artwork.
+
 1. Select `Assets/Content/Config/UiTheme.asset` in the Project window. In the
    Inspector, choose an item Sprite in **Preview only**, then change **Preview
    tint**. The same item appears in Normal and Hover with a different

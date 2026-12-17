@@ -6014,7 +6014,9 @@ approves a new look from screenshots of the running windows before it is merged.
   pixels, of every sprite that stretches, such as `WindowFrame.svg` at 128 by 128
   with a border of 32; any other SVG imports square at the default size of 128
   without a border. The importer keeps the SVG's whole view box, so an icon keeps
-  its margins.
+  its margins. An import without a graphics device can only supply a placeholder
+  texture. The importer marks that result for reimport when the project next
+  opens with graphics, so running headless tests first is safe.
 - Draw an icon or silhouette in white on a 128 by 128 view box, since the theme
   tints it: the window icons and the close button in the title color, the
   silhouettes in a faint grey. A frame that shows a color of the game, such as
