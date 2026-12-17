@@ -11,6 +11,9 @@ exists today in [Project Overview](docs/PROJECT_OVERVIEW.md).
 ```text
 Unity client --HTTP--> GameService --> PostgreSQL, Redis
      |
+     +--WebSocket--> SocialService --> social PostgreSQL database
+     |                     +--HTTP--> GameService
+     |
      +------UDP------> SimulationWorker (one per shard) --HTTP--> GameService
 ```
 
@@ -18,6 +21,8 @@ Unity client --HTTP--> GameService --> PostgreSQL, Redis
   characters, shard placement, items, and currency, stored in PostgreSQL.
 - **SimulationWorker** is the headless authoritative simulation of one shard: movement, combat,
   NPCs, Mobs, and interaction, with clients connected over LiteNetLib UDP.
+- **SocialService** handles friends, presence and private messages. Players stay in the World
+  during social maintenance.
 - **Unity client** presents the game, predicts the player's own movement, and never owns game
   rules.
 
@@ -33,32 +38,23 @@ boundaries are defined in [Project Architecture](docs/PROJECT_ARCHITECTURE.md).
 
 ## Quick Start
 
-Create the ignored local environment file once and replace its placeholder credentials:
+With Docker Desktop running, start the development servers from PowerShell:
 
 ```powershell
-Copy-Item .env.example .env
+./tools/LocalStack.ps1
 ```
 
-Start PostgreSQL and Redis, then run the two backend processes in separate terminals:
-
-```powershell
-docker compose up -d --wait
-```
-
-```powershell
-dotnet run --project src/Server/GameService
-```
-
-```powershell
-dotnet run --project src/Server/SimulationWorker
-```
+The script sets up local credentials on first use and waits for PostgreSQL, Redis,
+GameService, both SimulationWorkers and SocialService. See
+[Backend Services](docs/LOCAL_DEVELOPMENT.md#backend-services) for status, shutdown and
+working on SocialService while playing.
 
 Open `src/Client` in Unity and enter Play Mode from `Assets/Scenes/LoginMenu.unity`. Register,
 create a character, and join `Local Shard 1`.
 
 Expected result: GameService listens on `http://localhost:5000`, SimulationWorker binds UDP
 `27015` and brings `local-shard-1` online, and the character spawns in Development World 2, the
-test World with a zone for every feature. A second worker for the stress arena, the optional
+test World with a zone for every feature. The stress arena, the optional
 monitoring stack, and every other setup detail are in
 [Local Development](docs/LOCAL_DEVELOPMENT.md). How to try each feature by hand is in
 [Manual Testing](docs/MANUAL_TESTING.md).

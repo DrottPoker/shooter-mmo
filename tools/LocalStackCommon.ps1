@@ -1,5 +1,5 @@
 # Shared helpers of the scripts that start local services as background processes and stop
-# them again, tools/Test-LiveStack.ps1 and tools/Test-Load.ps1, and of the measurement scripts.
+# them again, including tools/LocalStack.ps1, Test-LiveStack.ps1 and Test-Load.ps1.
 # Dot-source it after setting $StackStepPrefix, the tag in front of every progress line.
 
 function Write-Step([string]$Message) {
@@ -49,7 +49,7 @@ function Read-SharedText([string]$Path) {
 }
 
 function Write-LogTail([string]$Path) {
-    if (Test-Path -LiteralPath $Path) {
+    if ($Path -and (Test-Path -LiteralPath $Path)) {
         Get-Content -LiteralPath $Path -Tail 30 | ForEach-Object { Write-Host "  $_" }
     }
 }
@@ -170,7 +170,8 @@ function Test-HttpReady([string]$Url) {
 
 function Test-ShardOnline([string]$GameServiceUrl, [string]$ShardId) {
     try {
-        $shards = @(Invoke-RestMethod -Uri "$GameServiceUrl/api/shards" -TimeoutSec 2)
+        # Invoke-RestMethod emits a JSON array as one object. Filter its rows, not the array.
+        $shards = Invoke-RestMethod -Uri "$GameServiceUrl/api/shards" -TimeoutSec 2
         @($shards | Where-Object { $_.id -eq $ShardId -and $_.isOnline }).Count -eq 1
     }
     catch {

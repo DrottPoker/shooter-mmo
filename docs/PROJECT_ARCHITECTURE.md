@@ -1893,12 +1893,12 @@ The implemented combat rules, timings, and failure handling are in
   [Local Development](LOCAL_DEVELOPMENT.md#local-environment-file) describes.
 - Root Compose, solution, SDK, and build files are repository-wide concerns.
 
-Both backend processes load owned JSON, the environment-specific JSON, the
+GameService and SimulationWorker load owned JSON, the environment-specific JSON, the
 optional root `.env`, real environment variables, and command-line values in
 increasing precedence. Invalid application configuration fails before work is
-accepted. Configuration files are not reloaded while a process runs, so every
-value in use has passed startup validation; change a value by restarting the
-process. The options and their defaults are in
+accepted. Running processes keep configured values until restart. The only
+late addition is a missing [social service key](SERVICE_FEATURES.md#social-api)
+in Development. The options and their defaults are in
 [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults).
 
 ## Health And Operations

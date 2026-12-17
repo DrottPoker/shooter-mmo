@@ -14,10 +14,10 @@ internal static class SocialEndpoints
 {
     public static void MapSocialEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var secret = endpoints.ServiceProvider.GetRequiredService<IConfiguration>()["Social:ServiceKey"];
-        endpoints.MapPost("/api/social/tickets", async (ClaimsPrincipal principal, NpgsqlDataSource db, CancellationToken ct) =>
+        endpoints.MapPost("/api/social/tickets", async (
+            ClaimsPrincipal principal, SocialServiceKey serviceKey, NpgsqlDataSource db, CancellationToken ct) =>
         {
-            if (secret is not { Length: >= 32 })
+            if (serviceKey.Get() is null)
             {
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }

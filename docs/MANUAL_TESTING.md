@@ -43,40 +43,18 @@ scene, prefab, input action, and asset they use is committed.
 
 ### Start The Stack
 
-1. Create `.env` once, as
-   [Local Environment File](LOCAL_DEVELOPMENT.md#local-environment-file)
-   describes.
-2. Start PostgreSQL and Redis:
+With Docker Desktop running, use PowerShell in the repository root.
 
-   ```powershell
-   docker compose up -d --wait
-   ```
+```powershell
+./tools/LocalStack.ps1
+./tools/LocalStack.ps1 Status
+```
 
-3. In a second terminal, start GameService:
+Expect GameService, both workers and SocialService to report ready.
+Run the start command again and check that all four process ids stay
+the same. See [Social Window](#social-window) for the maintenance check.
 
-   ```powershell
-   dotnet run --project src/Server/GameService
-   ```
-
-4. In a third terminal, start the default worker, which runs `local-shard-1`
-   with Development World 2, the test World:
-
-   ```powershell
-   dotnet run --project src/Server/SimulationWorker
-   ```
-
-5. Only for checks that name `local-shard-2` or the stress arena, start the
-   second worker in a fourth terminal:
-
-   ```powershell
-   dotnet run --project src/Server/SimulationWorker --launch-profile StressArena
-   ```
-
-Expected result: `http://localhost:5000/health/ready` reports `ready`, each
-worker logs `Activated <n> world actors`, and GameService's `/api/shards` lists
-the shard of each worker online.
-
-After pulling changes, restart both services and rebuild every standalone
+After pulling changes, restart the servers and rebuild every standalone
 client, so the client, GameService, and every worker run the same commit.
 
 ### Join With The Unity Client
@@ -3226,8 +3204,8 @@ Give the character the Equipment Test Pack.
 
 ## Social Window
 
-Follow [Run SocialService](LOCAL_DEVELOPMENT.md#run-socialservice) and
-the two-client [party setup](#parties). Use different accounts with at
+Follow [Start The Stack](#start-the-stack) and the two-client
+[party setup](#parties). Use different accounts with at
 least one character each. No scene, prefab or Inspector edits are needed.
 
 1. On Character Select press `O`. Check Friends, Requests and Blocked.
@@ -3239,10 +3217,12 @@ least one character each. No scene, prefab or Inspector edits are needed.
    The other should see its active character and Shard after verification.
 3. In the World use `O` to choose Do Not Disturb, then Invisible. Check
    the first status retains the location and the second shows Offline.
-   Stop SocialService with Ctrl+C. Both clients can keep playing and
-   using Shard chat. Start it again with
-   `dotnet run --project src/Server/SocialService`. Wait up to 30 seconds
-   for the next retry. The friendship returns and Invisible stays hidden.
+   Run `./tools/LocalStack.ps1 Stop Social`. Expect Social offline.
+   Keep moving and send a Shard message. Both clients should receive it.
+   Run `./tools/LocalStack.ps1 Start Social`. Wait up to 30 seconds for
+   the next retry. The friendship returns and Invisible stays hidden,
+   without logging in or joining again. Run `./tools/LocalStack.ps1 Status`
+   and check that only the SocialService process id changed.
 4. Choose Visible and join the same Shard. Right-click a received chat
    line, choose Block and confirm. Check the friendship disappears, the
    filter finishes saving and chat and party invitations stop. Unsilence
@@ -3305,8 +3285,7 @@ use different Shards for the two players.
    enter the World visibly and address the exact active name in Messages.
    Expect a separate conversation. An offline, hidden or blocked target
    gets the same generic refusal. No alternative character is offered.
-5. Stop SocialService and start it again with
-   `dotnet run --project src/Server/SocialService`. Check that one
+5. Restart SocialService as in [Social Window](#social-window). Check that one
    pending send appears at most once and earlier receipts survive.
    Sign out and check that another account cannot see the previous inbox.
    No Unity asset or Inspector changes are required.

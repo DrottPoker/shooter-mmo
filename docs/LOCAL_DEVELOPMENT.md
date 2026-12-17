@@ -30,8 +30,10 @@ feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 ## Local Environment File
 
 GameService, SocialService, SimulationWorker, and Docker Compose read local credentials and
-connection strings from the ignored `.env` file in the repository root. Create
-it once and replace every `replace-with-...` placeholder:
+connection strings from the ignored `.env` file in the repository root.
+[LocalStack.ps1](#backend-services) creates a missing file from `.env.example`
+with random credentials. If setting it up by hand, create it once and replace
+every `replace-with-...` placeholder:
 
 ```powershell
 Copy-Item .env.example .env
@@ -76,8 +78,8 @@ How the services read `.env`:
 - Process environment variables and command-line values override `.env`, and
   `.env` overrides the JSON files, as
   [Configuration Ownership](PROJECT_ARCHITECTURE.md#configuration-ownership)
-  describes. Configuration is read once at startup, so restart a service after
-  a change.
+  describes. Restart a service after changing an existing setting. The
+  [social key](SERVICE_FEATURES.md#social-api) can be added later in Development.
 
 Never commit `.env` and never print its values.
 
@@ -98,7 +100,8 @@ describes, also applies the new password, but it deletes all local data.
 
 ## Local Infrastructure
 
-Start PostgreSQL and Redis from the repository root:
+The [development script](#backend-services) starts PostgreSQL and Redis.
+To start only these containers from the repository root:
 
 ```powershell
 docker compose up -d --wait
@@ -129,29 +132,59 @@ optional monitoring stack, described in [Monitoring](MONITORING.md).
 
 ## Backend Services
 
-Run each process in its own terminal from the repository root. `dotnet run`
-builds the project and starts it in the Development environment through its
-launch profile, which the development tools and the Admin menu need.
+With Docker Desktop running, use Windows PowerShell or PowerShell 7 from the
+repository root. The first command starts the whole development stack.
+
+```powershell
+./tools/LocalStack.ps1
+./tools/LocalStack.ps1 Status
+```
+
+The script waits for PostgreSQL and Redis, provisions the social database
+before starting GameService, and builds and starts the missing servers in
+Development. Both Shards must be online with their UDP ports bound. SocialService
+must reach its own database and authenticate with GameService. The script
+prints process ids and writes separate builds and logs to
+`artifacts/local-stack`. Repeating Start keeps running processes. It refuses to
+take over a port held by another process, including a manual `dotnet run`.
+
+For social maintenance, leave the game running. Between these commands, edit
+SocialService. The second command rebuilds it and checks the connection.
+
+```powershell
+./tools/LocalStack.ps1 Stop Social
+./tools/LocalStack.ps1 Start Social
+```
+
+`./tools/LocalStack.ps1 Stop` stops the managed servers, with GameService last.
+It leaves the database containers running. Use `docker compose stop` when no
+other local work needs them. To pick up changes to the game or workers,
+stop the servers and start again.
+
+For individual processes in separate terminals, use the commands below
+with [local infrastructure](#local-infrastructure) running. Their launch
+profiles select Development.
 
 ### Run SocialService
 
-For the local social features, start the development database and run the
-initializer before starting GameService. It adds only missing social
-settings to the ignored `.env` and creates a separate database and login.
-Run it again after recreating the PostgreSQL volume.
+For a manual launch, run the initializer once and after recreating the
+PostgreSQL volume. It adds only missing social settings to `.env` and
+creates a separate database and login. Provision a custom database yourself.
 
 ```powershell
 docker compose up -d --wait
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Initialize-SocialService.ps1
 ```
 
-[Start or restart GameService](#run-gameservice), then in a separate terminal run
+With [GameService](#run-gameservice) running, start SocialService in a
+separate terminal. GameService can stay up through first setup and restarts.
 
 ```powershell
 dotnet run --project src/Server/SocialService
 ```
 
-Expect `http://localhost:5010/health/ready` to return 200. With an HTTP
+Expect `http://localhost:5010/health/ready` and
+`http://localhost:5010/health/game` to return 200. With an HTTP
 game address the client uses the same host on port 5010. With HTTPS it
 uses WSS at the same host and port. See the
 [manual check](MANUAL_TESTING.md#social-window) and [settings](SERVICE_FEATURES.md#social-api).
@@ -643,8 +676,8 @@ time only for an outage.
 
 ### Start The Proxy By Hand
 
-Start the stack as [Backend Services](#backend-services) describes, but start
-the default worker with the proxy's port as its advertised port:
+Use the individual commands for [GameService](#run-gameservice) and the
+default worker, giving the worker the proxy's port as its advertised port:
 
 ```powershell
 dotnet run --project src/Server/SimulationWorker -- --SimulationWorker:AdvertisedUdpPort=27115

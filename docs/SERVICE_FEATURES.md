@@ -1885,6 +1885,12 @@ time. Without a configured service key it returns 503. Ticket lifetime,
 consumption and connection replacement follow
 [Connecting](SOCIAL_SYSTEM_DESIGN.md#connecting).
 
+Only in Development, when `Social:ServiceKey` was absent at startup,
+GameService checks the local `.env` on social requests at most once per
+second until it finds a valid key. Ticket issuance and service authentication
+share that key for the life of the process. A missing or unreadable file
+keeps social access disabled. Explicit settings keep their precedence.
+
 The private GameService POST routes under `/internal/social` require
 `Authorization: Social <key>` exclusively. `consume` spends a ticket,
 `sessions` checks up to 250 session ids, `lookup` resolves a whole active
@@ -1899,6 +1905,9 @@ at least 32 characters), `Social:GameServiceBaseUrl` (default
 `http://localhost:5000`) and `ConnectionStrings:Social` (dedicated
 PostgreSQL login, pool limit 24). `/health/live` checks the process and
 `/health/ready` probes its database. It applies its migrations on startup.
+In Development only, `GET /health/game` tests an authenticated session
+lookup with an empty GUID. It returns 200 on success or 503 if the call
+fails. Neither service depends on this check for readiness.
 
 The WebSocket at `/social` refuses query strings. The first JSON message
 is `{"action":"hello","version":3,"value":"<ticket>"}`. Versions 1 and 2
