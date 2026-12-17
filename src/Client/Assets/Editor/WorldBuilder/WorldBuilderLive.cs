@@ -132,7 +132,9 @@ namespace Mmorpg.Client.Editor
 
             foreach (var scene in scenes)
             {
-                if (scene.IsValid() && scene.isLoaded && WorldBuilder.Shapes<WorldBuilderShape>(scene).Count > 0)
+                // Removing the final stroke must also give the ground back.
+                if (scene.IsValid() && scene.isLoaded && (WorldBuilder.Shapes<WorldBuilderShape>(scene).Count > 0
+                    || WorldBuilderAssets.TerrainsOf(scene).Any(terrain => WorldBuilderTerrainState.Holds(terrain.terrainData))))
                 {
                     WorldBuilder.Rebuild(scene);
                 }

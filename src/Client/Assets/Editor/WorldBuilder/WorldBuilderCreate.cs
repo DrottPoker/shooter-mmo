@@ -11,7 +11,7 @@ namespace Mmorpg.Client.Editor
     // river, below the scene's Water group, with a unique body id, the water's materials, and the
     // static flags water keeps, ready to shape with the handles in the Scene view. Every addition
     // can be undone.
-    public static class WorldBuilderCreate
+    public static partial class WorldBuilderCreate
     {
         public const string WaterGroupName = "Water";
 
@@ -35,7 +35,6 @@ namespace Mmorpg.Client.Editor
         {
             var scene = river.gameObject.scene;
             var waterfall = new GameObject(UniqueName(scene, river.name + " Waterfall"));
-            Undo.RegisterCreatedObjectUndo(waterfall, "Add Waterfall");
             waterfall.transform.SetParent(WaterGroup(scene), false);
             waterfall.AddComponent<MeshFilter>();
             var renderer = waterfall.AddComponent<MeshRenderer>();
@@ -47,6 +46,7 @@ namespace Mmorpg.Client.Editor
             serialized.FindProperty("river").objectReferenceValue = river;
             serialized.FindProperty("landing").objectReferenceValue = WaterBelow(river);
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            Undo.RegisterCreatedObjectUndo(waterfall, "Add Waterfall");
             Selection.activeGameObject = waterfall;
             return shape;
         }
@@ -89,7 +89,6 @@ namespace Mmorpg.Client.Editor
             where T : WaterSurfaceShape
         {
             var body = new GameObject(UniqueName(scene, name));
-            Undo.RegisterCreatedObjectUndo(body, "Add " + name);
             body.transform.SetParent(WaterGroup(scene), false);
             body.transform.position = position;
 
@@ -108,6 +107,7 @@ namespace Mmorpg.Client.Editor
             water.FindProperty("kind").enumValueIndex = (int)kind;
             water.ApplyModifiedPropertiesWithoutUndo();
             var shape = body.AddComponent<T>();
+            Undo.RegisterCreatedObjectUndo(body, "Add " + name);
             Selection.activeGameObject = body;
             WorldBuilder.Rebuild(scene);
             return shape;
@@ -116,6 +116,11 @@ namespace Mmorpg.Client.Editor
         // The Water group below the collision root, so the bake reads the water, or below the
         // scene's root without one.
         private static Transform WaterGroup(Scene scene)
+        {
+            return Group(scene, WaterGroupName);
+        }
+
+        private static Transform Group(Scene scene, string name)
         {
             Transform root = null;
             foreach (var candidate in scene.GetRootGameObjects())
@@ -128,16 +133,20 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            var existing = root != null
-                ? root.Find(WaterGroupName)
-                : scene.GetRootGameObjects().FirstOrDefault(candidate => candidate.name == WaterGroupName)?.transform;
-            if (existing != null)
+            var siblings = root != null ? root.Cast<Transform>() : scene.GetRootGameObjects().Select(item => item.transform);
+            foreach (var sibling in siblings)
             {
-                return existing;
+                if (sibling.TryGetComponent<WorldBuilderGroup>(out var marker) && marker.Category == name)
+                {
+                    return sibling;
+                }
             }
 
-            var group = new GameObject(WaterGroupName);
-            Undo.RegisterCreatedObjectUndo(group, "Add Water Group");
+            var groupName = root != null ? GameObjectUtility.GetUniqueNameForSibling(root, name) : UniqueName(scene, name);
+            var group = new GameObject(groupName, typeof(WorldBuilderGroup));
+            var serialized = new SerializedObject(group.GetComponent<WorldBuilderGroup>());
+            serialized.FindProperty("category").stringValue = name;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
             if (root != null)
             {
                 group.transform.SetParent(root, false);
@@ -147,6 +156,7 @@ namespace Mmorpg.Client.Editor
                 SceneManager.MoveGameObjectToScene(group, scene);
             }
 
+            Undo.RegisterCreatedObjectUndo(group, "Add " + name + " Group");
             return group.transform;
         }
 

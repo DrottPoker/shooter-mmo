@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Mmorpg.Client.Editor
 {
     // What the World Builder changed in a terrain, so it can take that back before it shapes the
-    // terrain again: for every heightmap sample it lowered, the height before and the height it
+    // terrain again: for every heightmap sample it changed, the height before and the height it
     // wrote, and for every alphamap cell it painted, the weights before, by terrain layer, and how
     // much of the bed it painted. A sample that no longer holds what it wrote was changed by hand
     // since and keeps that change. Terrain data that is an asset keeps its state in a hidden part of that asset,

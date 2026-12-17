@@ -60,9 +60,9 @@ How to work on a part of the project.
 
 - [Local Development](LOCAL_DEVELOPMENT.md) and [Manual Testing](MANUAL_TESTING.md).
 - [Art Pipeline](ART_PIPELINE.md): 3D models from Blender to Unity, with every how-to.
-- [Development Worlds](DEVELOPMENT_WORLDS.md): the two development maps, how they are
-  rebuilt, and the World Builder that makes a World's water and the beds it carves into
-  the terrain from shapes.
+- [Development Worlds](DEVELOPMENT_WORLDS.md) covers the two development maps,
+  how to rebuild them and how to use the World Builder to sculpt terrain and
+  place water, props and spawns by hand or by script.
 - [Deployment](DEPLOYMENT.md): the runbook: the server images, the production-like stack, every
   setting that must be set, ports, TLS, updates, backups, sizing, and what is not there yet.
 - [Monitoring](MONITORING.md): metrics, logs, traces, dashboards, alerts, and the local

@@ -3,9 +3,9 @@
 The repository has two development Worlds: a test World with a zone for every
 developed feature, and a stress arena that keeps every player and actor in one
 interest radius. This document describes what each one is for, their layouts,
-how their scenes are composed, rebuilt, and baked, the World Builder, which makes
-a World's water and the beds it carves into the terrain from shapes, and the
-rules for authoring buildings that open, World collision, and water.
+how their scenes are composed, rebuilt and baked, how to use the
+[World Builder](#world-builder) by hand or by script, and the rules for
+authoring buildings that open, World collision and water.
 
 A World is reusable content. A shard references one World at a time and may
 change that reference only while the shard is fully offline and drained; see
@@ -31,8 +31,9 @@ maps each World id to its scene, and both scenes are Addressables World scenes.
 Build Profiles contain only LoginMenu and CharacterSelect; see
 [Scene And UI Flow](UNITY_CLIENT_ARCHITECTURE.md#scene-and-ui-flow).
 
-Both scenes are built by checked-in editor builders, so neither is edited by
-hand. Each World's content lives in `content/worlds/<WorldId>`:
+Checked-in Editor builders own the base layouts. Use the
+[World Builder](#world-builder) for hand-built additions. Each World's content
+lives in `content/worlds/<WorldId>`.
 
 - `world.json` is the only source of the spawn, the playable bounds, the
   places, and the transitions between them. Its bounds hold every place: the
@@ -819,17 +820,18 @@ client's bootstrap at runtime; see
 ## Rebuild And Bake Workflow
 
 The builders in `src/Client/Assets/Editor/DevelopmentWorlds` reproduce each
-environment completely. A builder first runs Sync Rooms To Manifest for its
+base layout. A builder first runs Sync Rooms To Manifest for its
 World, which writes the underground places and their transitions from the room
 maps into `world.json`, as
 [Underground Room Authoring](#underground-room-authoring) describes, and then
 loads the manifest. It opens its scene, configures
 `WorldCollisionAuthoring` on the `Environment` root (the World id, chunk size
-`32`, the root itself as collision root, and layer mask `3`), replaces every
-child of `Environment`, moves `Gameplay/PlayerSpawn` to the spawn and facing in
+`32`, the root itself as collision root, and layer mask `3`), keeps direct
+children of `Environment` marked with `WorldBuilderGroup`, replaces the other
+children, moves `Gameplay/PlayerSpawn` to the spawn and facing in
 the World's `world.json`, writes the places and transitions of `world.json` to
 `Gameplay/Places` with the opening kind and click area that the layout names
-for every transition end, marks the environment static, the water bodies
+for every transition end, marks the generated environment static, the water bodies
 without `Batching Static`, and saves the scene. A layout that builds a
 transition end names its opening with `NameOpening`, or, for an arrival-only
 end, which has no volume to find it by, with `NameArrivalOpening`; a rebuild
@@ -905,11 +907,11 @@ scene, the scene is opened once and baked once for each of those Worlds, and its
 `WorldCollisionAuthoring` World id must be one of them.
 `MMORPG > Tools > World Collision > Bake Open Scene` bakes only the open scene.
 
-Before it reads a scene, the bake rebuilds the scene's water and the beds it
-carves from its [World Builder](#world-builder) shapes, so it bakes what the
+Before it reads a scene, the bake rebuilds the terrain and water from the
+scene's [World Builder](#world-builder) shapes, so it bakes what the
 shapes describe, and it stops with a red error at every error the World
 Builder's validation finds. `Bake World Scenes` saves a scene, and the assets,
-whose water it had to rebuild; after `Bake Open Scene`, save the scene with
+whose shapes it had to rebuild. After `Bake Open Scene`, save the scene with
 `File > Save` to keep the rebuilt water and terrain.
 
 The bake reads the enabled, non-trigger BoxColliders, non-convex MeshColliders,
@@ -1887,36 +1889,97 @@ These rules apply to every World scene, including a future production map.
 
 ## World Builder
 
-The World Builder makes parts of a World from shapes, a few values each, that
-the Editor turns into what the World shows and bakes. Its shapes are the water,
-lakes, rivers, seas, and waterfalls, and the terrains that the water shapes. A
-shape is a component in the scene that does nothing in the game; only what it
-made takes part, such as a water body's surface mesh or the bed carved into a
-terrain. It works in every World scene, and the Development World 2 builder
-makes the waterside's water and its beds with it.
+Open `MMORPG > Tools > World Builder` with the scene to edit active in Edit
+Mode. Choose a tab and tool, then `Paint in Scene` or `Place in Scene`. Aim at
+the surface in the Scene view and click or drag. Alt leaves the mouse free for
+navigation. `Repeat` keeps the tool active. Esc ends placement and selects the
+last scene object. Ctrl+Z undoes one click or a whole drag.
 
-Open it with `MMORPG > Tools > World Builder`. The window works on the active
-scene:
+The pointer picks visible upward-facing colliders in the active scene and
+skips triggers. Use `Grid` to snap X and Z in meters and `Surface offset` to
+raise or sink props and water. For a known location, expand `Exact position`,
+enter world coordinates or choose `Use Scene pivot`, then click `Place at XYZ`.
+This bypasses picking, grid and offset. A tile always snaps to the tile grid.
 
-- `Add` puts a new lake, river, or sea at the middle of the Scene view, at that
-  height, below the `Water` group of the scene's collision root, which it
-  creates when needed. The new water gets a name and a body id of its own, such
-  as `lake-2`, the water material, and the static flags of water, without
-  `Batching Static` and `Occluder Static`. `Waterfall from the selected river`
-  lets the selected river fall from its last point into the highest lake, sea,
-  or other river below it. `Let water shape the selected terrain` adds a
-  `WorldBuilderTerrain` to the selected terrain; set its bed layer, such as sand.
-- `Shapes` lists the scene's shapes; choose one to select and frame it.
-- `Problems` lists what the validation finds; choose one to select its object.
-- `Rebuild` rebuilds the scene's water and the beds it carves, `Validate` checks
-  it again, and `Bake Collision` bakes the open scene, as `World Collision > Bake
-  Open Scene` does.
+### Placement
 
-Shape the selected shape with its handles in the Scene view and its values in
-the Inspector:
+- **Terrain**. In a saved scene choose `Tile` to lay a 128 m square of grass
+  at `Ground Y` with a sand bed layer. Centers are multiples of 128 m. Each
+  tile has a separate terrain asset below `Assets/Art/Worlds/<scene>`, one
+  height sample per meter, 16 m of room below ground and 48 m above. Tiles
+  reject overlap with other Unity terrains. Use empty ground and check for
+  existing floors or other colliders. Undo removes the tile object and keeps
+  the asset for redo. Adding tiles leaves the World's playable bounds alone.
+  Use `Raise`, `Lower` or `Level` on Unity Terrain, including the highlands and
+  waterside of Development World 2. Box and mesh floors keep their geometry.
+  Release to apply one editable stroke across all tiles it reaches. Hardness
+  sets the fraction of the radius at full strength. Level uses the first
+  point's height. A crossing within a single stroke counts once. Separate
+  strokes apply in hierarchy order before the water carves its beds.
+- **Water**. Place a `Lake`, `River` or `Sea` at the intended surface height.
+  Each gets a unique body id, such as `lake-2`, the water material and the
+  static flags of water, without `Batching Static` and `Occluder Static`.
+  `Waterfall from the selected river` sends its last point into the highest
+  water below it. For existing terrain, select it, choose `Let water shape the
+  selected terrain` and set the bed layer on `World Builder Terrain`.
+- **Props**. Place a greybox `Tree`, `Rock` or `Crate`, or choose a `Prefab`
+  or model from the Project window to place linked instances. Set yaw, scale
+  and spacing. Drag a row to preview its positions and release to place them.
+  Check prefab colliders against the [bake rules](#rebuild-and-bake-workflow).
+  For a tree or vein the player can gather from, use `Spawns > Node`.
+- **Spawns**. Open a registered World scene. Choose `Node`, `NPC` or `Mob`,
+  an actor and a point, group or area, or choose `Patrol` to start a path.
+  Each click adds an unsaved entry to that World's
+  [Spawn Authoring](../content/README.md#spawn-authoring) window. Review its
+  id, markers and settings there. Use `Save + Compile` before baking.
+  `Player` previews a change to the authoritative spawn in `world.json`.
+  Confirming writes the file immediately and moves `Gameplay/PlayerSpawn`.
+  Unity Undo cannot revert that file. Save the scene to keep the marker in
+  sync. To reverse the change, place the start at its old position and yaw.
+
+The window creates marked `Landscape`, `Water` and `Props` groups under the
+collision root or at scene level when there is no root. Keep the marked groups
+directly under `Environment` in the development Worlds. A full environment
+rebuild keeps these groups and reapplies their strokes. It replaces the
+generated objects, including edits to their components. Check references from
+hand-built objects to generated ones again after that rebuild.
+
+Search `Find shapes and props` and choose a result to select and frame it.
+`Problems` links to the object to fix. `Rebuild` reapplies the scene's terrain
+and water shapes. Use `Validate`, save the scene and changed assets, then use
+`Bake Collision` for the open World as in
+[Rebuild And Bake Workflow](#rebuild-and-bake-workflow).
+
+### Scripted edits
+
+Editor scripts can call the same placement methods in `Mmorpg.Client.Editor`.
+For example, in a saved scene with empty ground at the origin, the following
+adds one tile, a ridge and a tree beside it.
+
+```csharp
+var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+WorldBuilderCreate.AddTile(scene, Vector3.zero);
+var ridge = new[] { new Vector3(-12, 0, 0), new Vector3(12, 0, 0) };
+WorldBuilderCreate.AddStroke(scene, ridge, radius: 6, height: 3);
+WorldBuilderCreate.AddProp(scene, WorldProp.Tree, new Vector3(0, 0, 9));
+var issues = WorldBuilder.Validate(scene);
+```
+
+Use `AddLake`, `AddRiver`, `AddSea` or `AddWaterfall` for water. Change shape
+values through `SerializedObject` and call `WorldBuilder.Rebuild(scene)` after
+editing. In a registered World, `WorldBuilderSpawns.PlaceActor` takes the
+scene, entry kind, actor id, world position and yaw. It uses the same unsaved
+edits as the window. `SetPlayerStart` requires a confirmation callback.
+
+### Shapes
+
+The Editor turns scene components into terrain heights, layers and water
+meshes for the game and collision bake. Edit a selected shape with the Scene
+view handles and Inspector.
 
 | Shape | In the Scene view | Values |
 | --- | --- | --- |
+| `TerrainStroke` | Drag a point, Shift+click a segment to add a point or Ctrl+click a point to remove it. Move the whole object to move the stroke | Radius, hardness and a signed height in meters, or Level at the object's Y. Disable or delete a stroke to remove its effect |
 | `LakeShape` | Drag a point of the shore, Shift+click the shore to add a point there, and Ctrl+click a point to remove it | The shore, a closed outline in the object's X and Z, the size of the surface's cells, and how steeply its floor falls, to how deep, and over how wide a bank it meets the ground; the lake lies at the object's height |
 | `SeaShape` | The same for its outline | The outline inside the World, the cell size, how much it waves, over how much water the waves calm down, the horizon sides, how far it runs on beyond the World, the seabed's material and depth, and like a lake its floor and its beach |
 | `RiverShape` | Click a point to move it with a position handle and drag the cubes on its banks to set its width there, Shift+click the river's line to add a point there or a + past an end to lengthen it, and Ctrl+click a point to remove it | The points from its start to its end, each with the height of the surface, the width, depth, speed, and foam there; a curve or straight lines through them; the spacing of the surface's rows; how much slower the water flows at the banks; and over how wide a bank its channel meets the ground |
@@ -1935,8 +1998,8 @@ keeps falling out to the World's edge; to every river's channel, as deep as the
 river in its middle below its surface, also where that surface lies at the level
 of the lake or sea it starts or ends in, and rising smoothly to the edge of its
 water; and to every waterfall's pool. A bank rises from the shore, or from the edge of a river's
-water, to the ground around over the shape's bank width. The World Builder never
-raises the ground, so water above it leaves it as it is. Each cell of the
+water, to the ground around over the shape's bank width. Water never raises
+the ground, so water above it leaves it as it is. Each cell of the
 terrain's layer map takes the bed layer by the share of the cell that lies on a
 bed or a bank, so the bed blends into the ground around it.
 
@@ -1944,13 +2007,12 @@ The World Builder remembers the ground and the layers it changed in a hidden
 part of the terrain data asset, which builds leave out, so this record is saved,
 moved, and copied together with the terrain and never out of step with it. It
 remembers the layer weights by terrain layer, so adding, removing, or moving a
-terrain layer keeps them. Moving or removing water therefore gives the ground
-back. Sculpt and paint away from the water as usual; where water lies, a change
-by hand becomes the ground that the water carves and paints again, so a sample
-sculpted below the bed stays there. The water shapes a terrain only while it carries the component:
-removing it, `Give The Ground Back`, or an undo of adding it gives the whole
-terrain its ground back, an undo of the removal lets the water shape it again,
-and a disabled component leaves the terrain as it is. Terrain data that another
+terrain layer keeps them. Moving or removing a stroke or water gives the ground
+back. Changes in Unity's own terrain tools become the new base for strokes
+and water. Removing `WorldBuilderTerrain`, choosing `Give The Ground Back`
+or undoing its addition restores the ground under the water and keeps the
+strokes. Undoing removal lets water shape it again. Disabling the component
+freezes both water carving and strokes on that terrain. Terrain data that another
 terrain uses too, such as after a terrain object is duplicated, which keeps its
 terrain data, is never shaped or given back, since each terrain would carve it
 at its own place; give each terrain terrain data of its own. Terrains side by
@@ -1958,10 +2020,10 @@ side all reach a bed that ends at the edge they share, so they meet level there.
 
 The water meshes and the terrains are assets, which a scene's `Don't Save` does
 not take back along with the scene's own changes. So the World Builder notes
-each scene whose water or beds a rebuild changed until the scene is saved, in
+each scene whose water or terrain a rebuild changed until the scene is saved, in
 the Editor's preferences, which a compile, Play Mode, and a restart keep. A
 moment after a noted scene closes without being saved, the World Builder
-rebuilds its water and beds from the saved scene, opening the scene beside the
+rebuilds its terrain and water from the saved scene, opening the scene beside the
 open ones for that and closing it again, and when the Editor quit or stopped
 with such a scene, it does so the next time the Editor starts. After `Save As`,
 what the World Builder made belongs to the scene under its new name, so the old
@@ -1998,7 +2060,7 @@ water at once, because water shapes the water it meets:
   moves that edge; a scene without that component or manifest counts every
   collider.
 - A shape that is not complete, such as a waterfall without a landing or a
-  river with one point, shows nothing until it is. A disabled shape builds
+  river with one point, shows nothing until it is. A disabled water shape builds
   nothing, and what it made stays as it was: a disabled water shape keeps its
   water, and the bed below it as its values give it.
 
@@ -2017,7 +2079,9 @@ behind: the validation warns about every mesh below `Assets/Art/Worlds/<scene>`
 that no scene uses any more, neither a saved one nor one that is open, and
 `Remove Unused Meshes` moves them to the trash.
 
-The validation finds errors, which stop the collision bake, and warnings:
+Validation blocks baking for a stroke with invalid settings or shared terrain
+data. It warns if no terrain is in reach or terrain shaping is disabled.
+It also checks the water and scene assets.
 
 - Errors: a body id that is invalid or used twice; a water body with a collider,
   marked `Batching Static`, without the water shader, or with a mesh that is

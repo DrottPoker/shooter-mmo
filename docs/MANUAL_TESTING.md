@@ -5130,18 +5130,47 @@ checkout, so the script shows that it starts and stops both.
 
 ## World Builder
 
-The [World Builder](DEVELOPMENT_WORLDS.md#world-builder) is checked in the Unity
-Editor alone, without the stack, in a new scene that is never saved and in
-Development World 2, whose changes the check throws away again, so nothing is
-written to the project. The check does not sculpt or paint the terrain by hand,
-which changes the terrain data itself, and which `Don't Save` keeps.
+Check the [World Builder](DEVELOPMENT_WORLDS.md#world-builder) in Unity Edit
+Mode without the stack. With saved scenes and the Editor open, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
+from the repository root. All selected tests should pass.
+
+### Terrain, props and spawns
+
+1. Create a Basic (URP) scene and save it under a new unused name, for
+   example `Assets/BrushCheck.unity`. Open `MMORPG > Tools > World Builder`.
+   Choose `Terrain > Tile > Exact position`, enter `(0, 0, 0)` and click
+   `Place at XYZ`. Repeat at `(128, 0, 0)`. Expect two adjacent grass tiles.
+   The same position again gives an overlap message and leaves two tiles.
+2. Choose `Raise`, set height to 3 m, click `Paint in Scene`, drag across the
+   join at X 64 and press Esc. Expect one ridge with a continuous seam. Change
+   the stroke radius in the Inspector, disable and re-enable the stroke, then
+   use `Lower` and `Level`. Check that Ctrl+Z reverses one drag at a time.
+3. Use `Props > Tree`, spacing 5 m, then `Place in Scene`. Drag quickly over
+   about 30 m of flat grass. Expect a row with five meters between trunks.
+   Press Esc, search for `Tree`, choose a result and check that it is framed.
+   Ctrl+Z removes the whole row. Place a Project prefab with `Props > Prefab`.
+   It should retain its prefab link. Save and reopen the scene and click
+   `Rebuild`. The hill keeps its height and the prop stays in place.
+4. Open `Assets/Scenes/DevelopmentWorld2.unity`. Choose `Spawns > Node`, an
+   iron vein, `Point` and `Place in Scene`. Click clear ground in the quarry.
+   Expect a selected, unsaved entry for `development-world-2` in Spawn
+   Authoring. Undo the entry. Try `Spawns > Player` on clear surface ground
+   and cancel the confirmation. The spawn marker and files stay unchanged.
+5. Return to `Assets/Scenes/LoginMenu.unity`. Delete only the test scene
+   and its new `Assets/Art/Worlds/BrushCheck` folder in the Project window.
+
+### Water and discarded edits
+
+Use an unsaved scene, then Development World 2. Avoid Unity's native terrain
+tools here because their changes to terrain data survive `Don't Save`.
 
 1. Exit Play Mode, select `File > New Scene`, choose `Basic (URP)`, and click
    `Create`. Add `GameObject > 3D Object > Plane` and give it the position
    `(0, -3, 0)` and the scale `(12, 1, 12)`.
-2. Open `MMORPG > Tools > World Builder`. Click `Lake` and give the lake the
-   position `(0, 0, 0)`. Click `Sea` and give it `(-40, -1, 0)`. Click `River`
-   and give it `(0, 1.5, -14)`.
+2. Open `MMORPG > Tools > World Builder` and choose `Water > Lake`. Expand
+   `Exact position`, enter `(0, 0, 0)` and click `Place at XYZ`. Repeat with
+   `Sea` at `(-40, -1, 0)` and `River` at `(0, 1.5, -14)`.
 3. Select `Lake`. Drag a corner of its shore outward. Hold Shift and move the
    mouse along the shore, then click once. Select `Sea`, hold Ctrl, and click
    its points until three are left.
@@ -5195,7 +5224,7 @@ Expected result:
   Ctrl+Z brings the component back, and a moment later the beds and the sand
   are back as before.
 - After `Don't Save` in step 10 the Console shows `[WORLD BUILDER] Rebuilt the
-  water and beds of Assets/Scenes/DevelopmentWorld2.unity from the saved scene,
+  terrain and water of Assets/Scenes/DevelopmentWorld2.unity from the saved scene,
   since its unsaved changes were thrown away.`, and in step 11 the lake, its
   floor, its sand, and the foam where the waterfall lands are where they were
   before step 8. `git status` shows no changed file.

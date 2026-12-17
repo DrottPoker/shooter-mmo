@@ -83,6 +83,7 @@ namespace Mmorpg.Client.Editor
                 AssetDatabase.CreateAsset(terrainData, path);
             }
 
+            WorldBuilderTerrainState.Forget(terrainData);
             terrainData.heightmapResolution = HighlandsHeightmapResolution;
             terrainData.alphamapResolution = HighlandsAlphamapResolution;
             terrainData.size = HighlandsSize;

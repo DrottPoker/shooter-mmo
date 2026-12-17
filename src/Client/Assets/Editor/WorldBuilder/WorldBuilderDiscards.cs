@@ -88,7 +88,7 @@ namespace Mmorpg.Client.Editor
 
                     if (WorldBuilder.Rebuild(scene))
                     {
-                        Debug.Log("[WORLD BUILDER] Rebuilt the water and beds of " + path + " from the saved scene, since its unsaved changes were thrown away.");
+                        Debug.Log("[WORLD BUILDER] Rebuilt the terrain and water of " + path + " from the saved scene, since its unsaved changes were thrown away.");
                     }
                 }
                 finally

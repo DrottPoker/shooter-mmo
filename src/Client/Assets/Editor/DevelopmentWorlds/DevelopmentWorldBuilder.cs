@@ -14,8 +14,8 @@ using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Editor
 {
-    // Shared greybox toolkit for the development World builders. A builder replaces every
-    // child of the scene's Environment root, places PlayerSpawn, and writes the places and
+    // Shared greybox toolkit for the development World builders. A builder keeps the hand-built
+    // groups below Environment, replaces the layout, places PlayerSpawn, and writes the places and
     // transitions to Gameplay/Places from the World manifest, so the manifest stays the only
     // source of the spawn, the playable bounds, and the places. The look of every transition
     // end's opening is named by the builder that builds it. Other gameplay and actor content
@@ -124,10 +124,7 @@ namespace Mmorpg.Client.Editor
             }
 
             ConfigureAuthoring(environment, worldId);
-            for (var index = environment.transform.childCount - 1; index >= 0; index--)
-            {
-                UnityEngine.Object.DestroyImmediate(environment.transform.GetChild(index).gameObject);
-            }
+            ClearLayout(environment.transform);
 
             spawn.transform.localPosition = new Vector3(
                 manifest.spawn.x,
@@ -139,6 +136,18 @@ namespace Mmorpg.Client.Editor
                 environment,
                 manifest,
                 DevelopmentWorldPalette.Create(worldId, groundSize));
+        }
+
+        internal static void ClearLayout(Transform environment)
+        {
+            for (var index = environment.childCount - 1; index >= 0; index--)
+            {
+                var child = environment.GetChild(index);
+                if (!child.TryGetComponent<WorldBuilderGroup>(out _))
+                {
+                    UnityEngine.Object.DestroyImmediate(child.gameObject);
+                }
+            }
         }
 
         public static WorldManifestDocument LoadManifest(string worldId)
@@ -240,9 +249,17 @@ namespace Mmorpg.Client.Editor
 
         public void Finish(string logTag)
         {
+            if (Environment.GetComponentInChildren<WorldBuilderGroup>(true) != null)
+            {
+                WorldBuilder.Rebuild(Scene);
+            }
+
             foreach (var child in Environment.GetComponentsInChildren<Transform>(true))
             {
-                child.gameObject.isStatic = true;
+                if (child.GetComponentInParent<WorldBuilderGroup>(true) == null)
+                {
+                    child.gameObject.isStatic = true;
+                }
             }
 
             // Static batching would merge the water surfaces into one mesh that the client

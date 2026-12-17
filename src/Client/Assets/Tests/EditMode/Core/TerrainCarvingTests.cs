@@ -67,6 +67,70 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void AStrokeRaisesBothTilesOnceAndRestoresTheSeam()
+        {
+            var other = CreateTerrain(new Vector3(64f, 0f, 0f));
+            var path = new[] { new Vector3(48f, Ground, 30f), new Vector3(80f, Ground, 30f), new Vector3(55f, Ground, 30f) };
+            var stroke = WorldBuilderCreate.AddStroke(scene, path, 6f, 3f);
+
+            Assert.That(HeightAt(64f, 30f), Is.EqualTo(13f).Within(HeightTolerance));
+            Assert.That(other.terrainData.GetHeight(0, 30), Is.EqualTo(13f).Within(HeightTolerance));
+            Assert.That(HeightAt(60f, 34f), Is.InRange(10.1f, 12.9f), "soft edge");
+            Assert.That(HeightAt(60f, 36f), Is.EqualTo(Ground).Within(HeightTolerance));
+            Assert.That(WorldBuilder.Rebuild(scene), Is.False);
+            stroke.transform.position += Vector3.forward * 20f;
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(64f, 30f), Is.EqualTo(Ground).Within(HeightTolerance));
+            Assert.That(other.terrainData.GetHeight(0, 30), Is.EqualTo(Ground).Within(HeightTolerance));
+            Assert.That(HeightAt(60f, 50f), Is.EqualTo(13f).Within(HeightTolerance));
+            Object.DestroyImmediate(stroke.gameObject);
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(60f, 50f), Is.EqualTo(Ground).Within(HeightTolerance));
+            Assert.That(WorldBuilderTerrainState.Holds(other.terrainData), Is.False);
+        }
+
+        [Test]
+        public void LowerAndLevelComposeBeforeWaterAndOnlyWaterPaintsSand()
+        {
+            var center = new Vector3(32f, 12f, 32f);
+            var lower = WorldBuilderCreate.AddStroke(scene, new[] { center }, 16f, -3f, 1f);
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(7f).Within(HeightTolerance));
+            Assert.That(SandAt(32f, 32f), Is.Zero);
+            var level = WorldBuilderCreate.AddStroke(scene, new[] { center }, 10f, 0f, 1f, true);
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(12f).Within(HeightTolerance));
+            var lake = WorldBuilderCreate.AddLake(scene, new Vector3(32f, 10f, 32f));
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(8.2f).Within(HeightTolerance));
+            Assert.That(SandAt(32f, 32f), Is.GreaterThan(0.99f));
+            Assert.That(WorldBuilder.Rebuild(scene), Is.False);
+            lake.gameObject.SetActive(false);
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(12f).Within(HeightTolerance));
+            Assert.That(SandAt(32f, 32f), Is.Zero);
+            level.enabled = false;
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(7f).Within(HeightTolerance));
+            lower.enabled = false;
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(32f, 32f), Is.EqualTo(Ground).Within(HeightTolerance));
+        }
+
+        [Test]
+        public void StrokesWorkWithoutWaterAndDoNotWriteSharedGround()
+        {
+            Object.DestroyImmediate(terrain.GetComponent<WorldBuilderTerrain>());
+            var copy = Object.Instantiate(terrain.gameObject, world.transform);
+            var stroke = WorldBuilderCreate.AddStroke(scene, new[] { new Vector3(21f, Ground, 20f) }, 6f, 3f);
+            Assert.That(HeightAt(21f, 20f), Is.EqualTo(Ground).Within(HeightTolerance));
+            Assert.That(WorldBuilder.Validate(scene).Any(issue => issue.Target == stroke && issue.Severity == WorldBuilderIssueSeverity.Error), Is.True);
+            Object.DestroyImmediate(copy);
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(21f, 20f), Is.EqualTo(13f).Within(HeightTolerance));
+            Object.DestroyImmediate(stroke.gameObject);
+            WorldBuilder.Rebuild(scene);
+            Assert.That(HeightAt(21f, 20f), Is.EqualTo(Ground).Within(HeightTolerance));
+        }
+
+        [Test]
         public void ALakeCarvesItsFloorAndBankAndPaintsThemWithTheBedLayer()
         {
             // The default shore is 16 by 12 m, so the middle lies 6 m inside it.

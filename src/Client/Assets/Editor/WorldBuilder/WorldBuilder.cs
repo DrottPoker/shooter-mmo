@@ -8,11 +8,8 @@ using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Editor
 {
-    // Builds the parts of a World that shapes describe, such as lakes, rivers, seas, and
-    // waterfalls and the beds they carve into a terrain, from those shapes. It rebuilds everything
-    // of a scene at once, because one shape shapes another where they meet, and writes only what
-    // changes. The World Builder window, the collision bake, and the Development World builders
-    // use it; see docs/DEVELOPMENT_WORLDS.md under World Builder.
+    // The window, the collision bake and the development layouts share one scene rebuild.
+    // Terrain strokes and water shapes can affect each other where they meet.
     public static class WorldBuilder
     {
         // After every rebuild: the scene, and whether anything changed.
@@ -39,7 +36,7 @@ namespace Mmorpg.Client.Editor
             return changed;
         }
 
-        // The problems of the scene's water: errors, which stop the collision bake, and warnings.
+        // Errors stop the collision bake. Warnings are shown in the window.
         public static List<WorldBuilderIssue> Validate(Scene scene)
         {
             var issues = WaterValidation.Validate(WaterBodies(scene));
@@ -56,7 +53,8 @@ namespace Mmorpg.Client.Editor
                 {
                     issues.Add(new WorldBuilderIssue(
                         disabled,
-                        "The shape is disabled, so the World Builder builds nothing from it and what it made stays as it was.",
+                        disabled is TerrainStroke ? "This stroke is disabled and leaves the ground unchanged."
+                            : "The shape is disabled, so the World Builder builds nothing from it and what it made stays as it was.",
                         WorldBuilderIssueSeverity.Warning));
                 }
             }
@@ -69,12 +67,34 @@ namespace Mmorpg.Client.Editor
                 {
                     issues.Add(new WorldBuilderIssue(
                         shape,
-                        "A shape may only turn around the vertical axis and keeps a scale of 1, so its water lies level.",
+                        "A shape may only turn around the vertical axis and keeps a scale of 1.",
                         WorldBuilderIssueSeverity.Warning));
                 }
             }
 
             var shared = WorldBuilderAssets.SharedTerrainData(scene);
+            var terrains = WorldBuilderAssets.TerrainsOf(scene).Where(terrain => terrain.gameObject.activeInHierarchy).ToList();
+            foreach (var brush in TerrainBrush.Collect(scene, issues))
+            {
+                var reached = terrains.Where(brush.Reaches).ToList();
+                if (reached.Count == 0)
+                {
+                    issues.Add(new WorldBuilderIssue(brush.Stroke, "No terrain is within reach of this stroke.", WorldBuilderIssueSeverity.Warning));
+                }
+
+                foreach (var terrain in reached)
+                {
+                    if (shared.Contains(terrain.terrainData))
+                    {
+                        issues.Add(new WorldBuilderIssue(brush.Stroke, terrain.name + " shares terrain data. Give it its own data before sculpting."));
+                    }
+                    else if (terrain.TryGetComponent<WorldBuilderTerrain>(out var target) && !target.enabled)
+                    {
+                        issues.Add(new WorldBuilderIssue(target, "Enable World Builder Terrain to apply strokes.", WorldBuilderIssueSeverity.Warning));
+                    }
+                }
+            }
+
             foreach (var shaped in Shapes<WorldBuilderTerrain>(scene))
             {
                 var data = shaped.GetComponent<Terrain>().terrainData;

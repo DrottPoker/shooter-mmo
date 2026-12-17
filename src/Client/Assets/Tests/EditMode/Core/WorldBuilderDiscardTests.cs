@@ -54,6 +54,23 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void DiscardingAnUnsavedStrokeRestoresTheSavedRidge()
+        {
+            OpenSavedScene();
+            var point = new Vector3(44f, Ground, 44f);
+            WorldBuilderCreate.AddStroke(scene, new[] { point }, 4f, 3f);
+            EditorSceneManager.SaveScene(scene);
+            WorldBuilderCreate.AddStroke(scene, new[] { point }, 4f, -5f);
+            Assert.That(data.GetHeight(44, 44), Is.EqualTo(8f).Within(0.002f));
+
+            EditorSceneManager.CloseScene(scene, true);
+            WorldBuilderDiscards.Repair();
+
+            Assert.That(data.GetHeight(44, 44), Is.EqualTo(13f).Within(0.002f));
+            Assert.That(data.GetHeight(20, 20), Is.EqualTo(carved).Within(0.002f));
+        }
+
+        [Test]
         public void ThrowingAwayASceneRebuildsItsWaterAndBedsFromTheSavedScene()
         {
             OpenSavedScene();

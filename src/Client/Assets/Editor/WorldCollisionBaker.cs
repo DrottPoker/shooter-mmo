@@ -113,7 +113,7 @@ namespace Mmorpg.Client.Editor
                     {
                         EditorSceneManager.SaveScene(scene);
                         AssetDatabase.SaveAssets();
-                        Debug.Log("[WORLD COLLISION] Rebuilt the water and beds of " + plan.ScenePath + " from their shapes and saved them.");
+                        Debug.Log("[WORLD COLLISION] Rebuilt the terrain and water of " + plan.ScenePath + " from their shapes and saved them.");
                     }
 
                     foreach (var worldId in plan.WorldIds)
@@ -196,7 +196,7 @@ namespace Mmorpg.Client.Editor
             var scene = authoring.gameObject.scene;
             if (WorldBuilder.Rebuild(scene))
             {
-                Debug.Log("[WORLD COLLISION] Rebuilt the water and beds of scene '" + scene.name + "' from their shapes before baking.");
+                Debug.Log("[WORLD COLLISION] Rebuilt the terrain and water of scene '" + scene.name + "' from their shapes before baking.");
             }
 
             using var rooms = UndergroundRoomAssets.Attach(scene);
