@@ -711,7 +711,9 @@ def lay(case: dict) -> list[list[tuple]]:
     # toward.
     followed = list(body.hanging)
     if legs is not None:
-        down = _cross(legs.right, legs.forward)
+        # Unity fixtures use Y up. Blender supplies its posed downward axis explicitly
+        # because changing handedness reverses a cross product.
+        down = vector(case["down"]) if "down" in case else _cross(legs.right, legs.forward)
         lap = _lap_weight(legs, down)
         shin = min(_dot(down, _rotate(legs.turns[index], down)) for index in (Legs.SHIN_L, Legs.SHIN_R))
         motion = _smoothstep(0.0, 1.0 - HEEL_LIFT_DOT, math.sqrt(max(0.0, 1.0 - shin)))
@@ -735,8 +737,7 @@ def lay(case: dict) -> list[list[tuple]]:
             point = _add(point, _mul(directions[chain.bone_start + index], _length(_sub(body.hanging[particle + 1], body.hanging[particle]))))
             followed[particle + 1] = point
     positions = list(body.hanging)
-    # The hips' upright axis, which a skirt hangs around however the body lies, either way along it.
-    up = _normalized(_cross(legs.forward, legs.right)) if legs is not None else (0.0, 1.0, 0.0)
+    up = _normalized(_mul(down, -1.0)) if legs is not None else (0.0, 1.0, 0.0)
     surface = []
     for kind in ORDER:
         for chain in body.chains:

@@ -4718,8 +4718,14 @@ body's vertices as posed and in the bind pose, the legs' turns against the hips,
 the chains as they hang from their posed parents and in the bind pose with their
 neighbours, and the garment's reach about each particle, hands it to
 `cloth_core.lay`, and turns the chain bones to point at the laid particles. Both
-read their constants from the `cloth` section of the skeleton; see
-[Skeletons](#skeletons).
+read the shared rig settings from the `cloth` section of the skeleton.
+See [Skeletons](#skeletons).
+
+Blender supplies the hips' posed down direction explicitly. Exchanging
+Unity's Y and Z axes reverses handedness, so taking the same cross product
+in both coordinate systems would push a folded skirt through the knees in
+one of them. The Python tests also lay a seated Unity fixture in Blender
+coordinates and check every particle after the axis swap.
 
 `MMORPG > Tools > Art Pipeline > Write Cloth Fixtures` captures both bodies in
 the robe, the cloak, and both, in frames of their clips, in leg poses set by

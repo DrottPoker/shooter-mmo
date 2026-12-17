@@ -251,7 +251,8 @@ def _legs(arm: bpy.types.Object) -> dict:
             turns.append({"x": turn.x, "y": turn.y, "z": turn.z, "w": turn.w})
     forward = carried @ Vector((0.0, 1.0, 0.0))
     return {"hasLegs": True, "hips": _plain(hips.head), "forward": _plain(forward),
-            "right": _plain(carried @ _level_right(arm)), "legTurns": turns}
+            "right": _plain(carried @ _level_right(arm)), "down": _plain(carried @ Vector((0.0, 0.0, -1.0))),
+            "legTurns": turns}
 
 
 def _segment_of(arm: bpy.types.Object, names: list[str], index: int) -> tuple[Vector, Vector]:
