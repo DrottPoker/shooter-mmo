@@ -80,12 +80,23 @@ namespace Mmorpg.Client.Editor
         // with every error, among them the validator's when the result is no valid World.
         public static UndergroundRoomSyncResult Compute(string worldDirectory)
         {
+            return Compute(worldDirectory, LoadMaps(worldDirectory), out _);
+        }
+
+        internal static UndergroundRoomSyncResult Compute(string worldDirectory, IReadOnlyList<UndergroundRoomMap> maps,
+            out UndergroundRoomWorldPlan plan, float? extendNorthTo = null)
+        {
             var manifestPath = Path.Combine(worldDirectory, WorldManifestFormat.FileName);
             var original = File.ReadAllText(manifestPath);
             var tree = UndergroundRoomJson.Parse(original);
             var manifest = JsonUtility.FromJson<WorldManifestDocument>(original);
-            var maps = LoadMaps(worldDirectory);
-            var plan = UndergroundRoomPlanner.Plan(maps, manifest.groundHeight, manifest.places);
+            if (extendNorthTo.HasValue && extendNorthTo.Value > manifest.bounds.maximumZ)
+            {
+                manifest.bounds.maximumZ = extendNorthTo.Value;
+                tree.Get("bounds").Set("maximumZ", UndergroundRoomJson.Number(extendNorthTo.Value));
+            }
+
+            plan = UndergroundRoomPlanner.Plan(maps, manifest.groundHeight, manifest.places);
             var errors = new List<string>();
             CheckRooms(manifest, plan, manifestPath, errors);
             var removals = new List<string>();
@@ -143,7 +154,7 @@ namespace Mmorpg.Client.Editor
             string roomListPath = null;
             string roomList = null;
             var roomListChanged = false;
-            if (Directory.Exists(mapDirectory))
+            if (Directory.Exists(mapDirectory) || maps.Count > 0)
             {
                 roomListPath = Path.Combine(mapDirectory, RoomListName);
                 roomList = RoomList(manifest.worldId, plan);
@@ -507,7 +518,7 @@ namespace Mmorpg.Client.Editor
 
         // The distance between two rectangles, 0 when they overlap or touch, as the World
         // manifest's validator measures it.
-        private static float Distance(WorldBoundsDocument first, WorldBoundsDocument second)
+        internal static float Distance(WorldBoundsDocument first, WorldBoundsDocument second)
         {
             var x = Math.Max(0d, Math.Max(first.minimumX - (double)second.maximumX, second.minimumX - (double)first.maximumX));
             var z = Math.Max(0d, Math.Max(first.minimumZ - (double)second.maximumZ, second.minimumZ - (double)first.maximumZ));

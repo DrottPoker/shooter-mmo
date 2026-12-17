@@ -60,6 +60,23 @@ namespace Mmorpg.Client.Editor
         // Unlit black: the void outside underground rooms and the dark that an opening ends in.
         public Material Void { get; private set; }
 
+        // A single room rebuild only needs the existing entrance and foundation materials.
+        internal static DevelopmentWorldPalette ForRoom()
+        {
+            return new DevelopmentWorldPalette
+            {
+                Void = Load(VoidMaterialPath),
+                Rock = Load(MaterialDirectory + "/M_DevelopmentWorld_Rock.mat"),
+                Trunk = Load(MaterialDirectory + "/M_DevelopmentWorld_Trunk.mat")
+            };
+
+            static Material Load(string path)
+            {
+                var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                return material != null ? material : throw new System.InvalidOperationException("Missing " + path);
+            }
+        }
+
         // The ground material is per World, because its grid tiling follows the ground size.
         public static DevelopmentWorldPalette Create(string worldId, float groundSize)
         {

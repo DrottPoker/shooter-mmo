@@ -293,6 +293,9 @@ at column `c`, row `r` of a map of `n` rows spans x from `2c` to `2c + 2` and z
 from `2(n - 1 - r)` to `2(n - r)`, and a cell of level `l` has its floor at
 `0.5 l` m.
 
+[World Builder](../docs/DEVELOPMENT_WORLDS.md#underground) can paint a cave
+and connect its surface entrances directly in this format.
+
 For a cave, draw the outline with `#` and `.` and set `"roundCorners": true`
 beside `"kit": "Cave"`. The builder cuts a diagonal through a wide floor
 corner or opens half a cell at a thick rock corner. It looks for three

@@ -7050,6 +7050,12 @@ How to run the suites, in the Editor or headless, is in
   The movement determinism tests catch a missing cast.
 - Keep authored collision in `WorldData`; never duplicate scene geometry as
   hand-maintained server constants.
+- Keep [cave editing](DEVELOPMENT_WORLDS.md#underground) in the editor.
+  The room map owns the data. A temporary `CaveDraft` records Undo and
+  `CavePreview` draws a mesh for the selected room using its derived grid.
+  Brush input never exports assets or bakes collision. `CaveRoomBuild`
+  validates the World plan on apply and reuses the room builder and per-room
+  Addressables export. Keep the full collision bake separate from painting.
 - Make a part of a World that a few values describe, such as a lake, a
   [World Builder](DEVELOPMENT_WORLDS.md#world-builder) shape: a
   `WorldBuilderShape` in `Mmorpg.Client.Worlds` that holds only its values and

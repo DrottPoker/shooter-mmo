@@ -43,6 +43,7 @@ namespace Mmorpg.Client.Editor
 
         // A string's or a number's text as written, a string with its quotes and escapes.
         public string Text { get; }
+        public int StringStart { get; private set; }
 
         // An object's keys and values in their order.
         public IReadOnlyList<KeyValuePair<string, UndergroundRoomJson>> Members
@@ -179,6 +180,11 @@ namespace Mmorpg.Client.Editor
             }
 
             items.Add(value);
+        }
+
+        public void ReplaceString(int index, string value)
+        {
+            items[index] = FromString(value);
         }
 
         public void Clear()
@@ -352,7 +358,10 @@ namespace Mmorpg.Client.Editor
                     case '"':
                         var start = position;
                         ReadStringValue();
-                        return new UndergroundRoomJson(UndergroundRoomJsonKind.String, text.Substring(start, position - start));
+                        return new UndergroundRoomJson(UndergroundRoomJsonKind.String, text.Substring(start, position - start))
+                        {
+                            StringStart = start
+                        };
                     case 't':
                         ReadWord("true");
                         return new UndergroundRoomJson(UndergroundRoomJsonKind.True, null);

@@ -54,8 +54,12 @@ namespace Mmorpg.Client.Editor
         private WorldActorSpawnEntryKind entryKind;
         private string worldId;
 
-        public WorldBuilderPlacement(VisualElement parent, Action refresh, Action addWaterfall, Action enableTerrain)
+        private readonly WorldBuilderCaves caves;
+        private readonly VisualElement palette;
+
+        public WorldBuilderPlacement(VisualElement parent, Action refresh, Action addWaterfall, Action enableTerrain, WorldBuilderCaves caves)
         {
+            this.caves = caves;
             this.refresh = refresh;
             var tabs = Row();
             parent.Add(tabs);
@@ -65,7 +69,7 @@ namespace Mmorpg.Client.Editor
             AddTab(tabs, "Props", Tool.Tree, Tool.Rock, Tool.Crate, Tool.Prefab);
             AddTab(tabs, "Spawns", Tool.Node, Tool.Npc, Tool.Mob, Tool.Patrol, Tool.Player);
 
-            var palette = ContentToolStyles.CreateSection("Placement");
+            palette = ContentToolStyles.CreateSection("Placement");
             palette.Add(modes);
             palette.Add(options);
             var actions = Row();
@@ -109,6 +113,19 @@ namespace Mmorpg.Client.Editor
             waterActions.Add(shapeTerrain);
             palette.Add(waterActions);
             parent.Add(palette);
+            var underground = new Button { text = "Underground", name = "tab-Underground" };
+            tabs.style.flexWrap = Wrap.Wrap;
+            tabs.Add(underground);
+            var rooms = ContentToolStyles.CreateSection("Underground");
+            rooms.style.display = DisplayStyle.None;
+            parent.Add(rooms);
+            underground.clicked += () =>
+            {
+                Stop();
+                Highlight(tabs, underground);
+                palette.style.display = DisplayStyle.None;
+                caves.Show(rooms);
+            };
             SelectTab(tabs, tabs[0], terrainTools);
         }
 
@@ -133,6 +150,8 @@ namespace Mmorpg.Client.Editor
 
         private void SelectTab(VisualElement tabs, VisualElement tab, Tool[] choices)
         {
+            caves.Hide();
+            palette.style.display = DisplayStyle.Flex;
             Highlight(tabs, tab);
             modes.Clear();
             foreach (var choice in choices)

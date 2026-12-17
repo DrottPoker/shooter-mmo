@@ -148,9 +148,17 @@ namespace Mmorpg.Client.Editor
         // Validate, as is a key the format needs and the file lacks.
         public static UndergroundRoomMap Load(string path)
         {
-            var text = File.ReadAllText(path);
+            return Parse(path, File.ReadAllText(path));
+        }
+
+        internal static UndergroundRoomMap Parse(string path, string text)
+        {
+            return Parse(path, text, out _);
+        }
+
+        internal static UndergroundRoomMap Parse(string path, string text, out UndergroundRoomDocument document)
+        {
             UndergroundRoomJson tree;
-            UndergroundRoomDocument document;
             try
             {
                 tree = UndergroundRoomJson.Parse(text);

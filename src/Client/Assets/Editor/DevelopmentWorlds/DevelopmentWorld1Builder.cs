@@ -50,6 +50,13 @@ namespace Mmorpg.Client.Editor
             BuildGatheringField(builder);
             BuildWolfPen(builder);
             BuildPlatform(builder);
+            if (UndergroundRoomBuilder.MappedPlaceIds(WorldId).Count > 0)
+            {
+                const string directory = "Assets/Art/Terrain/DevelopmentWorld1";
+                UndergroundRoomAssets.EnsureFolder(directory);
+                UndergroundRoomBuilder.BuildRooms(builder, directory);
+            }
+
             builder.Finish("DEVELOPMENT WORLD 1");
         }
 

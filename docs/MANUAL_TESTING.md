@@ -5147,8 +5147,35 @@ checkout, so the script shows that it starts and stops both.
 
 Check the [World Builder](DEVELOPMENT_WORLDS.md#world-builder) in Unity Edit
 Mode without the stack. With saved scenes and the Editor open, run
-`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter WorldBuilderCaveTests,WorldBuilderPlacementTests,TerrainCarvingTests,WorldActorSpawnAuthoringViewTests`
 from the repository root. All selected tests should pass.
+
+### Cave painting and entrances
+
+Use a disposable checkout for the save and bake steps. They create real
+World content. Open `Assets/Scenes/DevelopmentWorld2.unity` in Edit Mode
+and choose `MMORPG > Tools > World Builder > Underground`.
+
+1. Open `meadow-rift`. Check the blue water and gold openings. Drag Fill
+   over dry floor and water. Only eligible dry floor changes. Undo and
+   redo the stroke. Preview the walls and return to the surface with Esc.
+   Discard. Expect no map, scene or prefab changes.
+2. Choose New cave with the default size and a north-facing Mouth. Choose
+   Place entrance in Scene and click level ground near (62, 0, -138).
+   Drag Carve east from the starter chamber, then Fill a corner. Undo
+   the fill. Toggle Organic corners and Grid. Expect the same endpoints,
+   a continuous passage and no disk changes.
+3. Apply room. Reopen the new map and verify the passage. Add a Hatch
+   on a straight rock edge at the far end, then pick ground near
+   (80, 0, -138). Apply room. Locate and move the hatch to (80, 0, -142).
+   Apply + Bake. Check `git status --short` for the map, list, manifest,
+   scene, room assets, Addressables entry and collision. Existing room
+   prefabs should be untouched.
+4. Start the [local stack](LOCAL_DEVELOPMENT.md) with the new bake.
+   In Play Mode walk into the mouth, follow the passage and leave by
+   the ladder. Expect to arrive outside the moved hatch. Walk back the
+   other way. Check that the client loads only the current room and
+   releases it on the surface.
 
 ### Terrain, props and spawns
 

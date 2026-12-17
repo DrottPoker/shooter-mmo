@@ -170,7 +170,7 @@ namespace Mmorpg.Client.Editor
 
         // The authored World id names the scene's own World. A reusable scene is baked
         // for every catalog World that uses it, so the authored id must be one of them.
-        private static CollisionWorldBakeResult BakeActiveScene(
+        internal static CollisionWorldBakeResult BakeActiveScene(
             string targetWorldId = null,
             IReadOnlyCollection<string> sceneWorldIds = null)
         {
@@ -684,7 +684,7 @@ namespace Mmorpg.Client.Editor
         // Writes every file to a temporary sibling first and then swaps them in with
         // backups, restoring the previous files if any swap fails. Unity ignores .tmp
         // files, so partial output is never imported.
-        private static void ReplaceFilesAtomically(IReadOnlyList<KeyValuePair<string, byte[]>> writes)
+        internal static void ReplaceFilesAtomically(IReadOnlyList<KeyValuePair<string, byte[]>> writes, Action finish = null)
         {
             var temporaryPaths = new List<string>();
             var committed = new List<KeyValuePair<string, string>>();
@@ -712,6 +712,8 @@ namespace Mmorpg.Client.Editor
                         committed.Add(new KeyValuePair<string, string>(target, null));
                     }
                 }
+
+                finish?.Invoke();
             }
             catch
             {

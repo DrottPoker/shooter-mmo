@@ -20,6 +20,7 @@ namespace Mmorpg.Client.Editor
         private readonly List<WorldBuilderIssue> issues = new List<WorldBuilderIssue>();
         private Label sceneLabel;
         private WorldBuilderPlacement placement;
+        [SerializeField] private WorldBuilderCaves caves = new WorldBuilderCaves();
         private ToolbarSearchField search;
         private Label count;
         private Button bakeButton;
@@ -40,6 +41,12 @@ namespace Mmorpg.Client.Editor
 
         private void OnEnable()
         {
+            caves.Bind(dirty =>
+            {
+                hasUnsavedChanges = dirty;
+                saveChangesMessage = "Apply the edited cave to its World before closing?";
+            });
+            Undo.undoRedoPerformed += caves.OnUndo;
             EditorApplication.hierarchyChanged += ScheduleRefresh;
             EditorSceneManager.activeSceneChangedInEditMode += OnActiveSceneChanged;
             Selection.selectionChanged += UpdateButtons;
@@ -51,6 +58,8 @@ namespace Mmorpg.Client.Editor
 
         private void OnDisable()
         {
+            Undo.undoRedoPerformed -= caves.OnUndo;
+            caves.Hide();
             EditorApplication.hierarchyChanged -= ScheduleRefresh;
             EditorSceneManager.activeSceneChangedInEditMode -= OnActiveSceneChanged;
             Selection.selectionChanged -= UpdateButtons;
@@ -63,16 +72,50 @@ namespace Mmorpg.Client.Editor
 
         private void DrawScene(SceneView view)
         {
-            placement?.DrawScene(view);
+            if (caves.Visible)
+            {
+                caves.DrawScene(view);
+            }
+            else
+            {
+                placement?.DrawScene(view);
+            }
+        }
+
+        public override void SaveChanges()
+        {
+            caves.Apply(false);
+            base.SaveChanges();
+        }
+
+        public override void DiscardChanges()
+        {
+            caves.Discard();
+            base.DiscardChanges();
+        }
+
+        private void OnDestroy()
+        {
+            caves.Discard();
         }
 
         private void OnBecameInvisible()
         {
+            caves.Stop();
             placement?.Stop();
         }
 
         private void OnPlayModeChanged(PlayModeStateChange state)
         {
+            if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                caves.SceneChanged();
+            }
+            else
+            {
+                caves.Stop();
+            }
+
             placement?.Stop();
             ScheduleRefresh();
         }
@@ -90,7 +133,7 @@ namespace Mmorpg.Client.Editor
             scroll.Add(heading);
             sceneLabel = ContentToolStyles.CreateHint(string.Empty);
             scroll.Add(sceneLabel);
-            placement = new WorldBuilderPlacement(scroll, ScheduleRefresh, AddWaterfall, ShapeSelectedTerrain);
+            placement = new WorldBuilderPlacement(scroll, ScheduleRefresh, AddWaterfall, ShapeSelectedTerrain, caves);
 
             var browser = ContentToolStyles.CreateSection("Find shapes and props");
             var filter = Row();
@@ -239,6 +282,7 @@ namespace Mmorpg.Client.Editor
 
         private void OnActiveSceneChanged(Scene previous, Scene next)
         {
+            caves.SceneChanged();
             placement?.SceneChanged();
             ScheduleRefresh();
         }
