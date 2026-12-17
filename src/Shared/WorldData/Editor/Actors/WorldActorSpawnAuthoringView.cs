@@ -6,6 +6,7 @@ using Mmorpg.WorldData.Editor.ContentTools;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace Mmorpg.WorldData.Editor.Actors
@@ -31,6 +32,7 @@ namespace Mmorpg.WorldData.Editor.Actors
         private readonly WorldActorEditorService service;
         private readonly ContentUndoState undoState;
         private readonly Func<WorldActorEditorWorkspace> loadWorkspace;
+        private readonly Func<bool> matchesScene;
         private readonly ContentToolLayout toolLayout;
         private readonly ContentListPane<WorldActorSpawnEntry> list;
         private readonly Button duplicateButton;
@@ -47,11 +49,13 @@ namespace Mmorpg.WorldData.Editor.Actors
         public WorldActorSpawnAuthoringView(
             WorldActorEditorService service,
             ContentUndoState undoState,
-            Func<WorldActorEditorWorkspace> loadWorkspace = null)
+            Func<WorldActorEditorWorkspace> loadWorkspace = null,
+            Func<bool> matchesScene = null)
         {
             this.service = service ?? throw new ArgumentNullException(nameof(service));
             this.undoState = undoState ? undoState : throw new ArgumentNullException(nameof(undoState));
             this.loadWorkspace = loadWorkspace ?? service.Load;
+            this.matchesScene = matchesScene ?? (() => true);
             style.flexGrow = 1f;
 
             toolLayout = new ContentToolLayout(300f);
@@ -252,7 +256,29 @@ namespace Mmorpg.WorldData.Editor.Actors
                 return;
             }
 
-            var pivot = ScenePivot();
+            if (!matchesScene())
+            {
+                toolLayout.SetStatus("Open the scene for " + service.Paths.WorldId + " to place an entry.", HelpBoxMessageType.Warning);
+                return;
+            }
+
+            AddEntry(kind, ScenePivot(), FirstActorId(), 0f);
+        }
+
+        // The World Builder places a chosen actor in the same unsaved session as the list.
+        public void AddEntry(WorldActorSpawnEntryKind kind, Vector3 pivot, string actorId, float yaw)
+        {
+            if (workspace == null || session == null)
+            {
+                throw new InvalidOperationException("Load the spawn content before placing an entry.");
+            }
+
+            if (kind != WorldActorSpawnEntryKind.PatrolPath && !string.IsNullOrEmpty(actorId)
+                && !workspace.Catalog.actors.Any(actor => actor.id == actorId))
+            {
+                throw new ArgumentException("No actor named '" + actorId + "' is loaded. Refresh the actor list.");
+            }
+
             var spawns = workspace.Spawns;
             string key = null;
             session.Change("New " + WorldActorSpawnEntry.Label(kind).ToLowerInvariant(), () =>
@@ -263,7 +289,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                         var point = new WorldActorEditorSpawnPoint
                         {
                             id = CreateUniqueSpawnId(IdPrefix() + ".new_point"),
-                            actorId = FirstActorId(),
+                            actorId = actorId,
+                            yawDegrees = yaw,
                             x = pivot.x,
                             y = pivot.y,
                             z = pivot.z,
@@ -276,7 +303,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                         var group = new WorldActorEditorSpawnGroup
                         {
                             id = CreateUniqueSpawnId(IdPrefix() + ".new_group"),
-                            actorId = FirstActorId(),
+                            actorId = actorId,
+                            yawDegrees = yaw,
                             centerX = pivot.x,
                             centerY = pivot.y,
                             centerZ = pivot.z,
@@ -289,7 +317,8 @@ namespace Mmorpg.WorldData.Editor.Actors
                         var area = new WorldActorEditorSpawnArea
                         {
                             id = CreateUniqueSpawnId(IdPrefix() + ".new_area"),
-                            actorId = FirstActorId(),
+                            actorId = actorId,
+                            yawDegrees = yaw,
                             minimumX = pivot.x - 2f,
                             minimumZ = pivot.z - 2f,
                             maximumX = pivot.x + 2f,
@@ -464,6 +493,12 @@ namespace Mmorpg.WorldData.Editor.Actors
         // by default it raycasts against the open scene's colliders.
         public int GroundSnapSelected(Func<Vector3, float?> groundHeight = null)
         {
+            if (!matchesScene())
+            {
+                toolLayout.SetStatus("Open the scene for " + service.Paths.WorldId + " to snap to ground.", HelpBoxMessageType.Warning);
+                return 0;
+            }
+
             var selection = list.Selection;
             if (workspace == null || selection.Count == 0)
             {
@@ -1147,9 +1182,11 @@ namespace Mmorpg.WorldData.Editor.Actors
         private static float? RaycastGround(Vector3 position)
         {
             var origin = position + (Vector3.up * GroundProbeHeight);
-            return Physics.Raycast(origin, Vector3.down, out var hit, GroundProbeHeight * 2f, Physics.AllLayers, QueryTriggerInteraction.Ignore)
-                ? hit.point.y
-                : (float?)null;
+            var scene = SceneManager.GetActiveScene();
+            return Physics.RaycastAll(origin, Vector3.down, GroundProbeHeight * 2f, Physics.AllLayers, QueryTriggerInteraction.Ignore)
+                .Where(hit => hit.collider.gameObject.scene == scene)
+                .OrderBy(hit => hit.distance)
+                .Select(hit => (float?)hit.point.y).FirstOrDefault();
         }
 
         private static Vector3 ScenePivot()
@@ -1190,7 +1227,7 @@ namespace Mmorpg.WorldData.Editor.Actors
 
         private string FirstActorId()
         {
-            return workspace.Catalog.actors?.FirstOrDefault()?.id ?? string.Empty;
+            return workspace?.Catalog.actors?.FirstOrDefault()?.id ?? string.Empty;
         }
 
         // The prefix most spawn ids of this World share, such as "local".

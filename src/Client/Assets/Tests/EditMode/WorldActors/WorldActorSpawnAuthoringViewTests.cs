@@ -34,6 +34,28 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void WorldBuilderPlacesTheChosenNodeAtTheHitInOneUnsavedUndoStep()
+        {
+            using var view = CreateView();
+            view.Load(false);
+            var node = view.Workspace.Spawns.spawnPoints.Single(point => point.id == "local.iron_vein");
+            var count = view.Workspace.Spawns.spawnPoints.Length;
+            var hit = new Vector3(8.25f, 0f, 6.5f);
+            view.AddEntry(WorldActorSpawnEntryKind.Point, hit, node.actorId, 73f);
+            var placed = view.List.Selection.Single();
+            Assert.That(placed.Position, Is.EqualTo(hit));
+            Assert.That(placed.YawDegrees, Is.EqualTo(73f));
+            Assert.That(placed.ActorId, Is.EqualTo(node.actorId));
+            Assert.That(placed.Id, Is.Not.EqualTo(node.id));
+            Assert.That(view.HasUnsavedChanges, Is.True);
+            Undo.PerformUndo();
+            Assert.That(view.Workspace.Spawns.spawnPoints.Length, Is.EqualTo(count));
+            Assert.That(view.HasUnsavedChanges, Is.False);
+            Assert.Throws<System.ArgumentException>(() => view.AddEntry(WorldActorSpawnEntryKind.Point, hit, "not_an_actor", 0f));
+            Assert.That(view.HasUnsavedChanges, Is.False);
+        }
+
+        [Test]
         public void SpawnAuthoringListsEveryKindAndMovesOneAxisOfASelection()
         {
             var view = CreateView();

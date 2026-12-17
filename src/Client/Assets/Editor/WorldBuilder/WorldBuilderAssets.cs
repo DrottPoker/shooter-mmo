@@ -371,7 +371,7 @@ namespace Mmorpg.Client.Editor
             return mesh;
         }
 
-        private static void EnsureFolder(string directory)
+        internal static void EnsureFolder(string directory)
         {
             if (AssetDatabase.IsValidFolder(directory))
             {

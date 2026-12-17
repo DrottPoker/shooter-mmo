@@ -21,7 +21,7 @@ namespace Mmorpg.Client.Editor
         {
             if (EditorUtility.DisplayDialog(
                     "Rebuild Development World 1",
-                    "This replaces every child under the Environment root and moves PlayerSpawn to the World manifest spawn. Actor content is not changed.",
+                    "This replaces the generated layout and resets PlayerSpawn from the manifest. World Builder groups and actor content are kept.",
                     "Rebuild",
                     "Cancel"))
             {

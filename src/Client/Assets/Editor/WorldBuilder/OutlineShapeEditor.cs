@@ -3,13 +3,14 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Editor
 {
-    // Shapes a closed outline in the X and Z of a shape's transform with handles in the Scene
+    // Shapes an outline or a stroke in the X and Z of a shape's transform with handles in the Scene
     // view: drag a point to move it, Shift+click the outline to add a point there, and Ctrl+click
     // a point to remove it. Every change can be undone, and the World Builder rebuilds what the
     // shape makes as the point moves.
     internal abstract class OutlineShapeEditor : UnityEditor.Editor
     {
-        private const int MinimumPoints = 3;
+        protected virtual bool Closed => true;
+        protected virtual int MinimumPoints => 3;
 
         // The serialized List<Vector2> that holds the outline.
         protected abstract string OutlineProperty { get; }
@@ -38,7 +39,7 @@ namespace Mmorpg.Client.Editor
             DrawDefaultInspector();
         }
 
-        protected void OnSceneGUI()
+        protected virtual void OnSceneGUI()
         {
             WorldBuilderHandles.FollowMouse();
             var transform = ((Component)target).transform;
@@ -50,17 +51,23 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            // The outline as a closed line in world space.
-            var line = new Vector3[count + 1];
+            var line = new Vector3[Closed ? count + 1 : count];
             for (var index = 0; index < count; index++)
             {
                 var local = outline.GetArrayElementAtIndex(index).vector2Value;
                 line[index] = transform.TransformPoint(new Vector3(local.x, 0f, local.y));
             }
 
-            line[count] = line[0];
+            if (Closed)
+            {
+                line[count] = line[0];
+            }
+
             Handles.color = WorldBuilderHandles.LineColor;
-            Handles.DrawAAPolyLine(WorldBuilderHandles.LineWidth, line);
+            if (line.Length > 1)
+            {
+                Handles.DrawAAPolyLine(WorldBuilderHandles.LineWidth, line);
+            }
 
             var mode = WorldBuilderHandles.Mode;
             if (mode == WorldBuilderHandleMode.Remove)
@@ -80,7 +87,7 @@ namespace Mmorpg.Client.Editor
 
             if (mode == WorldBuilderHandleMode.Add)
             {
-                if (WorldBuilderHandles.AddButtonOnLine(line, out var added))
+                if (line.Length > 1 && WorldBuilderHandles.AddButtonOnLine(line, out var added))
                 {
                     var local = transform.InverseTransformPoint(added);
                     var index = WorldBuilderHandles.NearestSegment(line, added) + 1;

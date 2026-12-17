@@ -7,12 +7,8 @@ using UnityEngine.SceneManagement;
 
 namespace Mmorpg.Client.Editor
 {
-    // Shapes the terrains of a scene that carry a WorldBuilderTerrain: lowers each to the beds of
-    // the water above it and paints what it lowered with its bed layer. It first takes back what
-    // it changed before, from the terrain's state, so a moved lake leaves no hole behind and a
-    // removed one leaves the ground as it was; a sample changed by hand since keeps that change.
-    // It reads and writes only the part of the terrain that the water reaches now or reached
-    // before, and only what changes.
+    // Applies strokes in scene order, then carves and paints water on opted-in terrains.
+    // Restoring the previous ground first lets a moved stroke or lake leave no trace.
     internal static class TerrainCarver
     {
         // Points per side of an alphamap cell that tell how much of it lies on a bed.
@@ -33,6 +29,7 @@ namespace Mmorpg.Client.Editor
         {
             var changed = false;
             var shared = WorldBuilderAssets.SharedTerrainData(scene);
+            var brushes = TerrainBrush.Collect(scene);
             foreach (var terrain in WorldBuilderAssets.TerrainsOf(scene))
             {
                 if (!terrain.gameObject.activeInHierarchy || shared.Contains(terrain.terrainData))
@@ -40,16 +37,17 @@ namespace Mmorpg.Client.Editor
                     continue;
                 }
 
+                var reaching = brushes.Where(brush => brush.Reaches(terrain)).ToList();
                 if (terrain.TryGetComponent<WorldBuilderTerrain>(out var shaped))
                 {
                     if (shaped.enabled)
                     {
-                        changed |= Build(terrain, shaped.BedLayer, beds);
+                        changed |= Build(terrain, shaped.BedLayer, beds, reaching);
                     }
                 }
-                else if (WorldBuilderTerrainState.Holds(terrain.terrainData))
+                else if (reaching.Count > 0 || WorldBuilderTerrainState.Holds(terrain.terrainData))
                 {
-                    changed |= Build(terrain, null, new WaterBed[0]);
+                    changed |= Build(terrain, null, System.Array.Empty<WaterBed>(), reaching);
                 }
             }
 
@@ -65,21 +63,21 @@ namespace Mmorpg.Client.Editor
                 && !WorldBuilderAssets.SharedTerrainData(terrain.gameObject.scene).Contains(terrain.terrainData);
         }
 
-        // Takes back everything the World Builder changed in the terrain and forgets it, unless
-        // another terrain uses its terrain data too. Returns whether anything changed.
+        // Takes back the water, leaving any terrain strokes in place.
         public static bool Restore(Terrain terrain)
         {
-            return MayShape(terrain) && Build(terrain, null, new WaterBed[0]);
+            return MayShape(terrain) && Build(terrain, null, System.Array.Empty<WaterBed>(),
+                TerrainBrush.Collect(terrain.gameObject.scene).Where(brush => brush.Reaches(terrain)).ToList());
         }
 
-        private static bool Build(Terrain terrain, TerrainLayer bedLayer, IReadOnlyList<WaterBed> beds)
+        private static bool Build(Terrain terrain, TerrainLayer bedLayer, IReadOnlyList<WaterBed> beds, List<TerrainBrush> brushes)
         {
             var data = terrain.terrainData;
             var origin = terrain.GetPosition();
             var area = new Rect(origin.x, origin.z, data.size.x, data.size.z);
             var reaching = beds.Where(bed => Touches(bed.Bounds, area)).ToList();
             var state = WorldBuilderTerrainState.Of(data);
-            var heights = new HeightBlock(data, origin, reaching, state);
+            var heights = new HeightBlock(data, origin, reaching, brushes, state);
             var changed = heights.Carve(reaching, state);
             changed |= PaintBeds(data, origin, reaching, bedLayer, heights, state);
             if (changed)
@@ -104,12 +102,13 @@ namespace Mmorpg.Client.Editor
             private readonly float heightScale;
             private readonly RectInt block;
             private readonly float[,] current;
+            private readonly float[,] original;
             private readonly float[,] ground;
 
             // How far the beds lowered each sample of the block, row by row, in meters.
             private float[] depths;
 
-            public HeightBlock(TerrainData data, Vector3 origin, List<WaterBed> beds, WorldBuilderTerrainState state)
+            public HeightBlock(TerrainData data, Vector3 origin, List<WaterBed> beds, List<TerrainBrush> brushes, WorldBuilderTerrainState state)
             {
                 this.data = data;
                 this.origin = origin;
@@ -122,10 +121,12 @@ namespace Mmorpg.Client.Editor
                     : new Dictionary<int, (float Ground, float Carved)>();
                 if (state.HeightmapResolution != resolution && state.Heights.Count > 0)
                 {
-                    Debug.LogWarning("[WORLD BUILDER] The heightmap of " + data.name + " changed its resolution, so its water beds start from the ground it holds now.");
+                    Debug.LogWarning("[WORLD BUILDER] The heightmap of " + data.name + " changed its resolution, so shaping starts from the ground it holds now.");
                 }
 
-                block = Union(beds.Select(bed => SamplesOf(bed.Bounds)).Concat(remembered.Keys.Select(SampleOf)));
+                block = Union(beds.Select(bed => SamplesOf(bed.Bounds))
+                    .Concat(brushes.Select(brush => SamplesOf(brush.Bounds)))
+                    .Concat(remembered.Keys.Select(SampleOf)));
                 current = block.width > 0 ? data.GetHeights(block.x, block.y, block.width, block.height) : new float[0, 0];
                 ground = (float[,])current.Clone();
                 foreach (var sample in remembered)
@@ -135,6 +136,46 @@ namespace Mmorpg.Client.Editor
                     if (Mathf.Abs(current[z, x] - sample.Value.Carved) <= HeightTolerance)
                     {
                         ground[z, x] = sample.Value.Ground;
+                    }
+                }
+
+                // Water sees the sculpted ground. Only the original goes into the restore record.
+                original = brushes.Count == 0 ? ground : (float[,])ground.Clone();
+                var weights = brushes.Count == 0 ? null : new float[block.height, block.width];
+                foreach (var brush in brushes)
+                {
+                    Sculpt(brush, weights);
+                }
+            }
+
+            private void Sculpt(TerrainBrush brush, float[,] weights)
+            {
+                // Visit only the samples beside each segment. Overlapping segments count once.
+                for (var index = 0; index < brush.SegmentCount; index++)
+                {
+                    var samples = SamplesOf(brush.SegmentBounds(index));
+                    for (var z = samples.yMin; z < samples.yMax; z++)
+                    {
+                        for (var x = samples.xMin; x < samples.xMax; x++)
+                        {
+                            var point = new Vector2(origin.x + (x * spacingX), origin.z + (z * spacingZ));
+                            ref var weight = ref weights[z - block.y, x - block.x];
+                            weight = Mathf.Max(weight, brush.Weight(index, point));
+                        }
+                    }
+                }
+
+                var bounds = SamplesOf(brush.Bounds);
+                for (var z = bounds.yMin - block.y; z < bounds.yMax - block.y; z++)
+                {
+                    for (var x = bounds.xMin - block.x; x < bounds.xMax - block.x; x++)
+                    {
+                        if (weights[z, x] > 0f)
+                        {
+                            var height = brush.Apply(origin.y + (ground[z, x] * heightScale), weights[z, x]);
+                            ground[z, x] = Mathf.Clamp01((height - origin.y) / heightScale);
+                            weights[z, x] = 0f;
+                        }
                     }
                 }
             }
@@ -184,21 +225,25 @@ namespace Mmorpg.Client.Editor
 
                 var changed = Write(target);
                 var written = changed ? data.GetHeights(block.x, block.y, block.width, block.height) : current;
-                var lowered = new Dictionary<int, (float Ground, float Carved)>(state.Heights.Count);
+                var edited = new Dictionary<int, (float Ground, float Carved)>(state.Heights.Count);
                 depths = new float[block.width * block.height];
                 for (var z = 0; z < block.height; z++)
                 {
                     for (var x = 0; x < block.width; x++)
                     {
-                        if (written[z, x] < ground[z, x] - HeightTolerance)
+                        if (Mathf.Abs(written[z, x] - original[z, x]) > HeightTolerance)
                         {
-                            lowered[((z + block.y) * resolution) + x + block.x] = (ground[z, x], written[z, x]);
+                            edited[((z + block.y) * resolution) + x + block.x] = (original[z, x], written[z, x]);
+                        }
+
+                        if (target[z, x] < ground[z, x] - HeightTolerance)
+                        {
                             depths[(z * block.width) + x] = (ground[z, x] - written[z, x]) * size.y;
                         }
                     }
                 }
 
-                state.SetHeights(resolution, lowered);
+                state.SetHeights(resolution, edited);
                 return changed;
             }
 

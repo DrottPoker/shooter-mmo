@@ -1939,14 +1939,17 @@ Mob Power appears only in the content tools; nothing of it reaches the game.
 
 ### Spawn Authoring
 
-Spawn Authoring edits the spawn points, groups, areas, and patrol paths of
-`development-world-1`, the World the actor tools open, in one list that filters
-by type, actor, and problems. With several entries selected, actor, patrol path,
+Spawn Authoring edits spawn points, groups, areas and patrol paths in a
+separate window per World. The menu uses the active scene's manifest, with
+`development-world-1` as the fallback. For a scene shared by several Worlds,
+use [World Builder](../docs/DEVELOPMENT_WORLDS.md#world-builder) to open the
+World named by its collision authoring. Placing an actor there uses the same
+pending edits and undo history. Activate the matching scene for handles, new
+entries and Ground Snap. Filter the list by type, actor and problems.
+With several entries selected, actor, patrol path,
 position, yaw, group layout, area settings, and Mob lifecycle settings edit
 every selected entry that has them. A new entry gets a generated stable id, such
-as `development_world_1.new_point`. Edit the `actor-spawns.json` of another
-World by hand, then run the actor and collision compilers as
-[Compile And Verify](#compile-and-verify) shows. Keep every position and patrol
+as `development_world_1.new_point`. Keep every position and patrol
 point on clear, flat ground; the
 [Layout Tests](../docs/DEVELOPMENT_WORLDS.md#layout-tests) check it.
 
