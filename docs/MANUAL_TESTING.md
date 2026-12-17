@@ -3202,6 +3202,21 @@ Give the character the Equipment Test Pack.
    result: the second client sees the first character hold and swing the
    pickaxe while it mines, and put it away when it stops.
 
+## SocialService Benchmark
+
+With Docker running and the [test settings](../tests/README.md#databases-and-redis)
+in `.env`, run from the repository root. No Unity Editor steps are needed.
+
+```powershell
+./tools/Measure-Social.ps1 -Players 1000 -GroupSize 100
+```
+
+Expect one passing benchmark and a JSON result with 1000 connections,
+11880 presence updates, 500 delivered and acknowledged letters and 1000
+session updates. Repeat with `-Players 5000` for five times those counts.
+Check the [phase timings](STACK_STRESS_TESTING.md#socialservice-websocket-benchmark)
+and verify that any container the script started is gone.
+
 ## Social Window
 
 Follow [Start The Stack](#start-the-stack) and the two-client

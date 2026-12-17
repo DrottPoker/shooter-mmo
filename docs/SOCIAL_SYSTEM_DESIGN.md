@@ -503,7 +503,8 @@ GameService needs no address for SocialService.
 
 ### Slow Connections And Load Tests
 
-**Implemented** queue rules and a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload).
+**Implemented** queue rules, a [cross-Shard workload](STACK_STRESS_TESTING.md#private-message-workload)
+and a [WebSocket benchmark](STACK_STRESS_TESTING.md#socialservice-websocket-benchmark).
 Full-stack capacity testing remains planned.
 
 - Send a presence update only when the view allowed for that friend changes.

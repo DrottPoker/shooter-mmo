@@ -169,7 +169,10 @@ Expected result: every test passes inside its five-second regression budget,
 among them spatial selection and snapshot encoding and decoding for 25,000
 entities and 1,000 observers.
 
-The `Category=Benchmark` tests are `ReplicationBenchmarkTests.MeasureTheReplicationLayouts`
+The `Category=Benchmark` tests include `SocialSocketBenchmarkTests.MeasureSocialSockets`
+in `Mmorpg.SocialService.Tests`. Only [Measure-Social.ps1](../docs/STACK_STRESS_TESTING.md#socialservice-websocket-benchmark)
+enables it. A small version runs with the regular PostgreSQL integration
+tests. The other benchmarks are `ReplicationBenchmarkTests.MeasureTheReplicationLayouts`
 in `Mmorpg.SimulationWorker.Tests`, the
 [Replication Benchmark](../docs/STACK_STRESS_TESTING.md#replication-benchmark),
 which `tools/Measure-Replication.ps1` runs, and
