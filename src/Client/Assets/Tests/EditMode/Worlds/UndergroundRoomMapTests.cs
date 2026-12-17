@@ -33,6 +33,65 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void RoundingIsOptInAndLeavesTheEditableRowsAlone()
+        {
+            var rows = new[] { "#########", "#.......#", "#.......#", "F.......#", "#.......#", "#.......#", "#########" };
+            var document = CaveDocument(rows.ToArray(), null, Frame());
+            Assert.That(Layout(document).HalfFloors, Is.Empty);
+            document.roundCorners = true;
+            var map = Map(document);
+            AssertValid(map);
+            var grid = map.CreateGrid();
+            Assert.That(grid.OpenHalf(new Vector2Int(1, 1)), Is.EqualTo(UndergroundRoomHalf.SouthEast));
+            Assert.That(grid.OpenHalf(new Vector2Int(7, 1)), Is.EqualTo(UndergroundRoomHalf.SouthWest));
+            Assert.That(grid.OpenHalf(new Vector2Int(1, 5)), Is.EqualTo(UndergroundRoomHalf.NorthEast));
+            Assert.That(grid.OpenHalf(new Vector2Int(7, 5)), Is.EqualTo(UndergroundRoomHalf.NorthWest));
+            Assert.That(Layout(document).HalfFloors, Has.Count.EqualTo(4));
+            Assert.That(document.rows, Is.EqualTo(rows));
+            document.roundCorners = false;
+            Assert.That(Layout(document).HalfFloors, Is.Empty);
+            var masonry = WithStairUp(Rows());
+            masonry.roundCorners = true;
+            AssertError(Map(masonry), "roundCorners is only available for the Cave kit");
+        }
+
+        [Test]
+        public void AThickRockBendTakesTheAdjoiningFloorHeight()
+        {
+            var document = CaveDocument(
+                new[] { "#########", "#####...#", "#####...#", "F.......#", "#.......#", "#.......#", "#########" },
+                new[] { "000000000", "000004440", "000004440", "444444440", "044444440", "044444440", "000000000" }, Frame());
+            document.roundCorners = true;
+            AssertValid(Map(document));
+            var corner = new Vector2Int(4, 2);
+            var grid = Map(document).CreateGrid();
+            Assert.That(grid.Kind(corner), Is.EqualTo(UndergroundRoomCellKind.Half));
+            Assert.That(grid.OpenHalf(corner), Is.EqualTo(UndergroundRoomHalf.SouthEast));
+            Assert.That(grid.Level(corner), Is.EqualTo(4));
+            Assert.That(document.levels[2][4], Is.EqualTo('0'));
+            document.levels[2] = "000003440";
+            Assert.That(Map(document).CreateGrid().Kind(corner), Is.EqualTo(UndergroundRoomCellKind.Rock));
+        }
+
+        [Test]
+        public void RoundingLeavesThinDividersTightPassagesAndAuthoredDiagonalsAlone()
+        {
+            var document = CaveDocument(new[] { "#########", "#...#...#", "F...#...#", "#.......#", "#########" }, null, Frame());
+            document.roundCorners = true;
+            var grid = Map(document).CreateGrid();
+            AssertValid(Map(document));
+            var authored = CaveRoom();
+            authored.roundCorners = true;
+            AssertValid(Map(authored));
+            Assert.That(Map(authored).CreateGrid().Kind(new Vector2Int(1, 1)), Is.EqualTo(UndergroundRoomCellKind.Half));
+            Assert.That(grid.Kind(new Vector2Int(4, 2)), Is.EqualTo(UndergroundRoomCellKind.Rock));
+            Assert.That(grid.Kind(new Vector2Int(2, 2)), Is.EqualTo(UndergroundRoomCellKind.Floor));
+            var passage = CaveDocument(new[] { "#######", "F.....#", "#.....#", "#######" }, null, Frame());
+            passage.roundCorners = true;
+            Assert.That(Layout(passage).HalfFloors, Is.Empty);
+        }
+
+        [Test]
         public void ThePlaceIsTheFileName()
         {
             Assert.That(Map(WithStairUp(Rows())).PlaceId, Is.EqualTo(PlaceId));
@@ -486,6 +545,8 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertValid(map);
             AssertHasError(LoadText(valid.Insert(1, "\"atmosphere\":\"\",")), "atmosphere must be Default or Mineral");
             AssertHasError(LoadText(valid.Insert(1, "\"atmosphere\":null,")), "atmosphere must be Default or Mineral");
+            AssertValid(LoadText(valid.Insert(1, "\"roundCorners\":true,")));
+            AssertHasError(LoadText(valid.Insert(1, "\"roundCorners\":1,")), "roundCorners must be true or false");
             Assert.That(map.Origin, Is.EqualTo(new Vector2(0f, 1000f)));
             Assert.That(map.Openings[0].surface.entrance, Is.EqualTo("Hatch"));
             Assert.That(map.Drops[0].surface.x, Is.EqualTo(40f));

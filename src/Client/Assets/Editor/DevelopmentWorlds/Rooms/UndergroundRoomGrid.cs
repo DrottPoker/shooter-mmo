@@ -394,6 +394,68 @@ namespace Mmorpg.Client.Editor
             return directions[cell.x, cell.y];
         }
 
+        // Resolve simple L-shaped bends into the same half cells as / and \. Only the derived
+        // grid changes. A half already placed by the author or by this pass protects its edges.
+        public void RoundCaveCorners(string[] rows)
+        {
+            for (var y = 1; y < Rows - 1; y++)
+            {
+                for (var x = 1; x < Columns - 1; x++)
+                {
+                    var cell = new Vector2Int(x, y);
+                    var rock = Kind(cell) == UndergroundRoomCellKind.Rock;
+                    if (!rock && !Plain(cell))
+                    {
+                        continue;
+                    }
+
+                    foreach (var direction in UndergroundRoomDirections.All)
+                    {
+                        var a = UndergroundRoomDirections.Step(direction);
+                        var b = new Vector2Int(-a.y, a.x);
+                        if (!Plain(cell + a) || !Plain(cell + b) || !Plain(cell + a + b)
+                            || !Rock(cell - a) || !Rock(cell - b) || !Rock(cell - a - b))
+                        {
+                            continue;
+                        }
+
+                        var level = Level(cell + a);
+                        if (level != Level(cell + b) || level != Level(cell + a + b))
+                        {
+                            continue;
+                        }
+
+                        // Keep enough rock behind the bevel for camera rays from a lower floor.
+                        // Leave a cell of clearance beside ramps.
+                        if (rock)
+                        {
+                            if (!ThickEnough(cell, a) || !ThickEnough(cell, b))
+                            {
+                                continue;
+                            }
+                        }
+                        // Trim a floor corner only on the approach to a wide bend.
+                        else if (Level(cell) != level || !Plain(cell + 2 * a) || !Plain(cell + 2 * b)
+                            || !Rock(cell + a - b) || !Rock(cell + b - a))
+                        {
+                            continue;
+                        }
+
+                        kinds[x, y] = UndergroundRoomCellKind.Half;
+                        levels[x, y] = level;
+                        northHalves[x, y] = direction == UndergroundRoomDirection.North || direction == UndergroundRoomDirection.South
+                            ? UndergroundRoomHalf.NorthEast : UndergroundRoomHalf.NorthWest;
+                        break;
+                    }
+                }
+            }
+
+            bool Plain(Vector2Int p) => Kind(p) == UndergroundRoomCellKind.Floor && rows[p.y][p.x] == '.' && !IsWater(p);
+            bool Rock(Vector2Int p) => Kind(p) == UndergroundRoomCellKind.Rock;
+            bool ThickEnough(Vector2Int p, Vector2Int step) =>
+                Rock(p - 2 * step) && Rock(p - 3 * step) && !IsRamp(p + 2 * step);
+        }
+
         // The two halves of a half cell, the one that holds its north edge first.
         public UndergroundRoomHalf[] Halves(Vector2Int cell)
         {

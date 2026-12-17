@@ -651,6 +651,8 @@ public sealed partial class DevelopmentWorldLayoutTests
     [InlineData("the drift's room", 345f, MineHallFloor, 1045f, 374f, MineDriftFloor, 1012f)]
     [InlineData("the upper passage up the climb", 345f, MineHallFloor, 1045f, 381f, MineUpperFloor, 1071f)]
     [InlineData("the shaft's room over the bridge", 381f, MineUpperFloor, 1071f, 415f, MineShaftFloor, 1115f)]
+    [InlineData("the bend south of the shaft", 415f, MineShaftFloor, 1115f, 415f, MineShaftFloor, 1087f)]
+    [InlineData("the bend back to the shaft", 415f, MineShaftFloor, 1087f, 415f, MineShaftFloor, 1115f)]
     [InlineData("the upper passage from the shaft's arrival", 415f, MineShaftFloor, 1119f, 381f, MineUpperFloor, 1071f)]
     [InlineData("the hall down the climb", 381f, MineUpperFloor, 1071f, 345f, MineHallFloor, 1045f)]
     [InlineData("the entry's arrival from the hall", 345f, MineHallFloor, 1045f, 307f, MineHallFloor, 1065f)]

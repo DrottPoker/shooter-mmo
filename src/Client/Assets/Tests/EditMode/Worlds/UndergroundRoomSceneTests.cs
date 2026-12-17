@@ -61,8 +61,10 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             var banks = 0;
             var outcrops = new HashSet<Mesh>();
+            var joins = 0;
             ForEveryRoom(room =>
             {
+                var heights = new Dictionary<Vector3Int, float>();
                 var cuts = room.Group.GetComponent<RoomCutaway>().Pieces.Select(piece => piece.CutRoot).ToHashSet();
                 for (var index = 0; index < room.Layout.Pieces.Count; index++)
                 {
@@ -94,10 +96,30 @@ namespace Mmorpg.Client.Tests.EditMode
                     Assert.That(relief.GetComponent<Collider>(), Is.Null);
                     Assert.That(relief.GetComponent<Renderer>().shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
                     outcrops.Add(relief.sharedMesh);
+                    var vertices = relief.sharedMesh.vertices;
+                    foreach (var side in new[] { -1f, 1f })
+                    {
+                        var peak = vertices.Where(point => Mathf.Abs(point.x - side) < Tolerance && Mathf.Abs(point.z) < Tolerance)
+                            .OrderByDescending(point => point.y).First();
+                        var vertex = relief.transform.TransformPoint(peak);
+                        var corner = clone.TransformPoint(Vector3.right * (side * (piece.Name == "WallDiagonal" ? Mathf.Sqrt(2f) : 1f)));
+                        Assert.That(peak.y, Is.GreaterThan(2.5f));
+                        Assert.That(vertex.x, Is.EqualTo(corner.x).Within(Tolerance));
+                        Assert.That(vertex.z, Is.EqualTo(corner.z).Within(Tolerance));
+                        var key = Vector3Int.RoundToInt(corner * 2f);
+                        if (heights.TryGetValue(key, out var neighbor))
+                        {
+                            Assert.That(vertex.y, Is.EqualTo(neighbor).Within(Tolerance), room.Name + " at " + corner);
+                            joins++;
+                        }
+
+                        heights[key] = vertex.y;
+                    }
                 }
             });
 
             Assert.That(outcrops.Count, Is.InRange(2, 16));
+            Assert.That(joins, Is.Positive);
             Assert.That(banks, Is.Positive);
         }
 

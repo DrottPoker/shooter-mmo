@@ -230,6 +230,7 @@ the map loader reads `*.json` files only.
 | --- | --- |
 | `formatVersion` | `2`, `UndergroundRoomMap.FormatVersion`, the only version read |
 | `kit` | The kit the room is built of, `Masonry` or `Cave` |
+| `roundCorners` | Optional boolean for the `Cave` kit. Default `false`. Turn it on to soften bends in the drawn outline at build time. |
 | `atmosphere` | Optional lighting preset. Omit for the default underground light or use `Mineral` for blue-green light and closer fog. The builder stores the preset on the scene place. It has no effect on collision or visibility on the server |
 | `origin` | The world `x` and `z` of the room's south-west corner, in meters. The place's bounds are the origin plus the map's size, 2 m per column and per row |
 | `rows` | The cells, one string per row: the first row is the north row, the first character the west column |
@@ -291,6 +292,29 @@ corner, x east, z north, and y up from the World's ground height, so the cell
 at column `c`, row `r` of a map of `n` rows spans x from `2c` to `2c + 2` and z
 from `2(n - 1 - r)` to `2(n - r)`, and a cell of level `l` has its floor at
 `0.5 l` m.
+
+For a cave, draw the outline with `#` and `.` and set `"roundCorners": true`
+beside `"kit": "Cave"`. The builder cuts a diagonal through a wide floor
+corner or opens half a cell at a thick rock corner. It looks for three
+plain, dry floor cells in an L at one height opposite solid rock. The
+outer ring, narrow passages, marked cells and hand-drawn `/` and `\`
+stay as drawn. A new half cell takes its height from the floor. Keep the
+original rock at level `0` in the file. The builder never rewrites the map.
+Omit the switch for exact manual control.
+
+For example, the same room with a west entrance `F` looks like this before
+and after the build. Only the left column belongs in the map.
+
+```text
+Drawn       Built
+#########   #########
+#.......#   #/.....\#
+#.......#   #.......#
+F.......#   F.......#
+#.......#   #.......#
+#.......#   #\...../#
+#########   #########
+```
 
 The characters of `rows`:
 

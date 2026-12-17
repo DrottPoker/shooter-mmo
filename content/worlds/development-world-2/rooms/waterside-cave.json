@@ -1,6 +1,7 @@
 {
     "formatVersion": 2,
     "kit": "Cave",
+    "roundCorners": true,
     "origin": { "x": 384, "z": 1416 },
     "rows": [
         "######################",

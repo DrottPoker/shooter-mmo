@@ -341,9 +341,19 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(Count(layout, UndergroundRoomPieceKind.Curb), Is.EqualTo(2));
             Assert.That(Count(layout, UndergroundRoomPieceKind.Bridge), Is.EqualTo(3));
             Assert.That(Count(layout, UndergroundRoomPieceKind.Stair), Is.Zero);
-            Assert.That(Count(layout, UndergroundRoomPieceKind.Post), Is.EqualTo(64));
+            Assert.That(Count(layout, UndergroundRoomPieceKind.Post), Is.EqualTo(92));
             Assert.That(layout.Slopes, Is.Not.Empty);
-            Assert.That(layout.HalfFloors, Is.Not.Empty);
+            Assert.That(layout.HalfFloors, Has.Count.EqualTo(45));
+        }
+
+        [Test]
+        public void TheRiftKeepsTheRockBetweenTheUpperAndLowerGalleries()
+        {
+            var map = UndergroundRoomMap.Load(MapPath("meadow-rift"));
+            var grid = map.CreateGrid();
+            Assert.That(grid.Level(new Vector2Int(9, 8)), Is.EqualTo(8));
+            Assert.That(grid.Level(new Vector2Int(9, 12)), Is.EqualTo(4));
+            Assert.That(grid.Kind(new Vector2Int(9, 9)), Is.EqualTo(UndergroundRoomCellKind.Rock));
         }
 
         [Test]

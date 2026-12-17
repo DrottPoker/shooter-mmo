@@ -864,7 +864,7 @@ Expected result: the Console reports `[WORLD COLLISION] Baked world
 heightfields, 0 water bodies with 0 deep water edge triangles in 4 chunks, and
 ... resource node boxes.`, and the same for `development-world-2` with 14 water
 bodies, four at the waterside and five in each of the two caves, and their deep
-water edges in 173 chunks. The revision is a SHA-256 of
+water edges in 174 chunks. The revision is a SHA-256 of
 the World's collision. A rebuild and bake without a layout or actor change bakes
 the same revisions, so the collision shows no change in Git. The revision
 covers every collider's source path, its place in the scene's hierarchy, too,
@@ -1572,9 +1572,16 @@ origin is the place's south-west corner at the World's ground height:
   `<Group>RampBox_<column>_<z>`, down to below the lowest floor. Stair cells,
   a stair down, chasm cells, and the decks of all bridges have none: their
   pieces collide.
-- The cave kit adds deterministic rock formations to straight and diagonal
-  walls on level ground. They share meshes in `Assets/Art/Terrain/CaveRelief`
-  and follow their wall's cut root. Deep banks keep the curb collider and
+- Meadow Rift, the quarry mine and the waterside cave use
+  [roundCorners](../content/README.md#underground-room-maps). A single pass over the grid turns
+  eligible bends into the same half cells as authored diagonals before
+  validation, layout, floor shading and collision baking.
+- On level ground, straight and diagonal rock walls share a ridge. Each
+  wall samples one of four heights at each end in room space. Neighbors
+  meet at the same crest, even around a bend. The builder varies the rock
+  between the ends and reuses up to 16 profiles in
+  `Assets/Art/Terrain/CaveRelief`. The rocks follow their wall's cut root.
+  Deep banks keep the curb collider and
   submerged face, with irregular shelves in place of its top stones. Ledge
   lips share the rock submesh. A ramp that crosses a water surface has
   8 by 8 visual subdivisions with up to 4 cm of variation near the
@@ -2172,7 +2179,7 @@ dotnet test tests/Shared/Mmorpg.Shared.Tests --configuration Release --filter "F
 
 Expected result: the compiler reports `Collision data verified for world
 development-world-1 at revision <revision> with 4 chunks.` and the same for
-`development-world-2` with 173 chunks, at the revisions the bake reported, and
+`development-world-2` with 174 chunks, at the revisions the bake reported, and
 every layout test passes. The compiler exits with code 1 when a World's
 collision source and its generated data differ. Then run the Unity tests as
 [Run The Unity Tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) describes.
