@@ -5105,9 +5105,15 @@ Pick each body in turn in `Body`.
    During `Death` the front should pass over both knees as the body folds.
    Repeat with just the robe and then the cloak with `LinenShirt` and
    `WoolTrousers`. Inspect the hem from behind as the legs trade places.
+   Look for a shallow fold between the knees, a narrower back below
+   the hips and a softly uneven lower edge. The two hems should stay
+   separate even at the highest kick. On the female body, also watch
+   the front just below the waist as the thighs fold up in `Death`.
 4. Tick `LinenLongShirt`, `WoolTrousers`, and `WoolCloak`. Expected result:
-   the cloak hangs taut from the nape down the back to the middle of the calves,
-   between the arms, without following the back or the buttocks.
+   the cloak lies flat under the hood area and gathers below it. The
+   long folds broaden toward the turned hem, with the corners rising
+   slightly at the sides. Inspect it at rest and from behind during
+   `Jog`. The shoulder line should hold steady while the hem swings.
 5. Tick `LinenLongShirt`, `WoolCloak`, `DarkBrownHair`, and `WoolHoodUp`.
    Expected result: `Drawn` lists all four, the hair falls to the shoulders
    over the cloak, and it is pressed flat under the hood, whose short collar
@@ -5124,8 +5130,11 @@ Pick each body in turn in `Body`.
 
 Outside Play Mode, run `MMORPG > Tools > Art Pipeline > Benchmark Cloth`.
 Expect one Console message with median and 95th percentile milliseconds for
-100, 200, and 400 jogging bodies in both garments. The Editor can be busy
-for the duration of the run. Compare three runs with the same Editor and
+100, 200, and 400 jogging bodies in both garments. The same message
+also lists the combined vertex and triangle counts for each body with
+both garments and boots, followed by three pairs of CPU skinning times
+in microseconds per character. The Editor can be busy for the duration
+of the run. Compare three runs with the same Editor and
 Burst settings and no other work running. See
 [Measuring The Cloth](EQUIPMENT_VISUALS_DESIGN.md#measuring-the-cloth).
 

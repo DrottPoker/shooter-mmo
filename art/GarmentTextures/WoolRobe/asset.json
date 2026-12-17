@@ -4,25 +4,25 @@
     "garment": "art/Garments/Robe",
     "content": {
         "version": 1,
-        "sourceSha256": "ab6a04a913a877ff28b25dc34d672197b13e012a55cf093bf329f0e2d4d1e876",
+        "sourceSha256": "9c7acf29eab30b7bf99fd3b8ca7f8cb6a66790fbbc257183c3437d0347d3998f",
         "stages": {
-            "texture": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c"
+            "texture": "f01eed7fc75dd626005118fb2db42a079656656ebab43d9b9721ff58e8a44164"
         },
         "parts": {
             "image": "0cbeeccc927791bf563ffaee27806442871f3ba79a9db13a405c79992f9744a2",
             "material": "0ccbdd88146c744325bab29207009dfd11383b75846fa407c5439f1922b3abcd",
-            "templateUv": "e21868f5edaa464924a08e5e57209be350ee37fe82a0b3337b67e72b921cb061"
+            "templateUv": "d598c03c297b799c44c5580fb17958d14e097193019745c8795de81f47b7f54b"
         }
     },
     "approvals": {
         "texture": {
-            "date": "2026-11-22",
-            "contentSha256": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c"
+            "date": "2026-12-18",
+            "contentSha256": "f01eed7fc75dd626005118fb2db42a079656656ebab43d9b9721ff58e8a44164"
         }
     },
     "export": {
-        "contentSha256": "a4d2a8f2217e1337440e4f955c5ee33a4c1371c596536af51bb56e9dba0c522c",
-        "garmentContentSha256": "505ec6385b33c35ea0341546250cb4e2a02243810b8346fb5906f713a641f4f8",
+        "contentSha256": "f01eed7fc75dd626005118fb2db42a079656656ebab43d9b9721ff58e8a44164",
+        "garmentContentSha256": "cdef117f247f48eafdd6e0c3d8f55aa4cef210dd85a991024b16b05824b3f24d",
         "materials": [
             {
                 "name": "M_Garment_WoolRobe",

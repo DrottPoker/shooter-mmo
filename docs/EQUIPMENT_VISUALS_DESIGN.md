@@ -1095,6 +1095,56 @@ p50 and p95 in milliseconds.
 frame rates with the pose held, isolating the simulation from differences
 in Animator sampling.
 
+#### Garment geometry comparison
+
+The December 2026 mesh pass starts at `f438f1c9`, with the solver above
+already in place. The cloak grew from 892 to 1,168 triangles per body
+and the robe from 2,980 to 3,524. Both use the same chains and detail
+budget as before. Matched Wardrobe captures use the same dye, lighting,
+camera and clip time for each pair, at rest and on jog steps 93, 100
+and 109 at 60 Hz. The cloak now has long folds below the shoulders and
+raised corners. The skirt draws in at the back and creases between the
+knees. A high knee can still produce an angular outline in profile.
+
+The crowd test above was repeated on both versions. Each pair below
+gives the median p50 and median p95 across three runs on the same
+machine. The solver code is unchanged and the small differences include
+run-to-run noise.
+
+| Jogging bodies | Original meshes (ms) | Shaped meshes (ms) |
+| ---: | ---: | ---: |
+| 100 | 1.156 / 1.489 | 1.169 / 1.521 |
+| 200 | 1.970 / 2.323 | 2.037 / 2.453 |
+| 400 | 3.726 / 4.308 | 3.881 / 4.493 |
+
+The benchmark also measures CPU skinning of one combined character
+wearing the robe, cloak and leather boots. Each of three runs warms up
+for 45 steps of Jog and measures 180 steps at 60 Hz. A sample is the
+mean cost of ten calls to `SkinnedMeshRenderer.BakeMesh` into a reused
+mesh for the same pose. The table gives medians across the runs. This
+forces CPU skinning and excludes animation and drawing. It cannot
+predict GPU cost or frame rate.
+
+| Body | Triangles before / after | Original p50 / p95 (µs) | Shaped p50 / p95 (µs) |
+| --- | ---: | ---: | ---: |
+| Female | 15,204 / 16,032 | 74.1 / 183.1 | 79.2 / 182.6 |
+| Male | 15,146 / 15,966 | 73.9 / 178.5 | 78.2 / 172.4 |
+
+In 7,436 frames with both garments, neither leg nor layer depth
+exceeded the 2 mm tolerance and no skirt seam reversed. The test
+covered both bodies, both detail levels and every frame of Jog, Walk,
+Jog stop jog, Turn 180, Network 15 Hz and Death. With springs in Jog,
+jerk RMS moved from 3,925 to 3,907 m/s³ on the female body and from
+3,832 to 4,052 m/s³ on the male body.
+
+Across 560 Blender views, skin and inner garment pixels rose from
+2,991 to 3,005. The robe alone went from 17 to 12, the cloak over the
+robe from 608 to 605, and the cloak over the two shirts from 974 to
+996. Of these views, 29 improved and 41 showed one to six extra pixels.
+In the latter views the remaining marks were at the shoulders and neck,
+including one head close-up. Full-body framing follows the silhouette.
+Raised arms can still bring the torso layers into contact.
+
 ## Hair And Headwear
 
 Hair is a garment of its own visual slot, `hair`, with a shape key
