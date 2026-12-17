@@ -9,8 +9,8 @@ namespace Mmorpg.Client.Cloth
     // lays it at a fixed rate, whatever the frame rate. The anchor's motion in the world reaches the
     // cloth as filtered and limited forces of inertia, and gravity only as far as the anchor leans
     // away from the bind pose, so a body in the bind pose wears its garments as they were made.
-    // Each step then holds the links to the neighbouring chains, the chains' twist around the
-    // anchor's upright axis, the bones' lengths, and a cone around where the target points every
+    // Each fixed step constrains the panels, the chains' twist around the anchor's upright
+    // axis, the bones' lengths, and a cone around where the target points every
     // bone, limits the speed, and turns no bone nearer the body than the target pose: the legs and
     // the body decide where the cloth is, and the springs only swing it out and to the side. What
     // is shown is laid with the target pose's collision, which leaves the target pose where it is.
@@ -42,10 +42,10 @@ namespace Mmorpg.Client.Cloth
         // legs push it, but a jolt of a clip, such as a knee that snaps straight, does not fling it.
         public const float PushSpeed = 0.3f;
 
-        // Neighbouring particles keep between these shares of how far apart the target pose lays
-        // them.
-        public const float LinkShortest = 0.6f;
-        public const float LinkLongest = 1.4f;
+        // Compliance in m/N. Allow more shear than stretch across a panel.
+        private const float WidthCompliance = 0.0007f;
+        private const float ShearCompliance = 0.002f;
+        private const float BendCompliance = 0.001f;
 
         // The share of its speed along the body a particle loses in a step where the collision moved
         // its bone; its speed into the body goes, and it does not bounce.
@@ -381,29 +381,53 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
-        // Keeps the particles of two neighbouring chains, from their roots at offsets, between the
-        // shares of how far apart the target lays them, each moved half the way.
-        public static void Link(NativeArray<float3> places, NativeArray<float3> targets, int start, int otherStart, int count)
+        // XPBD multipliers live for one fixed step. A strip owns its right seam, both
+        // diagonals of each panel, and the long chord across each pair of bones.
+        public static void ConstrainPanel(NativeArray<float3> places, NativeArray<float3> targets, NativeArray<float4> multipliers,
+            int start, int count, int right, int shared)
         {
-            for (var index = 1; index < count; index++)
+            for (var index = 1; index <= count; index++)
             {
-                var way = places[start + index] - places[otherStart + index];
-                var length = math.length(way);
-                var rest = math.distance(targets[start + index], targets[otherStart + index]);
-                if (length < 1e-6f || rest < 1e-6f)
+                var a = start + index;
+                var lambda = multipliers[a];
+                if (index <= shared)
                 {
-                    continue;
+                    var b = right + index;
+                    Distance(places, targets, a, b, false, WidthCompliance, ref lambda.x);
+                    Distance(places, targets, a, b - 1, index == 1, ShearCompliance, ref lambda.y);
+                    Distance(places, targets, b, a - 1, index == 1, ShearCompliance, ref lambda.z);
                 }
 
-                var kept = math.clamp(length, LinkShortest * rest, LinkLongest * rest);
-                if (kept == length)
+                if (index >= 2)
                 {
-                    continue;
+                    Distance(places, targets, a, a - 2, index == 2, BendCompliance, ref lambda.w);
                 }
 
-                var move = way * (0.5f * (length - kept) / length);
-                places[start + index] -= move;
-                places[otherStart + index] += move;
+                multipliers[a] = lambda;
+            }
+        }
+
+        // Unit particle masses, with zero inverse mass at an anchor. The moving target
+        // supplies rest distances, including the flare needed to clear a raised knee.
+        private static void Distance(NativeArray<float3> places, NativeArray<float3> targets, int a, int b, bool pinned,
+            float compliance, ref float lambda)
+        {
+            var way = places[a] - places[b];
+            var length = math.length(way);
+            if (length < 1e-6f)
+            {
+                return;
+            }
+
+            var error = length - math.distance(targets[a], targets[b]);
+            var alpha = compliance / (StepSeconds * StepSeconds);
+            var change = -(error + alpha * lambda) / ((pinned ? 1f : 2f) + alpha);
+            lambda += change;
+            var move = way * (change / length);
+            places[a] += move;
+            if (!pinned)
+            {
+                places[b] -= move;
             }
         }
 

@@ -141,8 +141,24 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // The legs come through a robe by little while walking and jogging, and never through a
-        // cloak; see docs/EQUIPMENT_VISUALS_DESIGN.md.
+        [TestCase("Human_Male", false)]
+        [TestCase("Human_Male", true)]
+        [TestCase("Human_Female", false)]
+        [TestCase("Human_Female", true)]
+        public void TheRobeAndCloakStayInOrderAsTheBodyFalls(string bodyName, bool springs)
+        {
+            using (var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName)))
+            {
+                preview.Wear(new[] { "WoolRobe", "WoolCloak" });
+                preview.Springs = springs;
+                var report = ClothMeasurement.Run(preview, ClothStressMotion.Named("Death"), meshEvery: 1);
+                Assert.That(report.Frames, Is.GreaterThan(200));
+                Assert.That(report.LegPokeDepth, Is.Zero);
+                Assert.That(report.LayerPokeDepth, Is.Zero);
+                Assert.That(report.OrderBreaks, Is.Zero);
+            }
+        }
+
         [TestCase("Human_Male", "WoolRobe", "Walk", 0.015f)]
         [TestCase("Human_Male", "WoolRobe", "Jog", 0.025f)]
         [TestCase("Human_Female", "WoolRobe", "Jog", 0.025f)]
@@ -160,7 +176,58 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        // A spin flares the hems out, not stiffly, keeps the skirt's chains in their order and the
+        // Sample every frame. The heel could slip through for just one frame in a stride.
+        [TestCase("Human_Male", false)]
+        [TestCase("Human_Male", true)]
+        [TestCase("Human_Female", false)]
+        [TestCase("Human_Female", true)]
+        public void AHighHeelClearsBothLayersWithoutFoldingTheCloakAtTheWaist(string bodyName, bool springs)
+        {
+            var motion = ClothStressMotion.Named("Jog");
+            var center = ClothChains.All.Single(chain => chain.Bones[0] == "CloakCenter1");
+            using (var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName)))
+            {
+                foreach (var (label, garments) in ClothMeasurement.Outfits)
+                {
+                    preview.Wear(garments);
+                    preview.Springs = springs;
+                    preview.Play(motion);
+                    using (var meter = new ClothMotionMeter(preview))
+                    {
+                        var peak = 0f;
+                        var change = 0f;
+                        var last = -1f;
+                        for (var frame = 0; frame < 120; frame++)
+                        {
+                            preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
+                            meter.Sample(motion, preview.StressTime, Step, true);
+                            if (frame < 60 || !garments.Contains("WoolCloak"))
+                            {
+                                continue;
+                            }
+
+                            var points = preview.Solver.ParticlesOf(center);
+                            var bend = Vector3.Angle(points[2] - points[1], points[3] - points[2]);
+                            peak = Mathf.Max(peak, bend);
+                            if (last >= 0f)
+                            {
+                                change = Mathf.Max(change, Mathf.Abs(last - bend));
+                            }
+
+                            last = bend;
+                        }
+
+                        Assert.That(peak, Is.LessThan(20f), label);
+                        Assert.That(change, Is.LessThan(8f), label);
+                        Assert.That(meter.Report.LegPokeDepth, Is.Zero, label);
+                        Assert.That(meter.Report.LayerPokeDepth, Is.Zero, label);
+                        Assert.That(meter.Report.OrderBreaks, Is.Zero, label);
+                    }
+                }
+            }
+        }
+
+        // A spin flares the hems out, keeps the skirt's chains in their order and the
         // legs and the robe under the cloth, and the cloth settles soon after it.
         [TestCase("Human_Male", "Spin 720")]
         [TestCase("Human_Male", "Spin 2880")]

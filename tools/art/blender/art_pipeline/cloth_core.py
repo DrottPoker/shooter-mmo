@@ -3,13 +3,8 @@ for the review sheets, the review files, and the checks of garments with loose p
 docs/EQUIPMENT_VISUALS_DESIGN.md and docs/ART_PIPELINE.md.
 
 ClothPose in the Unity client is the source, and this follows it step by step, with Unity's own vector
-and rotation arithmetic. Every chain hangs as given from its posed parent; its bones beside a thigh or a
-shin turn as that part of each leg turns against the hips, as far as that leg pushes the cloth outward
-beyond the profile's slack, toward the legs in the share each pushes. Then each bone, from the root,
-swings outward in the plane of its direction and the way its chain faces, by the smallest angle that
-leaves its samples outside what its kind collides with: its end, its middle, and the cloth toward the
-neighbouring chains. An arm only lifts a cloak's cloth a little, and a cloak worn over a robe keeps
-outside the outer side of the robe's skirt.
+and rotation arithmetic. Project the moving legs into each rear strip's hanging plane, lay the
+front over the knees and resolve contacts from the roots to the hems, skirt before cloak.
 
 The constants are the cloth section of art/Skeletons/Humanoid.json, which the Unity client checks
 against its own. The data is a case of tools/art/blender/tests/fixtures/cloth_kinematics.json, which the
@@ -300,13 +295,90 @@ def outward(chain: Chain, legs: Legs | None, capsules: list) -> tuple:
     return _add(_mul(legs.forward, cos), _mul(legs.right, sin)) if legs is not None else (0.0, 0.0, 0.0)
 
 
-def _heel_lift(shin, hanging, forward):
-    return _saturate(HEEL_LIFT_DOT - _dot(shin, hanging)) * _saturate(-_dot(shin, forward))
+def _smoothstep(start, end, value):
+    return _smooth(_saturate((value - start) / (end - start)))
 
 
-def _drape_hem(shin, hanging, forward):
-    lift = _heel_lift(shin, hanging, forward)
-    return _slerp_directions(shin, hanging, 0.5 * lift) if lift > 0.0 else shin
+def _lap_weight(legs, down):
+    left = _rotate(legs.turns[Legs.THIGH_L], down)
+    right = _rotate(legs.turns[Legs.THIGH_R], down)
+    raised = 1.0 - max(_dot(down, left), _dot(down, right))
+    forward = min(_dot(legs.forward, left), _dot(legs.forward, right))
+    return _smoothstep(0.18, 0.55, raised) * _smoothstep(0.1, 0.5, forward)
+
+
+def _drape_lap(chain, legs, down, directions, weight):
+    radians = math.radians(chain.angle)
+    sin, cos = math.sin(radians), math.cos(radians)
+    side = max(-1.0, min(1.0, sin * 1.5))
+    left = _rotate(legs.turns[Legs.THIGH_L], down)
+    right = _rotate(legs.turns[Legs.THIGH_R], down)
+    thigh = _lerp(left, right, 0.5 + 0.5 * side)
+    covered = _saturate(0.72 + cos)
+    across = _add(_sub(thigh, _mul(down, 0.38 * _saturate(0.35 + cos))), _mul(legs.right, 0.32 * sin))
+    upper = _lerp(down, across, covered)
+    opening = _smoothstep(0.2, 0.65, side * _dot(thigh, legs.right))
+    lift = _saturate(1.0 - 2.0 * abs(cos)) * opening
+    lower = _add(_sub(down, _mul(legs.forward, 0.08 * max(0.0, cos))), _mul(legs.right, 0.06 * sin))
+    for index, part in enumerate(chain.beside):
+        bone = chain.bone_start + index
+        way = upper if part == "thigh" else lower
+        if index == 0:
+            front = max(0.0, cos)
+            way = _add(way, _sub(_mul(legs.forward, 0.32 * front), _mul(down, 0.95 * lift + 0.46 * front)))
+        directions[bone] = _normalized(_lerp(directions[bone], _normalized(way), weight))
+
+
+def _drape_back(chain, body, directions, motion, kick, layer):
+    """Match ClothPose's local leg clearance and the arc from shoulder or waist to hem."""
+    legs = body.legs
+    root = body.hanging[chain.particle_start]
+    drop = _sub(body.hanging[chain.particle_start + chain.bone_count], root)
+    length = max(1e-5, _length(drop))
+    down = _mul(drop, 1.0 / length)
+    back = _normalized(_sub(_mul(down, _dot(down, legs.forward)), legs.forward))
+    skirt = chain.kind == "skirt"
+    slope = 0.0
+    for capsule in body.capsules:
+        if capsule.role != _ROLE_FLAGS["leg"]:
+            continue
+        for point in (capsule.a, capsule.b):
+            offset = _sub(point, root)
+            along = _dot(offset, down)
+            depth = along / length
+            reach = 1.0 - _smoothstep(1.0 if skirt else 0.9, 1.3, depth)
+            side = _dot(offset, legs.right) / length
+            local = 1.0 - _saturate((4.0 if skirt else 6.0) * side * side)
+            if skirt:
+                reach *= _smoothstep(0.1, 0.35, depth)
+            slope = max(slope, reach * local * (_dot(offset, back) + capsule.widest) / max(along, (0.28 if skirt else 0.45) * length))
+    if skirt:
+        slope = math.sqrt(slope * slope + kick * kick)
+        bend = min(1.22, 1.15 * math.atan(slope)) * _smoothstep(0.0, max(1e-5, 2.0 * chain.slack), slope)
+        back = _normalized(_add(back, _mul(legs.right, math.sin(math.radians(chain.angle)) * 0.45)))
+    else:
+        bend = math.atan(max(0.0, slope + layer / length - chain.slack)) * 1.45
+    bend *= motion
+    for index in range(chain.bone_count):
+        particle = chain.particle_start + index
+        rest = _normalized(_sub(body.hanging[particle + 1], body.hanging[particle]))
+        t = (index + 0.5) / chain.bone_count
+        arc = 0.62 + 3.2 * t * (1.0 - t) - 0.58 * t if skirt else 8.0 * t * t * (1.0 - t)
+        direction = _add(_mul(rest, math.cos(bend * arc)), _mul(back, math.sin(bend * arc)))
+        directions[chain.bone_start + index] = _normalized(direction)
+
+
+def _widen(chain, body, span, motion, directions):
+    root = chain.particle_start
+    length = max(1e-5, _length(_sub(body.hanging[root + chain.bone_count], body.hanging[root])))
+    width = (span[0] if chain.angle < 0.0 else span[1]) / length
+    side = abs(chain.angle) == 90.0
+    spread = max(0.0, width - (0.32 if side else 0.22)) * (0.9 if side else 1.5) * motion
+    if spread > 0.0:
+        outwards = _mul(body.legs.right, math.copysign(spread, chain.angle))
+        for index in range(chain.bone_count):
+            bone = chain.bone_start + index
+            directions[bone] = _normalized(_add(directions[bone], outwards))
 
 
 def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, directions: list) -> None:
@@ -328,31 +400,15 @@ def follow_legs(chain: Chain, legs: Legs | None, beside: list, hanging: list, di
         if legs is not None and part != "none":
             left = _rotate(legs.turns[Legs.THIGH_L if part == "thigh" else Legs.SHIN_L], hanging_direction)
             right = _rotate(legs.turns[Legs.THIGH_R if part == "thigh" else Legs.SHIN_R], hanging_direction)
-            # A high heel lifts the skirt above the knee and the wider cloak across both legs.
-            back = abs(chain.angle) > 90
-            above_knee = index + 1 < chain.bone_count and beside[chain.bone_start + index + 1] == "shin"
-            if back and part == "thigh" and (chain.kind == "cloak" or above_knee):
-                shin_l = _rotate(legs.turns[Legs.SHIN_L], hanging_direction)
-                shin_r = _rotate(legs.turns[Legs.SHIN_R], hanging_direction)
-                lift_l = _heel_lift(shin_l, hanging_direction, legs.forward)
-                lift_r = _heel_lift(shin_r, hanging_direction, legs.forward)
-                if chain.kind == "cloak":
-                    lift = max(lift_l, lift_r)
-                    if lift > 0.0:
-                        left = _slerp_directions(left, _mul(legs.forward, -1.0), lift)
-                        right = _slerp_directions(right, _mul(legs.forward, -1.0), lift)
-                else:
-                    left = _slerp_directions(left, shin_l, lift_l) if lift_l > 0.0 else left
-                    right = _slerp_directions(right, shin_r, lift_r) if lift_r > 0.0 else right
-            elif back and part == "shin" and index + 1 == chain.bone_count:
-                left = _drape_hem(left, hanging_direction, legs.forward)
-                right = _drape_hem(right, hanging_direction, legs.forward)
             left_reach = left_side * _saturate((_dot(_sub(left, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
             right_reach = right_side * _saturate((_dot(_sub(right, hanging_direction), out) - chain.slack) / FOLLOW_REACH)
             reach = max(left_reach, right_reach)
             if reach > 0.0:
                 share = right_reach * right_reach / (left_reach * left_reach + right_reach * right_reach)
                 direction = _slerp_directions(hanging_direction, _slerp_directions(left, right, share), reach)
+            if part == "shin" and cos > 0.5:
+                trailing = min(_dot(_sub(hanging_direction, left), legs.forward), _dot(_sub(hanging_direction, right), legs.forward))
+                direction = _normalized(_sub(direction, _mul(legs.forward, 0.6 * max(0.0, trailing))))
         directions[chain.bone_start + index] = _normalized(direction)
 
 
@@ -654,8 +710,25 @@ def lay(case: dict) -> list[list[tuple]]:
     # Every chain as it follows the legs, before it swings: what the cloth toward a neighbour is sampled
     # toward.
     followed = list(body.hanging)
+    if legs is not None:
+        down = _cross(legs.right, legs.forward)
+        lap = _lap_weight(legs, down)
+        shin = min(_dot(down, _rotate(legs.turns[index], down)) for index in (Legs.SHIN_L, Legs.SHIN_R))
+        motion = _smoothstep(0.0, 1.0 - HEEL_LIFT_DOT, math.sqrt(max(0.0, 1.0 - shin)))
+        kick = 0.25 * _saturate(HEEL_LIFT_DOT - shin)
+        sides = [0.0] + [_dot(_sub(c.b, legs.hips), legs.right) for c in body.capsules if c.role == _ROLE_FLAGS["leg"]]
+        span = -min(sides), max(sides)
+        layer = max([0.0] + [body.particles[k.particle_start + k.bone_count].beyond * body.scale * 0.5
+                             for k in body.chains if k.kind == "skirt" and k.reach_known and abs(k.angle) > 90.0])
     for chain in body.chains:
-        follow_legs(chain, legs, body.beside, body.hanging, directions)
+        if legs is not None and (chain.kind == "cloak" or (chain.kind == "skirt" and abs(chain.angle) > 90.0)):
+            _drape_back(chain, body, directions, motion, kick, layer)
+        else:
+            follow_legs(chain, legs, body.beside, body.hanging, directions)
+        if legs is not None and chain.kind == "skirt" and 90.0 <= abs(chain.angle) < 180.0:
+            _widen(chain, body, span, motion, directions)
+        if legs is not None and lap > 0.0 and chain.kind == "skirt":
+            _drape_lap(chain, legs, down, directions, lap)
         point = body.hanging[chain.particle_start]
         for index in range(chain.bone_count):
             particle = chain.particle_start + index
@@ -671,8 +744,10 @@ def lay(case: dict) -> list[list[tuple]]:
                 continue
             out = outward(chain, legs, body.capsules)
             under = kind == "cloak" and bool(surface)
+            over_knee = _lerp(out, up, 0.72 * lap) if legs is not None and kind == "skirt" and abs(chain.angle) < 90.0 else out
             for index in range(chain.bone_count):
-                _lay_bone(body, chain, index, out, up, under, surface, followed, positions, directions)
+                away = over_knee if 2 * index < chain.bone_count else out
+                _lay_bone(body, chain, index, away, up, under, surface, followed, positions, directions)
         if kind == "skirt" and legs is not None and any(c.kind == "skirt" and c.reach_known for c in body.chains) \
                 and any(c.kind == "cloak" and c.reach_known for c in body.chains):
             surface = _build_surface(body, positions)

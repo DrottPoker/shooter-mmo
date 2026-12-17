@@ -87,7 +87,7 @@ Planned:
 | --- | --- |
 | What clothes and armor are made of | A 3D mesh per slot with its own volume and folds, skinned to the shared skeleton, as in The Elder Scrolls Online, Guild Wars 2, and New World. Paint over the skin is kept for what lies on the skin: tattoos, scars, makeup, and dirt. |
 | How a garment hides the body | A cover mask per garment and body type over the body's faces, computed by the pipeline from where the garment really covers the body, reading the garment's transparency. Not whole body zones. A garment texture with transparent parts gets masks of its own. |
-| How loose cloth moves | Standard cloth chains in the skeleton, laid at runtime in a target pose that follows the legs and collides with the body, on which springs swing the cloth of the bodies largest on the screen within limits. There is no cloth simulation, neither in the game nor in the pipeline: garments get their shape from the garment cage and from their makers. |
+| How loose cloth moves | A shared skeleton and a deterministic drape for every body in range. The largest bodies on screen add inertia and a small network of cloth constraints. Each garment keeps its authored shape and weights. |
 | Hair under headwear | Every hair has a form pressed flat for under headwear; headwear says whether hair is hidden, pressed flat, or shown. |
 | Transparent fabric | Sharp holes: lace, net, holes, and torn cloth with alpha clipping. Soft see-through fabric, such as a veil, is planned. |
 | Body variety | Fixed body types, the male and female humans now and other races later as bodies of their own. No body sliders. |
@@ -803,38 +803,36 @@ once; their clips do not change.
 
 ### Runtime Solver
 
-Animation and the legs decide where the cloth is; springs only add swing within
-limits, so the cloth stays on the body also in hectic motion, such as the spin
-of an attack, without a cloth simulation. The client lays the chains every
-frame, after the Animator posed the body and the camera moved, and before the
-bodies are drawn. Every visible body shows the **target pose**: where the chains
-hang in a pose, without memory, so the same pose always lays them alike,
-whatever the frame rate, and exactly as the art pipeline's reviews and checks
-lay them. On the bodies largest on the screen, **springs** swing the cloth on
-it, with inertia, sway, and flare, within limits. The target pose is `ClothPose`
-in the assembly `Mmorpg.Client.Cloth`:
+After the Animator poses the body and the camera moves, the client lays out the
+cloth bones before drawing the body. The **target pose** depends only on the
+current pose, rig, and garments. A character in the crowd, a character
+returning to view, and an offline art check start from the same shape.
+Characters with **springs** add motion between frames. The rig, attachments,
+garment meshes, and server state are independent of this choice.
 
-- **Hang and follow**: every chain hangs from its animated parent with its bones
-  at rest. Each bone beside a thigh or a shin, as the rig places the chains,
-  turns as that part of each leg turns against the hips, but only as far as that
-  leg pushes the cloth outward, the way the chain faces from the hips, beyond the
-  slack its cloth profile leaves the leg, about 6 degrees of a turn for a robe
-  and 3 for a cloak, so a breathing body leaves the cloth at rest. Each leg
-  pushes on its own, in full on its own side and in front and behind, and less
-  toward the other side, which it does not reach: a side chain follows only its
-  own leg. The bone turns toward both legs in the share of the squares of their
-  pushes, so a front chain follows the leg that pushes it forward, a back chain
-  the leg that kicks it back, and nothing changes at once when the legs pass
-  each other. As the heel rises behind the knee, the shin also lifts the back
-  of the skirt just above the knee. The lift grows as the dot product of the
-  shin and hanging directions drops below `heelLiftDot`, scaled by how far
-  the shin points back. The wider cloak responds across both legs to the
-  higher lift. The hem gives up half that share of the shin's turn so it
-  can hang past the heel. A skirt lies over raised thighs and drapes over the knees when
-  sitting, a cloak is pushed back by a leg that kicks back in a jog, and both
-  hang down over a leg that moves away from them. Hood chains hang from their
-  parent.
-- **Swing out of the body**: then each bone, from the root, swings outward in
+The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
+
+- **Cloak**. For each of the five strips, project the leg capsule ends onto
+  its hanging plane. The largest required slope sets the bend after slack.
+  A leg farther across the back has less leverage, as does a foot beyond the
+  hem. Distribute this bend down the strip with the cubic curve
+  `8t²(1 - t)` sampled at segment midpoints. The shoulders stay close to
+  the back and the hem turns down again. No joint copies the shin angle.
+  The shin's departure from its bind direction ramps in the response using
+  `heelLiftDot`. At rest the garment keeps its authored shape.
+- **Skirt**. A separate curve spreads heel clearance from waist to hem.
+  The rear corners leave room around the boot. The side seams and rear
+  corners widen with the stance. The front and sides follow each thigh
+  and shin in proportion to its outward push beyond profile slack, with
+  less influence across the body. When both shins recede, the front returns
+  under the knees.
+- **Deep folds**. When both thighs rise forward together, the front panel
+  turns over the lap. The outside edge lifts near the waistband as a knee
+  rolls outward. Above the knees the clearance direction turns upward.
+  The visible swing of a body wearing a skirt fades toward the supported
+  pose while the spring state keeps advancing. The blend depends on the
+  legs, so it works for sitting and falling without clip names or a timer.
+- **Swing out of the body**. Each bone, from the root, swings outward in
   the plane of its direction and the way its chain faces, by the smallest angle
   that leaves its samples outside what its kind collides with: a skirt the trunk
   and the legs, a cloak the arms too, a hood the trunk. A bone's samples are its
@@ -844,8 +842,8 @@ in the assembly `Mmorpg.Client.Cloth`:
   so two neighbours that clear the cloth between them each swing only as far as
   it needs, and every chain is laid on its own. At the open edges of a cloak the
   cloth lies as far beyond the outer chain as toward its inner neighbour. The
-  legs are always inside a skirt and in front of a cloak, so the cloth is only
-  ever pushed outward and cannot end on the wrong side of a leg. A sample's angle
+  samples approximate the garment surface. The checks cannot rule out every
+  intersection between samples or with the visible mesh. A sample's angle
   is advanced in steps that never pass where it first leaves a capsule, its
   depth over 1.5 times the farthest it moves per radian, eight times, and a last
   secant step, so it never slips past a narrow gap. The angle is taken in the
@@ -881,7 +879,10 @@ in the assembly `Mmorpg.Client.Cloth`:
   skirt, and each particle takes the farthest out and in between the places on
   either side of it. The skirt chains are laid first; their particles moved out
   by the skirt cloth's reach, joined in triangles to the next chain around, are
-  the skirt's outer side, and a cloak's end and middle samples keep outside it by
+  the skirt's outer side. Half the maximum rear hem reach contributes to
+  the cloak's initial bend. A layer ray skips panels outside its height
+  interval in the hip frame, including a tolerance at shared edges.
+  A cloak's end and middle samples keep outside the skirt by
   a gap of 10 mm and by how far the cloak's own cloth lies within them, seen
   from the hips' own upright axis, so the layers hold also when the body lies
   down. A ray along the seam of two triangles crosses both, so a cloak chain
@@ -905,13 +906,17 @@ in the assembly `Mmorpg.Client.Cloth`:
   counts only as far as the anchor leans away from the bind pose, damping counts
   against the anchor, not the air, and the anchor's speed leans the cloth back
   as a wind, the more the farther it hangs from the anchor, up to a cap. Then
-  each step keeps neighbouring chains between 0.6 and 1.4 of how far apart the
-  target lays them, so a skirt hangs together and a knee tents it; the chains
-  within their twist around the anchor's upright axis from the target, the
-  skirt 18 and the cloak 6 degrees, and toward each neighbour within 0.45 of the
-  angle to its target, so two chains never meet however close the legs push
-  their targets; the bones at their lengths and within a cone around where the
-  target points them; and the speed under 8 m/s against the anchor. Last, the
+  two passes of extended position-based dynamics (XPBD) resist changes
+  in panel width, both diagonals, and the distance across each pair of
+  bones. The respective compliances are 0.0007, 0.002, and 0.001 m/N.
+  Each constraint compares with the current target length, keeping room
+  for the knees. Anchors are pinned. The other particles have unit mass.
+  Each multiplier accumulates across the passes of one fixed step.
+  The twist limit around the anchor's upright axis is 18 degrees for a
+  skirt and 6 degrees for a cloak. Twist toward a neighbour stays within
+  0.45 of the angle to its target. The solver holds the bones to their
+  lengths, limits the cone around each target direction, and caps particle
+  speed at 8 m/s against the anchor. Last, the
   body pushes the cloth out: the target pose is a floor, and no bone of the
   springs lies nearer the body than the target pose, the way its chain faces,
   because springs that lagged behind it let the legs through a cloak between
@@ -978,22 +983,9 @@ in the assembly `Mmorpg.Client.Cloth`:
   springs fade in over 0.3 s, always from the target, and out over 0.3 s; a body
   out of view or at rest starts again from the target when it has springs again.
 
-The levels rest on the cost. In the Editor, with Burst's safety checks on, a
-body jogging in a robe and a cloak takes 0.29 ms of one core in its target pose
-and 0.53 ms with its springs; 100 such bodies take about 3.5 ms of a frame on 15
-worker threads in their target pose, and about 5.8 ms with springs on 48 of
-them. Without the safety checks it is about a third less. In the game, with
-about 80 players in interest, 76 of them dressed, and the camera low over them,
-the cloth took 0.79 ms of the main thread on average and 1.27 ms at the 95th
-percentile with every body in its target pose, and 1.22 and 1.90 ms with springs
-on the six bodies within 60 m in view. A body with springs is one job, so the
-main thread waits for the slowest of them. The target pose of every visible body
-stays within the goal of 1 ms of the main thread, so a body beyond 60 m needs no
-fade.
-
 The solver is presentation only. It runs the same for the local player, other
-players, and bots, and never reaches the server. It moves a few bones per chain
-and is not a cloth simulation.
+players, and bots. Its state stays on the client. See
+[Measuring The Cloth](#measuring-the-cloth) for the cost at different crowd sizes.
 
 ### Target Pose And Parity
 
@@ -1039,72 +1031,69 @@ body's pose held, into `artifacts/cloth-measurements.md`, which Git ignores.
 Each run starts the clips and the chains again, so runs compare. The Wardrobe
 shows the same measures while it plays.
 
-A run of Measure Cloth gives today's numbers; they change with the bodies, the
-robe, the cloak, and the clips. On the rebuilt bodies, in the runs of
-2026-11-21 and 2026-11-22, the solver measured as follows, the worst of both
-bodies and the three outfits.
-`Legs` counts only the legs and feet, whereas `Through cloth` also counts an arm
-through a cloak's edge; `Other` gives how far a spin flares the tips out, how
-long the cloth's swing on its target takes to settle after a stop or a spin, and
-how far the frame of a jump moves the chains:
+#### Motion comparison
 
-| Motion | Through cloth | Legs | Robe through cloak | Jerk RMS | Skirt out of order | Other |
-| --- | --- | --- | --- | --- | --- | --- |
-| Idle | 5 vertices, 6 mm | none | none | 15 m/s³ | never | |
-| Walk | none | none | none | 4,364 m/s³ | never | |
-| Jog | 13, 48 mm | 13 mm | 2, 3 mm | 7,062 m/s³ | 5 frames | |
-| Zig-zag | 48, 60 mm | 14 mm | none | 6,963 m/s³ | 1 frame | |
-| Network 15 Hz | 49, 65 mm | 14 mm | none | 6,978 m/s³ | 3 frames | |
-| Turn 180 | 43, 53 mm | 15 mm | none | 7,012 m/s³ | 3 frames | |
-| Spin 720 | 9, 7 mm | none | none | 15 m/s³ | never | flares 16.6 cm, settles in 0.6 s |
-| Spin 1440 | 8, 6 mm | none | none | 14 m/s³ | never | flares 16.4 cm, settles in 0.6 s |
-| Spin 2880 | 10, 7 mm | none | none | 14 m/s³ | never | flares 17.6 cm, settles in 0.6 s |
-| Jog stop jog | 13, 48 mm | 13 mm | 2, 14 mm | 5,759 m/s³ | 3 frames | settles in 0.7 s |
-| Death | 292, 126 mm | 126 mm | 2, 14 mm | 22,437 m/s³ | 5 frames | |
-| Teleport, snap 3 m | 14, 48 mm | 13 mm | none | 6,917 m/s³ | 3 frames | the jump moves the chains 121 mm |
-| Snap 180 | 5, 6 mm | none | none | 15 m/s³ | never | the jump moves the chains 2 mm |
+On 2026-12-17 the Wardrobe ran each body with the robe, cloak, and both at
+60 Hz. The comparison used the same motions and the same camera offset on
+`37825b5f` and the new solver. This check measured meshes **every frame**,
+including the transition into the clip. The Measure Cloth menu normally
+samples the meshes every third frame. A depth of zero means no vertex
+crossed the meter's 2 mm tolerance. The probe tests the body and loose
+garment meshes. Inspect the dressed character separately for boots, skin
+masks, hands and sleeves.
 
-The legs come through the cloth no farther than in the target pose alone, since
-no bone of the springs lies nearer the body than it, and never through a cloak;
-`ClothStressMotionTests` holds the legs out of a cloak and within 25 mm of a
-robe while walking and jogging. What still comes through: an arm through a
-cloak's edge at the far end of its swing, after it lifted the edge 8 cm; the
-woman's arms through her robe by up to 7 mm while she stands, spins, or stops;
-the legs through the waist of a robe in `Death`, where the skirt's roots follow
-the hips while the thighs fold up 90 degrees; and a robe through a cloak by up
-to 14 mm, only in `Death`, in a jog that stops, and by 3 mm in a jog. The skirt's
-chains keep their order in every spin and on the woman in every motion but
-`Death`; on the
-man under a cloak they cross for up to 5 frames while jogging, turning, and
-after a correction, and in the robe alone for a frame in a zig-zag. A spin
-flares the hems out by 16 to 18 cm, where the target pose alone flares them 2 cm,
-and the cloth settles within 0.7 s of its end. A jump moves the cloth no more
-than the jog's own legs move it in that frame: `ClothSpringTests` holds the
-jump's frame and the next within a centimeter of the same motion without the
-jump.
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Jog, cloak alone, maximum bend at the second joint of the centre strip | 66.2° | 12.5° |
+| Jog, both garments, maximum bend at the same joint | 64.1° | 14.9° |
+| Jog, both garments, largest one-frame change of that angle | 23.9° | 4.8° |
+| Jog, male robe, pose only, maximum leg depth | 61.3 mm | 0 mm |
+| Jog, both garments, male, springs, jerk RMS | 7,688 m/s³ | 3,832 m/s³ |
+| Jog, both garments, female, springs, jerk RMS | 7,177 m/s³ | 3,925 m/s³ |
+| Death, both garments, maximum leg depth | 115.6 mm | 0 mm |
+| Death, both garments, maximum robe depth through cloak | 48.4 mm | 0 mm |
 
-The cloth jerks up to 4,364 m/s³ while walking, 7,062 while jogging, and 22,437
-while dying: where the legs push the cloth it goes with them, and the `Jog`
-clip's knee snaps straight at the toe off, its thighs turning up to 15 degrees
-in a frame where the gait model's leg is straight. The springs smooth
-everything the legs do not push. In about half of a jog's steady frames the legs push a cloak's lower half, by up to 15
-degrees: the heel comes up behind nearly level in a jog and reaches a cloak to
-the middle of the calf however it hangs.
+The angles cover the last 299 of 359 jog frames. Maxima span both bodies
+and both detail modes unless labelled. The old male robe showed the foot
+in 17 of 359 frames at pose detail. All 359 jog frames now cleared the
+legs and the inner garment in all six body and outfit pairs at both
+levels. With both garments, Walk, Jog stop jog, Turn 180, Network 15 Hz
+and Death also had zero measured leg and layer depth and no reversed
+skirt seams. Arms can still cross the cloth. The largest arm depth in
+those runs was 47.6 mm on the male body in Network 15 Hz. The probe can
+count vertices the final character hides.
 
-How far the chains' tips in a zig-zag lay from where they lay stepped at
-1/240 s, measured on 2026-11-21, in centimeters at most and as RMS over the
-frames, the worst of both bodies and the three outfits, playing the clips and
-with the body's pose held so only its root moves:
+The Blender baseline counts pixels from fixed cameras, including the
+head and upper body. Across 560 views the sum of skin and inner garment
+pixels changed from 3,030 to 2,991. Of those views 45 improved and 22 had
+one to eight additional pixels. In those 22 views all remaining through
+pixels were in the first 221 rows of the 768-pixel image. This is separate
+from the moving mesh probe.
 
-| Pose | 1/30 s | 1/60 s | 1/144 s | Jittery |
-| --- | --- | --- | --- | --- |
-| Clips | 25.1, 8.2 | 19.9, 4.0 | 16.9, 2.7 | 24.3, 5.8 |
-| Held | 3.3, 0.6 | 3.0, 0.4 | 3.7, 0.5 | 3.9, 0.7 |
+#### Crowd timing
 
-Playing the clips, the target pose alone differs as much, since the Animator
-samples the clips differently at different frame times; with the pose held, the
-springs keep their course within a centimeter as RMS at every frame time, which
-`ClothSpringTests` holds for a zig-zag and a spin.
+`MMORPG > Tools > Art Pipeline > Benchmark Cloth` times `ClothWorld.Step`
+outside Play Mode, including job scheduling, bone reads, simulation and
+writes. The preview alternates the two bodies, staggers the jog cycles
+and dresses every solver in both garments. The first 24 bodies get springs
+under the 48-unit budget. All others use the target pose. Each size gets
+60 warm-up frames and 180 measured frames at a fixed 60 Hz. The timings
+exclude animation, culling, rendering, network traffic and initial setup.
+They cannot predict overall game frame time.
+
+The values below are medians of three runs of the same benchmark per
+version on the same machine in the Editor on 2026-12-17. Each pair is
+p50 and p95 in milliseconds.
+
+| Bodies | Before | After |
+| ---: | ---: | ---: |
+| 100 | 1.274 / 1.607 | 1.097 / 1.349 |
+| 200 | 2.118 / 2.608 | 1.852 / 2.193 |
+| 400 | 4.044 / 4.552 | 3.641 / 4.192 |
+
+`ClothSpringTests` also compares a zig-zag and a spin across different
+frame rates with the pose held, isolating the simulation from differences
+in Animator sampling.
 
 ## Hair And Headwear
 

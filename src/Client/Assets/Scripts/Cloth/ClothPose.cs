@@ -3,27 +3,9 @@ using Unity.Mathematics;
 
 namespace Mmorpg.Client.Cloth
 {
-    // Where a body's cloth chains hang in a pose, without memory, so the same pose always lays
-    // them alike: the target pose of docs/EQUIPMENT_VISUALS_DESIGN.md, which every visible body
-    // shows and the art pipeline's reviews lay with cloth_core.py, step by step the same.
-    //
-    // Every chain hangs from its posed parent with its bones at rest, and its bones beside a thigh
-    // or a shin turn as that part of each leg turns against the hips, as far as that leg pushes the
-    // cloth outward beyond the profile's slack, toward the legs in the share each pushes. Then each
-    // bone, from the root, swings outward in the plane of its direction and the way its chain
-    // faces, by the smallest angle that leaves its samples outside what its kind collides with: its
-    // end, its middle, and the cloth toward the neighbouring chains. The legs are always inside a
-    // skirt and in front of a cloak, so the cloth is only ever pushed outward and cannot end on the
-    // wrong side of a leg. The angle is found by steps that never pass where a sample first leaves
-    // a collider and a last secant step, so it changes smoothly with the pose, and the cloth starts
-    // to give way a little before a collider reaches it, so it starts moving without a jolt. Each sample keeps from each capsule
-    // the margin its cloth keeps, the profile's and how far the cloth lies within the chain, but no
-    // more than it has in the bind pose, so a body in its bind pose wears its garments as they were
-    // made. The cloth toward a neighbour lies half way to where the neighbour hangs as it follows
-    // the legs, before it swings, and moves with the bone as if the neighbour swung alike, so every
-    // chain is laid on its own, the same pose always lays it alike, and two neighbours that clear
-    // the cloth between them each swing only as far as it needs. A cloak keeps outside the outer
-    // side of a robe's skirt under it, a gap and its own cloth's reach within it away.
+    // The memoryless pose shared by all levels of detail and by the Blender reviews.
+    // Guide the cloth first, then resolve contacts from each chain's root to its hem.
+    // Keep this in sync with cloth_core.py and the kinematic fixtures.
     public static class ClothPose
     {
         // The samples of a bone: its end, its middle, half way to the left and right neighbour at its
@@ -52,7 +34,7 @@ namespace Mmorpg.Client.Cloth
         // profile's slack, and fully this much beyond it, in the outward share of a unit direction.
         public const float FollowReach = 0.3f;
 
-        // Below this dot with the hanging direction the shin lifts the cloth above the knee.
+        // The rig's heel threshold controls the ramp from bind to full leverage.
         public const float HeelLiftDot = 0.8f;
 
         // The gap a cloak's cloth keeps from the cloth of a robe's skirt under it, in meters.
@@ -93,14 +75,143 @@ namespace Mmorpg.Client.Cloth
             return legs.Valid ? legs.Forward * cos + legs.Right * sin : float3.zero;
         }
 
-        // The direction of every bone of a chain, from where it hangs: beside a thigh or a shin turned
-        // as that part of the legs turns, as far as it pushes the bone outward beyond the slack, the
-        // way the chain faces from the hips. Each leg pushes on its own, in full on its own side and
-        // the front and back and less toward the other side, where it does not reach: a side chain
-        // follows only its own leg. The bone turns toward both legs in the share of the squares of
-        // their pushes, so a front chain follows the leg that pushes it forward and a back chain the
-        // leg that kicks it back, and nothing changes at once when the legs pass each other.
-        public static void FollowLegs(in ClothChainData chain, in ClothLegs legs, NativeArray<ClothBone> bones,
+        // When both thighs rise together, the waist needs a continuous panel over the
+        // lap. A single high knee in a stride must still leave the other side free.
+        public static float LapWeight(in ClothLegs legs)
+        {
+            if (!legs.Valid)
+            {
+                return 0f;
+            }
+
+            var down = math.cross(legs.Right, legs.Forward);
+            var left = ClothMath.Rotate(legs.ThighL, down);
+            var right = ClothMath.Rotate(legs.ThighR, down);
+            var raised = 1f - math.max(math.dot(down, left), math.dot(down, right));
+            var forward = math.min(math.dot(legs.Forward, left), math.dot(legs.Forward, right));
+            return math.smoothstep(0.18f, 0.55f, raised) * math.smoothstep(0.1f, 0.5f, forward);
+        }
+
+        private static void DrapeLap(in ClothChainData chain, in ClothLegs legs, NativeArray<ClothBone> bones,
+            NativeArray<float3> directions, float weight)
+        {
+            math.sincos(math.radians(chain.Angle), out var sin, out var cos);
+            var down = math.cross(legs.Right, legs.Forward);
+            var side = math.clamp(sin * 1.5f, -1f, 1f);
+            var left = ClothMath.Rotate(legs.ThighL, down);
+            var right = ClothMath.Rotate(legs.ThighR, down);
+            var thigh = math.lerp(left, right, 0.5f + 0.5f * side);
+            var covered = math.saturate(0.72f + cos);
+            var across = thigh - down * (0.38f * math.saturate(0.35f + cos)) + legs.Right * (0.32f * sin);
+            var upper = math.lerp(down, across, covered);
+            var opening = math.smoothstep(0.2f, 0.65f, side * math.dot(thigh, legs.Right));
+            var lift = math.saturate(1f - 2f * math.abs(cos)) * opening;
+            var lower = down - legs.Forward * (0.08f * math.max(0f, cos)) + legs.Right * (0.06f * sin);
+            for (var index = 0; index < chain.BoneCount; index++)
+            {
+                var bone = chain.BoneStart + index;
+                // The outside thigh needs room next to the waistband in a sideways fall.
+                var way = bones[bone].Beside == ClothLegPart.Thigh ? upper : lower;
+                if (index == 0)
+                {
+                    var front = math.max(0f, cos);
+                    way += legs.Forward * (0.32f * front) - down * (0.95f * lift + 0.46f * front);
+                }
+                directions[bone] = ClothMath.Normalized(math.lerp(directions[bone], ClothMath.Normalized(way), weight));
+            }
+        }
+
+        // Project the moving legs onto each strip's hanging plane. A foot beyond the hem loses
+        // leverage, as does a foot across the back. Spread the clearance over the whole drop,
+        // keeping a soft shoulder and letting the hem fall back toward the hanging direction.
+        private static void DrapeBack(in ClothChainData chain, in ClothLegs legs, NativeArray<ClothCapsule> capsules,
+            int capsuleStart, int capsuleCount, NativeArray<float3> hanging, NativeArray<float3> directions, float motion,
+            float kick, float layer)
+        {
+            var root = hanging[chain.ParticleStart];
+            var drop = hanging[chain.ParticleStart + chain.BoneCount] - root;
+            var length = math.max(1e-5f, math.length(drop));
+            var down = drop / length;
+            var back = ClothMath.Normalized(down * math.dot(down, legs.Forward) - legs.Forward);
+            var skirt = chain.Kind == ClothKind.Skirt;
+            var slope = 0f;
+            for (var index = 0; index < capsuleCount; index++)
+            {
+                var capsule = capsules[capsuleStart + index];
+                if (capsule.Role != ClothRoles.Leg)
+                {
+                    continue;
+                }
+
+                slope = math.max(slope, LegSlope(capsule.A - root, capsule.Widest, length, down, back, legs.Right, skirt));
+                slope = math.max(slope, LegSlope(capsule.B - root, capsule.Widest, length, down, back, legs.Right, skirt));
+            }
+
+            // The skirt retains an arc as a high heel passes the other leg. Combining
+            // the two slopes in quadrature avoids a snap at the change of support.
+            if (skirt)
+            {
+                slope = math.sqrt(slope * slope + kick * kick);
+            }
+
+            var bend = skirt
+                ? math.min(1.22f, 1.15f * math.atan(slope)) * math.smoothstep(0f, math.max(1e-5f, 2f * chain.Slack), slope)
+                : math.atan(math.max(0f, slope + layer / length - chain.Slack)) * 1.45f;
+            bend *= motion;
+            if (skirt)
+            {
+                // Leave room across the boot, even when the hips roll away from it.
+                var spread = math.sin(math.radians(chain.Angle)) * 0.45f;
+                back = ClothMath.Normalized(back + legs.Right * spread);
+            }
+
+            for (var index = 0; index < chain.BoneCount; index++)
+            {
+                var particle = chain.ParticleStart + index;
+                var rest = ClothMath.Normalized(hanging[particle + 1] - hanging[particle]);
+                var t = (index + 0.5f) / chain.BoneCount;
+                var arc = skirt ? 0.62f + 3.2f * t * (1f - t) - 0.58f * t : 8f * t * t * (1f - t);
+                math.sincos(bend * arc, out var sin, out var cos);
+                directions[chain.BoneStart + index] = ClothMath.Normalized(rest * cos + back * sin);
+            }
+        }
+
+        private static float LegSlope(float3 offset, float radius, float length, float3 down, float3 back, float3 right, bool skirt)
+        {
+            var along = math.dot(offset, down);
+            var depth = along / length;
+            var reach = 1f - math.smoothstep(skirt ? 1f : 0.9f, 1.3f, depth);
+            var side = math.dot(offset, right) / length;
+            var local = 1f - math.saturate((skirt ? 4f : 6f) * side * side);
+            if (skirt)
+            {
+                reach *= math.smoothstep(0.1f, 0.35f, depth);
+            }
+
+            return reach * local * (math.dot(offset, back) + radius) / math.max(along, (skirt ? 0.28f : 0.45f) * length);
+        }
+
+        // Keep the side seam and rear corner outside a wide stance as the hips roll.
+        private static void Widen(in ClothChainData chain, in ClothLegs legs, float2 span, float motion,
+            NativeArray<float3> hanging, NativeArray<float3> directions)
+        {
+            var root = chain.ParticleStart;
+            var length = math.max(1e-5f, math.distance(hanging[root + chain.BoneCount], hanging[root]));
+            var width = (chain.Angle < 0f ? span.x : span.y) / length;
+            var side = math.abs(chain.Angle) == 90f;
+            var spread = math.max(0f, width - (side ? 0.32f : 0.22f)) * (side ? 0.9f : 1.5f) * motion;
+            if (spread > 0f)
+            {
+                var outwards = legs.Right * (math.sign(chain.Angle) * spread);
+                for (var index = 0; index < chain.BoneCount; index++)
+                {
+                    var bone = chain.BoneStart + index;
+                    directions[bone] = ClothMath.Normalized(directions[bone] + outwards);
+                }
+            }
+        }
+
+        private static void FollowLegs(in ClothChainData chain, in ClothLegs legs, NativeArray<ClothBone> bones,
             NativeArray<float3> hanging, NativeArray<float3> directions)
         {
             math.sincos(math.radians(chain.Angle), out var sin, out var cos);
@@ -117,37 +228,6 @@ namespace Mmorpg.Client.Cloth
                 {
                     var left = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighL : legs.ShinL, hangingDirection);
                     var right = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighR : legs.ShinR, hangingDirection);
-                    // A high heel lifts the skirt just above the knee and the wider cloak across both legs.
-                    var back = math.abs(chain.Angle) > 90f;
-                    var aboveKnee = index + 1 < chain.BoneCount && bones[chain.BoneStart + index + 1].Beside == ClothLegPart.Shin;
-                    if (back && part == ClothLegPart.Thigh && (chain.Kind == ClothKind.Cloak || aboveKnee))
-                    {
-                        var shinL = ClothMath.Rotate(legs.ShinL, hangingDirection);
-                        var shinR = ClothMath.Rotate(legs.ShinR, hangingDirection);
-                        var liftL = HeelLift(shinL, hangingDirection, legs.Forward);
-                        var liftR = HeelLift(shinR, hangingDirection, legs.Forward);
-                        if (chain.Kind == ClothKind.Cloak)
-                        {
-                            var lift = math.max(liftL, liftR);
-                            if (lift > 0f)
-                            {
-                                left = ClothMath.SlerpDirections(left, -legs.Forward, lift);
-                                right = ClothMath.SlerpDirections(right, -legs.Forward, lift);
-                            }
-                        }
-                        else
-                        {
-                            left = liftL > 0f ? ClothMath.SlerpDirections(left, shinL, liftL) : left;
-                            right = liftR > 0f ? ClothMath.SlerpDirections(right, shinR, liftR) : right;
-                        }
-                    }
-                    else if (back && part == ClothLegPart.Shin && index + 1 == chain.BoneCount)
-                    {
-                        // The hem drapes past the heel instead of pointing up with the shin.
-                        left = DrapeHem(left, hangingDirection, legs.Forward);
-                        right = DrapeHem(right, hangingDirection, legs.Forward);
-                    }
-
                     var leftReach = leftSide * math.saturate((math.dot(left - hangingDirection, outward) - chain.Slack) / FollowReach);
                     var rightReach = rightSide * math.saturate((math.dot(right - hangingDirection, outward) - chain.Slack) / FollowReach);
                     var reach = math.max(leftReach, rightReach);
@@ -156,21 +236,18 @@ namespace Mmorpg.Client.Cloth
                         var share = rightReach * rightReach / (leftReach * leftReach + rightReach * rightReach);
                         direction = ClothMath.SlerpDirections(hangingDirection, ClothMath.SlerpDirections(left, right, share), reach);
                     }
+
+                    if (part == ClothLegPart.Shin && cos > 0.5f)
+                    {
+                        // Let the front return under a lifted knee as both shins recede.
+                        var trailing = math.min(math.dot(hangingDirection - left, legs.Forward),
+                            math.dot(hangingDirection - right, legs.Forward));
+                        direction = ClothMath.Normalized(direction - legs.Forward * (0.6f * math.max(0f, trailing)));
+                    }
                 }
 
                 directions[chain.BoneStart + index] = ClothMath.Normalized(direction);
             }
-        }
-
-        private static float HeelLift(float3 shin, float3 hanging, float3 forward)
-        {
-            return math.saturate(HeelLiftDot - math.dot(shin, hanging)) * math.saturate(-math.dot(shin, forward));
-        }
-
-        private static float3 DrapeHem(float3 shin, float3 hanging, float3 forward)
-        {
-            var lift = HeelLift(shin, hanging, forward);
-            return lift > 0f ? ClothMath.SlerpDirections(shin, hanging, 0.5f * lift) : shin;
         }
 
         // How far a point lies within a capsule and a margin: positive inside.
@@ -318,10 +395,56 @@ namespace Mmorpg.Client.Cloth
             // is sampled toward.
             var first = chainCount > 0 ? chains[chainStart].ParticleStart : 0;
             var followed = new NativeArray<float3>(math.max(ParticleCount(chainStart, chainCount, chains), 1), Allocator.Temp);
+            var lap = LapWeight(legs);
+            var down = math.cross(legs.Right, legs.Forward);
+            var shin = math.min(math.dot(down, ClothMath.Rotate(legs.ShinL, down)), math.dot(down, ClothMath.Rotate(legs.ShinR, down)));
+            var motion = math.smoothstep(0f, 1f - HeelLiftDot, math.sqrt(math.max(0f, 1f - shin)));
+            var kick = 0.25f * math.saturate(HeelLiftDot - shin);
+            var span = float2.zero;
+            for (var index = 0; index < capsuleCount; index++)
+            {
+                var capsule = capsules[capsuleStart + index];
+                if (capsule.Role == ClothRoles.Leg)
+                {
+                    var side = math.dot(capsule.B - legs.Hips, legs.Right);
+                    span = math.max(span, new float2(-side, side));
+                }
+            }
+
+            var layer = 0f;
             for (var chainIndex = 0; chainIndex < chainCount; chainIndex++)
             {
                 var chain = chains[chainStart + chainIndex];
-                FollowLegs(chain, legs, bones, hanging, directions);
+                if (chain.Kind == ClothKind.Skirt && chain.ReachKnown && math.abs(chain.Angle) > 90f)
+                {
+                    var hem = particles[chain.ParticleStart + chain.BoneCount];
+                    layer = math.max(layer, hem.Beyond * scale * 0.5f);
+                }
+            }
+
+            for (var chainIndex = 0; chainIndex < chainCount; chainIndex++)
+            {
+                var chain = chains[chainStart + chainIndex];
+                if (legs.Valid && (chain.Kind == ClothKind.Cloak || (chain.Kind == ClothKind.Skirt && math.abs(chain.Angle) > 90f)))
+                {
+                    DrapeBack(chain, legs, capsules, capsuleStart, capsuleCount, hanging, directions, motion, kick, layer);
+                }
+                else
+                {
+                    FollowLegs(chain, legs, bones, hanging, directions);
+                }
+
+                var angle = math.abs(chain.Angle);
+                if (legs.Valid && chain.Kind == ClothKind.Skirt && angle >= 90f && angle < 180f)
+                {
+                    Widen(chain, legs, span, motion, hanging, directions);
+                }
+
+                if (lap > 0f && chain.Kind == ClothKind.Skirt)
+                {
+                    DrapeLap(chain, legs, bones, directions, lap);
+                }
+
                 var point = hanging[chain.ParticleStart];
                 followed[chain.ParticleStart - first] = point;
                 for (var index = 0; index < chain.BoneCount; index++)
@@ -377,8 +500,9 @@ namespace Mmorpg.Client.Cloth
 
             // The hips' upright axis, which a skirt hangs around however the body lies.
             var up = legs.Valid ? ClothMath.Normalized(math.cross(legs.Forward, legs.Right)) : new float3(0f, 1f, 0f);
-            var surface = new NativeList<float3>(Allocator.Temp);
-            var targetSurface = new NativeList<float3>(Allocator.Temp);
+            var lap = LapWeight(legs);
+            var surface = new NativeList<Panel>(Allocator.Temp);
+            var targetSurface = new NativeList<Panel>(Allocator.Temp);
             var surfaceBuilt = false;
             for (var kind = ClothKind.Skirt; kind <= ClothKind.Hood; kind++)
             {
@@ -392,9 +516,15 @@ namespace Mmorpg.Client.Cloth
 
                     var outward = Outward(chain, legs, capsules, capsuleStart, frameCapsules[chainStart + chainIndex]);
                     var under = kind == ClothKind.Cloak && surfaceBuilt;
+                    // In a deep fold the way out above the knees is up, even as the thigh
+                    // passes horizontal and forward would push a panel down through it.
+                    var overKnee = lap > 0f && kind == ClothKind.Skirt && math.abs(chain.Angle) < 90f
+                        ? math.lerp(outward, up, 0.72f * lap)
+                        : outward;
                     for (var index = 0; index < chain.BoneCount; index++)
                     {
-                        LayBone(chainStart, chain, index, outward, boneStart, capsuleStart, capsuleCount, marginStart, scale, up, legs,
+                        var away = 2 * index < chain.BoneCount ? overKnee : outward;
+                        LayBone(chainStart, chain, index, away, boneStart, capsuleStart, capsuleCount, marginStart, scale, up, legs,
                             under, surface, targetSurface, chains, particles, capsules, radii, margins, hanging, followed, first, positions,
                             directions, chain.Collides & ~skip, banded, targets);
                     }
@@ -403,11 +533,11 @@ namespace Mmorpg.Client.Cloth
                 if (kind == ClothKind.Skirt && legs.Valid && Covers(chainStart, chainCount, chains, ClothKind.Skirt)
                     && Covers(chainStart, chainCount, chains, ClothKind.Cloak))
                 {
-                    BuildSurface(chainStart, chainCount, scale, legs, capsules, capsuleStart, frameCapsules, chains, particles, positions, surface);
+                    BuildSurface(chainStart, chainCount, scale, legs, up, capsules, capsuleStart, frameCapsules, chains, particles, positions, surface);
                     surfaceBuilt = surface.Length > 0;
                     if (targets.IsCreated)
                     {
-                        BuildSurface(chainStart, chainCount, scale, legs, capsules, capsuleStart, frameCapsules, chains, particles, targets,
+                        BuildSurface(chainStart, chainCount, scale, legs, up, capsules, capsuleStart, frameCapsules, chains, particles, targets,
                             targetSurface);
                     }
                 }
@@ -434,8 +564,8 @@ namespace Mmorpg.Client.Cloth
         // Swings one bone outward from where its chain's particle before it lies, by the smallest
         // angle that clears its samples, and lays its end there.
         private static void LayBone(int chainStart, in ClothChainData chain, int index, float3 outward, int boneStart, int capsuleStart,
-            int capsuleCount, int marginStart, float scale, float3 up, in ClothLegs legs, bool under, NativeList<float3> surface,
-            NativeList<float3> targetSurface, NativeArray<ClothChainData> chains, NativeArray<ClothParticle> particles,
+            int capsuleCount, int marginStart, float scale, float3 up, in ClothLegs legs, bool under, NativeList<Panel> surface,
+            NativeList<Panel> targetSurface, NativeArray<ClothChainData> chains, NativeArray<ClothParticle> particles,
             NativeArray<ClothCapsule> capsules,
             NativeArray<float> radii, NativeArray<float> margins, NativeArray<float3> hanging, NativeArray<float3> followed,
             int followedOffset, NativeArray<float3> positions, NativeArray<float3> directions, ClothRoles collides, bool banded,
@@ -549,7 +679,7 @@ namespace Mmorpg.Client.Cloth
             public float Scale;
             public float Band;
             public NativeArray<float3> Targets;
-            public NativeList<float3> TargetSurface;
+            public NativeList<Panel> TargetSurface;
             public float3 Up;
             public float3 Hips;
             public int FollowedOffset;
@@ -630,7 +760,7 @@ namespace Mmorpg.Client.Cloth
             // hangs, its cloth within it by a share.
             public float ExitAngle(int sample, int collider, float3 hangingPoint, float hangingWithin, NativeArray<ClothChainData> chains,
                 NativeArray<ClothParticle> particles, NativeArray<ClothCapsule> capsules, NativeArray<float> radii, NativeArray<float> margins,
-                NativeArray<float3> followed, NativeList<float3> surface)
+                NativeArray<float3> followed, NativeList<Panel> surface)
             {
                 var hangingDepth = HangingDepth(sample, collider, hangingPoint, hangingWithin, capsules, radii, margins, surface);
 
@@ -695,7 +825,7 @@ namespace Mmorpg.Client.Cloth
             // capsule's axis, or away from the hips' upright axis for the outer side of a skirt.
             private float3 OutOf(float angle, int sample, int collider, NativeArray<ClothChainData> chains,
                 NativeArray<ClothParticle> particles, NativeArray<ClothCapsule> capsules, NativeArray<float3> followed,
-                NativeList<float3> surface)
+                NativeList<Panel> surface)
             {
                 SampleAt(ChainStart, Chain, Index, sample, Start, End(angle), chains, followed, FollowedOffset, particles, Scale, out var point,
                     out _);
@@ -714,7 +844,7 @@ namespace Mmorpg.Client.Cloth
             // by a share; from a capsule whose widest radius keeps it out of the contact band, no
             // deeper than that, found without the capsule's radius toward it.
             private float HangingDepth(int sample, int collider, float3 point, float within, NativeArray<ClothCapsule> capsules,
-                NativeArray<float> radii, NativeArray<float> margins, NativeList<float3> surface)
+                NativeArray<float> radii, NativeArray<float> margins, NativeList<Panel> surface)
             {
                 if (collider == SurfaceCollider)
                 {
@@ -732,7 +862,7 @@ namespace Mmorpg.Client.Cloth
             // How deep a sample lies in a collider when the bone swings by an angle.
             private float DepthAt(float angle, int sample, int collider, NativeArray<ClothChainData> chains,
                 NativeArray<ClothParticle> particles, NativeArray<ClothCapsule> capsules, NativeArray<float> radii,
-                NativeArray<float> margins, NativeArray<float3> followed, NativeList<float3> surface)
+                NativeArray<float> margins, NativeArray<float3> followed, NativeList<Panel> surface)
             {
                 SampleAt(ChainStart, Chain, Index, sample, Start, End(angle), chains, followed, FollowedOffset, particles, Scale, out var point,
                     out var within);
@@ -745,13 +875,41 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
+        // Both triangles of a skirt panel share a height interval. The layer rays
+        // are perpendicular to the hips' axis, including on a fallen body.
+        private struct Panel
+        {
+            public float3 A0;
+            public float3 A1;
+            public float3 B0;
+            public float3 B1;
+            public float Low;
+            public float High;
+
+            public Panel(float3 a0, float3 a1, float3 b0, float3 b1, float3 hips, float3 up)
+            {
+                A0 = a0;
+                A1 = a1;
+                B0 = b0;
+                B1 = b1;
+                var heights = new float4(math.dot(a0 - hips, up), math.dot(a1 - hips, up),
+                    math.dot(b0 - hips, up), math.dot(b1 - hips, up));
+                var min = math.cmin(heights);
+                var max = math.cmax(heights);
+                var padding = 2f * CrossingSlack * (max - min) + 1e-4f;
+                Low = min - padding;
+                High = max + padding;
+            }
+        }
+
         // The outer side of a robe's skirt: its chains' particles moved out by the cloth's reach
         // beyond them, the way each chain faces, joined in triangles to the next chain around.
-        private static void BuildSurface(int chainStart, int chainCount, float scale, in ClothLegs legs,
+        private static void BuildSurface(int chainStart, int chainCount, float scale, in ClothLegs legs, float3 up,
             NativeArray<ClothCapsule> capsules, int capsuleStart, NativeArray<int> frameCapsules, NativeArray<ClothChainData> chains,
-            NativeArray<ClothParticle> particles, NativeArray<float3> positions, NativeList<float3> surface)
+            NativeArray<ClothParticle> particles, NativeArray<float3> positions, NativeList<Panel> surface)
         {
             surface.Clear();
+            surface.Capacity = math.max(surface.Capacity, chainCount * 3);
             for (var chainIndex = 0; chainIndex < chainCount; chainIndex++)
             {
                 var chain = chains[chainStart + chainIndex];
@@ -782,12 +940,7 @@ namespace Mmorpg.Client.Cloth
                     var a1 = positions[a + 1] + outward * (particles[a + 1].Beyond * scale);
                     var b0 = positions[b] + nextOutward * (particles[b].Beyond * scale);
                     var b1 = positions[b + 1] + nextOutward * (particles[b + 1].Beyond * scale);
-                    surface.Add(a0);
-                    surface.Add(b0);
-                    surface.Add(b1);
-                    surface.Add(a0);
-                    surface.Add(b1);
-                    surface.Add(a1);
+                    surface.Add(new Panel(a0, a1, b0, b1, legs.Hips, up));
                 }
             }
         }
@@ -795,9 +948,10 @@ namespace Mmorpg.Client.Cloth
         // How far a point lies inside the outer side of a skirt and a gap, seen from the hips'
         // upright axis at its height: the farthest crossing of the way out through it beyond the
         // point; no depth where nothing crosses.
-        public static float SurfaceDepth(NativeList<float3> surface, float3 hips, float3 up, float3 point, float gap)
+        private static float SurfaceDepth(NativeList<Panel> surface, float3 hips, float3 up, float3 point, float gap)
         {
-            var axis = hips + up * math.dot(point - hips, up);
+            var height = math.dot(point - hips, up);
+            var axis = hips + up * height;
             var way = point - axis;
             var radius = math.length(way);
             if (radius < 1e-6f)
@@ -807,9 +961,20 @@ namespace Mmorpg.Client.Cloth
 
             var outward = way / radius;
             var farthest = NoDepth;
-            for (var index = 0; index + 2 < surface.Length; index += 3)
+            for (var index = 0; index < surface.Length; index++)
             {
-                if (Crossing(axis, outward, surface[index], surface[index + 1], surface[index + 2], out var distance))
+                var panel = surface[index];
+                if (height < panel.Low || height > panel.High)
+                {
+                    continue;
+                }
+
+                if (Crossing(axis, outward, panel.A0, panel.B0, panel.B1, out var distance))
+                {
+                    farthest = math.max(farthest, distance);
+                }
+
+                if (Crossing(axis, outward, panel.A0, panel.B1, panel.A1, out distance))
                 {
                     farthest = math.max(farthest, distance);
                 }

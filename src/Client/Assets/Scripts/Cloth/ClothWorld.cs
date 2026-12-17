@@ -1080,13 +1080,18 @@ namespace Mmorpg.Client.Cloth
                 }
 
                 body.Accumulator = math.max(0f, time - steps * step);
-                if (body.Sleeping || body.Weight <= 0f)
+                // The skirt leads the ordered chains. Fade its swing and the cloak over
+                // it together as the legs take the cloth's weight in a deep fold.
+                var skirt = slot.ChainCount > 0 && Chains[slot.ChainStart].Kind == ClothKind.Skirt;
+                var supported = skirt ? ClothPose.LapWeight(Legs[handle]) : 0f;
+                var shownWeight = body.Weight * (1f - supported);
+                if (body.Sleeping || shownWeight <= 0f)
                 {
                     ShowTargets(slot);
                 }
                 else
                 {
-                    Show(handle, slot, scale, body);
+                    Show(handle, slot, scale, body, shownWeight);
                 }
 
                 for (var index = 0; index < count; index++)
@@ -1259,18 +1264,15 @@ namespace Mmorpg.Client.Cloth
                     }
                 }
 
+                var multipliers = new NativeArray<float4>(count, Allocator.Temp);
                 for (var pass = 0; pass < ClothSprings.Passes; pass++)
                 {
-                    // Every chain is linked to the one on its right, which closes a skirt's ring.
                     for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
                     {
                         var chain = Chains[slot.ChainStart + chainIndex];
-                        if (chain.Right >= 0)
-                        {
-                            var other = Chains[slot.ChainStart + chain.Right];
-                            ClothSprings.Link(places, stepTargets, chain.ParticleStart - first, other.ParticleStart - first,
-                                math.min(chain.BoneCount, other.BoneCount) + 1);
-                        }
+                        var other = chain.Right >= 0 ? Chains[slot.ChainStart + chain.Right] : default;
+                        ClothSprings.ConstrainPanel(places, stepTargets, multipliers, chain.ParticleStart - first, chain.BoneCount,
+                            other.ParticleStart - first, math.min(chain.BoneCount, other.BoneCount));
                     }
 
                     for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
@@ -1287,6 +1289,8 @@ namespace Mmorpg.Client.Cloth
                             springChain.Spring.ConeTip);
                     }
                 }
+
+                multipliers.Dispose();
 
                 // The speed limit, and a chain with a broken value starts again on its target.
                 var farthest = 0f;
@@ -1435,7 +1439,7 @@ namespace Mmorpg.Client.Cloth
             }
 
             // Collide the full swing against the current pose before fading it in over the target.
-            private void Show(int handle, in ClothBodySlot slot, float scale, in ClothSpringBody body)
+            private void Show(int handle, in ClothBodySlot slot, float scale, in ClothSpringBody body, float shownWeight)
             {
                 var first = slot.ParticleStart;
                 var count = ClothPose.ParticleCount(slot.ChainStart, slot.ChainCount, Chains);
@@ -1468,7 +1472,7 @@ namespace Mmorpg.Client.Cloth
                     scale, Legs[handle], FrameCapsules, Chains, Particles, Capsules, Radii, Margins, Hanging, followed, first, Positions,
                     Directions, SpringSkips, false, Targets);
                 MeasurePushes(slot, free, first, Positions);
-                if (body.Weight < 1f)
+                if (shownWeight < 1f)
                 {
                     // Fade the resolved swings. A partial swing can hit a different surface and snap.
                     for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
@@ -1481,7 +1485,7 @@ namespace Mmorpg.Client.Cloth
                             var target = Targets[particle + 1] - Targets[particle];
                             var swingEnd = Positions[particle + 1];
                             var origin = Positions[particle];
-                            var end = origin + ClothMath.SlerpDirections(target, swingEnd - swingStart, body.Weight);
+                            var end = origin + ClothMath.SlerpDirections(target, swingEnd - swingStart, shownWeight);
                             if (chain.Kind == ClothKind.Skirt && (chain.Collides & ClothRoles.Leg) != 0)
                             {
                                 end = ClearFadedJoint(slot, chain.BoneStart + index, scale, origin, end, Targets[particle + 1], swingEnd);

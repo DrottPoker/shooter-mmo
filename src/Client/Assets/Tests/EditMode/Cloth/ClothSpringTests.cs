@@ -4,6 +4,8 @@ using Mmorpg.Client.Cloth;
 using Mmorpg.Client.Editor;
 using Mmorpg.Client.Gameplay;
 using NUnit.Framework;
+using Unity.Collections;
+using Unity.Mathematics;
 using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
@@ -21,6 +23,41 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             new[] { "WoolRobe" }, new[] { "WoolCloak" }, new[] { "WoolRobe", "WoolCloak" },
         };
+
+        [Test]
+        public void APanelResistsShearAndFoldingAndKeepsItsPins()
+        {
+            var points = new[]
+            {
+                new float3(0f, 0f, 0f), new float3(0f, -1f, 0f), new float3(0f, -2f, 0f),
+                new float3(1f, 0f, 0f), new float3(1f, -1f, 0f), new float3(1f, -2f, 0f),
+            };
+            using (var targets = new NativeArray<float3>(points, Allocator.Temp))
+            using (var places = new NativeArray<float3>(points, Allocator.Temp))
+            using (var multipliers = new NativeArray<float4>(points.Length, Allocator.Temp))
+            {
+                points[1].x = 0.25f;
+                points[2].y = -1.5f;
+                places.CopyFrom(points);
+                ClothSprings.ConstrainPanel(places, targets, multipliers, 0, 2, 3, 2);
+                Assert.That(places[0], Is.EqualTo(points[0]));
+                Assert.That(places[3], Is.EqualTo(points[3]));
+                Assert.That(places[1].x, Is.InRange(0.01f, 0.249f));
+                Assert.That(places[2].y, Is.InRange(-1.999f, -1.501f));
+                Assert.That(math.all(math.abs(multipliers[2]) > 1e-6f), Is.True);
+
+                // One isolated chord reaches its compliant solution in one pass. Resetting
+                // the multiplier on every pass would make the cloth artificially stiff.
+                points[1].x = 0f;
+                places.CopyFrom(points);
+                multipliers.CopyFrom(new float4[points.Length]);
+                ClothSprings.ConstrainPanel(places, targets, multipliers, 0, 2, 0, 0);
+                var after = places[2].y;
+                Assert.That(after, Is.LessThan(-1.5f));
+                ClothSprings.ConstrainPanel(places, targets, multipliers, 0, 2, 0, 0);
+                Assert.That(places[2].y, Is.EqualTo(after).Within(1e-6f));
+            }
+        }
 
         [Test]
         public void InTheBindPoseTheSpringsShowTheGarmentsAsTheyWereMade()
