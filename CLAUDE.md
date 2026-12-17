@@ -83,12 +83,8 @@ forbids. This project adds:
   runs it for every pull request that changes more than documentation.
 - New tests go into the test project of the module they test. The layout,
   traits, database rules, and internal access policy are in `tests/README.md`.
-- Local stack for manual or end-to-end tests: `docker compose up -d --wait`,
-  then `dotnet run --project src/Server/GameService` and
-  `dotnet run --project src/Server/SimulationWorker` as background processes. Stop both
-  processes when finished. The default worker runs Development World 2 on
-  `local-shard-1`; add `--launch-profile StressArena` for a second worker that
-  runs the Development World 1 stress arena on `local-shard-2` and UDP `27016`.
+- Start the local stack as directed in `AGENTS.md`. For manual or end-to-end
+  tests, stop only the services you started when finished.
   The manual checks of every feature are in `docs/MANUAL_TESTING.md`.
 
 ## Unity Editor

@@ -25,6 +25,10 @@ public sealed class PlacementModule(PlacementModuleOptions options) : IGameServi
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddSingleton(provider => new SocialServiceKey(
+            provider.GetRequiredService<IConfiguration>()[SocialServiceKey.Setting],
+            provider.GetRequiredService<IHostEnvironment>().IsDevelopment(),
+            TimeProvider.System, Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
         services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, SocialAuthenticationHandler>(
             SocialAuthenticationHandler.Policy, _ => { });
         services.AddAuthorizationBuilder().AddPolicy(SocialAuthenticationHandler.Policy, policy =>

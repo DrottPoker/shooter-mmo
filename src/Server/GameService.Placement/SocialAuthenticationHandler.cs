@@ -11,14 +11,14 @@ internal sealed class SocialAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    IConfiguration configuration)
+    SocialServiceKey serviceKey)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Policy = "SocialService";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (configuration["Social:ServiceKey"] is not { Length: >= 32 } secret
+        if (serviceKey.Get() is not { } secret
             || !CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(Request.Headers.Authorization.ToString()),
                 Encoding.UTF8.GetBytes("Social " + secret)))

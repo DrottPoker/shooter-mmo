@@ -6,16 +6,17 @@ $file = Join-Path $root ".env"
 if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Configure the local .env file first." }
 $settings = [IO.File]::ReadAllText($file)
 $lines = @()
-if ($settings -notmatch '(?im)^\s*Social__ServiceKey\s*=') {
+if ($settings -notmatch '(?im)^\s*(?:export\s+)?Social(?:__|:)ServiceKey\s*=') {
     $lines += "Social__ServiceKey=$(New-DeployRandomSecret)"
 }
-if ($settings -match '(?im)^\s*ConnectionStrings__Social\s*=(.+)$') {
+if ($settings -match '(?im)^\s*(?:export\s+)?ConnectionStrings(?:__|:)Social\s*=(.*)$') {
     $connection = $Matches[1].Trim()
-    if ($connection -notmatch '(?i)Database=shooter_social;' -or $connection -notmatch '(?i)Username=shooter_social;' -or
-        $connection -notmatch '(?i);Password=([a-f0-9]{32,})$') {
-        throw "The existing Social connection is customized. Provision that database and login separately."
+    if ($connection -match '^Host=127\.0\.0\.1;Port=5432;Database=shooter_social;Username=shooter_social;Password=([a-f0-9]{32,})$') {
+        $password = $Matches[1]
     }
-    $password = $Matches[1]
+    else {
+        $password = $null
+    }
 }
 else {
     $password = New-DeployRandomSecret
@@ -23,6 +24,10 @@ else {
 }
 if ($lines.Count -gt 0) {
     [IO.File]::AppendAllText($file, "`n" + ($lines -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
+}
+if (-not $password) {
+    Write-Host "Custom social connection found. Skipping database provisioning."
+    return
 }
 $previous = $env:SOCIAL_DB_PASSWORD
 try {
@@ -34,4 +39,4 @@ try {
 finally {
     $env:SOCIAL_DB_PASSWORD = $previous
 }
-Write-Host "Local social database provisioned. Restart GameService and start SocialService."
+Write-Host "Local social database provisioned."

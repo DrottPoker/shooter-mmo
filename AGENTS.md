@@ -2,6 +2,10 @@
 
 Follow these rules for all future work in this repository.
 
+- When asked to start the local server, run `./tools/LocalStack.ps1` from the
+  repository root. For social maintenance use `./tools/LocalStack.ps1 Stop Social`
+  and `./tools/LocalStack.ps1 Start Social`. Leave GameService and the workers
+  running. See [Backend Services](docs/LOCAL_DEVELOPMENT.md#backend-services).
 - Do not use em dashes in prose, documentation, comments, or code comments.
 - Write all code, code comments, identifiers, commit messages, and technical
   documentation in English.

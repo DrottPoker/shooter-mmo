@@ -76,5 +76,23 @@ app.MapGet("/health/ready", async (PostgresHealthProbe probe, CancellationToken 
     (await probe.CheckAsync(ct)).IsReachable
         ? Results.Ok(new { service = "SocialService", status = "ready" })
         : Results.StatusCode(503));
+if (app.Environment.IsDevelopment())
+{
+    // Test the real credentials separately from readiness, without a player session.
+    app.MapGet("/health/game", async (GameGateway game, CancellationToken ct) =>
+    {
+        try
+        {
+            await game.ValidateAsync([Guid.Empty], ct);
+            return Results.Ok();
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException
+            or System.Text.Json.JsonException or InvalidDataException)
+        {
+            return Results.StatusCode(503);
+        }
+    });
+}
+
 app.Map("/social", (HttpContext context, SocialSocket socket) => socket.RunAsync(context));
 await app.RunAsync();
