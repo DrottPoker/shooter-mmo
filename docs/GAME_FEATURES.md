@@ -591,8 +591,9 @@ wall and leaves the lake through its south wall. Meadow Rift connects the
 meadow mouth to a hatch farther east. Its upper path crosses a chasm and a
 shallow spring. Below the waterfall, a raised bridge and a ford cross the
 same river. The southern path leads to a lake and a high overlook. The
-blue-green light and closer fog belong to this cave alone. Rock faces vary in height
-with the ridge, shallow banks darken at the water and shelves of rock
+blue-green light and closer fog belong to this cave alone. The chambers
+widen and narrow around outcrops. Rock ridges follow the bends in the
+walls, shallow banks darken at the water and shelves of rock
 mark deeper water. See
 [Underground Area](DEVELOPMENT_WORLDS.md#underground-area).
 

@@ -1819,7 +1819,8 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
    reveal the west entry at `(5.5, 2, 1717)` with cooler light and closer
    fog. Turn the camera behind the near wall and click the floor through it.
    The near ridges disappear with the wall, the base stays and the far
-   rocks vary in height. Look for continuous softer shadows along their feet.
+   rocks vary in height. Look for continuous shadows at their feet. The
+   crest should carry across the diagonal corners as you rotate the camera.
 2. Go north up the ramps, cross the chasm at `(25, 4, 1741)` and walk
    across the shallow spring. Look down at the waterfall from the east.
 3. Return to the main floor. Cross at `(43, 2.5, 1721)` on dry boards,
@@ -1827,10 +1828,24 @@ join Local Shard 1 in Development World 2. Coordinates below are X, Y, Z.
    The deeper water beside the ford stops the character.
    Check that the rocky lip tracks the deep bank and leaves the ford open.
    The wet strip and waterline should run smoothly across floor chunks.
-4. Follow the lake's eastern shore up to `(63, 4, 1693)`. Walk back to
-   the shaft at `(84, 2, 1721)` and use it. Expect daylight or the current
-   night lighting at `(110, 0, -147)`. Reenter through the hatch and
-   leave through the western frame to check both reverse journeys.
+4. From the east landing at `(82.5, 2, 1721)`, click the overlook at
+   `(63, 4, 1693)`. Expect the character to climb the ramp without catching
+   on its side. Walk back to the shaft at `(84, 2, 1721)` and use it. Expect
+   daylight or the current night lighting at `(110, 0, -147)`. Reenter
+   through the hatch and leave through the western frame to check both
+   reverse journeys.
+5. Enter the quarry mine through the hatch at `(165, 0, -165)`. Walk from
+   `(415, 7, 1115)` to `(415, 7, 1087)` and back. The passage bends east
+   around rock near `(419, 7, 1095)`. The visible wall should match the
+   bend the character walks around.
+
+To check editing, exit Play Mode and toggle `roundCorners` in
+`content/worlds/development-world-2/rooms/meadow-rift.json`. Use
+`MMORPG > Tools > Development Worlds > Rebuild Development World 2 Environment`
+and inspect the Meadow Rift prefab. Automatic diagonals should disappear
+when the flag is off. Drawn diagonals, ramps and the map text should stay
+in place. Restore the flag, rebuild and use
+`MMORPG > Tools > World Collision > Bake World Scenes` before playing again.
 
 ### Underground Room Details
 

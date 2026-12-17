@@ -48,11 +48,12 @@ namespace Mmorpg.Client.Editor
                 return;
             }
 
-            // Stable under layout reordering. Nearby walls vary in height across a broader ridge.
             var p = piece.Position;
             var seed = (Mathf.RoundToInt(p.x * 2f) * 73856093) ^ (Mathf.RoundToInt(p.z * 2f) * 19349663)
                 ^ (piece.YawDegrees * 83492791);
-            var variant = (seed ^ (seed >> 13)) & 15;
+            var width = diagonal ? Mathf.Sqrt(2f) : 1f;
+            var span = root.localRotation * (Vector3.right * width);
+            var variant = bank ? (seed ^ (seed >> 13)) & 15 : RidgeBand(p - span) * 4 + RidgeBand(p + span);
             var name = bank ? Bank : Outcrop;
             var key = name + "_" + variant;
             if (!meshes.TryGetValue(key, out var mesh))
@@ -66,15 +67,24 @@ namespace Mmorpg.Client.Editor
                 meshes.Add(key, mesh);
             }
 
-            var material = bank ? (variant % 3 == 0 ? dark : rock) : (variant % 5 == 0 ? stone : rock);
+            var material = bank ? (variant % 3 == 0 ? dark : rock) : (variant == 15 ? stone : rock);
             var renderer = BuiltMeshes.AddFloorObject(root, name, Vector3.zero, mesh, material);
             renderer.shadowCastingMode = ShadowCastingMode.On;
             if (!bank)
             {
-                var ridge = Mathf.PerlinNoise(7f + p.x * 0.095f, 19f + p.z * 0.095f);
-                renderer.transform.localScale = new Vector3(diagonal ? Mathf.Sqrt(2f) : 1f, 0.81f + 0.58f * ridge, 1f);
+                renderer.transform.localScale = new Vector3(width, 1f, 1f);
                 renderer.transform.SetParent(cut, true);
             }
+        }
+
+        // Sample the shared corner, never the piece index. Four heights at either end give
+        // sixteen reusable profiles for both straight and diagonal runs.
+        private static int RidgeBand(Vector3 end)
+        {
+            var x = Mathf.Round(end.x);
+            var z = Mathf.Round(end.z);
+            var ridge = Mathf.PerlinNoise(7.13f + x * 0.083f, 19.71f + z * 0.083f);
+            return Mathf.Clamp(Mathf.FloorToInt(2f + (ridge - 0.5f) * 7f), 0, 3);
         }
 
         // Tilted, tapered rings form overlapping slabs. The shoulders project farther over the
@@ -82,6 +92,7 @@ namespace Mmorpg.Client.Editor
         private sealed class Formation
         {
             private const int Sides = 8;
+            private readonly int variant;
             private readonly Random random;
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector3> normals = new List<Vector3>();
@@ -90,6 +101,7 @@ namespace Mmorpg.Client.Editor
 
             public Formation(int seed)
             {
+                variant = seed;
                 random = new Random(1733 + seed);
             }
 
@@ -109,13 +121,56 @@ namespace Mmorpg.Client.Editor
                 }
                 else
                 {
-                    Slab(Range(-0.28f, 0.28f), -0.46f, Range(0.84f, 1.1f), 0.74f, -0.08f, Range(2.85f, 4.1f), false);
-                    Slab(Range(-0.75f, -0.3f), -0.26f, Range(0.43f, 0.72f), 0.44f, -0.07f, Range(1.4f, 3.4f), false);
-                    Slab(Range(0.24f, 0.72f), -0.2f, Range(0.35f, 0.64f), 0.41f, -0.06f, Range(0.9f, 3.6f), false);
-                    Slab(Range(-0.4f, 0.4f), -0.11f, Range(0.5f, 0.95f), 0.46f, -0.15f, Range(0.3f, 1.06f), false);
+                    Ridge();
+                    Slab(Range(-0.35f, 0.2f), -0.27f, Range(0.68f, 1.03f), 0.49f, -0.07f, Range(1.5f, 2.71f), false);
+                    Slab(Range(0.15f, 0.6f), -0.2f, Range(0.39f, 0.75f), 0.43f, -0.06f, Range(0.8f, 2.1f), false);
+                    Slab(Range(-0.4f, 0.4f), -0.11f, Range(0.5f, 0.95f), 0.46f, -0.15f, Range(0.42f, 1.06f), false);
                 }
 
                 return BuiltMeshes.CreateOrUpdate(path, vertices, normals, uvs, new[] { triangles }, true);
+            }
+
+            // The crest meets on the wall line, even at a turn. Only interior sections wander.
+            private void Ridge()
+            {
+                const int sections = 4;
+                Vector3[] previous = null;
+                for (var i = 0; i <= sections; i++)
+                {
+                    var end = i == 0 || i == sections;
+                    var x = -1f + i * 0.5f + (end ? 0f : Range(-0.16f, 0.16f));
+                    var band = Mathf.Lerp(variant / 4, variant % 4, (x + 1f) * 0.5f);
+                    var height = 2.86f + band * 0.47f + (end ? 0f : Range(-0.17f, 0.23f));
+                    var inset = end ? 0f : Range(-0.34f, 0.06f);
+                    var profile = new[]
+                    {
+                        new Vector3(x, 1.82f, -0.15f),
+                        new Vector3(x, height - 0.68f, end ? 0.04f : Range(-0.12f, 0.24f)),
+                        new Vector3(x, height, inset),
+                        new Vector3(x, height - 0.22f, -0.64f + inset),
+                        new Vector3(x, height - 0.64f, -0.94f + inset),
+                        new Vector3(x, 1.82f, -0.52f)
+                    };
+                    if (previous != null)
+                    {
+                        for (var j = 0; j < profile.Length; j++)
+                        {
+                            var k = (j + 1) % profile.Length;
+                            Face(previous[j], profile[j], profile[k]);
+                            Face(previous[j], profile[k], previous[k]);
+                        }
+                    }
+
+                    if (end)
+                    {
+                        for (var j = 1; j + 1 < profile.Length; j++)
+                        {
+                            Face(profile[0], profile[i == 0 ? j : j + 1], profile[i == 0 ? j + 1 : j]);
+                        }
+                    }
+
+                    previous = profile;
+                }
             }
 
             private void Slab(float x, float z, float width, float depth, float bottom, float top, bool bank)

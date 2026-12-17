@@ -66,7 +66,7 @@ namespace Mmorpg.Client.Editor
         // misspelled.
         private static readonly string[] RootKeys =
         {
-            "formatVersion", "kit", "atmosphere", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies", "waterWalls"
+            "formatVersion", "kit", "atmosphere", "roundCorners", "origin", "rows", "levels", "partitions", "pieces", "openings", "drops", "water", "waterBodies", "waterWalls"
         };
         private static readonly string[] OriginKeys = { "x", "z" };
         private static readonly string[] PieceKeys = { "mark", "piece", "turnDegrees", "east", "north" };
@@ -202,6 +202,12 @@ namespace Mmorpg.Client.Editor
         private void ReadKeys(UndergroundRoomJson tree)
         {
             CheckKeys(tree, string.Empty, "a room map", RootKeys);
+            var rounding = tree.Get("roundCorners");
+            if (rounding != null && rounding.Kind != UndergroundRoomJsonKind.True && rounding.Kind != UndergroundRoomJsonKind.False)
+            {
+                fileErrors.Add(Error("roundCorners must be true or false."));
+            }
+
             var atmosphere = tree.Get("atmosphere");
             if (atmosphere != null && (atmosphere.Kind != UndergroundRoomJsonKind.String || atmosphere.StringValue.Length == 0))
             {
@@ -512,8 +518,14 @@ namespace Mmorpg.Client.Editor
 
             var waterBodies = CreateWaterBodies();
             var water = WaterCells(waterBodies);
-            return new UndergroundRoomGrid(
+            var grid = new UndergroundRoomGrid(
                 kit, kinds, levels, directions, northHalves, declarations, westMarks, southMarks, openings, water, waterBodies, CreateWaterWalls(water));
+            if (document.roundCorners && kit == UndergroundRoomKit.Cave)
+            {
+                grid.RoundCaveCorners(rows);
+            }
+
+            return grid;
         }
 
         public static string CellName(Vector2Int cell)
@@ -550,6 +562,11 @@ namespace Mmorpg.Client.Editor
                 errors.Add(Error("kit names the unknown kit '" + document.kit + "'; the known kits are "
                     + UndergroundRoomKit.KnownNames + "."));
                 ready = false;
+            }
+
+            if (document.roundCorners && kit != UndergroundRoomKit.Cave)
+            {
+                errors.Add(Error("roundCorners is only available for the Cave kit."));
             }
 
             ready &= CheckShape(errors);
