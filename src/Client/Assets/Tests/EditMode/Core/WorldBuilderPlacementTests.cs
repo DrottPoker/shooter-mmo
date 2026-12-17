@@ -96,6 +96,36 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void SnappingAndDraggingFindTheHillAboveThePickAndBelowTheRoof()
+        {
+            var tile = WorldBuilderCreate.AddTile(scene, Vector3.zero);
+            var data = tile.terrainData;
+            var heights = data.GetHeights(0, 0, data.heightmapResolution, data.heightmapResolution);
+            for (var z = 63; z <= 65; z++)
+            {
+                for (var x = 63; x <= 65; x++)
+                {
+                    heights[z, x] = (6f - tile.GetPosition().y) / data.size.y;
+                }
+            }
+
+            data.SetHeights(0, 0, heights);
+            var roof = environment.AddComponent<BoxCollider>();
+            roof.center = Vector3.up * 12f;
+            roof.size = new Vector3(4f, 1f, 4f);
+            Physics.SyncTransforms();
+
+            var snap = new WorldBuilderPlacement.SurfaceProjection(scene, 8f);
+            Assert.That(snap.TryProject(new Vector3(3f, 0f, 0f), out var hit), Is.True);
+            Assert.That(hit.x, Is.Zero.Within(0.001f));
+            Assert.That(hit.y, Is.EqualTo(6f).Within(0.002f));
+
+            var row = new System.Collections.Generic.List<Vector3> { new Vector3(-5f, 0.25f, 0f) };
+            WorldBuilderPlacement.ExtendRow(scene, row, new Vector3(5f, 0.25f, 0f), 5f, 0f, 0.25f);
+            Assert.That(row.Select(point => point.y), Is.EqualTo(new[] { 0.25f, 6.25f, 0.25f }).Within(0.002f));
+        }
+
+        [Test]
         public void APropIsAnUndoablePrefabInstanceAndPickingIgnoresTriggersAndOtherScenes()
         {
             const string asset = "Assets/Prefabs/WorldActors/Resource_OakTree.prefab";

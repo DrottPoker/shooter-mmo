@@ -5149,7 +5149,10 @@ from the repository root. All selected tests should pass.
 3. Use `Props > Tree`, spacing 5 m, then `Place in Scene`. Drag quickly over
    about 30 m of flat grass. Expect a row with five meters between trunks.
    Press Esc, search for `Tree`, choose a result and check that it is framed.
-   Ctrl+Z removes the whole row. Place a Project prefab with `Props > Prefab`.
+   Ctrl+Z removes the whole row. Drag quickly across the ridge between two
+   low points. Expect trees on the crest as well as on both sides. Snap a
+   point uphill using `Grid` and check its height at the snapped location.
+   Place a Project prefab with `Props > Prefab`.
    It should retain its prefab link. Save and reopen the scene and click
    `Rebuild`. The hill keeps its height and the prop stays in place.
 4. Open `Assets/Scenes/DevelopmentWorld2.unity`. Choose `Spawns > Node`, an

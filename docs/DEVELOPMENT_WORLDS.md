@@ -1897,8 +1897,10 @@ last scene object. Ctrl+Z undoes one click or a whole drag.
 
 The pointer picks visible upward-facing colliders in the active scene and
 skips triggers. Use `Grid` to snap X and Z in meters and `Surface offset` to
-raise or sink props and water. For a known location, expand `Exact position`,
-enter world coordinates or choose `Use Scene pivot`, then click `Place at XYZ`.
+raise or sink props and water. Grid snaps and rows follow hills even when
+the terrain rises above the picked points. For a known location, expand
+`Exact position`, enter world coordinates or choose `Use Scene pivot`, then
+click `Place at XYZ`.
 This bypasses picking, grid and offset. A tile always snaps to the tile grid.
 
 ### Placement

@@ -6,6 +6,7 @@ using Mmorpg.WorldData.Editor.Actors;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Pool;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
@@ -158,11 +159,17 @@ namespace Mmorpg.Client.Editor
             }
 
             var count = Mathf.FloorToInt(distance / step);
+            if (count == 0)
+            {
+                return;
+            }
+
+            var projection = new SurfaceProjection(scene, grid);
             for (var index = 1; index <= count; index++)
             {
                 var sample = Vector3.Lerp(start, end, index * step / distance);
                 sample.y -= offset;
-                if (Project(scene, sample, grid, out var hit)
+                if (projection.TryProject(sample, out var hit)
                     && WorldBuilderGeometry.Planar(hit - samples[samples.Count - 1]).sqrMagnitude > 0.0001f)
                 {
                     samples.Add(hit + Vector3.up * offset);
@@ -170,15 +177,45 @@ namespace Mmorpg.Client.Editor
             }
         }
 
-        private static bool Project(Scene scene, Vector3 point, float grid, out Vector3 hit)
+        // A snapped point or an intermediate sample can be far uphill from the picked points.
+        // Compute the ceiling once per mouse event, even for a long row across several tiles.
+        internal readonly struct SurfaceProjection
         {
-            if (grid > 0f)
+            private readonly Scene scene;
+            private readonly float grid;
+            private readonly float terrainTop;
+
+            public SurfaceProjection(Scene scene, float grid)
             {
-                point.x = Mathf.Round(point.x / grid) * grid;
-                point.z = Mathf.Round(point.z / grid) * grid;
+                this.scene = scene;
+                this.grid = grid;
+                terrainTop = float.NegativeInfinity;
+                using (ListPool<Terrain>.Get(out var terrains))
+                {
+                    Terrain.GetActiveTerrains(terrains);
+                    foreach (var terrain in terrains)
+                    {
+                        if (terrain.gameObject.scene == scene && terrain.terrainData != null)
+                        {
+                            terrainTop = Mathf.Max(terrainTop, terrain.GetPosition().y + terrain.terrainData.size.y);
+                        }
+                    }
+                }
             }
 
-            return Surface(scene, new Ray(point + Vector3.up, Vector3.down), false, out hit);
+            public bool TryProject(Vector3 point, out Vector3 hit)
+            {
+                if (grid > 0f)
+                {
+                    point.x = Mathf.Round(point.x / grid) * grid;
+                    point.z = Mathf.Round(point.z / grid) * grid;
+                }
+
+                // Raising the ray for terrain must not snap a ground-level edit onto a roof.
+                var otherCeiling = point.y + 1f;
+                point.y = Mathf.Max(point.y, terrainTop) + 1f;
+                return Surface(scene, new Ray(point, Vector3.down), false, out hit, otherCeiling);
+            }
         }
 
         private bool Pick(Ray ray, out Vector3 point)
@@ -196,7 +233,7 @@ namespace Mmorpg.Client.Editor
                 return false;
             }
 
-            if (grid > 0f && !IsBrush && !Project(scene, point, grid, out point))
+            if (grid > 0f && !IsBrush && !new SurfaceProjection(scene, grid).TryProject(point, out point))
             {
                 return false;
             }
@@ -205,14 +242,15 @@ namespace Mmorpg.Client.Editor
             return true;
         }
 
-        internal static bool Surface(Scene scene, Ray ray, bool terrainOnly, out Vector3 point)
+        internal static bool Surface(Scene scene, Ray ray, bool terrainOnly, out Vector3 point,
+            float otherCeiling = float.PositiveInfinity)
         {
             var nearest = float.PositiveInfinity;
             point = default;
             foreach (var hit in Physics.RaycastAll(ray, Mathf.Infinity, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 if (hit.distance >= nearest || hit.collider.gameObject.scene != scene || hit.normal.y <= 0.01f
-                    || (terrainOnly && !(hit.collider is TerrainCollider))
+                    || (!(hit.collider is TerrainCollider) && (terrainOnly || hit.point.y > otherCeiling))
                     || SceneVisibilityManager.instance.IsHidden(hit.collider.gameObject))
                 {
                     continue;
