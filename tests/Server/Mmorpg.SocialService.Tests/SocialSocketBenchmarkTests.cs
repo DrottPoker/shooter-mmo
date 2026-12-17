@@ -58,7 +58,9 @@ public sealed class SocialSocketBenchmarkTests(ITestOutputHelper output)
         await using var lease = await PostgresTestDatabase.LeaseAsync(PrivateMessageTests.Template);
         var settings = new NpgsqlConnectionStringBuilder(lease.ConnectionString)
         {
-            MaxPoolSize = 24, Timeout = 5, CommandTimeout = 5
+            MaxPoolSize = 24,
+            Timeout = 5,
+            CommandTimeout = 5
         };
         await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
         var accounts = await SocialSocketLoad.SeedAsync(db, players, group, ct);
