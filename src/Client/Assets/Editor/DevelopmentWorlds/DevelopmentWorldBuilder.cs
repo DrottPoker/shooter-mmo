@@ -88,6 +88,42 @@ namespace Mmorpg.Client.Editor
 
         public DevelopmentWorldPalette Palette { get; }
 
+        // Sync preserves the array order and appends new places and transitions. Keep the
+        // untouched ends, including custom ones, exactly as they are in the active scene.
+        internal static DevelopmentWorldBuilder ForRoom(Scene scene, GameObject staging, WorldManifestDocument manifest,
+            WorldPlacesAuthoring current, out string[] addresses)
+        {
+            var builder = new DevelopmentWorldBuilder(scene, staging, manifest, DevelopmentWorldPalette.ForRoom());
+            addresses = new string[manifest.places.Length];
+            for (var i = 0; i < current.PlaceCount; i++)
+            {
+                if (i >= manifest.places.Length || current.Place(i).id != manifest.places[i].id)
+                {
+                    throw new InvalidOperationException("Rebuild the World to sync its places before editing rooms.");
+                }
+
+                builder.atmospheres[i] = current.Atmosphere(i);
+                addresses[i] = current.RoomAddress(i);
+            }
+
+            for (var i = 0; i < current.TransitionCount; i++)
+            {
+                if (i >= manifest.transitions.Length || current.Transition(i).id != manifest.transitions[i].id)
+                {
+                    throw new InvalidOperationException("Rebuild the World to sync its transitions before editing rooms.");
+                }
+
+                for (var end = 0; end < WorldPlaces.TransitionEndCount; end++)
+                {
+                    var index = WorldPlacesAuthoring.OpeningIndex(i, end);
+                    builder.openings[index] = current.OpeningKind(i, end);
+                    builder.openingAreas[index] = current.OpeningArea(i, end);
+                }
+            }
+
+            return builder;
+        }
+
         // Syncs the World's underground rooms into its manifest, opens the scene, configures its
         // collision authoring for the World, clears the Environment root, and places
         // PlayerSpawn. Returns null when the user keeps unsaved scene changes.
@@ -254,7 +290,13 @@ namespace Mmorpg.Client.Editor
                 WorldBuilder.Rebuild(Scene);
             }
 
-            foreach (var child in Environment.GetComponentsInChildren<Transform>(true))
+            MarkStatic(Environment);
+            SaveLayout(logTag);
+        }
+
+        internal static void MarkStatic(Transform root)
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
             {
                 if (child.GetComponentInParent<WorldBuilderGroup>(true) == null)
                 {
@@ -266,18 +308,18 @@ namespace Mmorpg.Client.Editor
             // cannot read, and the client reads each surface to put wakes on its waves. Water,
             // falling water, and the sea beyond the World are seen through, so they hide nothing
             // behind them and are no occluders either.
-            foreach (var body in Environment.GetComponentsInChildren<WaterBody>(true))
+            foreach (var body in root.GetComponentsInChildren<WaterBody>(true))
             {
                 ClearStaticFlags(body.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic);
             }
 
-            foreach (var waterfall in Environment.GetComponentsInChildren<WaterfallShape>(true))
+            foreach (var waterfall in root.GetComponentsInChildren<WaterfallShape>(true))
             {
                 ClearStaticFlags(waterfall.gameObject, StaticEditorFlags.OccluderStatic);
             }
 
             // An underground room's waterfall has no WaterfallShape, only the waterfall material.
-            foreach (var renderer in Environment.GetComponentsInChildren<MeshRenderer>(true))
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var material = renderer.sharedMaterial;
                 if (material != null && material.shader != null && material.shader.name == WaterAssets.WaterfallShaderName)
@@ -286,7 +328,7 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            foreach (var sea in Environment.GetComponentsInChildren<SeaShape>(true))
+            foreach (var sea in root.GetComponentsInChildren<SeaShape>(true))
             {
                 var horizon = sea.transform.Find(WaterBuilder.HorizonName);
                 if (horizon != null)
@@ -294,7 +336,10 @@ namespace Mmorpg.Client.Editor
                     ClearStaticFlags(horizon.gameObject, StaticEditorFlags.OccluderStatic);
                 }
             }
+        }
 
+        private void SaveLayout(string logTag)
+        {
             var report =
                 "[" + logTag + "] Rebuilt the environment with "
                 + Environment.GetComponentsInChildren<BoxCollider>(true).Length
@@ -319,7 +364,7 @@ namespace Mmorpg.Client.Editor
         // places object below the Gameplay root, which the client reads at runtime. A transition
         // end that can be entered and whose opening no builder named fails the rebuild; an
         // arrival-only end may have no opening.
-        private void WritePlaces(string[] roomAddresses)
+        internal void WritePlaces(string[] roomAddresses)
         {
             var gameplay = FindGameObject(Scene, "Gameplay");
             if (gameplay == null)

@@ -1335,6 +1335,9 @@ margin:
 
 ## Underground Room Authoring
 
+For a cave, start with [Underground in World Builder](#underground).
+It edits the same room map as the file workflow below.
+
 An underground room is an open-topped place in the underground area, as
 [Buildings And Underground](GAME_DESIGN.md#buildings-and-underground) decides.
 Every room in [Underground Area](#underground-area) is made of an
@@ -1909,6 +1912,46 @@ the terrain rises above the picked points. For a known location, expand
 `Exact position`, enter world coordinates or choose `Use Scene pivot`, then
 click `Place at XYZ`.
 This bypasses picking, grid and offset. A tile always snaps to the tile grid.
+
+### Underground
+
+In a saved development World scene, select `Underground`. Open a Cave map
+from the list or choose `New cave`. The other tabs leave the draft in memory.
+If the active World changes, return to its scene to finish or discard the draft.
+
+1. For a new room, accept the next free ID or enter a name like
+   `forest-cave`. Choose width and depth in 2 m cells (12 to 128 per side,
+   limited by the World width). Pick `Mouth` for a passage or `Hatch` for
+   a ladder and set the direction the player should face on the surface.
+2. Click `Place entrance in Scene`, then click visible flat ground at the
+   World's ground height. The arrow points out and the circle marks the
+   arrival. Use clear space away from spawn and other openings. A starter
+   chamber opens in plan view. The editor finds room in the underground area
+   with the required spacing. It can extend the northern World bound on
+   apply. The surface keeps its bounds.
+3. Drag `Carve` to open a passage or `Fill` to put rock back. Start on
+   a floor to carry its height. Set the brush diameter, toggle `Grid` and
+   use `Organic corners` to infer diagonal edges while keeping simple
+   floor and rock marks. The rim, entrances (gold), landings, water and
+   special marks are protected. Use the [map file](../content/README.md#underground-room-maps)
+   for masonry, heights, water, pieces and links between rooms.
+4. Use `Preview` and Alt to orbit the layout. This shows elevations, ramps
+   and walls before the detailed rock meshes are built. Return to `Carve`
+   or `Fill` to edit. `Surface` or Esc restores the previous Scene view.
+5. Under `Surface entrances`, use `Locate` to visit an entrance.
+   `Move` keeps its direction unless you change `Surface facing` after
+   choosing Move. Pick the new surface point. For `Add entrance`, choose
+   a type and direction, click rock beside one straight dry floor edge,
+   then click the surface. Both ends belong to the same map.
+6. Ctrl+Z and Redo work per drag or entrance edit until apply. Correct any
+   validation message or undo the last change. `Discard` drops the draft.
+   Save unrelated scene edits first. `Apply room` saves the map and builds
+   the changed room, updating the room list, manifest, surface and scene as
+   needed. A surface move alone skips the interior build. If the file changed
+   outside the tool, reload it before applying.
+7. Use `Apply + Bake` after the last edit, or use `Bake Collision` once
+   for the active scene. Rebuild the local server with the updated collision
+   before playing. Commit the map and generated outputs together.
 
 ### Placement
 

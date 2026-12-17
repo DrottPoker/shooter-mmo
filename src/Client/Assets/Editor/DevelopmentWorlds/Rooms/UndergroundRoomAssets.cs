@@ -30,19 +30,7 @@ namespace Mmorpg.Client.Editor
                     continue;
                 }
 
-                EnsureFolder(Root);
-                EnsureFolder(directory);
-                var name = UndergroundRoomBuilder.GroupName(places[index].id);
-                var room = builder.Environment.Find(name);
-                var path = directory + "/" + name + ".prefab";
-                if (room == null || !room.TryGetComponent<RoomCutaway>(out _)
-                    || PrefabUtility.SaveAsPrefabAsset(room.gameObject, path) == null)
-                {
-                    throw new InvalidOperationException("Could not export the underground room " + path);
-                }
-
-                addresses[index] = Address(path);
-                Object.DestroyImmediate(room.gameObject);
+                addresses[index] = ExportRoom(builder, places[index].id);
             }
 
             if (AssetDatabase.IsValidFolder(directory))
@@ -62,7 +50,32 @@ namespace Mmorpg.Client.Editor
             return addresses;
         }
 
-        private static void EnsureFolder(string path)
+        internal static string ExportRoom(DevelopmentWorldBuilder builder, string placeId, bool register = false)
+        {
+            EnsureFolder(Root);
+            var directory = Root + "/" + builder.Scene.name;
+            EnsureFolder(directory);
+            var name = UndergroundRoomBuilder.GroupName(placeId);
+            var room = builder.Environment.Find(name);
+            var path = directory + "/" + name + ".prefab";
+            if (room == null || !room.TryGetComponent<RoomCutaway>(out _)
+                || PrefabUtility.SaveAsPrefabAsset(room.gameObject, path) == null)
+            {
+                throw new InvalidOperationException("Could not export the underground room " + path);
+            }
+
+            Object.DestroyImmediate(room.gameObject);
+            if (register)
+            {
+                var settings = AddressableAssetSettingsDefaultObject.Settings;
+                var group = ClientAddressablesLayout.EnsureGroup(settings, ClientAddressablesLayout.UndergroundRoomsGroup);
+                settings.CreateOrMoveEntry(AssetDatabase.AssetPathToGUID(path), group).SetAddress(Address(path));
+            }
+
+            return Address(path);
+        }
+
+        internal static void EnsureFolder(string path)
         {
             if (!AssetDatabase.IsValidFolder(path))
             {

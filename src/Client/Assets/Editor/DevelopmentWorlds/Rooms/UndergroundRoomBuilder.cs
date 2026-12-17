@@ -306,7 +306,7 @@ namespace Mmorpg.Client.Editor
         // The entrance of a surface end in its group below Environment, its boxes named by the
         // group and their roles, with its opening named: by its volume when it stands open, by
         // its end when it is closed, an arrival-only end.
-        private static void BuildEntrance(DevelopmentWorldBuilder builder, string transitionId, UndergroundRoomPlannedEnd end)
+        internal static void BuildEntrance(DevelopmentWorldBuilder builder, string transitionId, UndergroundRoomPlannedEnd end)
         {
             var plan = end.Entrance;
             var groupName = UndergroundRoomEntrance.GroupName(transitionId);
@@ -346,7 +346,7 @@ namespace Mmorpg.Client.Editor
             builder.NameArrivalOpening(transitionId, endIndex, plan.OpeningKind, plan.Area);
         }
 
-        private static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory, CaveRelief relief)
+        internal static void Build(DevelopmentWorldBuilder builder, UndergroundRoomMap map, string meshDirectory, CaveRelief relief)
         {
             var placeId = map.PlaceId;
             var groupName = GroupName(placeId);
