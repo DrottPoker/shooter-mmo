@@ -3,6 +3,7 @@ fixtures that ClothKinematicFixtures writes from the Unity bodies is laid again 
 compared with what ClothPose laid. Runs without Blender:
 python -m unittest discover -s tools/art/blender/tests. See docs/ART_PIPELINE.md."""
 
+import copy
 import json
 import math
 import pathlib
@@ -41,6 +42,32 @@ class ClothCoreTests(unittest.TestCase):
                     distance = _distance(point, wanted)
                     worst = max(worst, (distance, f"{case['name']} {chain['root']} particle {index}"))
         self.assertLessEqual(worst[0], TOLERANCE, f"farthest from Unity: {worst[1]} by {worst[0] * 1000:.3f} mm")
+
+    def test_a_folded_skirt_lifts_over_the_knees_in_blender_coordinates(self):
+        # Exchanging Unity's Y and Z reverses handedness. A rotation axis also changes sign.
+        source = next(case for case in self.fixture["cases"] if case["name"] == "male/robe/sit")
+        case = copy.deepcopy(source)
+
+        def swap(v):
+            v["y"], v["z"] = v["z"], v["y"]
+
+        for key in ("hips", "forward", "right"):
+            swap(case[key])
+        case["down"] = {"x": 0.0, "y": 0.0, "z": -1.0}
+        for turn in case["legTurns"]:
+            swap(turn)
+            for axis in ("x", "y", "z"):
+                turn[axis] *= -1.0
+        for capsule in case["capsules"] + case["bindCapsules"]:
+            for key in ("a", "b", "front", "side", "axisNormal"):
+                swap(capsule[key])
+        for chain in case["chains"]:
+            for point in chain["hanging"] + chain["bindHanging"] + chain["expected"]:
+                swap(point)
+
+        for chain, points in zip(case["chains"], cloth_core.lay(case)):
+            for point, expected in zip(points, chain["expected"]):
+                self.assertLessEqual(_distance(point, cloth_core.vector(expected)), TOLERANCE, chain["root"])
 
     def test_a_body_at_rest_wears_its_cloth_as_made(self):
         # In the bind pose nothing swings a chain away from where it hangs, but a cloak over a robe

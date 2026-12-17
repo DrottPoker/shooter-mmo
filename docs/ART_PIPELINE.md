@@ -86,6 +86,7 @@ art has one how-to:
 | Confirm that every source, approval, and export is current, such as after an edit of the bodies | the sync scripts and their review sheets | [Check That The Art Sources Are Current](#check-that-the-art-sources-are-current) |
 | Measure how closely a model follows its reference pictures | `Compare-ArtReference.ps1` | [Compare A Model With Its Reference Pictures](#compare-a-model-with-its-reference-pictures) |
 | Look at clothes and cloth in motion and tune the cloth's springs | `MMORPG > Tools > Art Pipeline > Wardrobe` in Unity | [The Wardrobe](#the-wardrobe) |
+| Time the shared cloth world for a jogging crowd | `MMORPG > Tools > Art Pipeline > Benchmark Cloth` in Unity | [Measuring The Cloth](EQUIPMENT_VISUALS_DESIGN.md#measuring-the-cloth) |
 | Create item art or tune the slot surface | Style D sheets in `art/ItemIcons` and the UI theme Inspector | [Item Icons](#item-icons) |
 | Illustrate a spell or weapon ability | A+C sheet in `art/AbilityIcons` and the UI theme builder | [Ability Icons](#ability-icons) |
 | Change the look of the windows: frames, slots, icons, silhouettes, fonts | the SVG files in `Assets/Art/Ui/Sprites`, then `MMORPG > Tools > UI > Build UI Theme` | [UI Art](#ui-art) |
@@ -4717,8 +4718,14 @@ body's vertices as posed and in the bind pose, the legs' turns against the hips,
 the chains as they hang from their posed parents and in the bind pose with their
 neighbours, and the garment's reach about each particle, hands it to
 `cloth_core.lay`, and turns the chain bones to point at the laid particles. Both
-read their constants from the `cloth` section of the skeleton; see
-[Skeletons](#skeletons).
+read the shared rig settings from the `cloth` section of the skeleton.
+See [Skeletons](#skeletons).
+
+Blender supplies the hips' posed down direction explicitly. Exchanging
+Unity's Y and Z axes reverses handedness, so taking the same cross product
+in both coordinate systems would push a folded skirt through the knees in
+one of them. The Python tests also lay a seated Unity fixture in Blender
+coordinates and check every particle after the axis swap.
 
 `MMORPG > Tools > Art Pipeline > Write Cloth Fixtures` captures both bodies in
 the robe, the cloak, and both, in frames of their clips, in leg poses set by

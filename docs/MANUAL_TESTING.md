@@ -5099,12 +5099,12 @@ Pick each body in turn in `Body`.
    the body. Expected result: the skirt and the cloak swing with the steps, the
    legs stay inside the skirt and in front of the cloak, the cloak is pushed
    back by legs that kick back, the cloak lies over the skirt, and its inside
-   shows from the front. During `Jog`, watch the heel from behind. The
-   back of the robe should lift as the heel rises, with the cloak moving
-   over both legs and the hem hanging down beyond the heel.
-   When the body falls, the legs swing up through the cloak and the skirt for a
-   moment, as the art pipeline reports for `Death`, and then it lies in the
-   robe and the cloak.
+   shows from the front. During `Jog`, set `Playback` to a tenth and
+   watch a complete stride in profile. The back should lift over the boot
+   without a sharp fold at the waist. Check both `Springs` settings.
+   During `Death` the front should pass over both knees as the body folds.
+   Repeat with just the robe and then the cloak with `LinenShirt` and
+   `WoolTrousers`. Inspect the hem from behind as the legs trade places.
 4. Tick `LinenLongShirt`, `WoolTrousers`, and `WoolCloak`. Expected result:
    the cloak hangs taut from the nape down the back to the middle of the calves,
    between the arms, without following the back or the buttocks.
@@ -5119,6 +5119,20 @@ Pick each body in turn in `Body`.
    below and behind the head while it walks: the hair, the shirt, and the
    cloak's back show whole under the hood and the helmet, never a hole or the
    background.
+
+### Cloth Timing
+
+Outside Play Mode, run `MMORPG > Tools > Art Pipeline > Benchmark Cloth`.
+Expect one Console message with median and 95th percentile milliseconds for
+100, 200, and 400 jogging bodies in both garments. The Editor can be busy
+for the duration of the run. Compare three runs with the same Editor and
+Burst settings and no other work running. See
+[Measuring The Cloth](EQUIPMENT_VISUALS_DESIGN.md#measuring-the-cloth).
+
+Run `./tools/Run-UnityEditorTests.ps1 -Mode EditMode -Filter Cloth`
+and `python -B -m unittest discover -s tools/art/blender/tests -p test_cloth_core.py`
+from the repository root. Expect all selected tests to pass, including the
+shared drape fixtures and the frame-by-frame motion checks.
 
 ### Game Views Captured From The Game
 
