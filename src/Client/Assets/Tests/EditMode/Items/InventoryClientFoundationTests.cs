@@ -78,6 +78,10 @@ namespace Mmorpg.Client.Tests.EditMode
                 {
                     Assert.That(icon, Is.SameAs(placeholder), definition.Id);
                 }
+                else
+                {
+                    Assert.That(icon, Is.Not.SameAs(placeholder), definition.Id);
+                }
             }
 
             Assert.That(bundled.LoadIcon("unknown_definition"), Is.SameAs(placeholder));
@@ -121,8 +125,7 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(items.LoadIcon(ids[0]), Is.SameAs(placeholder));
             Assert.That(items.GetPrefabPresentationKey(ids[0]), Is.Empty);
             Assert.That(items.GetDisplayName(ids[0]), Is.Not.Empty);
-            // The others show what their entries name. The placeholder is the only icon asset, so
-            // each entry names it as its own icon.
+            // This fixture explicitly names the placeholder in the other entries.
             foreach (var id in ids.Skip(1))
             {
                 Assert.That(items.Presentation.TryGet(id, out var entry), Is.True, id);

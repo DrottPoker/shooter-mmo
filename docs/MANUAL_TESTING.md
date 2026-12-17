@@ -2774,6 +2774,25 @@ Expected result: the tab shows `Carry weight / capacity` `0 / 2000` and `Item
 revision / movement` with the committed revision and `100%`. After the rejoin
 the same carry values and revision return, and movement works.
 
+### Inventory Slot Theme
+
+When checking a new checkout that ran headless tests before opening the Editor,
+verify that the Inspector preview has a dark rim and a shaded center on first
+open. A solid grey square indicates a cached SVG without rasterized artwork.
+
+1. Select `Assets/Content/Config/UiTheme.asset` in the Project window. In the
+   Inspector, choose an item Sprite in **Preview only**, then change **Preview
+   tint**. The same item appears in Normal and Hover with a different
+   background hue. Changing the preview leaves the asset unmodified. Temporarily
+   raise **Slot Size** to 80. The rim and hover light keep their widths as the
+   center grows. Restore the original size before entering Play Mode.
+2. With Inventory open in Play Mode, note the current slider values. Set
+   **Stone Texture** to zero. The rock faces disappear and the gradient stays.
+   Set **Background Tint** to zero. Only the dark slot remains under the icon.
+   Set **Hover Light** to zero. The tooltip still works. Restore each value.
+   Empty slots keep the same rim throughout. Inspect another asset and return
+   to check that the preview choices reset.
+
 ### Inventory Windows
 
 Give a new offline character the Full Inventory Test Pack, then join. The
@@ -2806,9 +2825,12 @@ Admin menu (F3) opens them on its `Storage` tab.
    storage window, the Admin menu, Equipment, and Inventory, while the cursor
    stays free.
 5. Look at the slots and hover items. Expected result: every slot is a square
-   of the same size. Occupied slots show the placeholder icon, a grey cube, in
-   a white frame, and the stack quantity in the lower-right corner; the Sealed
-   Letter shows a `P`. Empty slots are darker. Empty equipment slots show a
+   of the same size with the same thin neutral rim. The bow, pack, and ring
+   have distinct silhouettes over shaded stone. No second frame surrounds
+   the item. The stone fades toward the center. A soft light appears just
+   inside the rim on hover and clears on exit. The stack quantity sits in
+   the lower-right corner and the Sealed Letter shows a `P`. Empty slots are
+   darker. Empty equipment slots show a
    faint picture of what they take, such as a helmet or a ring, and the empty
    specialized Traveler's Pack slots a potion, an ore, or arrows. A tooltip
    shows the item's name, category, quantity, weight, equipment slots,

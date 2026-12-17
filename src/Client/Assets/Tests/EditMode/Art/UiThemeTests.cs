@@ -65,6 +65,17 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [TestCase(54, 14, 14, 14, 40)]
+        [TestCase(96, 16, 16, 16, 80)]
+        [TestCase(24, 16, 16, 12, 12)]
+        [TestCase(24, 10, 20, 8, 8)]
+        public void ThemePreviewPreservesBordersUntilTheyMeet(int size, int first, int last, int left, int right)
+        {
+            const float start = 7f;
+            Assert.That(UiThemeEditor.SliceAxis(start, size, first, last),
+                Is.EqualTo(new Vector4(start, start + left, start + right, start + size)));
+        }
+
         [Test]
         public void EveryShownEquipmentSlotAndBagTagHasASilhouette()
         {

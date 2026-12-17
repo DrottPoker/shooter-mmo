@@ -33,7 +33,6 @@ MonoBehaviour:
   SlotTint: {r: 1, g: 1, b: 1, a: 1}
   SeparatorColor: {r: 0.62, g: 0.52, b: 0.33, a: 0.55}
   SilhouetteColor: {r: 0.62, g: 0.66, b: 0.66, a: 0.3}
-  HoverColor: {r: 0.95, g: 0.85, b: 0.6, a: 0.85}
   DropValidColor: {r: 0.4, g: 0.85, b: 0.45, a: 1}
   DropInvalidColor: {r: 0.95, g: 0.35, b: 0.3, a: 1}
   RollbackColor: {r: 0.95, g: 0.3, b: 0.25, a: 1}
@@ -44,8 +43,15 @@ MonoBehaviour:
   MeterNormalColor: {r: 0.27, g: 0.85, b: 0.86, a: 1}
   MeterSlowedColor: {r: 0.98, g: 0.76, b: 0.3, a: 1}
   MeterHardCapColor: {r: 0.95, g: 0.38, b: 0.32, a: 1}
+  ExperienceColor: {r: 0.66, g: 0.52, b: 0.95, a: 1}
+  HudPlateColor: {r: 0.04, g: 0.05, b: 0.07, a: 0.78}
   SearchDimAlpha: 0.25
-  RarityCommon: {r: 1, g: 1, b: 1, a: 1}
+  TargetHostileColor: {r: 0.86, g: 0.16, b: 0.12, a: 0.85}
+  TargetFriendlyColor: {r: 0.3, g: 0.85, b: 0.38, a: 0.85}
+  BackgroundTint: 34
+  StoneTexture: 23
+  HoverLight: 25
+  RarityCommon: {r: 0.5882353, g: 0.6509804, b: 0.6901961, a: 1}
   SlotSize: 54
   SlotSpacing: 6
   IconInset: 6
@@ -59,6 +65,9 @@ MonoBehaviour:
   FieldHeight: 34
   MeterHeight: 12
   EquipmentCenterWidth: 180
+  ExperienceBarWidth: 520
+  ExperienceBarHeight: 14
+  ExperienceLevelSize: 18
   WindowFrame: {fileID: 3286163911610860551, guid: ce06505771ec350449c7eb4faaa064cd, type: 3}
   Separator: {fileID: 3286163911610860551, guid: bf6dafd0541f0e64abf5416fb49d7182, type: 3}
   CloseIcon: {fileID: 3286163911610860551, guid: df9c85e7141c94d44a4b302a0aa04588, type: 3}
@@ -77,6 +86,8 @@ MonoBehaviour:
   BagIcon: {fileID: 3286163911610860551, guid: 518145df1e39d0348afd78a54a5e2895, type: 3}
   Pedestal: {fileID: 3286163911610860551, guid: e21db8e48046169478da006cce4814b8, type: 3}
   SlotBackground: {fileID: 3286163911610860551, guid: 978995a9f2a482744ae57747461d3e94, type: 3}
+  SlotWash: {fileID: 3286163911610860551, guid: c4ce1c214eadbc841a3eb194aa5e59e8, type: 3}
+  SlotSlate: {fileID: 21300000, guid: 28fc9e4d720029043b0d71cb664ce563, type: 3}
   ItemFrame: {fileID: 3286163911610860551, guid: cc38aa22152021040b4a15db0410d2bd, type: 3}
   SlotHighlight: {fileID: 3286163911610860551, guid: 0fef62215706f3642ad302b608103199, type: 3}
   SlotGlow: {fileID: 3286163911610860551, guid: 529b320856bb8a54682374de5d9132bf, type: 3}

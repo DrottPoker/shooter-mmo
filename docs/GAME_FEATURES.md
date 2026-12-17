@@ -897,12 +897,11 @@ or scroll on a window never reaches the world.
   source, such as `Recovered: consumed insurance` or
   `Recovered: protected on death`.
 
-Every slot is a square of the same size. An occupied slot shows the item's icon
-in a frame of the item's rarity color, which is white for every item until items
-have a rarity, the stack quantity in its lower-right corner, and a `P` or `I`
-badge for protection on death or insurance. Until approved item art exists,
-every item shows the same placeholder icon, a grey cube, and the tooltip tells
-items apart. An empty equipment slot shows a faint picture of what it takes,
+Every slot has the same square shape and thin neutral rim. An occupied slot
+shows the item over tinted stone that fades toward the center. Hovering lights
+the inside edge softly. The stack quantity sits in the lower-right corner,
+with a `P` or `I` badge at the top for protection on death or insurance.
+A grey cube stands in for missing art. An empty equipment slot shows a faint picture of what it takes,
 such as a helmet or a ring, and an empty specialized Bag slot a picture of its
 type, such as a potion or arrows. An empty equipment slot that an equipped item
 blocks, such as the off hand next to the two-handed Training Shortbow, shows a

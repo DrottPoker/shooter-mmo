@@ -86,16 +86,6 @@ namespace Mmorpg.Client.Ui
         }
     }
 
-    // The color of the frame around an item, which shows its rarity. Items have no rarity yet,
-    // so every item is Common; a rarity in the catalog will pick its color from the theme.
-    public static class ItemRarityPresentation
-    {
-        public static UnityEngine.Color FrameColor(UiTheme theme, ClientItemCatalog catalog, string definitionId)
-        {
-            return theme != null ? theme.RarityCommon : UnityEngine.Color.white;
-        }
-    }
-
     // The inventory search: an item matches when its name or category contains the query,
     // ignoring case. An empty query matches every item.
     public static class InventorySearch

@@ -1,10 +1,10 @@
 {
     "formatVersion": 6,
-    "presentationRevision": "bb25a77d505b43d36c7e18866ae3afad7135682adb100fac0357583f952475b6",
+    "presentationRevision": "d1c529c8b931216df80d647ffd0573507930fa2124d53f372655bfa964981344",
     "entries": [
         {
             "definitionId": "ammunition.bronze_arrow",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/ammunition.bronze_arrow.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -13,7 +13,7 @@
         },
         {
             "definitionId": "armor.heater_shield",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/armor.heater_shield.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -22,7 +22,7 @@
         },
         {
             "definitionId": "armor.leather_boots",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/armor.leather_boots.png",
             "prefabPresentationKey": "",
             "garments": [
                 "LeatherBoots"
@@ -33,7 +33,7 @@
         },
         {
             "definitionId": "armor.leather_gloves",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/armor.leather_gloves.png",
             "prefabPresentationKey": "",
             "garments": [
                 "LeatherGloves"
@@ -44,7 +44,7 @@
         },
         {
             "definitionId": "armor.leather_jerkin",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/armor.leather_jerkin.png",
             "prefabPresentationKey": "",
             "garments": [
                 "LeatherJerkin"
@@ -55,7 +55,7 @@
         },
         {
             "definitionId": "armor.nasal_helm",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/armor.nasal_helm.png",
             "prefabPresentationKey": "",
             "garments": [
                 "IronNasalHelm"
@@ -66,7 +66,7 @@
         },
         {
             "definitionId": "bag.travelers_pack",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/bag.travelers_pack.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -75,7 +75,7 @@
         },
         {
             "definitionId": "clothing.blue_wool_cloak",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.blue_wool_cloak.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -84,7 +84,7 @@
         },
         {
             "definitionId": "clothing.blue_wool_hood",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.blue_wool_hood.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolHoodUp"
@@ -99,7 +99,7 @@
         },
         {
             "definitionId": "clothing.blue_wool_robe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.blue_wool_robe.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolRobe"
@@ -112,7 +112,7 @@
         },
         {
             "definitionId": "clothing.linen_shirt",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.linen_shirt.png",
             "prefabPresentationKey": "",
             "garments": [
                 "LinenShirt"
@@ -123,7 +123,7 @@
         },
         {
             "definitionId": "clothing.long_linen_shirt",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.long_linen_shirt.png",
             "prefabPresentationKey": "",
             "garments": [
                 "LinenLongShirt"
@@ -134,7 +134,7 @@
         },
         {
             "definitionId": "clothing.net_shirt",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.net_shirt.png",
             "prefabPresentationKey": "",
             "garments": [
                 "NetShirt"
@@ -145,7 +145,7 @@
         },
         {
             "definitionId": "clothing.red_wool_cloak",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.red_wool_cloak.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -154,7 +154,7 @@
         },
         {
             "definitionId": "clothing.red_wool_hood",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.red_wool_hood.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolHoodUp"
@@ -169,7 +169,7 @@
         },
         {
             "definitionId": "clothing.red_wool_robe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.red_wool_robe.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolRobe"
@@ -182,7 +182,7 @@
         },
         {
             "definitionId": "clothing.wool_cloak",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.wool_cloak.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -191,7 +191,7 @@
         },
         {
             "definitionId": "clothing.wool_hood",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.wool_hood.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolHoodUp"
@@ -204,7 +204,7 @@
         },
         {
             "definitionId": "clothing.wool_robe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.wool_robe.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolRobe"
@@ -215,7 +215,7 @@
         },
         {
             "definitionId": "clothing.wool_trousers",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/clothing.wool_trousers.png",
             "prefabPresentationKey": "",
             "garments": [
                 "WoolTrousers"
@@ -226,7 +226,7 @@
         },
         {
             "definitionId": "food.cooked_trout",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/food.cooked_trout.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -235,7 +235,7 @@
         },
         {
             "definitionId": "jewelry.copper_ring",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/jewelry.copper_ring.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -244,7 +244,7 @@
         },
         {
             "definitionId": "material.iron_ore",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/material.iron_ore.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -253,7 +253,7 @@
         },
         {
             "definitionId": "material.oak_log",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/material.oak_log.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -262,7 +262,7 @@
         },
         {
             "definitionId": "material.wolf_pelt",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/material.wolf_pelt.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -271,7 +271,7 @@
         },
         {
             "definitionId": "potion.minor_healing",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/potion.minor_healing.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -280,7 +280,7 @@
         },
         {
             "definitionId": "potion.minor_mana",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/potion.minor_mana.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -289,7 +289,7 @@
         },
         {
             "definitionId": "quest_item.alpha_fang",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/quest_item.alpha_fang.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -298,7 +298,7 @@
         },
         {
             "definitionId": "quest_item.sealed_letter",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/quest_item.sealed_letter.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -307,7 +307,7 @@
         },
         {
             "definitionId": "quest_item.wolf_fang",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/quest_item.wolf_fang.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -316,7 +316,7 @@
         },
         {
             "definitionId": "tool.starter_pickaxe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/tool.starter_pickaxe.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -325,7 +325,7 @@
         },
         {
             "definitionId": "tool.woodcutting_axe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/tool.woodcutting_axe.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -334,7 +334,7 @@
         },
         {
             "definitionId": "weapon.iron_greataxe",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/weapon.iron_greataxe.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -343,7 +343,7 @@
         },
         {
             "definitionId": "weapon.iron_sword",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/weapon.iron_sword.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -352,7 +352,7 @@
         },
         {
             "definitionId": "weapon.oak_staff",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/weapon.oak_staff.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],
@@ -361,7 +361,7 @@
         },
         {
             "definitionId": "weapon.training_shortbow",
-            "iconAddress": "",
+            "iconAddress": "Items/Icons/weapon.training_shortbow.png",
             "prefabPresentationKey": "",
             "garments": [],
             "loweredGarments": [],

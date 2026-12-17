@@ -115,6 +115,36 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(importer.mipmapEnabled, Is.True, path);
                 Assert.That(importer.alphaIsTransparency, Is.True, path);
                 Assert.That(importer.wrapMode, Is.EqualTo(TextureWrapMode.Clamp), path);
+                if (path != placeholderPath)
+                {
+                    AssertTransparentItemArt(path);
+                }
+            }
+        }
+
+        private static void AssertTransparentItemArt(string path)
+        {
+            var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                Assert.That(source.LoadImage(File.ReadAllBytes(path)), Is.True, path);
+                var size = ItemIconImportRules.MaximumIconSize;
+                Assert.That(source.width, Is.EqualTo(size), path);
+                Assert.That(source.height, Is.EqualTo(size), path);
+                var pixels = source.GetPixels32();
+                Assert.That(pixels.Any(pixel => pixel.a == 255), Is.True, "Empty icon: " + path);
+                for (var i = 0; i < size; i++)
+                {
+                    if (pixels[i].a != 0 || pixels[pixels.Length - 1 - i].a != 0
+                        || pixels[i * size].a != 0 || pixels[(i + 1) * size - 1].a != 0)
+                    {
+                        Assert.Fail("Leave the item rim transparent: " + path);
+                    }
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(source);
             }
         }
 

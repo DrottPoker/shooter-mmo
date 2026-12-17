@@ -266,7 +266,6 @@ namespace Mmorpg.Client.Ui
                 Item = new InventoryItem(Guid.Empty, offer.DefinitionId, 1, 0, Array.Empty<InventoryPolicy>()),
                 DisplayName = name,
                 Icon = state.Catalog.LoadIcon(offer.DefinitionId),
-                FrameColor = ItemRarityPresentation.FrameColor(theme, state.Catalog, offer.DefinitionId),
                 Tooltip = "<b>" + name + "</b>\n" + unitPrice + (string.IsNullOrEmpty(useLines) ? string.Empty : "\n" + useLines)
             };
             row.Slot.Bind(new[] { spec });

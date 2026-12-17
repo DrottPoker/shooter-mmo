@@ -407,7 +407,8 @@ there once.
    in `Edit > Undo History`. Unsaved edits survive script reloads, as
    [Unity Content Tools](../README.md#unity-content-tools) describes, and
    closing the window asks whether to save them.
-5. Optionally choose an icon Sprite below `Assets/Content/Items/Icons`, one
+5. Follow [Item Icons](../../docs/ART_PIPELINE.md#item-icons) for the visual
+   references, generation prompt and review. Choose an icon Sprite below `Assets/Content/Items/Icons`, one
    Sprite per file. The folder is an Addressables folder entry, so the window
    stores the icon's address, such as `Items/Icons/<file>.png`, not the image,
    in the presentation file. An item may stay without an icon until approved
@@ -487,7 +488,7 @@ text table, as [Text Tables](../README.md#text-tables) describes.
   [Tools In Use](../../docs/EQUIPMENT_VISUALS_DESIGN.md#tools-in-use).
 
 Icon files are client-owned assets below `Assets/Content/Items/Icons` and use
-one Sprite per file. Save an icon as a square PNG of 256 by 256 pixels; the
+one Sprite per file. Save an icon as a transparent PNG of 256 by 256 pixels. The
 client's icon import rules make every image in that folder a UI Sprite, as
 [Unity Client Architecture](../../docs/UNITY_CLIENT_ARCHITECTURE.md#item-operations-and-catalog)
 describes. The presentation file has its own deterministic presentation
