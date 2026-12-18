@@ -1567,8 +1567,14 @@ unloads, so a return to a built-in scene needs no explicit release.
 ### Account Entry Screens
 
 LoginMenu and CharacterSelect are built in code on `TemporaryEntryScreen`, a
-full-screen canvas in the `EntryScreen` layer with a dark backdrop and cards on
-it. It holds the keyboard rules of a form: `Tab` and `Shift+Tab` move between
+full-screen canvas in the `EntryScreen` layer. Its scaler expands from a
+1440 by 1080 reference so the registration form, both selection columns,
+notices and footer fit on narrow and wide displays. The landscape fills the
+canvas with `EnvelopeParent` and takes no clicks. Without a loaded theme the
+content check keeps its plain backdrop. `AddEntryPanel` uses the theme's
+Skiffer frame, crest, heading and divider for both account screens.
+
+`TemporaryEntryScreen` handles form navigation. `Tab` and `Shift+Tab` move between
 the visible text fields in the order they were added, and `Enter` runs the
 screen's main action. It clears the EventSystem selection whenever a button
 holds it, so the UI module's `Submit` can never click a button a second time.
@@ -1592,7 +1598,7 @@ username. Only the Editor and development builds, `Debug.isDebugBuild`, fill in
 the local development account. A failed request puts the caret back in the
 password field once the form is enabled again. When the served content is in a
 newer format than the build reads, the card shows the text of
-`client_update_required` below its subtitle, and the form stays usable. Below
+`client_update_required` below its heading, and the form stays usable. Below
 it the card shows the exit notice, why the client returned here, such as the
 text of `account_session_replaced`, as
 [Entry Screen Notices](#entry-screen-notices) describes. The footer shows the
@@ -1621,9 +1627,12 @@ offers sequentially into `CharacterSelectState`, and draws the state again on it
 `Changed` event; the widgets are in `CharacterSelectPanel.Layout.cs`. The state
 keeps the chosen character and shard by id across a refresh, lets only an online
 shard be chosen, and keeps creation open while the account has no character. A
-list is built again only when its version changes, so a selection only recolors
-rows, and a double click, read by `TemporaryDoubleClick` from the pointer's click
-count, lands on the row it started on. The panel selects the chosen character
+list is built again only when its version changes, so a selection changes the row tint
+and edge marker in place. A double click, read by `TemporaryDoubleClick` from
+the pointer's click count, lands on the row it started on. The columns share
+the height of the taller list. Each list requests space for two to five rows
+and scrolls beyond its viewport. When the account has no characters, creation
+uses the entire narrower panel. The panel selects the chosen character
 and shard in `ClientSession`, whose `SelectionChanged` the inventory and quest
 controllers listen to. Creation uses
 the appearance offers of [Character Looks](#character-looks). Join ticket
@@ -1633,7 +1642,7 @@ be partially overlapped by another click. The ticket and the join are
 against the scene catalog before the join, selects the ticket's shard, and
 enters the World and loads its scene after it.
 
-Between the top bar and the cards the panel shows the exit notice, why the
+Between the top bar and the selection frame the panel shows the exit notice, why the
 client left its last World, in the warning color. While the body of a
 character that left stands, the enter page counts its seconds down from
 `ClientNotices`: on that character's page that Enter World takes its body over,

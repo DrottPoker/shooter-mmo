@@ -6074,6 +6074,11 @@ approves a new look from screenshots of the running windows before it is merged.
   its margins. An import without a graphics device can only supply a placeholder
   texture. The importer marks that result for reimport when the project next
   opens with graphics, so running headless tests first is safe.
+- The account screens use `EntryBackdrop.png` as one landscape sprite. Keep
+  the main landmark left of the form and leave room for cropping at the
+  edges. The title, focus lines, actions and notices are live UI. The
+  separate `EntryCrest.svg` sits across the upper rim of both panels.
+  The theme sets the landscape tint and the action and field heights.
 - In Skiffer, `WindowShadow` stretches independently of the silver rim.
   `DividerMark` stays square at the center of the header line. `LevelBadge`
   is a fixed-aspect HUD decoration. `SlotBackground` is the quiet grid cell,

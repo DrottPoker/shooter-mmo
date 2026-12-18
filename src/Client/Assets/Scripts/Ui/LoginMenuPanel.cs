@@ -111,8 +111,8 @@ namespace Mmorpg.Client.Ui
 
             logInPage.gameObject.SetActive(!registering);
             registerPage.gameObject.SetActive(registering);
-            windowManager.Panels.SetButtonTone(logInTab, registering ? UiButtonTone.Quiet : UiButtonTone.Primary);
-            windowManager.Panels.SetButtonTone(registerTab, registering ? UiButtonTone.Primary : UiButtonTone.Quiet);
+            screen.SetTab(logInTab, !registering);
+            screen.SetTab(registerTab, registering);
             SetStatus(string.Empty, windowManager.Panels.TextSecondary);
             FocusFirstEmpty();
         }
@@ -226,10 +226,11 @@ namespace Mmorpg.Client.Ui
         private void BuildUi()
         {
             screen = TemporaryEntryScreen.Create(transform, ScreenName, windowManager.Panels);
-            var card = screen.AddCard(screen.Root, "LoginCard", new Vector2(0f, 260f), new Vector2(440f, 0f), true);
+            var card = screen.AddEntryPanel(screen.Root, "LoginCard", TemporaryEntryScreen.GameTitle, 496f);
+            // Grow downwards so switching tabs or showing an error leaves the controls in place.
+            card.pivot = new Vector2(0.5f, 1f);
+            card.anchoredPosition = new Vector2(0f, 266f);
             form = card.gameObject.AddComponent<CanvasGroup>();
-            screen.AddHeading(card, TemporaryEntryScreen.GameTitle, 30);
-            screen.AddText(card, texts.Get("ui/login/development-client"), 14, windowManager.Panels.TextMuted);
             if (notice.Length > 0)
             {
                 screen.AddText(card, notice, 14, windowManager.Panels.WarningColor).gameObject.name = "Notice";
@@ -240,12 +241,9 @@ namespace Mmorpg.Client.Ui
                 screen.AddText(card, exitNotice, 14, windowManager.Panels.WarningColor).gameObject.name = "ExitNotice";
             }
 
-            screen.AddSpace(card, 8f, false);
-
-            var tabs = screen.AddButtonRow(card, 34f);
-            logInTab = windowManager.Panels.PanelButton(tabs, texts.Get("ui/login/log-in"), () => ShowRegistration(false), true, UiButtonTone.Primary);
-            registerTab = windowManager.Panels.PanelButton(tabs, texts.Get("ui/login/create-account"), () => ShowRegistration(true), true, UiButtonTone.Quiet);
-            screen.AddSpace(card, 4f, false);
+            var tabs = screen.AddButtonRow(card, 42f);
+            logInTab = screen.AddTab(tabs, texts.Get("ui/login/log-in"), () => ShowRegistration(false));
+            registerTab = screen.AddTab(tabs, texts.Get("ui/login/create-account"), () => ShowRegistration(true));
 
             var debugBuild = Debug.isDebugBuild;
             var lastLogin = AccountEntryPreferences.LastLogin;
@@ -297,7 +295,9 @@ namespace Mmorpg.Client.Ui
             screen.AddSpace(registerPage, 6f, false);
             screen.AddMainButton(registerPage, texts.Get("ui/login/create-account"), Submit);
 
-            status = screen.AddStatus(card);
+            status = screen.AddText(card, string.Empty, 16, windowManager.Panels.TextSecondary);
+            status.gameObject.name = "Status";
+            status.alignment = TextAlignmentOptions.Center;
             foreach (var field in new[] { loginField, logInPasswordField, emailField, usernameField, registerPasswordField })
             {
                 field.onValueChanged.AddListener(_ => CancelRetry());
@@ -321,6 +321,12 @@ namespace Mmorpg.Client.Ui
             var overrideText = AccountEntryPresentation.OverrideLine(settings, texts);
             AddFooterLine("Connection", connectionText, windowManager.Panels.TextMuted, 16f, 32f);
             AddFooterLine("Build", buildText, windowManager.Panels.TextMuted, 48f, 24f);
+            if (Debug.isDebugBuild)
+            {
+                AddFooterLine("Development", texts.Get("ui/login/development-client"),
+                    windowManager.Panels.TextSecondary, overrideText.Length > 0 ? 96f : 72f, 24f);
+            }
+
             if (overrideText.Length > 0)
             {
                 AddFooterLine("AddressOverride", overrideText, windowManager.Panels.WarningColor, 72f, 24f);
@@ -342,6 +348,7 @@ namespace Mmorpg.Client.Ui
                 FontStyles.Normal,
                 TextAlignmentOptions.Center,
                 color);
+            HudText.Floating(line);
             UiFactory.Stretch(
                 line.rectTransform,
                 Vector2.zero,
@@ -488,6 +495,7 @@ namespace Mmorpg.Client.Ui
 
             status.text = text ?? string.Empty;
             status.color = color;
+            status.gameObject.SetActive(status.text.Length > 0);
         }
     }
 }

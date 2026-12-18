@@ -294,8 +294,11 @@ world.
 
 1. Enter Play Mode from `LoginMenu`.
 
-Expected result: a card with the `Log In` and `Create Account` tabs shows on a
-dark screen, with the caret in `Password`. The bottom of the screen shows `Game
+The Skiffer form should appear over a mountain lake, with the crest centered
+on the top rim and the caret in `Password`. Switch from `Log In` to
+`Create Account` and back. The amber line should follow the selected tab.
+Check that Tab and Shift+Tab move the field highlight with the caret and the
+password stays masked. The bottom of the screen shows `Game
 Service: http://localhost:5000`, the address of the `local` environment, and
 `Request Timeout: 10 seconds` and `Realtime Timeout: 10 seconds`, the values of
 `Assets/Content/Config/ClientConfig.asset`, and above it `Environment local ·
@@ -687,7 +690,7 @@ Expected result:
   scene loads.
 - In step 2, the notice counts down to 0, and the client returns to
   CharacterSelect, which reads `The connection to the world was lost and could
-  not be restored.` above the cards. The Console holds `... could not be
+  not be restored.` above the selection frame. The Console holds `... could not be
   restored: the 20 s to reconnect ended after <n> attempts.` `Local Shard 1`
   reads `Offline` while the worker is suspended and `Online` again after the
   resume and `Refresh`; the worker log holds no `Stopping` line.
@@ -1039,7 +1042,12 @@ interface away from a text field; see
 Before the window checks, start the local stack with `./tools/LocalStack.ps1`,
 open `Assets/Scenes/LoginMenu.unity` and enter Play Mode. Check the login and
 character screens, including the selected tab, masked password, character
-selection and centered Social button. Enter a World and select a target.
+selection and centered Social button. Check both screens at 1366 by 768
+and on an ultrawide display. The landscape fills the screen without
+stretching. Both selection columns fit in one frame. Select a character
+and a shard. Each selected row should have an amber edge. Open New Character,
+step through the look options and cancel. Check that the selected rows
+remain marked. Enter a World and select a target.
 Social should sit at the top right. Track an active quest. Its title,
 objective marker and right-aligned count should appear below Social with
 the world visible behind them. Click the ground through the objective.

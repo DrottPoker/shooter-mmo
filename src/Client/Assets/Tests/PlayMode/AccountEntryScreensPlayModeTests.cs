@@ -49,9 +49,22 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(VisibleFields(panel), Has.Length.EqualTo(2), "Log In asks for a login and a password.");
             Assert.That(UnityEngine.Object.FindObjectsByType<EventSystem>(FindObjectsInactive.Exclude), Has.Length.EqualTo(1));
 
-            panel.ShowRegistration(true);
+            AssertEntryFrame(panel, "LoginCard");
+            var loginFields = VisibleFields(panel);
+            Assert.That(loginFields[1].contentType, Is.EqualTo(TMP_InputField.ContentType.Password));
+            var tabs = panel.GetComponentsInChildren<Button>().Where(b => b.transform.Find("Underline") != null).ToArray();
+            Assert.That(tabs, Has.Length.EqualTo(2));
+            Assert.That(tabs[0].transform.Find("Underline").gameObject.activeSelf, Is.True);
+            var tabPosition = tabs[1].transform.position;
+            tabs[1].onClick.Invoke();
+            Assert.That(panel.IsRegistering, Is.True);
+            Assert.That(tabs[0].transform.Find("Underline").gameObject.activeSelf, Is.False);
+            Assert.That(tabs[1].transform.Find("Underline").gameObject.activeSelf, Is.True);
             Assert.That(VisibleFields(panel), Has.Length.EqualTo(3), "Create Account asks for an email, a username, and a password.");
-            panel.ShowRegistration(false);
+            AssertEntryFrame(panel, "LoginCard");
+            Assert.That(Vector3.Distance(tabs[1].transform.position, tabPosition), Is.LessThan(1f));
+            tabs[0].onClick.Invoke();
+            Assert.That(VisibleFields(panel), Is.EqualTo(loginFields));
 
             LogAssert.Expect(LogType.Error, new Regex("Login failed: network_error"));
             panel.Submit();
@@ -98,8 +111,10 @@ namespace Mmorpg.Client.Tests.PlayMode
             state.SetCharacters(new CharacterResponse[0], null);
             yield return null;
 
+            AssertEntryFrame(panel, "Selection");
             var createPage = Page(panel, "CreatePage");
             Assert.That(createPage.activeInHierarchy, Is.True);
+            Assert.That(Page(panel, "CharactersCard").activeInHierarchy, Is.False);
             Assert.That(Page(panel, "EnterPage").activeInHierarchy, Is.False);
             Assert.That(ButtonLabels(createPage), Does.Contain("Human Male").And.Contain("Human Female"));
             Assert.That(
@@ -123,9 +138,34 @@ namespace Mmorpg.Client.Tests.PlayMode
 
             var shardRows = Rows(enterPage);
             Assert.That(shardRows.Select(row => row.interactable), Is.EqualTo(new[] { true, false }), "An offline shard cannot be chosen.");
-            Assert.That(Rows(Page(panel, "CharactersCard")), Has.Length.EqualTo(2));
+            var roster = Page(panel, "CharactersCard");
+            Assert.That(roster.activeInHierarchy, Is.True);
+            var characters = Rows(roster);
+            Assert.That(characters, Has.Length.EqualTo(2));
+            Assert.That(Selected(characters), Is.EqualTo(new[] { false, true }));
+            Assert.That(Selected(shardRows), Is.EqualTo(new[] { true, false }));
+            characters[0].onClick.Invoke();
+            Assert.That(Rows(roster), Is.EqualTo(characters), "Keep the double-click targets.");
+            Assert.That(Selected(characters), Is.EqualTo(new[] { true, false }));
+            Assert.That(state.SelectedCharacter.id, Is.EqualTo(first.id));
+            Canvas.ForceUpdateCanvases();
+            var rosterRect = (RectTransform)roster.transform;
+            var worldRect = (RectTransform)Page(panel, "WorldCard").transform;
+            Assert.That(rosterRect.rect.xMax + rosterRect.localPosition.x,
+                Is.LessThan(worldRect.rect.xMin + worldRect.localPosition.x));
+            Assert.That(rosterRect.rect.width, Is.GreaterThan(300f));
+            Assert.That(worldRect.rect.width, Is.GreaterThan(400f));
             var enterWorld = enterPage.GetComponentsInChildren<Button>().Single(button => Label(button) == texts.Get("ui/characters/enter-world"));
             Assert.That(enterWorld.interactable, Is.True);
+
+            var selection = (RectTransform)Page(panel, "Selection").transform;
+            var shortHeight = selection.rect.height;
+            state.SetShards(Enumerable.Range(1, 9).Select(i => Shard("local-shard-" + i, true)).ToArray(), null);
+            yield return null;
+            AssertEntryFrame(panel, "Selection");
+            Assert.That(selection.rect.height, Is.GreaterThan(shortHeight));
+            var scroll = Page(panel, "ShardList").GetComponent<ScrollRect>();
+            Assert.That(scroll.content.rect.height, Is.GreaterThan(scroll.viewport.rect.height));
 
             state.SetShards(new[] { Shard("local-shard-1", false) }, null);
             yield return null;
@@ -133,6 +173,33 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(
                 enterPage.GetComponentsInChildren<TMP_Text>().Select(text => text.text),
                 Does.Contain(texts.Get("ui/characters/no-shard-online")));
+        }
+
+        private static bool[] Selected(Button[] rows)
+        {
+            return rows.Select(row => row.transform.Find("SelectionEdge").gameObject.activeSelf).ToArray();
+        }
+
+        private static void AssertEntryFrame(Component panel, string name)
+        {
+            Canvas.ForceUpdateCanvases();
+            var landscape = Page(panel, "Landscape").GetComponent<Image>();
+            Assert.That(landscape.sprite, Is.Not.Null);
+            Assert.That(landscape.raycastTarget, Is.False);
+            var screen = (RectTransform)landscape.transform.parent;
+            var cover = landscape.rectTransform.rect;
+            Assert.That(cover.width, Is.GreaterThanOrEqualTo(screen.rect.width - 1f));
+            Assert.That(cover.height, Is.GreaterThanOrEqualTo(screen.rect.height - 1f));
+            Assert.That(cover.width / cover.height,
+                Is.EqualTo(landscape.sprite.rect.width / landscape.sprite.rect.height).Within(0.01f));
+            var frame = (RectTransform)Page(panel, name).transform;
+            Assert.That(frame.Find("Crest").GetComponent<Image>().raycastTarget, Is.False);
+            var corners = new Vector3[4];
+            frame.GetWorldCorners(corners);
+            foreach (var corner in corners)
+            {
+                Assert.That(screen.rect.Contains(screen.InverseTransformPoint(corner)), Is.True, name);
+            }
         }
 
         // The texts the screens show: the tables that the client configuration lists.
