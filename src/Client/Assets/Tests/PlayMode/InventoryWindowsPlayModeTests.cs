@@ -7,6 +7,7 @@ using Mmorpg.Client.Combat;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
+using Mmorpg.Client.Networking;
 using Mmorpg.Client.Ui;
 using Mmorpg.Client.Worlds;
 using Mmorpg.GameProtocol;
@@ -27,6 +28,33 @@ namespace Mmorpg.Client.Tests.PlayMode
         // Port 9 refuses connections, so no request can reach a real GameService.
         private const string UnreachableGameServiceUrl = "http://127.0.0.1:9";
         private const string AmmunitionSlotId = "ammunition";
+
+        [UnityTest]
+        public IEnumerator ARefusedMoveShowsTheSavingErrorOnceEvenIfTheInventoryCloses()
+        {
+            using var probe = new WindowProbe();
+            yield return probe.Load("Saving Probe");
+            var state = UnityEngine.Object.FindAnyObjectByType<InventoryClientController>().State;
+            var bag = probe.Snapshot.PermanentInventory;
+            var item = bag.Slots[0].Item;
+            const string reason = "The server can't save that change right now. Please try again in a moment.";
+            var refusal = new InventoryClientError(RealtimeSession.GameServiceUnavailableCode, reason);
+
+            probe.Windows.SetInventoryOpen(true);
+            Assert.That(state.TryPredict(InventoryPredictedOperation.Relocate(item.ItemInstanceId, bag.ContainerId, 1),
+                out var error), Is.True, error);
+            state.RollBackPredictions(refusal);
+            yield return null;
+            Assert.That(GameMessageShows(reason), Is.True);
+            Assert.That(NewestGameMessage(), Does.Not.Contain(reason));
+
+            Assert.That(state.TryPredict(InventoryPredictedOperation.Relocate(item.ItemInstanceId, bag.ContainerId, 1),
+                out error), Is.True, error);
+            probe.Windows.SetInventoryOpen(false);
+            state.RollBackPredictions(refusal);
+            yield return null;
+            Assert.That(NewestGameMessage(), Is.EqualTo(reason));
+        }
 
         [UnityTest]
         public IEnumerator WindowsDrawPaperDollBlockedSlotCarryMeterSearchAndTooltip()

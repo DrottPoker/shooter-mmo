@@ -617,7 +617,7 @@ up to 120 seconds without GameService, so everything below takes less than that.
    checkpoint` runs every 30 seconds, so wait a minute after walking to a
    place.
 2. Stop GameService. Walk the character into a wolf and let the wolf kill it;
-   the character lies dead, and the notice that saving is paused shows.
+   the character lies dead without a saving warning.
 3. Stop the worker with Ctrl+C within the 120 seconds, then start GameService
    and the worker again and enter the World with the same character.
 
@@ -726,23 +726,23 @@ Expected result:
   `GameService does not answer the registry heartbeat (auth_service_unavailable);
   items, trade, and quests are paused until it answers again.`, and then
   `Simulation worker registry heartbeat failed ... auth_service_unavailable`
-  every 2 seconds. The character stays in the World, and at the same moment a
-  line in a dark frame at the top of the screen reads `The server can't save your
-  progress right now. You can still move and fight, but you can't loot,
-  trade or complete quests.` It takes no click and lies under
-  every window you open.
+  every 2 seconds. The character stays in the World. Expect no saving
+  warning over the World or in the game messages. If GameService comes
+  back before you try an action that needs saving, the whole interruption
+  should pass silently.
 - In step 2, walking and fighting work, the wolf dies and leaves its corpse, and
   every other action is refused at once with `The server can't save that
   change right now. Please try again in a moment.` in the
   Inventory's status line, the corpse window, the interaction panel, and the
-  quest log. An action sent in the first seconds of the outage, before the
+  quest log. The item returns to its slot. With Inventory open, check that
+  no duplicate `Item move undone` message appears at the lower left.
+  An action sent in the first seconds of the outage, before the
   worker noticed it, may take up to 5 seconds and then fail with the text of
   `auth_service_unavailable` or `auth_service_timeout` instead.
 - In step 3, within 2 seconds after GameService is ready the worker logs
   `GameService answers the registry heartbeat again after <time>; durable
-  actions resume.` At the same moment the line at the top goes, and so does
-  every `The server can't save that change right now...` text that a window still showed;
-  any other refusal stays. The arrows shot during the outage leave the arrow
+  actions resume.` Every window clears the saving error automatically.
+  Any other refusal stays. The arrows shot during the outage leave the arrow
   count once, a wolf that a quest asked for counts once, and the place and
   vitals are saved right away.
 - In step 4 the item moves and the corpse opens and loots as usual, and the
@@ -750,7 +750,7 @@ Expected result:
 - In step 5, about 120 seconds after the last answered heartbeat the worker logs
   the critical line `GameService has not answered a registry heartbeat for
   <time>, longer than the outage tolerance of 00:02:00. Stopping the worker in
-  order.` and stops. The line at the top shows until then. The client leaves
+  order.` and stops. There is no advance warning. The client leaves
   the World and signs out to LoginMenu. The notice ends with
   `Sign in again when the service is back.` Restarting the stack must
   leave the game at LoginMenu until the player signs in.
@@ -6469,9 +6469,9 @@ Wait about 20 seconds, press Ctrl+C in the stand-in's terminal, and start GameSe
 
 Expected result: the worker logs `Simulation worker registry heartbeat failed ... auth_service_unavailable`
 and `GameService does not answer the registry heartbeat (auth_service_unavailable)`, never
-`invalid_auth_response`. The client shows the saving-paused line, the character stays in the World
-without a disconnect, and once GameService answers the worker logs `GameService answers the registry
-heartbeat again`, the line goes away, and the session heartbeat renews the lease. In the monitoring
+`invalid_auth_response`. The character stays in the World without a warning
+or disconnect. Once GameService answers, the worker logs `GameService answers
+the registry heartbeat again` and the session heartbeat renews the lease. In the monitoring
 stack, `simulation_worker_game_service_call_failures_total` counts the failed calls under the route
 group `registry` with the reason `no_problem`.
 

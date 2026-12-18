@@ -393,8 +393,6 @@ World scene
       +-- GameMenu (the game menu and its Settings page)
       +-- ReconnectNotice (runtime uGUI of the UI kit) over a World whose connection is
       |   restored
-      +-- SavingPausedNotice (runtime uGUI of the UI kit) while the worker says that
-      |   GameService does not answer
       +-- temporary uGUI: TemporaryWorldInteractionPanel, TemporaryWorldContextMenu,
           TemporaryGameMessagePanel, TemporaryDebugMenu, TemporaryAdminMenu
       +-- CombatHud (runtime uGUI of the UI kit)
@@ -1017,7 +1015,7 @@ its look. `ReconnectNotice` appears at 10 s with up to 50 s remaining.
 At 60 s from the last packet the client returns to CharacterSelect. The
 worker's timer for keeping a body is independent of this window.
 
-### Saving Paused Notice
+### GameService Action Errors
 
 While GameService does not answer its worker, the worker refuses items, trade,
 and quests with `game_service_unavailable` and says so with
@@ -1029,11 +1027,11 @@ with GameService available, and every end of a session sets it back without the
 event, so nothing stays paused across a lost connection; a reconnect that the
 worker tells at once is paused again.
 
-`SavingPausedNotice`, in `Mmorpg.Client.Ui`, shows one TextMesh Pro line,
-`ui/world/saving-paused`, in the frame of `ReconnectNotice` and at its place
-over the World, exactly while the session is joined and GameService does not
-answer. The reconnect notice shows only while no session is joined, so the two
-never show together. Its canvas sorts under every window the player opens.
+The availability change alone opens no panel and posts no message. Only a
+refused action displays the error in its own window. An inventory rollback
+still marks the returned items. When Inventory, Equipment or Bank already
+shows the error, `InventoryWindows` skips the duplicate game message.
+Otherwise it shows the refusal without the usual rollback prefix.
 
 A refusal with `game_service_unavailable` stops being true when GameService
 answers again, so every place that shows one forgets it on the change to
@@ -1864,7 +1862,7 @@ sets a canvas order. From the bottom up:
 | `LevelUpBanner` | 460 | `LevelUpBanner` |
 | `QuestTracker` | 500 | The quest canvas, which draws the quest tracker |
 | `GameMessages` | 600 | `TemporaryGameMessagePanel` |
-| `Notices` | 700 | `SavingPausedNotice` |
+| `Notices` | 700 | Reserved |
 | `Panels` | 800, stacked | `TemporaryWorldInteractionPanel` |
 | `Windows` | 900, stacked | Equipment, Inventory, the storage window, the quest dialog, the quest log, and the Abilities window |
 | `Menus` | 1000, stacked | The game, Debug and Admin menus |
@@ -1875,7 +1873,7 @@ sets a canvas order. From the bottom up:
 | `ReconnectNotice` | 1500 | `ReconnectNotice` |
 
 No two layers tie. The nameplates, the quest markers, the place cover, the HUD,
-the tracker, the game messages, and both notices have no raycaster, so they take
+the tracker, the game messages, and the reconnect notice have no raycaster, so they take
 no click.
 
 **The stack.** A window, menu, or panel of a stacked layer registers with
