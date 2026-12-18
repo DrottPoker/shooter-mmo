@@ -37,6 +37,7 @@ namespace Mmorpg.Client.Ui
         private WorldExit worldExit;
         private SocialWindow socialWindow;
         private UiPanelStyle panels;
+        private CharacterSelectionPreview preview;
         private SocialClient social;
         private ShardVisit waiting;
         private RealtimeSession realtimeSession;
@@ -163,11 +164,13 @@ namespace Mmorpg.Client.Ui
                 social.Changed -= RefreshShardFriends;
             }
             apiClient?.Dispose();
+            preview?.Dispose();
             screen?.Destroy();
         }
 
         private void Update()
         {
+            preview?.Update();
             RefreshBodyNote();
             if (screen != null && !operationState.IsBusy && ProcessVisit())
             {

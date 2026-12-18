@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters.Contracts;
@@ -13,6 +14,7 @@ internal sealed class CharacterService(
     CharactersModuleOptions options,
     IAccountLocks accountLocks,
     ICharacterLifecycleHandler characterLifecycleHandler,
+    ICharacterPreviewEquipment previewEquipment,
     CharacterAppearances appearances)
 {
     public async Task<ServiceResult<IReadOnlyCollection<CharacterResponse>>> ListAsync(
@@ -22,7 +24,8 @@ internal sealed class CharacterService(
         const string sql = """
             select character.id as "Id", character.name as "Name", character.currency as "Currency",
                    character.created_at as "CreatedAt", appearance.body_model as "BodyModel",
-                   character.level as "Level"
+                   character.level as "Level", appearance.choices::text as "Choices",
+                   appearance.headwear_lowered as "HeadwearLowered"
             from characters character
             join character_appearances appearance on appearance.character_id = character.id
             where character.account_id = @AccountId and character.deleted_at is null
@@ -30,11 +33,34 @@ internal sealed class CharacterService(
             """;
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        var characters = await connection.QueryAsync<CharacterResponse>(
-            new CommandDefinition(sql, new { AccountId = accountId }, cancellationToken: cancellationToken));
+        // Read both modules from one snapshot, even if a worker saves equipment mid-request.
+        await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        var rows = (await connection.QueryAsync<RosterRow>(
+            new CommandDefinition(sql, new { AccountId = accountId }, transaction, cancellationToken: cancellationToken))).AsList();
+        if (rows.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return ServiceResult<IReadOnlyCollection<CharacterResponse>>.Ok([]);
+        }
 
+        var equipment = await previewEquipment.ReadAsync(
+            new PostgresTransactionScope(connection, transaction),
+            rows.Select(row => row.Id).ToArray(),
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var characters = rows.Select(row => new CharacterResponse(
+            row.Id, row.Name, row.Currency, row.CreatedAt, row.BodyModel, row.Level)
+        {
+            Preview = new CharacterPreviewResponse(
+                CharacterAppearances.DeserializeChoices(row.Choices), row.HeadwearLowered, equipment[row.Id].ToArray())
+        });
         return ServiceResult<IReadOnlyCollection<CharacterResponse>>.Ok(characters.ToArray());
     }
+
+    private sealed record RosterRow(
+        Guid Id, string Name, long Currency, DateTime CreatedAt, string BodyModel, int Level,
+        string Choices, bool HeadwearLowered);
 
     public async Task<ServiceResult<CharacterResponse>> CreateAsync(
         Guid accountId,
@@ -122,6 +148,7 @@ internal sealed class CharacterService(
             // The lifecycle handler may grant the starting balance.
             character = character with
             {
+                Preview = new CharacterPreviewResponse(choices, false, []),
                 Currency = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
                     "select currency from characters where id = @Id;",
                     new { Id = characterId },

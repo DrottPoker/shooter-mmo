@@ -35,7 +35,7 @@ and what a player sees in [Game Features](GAME_FEATURES.md).
 | `GET /api/content` | Public, rate limited | Return the content manifest: every served content file with its revision and URL, as [Content Files](#content-files) describes |
 | `GET /api/content/{kind}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current item, quest or ability catalog as an immutable file |
 | `GET /api/content/text-table/{locale}/{id}/{revision}` | Public, rate limited | Return the exact bytes of the current text table of a locale as an immutable file |
-| `GET /api/characters` | Account session, rate limited | List owned characters with their body models |
+| `GET /api/characters` | Account session, rate limited | List owned characters with their body models and a `preview` containing saved `choices`, `headwearLowered` and worn `equipment` in slot order. Each item exposes only `equipmentSlotId` and `definitionId` |
 | `POST /api/characters` | Account session, rate limited | Create a character with its body model and look, checked against `content/characters/appearance.json`, or with the default look of the default body model when the request names none |
 | `GET /api/character-appearance` | Account session, rate limited | Return what character creation offers: the kinds of a look with their rules and every body model with its options per kind and slot |
 | `GET /api/characters/{characterId}/item-state` | Owning account session, rate limited | Return one coherent no-store character item-state snapshot, including the currency balance |

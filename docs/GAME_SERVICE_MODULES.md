@@ -284,6 +284,7 @@ caller keeps its own check order, error codes, and messages.
 | `ICharacterActionBars` | Characters | Placement | Read a character's stored action bar for the join ticket consume, and store a whole bar of exactly ten slots, each empty or a definition id; whether each item is a consumable is the SimulationWorker's check |
 | `ICharacterSimulationStates` | Characters | Placement | Read a character's saved place and vitals, lock characters `FOR KEY SHARE` in ascending id order before a save, and save many states in one statement, as [Character Simulation States](#character-simulation-states) describes |
 | `ICharacterLifecycleHandler` | Characters (SPI) | implemented by Items | Create item state and credit the starting balance for a new character |
+| `ICharacterPreviewEquipment` | Characters (SPI) | implemented by Items | Read worn slot and definition ids for all characters of the signed-in account in one query, within the roster's repeatable-read transaction |
 | `CharactersSql` | Characters | Placement, Items | The active character derived table, the existing character id fragment, the character level fragment, the currency balance fragment, and the derived table of the ledger rows that name an item operation |
 | `SimulationWorkerLeasePolicy` | Placement | Items | The worker heartbeat timeout |
 | `ISimulationSessionAuthority` | Placement | Quests, Items | Lock a simulation session for an item mutation, or read it with its worker lease and assignment; both name whether the lease is live and how its account session ended, if it did |

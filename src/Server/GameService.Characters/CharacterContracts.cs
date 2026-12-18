@@ -1,3 +1,6 @@
+using Mmorpg.GameService.Characters.Contracts;
+using Mmorpg.WorldData.Characters;
+
 namespace Mmorpg.GameService.Characters;
 
 // A new character with its look, or the default look of the default body model without one.
@@ -14,7 +17,15 @@ internal sealed record CharacterResponse(
     long Currency,
     DateTime CreatedAt,
     string BodyModel,
-    int Level);
+    int Level)
+{
+    public CharacterPreviewResponse? Preview { get; init; }
+}
+
+internal sealed record CharacterPreviewResponse(
+    IReadOnlyList<CharacterAppearanceChoice> Choices,
+    bool HeadwearLowered,
+    IReadOnlyList<CharacterPreviewItem> Equipment);
 
 // What character creation offers, from the appearance content: the kinds of a look with their
 // rules, and every body model, the default first, with its options per kind and slot, the first

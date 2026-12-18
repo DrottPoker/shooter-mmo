@@ -128,8 +128,13 @@ left column lists the account's characters, each with its level, body
 model, and gold, such as `Level 12  ·  Human Male  ·  100 gold`. The right
 column shows the shards and confirms the chosen character and destination
 above `Enter World`. During creation it shows the name and appearance options
-instead. An account with no characters starts with only the creation form. A status line at the bottom shows the
-result of the last action.
+instead. For a first character, the form opens without a roster. A status
+line at the bottom shows the result of the last action.
+
+The figure beside the panel wears the selected character's saved equipment,
+including the current hood position. Drag the figure horizontally to turn it.
+During creation, each body and look choice updates the figure before you save.
+Cancel restores the selected character. Refresh reads the latest saved look.
 
 - A click chooses a character or an online shard; an offline shard cannot be
   chosen. Each shard shows its region, fleet, and `Online <players> /

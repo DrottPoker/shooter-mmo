@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Mmorpg.Client.Api;
 using Mmorpg.Client.App;
 using Mmorpg.Client.Core;
+using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
 using Mmorpg.WorldData.Text;
@@ -279,6 +280,83 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(
                 enterPage.GetComponentsInChildren<TMP_Text>().Select(text => text.text),
                 Does.Contain(texts.Get("ui/characters/no-shard-online")));
+        }
+
+        [UnityTest]
+        public IEnumerator ThePreviewFollowsTheLatestCharacterAndLiveCreationChoices()
+        {
+            PlayModeClient.Session.SignIn(new AuthResponse
+            {
+                accountId = Guid.NewGuid().ToString(),
+                username = "preview_probe",
+                sessionToken = "unreachable-token"
+            });
+            LogAssert.Expect(LogType.Error, new Regex("API request failed: network_error"));
+            yield return LoadScene(SceneNames.CharacterSelect);
+            var panel = UnityEngine.Object.FindAnyObjectByType<CharacterSelectPanel>();
+            yield return WaitUntilIdle(() => panel.IsBusy);
+
+            var stage = panel.GetComponentInChildren<CharacterPreview>();
+            var area = Page(panel, "CharacterPreview");
+            var state = panel.State;
+            var saved = Character("Torvald");
+            saved.preview = new CharacterPreviewResponse
+            {
+                choices = new[] { new CharacterAppearanceChoiceRequest { kind = "face", option = "Clean" } },
+                headwearLowered = true,
+                equipment = new[]
+                {
+                    new CharacterPreviewItemResponse { equipmentSlotId = "head", definitionId = "clothing.wool_hood" },
+                    new CharacterPreviewItemResponse { equipmentSlotId = "main_hand", definitionId = "weapon.iron_sword" }
+                }
+            };
+            var legacy = Character("Mira");
+            state.SetCreationLook(new CharacterCreationLook(Catalog()));
+            state.SetCharacters(new[] { saved, legacy }, saved.id);
+            yield return WaitForFace(stage, "Clean");
+            Assert.That(stage.Body.Look.HasGarment("WoolHoodDown"), Is.True);
+            Assert.That(stage.Body.Look.HasAttachment("IronSword"), Is.True);
+            Assert.That(area.activeSelf, Is.EqualTo(stage.Texture != null));
+            Assert.That(area.GetComponentInChildren<RawImage>(true).texture, Is.SameAs(stage.Texture));
+            if (stage.Texture != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                var size = ((RectTransform)area.transform).rect.size;
+                Assert.That(size.x, Is.EqualTo(size.y).Within(1f));
+                Assert.That(stage.Texture.width, Is.EqualTo(stage.Texture.height));
+            }
+
+            state.SetCreating(true);
+            yield return WaitForFace(stage, "Stubble");
+            Assert.That(stage.Body.Look.Garments, Is.Empty);
+            Assert.That(stage.Body.Look.Attachments, Is.Empty);
+            var drag = area.GetComponentInChildren<CharacterPreviewDrag>(true);
+            drag.OnDrag(new PointerEventData(EventSystem.current) { delta = new Vector2(-40f, 0f) });
+            Page(panel, "LookList").GetComponentsInChildren<Button>().Last().onClick.Invoke();
+            yield return WaitForFace(stage, "Clean");
+            Assert.That(stage.Yaw, Is.EqualTo(40f * CharacterPreviewDrag.DegreesPerPixel).Within(0.01f));
+
+            var female = Page(panel, "CreatePage").GetComponentsInChildren<Button>()
+                .Single(button => Label(button) == "Human Female");
+            female.onClick.Invoke();
+            yield return WaitForFace(stage, "Blush");
+            state.SetCreating(false);
+            state.SelectCharacter(legacy.id);
+            Assert.That(area.activeSelf, Is.False);
+            Assert.That(stage.Visible, Is.False);
+            state.SelectCharacter(saved.id);
+            yield return WaitForFace(stage, "Clean");
+            Assert.That(stage.Body.Look.HasAttachment("IronSword"), Is.True);
+        }
+
+        private static IEnumerator WaitForFace(CharacterPreview stage, string face)
+        {
+            var deadline = Time.realtimeSinceStartup + RequestWaitSeconds;
+            while (stage.Body == null || stage.Body.Look.OptionFor(CharacterLooks.FaceSlot) != face)
+            {
+                Assert.That(Time.realtimeSinceStartup, Is.LessThan(deadline), "Missing preview face " + face);
+                yield return null;
+            }
         }
 
         private static bool[] Selected(Button[] rows)

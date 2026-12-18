@@ -160,7 +160,11 @@ namespace Mmorpg.Client.Editor
         // address.
         public static IReadOnlyDictionary<string, string> ContentEntries(IEnumerable<BodyLooks> looks)
         {
-            var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            // The account screen loads the same body prefabs as the World, before any World is open.
+            var entries = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                [ClientAddresses.PlayerBodyModels] = ClientAddresses.ContentRoot + ClientAddresses.PlayerBodyModels
+            };
             foreach (var body in looks)
             {
                 foreach (var piece in body.Pieces)

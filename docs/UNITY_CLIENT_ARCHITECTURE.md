@@ -1540,7 +1540,7 @@ The player prefabs reference the body models in `Assets/Content/Player` directly
 | World Scenes | One entry per catalog World scene | The scene name | Separately, one bundle per scene |
 | Underground Rooms | One generated prefab per underground place | `UndergroundRooms/<Scene>/<Group>` | Separately, one bundle per room |
 | Underground Kits | Kit models, materials and shared relief meshes | `UndergroundKits/Models`, `UndergroundKits/Materials`, `UndergroundKits/Relief` | Separately by folder |
-| Body Content | One entry per garment content asset per body, per attachment content asset, and per image of an option or a paint layer | `Bodies/Garments/<Model>/<Garment>.asset`, `Bodies/Attachments/<Attachment>.asset`, `Bodies/Options/<file>`, `Bodies/Paints/<file>` | Separately, one bundle per entry |
+| Body Content | One entry for the player model catalog, one per garment content asset per body, per attachment content asset, and per image of an option or a paint layer | `Player/PlayerBodyModels.asset`, `Bodies/Garments/<Model>/<Garment>.asset`, `Bodies/Attachments/<Attachment>.asset`, `Bodies/Options/<file>`, `Bodies/Paints/<file>` | Separately, one bundle per entry |
 | Shared World Content | Dependencies shared by every World scene and no other bundle, including the local and remote player prefabs | The asset path | Together |
 | Shared Dependencies | Other dependencies shared across bundles, including garment materials, water textures and shader fallbacks | The asset path | Separately, one bundle per entry |
 
@@ -4422,6 +4422,25 @@ channels, draws with the material itself, so only the colors and not the mesh
 decide the copy.
 
 ### Character Preview
+
+At CharacterSelect, `CharacterSelectionPreview` owns one stage, an asynchronous
+load of `PlayerBodyModels`, and scene-local body content, mesh and material
+caches. Its square 1024 x 1024 image leaves room for weapons when the character
+turns. `AspectRatioFitter` fits the image beside either width of the Skiffer
+panel. Dragging uses the same `CharacterPreviewDrag` as Equipment.
+
+The selection comes from the signed-in account's character list. Creation
+instead previews the choices in `CharacterCreationLook.ToRequest()` without
+equipment. Both use `CharacterLooks` and `EquipmentGarments` to dress the
+World model. Each change replaces the pending look. Only the latest can reach
+the stage when its pieces and combined mesh are ready. A missing model, failed
+load or older server without preview data leaves the figure hidden and the
+form and shard entry usable.
+
+Deploy GameService first. Its additive character data works with older
+clients. The first release needs a new client for the preview code, response
+fields and player model address. Later changes to saved choices or equipment
+using visuals the client knows need only server data changes.
 
 The Equipment window shows the local character in 3D. `CharacterPreview`, which
 `WorldSceneContext` creates in `Initialize` below itself, is a stage at

@@ -19,6 +19,7 @@ public sealed class ModuleCompositionTests
         (typeof(IAccountSessionLifecycleHandler), "Mmorpg.GameService.Placement"),
         (typeof(IAccountSessionReferences), "Mmorpg.GameService.Placement"),
         (typeof(ICharacterLifecycleHandler), "Mmorpg.GameService.Items"),
+        (typeof(ICharacterPreviewEquipment), "Mmorpg.GameService.Items"),
         (typeof(ISimulationCharacterStateProvider), "Mmorpg.GameService.Items"),
         (typeof(IShardWorldLocalStateProbe), "Mmorpg.GameService.Items"),
         (typeof(IServedContent), "Mmorpg.GameService.Content"),

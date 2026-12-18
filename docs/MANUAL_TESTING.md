@@ -4617,15 +4617,27 @@ items.
 
 ### Character Creation
 
+Run `./tools/LocalStack.ps1` with the current GameService build. Open
+`Assets/Scenes/LoginMenu.unity` in the Unity Editor and enter Play Mode.
+Check both 1920 x 1080 and 1366 x 768.
+
 1. Log in and click `New Character`. Expected result: below `Name`, the `Body`
    buttons `Human Male`, chosen, and `Human Female`, and the `Look` rows `Face:
    Stubble`, `Eyes: Teal`, `Scar: None`, `Tattoo: None`, `Underwear (legs):
    Briefs`, and `Hair: None`, each with `<` and `>`.
 2. Click `Human Female`, choose `Face: Freckles`, `Eyes: Hazel`, and `Hair: Dark
-   Brown Hair`, enter a name, and press `Create Character`. Expected result:
-   the list shows the new character, chosen, with `Human Female` under its name.
+   Brown Hair`, and step through the tattoos. The figure changes before saving.
+   Drag it to check both sides, change the body quickly twice, then choose the
+   desired options again. Enter a name and press `Create Character`. The list
+   selects the new character and the figure keeps the look you chose.
 3. Join with it. Expected result: the woman shows the freckled face, hazel
    eyes, and the dark brown hair, in her underwear, a bra and briefs.
+4. Equip clothing, a hood and a weapon. Lower the hood and leave the shard.
+   At CharacterSelect, press `Refresh`. Check the outfit and hood against the
+   character you just played. Turn the figure sideways to see the sword tip.
+5. Switch characters quickly. Only the last selection should remain visible.
+   Open `New Character` again, check that the new figure has no equipped
+   items, then cancel. The selected character and its equipment return.
 
 ### The Look Tab Of The Admin Menu
 

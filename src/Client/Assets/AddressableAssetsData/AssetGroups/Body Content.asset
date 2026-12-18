@@ -175,6 +175,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a7bfb2134d8d8eb4891aade867154751
+    m_Address: Player/PlayerBodyModels.asset
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: a915c58942f213c469ad39f1ed4ab9bd
     m_Address: Bodies/Paints/T_Paint_ForearmRunes_Male.png
     m_ReadOnly: 0

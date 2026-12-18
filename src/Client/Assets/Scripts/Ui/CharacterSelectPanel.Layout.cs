@@ -89,6 +89,7 @@ namespace Mmorpg.Client.Ui
             controls = controlsRect.gameObject.AddComponent<CanvasGroup>();
             BuildTopBar(controlsRect);
             selectionPanel = screen.AddEntryPanel(controlsRect, "Selection", texts.Get("ui/characters/title"), SelectionWidth);
+            preview = new CharacterSelectionPreview(transform, controlsRect, selectionPanel, panels.Theme);
             var columns = UiFactory.Row(selectionPanel, "Columns", -1f, 26f);
             UiFactory.Layout(columns).flexibleHeight = 1f;
             roster = screen.AddPage((RectTransform)columns.transform, "CharactersCard");
@@ -383,6 +384,7 @@ namespace Mmorpg.Client.Ui
         private void RefreshEnterPage()
         {
             var character = state.SelectedCharacter;
+            preview.Select(character);
             characterTitle.text = character != null
                 ? character.name
                 : texts.Get(state.CharactersLoaded ? "ui/characters/no-character-chosen" : "ui/characters/loading");
@@ -432,6 +434,7 @@ namespace Mmorpg.Client.Ui
         {
             var look = state.CreationLook;
             var available = look != null && look.IsAvailable;
+            preview.Create(available ? look.ToRequest() : null);
             lookNote.text = available
                 ? string.Empty
                 : texts.Get("ui/characters/look-not-loaded");

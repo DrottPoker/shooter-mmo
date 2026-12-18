@@ -8,6 +8,7 @@ namespace Mmorpg.Client.Core
     {
         public const string ContentRoot = "Assets/Content/";
         public const string ClientConfig = "Config/ClientConfig.asset";
+        public const string PlayerBodyModels = "Player/PlayerBodyModels.asset";
         public const string UiTheme = "Config/UiTheme.asset";
 
         // The environment and build stamp that a player build bakes in; it exists only while a
