@@ -4756,7 +4756,7 @@ release build, as
 describes. It makes four kinds of measurement, each with a table of its own in
 `crowd-summary.md`:
 
-- **Standing.** 100, 200, and 400 dressed bots, 60 seconds once the whole crowd
+- **Standing.** 200, 400, and 600 dressed bots by default, 60 seconds once the whole crowd
   is shown: the time until it was shown, the frame times, the owner snapshots
   per second, the starvation of the remote players, and the memory, allocated,
   reserved, and managed as Unity's profiler counts them, and the test player's
@@ -4832,6 +4832,19 @@ so a large crowd measures that machine as a whole: when the worker falls behind
 its ticks or drops snapshots, which its log in the run's folder says, the
 client sees fewer owner snapshots and starves its remote players for reasons
 outside the client.
+
+The 2026-12-18 Editor check with the new active bot movement kept the full
+population visible for all 60 seconds at each size, with 15 owner snapshots
+per second and zero owner snapshot loss. Each size ran once in a 977 by 548
+Game view on a Core Ultra 7 270K Plus and RTX 5070, PC quality, VSync off.
+The 600 run included Game view captures. Editor timings and the release
+player baseline below have different resolutions and runtime overhead.
+
+| Bots shown throughout | All shown after | Frame p50 / p95 / p99 / max in ms | Frames over 33.3 ms | Remote players starved |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | 3.08 s | 6.34 / 7.30 / 8.16 / 16.72 | 0 | 0.00% |
+| 400 | 6.38 s | 11.21 / 12.97 / 15.00 / 21.75 | 0 | 4.35% |
+| 600 | 12.73 s | 16.65 / 20.53 / 24.45 / 35.35 | 2 | 2.44% |
 
 The baseline, measured on 2026-11-21 with the rebuilt human bodies on an AMD
 Ryzen 7 5800 with an NVIDIA GeForce RTX 3070 (Direct3D 12), at 1920 by 1080

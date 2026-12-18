@@ -139,6 +139,7 @@ public sealed class ActiveSimulationBotCoordinator(
             }
 
             var ticket = result.Ticket!;
+            var view = new SimulationBotWorldView(ticket.CharacterName, collectCombatEvents: false);
             var client = new HeadlessSimulationBotClient(
                 new SimulationBotConnectionOptions(
                     ticket.Endpoint.Host,
@@ -157,7 +158,9 @@ public sealed class ActiveSimulationBotCoordinator(
                     options,
                     slot.Index,
                     NavigationFor(ticket.WorldId),
-                    ManifestFor(ticket.WorldId)));
+                    ManifestFor(ticket.WorldId),
+                    view),
+                world: view);
             slot.Client = client;
             slot.JoinObserved = false;
             slot.LeaveRequested = false;

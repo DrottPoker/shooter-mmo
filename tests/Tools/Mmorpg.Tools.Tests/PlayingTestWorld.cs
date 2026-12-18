@@ -2,6 +2,7 @@ using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
 using Mmorpg.Tools.SimulationBotClient;
 using Mmorpg.Tools.StackStressGenerator;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Worlds;
@@ -56,14 +57,15 @@ internal static class PlayingTestWorld
         RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive,
         uint lifeSequence = 1,
         ulong target = 0,
-        RealtimeCombatAttackStatus status = RealtimeCombatAttackStatus.Idle)
+        RealtimeCombatAttackStatus status = RealtimeCombatAttackStatus.Idle,
+        int mana = 100)
     {
         return new RealtimeOwnerCombatState(
             revision,
             (uint)revision,
             health,
             100,
-            100,
+            mana,
             100,
             lifeState,
             lifeSequence,
@@ -77,7 +79,12 @@ internal static class PlayingTestWorld
             0);
     }
 
-    public static RealtimeWorldActorSpawn Mob(ulong entityId, float x, float z, string definitionId = "mob.grey_wolf")
+    public static RealtimeWorldActorSpawn Mob(
+        ulong entityId,
+        float x,
+        float z,
+        string definitionId = "mob.grey_wolf",
+        RealtimeWorldActorAggression aggression = RealtimeWorldActorAggression.Defensive)
     {
         return new RealtimeWorldActorSpawn(
             entityId,
@@ -88,7 +95,7 @@ internal static class PlayingTestWorld
             "wild",
             RealtimeWorldActorDisposition.Neutral,
             1,
-            RealtimeWorldActorAggression.Defensive,
+            aggression,
             "mob.feral_wolf",
             1,
             1,
@@ -333,6 +340,14 @@ internal static class PlayingTestWorld
                 new WorldActorBrainProfileDefinition { Id = "mob.aggressive", Aggression = "aggressive", DetectionRange = 8f },
                 new WorldActorBrainProfileDefinition { Id = "mob.defensive", Aggression = "defensive", DetectionRange = 0f }
             ]
+        },
+        new AbilityCatalogRuntimeDocument
+        {
+            Abilities =
+            [
+                new AbilityDefinition { Id = PlayingOperations.HeavyStrike, GlobalCooldown = true },
+                new AbilityDefinition { Id = PlayingOperations.Mend, ManaCost = 15, CastTimeSeconds = 2, GlobalCooldown = true }
+            ]
         });
 
     public static RealtimeWorldActorSpawn VendorAt(ulong entityId, float x, float z)
@@ -564,6 +579,14 @@ internal sealed class FakePlayingBody : IPlayingBotBody
     {
         AttackedTarget = targetEntityId;
         return Send(PlayingOperations.Attack);
+    }
+
+    public ulong AbilityTarget { get; private set; }
+
+    public bool UseAbility(string abilityId, ulong targetEntityId)
+    {
+        AbilityTarget = targetEntityId;
+        return Send(abilityId);
     }
 
     public bool ClearTarget() => Send(PlayingOperations.ClearTarget);

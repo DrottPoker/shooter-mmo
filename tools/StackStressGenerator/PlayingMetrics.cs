@@ -15,6 +15,12 @@ public enum PlayingCounter
     WalkerDeaths,
     TraderDeaths,
 
+    WalkerExplorations,
+    WalkerContinuations,
+    WalkerRepositions,
+    WalkerApproaches,
+    WalkerRetreats,
+
     // Bots that walked back to their own corpse and looted it back.
     CorpsesRecovered,
 

@@ -64,6 +64,10 @@ public interface ISimulationBotRealtimeObserver
     void OnCorpseViewClosed(RealtimeCorpseViewClosed closed);
 
     // The results of the playing intents. A bot that sends none needs none of them.
+    void OnAbilityIntentResult(RealtimeAbilityIntentResult result)
+    {
+    }
+
     void OnCombatIntentResult(RealtimeCombatIntentResult result)
     {
     }

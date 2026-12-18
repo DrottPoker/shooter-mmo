@@ -1366,7 +1366,7 @@ category, which needs the local stack and runs through
 category of [Measure The Client With A Crowd](#measure-the-client-with-a-crowd);
 the CI Unity gate and `tools/Test-Changes.ps1` run this script, so they leave
 them out too. Those tests are also explicit, so `tools/Run-UnityEditorTests.ps1`
-and the Editor's Test Runner do not select them unless they are picked by name.
+needs both a name in `-Filter` and `-IncludeExplicit` to run them.
 `-Platform PlayMode` runs one suite, `-TestCategory` replaces the default
 category filter `!Graphics;!LiveStack;!ClientCrowd`, and `-Preflight` only checks that Unity is installed and
 the project is free. Unity opens a project only once, so the script stops before
@@ -1616,7 +1616,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps
 | Parameter | Meaning |
 | --- | --- |
 | `-Only <kinds>` | The kinds of measurement, `Standing`, `Arrival`, `Churn`, and `Mobs`, every kind by default. `Standing` alone leaves out the departure and the return, `Arrival` alone the standing recording |
-| `-Bots <sizes>` | The crowd sizes of `Standing` and `Arrival`, `100,200,400` by default |
+| `-Bots <sizes>` | The crowd sizes of `Standing` and `Arrival`, `200,400,600` by default |
 | `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default |
 | `-Mobs <sizes>` | The Mob counts of `Mobs`, `100,200` by default |
 | `-Seconds <n>` | How long each standing, churn, and Mob recording lasts, 60 by default |

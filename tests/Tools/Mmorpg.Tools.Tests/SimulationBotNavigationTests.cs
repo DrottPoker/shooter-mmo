@@ -111,6 +111,26 @@ public sealed class SimulationBotNavigationTests
 
     // Pinned, so a random source seeded per process, like System.HashCode, fails here.
     [Fact]
+    public void ClicksVaryWithTheVisibleWorldAndKeepDistanceFromActors()
+    {
+        var view = new SimulationBotWorldView("Walker", collectCombatEvents: false);
+        var walk = new SimulationBotWalk(new Random(1337));
+        var area = new SimulationBotWalkArea(-60, 60, -60, 60);
+        var origin = new SimulationBotPosition(0, 0, 0);
+        view.ApplyWorldActorSpawn(PlayingTestWorld.VendorAt(10, 12, 0));
+        var clicks = Enumerable.Range(0, 100).Select(_ => walk.Choose(origin, area, 1, 24, 25, view)).ToList();
+        Assert.Contains(clicks, click => click.Kind == SimulationBotWalkKind.Continue);
+        Assert.Contains(clicks, click => click.Kind == SimulationBotWalkKind.Reposition);
+        Assert.Contains(clicks, click => click.Kind == SimulationBotWalkKind.Approach && click.X == 9);
+        Assert.All(clicks, click => Assert.InRange(MathF.Sqrt(click.X * click.X + click.Z * click.Z), 1f, 25.001f));
+
+        view.ApplyWorldActorSpawn(PlayingTestWorld.Mob(11, 5, 0, aggression: RealtimeWorldActorAggression.Aggressive));
+        var escape = walk.Choose(origin, area, 1, 24, 25, view);
+        Assert.Equal(SimulationBotWalkKind.Retreat, escape.Kind);
+        Assert.True(escape.X < 0);
+    }
+
+    [Fact]
     public void TheSameSeedGivesABotTheSameWalkInEveryRun()
     {
         var path = new ActiveSimulationBotInputSource(WalkingOptions(), 3).SelectPath(
@@ -123,8 +143,8 @@ public sealed class SimulationBotNavigationTests
             new SimulationBotPosition(0f, 0f, -8f));
 
         var waypoint = Assert.Single(path!.Waypoints);
-        Assert.Equal(2.3779707f, waypoint.X, 0.0001f);
-        Assert.Equal(7.6748405f, waypoint.Z, 0.0001f);
+        Assert.Equal(2.9092066f, waypoint.X, 0.0001f);
+        Assert.Equal(11.176582f, waypoint.Z, 0.0001f);
         Assert.NotEqual(waypoint.X, Assert.Single(otherBot!.Waypoints).X);
     }
 

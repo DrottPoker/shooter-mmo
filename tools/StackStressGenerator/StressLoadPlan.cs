@@ -69,6 +69,11 @@ public sealed record StressLoadScenario(
 
     public static StressLoadScenario Load(string path)
     {
+        return ReadFile(Path.GetFullPath(path), allowScale: true);
+    }
+
+    private static StressLoadScenario ReadFile(string path, bool allowScale)
+    {
         string text;
         try
         {
@@ -79,10 +84,15 @@ public sealed record StressLoadScenario(
             throw new StressGeneratorOptionException($"The scenario '{path}' cannot be read: {exception.Message}");
         }
 
-        return Parse(Path.GetFileNameWithoutExtension(path), text, path) with { SourcePath = Path.GetFullPath(path) };
+        return Parse(Path.GetFileNameWithoutExtension(path), text, path, allowScale) with { SourcePath = path };
     }
 
     public static StressLoadScenario Parse(string name, string json, string source)
+    {
+        return Parse(name, json, source, allowScale: false);
+    }
+
+    private static StressLoadScenario Parse(string name, string json, string source, bool allowScale)
     {
         JsonDocument document;
         try
@@ -98,6 +108,27 @@ public sealed record StressLoadScenario(
         {
             var root = document.RootElement;
             StrictJson.RequireObject(root, source, "the scenario");
+            if (allowScale && root.TryGetProperty("scaleFrom", out _))
+            {
+                // A single sibling file owns the entire workload. No chains or path traversal.
+                StrictJson.RequireOnly(root, source, "the scale scenario", "scaleFrom", "bots", "description");
+                var template = StrictJson.RequireString(root, "scaleFrom", source, "the scale scenario");
+                if (!Regex.IsMatch(template, @"\A[a-z0-9][a-z0-9-]*\z", RegexOptions.CultureInvariant)
+                    || !root.TryGetProperty("bots", out var bots)
+                    || bots.ValueKind != JsonValueKind.Number || !bots.TryGetInt32(out var count) || count <= 0)
+                {
+                    throw new StressGeneratorOptionException($"'{source}': scaling needs a sibling scenario name and a positive bot count.");
+                }
+
+                var original = ReadFile(Path.Combine(Path.GetDirectoryName(source)!, template + ".json"), allowScale: false);
+                return original with
+                {
+                    Name = name,
+                    Description = StrictJson.RequireString(root, "description", source, "the scale scenario"),
+                    Generator = new Dictionary<string, int>(original.Generator, StringComparer.Ordinal) { ["bots"] = count }
+                };
+            }
+
             StrictJson.RequireOnly(
                 root,
                 source,

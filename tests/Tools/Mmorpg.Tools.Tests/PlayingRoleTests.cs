@@ -13,6 +13,59 @@ public sealed class PlayingRoleTests
         new("west-field", PlayingGroundKind.Hunting, new PlayingRectangle(-150, -50, -120, -20));
 
     [Fact]
+    public void ASwordFighterWaitsForItsBarAndBothCooldownsThenStrikesItsTarget()
+    {
+        var test = new FighterTest(teleport: false, equipped: true);
+        test.Body.MoveTo(-131.5f, -35f);
+        test.AddWolf(-130f, -35f);
+        test.Think();
+        test.Body.Answer();
+        var view = test.Body.View;
+        view.ApplyOwnerCombatState(OwnCombat(2, target: Wolf, status: RealtimeCombatAttackStatus.Attacking));
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(2, 0, [], []));
+        test.Think();
+        Assert.Null(test.Body.Pending);
+
+        view.ApplyAbilityBar(new RealtimeOwnerAbilityBar([PlayingOperations.HeavyStrike]));
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(2, 10, [], []));
+        test.Think();
+        Assert.Null(test.Body.Pending);
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(3, 10, [new RealtimeAbilityCooldown(PlayingOperations.HeavyStrike, 20)], []));
+        view.ApplyOwnerSnapshot(OwnerAt(5, -131.5f, -35f));
+        test.Think();
+        Assert.Null(test.Body.Pending);
+        view.ApplyOwnerSnapshot(OwnerAt(10, -131.5f, -35f));
+        test.Think();
+        Assert.Equal(PlayingOperations.HeavyStrike, test.Body.Pending);
+        Assert.Equal(Wolf, test.Body.AbilityTarget);
+        Assert.False(PlayingExpectedConflicts.IsExpected(PlayingOperations.HeavyStrike, "ability_on_cooldown"));
+    }
+
+    [Fact]
+    public void ARestingFighterNeedsManaAndWaitsForMendToFinish()
+    {
+        var test = new FighterTest(teleport: false, equipped: true);
+        var view = test.Body.View;
+        view.ApplyAbilityBar(new RealtimeOwnerAbilityBar([PlayingOperations.Mend]));
+        view.ApplyAbilityState(new RealtimeOwnerAbilityState(1, 0, [], []));
+        view.ApplyOwnerCombatState(OwnCombat(2, health: 60, mana: 14));
+        test.Think();
+        test.Think();
+        Assert.Null(test.Body.Pending);
+        view.ApplyOwnerCombatState(OwnCombat(3, health: 60, mana: 15));
+        test.Think();
+        Assert.Equal(PlayingOperations.Mend, test.Body.Pending);
+        Assert.Equal(0ul, test.Body.AbilityTarget);
+        test.Body.Answer();
+        test.Think();
+        test.Think(TimeSpan.FromSeconds(1));
+        Assert.Null(test.Body.Pending);
+        view.ApplyOwnerCombatState(OwnCombat(4));
+        test.Think(TimeSpan.FromSeconds(1));
+        Assert.Equal("seek", test.Role.State);
+    }
+
+    [Fact]
     public void AFighterEquipsTeleportsHuntsAMobAndLootsItsCorpse()
     {
         var test = new FighterTest(teleport: true);

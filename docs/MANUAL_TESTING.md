@@ -5566,6 +5566,19 @@ programs first, and leave the machine alone while it runs.
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Arrival -Bots 200
    ```
 
+   Standing and arrival now run at 200, 400 and 600. For a visual check in
+   an already open Editor, run the first command below, wait for the joined
+   count, then run the second in another terminal. Keep the Game view visible.
+
+   ```powershell
+   ./tools/Measure-ClientCrowd.ps1 -Platform Editor -Bots 600 -HoldMinutes 4
+   ./tools/Run-UnityEditorTests.ps1 -Mode PlayMode -Filter LiveStackCrowdPlayModeTests -IncludeExplicit
+   ```
+
+   Watch for a mix of pauses, short adjustments, sustained walks, turns and
+   approaches. The test should remain connected and show the whole crowd
+   throughout the recording. Only the Player run measures departure and return.
+
 2. Watch the test player's window during a run.
 
 Expected result:
@@ -5769,6 +5782,20 @@ minutes. `playing-250` and `playing-500` run the same way and, without
 an otherwise idle machine and takes about ten minutes. Its validity rules
 must pass, or the run could not measure: the script then prints
 `could not measure` and exits with code 2.
+
+### Playing With 200, 400 And 600 Bots
+
+```powershell
+./tools/Test-PlayingScale.ps1 -Plan
+./tools/Test-PlayingScale.ps1
+```
+
+Expect three full-stack plans with the same World variant and 300 steady
+seconds each. The second command should print `Playing scale passed through
+600 bots` and save three tables under `artifacts/load`. Check the 600 row for
+600 joined bots and the activity table for Heavy Strike, Mend, gathering,
+sales and varied walks. See [Playing Scale](STACK_STRESS_TESTING.md#playing-scale)
+for the rules and single-tier command.
 
 ### A Crowded Vendor
 

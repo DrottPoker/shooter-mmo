@@ -502,6 +502,11 @@ public sealed class PlayingStressBot : IStressBot, ISimulationBotRealtimeObserve
     {
     }
 
+    public void OnAbilityIntentResult(RealtimeAbilityIntentResult result)
+    {
+        body.Complete(result.OperationId, result.Succeeded, result.Error?.Code, false, null);
+    }
+
     public void OnCombatIntentResult(RealtimeCombatIntentResult result)
     {
         body.Complete(result.OperationId, result.Succeeded, result.Error?.Code, false, null);

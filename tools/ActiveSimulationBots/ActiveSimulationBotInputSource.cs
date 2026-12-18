@@ -5,7 +5,7 @@ using Mmorpg.WorldData.Worlds;
 
 namespace Mmorpg.Tools.ActiveSimulationBots;
 
-// Alternates idle intervals with walks to random destinations, like a player clicking around.
+// Alternates pauses with clicks that respond to nearby players and actors.
 // A destination lies in the place of the World the bot stands in, from the World's manifest, or
 // in the World's bounds without it. With the World's collision loaded, each walk is planned
 // around obstacles with the shared planner on a background thread, as the Unity client plans a
@@ -26,6 +26,8 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
     private readonly SimulationBotNavigation? navigation;
     private readonly WorldManifestDocument? world;
     private readonly Random random;
+    private readonly SimulationBotWalk walk;
+    private readonly SimulationBotWorldView? view;
     private uint nextBehaviorTick;
     private uint lastPathId;
     private RealtimeMovementPath? currentPath;
@@ -35,12 +37,15 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
         ActiveSimulationBotOptions options,
         int botIndex,
         SimulationBotNavigation? navigation = null,
-        WorldManifestDocument? world = null)
+        WorldManifestDocument? world = null,
+        SimulationBotWorldView? view = null)
     {
         this.options = options ?? throw new ArgumentNullException(nameof(options));
         this.navigation = navigation;
         this.world = world;
         random = new Random(RandomSeed(options.Seed, botIndex));
+        walk = new SimulationBotWalk(random);
+        this.view = view;
     }
 
     public int PlannedWalks { get; private set; }
@@ -89,16 +94,13 @@ public sealed class ActiveSimulationBotInputSource : ISimulationBotInputSource
                 navigation.CollisionWorld.Revision,
                 joinedSession.CollisionRevision,
                 StringComparison.Ordinal);
-        // A destination about one behavior interval of walking away, inside the place the bot
-        // stands in.
-        var angle = random.NextDouble() * Math.PI * 2d;
-        var distance = Math.Min(
+        var (_, x, z) = walk.Choose(
+            position,
+            SimulationBotWalkArea.Around(world, settings, position.X, position.Z),
+            BoundsMargin,
             settings.WalkSpeed * durationSeconds,
-            planned ? MaximumPlannedWalkDistance : MaximumStraightWalkDistance);
-        var (x, z) = SimulationBotWalkArea.Around(world, settings, position.X, position.Z).Clamp(
-            position.X + (Math.Sin(angle) * distance),
-            position.Z + (Math.Cos(angle) * distance),
-            BoundsMargin);
+            planned ? MaximumPlannedWalkDistance : MaximumStraightWalkDistance,
+            view);
         if (planned)
         {
             pendingPlan = navigation!.TryPlan(

@@ -47,12 +47,10 @@ without a network.
   [The Reason In The Disconnect](REALTIME_PROTOCOL.md#the-reason-in-the-disconnect)
   describes, so a leave whose answer the line lost still completes. A
   disconnect without such data fails the bot with `connection_closed`.
-- The bot acts only on owner snapshots and on the results of its own item and
-  corpse operations. It decodes and drops everything else, such as the look the
-  worker sends every player when it joins, and the looks of other players. The
-  playing bots of the stress generator also keep a world view in the session,
-  as [What A Playing Bot Sees And Sends](STACK_STRESS_TESTING.md#what-a-playing-bot-sees-and-sends)
-  describes; a session without one keeps nothing.
+- Both tools keep the bot's own snapshots and visible players and actors in
+  the session's world view. Active bots leave combat event collection off.
+  [What A Playing Bot Sees And Sends](STACK_STRESS_TESTING.md#what-a-playing-bot-sees-and-sends)
+  covers the stress roles that also act on combat and inventory updates.
 - The worker drops the movement inputs of a dead character until it respawns.
   The inputs a bot sends while dead, and the ones still unacknowledged when its
   death arrives, are left out of the input acknowledgement latency.
@@ -224,8 +222,15 @@ Expected result:
   SimulationWorker. The tool polls every bot every 3 ms with a high-resolution
   timer, and a bot sends a due input in the same poll, so inputs reach the
   worker about as evenly as from a Unity client.
-- A walking bot heads for a random destination about one behavior interval of
-  walking and at most 60 meters away, inside the place of the World it stands
+- Active bots and stress walkers share seeded click choices. They explore,
+  continue with a small turn, take a short step or approach a visible NPC
+  or player 5 to 22 meters away, aiming to stop 3 meters short. An active
+  aggressive actor within 9 meters takes priority and sends the walker away.
+  Click distance varies around one decision interval of travel, so a bot can
+  stop early or change course before arrival. Pauses still use `IdleChance`.
+  The bots use the normal path input. Development sessions keep their
+  existing limits on combat, loot, gathering and trading.
+- A planned destination is at most 60 meters away, inside the place the bot stands
   in, as the World's `world.json` gives it, so no walk heads into the empty
   area between the surface and the underground places. When it stands in no
   place, or the manifest cannot be loaded, which the tool logs once per World,
