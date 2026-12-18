@@ -78,7 +78,7 @@ internal sealed record SimulationWorkerOfflineResponse(
     DateTime OfflineAt);
 
 // The join of a character, with the versions of the client that asks: its realtime protocol
-// version and simulation revision, the content revision it resolved, and the optional World data.
+// version and simulation revision, the content revision it resolved, and the World data.
 // GameService checks the content it serves and the versions of the Shard's worker before it
 // issues a ticket. A request without versions requires a client update.
 internal sealed record JoinShardRequest(

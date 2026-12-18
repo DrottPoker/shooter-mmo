@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Mmorpg.GameProtocol;
 using Mmorpg.GameSimulation;
+using Mmorpg.Tools.SimulationBotClient;
 
 namespace Mmorpg.Tools.DeploySmokeTest;
 
@@ -88,6 +89,11 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
     // client does, so a worker of other versions refuses it before a ticket exists.
     public async Task<JoinAnswer> JoinAsync(string sessionToken, string shardId, Guid characterId, CancellationToken cancellationToken = default)
     {
+        var shards = await ListShardsAsync(cancellationToken);
+        var worldId = shards.SingleOrDefault(shard => shard.Id == shardId)?.WorldId
+            ?? throw new SmokeException($"Shard '{shardId}' is missing from the Shard list.");
+        var collisionRevision = SimulationBotNavigation.ReadCollisionRevision(
+            Path.Combine(AppContext.BaseDirectory, "WorldData", "Worlds"), worldId);
         var manifest = await SendAsync(HttpMethod.Get, "/api/content", cancellationToken: cancellationToken);
         var contentRevision = Succeeded(manifest, "content manifest").Read<Manifest>().ContentRevision;
         var response = await SendAsync(
@@ -98,6 +104,8 @@ public sealed class StackApi(HttpClient client, TimeSpan? rateLimitMargin = null
                 characterId,
                 protocolVersion = (int)RealtimeProtocol.Version,
                 simulationRevision = GameSimulationCompatibility.Revision,
+                worldId,
+                collisionRevision,
                 contentRevision
             },
             sessionToken,

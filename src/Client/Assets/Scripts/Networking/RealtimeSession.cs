@@ -275,12 +275,9 @@ namespace Mmorpg.Client.Networking
                 yield break;
             }
 
-            // The World data of this client must be the worker's too. The manifest is read without
-            // loading the World, so a mismatch ends the join here, before the ticket is spent and a
-            // body appears for other players; a World whose manifest cannot be read is left to
-            // NetworkMovementSession, which says why.
-            if (UnityWorldCollisionLoader.TryReadRevision(placement.shard.worldId, out var bakedRevision, out _)
-                && !string.Equals(
+            // No ticket is spent if the collision manifest is missing, invalid or out of date.
+            if (!UnityWorldCollisionLoader.TryReadRevision(placement.shard.worldId, out var bakedRevision, out var readError)
+                || !string.Equals(
                     placement.endpoint.collisionRevision,
                     bakedRevision,
                     StringComparison.OrdinalIgnoreCase))
@@ -288,7 +285,7 @@ namespace Mmorpg.Client.Networking
                 var error = new RealtimeClientError(
                     RealtimeClientErrorKind.Validation,
                     "incompatible_world_data",
-                    "The assigned SimulationWorker uses collision revision '"
+                    !string.IsNullOrEmpty(readError) ? readError : "The assigned SimulationWorker uses collision revision '"
                     + placement.endpoint.collisionRevision + "' for World '" + placement.shard.worldId
                     + "', but this client baked '" + bakedRevision + "'.");
                 LogFailure(error);

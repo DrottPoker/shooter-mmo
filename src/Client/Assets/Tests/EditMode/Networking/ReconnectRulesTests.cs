@@ -148,6 +148,7 @@ namespace Mmorpg.Client.Tests.EditMode
             (ApiErrorKind.Http, 409, "shard_not_updated", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 409, "incompatible_simulation", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 409, "incompatible_world_data", ReconnectAttemptFailure.GiveUp),
+            (ApiErrorKind.Http, 409, "shard_world_changed", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 404, "character_not_found", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 404, "shard_not_found", ReconnectAttemptFailure.GiveUp),
             (ApiErrorKind.Http, 400, "invalid_shard_id", ReconnectAttemptFailure.GiveUp)
@@ -207,7 +208,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 .Select(match => match.Groups[1].Value)
                 .ToArray();
 
-            Assert.That(codes, Has.Length.EqualTo(4));
+            Assert.That(codes, Has.Length.EqualTo(5));
             Assert.That(ReconnectRules.VersionRefusalCodes, Is.EquivalentTo(codes));
         }
 

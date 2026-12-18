@@ -65,8 +65,12 @@ public sealed class SimulationBotNavigation : IDisposable
             worldId);
     }
 
-    // Loads the compiled collision of one World from the folder that holds its manifest.
-    public static ChunkedStaticCollisionWorld LoadCollisionDirectory(string directory, string worldId)
+    public static string ReadCollisionRevision(string worldDataPath, string worldId)
+    {
+        return ReadManifest(WorldManifestFileStore.ResolveCollisionRuntimePath(worldDataPath, worldId), worldId).Revision;
+    }
+
+    private static CollisionWorldManifest ReadManifest(string directory, string worldId)
     {
         var manifestPath = Path.Combine(directory, "manifest.json");
         var manifest = JsonSerializer.Deserialize<CollisionWorldManifest>(
@@ -84,6 +88,13 @@ public sealed class SimulationBotNavigation : IDisposable
             throw new InvalidDataException($"Collision manifest '{manifestPath}' is invalid.");
         }
 
+        return manifest;
+    }
+
+    // Loads the compiled collision of one World from the folder that holds its manifest.
+    public static ChunkedStaticCollisionWorld LoadCollisionDirectory(string directory, string worldId)
+    {
+        var manifest = ReadManifest(directory, worldId);
         var collisionWorld = new ChunkedStaticCollisionWorld(
             manifest.WorldId,
             manifest.Revision,

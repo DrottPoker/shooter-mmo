@@ -75,6 +75,45 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void AJoinRequiresTheServerToNameTheCompleteRevisionAndReportsOnlyMissingBytes()
+        {
+            var actors = ActorsTable("Mira");
+            var oldItems = ItemsTable("Sword");
+            var newItems = ItemsTable("Longsword");
+            var transport = new FakeTransport();
+            var requests = ClientTexts.ContentRequests(new[] { actors.Json, oldItems.Json });
+            var installed = ClientContentReport.Bundled(requests, null, null, null);
+            var manifest = Manifest(Entry(actors), Entry(newItems));
+            transport.Serve(ManifestUrl, manifest);
+            var resolver = new ClientContentResolver(BaseUrl, transport, new ClientContentCache(cacheRoot), requests, false);
+            var progress = new List<(long Done, long Total)>();
+            var refused = Run(resolver, installed, (done, total) => progress.Add((done, total)));
+            Assert.That(refused.FellBackToBundled, Is.True);
+            Assert.That(progress, Is.Empty);
+            Assert.That(transport.Requests, Is.EqualTo(new[] { ManifestUrl }));
+
+            var revision = ContentRevision.Compute(new[]
+            {
+                (ClientContentKinds.TextTable, actors.Id, actors.Locale, actors.Revision),
+                (ClientContentKinds.TextTable, newItems.Id, newItems.Locale, newItems.Revision)
+            });
+            transport.Serve(ManifestUrl, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(manifest).Insert(
+                1, "\"contentRevision\":\"" + revision + "\",")));
+            transport.Serve(Url(newItems), newItems.Bytes);
+            var result = Run(resolver, installed, (done, total) => progress.Add((done, total)));
+            Assert.That(result.Revision, Is.EqualTo(revision));
+            var size = newItems.Bytes.LongLength;
+            Assert.That(progress, Is.EqualTo(new[] { (0L, size), (size, size) }));
+
+            progress.Clear();
+            transport.Requests.Clear();
+            var unchanged = Run(resolver, result, (done, total) => progress.Add((done, total)));
+            Assert.That(unchanged.Revision, Is.EqualTo(revision));
+            Assert.That(progress, Is.Empty);
+            Assert.That(transport.Requests, Is.EqualTo(new[] { ManifestUrl }));
+        }
+
+        [Test]
         public void ABuildThatCannotResolveTheWholeSetNeedsAnUpdate()
         {
             var bundled = ItemsTable("Sword");
@@ -390,11 +429,12 @@ namespace Mmorpg.Client.Tests.EditMode
             return Run(new ClientContentResolver(BaseUrl, transport, new ClientContentCache(cacheRoot), requests, ignoreBundled));
         }
 
-        private static ClientContentReport Run(ClientContentResolver resolver)
+        private static ClientContentReport Run(ClientContentResolver resolver, ClientContentReport installed = null,
+            Action<long, long> progress = null)
         {
             ClientContentReport report = null;
             var stack = new Stack<IEnumerator>();
-            stack.Push(resolver.Resolve(value => report = value));
+            stack.Push(resolver.Resolve(value => report = value, installed, progress));
             var steps = 0;
             while (stack.Count > 0)
             {

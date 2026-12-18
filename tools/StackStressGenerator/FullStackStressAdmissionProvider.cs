@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using Mmorpg.GameProtocol;
+using Mmorpg.Tools.SimulationBotClient;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
@@ -19,6 +20,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
     private readonly ConcurrentDictionary<int, AdmittedCharacter> admittedCharacters = [];
     private readonly object workerGate = new();
     private readonly string password;
+    private readonly string collisionRevision;
     private readonly System.Net.IPEndPoint? redisEndpoint;
     private readonly FullStackStressBurst? burst;
     private StressTableSnapshot? tablesAtSteadyStart;
@@ -60,6 +62,7 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             BaseAddress = options.AuthorityUrl,
             Timeout = options.HttpTimeout
         };
+        collisionRevision = SimulationBotNavigation.ReadCollisionRevision(options.WorldDataPath, options.WorldId);
         client = new FullStackStressClient(httpClient, metrics);
         postgresSampler = StressPostgresSampler.Create(
             options.PostgresConnectionString!,
@@ -234,6 +237,8 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             var join = await client.JoinShardAsync(
                 login.SessionToken,
                 options.ShardId,
+                options.WorldId,
+                collisionRevision,
                 character.Id,
                 cancellationToken);
             ValidateJoin(character, join);
@@ -458,7 +463,8 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
                 0);
         }
 
-        var join = await client.JoinShardAsync(token, options.ShardId, admitted.Character.Id, cancellationToken);
+        var join = await client.JoinShardAsync(
+            token, options.ShardId, options.WorldId, collisionRevision, admitted.Character.Id, cancellationToken);
         ValidateJoin(admitted.Character, join);
         CaptureWorker(join);
         var facts = join.IsReconnect ? null : await ReadRejoinFactsAsync(plan, cancellationToken);
@@ -535,6 +541,8 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             var join = await client.JoinShardAsync(
                 registration.SessionToken,
                 options.ShardId,
+                options.WorldId,
+                collisionRevision,
                 character.Id,
                 cancellationToken);
             ValidateJoin(character, join);
@@ -880,6 +888,8 @@ public sealed class FullStackStressAdmissionProvider : IStressAdmissionProvider
             var join = await client.JoinShardAsync(
                 account.SessionToken,
                 options.ShardId,
+                options.WorldId,
+                collisionRevision,
                 account.Character.Id,
                 cancellationToken);
             ValidateJoin(account.Character, join);

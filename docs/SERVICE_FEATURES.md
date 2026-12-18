@@ -710,9 +710,9 @@ database snapshot before reserving capacity. Different shards remain parallel.
 A client plays on a worker supporting its realtime protocol and matching
 its simulation and World collision revisions exactly, as
 [Versioning](REALTIME_PROTOCOL.md#versioning) describes. The join request
-carries `contentRevision`, `protocolVersion`, `simulationRevision`, and optionally `worldId` and
-`collisionRevision`, the baked collision data of the World that the client
-believes the Shard runs. GameService compares them with the versions in the last
+carries `contentRevision`, `protocolVersion`, `simulationRevision`, `worldId`
+and `collisionRevision`. Both World fields are required for every player
+ticket. GameService compares the code and World versions with the last
 heartbeat of the Shard's online worker, whatever its capacity, before it
 supersedes or issues anything, and refuses with `409`:
 
@@ -721,7 +721,8 @@ supersedes or issues anything, and refuses with `409`:
 | `incompatible_protocol` | The worker is newer and cannot serve this protocol, or the request names none or a number below 1, as a client from before the versions travelled in the request sends it |
 | `shard_not_updated` | The worker's protocol version is older than the request's: a deployment is still replacing it |
 | `incompatible_simulation` | The protocol is supported and the simulation revisions differ, or the request names none |
-| `incompatible_world_data` | Everything above matches, the request names the Shard's World, and its collision revision is not the worker's, compared without regard to case. A request that names another World, as one with an old Shard list does, or none, is not judged by its collision revision, so such a client is never told that its data is out of date |
+| `incompatible_world_data` | The World id or collision revision is missing, or the collision revision for the selected World differs from the worker's, ignoring hex case |
+| `shard_world_changed` | Both World fields are present but the Shard now runs a different World. Refresh the Shard list before trying again. |
 
 These protocol, simulation and collision checks also cover reconnects.
 A refusal leaves every ticket of the account as it was, issues nothing, and
@@ -3491,7 +3492,7 @@ variable, and codes composed at run time are not seen by it.
 | Requests and platform | `invalid_request`, `internal_server_error`, `database_unavailable`, `rate_limit_exceeded`, `session_cache_invalidation_unavailable` |
 | Accounts and sessions | `invalid_email`, `invalid_username`, `invalid_password`, `invalid_login`, `invalid_credentials`, `email_already_used`, `username_already_used`, `account_already_exists`, `account_not_found`, `invalid_session_token`, `account_session_replaced`, `auth_busy` |
 | Characters | `invalid_character_name`, `character_name_taken`, `character_limit_reached`, `invalid_character_appearance`, `character_not_found` |
-| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
+| Placement and join tickets | `invalid_character_id`, `shard_not_found`, `shard_unavailable`, `simulation_session_worker_unavailable`, `account_character_already_active`, `character_already_active`, `simulation_worker_item_catalog_mismatch`, `simulation_worker_quest_catalog_mismatch`, `simulation_worker_ability_catalog_mismatch`, `content_refresh_required`, `client_update_required`, `incompatible_protocol`, `shard_not_updated`, `incompatible_simulation`, `incompatible_world_data`, `shard_world_changed`, `invalid_ticket`, `invalid_simulation_target`, `simulation_session_changed`, `wrong_simulation_assignment` |
 | Worker authentication and registration | `invalid_service_credentials`, `service_worker_mismatch`, `invalid_simulation_worker_identity`, `invalid_worker_runtime`, `invalid_worker_started_at`, `invalid_worker_host`, `invalid_worker_port`, `invalid_worker_capacity`, `invalid_worker_revision`, `invalid_protocol_version`, `simulation_topology_mismatch`, `simulation_world_not_found`, `simulation_assignment_target_not_found`, `simulation_worker_not_found`, `shard_assignment_conflict`, `shard_world_rebind_blocked`, `worker_runtime_changed`, `service_contract_mismatch` |
 | Simulation sessions, looks, ability bars, and action bars | `invalid_simulation_session_id`, `invalid_simulation_session_token`, `invalid_simulation_session`, `invalid_simulation_session_heartbeat`, `invalid_simulation_session_request`, `invalid_character_state`, `invalid_character_checkpoint`, `invalid_appearance_change`, `development_look_disabled`, `invalid_ability_bar`, `invalid_action_bar` |
 | Content files | `content_not_found` |

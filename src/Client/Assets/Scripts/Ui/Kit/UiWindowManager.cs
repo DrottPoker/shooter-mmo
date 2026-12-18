@@ -60,6 +60,7 @@ namespace Mmorpg.Client.Ui
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private LocalPlayerSource localPlayers;
         private WorldInputFocus inputFocus;
+        private ShardLoadingScreen loading;
         private Func<bool> keyboardCapture;
         private UiDialog dialog;
         private TMP_InputField fieldAtFrameEnd;
@@ -105,8 +106,10 @@ namespace Mmorpg.Client.Ui
             UiTheme uiTheme,
             TextCatalog uiTexts,
             LocalPlayerSource localPlayerSource,
-            WorldInputFocus focus = null)
+            WorldInputFocus focus = null,
+            ShardLoadingScreen loadingScreen = null)
         {
+            loading = loadingScreen;
             theme = uiTheme;
             texts = uiTexts ?? throw new ArgumentNullException(nameof(uiTexts));
             localPlayers = localPlayerSource;
@@ -395,6 +398,11 @@ namespace Mmorpg.Client.Ui
 
         private void Update()
         {
+            if (loading != null && loading.IsVisible)
+            {
+                return;
+            }
+
             var typing = TypingField();
             var input = localPlayers != null ? localPlayers.Input : null;
             if (input == null || !input.IsConfigured)

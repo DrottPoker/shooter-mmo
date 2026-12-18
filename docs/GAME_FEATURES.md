@@ -159,12 +159,13 @@ are not implemented.
 
 ## Shard Entry And Exit
 
-- Joining validates the shard placement, connects to the shard's worker, and
-  loads the World only after the worker accepts the character. CharacterSelect
-  shows `Joined shard <shard> as <character>. Loading <scene>.` and stays visible,
-  with its buttons disabled, until the World replaces it. A World that fails to
-  load shows the error and leaves the shard. A refused join stays in
-  CharacterSelect and shows the server's reason.
+- Enter World opens a loading screen with the Shard name. It checks for
+  updates, downloads missing content, checks versions and connects to the
+  Shard. The bar shows bytes transferred during downloads and moves back and
+  forth while waiting. The screen stays up until the first World view is ready.
+- A failed update or a refused join returns control to CharacterSelect with
+  the reason. If the World fails to load after the worker accepts the character,
+  the client leaves the Shard.
 - If the game and Shard are incompatible, [the version message](#version-messages)
   explains whether to update the game or wait for the Shard.
 - `Logout` in the game menu and `Leave Shard` in the Debug menu both wait for
@@ -239,6 +240,7 @@ see Service Features.
 | The Shard is older than your game | `This shard has not been updated to your version of the game yet. Try again in a few minutes.` |
 | Different simulation | `Your game and this shard are on different versions. Update the game, or try again in a few minutes if it is up to date.` |
 | Different World collision data | `The world data of your game does not match this shard. Update the game, or try again in a few minutes if it is up to date.` |
+| The Shard switched Worlds since selection | `This shard has changed worlds. Refresh the shard list and try again.` |
 
 ## Worlds
 

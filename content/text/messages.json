@@ -691,6 +691,10 @@
       "text": "This shard is offline or full right now. Try again in a moment, or pick another shard."
     },
     {
+      "key": "message/shard_world_changed",
+      "text": "This shard has changed worlds. Refresh the shard list and try again."
+    },
+    {
       "key": "message/simulation_session_changed",
       "text": "The character entered the world from another client. Try again."
     },

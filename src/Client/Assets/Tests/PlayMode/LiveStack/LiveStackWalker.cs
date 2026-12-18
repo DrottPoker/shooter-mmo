@@ -60,7 +60,7 @@ namespace Mmorpg.Client.Tests.PlayMode
 
         // Joins with a new character on the worker the script started, on directPort when it is
         // above zero, and starts walking.
-        public IEnumerator JoinAndWalk(string shardId, string expectedRuntime, int directPort)
+        public IEnumerator JoinAndWalk(ShardResponse shard, string expectedRuntime, int directPort)
         {
             AuthResponse account = null;
             CharacterResponse character = null;
@@ -79,8 +79,8 @@ namespace Mmorpg.Client.Tests.PlayMode
                 yield return api.CreateJoinTicket(
                     baseUrl,
                     account.sessionToken,
-                    shardId,
-                    WorldJoin.CreateRequest(character.id, null, PlayModeClient.Session.ContentRevision),
+                    shard.id,
+                    WorldJoin.CreateRequest(character.id, shard.worldId, PlayModeClient.Session.ContentRevision),
                     value => result = value,
                     value => error = value);
                 ThrowOnError(error, "asking for the walker's join ticket");

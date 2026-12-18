@@ -45,6 +45,7 @@ namespace Mmorpg.Client.Ui
         ContextMenu,
         Dialogs,
         DeathOverlay,
+        ShardLoading,
         ReconnectNotice
     }
 
@@ -77,6 +78,7 @@ namespace Mmorpg.Client.Ui
             UiLayer.ContextMenu,
             UiLayer.Dialogs,
             UiLayer.DeathOverlay,
+            UiLayer.ShardLoading,
             UiLayer.ReconnectNotice
         };
 
@@ -126,6 +128,8 @@ namespace Mmorpg.Client.Ui
                     return 1300;
                 case UiLayer.DeathOverlay:
                     return 1400;
+                case UiLayer.ShardLoading:
+                    return 1450;
                 case UiLayer.ReconnectNotice:
                     return 1500;
                 default:

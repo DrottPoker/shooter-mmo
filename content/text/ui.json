@@ -147,12 +147,24 @@
       "text": "Created {character}. Choose a shard and enter the World."
     },
     {
+      "key": "ui/characters/checking-versions",
+      "text": "Checking game and shard versions..."
+    },
+    {
+      "key": "ui/characters/connecting",
+      "text": "Connecting to the shard..."
+    },
+    {
       "key": "ui/characters/creating",
       "text": "Creating the character..."
     },
     {
       "key": "ui/characters/downloading",
       "text": "Downloading game content... {done} / {total} MB"
+    },
+    {
+      "key": "ui/characters/downloading-kb",
+      "text": "Downloading game content... {done} / {total} kB"
     },
     {
       "key": "ui/characters/enter-failed",
@@ -213,6 +225,10 @@
     {
       "key": "ui/characters/loading-selection",
       "text": "Loading characters and shards..."
+    },
+    {
+      "key": "ui/characters/loading-world",
+      "text": "Loading the world..."
     },
     {
       "key": "ui/characters/log-out",

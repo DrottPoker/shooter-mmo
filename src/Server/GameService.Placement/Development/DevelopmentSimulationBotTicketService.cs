@@ -37,11 +37,9 @@ internal sealed class DevelopmentSimulationBotTicketService(
             placement.SimulationRevision,
             placement.WorldId,
             placement.CollisionRevision);
-        var refusal = JoinVersionCheck.Refusal(
+        var refusal = JoinVersionCheck.CodeRefusal(
             request.ProtocolVersion,
             request.SimulationRevision,
-            worldId: null,
-            collisionRevision: null,
             worker);
         if (refusal is not null)
         {

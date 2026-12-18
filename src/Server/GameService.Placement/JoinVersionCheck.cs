@@ -31,17 +31,37 @@ internal static class JoinVersionCheck
     // which has no order either.
     public const string IncompatibleWorldData = "incompatible_world_data";
 
-    // The code that refuses a client with these versions on this worker, or null when it fits. A
-    // client that names no protocol version, as one from before the versions travelled in the
-    // join request, cannot be matched and is refused as one that must update. The collision
-    // revision is checked only when the client names the World it belongs to and that is the
-    // Shard's World, so a client with a stale Shard list is never told that its data is out of date.
+    public const string ShardWorldChanged = "shard_world_changed";
+
     public static string? Refusal(
         int? protocolVersion,
         string? simulationRevision,
         string? worldId,
         string? collisionRevision,
         WorkerVersions worker)
+    {
+        if (CodeRefusal(protocolVersion, simulationRevision, worker) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (string.IsNullOrWhiteSpace(worldId) || string.IsNullOrWhiteSpace(collisionRevision))
+        {
+            return IncompatibleWorldData;
+        }
+
+        if (!string.Equals(worldId, worker.WorldId, StringComparison.Ordinal))
+        {
+            return ShardWorldChanged;
+        }
+
+        return string.Equals(collisionRevision, worker.CollisionRevision, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : IncompatibleWorldData;
+    }
+
+    // Only the synthetic Development bot route has no World data.
+    public static string? CodeRefusal(int? protocolVersion, string? simulationRevision, WorkerVersions worker)
     {
         if (protocolVersion is not { } protocol || protocol < 1)
         {
@@ -54,20 +74,9 @@ internal static class JoinVersionCheck
             return worker.ProtocolVersion > protocol ? IncompatibleProtocol : ShardNotUpdated;
         }
 
-        if (!string.Equals(simulationRevision, worker.SimulationRevision, StringComparison.Ordinal))
-        {
-            return IncompatibleSimulation;
-        }
-
-        if (!string.IsNullOrWhiteSpace(worldId)
-            && !string.IsNullOrWhiteSpace(collisionRevision)
-            && string.Equals(worldId, worker.WorldId, StringComparison.Ordinal)
-            && !string.Equals(collisionRevision, worker.CollisionRevision, StringComparison.OrdinalIgnoreCase))
-        {
-            return IncompatibleWorldData;
-        }
-
-        return null;
+        return string.Equals(simulationRevision, worker.SimulationRevision, StringComparison.Ordinal)
+            ? null
+            : IncompatibleSimulation;
     }
 
     // The 409 that refuses the join with the code of Refusal.
@@ -78,7 +87,8 @@ internal static class JoinVersionCheck
             IncompatibleProtocol => "The simulation worker runs a newer realtime protocol version than the client, or the client did not name its version.",
             ShardNotUpdated => "The simulation worker runs an older realtime protocol version than the client.",
             IncompatibleSimulation => "The simulation worker runs another simulation revision than the client.",
-            _ => "The simulation worker runs other collision data for its World than the client."
+            ShardWorldChanged => "The Shard now runs a different World. Refresh the Shard list.",
+            _ => "The client did not supply matching World collision data."
         };
         return ServiceResult<T>.Conflict(
             code,

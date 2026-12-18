@@ -12,7 +12,7 @@ namespace Mmorpg.GameService.Placement.Tests;
 
 // GameService decides the version question of a join before it issues a ticket: a client plays only
 // on a worker supporting its realtime protocol, with exactly its simulation revision and its
-// World's collision revision when it names one. A refusal is a 409 with the code that the client
+// World's collision revision. A refusal is a 409 with the code that the client
 // shows a text for, issues and supersedes nothing, and is counted by Shard and reason.
 public sealed class JoinVersionIntegrationTests
 {
@@ -166,41 +166,31 @@ public sealed class JoinVersionIntegrationTests
     }
 
     [PostgresIntegrationFact]
-    public async Task OtherCollisionDataForTheShardsWorldIsRefusedAndDataForAnotherWorldIsNot()
+    public async Task MissingOrWrongWorldDataCannotReplaceAnOutstandingTicket()
     {
         using var refusals = new RefusalCounter();
         await using var context = await PostgresIntegrationTestContext.CreateAsync();
         var player = await context.RegisterPlayerAsync();
+        var first = await JoinAsync(context, player);
+        Assert.True(first.Succeeded, first.Error?.Message);
+        var request = PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id);
+        var cases = new (JoinShardRequest Request, string Code)[]
+        {
+            (request with { CollisionRevision = "other" }, "incompatible_world_data"),
+            (request with { CollisionRevision = null, WorldId = null }, "incompatible_world_data"),
+            (request with { WorldId = "development-world-2" }, "shard_world_changed")
+        };
+        foreach (var (candidate, code) in cases)
+        {
+            var refused = await context.ShardService.CreateJoinTicketAsync(
+                player.Account, ShardId, candidate, CancellationToken.None);
+            AssertRefused(refused, code);
+        }
 
-        var refused = await context.ShardService.CreateJoinTicketAsync(
-            player.Account,
-            ShardId,
-            new JoinShardRequest(
-                player.Character.Id,
-                RealtimeProtocol.Version,
-                GameSimulationCompatibility.Revision,
-                ShardWorldId,
-                "another-collision-revision",
-                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
-            CancellationToken.None);
-        AssertRefused(refused, "incompatible_world_data");
-        Assert.Equal([(ShardId, "incompatible_world_data")], refusals.Taken);
-
-        // A client whose Shard list is stale names a World that the Shard no longer runs; the
-        // placement tells it so, not this check.
-        var staleList = await context.ShardService.CreateJoinTicketAsync(
-            player.Account,
-            ShardId,
-            new JoinShardRequest(
-                player.Character.Id,
-                RealtimeProtocol.Version,
-                GameSimulationCompatibility.Revision,
-                "development-world-2",
-                "another-collision-revision",
-                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
-            CancellationToken.None);
-        Assert.True(staleList.Succeeded, staleList.Error?.Message);
-        Assert.Single(refusals.Taken);
+        Assert.Equal(cases.Select(entry => (ShardId, entry.Code)).ToArray(), refusals.Taken);
+        Assert.Equal(1, await context.ExecuteScalarIntAsync("select count(*) from simulation_join_tickets;"));
+        Assert.Equal(1, await context.ExecuteScalarIntAsync(
+            $"select count(*) from simulation_join_tickets where id = '{first.Value!.JoinTicketId}' and consumed_at is null;"));
     }
 
     // The worker that is full still decides: a client that must update is told so, which a
@@ -248,11 +238,10 @@ public sealed class JoinVersionIntegrationTests
         var updated = await context.ShardService.CreateJoinTicketAsync(
             player.Account,
             ShardId,
-            new JoinShardRequest(
-                player.Character.Id,
-                RealtimeProtocol.Version + 1,
-                GameSimulationCompatibility.Revision,
-                ContentRevision: PostgresIntegrationTestContext.FixtureContentRevision),
+            PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id) with
+            {
+                ProtocolVersion = RealtimeProtocol.Version + 1
+            },
             CancellationToken.None);
 
         AssertRefused(notUpdated, "incompatible_protocol");

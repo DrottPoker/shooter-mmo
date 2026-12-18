@@ -30,10 +30,11 @@ namespace Mmorpg.Client.Ui
 
         public RectTransform Root { get; private set; }
 
-        public static TemporaryEntryScreen Create(Transform parent, string name, UiPanelStyle style = null)
+        public static TemporaryEntryScreen Create(
+            Transform parent, string name, UiPanelStyle style = null, UiLayer layer = UiLayer.EntryScreen)
         {
             var screen = new TemporaryEntryScreen(style);
-            screen.canvasObject = UiCanvas.Create(parent, name + "Canvas", UiLayer.EntryScreen, true).gameObject;
+            screen.canvasObject = UiCanvas.Create(parent, name + "Canvas", layer, true).gameObject;
 
             screen.Root = UiFactory.Create(name, screen.canvasObject.transform);
             UiFactory.Stretch(screen.Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);

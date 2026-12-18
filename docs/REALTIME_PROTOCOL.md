@@ -1492,7 +1492,7 @@ These checks apply to first joins and reconnects.
 | --- | --- | --- |
 | The realtime protocol version | `RealtimeProtocol.Version` in the client build; the worker reports it in its heartbeat and GameService stores it with the worker | GameService, when the join request names the client's version, before it issues a ticket; the client again with the placement, before it opens UDP |
 | The simulation revision | `GameSimulationCompatibility.Revision` in the client build; the worker reports it in its heartbeat | The same two, and the client once more in the worker's `JoinAccepted` |
-| The collision revision of the Shard's World | Baked into the active release or player collision data for that World; the worker reports its own in its heartbeat | GameService, when the join request names the client's World and its collision revision; the client again with the placement, before it opens UDP, and once more in the worker's `JoinAccepted`, which is the last line of defence |
+| The collision revision of the Shard's World | Baked into the active release or player collision data for that World. The worker reports its own in its heartbeat. | GameService requires the World id and matching collision revision before issuing a player ticket. The client checks the placement before opening UDP and checks the worker's `JoinAccepted` again. |
 | The gameplay catalogs and client content set | The worker reports item, quest and ability revisions in its heartbeat. The client sends the set revision over HTTP. | GameService checks both before issuing a ticket, as [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement) describes. No content revision travels over UDP. |
 
 [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join) defines the

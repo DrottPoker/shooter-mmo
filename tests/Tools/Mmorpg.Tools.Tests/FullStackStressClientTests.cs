@@ -322,11 +322,15 @@ public sealed class FullStackStressClientTests
         await Assert.ThrowsAnyAsync<Exception>(() => client.JoinShardAsync(
             "session-token",
             "local-shard-1",
+            "world",
+            "collision",
             characterId,
             CancellationToken.None));
 
         Assert.Equal("/api/shards/local-shard-1/join", requestPath);
         using var body = System.Text.Json.JsonDocument.Parse(requestBody!);
+        Assert.Equal("world", body.RootElement.GetProperty("worldId").GetString());
+        Assert.Equal("collision", body.RootElement.GetProperty("collisionRevision").GetString());
         Assert.Equal("current", body.RootElement.GetProperty("contentRevision").GetString());
         Assert.Equal(characterId, body.RootElement.GetProperty("characterId").GetGuid());
         Assert.Equal(

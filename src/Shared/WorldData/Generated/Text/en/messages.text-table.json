@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "d75319b9041e1c6bfd1325d1c9df19103a8093555e2ad0f064a612ad5ccc5a74",
+  "revision": "6745a7fe048f71f61212cc3072f0bfc8234a06cec2b530bbcd989db4dd5940ef",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -691,6 +691,10 @@
     {
       "key": "message/shard_unavailable",
       "text": "This shard is offline or full right now. Try again in a moment, or pick another shard."
+    },
+    {
+      "key": "message/shard_world_changed",
+      "text": "This shard has changed worlds. Refresh the shard list and try again."
     },
     {
       "key": "message/simulation_session_changed",
