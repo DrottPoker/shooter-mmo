@@ -5108,8 +5108,10 @@ Pick each body in turn in `Body`.
    check both `Springs` settings.
    During `Death` the front should pass over both knees as the body folds.
    Check the left hip as the right thigh opens. The left seam should
-   stay close while the right side widens. Fingers can still intersect
-   the skirt briefly, especially on the female body.
+   stay close while the right side widens. Follow each hand from
+   `Idle` through the crouch and the landing, also with `LeatherGloves`.
+   Both hands should move past the skirt without sinking into it.
+   Check the forearms from both sides as the elbows open in turn.
    Repeat with just the robe and then the cloak with `LinenShirt` and
    `WoolTrousers`. Inspect the hem from behind as the legs trade places.
    Look for a shallow fold between the knees, a narrower back below
@@ -5159,7 +5161,7 @@ checkout, so the script shows that it starts and stops both.
 1. Run `.\tools\art\Render-ArtViews.ps1 -Outfit Linen -Body Male`, then
    `.\tools\art\Capture-GameViews.ps1 -Outfit Linen -Body Male`. Expected result:
    the script starts the containers, GameService, and the default worker, opens
-   an Editor, enters Play Mode from `LoginMenu`, captures 35 views in a few
+   an Editor, enters Play Mode from `LoginMenu`, captures 37 views in a few
    seconds, closes the Editor, stops the services and the containers it
    started, deletes the copy of `.env` in a worktree, and ends with exit code 0
    in about two minutes; `git status` shows nothing new, and no `dotnet.exe`

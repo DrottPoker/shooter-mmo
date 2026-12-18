@@ -1468,6 +1468,11 @@ namespace Mmorpg.Client.Cloth
                     {
                         ClothSprings.SupportKnee(followed, targets, start, Legs[handle].Forward);
                     }
+                    else if (chain.Kind == ClothKind.Cloak && (chain.Left < 0 || chain.Right < 0))
+                    {
+                        ClothSprings.ClearSleeve(followed, targets, start, chain.BoneCount, Capsules, slot.CapsuleStart,
+                            slot.CapsuleCount, scale);
+                    }
 
                     ClothSprings.Floor(followed, targets, start, chain.BoneCount, OutwardOf(handle, slot, chainIndex));
                 }

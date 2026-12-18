@@ -11,22 +11,22 @@
     "clips": ["Death", "Idle", "Walk", "Jog", "Grip", "Mine", "Chop", "HoldStaff", "Cast", "HoldGreataxe", "GreataxeSwing", "HoldBow", "BowShot", "SwordSlash", "OneHandStrike"],
     "content": {
         "version": 1,
-        "sourceSha256": "3c3f6a8e9e8bc181155d1aa5c014c0bc17d7a1c5feb558408b3e92f3e78b8210",
+        "sourceSha256": "91138d467519d7d71a3ac270f011f4f40fec2688bd7586c7ae99739416cb6c93",
         "stages": {
-            "animation": "87ef9117a4e8b8c4bf70ab6dcd317f21004b49621404acca63bc62d3a941b524"
+            "animation": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92"
         },
         "parts": {
             "clip:BowShot": "6e80ee925416cff5d23d7b37cace015425570cf9f20134a64c5e49cd5600b492",
             "clip:Cast": "d3288901404ab96d0ea447a727d44fff2dbf1f0e612c9a38a218ae9a4e4c4e9e",
             "clip:Chop": "45ebebb14e58f451544e48394831b0ee1c9807645d7c4ae849251018a3efd46c",
-            "clip:Death": "07684c2d303cefbe889441d88d5da563a1bf70fe0e2ec68802e52a570b0f1931",
+            "clip:Death": "67fca471de0cc7130d18d80be779efff359ad5a2409dc41ff22a505beb6edc9c",
             "clip:GreataxeSwing": "27b72074b3b006bb6ba7e96cb1e78f29b151dcff1bda73c749d789ad36a5c978",
             "clip:Grip": "4a7667515785fd895eda55245d7d7061d21c9efd1ccd976eb6428e4953addf29",
             "clip:HoldBow": "7cb7634b90921852b92fa0d588854a13618049df0f8af5cec853d3da1e16d838",
             "clip:HoldGreataxe": "9dde478e504b415aaf8cd6087d6dd84d994110cd4091e29d170e6f1cf37b12a4",
             "clip:HoldStaff": "04b19e10d4abaeddafda64d8b896a97d15d1f46c8f63db050fd35d948a71fc63",
-            "clip:Idle": "0ce11bfab421e188f677883d3cfa4e997a804586f9e093f285cb4bfb6f7d81b7",
-            "clip:Jog": "efbfe92a18ea3192a660339458c5f76ea5c26cf162570d2422fb0de68d92eb3f",
+            "clip:Idle": "4b0aea9e94343783c4ca5fa0d9c9658a9e78802cc19119e335305fc6711b2112",
+            "clip:Jog": "27d3c3165c08d0391babd861a2a240d0695f1e2b915a4b27912c4fffcf26a6cc",
             "clip:Mine": "1827efed9c2ec9e37323a725a4ed8be183f2f7c2c00bc446c9743e56939ea56d",
             "clip:OneHandStrike": "b2720bdceb2150f114963880e488152da0b87fe3cf906ccfdf77c04a7ef28e93",
             "clip:SwordSlash": "7b4499828ca06caa90ddef315a6b3b7e66a8f8c1a761d79ab09350616f01236b",
@@ -36,13 +36,13 @@
     },
     "approvals": {
         "animation": {
-            "date": "2026-12-15",
-            "contentSha256": "87ef9117a4e8b8c4bf70ab6dcd317f21004b49621404acca63bc62d3a941b524"
+            "date": "2026-12-18",
+            "contentSha256": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92"
         }
     },
     "export": {
-        "contentSha256": "87ef9117a4e8b8c4bf70ab6dcd317f21004b49621404acca63bc62d3a941b524",
-        "targetSha256": "54717fd361c0d5efcae35cde0541c3f40af328e8427259fbe23fec610fd796ec",
+        "contentSha256": "5325b3c126c4a42e6a1ffc931aeffed3dc9457b689d49b3f48582a7e97425b92",
+        "targetSha256": "3b6141c1ff9fde73c48ff6edee768470ea3907464e182c4c8078f8b6c9662702",
         "rigContentSha256": "f34235c59f317175c168da32a79f9f951b631320f265288312d1e814cc653d82",
         "clips": [
             { "name": "Death", "frames": 60, "loop": false },

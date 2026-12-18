@@ -348,6 +348,51 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
+        // Ease the displayed edge back to its arm-clearing pose near an elbow.
+        // The lower links keep their own swing, and the spring state keeps moving.
+        internal static void ClearSleeve(NativeArray<float3> places, NativeArray<float3> targets, int start, int count,
+            NativeArray<ClothCapsule> capsules, int capsuleStart, int capsuleCount, float scale)
+        {
+            var upper = math.min(count, 2);
+            var gap = float.MaxValue;
+            for (var index = capsuleStart; index < capsuleStart + capsuleCount; index++)
+            {
+                var arm = capsules[index];
+                if ((arm.Role & ClothRoles.Arm) == 0)
+                {
+                    continue;
+                }
+
+                for (var joint = start + 1; joint <= start + upper; joint++)
+                {
+                    var point = places[joint];
+                    gap = math.min(gap, math.distance(point, ClothMath.Closest(point, arm.A, arm.B)) - arm.Widest);
+                }
+            }
+
+            var freedom = math.smoothstep(0.055f * scale, 0.145f * scale, gap);
+            if (freedom >= 1f)
+            {
+                return;
+            }
+
+            var previous = places[start];
+            for (var index = 0; index < upper; index++)
+            {
+                var at = start + index;
+                var tip = places[at + 1];
+                var target = targets[at + 1] - targets[at];
+                places[at + 1] = places[at] + SupportedLink(tip - previous, target, 1f - freedom);
+                previous = tip;
+            }
+
+            var shift = places[start + upper] - previous;
+            for (var index = upper + 1; index <= count; index++)
+            {
+                places[start + index] += shift;
+            }
+        }
+
         // A raised thigh supports the panel near the knee. Keep more swing at the waist and hem.
         internal static void SupportKnee(NativeArray<float3> places, NativeArray<float3> targets, int start, float3 forward)
         {
@@ -365,10 +410,15 @@ namespace Mmorpg.Client.Cloth
                 var tip = places[at + 1];
                 var target = targets[at + 1] - targets[at];
                 var hold = index == 1 || index == 2 ? 0.8f : 0.25f;
-                var direction = ClothMath.Normalized(math.lerp(tip - previous, target, hold * support));
-                places[at + 1] = places[at] + (math.lengthsq(direction) > 0.5f ? direction * math.length(target) : target);
+                places[at + 1] = places[at] + SupportedLink(tip - previous, target, hold * support);
                 previous = tip;
             }
+        }
+
+        private static float3 SupportedLink(float3 swing, float3 target, float hold)
+        {
+            var direction = ClothMath.Normalized(math.lerp(swing, target, hold));
+            return math.lengthsq(direction) > 0.5f ? direction * math.length(target) : target;
         }
 
         // Turns a chain's bones, from its root at an offset, no nearer the body than where the target

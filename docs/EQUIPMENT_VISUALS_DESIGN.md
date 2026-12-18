@@ -938,7 +938,12 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   cloak out of the skirt. For the three front skirt chains, the forward
   reach of the target knee controls how much of the swing is visible.
   A raised knee holds the two links next to it closer to the target
-  than the waist and hem. This changes only the displayed directions
+  than the waist and hem. At each free edge of the cloak, the nearest
+  arm capsule to either of the first two free joints limits the swing
+  at those links. They follow their target at a gap of 55 mm or less,
+  returning smoothly to full swing at 145 mm. Both gaps scale with
+  the body. The links below translate with the upper ones while keeping
+  their directions. Both adjustments affect only the visible pose
   before the outward limit and collision. The simulated points and
   velocities continue freely. The full swing is laid with the target pose's
   collision as the body stands this frame, without the contact band and
@@ -1211,6 +1216,80 @@ before and 76.1 / 155.2 µs after on the female body, and 77.6 / 177.4
 µs before and 76.4 / 87.5 µs after on the male body. The p95 varied
 substantially across runs on both bodies. These samples do not
 establish a change in rendering performance.
+
+#### Hands and sleeves in the fall
+
+On 2026-12-18 we compared the shared human clips with `7154266f`.
+The hands used to start inside the skirt. As the body folded, the
+right forearm and then the left fingers cut through it. Pulling the
+side seam in further would have taken space away from the thigh.
+
+The upper arms now open at different times in `Death`. The right
+hand clears the thigh first, then the left passes the lap as the
+torso rolls. The correction fades before the landing. The arms hang
+slightly wider in `Idle`, and the running arm swings wider beside
+the hip in `Jog`. These rotations are part of the shared clips, so
+they also show without a robe. The wrist and finger keys, weapon and
+tool clips, geometry and skeleton are unchanged.
+
+`ClothMotionMeter.ArmIntersections()` is an opt-in Editor measurement.
+It bakes the combined renderer and tests the triangles influenced
+primarily by the forearms and their descendants, including sleeves,
+gloves and fingers. It checks the edges of both surfaces against the
+other surface in the loose cloth's grid. The result is a flag per
+arm, independent of the 2 mm depth tolerance. It counts crossings
+of the surfaces. It cannot detect a fully enclosed disconnected
+surface, coplanar contact or a crossing between sampled frames.
+
+The Wardrobe replayed the four-second Death stress motion at 60 Hz
+on each body with both detail levels, boots and the robe, with and
+without each of the cloak and gloves. Every run included the idle
+lead-in. A frame counts once if either arm crosses the loose cloth.
+
+| Frames with a crossing | Previous | Revised |
+| --- | ---: | ---: |
+| Female, each 240-frame run | 58 | 0 |
+| Male, each 240-frame run | 54 | 0 |
+| Crouch only, frames 42 to 85 across 16 runs | 376 / 704 | 0 / 704 |
+| Entire motion across 16 runs | 896 / 3,840 | 0 / 3,840 |
+
+The new hand check also found 83 frames where the swinging cloak
+crossed a sleeve in Turn 180 and Network 15 Hz after the clip edits.
+The edge adjustment cleared those frames. Across 14,872 frames of
+Walk, Jog, Jog stop jog, Turn 180, Network 15 Hz and Death, on both
+bodies at both detail levels with the robe alone or under the cloak,
+there were no arm crossings, reversed seams or leg or layer depths
+above 2 mm in the revised version.
+
+Across the original 560 Blender views, skin and inner garment
+pixels moved from 2,999 to 3,019. Thirteen views improved. The
+21 increases were in the top 190 rows of the 768-pixel image,
+near the head and shoulders. The 32 added views of the folding
+lap are separate. All eight with a robe showed zero skin or inner
+garment pixels. The open net shirt shows skin at the waist.
+
+The performance runs used the same Unity Editor at 60 Hz with no
+mesh probe. These are medians of three runs of p50 / p95. The first
+three rows use `Benchmark Cloth` with both garments, 60 warm-up
+frames and 180 measured frames. The last two time one complete
+`WardrobePreview.Step`, including animation, movement and cloth,
+with springs, cloak, robe, boots and gloves. Each run warmed up
+with two falls and timed frames 43 to 82 of ten more falls.
+
+| CPU measurement | Previous p50 / p95 | Revised p50 / p95 |
+| --- | ---: | ---: |
+| 100 jogging bodies, cloth only (ms) | 1.132 / 1.385 | 1.174 / 1.421 |
+| 200 jogging bodies, cloth only (ms) | 1.830 / 2.235 | 1.950 / 2.389 |
+| 400 jogging bodies, cloth only (ms) | 3.617 / 4.333 | 3.663 / 4.264 |
+| Falling, female (µs) | 310.7 / 429.8 | 315.9 / 520.8 |
+| Falling, male (µs) | 306.7 / 425.3 | 306.8 / 516.0 |
+
+The tail of the fall timings grew, with a large spread between runs.
+On the female body, p95 ranged from 408.4 to 533.9 µs before and
+464.7 to 782.6 µs after. The isolated CPU bake in µs changed from
+76.4 / 99.6 to 82.0 / 205.5 on the female body and from 78.0 / 96.0
+to 77.7 / 175.9 on the male body at the same vertex and triangle
+counts. These timings do not measure GPU cost or frame rate.
 
 ## Hair And Headwear
 

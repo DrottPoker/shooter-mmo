@@ -513,7 +513,7 @@ class StandardSetTests(unittest.TestCase):
         clips = {pose.get("clip") for pose in SET["poses"]}
         self.assertTrue({None, "Idle", "Walk", "Jog", "Death", "SwordSlash", "OneHandStrike", "GreataxeSwing", "Cast", "BowShot"} <= clips)
         views = len(SET["outfits"]) * len(SET["bodies"]) * sum(len(pose["cameras"]) for pose in SET["poses"])
-        self.assertEqual(views, 560)
+        self.assertEqual(views, 592)
         self.assertLess(views, 600)
 
 
