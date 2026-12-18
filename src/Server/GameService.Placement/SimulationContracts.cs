@@ -41,6 +41,7 @@ internal sealed record SimulationWorkerHeartbeatRequest(
     string? CollisionRevision,
     string? ItemCatalogRevision,
     string? QuestCatalogRevision = null,
+    string? AbilityCatalogRevision = null,
     // ServiceContract.Version of the worker; a heartbeat of another version, or of none, is refused.
     int? ServiceContractVersion = null);
 
@@ -61,6 +62,7 @@ internal sealed record SimulationWorkerHeartbeatResponse(
     string CollisionRevision,
     string ItemCatalogRevision,
     string QuestCatalogRevision,
+    string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
     // The lease of every simulation session of this Shard, which the worker checks against its
@@ -75,16 +77,16 @@ internal sealed record SimulationWorkerOfflineResponse(
     DateTime OfflineAt);
 
 // The join of a character, with the versions of the client that asks: its realtime protocol
-// version and simulation revision, which GameService compares with the Shard's worker before it
-// issues a ticket, and, when the client has the baked collision data of the World that it believes
-// the Shard runs, that World and its collision revision. A request without versions is refused as
-// from a client that must update.
+// version and simulation revision, the content revision it resolved, and the optional World data.
+// GameService checks the content it serves and the versions of the Shard's worker before it
+// issues a ticket. A request without versions requires a client update.
 internal sealed record JoinShardRequest(
     Guid CharacterId,
     int? ProtocolVersion = null,
     string? SimulationRevision = null,
     string? WorldId = null,
-    string? CollisionRevision = null);
+    string? CollisionRevision = null,
+    string? ContentRevision = null);
 
 // A join ticket: its public id, which travels over UDP in clear, and the transport key, which
 // never does. The key travels only in this HTTPS response and, once the join proved it, in the

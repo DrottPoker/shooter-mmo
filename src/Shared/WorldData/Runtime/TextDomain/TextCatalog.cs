@@ -11,7 +11,7 @@ namespace Mmorpg.WorldData.Text
     // builds one from the tables it loaded and shows nothing but what it finds here.
     public sealed class TextCatalog
     {
-        private readonly Dictionary<string, string> texts;
+        private Dictionary<string, string> texts;
 
         private TextCatalog(string locale, string revision, Dictionary<string, string> texts)
         {
@@ -20,10 +20,23 @@ namespace Mmorpg.WorldData.Text
             this.texts = texts;
         }
 
-        public string Locale { get; }
+        public string Locale { get; private set; }
 
         // Changes when any text of any table changes.
-        public string Revision { get; }
+        public string Revision { get; private set; }
+
+        // Persistent UI and services keep this reference across World sessions.
+        public void ReplaceWith(TextCatalog next)
+        {
+            if (next == null)
+            {
+                throw new ArgumentNullException(nameof(next));
+            }
+
+            texts = next.texts;
+            Locale = next.Locale;
+            Revision = next.Revision;
+        }
 
         public int Count
         {

@@ -995,8 +995,8 @@ client. It never owns authoritative gameplay state: it predicts movement and
 item operations for display and reconciles with the authoritative results. Its
 code is split into area assemblies whose dependency direction the compiler
 enforces, as [Assemblies](UNITY_CLIENT_ARCHITECTURE.md#assemblies) lists, and
-all runtime content, including World scenes and generated collision, loads
-through Addressables. The client internals are in
+bundled runtime assets, including World scenes and generated collision, load
+through Addressables. The client can fetch compatible data from GameService. The client internals are in
 [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md).
 
 The Debug menu (F2) is an observation surface for the local client. It derives
@@ -1007,18 +1007,48 @@ SimulationWorker logs and metrics. The Admin menu (F3) holds development tools
 that the servers carry out only in the Development environment: the look, the
 walk speed, a teleport, full health, and invulnerability.
 
-#### Client And Server Agreement
+### Server-First Updates
 
-A client build agrees with the servers in five ways, and only the first two
-need a new build:
+Design every system so a routine balance fix, event or content release can
+reach players without installing a client or closing the game. Aim for 90 to
+95 percent of ordinary balance and content patches to meet that goal. This
+is a design target. Count releases that require an install or a restart
+separately when measuring it.
 
-| Agreement | What | Where the client has it | Must match |
-| --- | --- | --- | --- |
-| Code lockstep | The realtime protocol version and the simulation revision | In the build | Exactly, with no window of versions: GameService checks them at the join request and the client again at the placement, as [Realtime Admission](#realtime-admission) describes |
-| World build | The collision revision and the World scenes | In the build | Exactly: GameService checks the collision revision at the join request when the client names it, and the client checks it with the placement and again when the worker accepts the join |
-| Rules data | The item catalog and the quest catalog | Fetched by revision from GameService at start, the bundled copies as fallback | The client runs with the server's revision; a change while it runs asks for a restart |
-| Ability catalog | The abilities that the ability bar and its tooltips draw | Fetched by revision from GameService at start, the bundled copy as fallback | Not checked: nothing asks a running client to restart after a change, and a GameService and a worker on different revisions are not detected. It affects what the client draws and which items it offers to use and takes on the action bar, the items that its catalog names as consumables; the worker alone decides what an ability does |
-| Presentation | The text tables, fetched by revision at start; the item presentation catalog and every binary asset, in the build | Both | Never required to match |
+For each new system, state what the server owns, what a client must understand
+and how changes ship. Use the least disruptive option that preserves authority
+and compatibility.
+
+1. Keep decisions and validation on the server. Keep server-only rules such as
+   loot rolls and progression there. Send the results the player needs.
+2. Express variations of known behavior as validated, versioned data. For
+   example, a new combination of supported ability effects or a cooldown
+   change belongs in a catalog. Give shared data stable ids, a format and a
+   revision. Check every participant that uses it. Resolve and validate the
+   whole set before switching between sessions. A failed refresh must leave
+   the previous set usable and must prevent an incompatible join.
+3. Keep presentation separate from rules. Use stable asset references so
+   compatible assets can eventually ship independently. Remote bundles and
+   downloadable Worlds are future work.
+4. Require a client build for new client behavior, unreadable formats or
+   incompatible changes to the protocol, prediction or World data. Describe
+   the rollout and rollback path. Preserve exact checks where peers must agree.
+   Never download executable game logic as a content patch.
+
+A content revision is a compatibility check. It grants no authority to a
+client. A client claiming the expected revision must still pass every server
+check on every action. Test a stale client, a partial deployment, a failed
+download and a rollback as well as an unchanged join.
+
+### Client And Server Agreement
+
+| Agreement | What ships together | Check |
+| --- | --- | --- |
+| Code | Realtime protocol and simulation code in the build | Exact match at admission and connection, as [Realtime Admission](#realtime-admission) describes |
+| World | World scenes and collision in the build | Exact collision match for the World |
+| Rules | Item, quest and ability catalogs | GameService compares the served catalogs with the worker and the mirrored item and quest revisions before issuing a ticket |
+| Client content | The three catalogs and the source locale's text tables | The client names the revision of the complete set on every join and reconnect. Only a matching set can enter a World. A worker consumes no text tables. |
+| Local presentation | Item presentation catalog, icons, models and other binary assets in the build | Presentation can fall back to a placeholder |
 
 How the client fetches, checks, and caches the rules data and the text tables is
 in [Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start),
@@ -1429,8 +1459,8 @@ path between client and worker is untrusted; GameService, the worker, and the
 service channel between them are trusted.
 
 GameService decides the version question before it issues a ticket: the join
-request names the client's protocol version, simulation revision, and the
-collision revision of its World, and a worker that runs others gets no player.
+request names the client's content revision, protocol version, simulation
+revision and the collision revision of its World. A mismatch prevents entry.
 The client checks the placement again before opening UDP, as the second line of
 defence. Join acceptance must match the placed character, shard, World,
 simulation revision, and collision revision. These are the in-build agreements

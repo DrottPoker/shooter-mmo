@@ -3,7 +3,9 @@ using System.Collections;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Mmorpg.Client.Api;
+using Mmorpg.Client.App;
 using Mmorpg.Client.Core;
+using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
 using Mmorpg.WorldData.Text;
 using NUnit.Framework;
@@ -37,6 +39,64 @@ namespace Mmorpg.Client.Tests.PlayMode
         {
             PlayModeClient.Session.SignOut();
             gameService.Dispose();
+        }
+
+        [UnityTest]
+        public IEnumerator ARefreshInstallsOnlyACompleteSetAtCharacterSelect()
+        {
+            yield return PlayModeClient.WaitForContent();
+            var bootstrap = UnityEngine.Object.FindAnyObjectByType<ClientBootstrap>();
+            var original = bootstrap.ContentReport;
+            var restore = new ClientContentReport(original.Files, null, null, null);
+            var inventory = bootstrap.GetComponent<InventoryClientController>();
+            var before = inventory.State.Catalog;
+            var ui = original.Files.Single(file => file.Kind == ClientContentKinds.TextTable && file.Id == "ui");
+            var document = JsonUtility.FromJson<TextTableJsonDocument>(ui.Text);
+            const string key = "ui/login/checking-content";
+            document.entries.Single(entry => entry.key == key).text = "Checking a new set";
+            var table = document.ToRuntime();
+            TextTable.Stamp(table);
+            document.revision = table.Revision;
+            var updated = new ClientContentFile(
+                ui.Kind, ui.Id, ui.Locale, table.Revision, ClientContentSource.Downloaded, JsonUtility.ToJson(document));
+            var files = original.Files.Select(file => file == ui ? updated : file).ToArray();
+            var candidate = new ClientContentReport(files, null, null, null);
+
+            yield return LoadScene(SceneNames.LoginMenu);
+            Assert.That(bootstrap.TryInstallContent(candidate, out _), Is.False);
+            PlayModeClient.Session.SignIn(new AuthResponse
+            {
+                accountId = Guid.NewGuid().ToString(),
+                username = "refresh_probe",
+                sessionToken = "unreachable-token"
+            });
+            LogAssert.Expect(LogType.Error, new Regex("API request failed: network_error"));
+            yield return LoadScene(SceneNames.CharacterSelect);
+            var panel = UnityEngine.Object.FindAnyObjectByType<CharacterSelectPanel>();
+            yield return WaitUntilIdle(() => panel.IsBusy);
+
+            var partial = new ClientContentReport(
+                files.Where(file => file.Kind != ClientContentKinds.AbilityCatalog).ToArray(), null, null, null);
+            Assert.That(bootstrap.TryInstallContent(partial, out _), Is.False);
+            Assert.That(bootstrap.TryInstallContent(new ClientContentReport(
+                files, ClientContentReport.UnavailableCode, "Offline", null), out _), Is.False);
+            Assert.That(bootstrap.ContentReport, Is.SameAs(original));
+            Assert.That(inventory.State.Catalog, Is.SameAs(before));
+            Assert.That(before.Texts.Get(key), Does.Not.Contain("Checking a new set"));
+
+            try
+            {
+                Assert.That(bootstrap.TryInstallContent(candidate, out var error), Is.True, error);
+                Assert.That(bootstrap.Session.ContentRevision, Is.EqualTo(candidate.Revision));
+                Assert.That(candidate.Revision, Is.Not.EqualTo(original.Revision));
+                Assert.That(inventory.State.Catalog.Texts.Get(key), Does.Contain("Checking a new set"));
+            }
+            finally
+            {
+                Assert.That(bootstrap.TryInstallContent(restore, out var restoreError), Is.True, restoreError);
+            }
+
+            Assert.That(bootstrap.Session.ContentRevision, Is.EqualTo(original.Revision));
         }
 
         [UnityTest]

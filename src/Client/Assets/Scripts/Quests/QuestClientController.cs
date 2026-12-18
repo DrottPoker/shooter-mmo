@@ -467,6 +467,17 @@ namespace Mmorpg.Client.Quests
             observedJoin = joined;
         }
 
+        public void ReplaceCatalog(ClientQuestCatalog catalog)
+        {
+            loadGeneration++;
+            loading = false;
+            reloadQueued = false;
+            waitingChanges.Clear();
+            retry.Reset();
+            ForgetIntent();
+            State.SetCatalog(catalog);
+        }
+
         private bool ObserveSessionIdentity()
         {
             var accountId = clientSession.Auth?.accountId ?? string.Empty;

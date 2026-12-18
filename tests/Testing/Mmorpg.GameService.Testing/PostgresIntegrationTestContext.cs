@@ -6,6 +6,7 @@ using Mmorpg.GameService.Accounts.Contracts;
 using Mmorpg.GameService.Characters;
 using Mmorpg.GameService.Characters.Contracts;
 using Mmorpg.GameService.Config;
+using Mmorpg.GameService.Content;
 using Mmorpg.GameService.Database;
 using Mmorpg.GameService.Items;
 using Mmorpg.GameService.Placement;
@@ -218,6 +219,14 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
     private static readonly Lazy<string> FixtureQuestRevision = new(() =>
         QuestCatalogFileLoader.Load(RepositoryPaths.QuestCatalogFixtureRuntimePath).Revision);
 
+    private static readonly Lazy<ContentFileStore> ServedFiles = new(() =>
+        ContentFileLoader.Load(GameServiceTestComposition.CreateContentOptions()));
+
+    public static string FixtureContentRevision => ServedFiles.Value.Revision;
+
+    public static string FixtureAbilityCatalogRevision =>
+        ServedFiles.Value.FindCatalog(ContentFileKinds.AbilityCatalog)!.Revision;
+
     public static SimulationWorkerHeartbeatRequest CreateHeartbeatRequest(
         string runtimeId = "integration-worker-runtime",
         string host = "127.0.0.1",
@@ -240,6 +249,7 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
             "integration-collision-revision",
             FixtureItemCatalogRevision,
             FixtureQuestCatalogRevision,
+            FixtureAbilityCatalogRevision,
             ServiceContract.Version);
     }
 
@@ -250,7 +260,8 @@ internal sealed class PostgresIntegrationTestContext : IAsyncDisposable
         return new JoinShardRequest(
             characterId,
             RealtimeProtocol.Version,
-            GameSimulationCompatibility.Revision);
+            GameSimulationCompatibility.Revision,
+            ContentRevision: FixtureContentRevision);
     }
 
     public async Task<IntegrationPlayer> RegisterPlayerAsync(

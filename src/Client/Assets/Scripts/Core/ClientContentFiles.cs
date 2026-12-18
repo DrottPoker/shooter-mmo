@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Mmorpg.WorldData.Content;
 using UnityEngine;
 
 namespace Mmorpg.Client.Core
@@ -162,10 +163,14 @@ namespace Mmorpg.Client.Core
         public string Text { get; }
     }
 
-    // The content the client runs with until it exits: every file of the set, and why the
+    // The content of one session: every file of the set, and why the
     // client fell back to the bundled set, if it did.
     public sealed class ClientContentReport
     {
+        public const string RefreshRequiredCode = "content_refresh_required";
+
+        public string Revision { get; }
+
         // The served content has a format this client build cannot read.
         public const string UpdateRequiredCode = "client_update_required";
 
@@ -179,6 +184,7 @@ namespace Mmorpg.Client.Core
             IReadOnlyList<string> warnings)
         {
             Files = files ?? Array.Empty<ClientContentFile>();
+            Revision = ContentRevision.Compute(Files.Select(file => (file.Kind, file.Id, file.Locale, file.Revision)));
             FallbackCode = fallbackCode ?? string.Empty;
             FallbackDiagnostic = fallbackDiagnostic ?? string.Empty;
             Warnings = warnings ?? Array.Empty<string>();

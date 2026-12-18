@@ -159,6 +159,12 @@ namespace Mmorpg.Client.Combat
             get { return IsCasting || IsCastPending; }
         }
 
+        public void ReplaceCatalog(ClientAbilityCatalog next)
+        {
+            catalog = next ?? throw new ArgumentNullException(nameof(next));
+            Clear();
+        }
+
         // The catalog tells which abilities have a cast time; without one no cast is pending
         // before its AbilityStarted. The clock counts the guard of a pending cast in real
         // seconds; tests hand in their own.

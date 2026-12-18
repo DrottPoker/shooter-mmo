@@ -10,6 +10,7 @@ using Mmorpg.SimulationWorker.Health;
 using Mmorpg.SimulationWorker.Realtime;
 using Mmorpg.SimulationWorker.Sessions;
 using Mmorpg.SimulationWorker.WorldCollision;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Quests;
 
@@ -41,6 +42,7 @@ public sealed class SimulationWorkerHeartbeatService(
     ChunkedStaticCollisionWorld collisionWorld,
     ItemCatalogRuntimeDocument itemCatalog,
     QuestCatalogRuntimeDocument questCatalog,
+    AbilityCatalogRuntimeDocument abilityCatalog,
     CombatRules combatRules,
     SimulationShardRules shardRules,
     ILogger<SimulationWorkerHeartbeatService> logger,
@@ -234,6 +236,7 @@ public sealed class SimulationWorkerHeartbeatService(
                 collisionWorld.Revision,
                 itemCatalog.Revision,
                 questCatalog.Revision,
+                abilityCatalog.Revision,
                 ServiceContract.Version),
             cancellationToken);
 

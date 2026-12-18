@@ -193,6 +193,7 @@ public sealed class SimulationWorkerRegistryGuardTests
                 CollisionTestWorldFactory.Create(),
                 ItemCatalogTestData.CompileFixture(),
                 QuestCatalogTestData.CompileFixture(),
+                AbilityCatalogTestData.Compile(),
                 CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
                 new SimulationShardRules(),
                 Logger,
@@ -314,6 +315,7 @@ public sealed class SimulationWorkerRegistryGuardTests
                     heartbeat.CollisionRevision,
                     heartbeat.ItemCatalogRevision,
                     heartbeat.QuestCatalogRevision,
+                    heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(RegistrySeconds),
                     SessionSeconds))

@@ -120,6 +120,10 @@ public sealed class GameServiceClient(
                     response.QuestCatalogRevision,
                     request.QuestCatalogRevision,
                     StringComparison.Ordinal)
+                && string.Equals(
+                    response.AbilityCatalogRevision,
+                    request.AbilityCatalogRevision,
+                    StringComparison.Ordinal)
                 && response.LastHeartbeatAt != default
                 && response.OnlineUntil > response.LastHeartbeatAt
                 && response.SessionLeaseSeconds > 0,

@@ -76,7 +76,8 @@ public sealed class StressAuthorityState
             || string.IsNullOrWhiteSpace(request.SimulationRevision)
             || string.IsNullOrWhiteSpace(request.CollisionRevision)
             || string.IsNullOrWhiteSpace(request.ItemCatalogRevision)
-            || string.IsNullOrWhiteSpace(request.QuestCatalogRevision))
+            || string.IsNullOrWhiteSpace(request.QuestCatalogRevision)
+            || string.IsNullOrWhiteSpace(request.AbilityCatalogRevision))
         {
             return StressAuthorityResult<StressWorkerHeartbeatResponse>.Failure(
                 400,
@@ -103,7 +104,8 @@ public sealed class StressAuthorityState
             now,
             now.Add(WorkerLeaseDuration),
             request.ItemCatalogRevision,
-            request.QuestCatalogRevision);
+            request.QuestCatalogRevision,
+            request.AbilityCatalogRevision);
 
         lock (gate)
         {
@@ -486,6 +488,7 @@ public sealed class StressAuthorityState
             registration.CollisionRevision,
             registration.ItemCatalogRevision!,
             registration.QuestCatalogRevision!,
+            registration.AbilityCatalogRevision!,
             registration.LastHeartbeatAt,
             registration.OnlineUntil,
             (int)SessionLeaseDuration.TotalSeconds);

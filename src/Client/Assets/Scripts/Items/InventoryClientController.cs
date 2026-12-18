@@ -1204,6 +1204,19 @@ namespace Mmorpg.Client.Items
             observedRealtimeJoin = joined;
         }
 
+        // No snapshot, prediction or outstanding read survives a catalog change.
+        public void ReplaceCatalog(ClientItemCatalog catalog)
+        {
+            AbandonRefresh();
+            serverRevisionFollower.Reset();
+            sentOperationId = Guid.Empty;
+            lastCompletedOperationId = Guid.Empty;
+            var characterId = State.CharacterId;
+            State.ClearAll();
+            State.SetCatalog(catalog);
+            State.PrepareCharacter(characterId);
+        }
+
         private bool ObserveSessionIdentity()
         {
             var accountId = clientSession.Auth?.accountId ?? string.Empty;

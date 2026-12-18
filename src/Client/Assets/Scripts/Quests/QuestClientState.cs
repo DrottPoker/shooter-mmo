@@ -140,12 +140,12 @@ namespace Mmorpg.Client.Quests
         public void SetCatalog(ClientQuestCatalog catalog)
         {
             Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-            Changed?.Invoke();
+            Status = QuestClientStatus.Unavailable;
+            PrepareCharacter(CharacterId, CharacterLevel);
         }
 
-        // Forgets the previous character's log; the next load reads this one's. A client build
-        // whose bundled catalog is invalid, or another than GameService's, stays so for every
-        // character, with its reason.
+        // Forgets the previous character's log; the next load reads this one's. A catalog error
+        // survives a character change until the catalog itself is replaced.
         public void PrepareCharacter(Guid characterId, int level)
         {
             activeQuests.Clear();

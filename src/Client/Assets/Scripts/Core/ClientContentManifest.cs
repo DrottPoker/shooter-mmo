@@ -14,13 +14,16 @@ namespace Mmorpg.Client.Core
 
         private readonly ClientContentManifestEntry[] files;
 
-        private ClientContentManifest(int formatVersion, ClientContentManifestEntry[] files)
+        private ClientContentManifest(int formatVersion, string revision, ClientContentManifestEntry[] files)
         {
             FormatVersion = formatVersion;
+            Revision = revision;
             this.files = files;
         }
 
         public int FormatVersion { get; }
+
+        public string Revision { get; }
 
         public IReadOnlyList<ClientContentManifestEntry> Files
         {
@@ -28,7 +31,7 @@ namespace Mmorpg.Client.Core
         }
 
         // Accepts a manifest whose entries each name a kind, an id, a SHA-256 revision, a size,
-        // and a URL, and list no file twice. Kinds this client does not know are kept, unused.
+        // and a URL, and list no file twice. The resolver checks the required set.
         public static bool TryParse(string json, out ClientContentManifest manifest, out string error)
         {
             manifest = null;
@@ -82,7 +85,7 @@ namespace Mmorpg.Client.Core
                 }
             }
 
-            manifest = new ClientContentManifest(document.formatVersion, parsed);
+            manifest = new ClientContentManifest(document.formatVersion, document.contentRevision, parsed);
             return true;
         }
 
@@ -166,6 +169,7 @@ namespace Mmorpg.Client.Core
     internal sealed class ClientContentManifestJson
     {
         public int formatVersion;
+        public string contentRevision;
         public ClientContentManifestFileJson[] files;
     }
 

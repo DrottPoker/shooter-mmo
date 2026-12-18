@@ -464,6 +464,60 @@ public sealed class AuthSimulationFlowIntegrationTests
     }
 
     [PostgresIntegrationFact]
+    public async Task JoinRequiresTheWorkerToRunTheServedAbilityCatalog()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync(
+            heartbeatSeedShard: false);
+        var player = await context.RegisterPlayerAsync();
+        var mismatched = await context.SimulationWorkerRegistryService.HeartbeatAsync(
+            LocalWorkerId,
+            PostgresIntegrationTestContext.CreateHeartbeatRequest() with
+            {
+                AbilityCatalogRevision = "another-ability-catalog-revision"
+            },
+            CancellationToken.None);
+        Assert.True(mismatched.Succeeded, mismatched.Error?.Message);
+        Assert.Equal("another-ability-catalog-revision", mismatched.Value!.AbilityCatalogRevision);
+
+        var rejected = await context.ShardService.CreateJoinTicketAsync(
+            player.Account,
+            LocalShardId,
+            PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
+            CancellationToken.None);
+        Assert.False(rejected.Succeeded);
+        Assert.Equal(StatusCodes.Status409Conflict, rejected.StatusCode);
+        Assert.Equal("simulation_worker_ability_catalog_mismatch", rejected.Error!.Code);
+        Assert.Equal(0, await CountActiveTicketsAsync(context));
+
+        var matching = await context.SimulationWorkerRegistryService.HeartbeatAsync(
+            LocalWorkerId,
+            PostgresIntegrationTestContext.CreateHeartbeatRequest(),
+            CancellationToken.None);
+        Assert.True(matching.Succeeded, matching.Error?.Message);
+        Assert.Equal(
+            PostgresIntegrationTestContext.FixtureAbilityCatalogRevision,
+            matching.Value!.AbilityCatalogRevision);
+        var join = await context.ShardService.CreateJoinTicketAsync(
+            player.Account,
+            LocalShardId,
+            PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id),
+            CancellationToken.None);
+        Assert.True(join.Succeeded, join.Error?.Message);
+
+        var missing = await context.SimulationWorkerRegistryService.HeartbeatAsync(
+            LocalWorkerId,
+            PostgresIntegrationTestContext.CreateHeartbeatRequest() with
+            {
+                AbilityCatalogRevision = null
+            },
+            CancellationToken.None);
+        Assert.False(missing.Succeeded);
+        Assert.Equal(StatusCodes.Status400BadRequest, missing.StatusCode);
+
+        await EconomyAudit.AssertCleanAsync(context);
+    }
+
+    [PostgresIntegrationFact]
     public async Task RetriedJoinIsNotBlockedByTheAccountsOwnPendingTicket()
     {
         await using var context = await PostgresIntegrationTestContext.CreateAsync(

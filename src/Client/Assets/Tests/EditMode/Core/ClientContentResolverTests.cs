@@ -53,6 +53,21 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void ABuildThatCannotResolveTheWholeSetNeedsAnUpdate()
+        {
+            var bundled = ItemsTable("Sword");
+            var transport = new FakeTransport();
+            var json = Encoding.UTF8.GetString(Manifest(Entry(bundled)));
+            transport.Serve(ManifestUrl, Encoding.UTF8.GetBytes(json.Insert(
+                1, "\"contentRevision\":\"" + new string('a', 64) + "\",")));
+
+            var report = Resolve(transport, false, bundled);
+
+            Assert.That(report.UpdateRequired, Is.True);
+            Assert.That(transport.Requests, Is.EqualTo(new[] { ManifestUrl }));
+        }
+
+        [Test]
         public void AStaleBundledFileIsDownloadedCheckedAndCachedAndThenReadFromTheCache()
         {
             var actors = ActorsTable("Mira");

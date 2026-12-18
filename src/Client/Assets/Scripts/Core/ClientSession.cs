@@ -23,6 +23,8 @@ namespace Mmorpg.Client.Core
 
         ClientSettings Settings { get; }
 
+        string ContentRevision { get; }
+
         AuthResponse Auth { get; }
 
         string SessionToken { get; }
@@ -40,7 +42,7 @@ namespace Mmorpg.Client.Core
 
     // The client's in-memory view of its account session: a cache, not an authority. The
     // bootstrap creates it once and passes it to every component that needs it. The settings
-    // never change; every other fact changes only through the transition that names it, and each
+    // stay fixed. The bootstrap provides the current revision independently of sign-in. Each
     // transition raises its one event when it changed something:
     // - SignIn sets the account and clears the selection and the World (LoginMenuPanel);
     // - SignOut clears everything (CharacterSelectPanel's logout, ClientSessionRecovery);
@@ -49,9 +51,12 @@ namespace Mmorpg.Client.Core
     // - LeaveWorld clears it for the exact simulation session it names (WorldExit).
     public sealed class ClientSession : IClientSession
     {
-        public ClientSession(ClientSettings settings)
+        private readonly Func<string> currentContentRevision;
+
+        public ClientSession(ClientSettings settings, Func<string> contentRevision = null)
         {
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            currentContentRevision = contentRevision;
         }
 
         public event Action SignedIn;
@@ -65,6 +70,11 @@ namespace Mmorpg.Client.Core
         public event Action WorldLeft;
 
         public ClientSettings Settings { get; private set; }
+
+        public string ContentRevision
+        {
+            get { return currentContentRevision?.Invoke() ?? string.Empty; }
+        }
 
         public AuthResponse Auth { get; private set; }
 

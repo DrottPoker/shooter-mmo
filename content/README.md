@@ -1726,19 +1726,13 @@ id, give the later change the next free number before compiling. GitHub shows co
 
 ### What A Change Needs
 
-- A change of the item catalog, the quest catalog, or a text: compile it,
-  commit the generated files, and restart the services, as
+- Compile changes to items, quests, abilities and texts and commit the
+  generated files. Restart the services that load them, as
   [Content The Services Load](../docs/LOCAL_DEVELOPMENT.md#content-the-services-load)
-  describes. A Unity client fetches the new files from GameService at its next
-  start and needs no new build; one that runs across the change asks the
-  player to restart it.
-- A change of the ability catalog: compile it, commit the generated files, and
-  restart SimulationWorker and GameService, which both load it at start. The
-  Unity client fetches it from GameService at its next start for the ability
-  bar and its tooltips and needs no new build. Unlike the item and quest
-  catalogs, nothing asks a running client to restart after the change, and a
-  GameService and a worker on different revisions are not detected; a stale
-  catalog changes only what the client draws, never what the worker allows.
+  describes. With compatible formats the next Enter World refreshes the set
+  without closing the game. Follow
+  [Server-First Updates](../docs/PROJECT_ARCHITECTURE.md#server-first-updates)
+  when adding a kind of content.
 - A new item also needs a client build for its icon, model, garment, or
   attachment, because the item presentation catalog and the art ship in the
   build; until then the item shows the placeholder icon.

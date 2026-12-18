@@ -14,7 +14,8 @@ public sealed record StressWorkerHeartbeatRequest(
     string SimulationRevision,
     string CollisionRevision,
     string ItemCatalogRevision,
-    string QuestCatalogRevision);
+    string QuestCatalogRevision,
+    string AbilityCatalogRevision);
 
 public sealed record StressWorkerHeartbeatResponse(
     string WorkerId,
@@ -33,6 +34,7 @@ public sealed record StressWorkerHeartbeatResponse(
     string CollisionRevision,
     string ItemCatalogRevision,
     string QuestCatalogRevision,
+    string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
     // The lease of every session, which the worker checks against its own timing settings.
@@ -211,7 +213,8 @@ public sealed record StressWorkerRegistration(
     DateTime OnlineUntil,
     // Null in full-stack runs: GameService gates placement on them and does not expose them.
     string? ItemCatalogRevision = null,
-    string? QuestCatalogRevision = null);
+    string? QuestCatalogRevision = null,
+    string? AbilityCatalogRevision = null);
 
 public sealed record StressAuthorityCounters(
     long WorkerHeartbeats,

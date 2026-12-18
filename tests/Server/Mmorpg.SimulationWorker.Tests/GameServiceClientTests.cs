@@ -1082,6 +1082,7 @@ public sealed class GameServiceClientTests
             collisionRevision = requestBody.CollisionRevision,
             itemCatalogRevision = requestBody.ItemCatalogRevision,
             questCatalogRevision = requestBody.QuestCatalogRevision,
+            abilityCatalogRevision = requestBody.AbilityCatalogRevision,
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
             sessionLeaseSeconds = 150
@@ -1142,6 +1143,7 @@ public sealed class GameServiceClientTests
             collisionRevision = requestBody.CollisionRevision,
             itemCatalogRevision = requestBody.ItemCatalogRevision,
             questCatalogRevision = requestBody.QuestCatalogRevision,
+            abilityCatalogRevision = requestBody.AbilityCatalogRevision,
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30)
         })));
@@ -1176,6 +1178,45 @@ public sealed class GameServiceClientTests
             collisionRevision = requestBody.CollisionRevision,
             itemCatalogRevision = requestBody.ItemCatalogRevision,
             questCatalogRevision = "quest-catalog-revision-2",
+            abilityCatalogRevision = requestBody.AbilityCatalogRevision,
+            lastHeartbeatAt = DateTime.UtcNow,
+            onlineUntil = DateTime.UtcNow.AddSeconds(30),
+            sessionLeaseSeconds = 150
+        }));
+        var client = CreateClient(handler);
+
+        var result = await client.HeartbeatSimulationWorkerAsync(
+            "local-simulation-worker-1",
+            requestBody,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("invalid_auth_response", result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task SimulationWorkerHeartbeatRejectsAnotherAbilityCatalogRevision()
+    {
+        var requestBody = CreateHeartbeatRequest();
+        var handler = new RecordingHttpMessageHandler(_ => CreateJsonResponse(new
+        {
+            workerId = "local-simulation-worker-1",
+            runtimeId = requestBody.RuntimeId,
+            fleetId = requestBody.FleetId,
+            nodeId = requestBody.NodeId,
+            shardId = requestBody.ShardId,
+            worldId = "development-world-1",
+            ruleSet = "mvp-open-risk",
+            host = requestBody.Host,
+            udpPort = requestBody.UdpPort,
+            maxConnections = requestBody.MaxConnections,
+            activeConnections = requestBody.ActiveConnections,
+            protocolVersion = requestBody.ProtocolVersion,
+            simulationRevision = requestBody.SimulationRevision,
+            collisionRevision = requestBody.CollisionRevision,
+            itemCatalogRevision = requestBody.ItemCatalogRevision,
+            questCatalogRevision = requestBody.QuestCatalogRevision,
+            abilityCatalogRevision = "ability-catalog-revision-2",
             lastHeartbeatAt = DateTime.UtcNow,
             onlineUntil = DateTime.UtcNow.AddSeconds(30),
             sessionLeaseSeconds = 150
@@ -1894,6 +1935,7 @@ public sealed class GameServiceClientTests
             "collision-revision-1",
             "item-catalog-revision-1",
             "quest-catalog-revision-1",
+            "ability-catalog-revision-1",
             ServiceContract.Version);
     }
 

@@ -143,7 +143,7 @@ layers from the bottom up:
 |---|---|---|
 | `Mmorpg.Client.Cloth` | `ClothPose`, the cloth's target pose on plain data, `ClothSprings`, the springs that swing the cloth on it, `ClothWorld` and its Burst jobs, `ClothMath`, and the cloth's data types | none |
 | `Mmorpg.Client.Api` | `ApiClient`, HTTP contracts, `ApiError` | none |
-| `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves the content set at start | Api |
+| `Mmorpg.Client.Core` | `ClientSession` with `IClientSession` and `ClientSettings`, `ClientEnvironment`, `ClientBuildInfo` with `ClientBuildStamp`, `ClientAddressOverride`, `ClientConfig`, `ClientLog`, `SceneNames`, `ClientAddresses`, `ClientAssets`, `RuntimePrimitives`, `ClientTexts`, which reads the text tables, `ClientText`, a text that rule code names by key, and `ClientContentResolver` with its manifest, cache, and transport, which resolves content at start and on a stale join | Api |
 | `Mmorpg.Client.Worlds` | World scene catalog, `ClientSceneLoader`, collision loading and authoring, the water: `WaterBody`, `WaterSurfaces`, `WaterWaves`, `WaterShaderGlobals`, and `WaterRendererFeature`, `OccludedSilhouette` and `OccludedSilhouetteRendererFeature`, the [occluded character silhouette](#occluded-character-silhouette), the hand-built groups marked by `WorldBuilderGroup` and shapes `WorldBuilderShape`, `TerrainStroke`, `LakeShape`, `RiverShape`, `SeaShape`, `WaterfallShape`, and `WorldBuilderTerrain`, `BuildingCutaway`, the values of a building that opens, and `RoomCutaway`, those of an underground room whose pieces are cut, `UndergroundKitPiece`, those of one cut piece of an underground kit, with `BuildingCutawayRules`, and `CameraRendering`, which makes a camera render as another does, with the pipeline's settings | Core |
 | `Mmorpg.Client.Networking` | `RealtimeSimulationClient` with its transport `IRealtimeTransport` and `LiteNetLibRealtimeTransport`, and its parts: `RealtimeSession` with `IRealtimeSession`, `RealtimeMessageTable`, `RealtimePresenceRegistry`, a channel per feature such as `IRealtimeCorpseChannel`, `RealtimeDiagnostics` with `IRealtimeDiagnostics`, `RealtimeSender`, and `RealtimeConnection`; `NetworkMovementSession`, `ClientSessionRecovery`, `WorldExit`, and `ProgressionClientState`, which the items, quests, and UI read the character's level from | Api, Core, Worlds |
 | `Mmorpg.Client.Items` | Inventory, corpse, and vendor client state, prediction, and rules, the item catalog, presentation catalog loading | Api, Core, Networking |
@@ -333,7 +333,7 @@ ClientBootstrap (Mmorpg.Client.App, the composition root, survives scene changes
   |   +-- channels: movement, players, looks, items, corpses, world actors,
   |   |   world interactions, combat, quests, progression, character stats, admin
   |   +-- RealtimeDiagnostics (IRealtimeDiagnostics) and RealtimeSender
-  +-- ClientContentReport, the content set that ClientContentResolver resolved at start
+  +-- ClientContentReport, the current set resolved by ClientContentResolver
   +-- created once the content is resolved:
   +-- ProgressionClientState (the controlled character's level and experience)
   +-- CharacterStatsClientState (the controlled character's stat sheet and Gear Power)
@@ -556,8 +556,7 @@ SimulationWorker can run its disconnect cleanup.
 
 ## Content Resolution At Start
 
-The client resolves its rules data and texts once at start and runs with them
-until it exits; it never swaps content while it runs. The content set is the
+The client resolves rules data and texts at start. The content set is the
 item catalog `core`, the quest catalog `core`, the ability catalog `core`, and
 the text tables of the source locale `en` that `ClientConfig` bundles, by their
 table id. The item
@@ -579,7 +578,9 @@ it with a fake transport and a temporary folder.
    connection fails at once. The whole check ends within 20 s: a download gets
    at most 10 s and never more than what is left of the 20 s.
 2. Every file of the set must be listed in the manifest, in the format version
-   this build reads, and the manifest itself in format 1.
+   this build reads, and the manifest itself in format 1. When the manifest
+   supplies a set revision, the matching entries must reproduce it. A build
+   that cannot resolve the full set requires an update.
 3. For each file, in order: the bundled file when its revision is the
    manifest's; otherwise the cached file of that revision; otherwise a download
    from the manifest `url`, which is relative to the GameService base URL when
@@ -602,12 +603,31 @@ it with a fake transport and a temporary folder.
 It is all or nothing. When the manifest cannot be fetched or read, does not list
 a file of the set, or a download or a check fails, the client runs with its
 complete bundled set and logs the reason as a warning with the code
-`content_unavailable`; a stale bundled set then meets the
-`item_catalog_update_required` and `quest_catalog_update_required` checks after
-login. The ability catalog has no such check: a stale one only changes what the
-bar shows, since the worker decides every use with its own catalog. A manifest or a file in a format newer than this build reads gives
-`client_update_required`: the client still starts with its bundled set, and the
-login screen shows the text of the code above its form without blocking it.
+`content_unavailable`. A format newer than the build reads gives
+`client_update_required` and the login screen shows the message.
+
+### Refresh Before Entering A World
+
+The report computes its revision from the files actually selected, even when
+they came from the build. Every `WorldJoin` sends that revision. An unchanged
+join needs no manifest request. GameService compares the revision and the
+worker's catalogs as [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join)
+describes.
+
+On `content_refresh_required`, CharacterSelect shows the content check status
+and runs the resolver again. `ClientBootstrap` requires the same account, the
+CharacterSelect scene and no active simulation. It rejects a fallback and
+builds the whole candidate, including the combined text index and the item
+presentation lookup, before changing any controller. In one synchronous step
+it replaces the text lookup used by persistent services, updates abilities,
+discards inventory predictions and pending reads, resets the quest log and
+publishes the new report. The next join reads fresh character state.
+
+The panel retries the ticket once. A failed refresh keeps the previous set
+and shows the reason. A second change during the attempt asks the player to
+try again. A reconnect still owns a World and never changes its content.
+A stale reconnect returns to CharacterSelect with a notice. Enter World then
+runs the same update path. No catalog changes during combat or trade.
 
 Trust: the manifest comes from the configured GameService like every API
 answer, and a file is trusted because its content hashes to the revision the
@@ -788,7 +808,7 @@ F2 Debug menu, which show messages.
   scene that fails to load is `world_scene_load_failed`; a catalog that cannot
   load is `item_catalog_invalid` or `quest_catalog_invalid`, an outdated one
   `item_catalog_update_required` or `quest_catalog_update_required`, whose
-  texts ask the player to restart the client, and served content in a newer
+  texts ask the player to enter the World again, and served content in a newer
   format than the build reads is `client_update_required`.
   `ClientMessages.Text(texts, ApiError)` and
   `AccountEntryPresentation.ErrorText` resolve every kind of failure by its
@@ -865,8 +885,8 @@ pseudo-locale, which `PseudoText` builds from the resolved tables.
 `ClientSession`, in `Mmorpg.Client.Core`, is the client's in-memory view of its
 account session: a cache, not an authority. `ClientBootstrap` creates one in
 `Awake` and passes it through `Initialize` to every component that needs it.
-Its facts fall into four groups by who may change them, and each fact changes
-only through a transition with one owner:
+The bootstrap also provides `ContentRevision` from the last installed set.
+It survives a sign-out. The session itself has four groups of facts.
 
 | Facts | Members | Transitions and their owners |
 | --- | --- | --- |
@@ -3266,8 +3286,7 @@ blocks item UI. Exact coverage is a repository rule that
 [Items content](../content/items/README.md#unity-editor-workflow) describes.
 Every HTTP snapshot must also match the gameplay revision the client runs. A
 mismatch clears renderable item state and produces `item_catalog_update_required`
-instead of accepting stale definitions; its text asks the player to restart the
-client, which fetches the new catalog at its next start. Icons and optional prefab presentation keys
+and asks the player to enter the World again. Icons and optional prefab presentation keys
 resolve locally, and every name comes from the text catalog, as
 [Content Text](#content-text) describes. An icon is a Sprite whose
 Addressables address is stored in the catalog's `iconAddress` field, below
@@ -6879,7 +6898,7 @@ windows in `Mmorpg.Client.Ui` present it.
 - `QuestClientController` reads `GET /api/characters/{characterId}/quests` when
   the character joins, up to three times, and refuses a log of another quest
   catalog revision with `quest_catalog_update_required`, whose text asks the
-  player to restart the client. It applies every
+  player to enter the World again. It applies every
   `QuestLogChanged` whose previous revision is the log's; a change the log
   already holds is stale, and one after a gap, or one with `ReloadRequired`,
   reads the log again. A change with `ReloadRequired` also reads the whole

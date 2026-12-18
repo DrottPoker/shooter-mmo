@@ -235,6 +235,14 @@
       "text": "That item cannot be used."
     },
     {
+      "key": "message/content_refresh_required",
+      "text": "Game content has changed. Select Enter World to update and try again."
+    },
+    {
+      "key": "message/content_unavailable",
+      "text": "Could not update game content. Check your connection and try again."
+    },
+    {
       "key": "message/corpse_emptied",
       "text": "The corpse is empty."
     },
@@ -436,7 +444,7 @@
     },
     {
       "key": "message/item_catalog_update_required",
-      "text": "The items have changed. Restart the client to use your items."
+      "text": "The items have changed. Return to character select and enter the world again."
     },
     {
       "key": "message/item_destroy_forbidden",
@@ -536,7 +544,7 @@
     },
     {
       "key": "message/quest_catalog_update_required",
-      "text": "The quests have changed. Restart the client to see your quests."
+      "text": "The quests have changed. Return to character select and enter the world again."
     },
     {
       "key": "message/quest_completed",
@@ -693,6 +701,10 @@
     {
       "key": "message/simulation_session_worker_unavailable",
       "text": "Your character is still on a shard that is not answering. Try again in a moment."
+    },
+    {
+      "key": "message/simulation_worker_ability_catalog_mismatch",
+      "text": "This shard is updating its abilities. Try again in a few minutes or pick another shard."
     },
     {
       "key": "message/simulation_worker_item_catalog_mismatch",

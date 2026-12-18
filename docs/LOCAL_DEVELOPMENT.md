@@ -287,11 +287,10 @@ describes.
 - After a content change, compile it as
   [Game Content](../content/README.md#compile-and-verify) describes, then
   restart the services that read it; `dotnet run` builds them first. Restart
-  both after an item or quest catalog change: GameService places characters
-  only on a worker whose item and quest catalog revisions equal the catalogs it
-  mirrors, and otherwise a join fails with
-  `simulation_worker_item_catalog_mismatch` or
-  `simulation_worker_quest_catalog_mismatch`. A worker that kept running across
+  both after an item, quest or ability catalog change. A mismatch prevents
+  placement with `simulation_worker_item_catalog_mismatch`,
+  `simulation_worker_quest_catalog_mismatch` or
+  `simulation_worker_ability_catalog_mismatch`. A worker that kept running across
   a quest catalog change ends each session at its next quest action with
   `simulation_worker_quest_catalog_mismatch`. A catalog change
   that would invalidate live item state stops GameService; see
@@ -310,17 +309,10 @@ describes.
   its output at `/api/content`, as
   [Content Files](SERVICE_FEATURES.md#content-files) describes. After a text
   change, compile the text tables and restart GameService to serve them; it
-  refuses to start when a table is invalid. After an ability catalog change,
-  restart both services: the worker runs the abilities, and GameService serves
-  the catalog that the client draws the ability bar from.
-- A Unity client fetches the item catalog, the quest catalog, the ability
-  catalog, and the text tables from GameService at its next start, so a change
-  of them needs no client build: compile, restart the services, restart the
-  client. A client that runs across an item or quest catalog change reports
-  `item_catalog_update_required` or `quest_catalog_update_required` and asks
-  for a restart; one that runs across an ability catalog change is not told,
-  and draws the old catalog until its next start. What still needs a
-  client build is in [What A Change Needs](../content/README.md#what-a-change-needs).
+  refuses to start when a table is invalid.
+- For compatible catalog or text changes, leave the client running. After the
+  services restart, select Enter World to update the whole set. See
+  [What A Change Needs](../content/README.md#what-a-change-needs).
   In the Editor the bundled files equal the served ones, so Play Mode takes
   them from the build; `MMORPG > Tools > Ignore Bundled Content` makes it fetch
   every file, as

@@ -158,11 +158,15 @@ The in-memory authority implements only the service contracts that
 SimulationWorker needs: readiness, worker heartbeat and offline registration,
 one-time ticket consumption, the session heartbeat, which it answers per
 session as GameService does, the session release, and empty durable-corpse
-restoration. Its bots are synthetic, so the worker sends
+restoration. Registration echoes the worker's item, quest and ability catalog
+revisions. Its bots are synthetic, so the worker sends
 it no character checkpoint and no final state with a release. Identities,
 tickets, and sessions exist only for the lifetime of the generator process.
 
 ### Full-stack Mode
+
+One manifest read supplies the content revision for the run's player joins.
+Start a new run after changing the served content.
 
 ```text
 StackStressGenerator ---- player HTTP APIs ----> GameService ---- SQL ----> PostgreSQL

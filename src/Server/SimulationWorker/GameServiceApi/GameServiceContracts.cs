@@ -596,6 +596,7 @@ public sealed record SimulationWorkerHeartbeatResponse(
     string CollisionRevision,
     string ItemCatalogRevision,
     string QuestCatalogRevision,
+    string AbilityCatalogRevision,
     DateTime LastHeartbeatAt,
     DateTime OnlineUntil,
     // The lease that every simulation session of this Shard gets from a join and from each
@@ -618,6 +619,7 @@ public sealed record SimulationWorkerHeartbeatRequest(
     string CollisionRevision,
     string ItemCatalogRevision,
     string QuestCatalogRevision,
+    string AbilityCatalogRevision,
     // ServiceContract.Version of the worker; GameService refuses a heartbeat of another version.
     int ServiceContractVersion);
 

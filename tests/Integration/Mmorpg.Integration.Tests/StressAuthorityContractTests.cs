@@ -56,6 +56,7 @@ public sealed class StressAuthorityContractTests
                 "collision-revision",
                 "item-catalog-revision",
                 "quest-catalog-revision",
+                "ability-catalog-revision",
                 ServiceContract.Version),
             cancellationToken);
         Assert.True(registration.Succeeded, registration.Error?.Code);

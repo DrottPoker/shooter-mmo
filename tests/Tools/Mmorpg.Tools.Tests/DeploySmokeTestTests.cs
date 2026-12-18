@@ -214,6 +214,14 @@ public sealed class DeploySmokeTestTests
         string? body = null;
         using var handler = new StubHandler(request =>
         {
+            if (request.RequestUri?.AbsolutePath == "/api/content")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new { contentRevision = "current" })
+                };
+            }
+
             body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.Conflict)
             {
@@ -227,6 +235,7 @@ public sealed class DeploySmokeTestTests
             () => api.JoinAsync("token", "local-shard-1", Guid.NewGuid(), TestContext.Current.CancellationToken));
 
         using var request = System.Text.Json.JsonDocument.Parse(body!);
+        Assert.Equal("current", request.RootElement.GetProperty("contentRevision").GetString());
         Assert.Equal(RealtimeProtocol.Version, request.RootElement.GetProperty("protocolVersion").GetInt32());
         Assert.Equal(
             Mmorpg.GameSimulation.GameSimulationCompatibility.Revision,

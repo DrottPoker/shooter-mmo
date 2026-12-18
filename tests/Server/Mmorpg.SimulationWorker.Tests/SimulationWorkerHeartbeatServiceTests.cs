@@ -42,6 +42,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
             collisionWorld,
             itemCatalog,
             questCatalog,
+            AbilityCatalogTestData.Compile(),
             CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
             shardRules,
             NullLogger<SimulationWorkerHeartbeatService>.Instance,
@@ -82,6 +83,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
         Assert.Equal(collisionWorld.Revision, handler.HeartbeatRequest.CollisionRevision);
         Assert.Equal(itemCatalog.Revision, handler.HeartbeatRequest.ItemCatalogRevision);
         Assert.Equal(questCatalog.Revision, handler.HeartbeatRequest.QuestCatalogRevision);
+        Assert.Equal(AbilityCatalogTestData.Compile().Revision, handler.HeartbeatRequest.AbilityCatalogRevision);
         Assert.True(shardRules.IsKnown);
         Assert.True(shardRules.Current.PlayerVersusPlayer);
         Assert.Equal("test-worker-runtime", handler.OfflineRequest!.RuntimeId);
@@ -112,6 +114,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
             CollisionTestWorldFactory.Create(),
             ItemCatalogTestData.CompileFixture(),
             QuestCatalogTestData.CompileFixture(),
+            AbilityCatalogTestData.Compile(),
             CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
             new SimulationShardRules(),
             NullLogger<SimulationWorkerHeartbeatService>.Instance,
@@ -215,6 +218,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
             CollisionTestWorldFactory.Create(),
             ItemCatalogTestData.CompileFixture(),
             QuestCatalogTestData.CompileFixture(),
+            AbilityCatalogTestData.Compile(),
             CombatRulesLoader.Load(Path.Combine(AppContext.BaseDirectory, SimulationWorkerConfig.DefaultCombatRulesPath)),
             new SimulationShardRules(),
             NullLogger<SimulationWorkerHeartbeatService>.Instance,
@@ -301,6 +305,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
                     HeartbeatRequest.CollisionRevision,
                     HeartbeatRequest.ItemCatalogRevision,
                     HeartbeatRequest.QuestCatalogRevision,
+                    HeartbeatRequest.AbilityCatalogRevision,
                     now,
                     // The heartbeat interval of this test is an hour, which the lease must outlast.
                     now.AddHours(2),
@@ -429,6 +434,7 @@ public sealed class SimulationWorkerHeartbeatServiceTests
                     heartbeat.CollisionRevision,
                     heartbeat.ItemCatalogRevision,
                     heartbeat.QuestCatalogRevision,
+                    heartbeat.AbilityCatalogRevision,
                     now,
                     now.AddSeconds(30),
                     150))

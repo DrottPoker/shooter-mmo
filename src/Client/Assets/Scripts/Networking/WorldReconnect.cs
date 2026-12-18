@@ -263,7 +263,10 @@ namespace Mmorpg.Client.Networking
                     Fail(
                         ticketFailure,
                         "the join ticket was refused: " + result.TicketError.ToDiagnostic(),
-                        ReconnectRules.VersionRefusalCode(result.TicketError));
+                        result.TicketError.Code == ClientContentReport.RefreshRequiredCode
+                            || result.TicketError.Code == ClientContentReport.UpdateRequiredCode
+                            ? result.TicketError.Code
+                            : ReconnectRules.VersionRefusalCode(result.TicketError));
                     return;
                 case WorldJoinStatus.JoinFailed:
                     Fail(
