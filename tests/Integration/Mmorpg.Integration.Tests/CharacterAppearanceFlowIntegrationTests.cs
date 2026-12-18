@@ -40,6 +40,8 @@ public sealed class CharacterAppearanceFlowIntegrationTests
         Assert.True(lowered.Succeeded, lowered.Error?.Message);
         Assert.True(lowered.Value!.HeadwearLowered);
         Assert.Equal("Human_Male", lowered.Value.BodyModel);
+        var roster = await context.CharacterService.ListAsync(player.Registration.AccountId, CancellationToken.None);
+        Assert.True(Assert.Single(roster.Value!).Preview!.HeadwearLowered);
 
         var raised = await service.ChangeAsync(
             session.SimulationSessionId,

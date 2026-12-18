@@ -574,6 +574,8 @@ namespace Mmorpg.Client.Gameplay
             // Whether the look wears a garment with loose cloth, so its body joins the cloth world.
             public bool HasCloth { get; }
 
+            public bool HasFailure => Array.Exists(Entries, entry => entry != null && entry.Failed);
+
             // The addresses, for tests and diagnostics.
             public IEnumerable<string> Addresses
             {

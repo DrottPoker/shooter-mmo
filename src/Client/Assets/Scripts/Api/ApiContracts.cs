@@ -68,6 +68,22 @@ namespace Mmorpg.Client.Api
         public string createdAt;
         public string bodyModel;
         public int level;
+        public CharacterPreviewResponse preview;
+    }
+
+    [Serializable]
+    public sealed class CharacterPreviewResponse
+    {
+        public CharacterAppearanceChoiceRequest[] choices;
+        public bool headwearLowered;
+        public CharacterPreviewItemResponse[] equipment;
+    }
+
+    [Serializable]
+    public sealed class CharacterPreviewItemResponse
+    {
+        public string equipmentSlotId;
+        public string definitionId;
     }
 
     // A character's quest log at one quest log revision, for the bundled quest catalog of the

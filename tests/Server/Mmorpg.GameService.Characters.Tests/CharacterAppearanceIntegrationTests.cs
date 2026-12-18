@@ -52,6 +52,12 @@ public sealed class CharacterAppearanceIntegrationTests
         Assert.Equal("Human_Female", created.Value!.BodyModel);
         var listed = await context.CharacterService.ListAsync(player.Registration.AccountId, CancellationToken.None);
         Assert.Equal(["Human_Male", "Human_Female"], listed.Value!.Select(character => character.BodyModel));
+        var preview = Assert.IsType<CharacterPreviewResponse>(listed.Value!.Last().Preview);
+        Assert.Equal(created.Value.Preview!.Choices, preview.Choices);
+        Assert.Equal(["Freckles", "Hazel", "ForearmRunes", "Bra", "Briefs"],
+            preview.Choices.Select(choice => choice.Option));
+        Assert.Empty(preview.Equipment);
+        Assert.False(preview.HeadwearLowered);
         var stored = await ReadAsync(context, created.Value.Id);
         Assert.NotNull(stored);
         // No hair: a bald character is a look of its own.

@@ -18,7 +18,7 @@ namespace Mmorpg.Client.Gameplay
         // Far below every World and beyond every player camera's far plane.
         public static readonly Vector3 StagePosition = new Vector3(0f, -10000f, 0f);
 
-        // Twice the size the texture shows at on a 1080p screen, so the figure stays sharp.
+        // Equipment uses a narrow portrait. Character selection leaves room for extended weapons.
         public const int TextureWidth = 320;
         public const int TextureHeight = 640;
 
@@ -82,13 +82,13 @@ namespace Mmorpg.Client.Gameplay
             }
         }
 
-        public static CharacterPreview Create(Transform parent)
+        public static CharacterPreview Create(Transform parent, int width = TextureWidth, int height = TextureHeight)
         {
             var stage = new GameObject(StageName);
             stage.transform.SetParent(parent, false);
             stage.transform.SetPositionAndRotation(StagePosition, Quaternion.identity);
             var preview = stage.AddComponent<CharacterPreview>();
-            preview.Build();
+            preview.Build(width, height);
             return preview;
         }
 
@@ -121,7 +121,7 @@ namespace Mmorpg.Client.Gameplay
             body.ApplyLook(look ?? BodyLook.Default, materials);
         }
 
-        private void Build()
+        private void Build(int width, int height)
         {
             pivot = new GameObject("Pivot").transform;
             pivot.SetParent(transform, false);
@@ -131,7 +131,7 @@ namespace Mmorpg.Client.Gameplay
             // made; the stage then shows its copy to nobody.
             if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
             {
-                texture = new RenderTexture(TextureWidth, TextureHeight, 24, RenderTextureFormat.ARGB32)
+                texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
                 {
                     name = "CharacterPreview",
                     antiAliasing = 4,

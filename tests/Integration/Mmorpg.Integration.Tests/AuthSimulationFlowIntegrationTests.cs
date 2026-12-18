@@ -249,6 +249,12 @@ public sealed class AuthSimulationFlowIntegrationTests
         Assert.Equal(60, snapshot.CarriedWeight);
         Assert.Equal(250, snapshot.CarryCapacity);
 
+        // Only worn definitions reach character selection. The arrows inside the bag stay private.
+        var roster = await context.CharacterService.ListAsync(player.Registration.AccountId, CancellationToken.None);
+        var worn = Assert.Single(Assert.Single(roster.Value!).Preview!.Equipment);
+        Assert.Equal("bag", worn.EquipmentSlotId);
+        Assert.Equal("fixture.pack", worn.DefinitionId);
+
         var join = await context.ShardService.CreateJoinTicketAsync(
             player.Account,
             LocalShardId,
