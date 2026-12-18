@@ -43,6 +43,28 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(ClientBuildKindSettings.For(ClientBuildKind.Release), Is.SameAs(release));
         }
 
+        [Test]
+        public void OnlyTheSeparateLocalReleaseBenchmarkCarriesTheCrowdRunner()
+        {
+            const string folder = "local-release-crowd";
+            var stamp = ClientBuildFile.DefaultBuild(ClientBuildKind.Release).Stamp;
+            var local = new ClientBuildInfo(new ClientEnvironment("local", "http://localhost:5000"), stamp);
+            var shipping = ClientPlayerBuild.PlayerOptions(local, "local-release", false);
+            Assert.That(shipping.options & BuildOptions.IncludeTestAssemblies, Is.EqualTo(BuildOptions.None));
+            Assert.That(shipping.extraScriptingDefines, Is.Null.Or.Empty);
+
+            var benchmark = ClientPlayerBuild.PlayerOptions(local, folder, true);
+            Assert.That(benchmark.options, Is.EqualTo(shipping.options | BuildOptions.IncludeTestAssemblies));
+            Assert.That(benchmark.options & BuildOptions.Development, Is.EqualTo(BuildOptions.None));
+            Assert.That(benchmark.extraScriptingDefines, Is.EqualTo(new[] { "MMORPG_CROWD_BENCHMARK" }));
+
+            var other = new ClientBuildInfo(new ClientEnvironment("local", "https://example.invalid"), stamp);
+            var development = ClientBuildFile.DefaultBuild(ClientBuildKind.Development);
+            Assert.Throws<System.ArgumentException>(() => ClientPlayerBuild.PlayerOptions(other, folder, true));
+            Assert.Throws<System.ArgumentException>(() => ClientPlayerBuild.PlayerOptions(development, folder, true));
+            Assert.Throws<System.ArgumentException>(() => ClientPlayerBuild.PlayerOptions(local, "local-release", true));
+        }
+
         // A build that tools/Build-Client.ps1 did not start, from the Build Profiles window or a
         // test player, bakes the local environment, the same file the Editor runs.
         [Test]

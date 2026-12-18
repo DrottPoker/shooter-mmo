@@ -1612,18 +1612,31 @@ script stops the bots and waits until their bodies are gone.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild StandaloneRelease
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Mobs -Mobs 100
 ```
+
+For release timings use the second command. It builds once with
+`Build-Client.ps1 -Environment local -CrowdBenchmark` and starts that same
+Windows executable afresh for each tier. This is a separate local benchmark
+in `Builds/local-release-crowd` with the release settings, test assemblies
+and a driver for the crowd coroutine. It runs with development mode off.
+Keep this build out of distributions. A normal release includes neither
+the test assemblies nor the driver. The script requires a successful exit,
+the marker written after the assertions, a complete crowd and
+`developmentBuild: false` in the IL2CPP result. The ordinary Unity test
+players keep development mode on for their connection to the Editor even
+when compiled with release settings.
 
 | Parameter | Meaning |
 | --- | --- |
 | `-Only <kinds>` | The kinds of measurement, `Standing`, `Arrival`, `Churn`, and `Mobs`, every kind by default. `Standing` alone leaves out the departure and the return, `Arrival` alone the standing recording |
 | `-Bots <sizes>` | The crowd sizes of `Standing` and `Arrival`, `250,500,1000` by default, maximum 1,000 |
 | `-ProjectPath <path>` | Unity project for the player build, normally `src/Client`. A separate checkout with the same client changes allows a build while the main Editor stays open |
-| `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default |
+| `-ChurnBots <n>` | The bot slots of `Churn`, 200 by default for the separate turnover test, maximum 1,000 |
 | `-Mobs <sizes>` | The Mob counts of `Mobs`, `100,200` by default |
 | `-Seconds <n>` | How long each standing, churn, and Mob recording lasts, 60 by default |
-| `-PlayerBuild <Release\|Development>` | How the test player compiles, like a release build by default |
+| `-PlayerBuild <Release\|Development\|StandaloneRelease>` | The compilation settings of the Unity test player (Release by default), or a standalone release benchmark for `-Only Standing` |
 | `-Attempts <n>` | How many attempts each measurement gets when one does not count, 3 by default |
 | `-QuietTimeoutMinutes <n>` | How long a measurement waits for other programs to leave the machine alone, 30 by default |
 | `-DisturbedProcessors <n>`, `-DisturbedGpuPercent <n>` | What other programs may use on average, 2.5 processors and 10 % of the 3D engine by default |

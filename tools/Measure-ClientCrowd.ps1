@@ -51,7 +51,7 @@ param(
     # The walking Mobs of each Mob measurement, measured in this order.
     [string[]]$Mobs = @("100", "200"),
     # How the test player compiles; the baseline uses a release build.
-    [ValidateSet("Release", "Development")]
+    [ValidateSet("Release", "Development", "StandaloneRelease")]
     [string]$PlayerBuild = "Release",
     # How often a disturbed run is repeated.
     [int]$Attempts = 3,
@@ -76,6 +76,8 @@ param(
 $ErrorActionPreference = "Stop"
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $projectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
+$standalone = $PlayerBuild -eq "StandaloneRelease"
+$benchmarkPlayer = Join-Path $projectPath "Builds\local-release-crowd\MMORPG.exe"
 $runUnityTests = Join-Path $PSScriptRoot "Run-UnityTests.ps1"
 $logRoot = Join-Path ([IO.Path]::GetTempPath()) ("shooter-mmo-client-crowd\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $gameServiceUrl = "http://localhost:5000"
@@ -285,7 +287,9 @@ function Start-LoadMonitor([string]$Path) {
             $processors = $sample.Seconds / [Math]::Max(0.5, ($now - $last).TotalSeconds)
             $last = $now
             $processor = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
-            $player = Get-Process -Name "PlayerWithTests" -ErrorAction SilentlyContinue | Select-Object -First 1
+            $player = Get-Process -Name "PlayerWithTests", "MMORPG" -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -and $_.Path.StartsWith($OwnProjectPath + '\', [StringComparison]::OrdinalIgnoreCase) } |
+                Select-Object -First 1
             $private = if ($player) { ($player.PrivateMemorySize64 / 1MB).ToString("F0", $invariant) } else { "" }
             $working = if ($player) { ($player.WorkingSet64 / 1MB).ToString("F0", $invariant) } else { "" }
             $foreign = @($sample.Names) + @($sample.GpuNames | ForEach-Object { "gpu:" + $_ })
@@ -513,6 +517,34 @@ function Invoke-CrowdUnityRun([string]$RunFolder, [string]$Mode, [int]$Count) {
     }
 }
 
+# A non-development build runs the same test coroutine without an Editor connection.
+function Invoke-StandaloneCrowd([string]$RunFolder) {
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $benchmarkPlayer
+    $start.WorkingDirectory = Split-Path -Parent $benchmarkPlayer
+    $start.UseShellExecute = $false
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $deadline = (Get-Date).AddSeconds($Seconds + 300)
+        while (-not $process.WaitForExit(500)) {
+            if ((Get-Date) -gt $deadline) {
+                throw "The standalone crowd benchmark timed out."
+            }
+        }
+
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $RunFolder "crowd.passed"))) {
+            throw "The standalone player did not complete its checks (exit $($process.ExitCode))."
+        }
+    }
+    finally {
+        if (-not $process.HasExited) {
+            $process.Kill()
+            $null = $process.WaitForExit(10000)
+        }
+        $process.Dispose()
+    }
+}
+
 # Runs the crowd test of one kind and size until an attempt counts, and returns that attempt's
 # entry for the summary, or nothing when none counted. Kind is Standing for a crowd of bots,
 # with Standing for its standing recording and ComeBack for its departure and return, Churn, or
@@ -557,11 +589,16 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
             [Environment]::SetEnvironmentVariable($name, $values[$name])
         }
 
-        Write-Step "Measuring $what in an IL2CPP test player that compiles like a $($PlayerBuild.ToLowerInvariant()) build, attempt $attempt."
+        Write-Step "Measuring $what in the IL2CPP player ($PlayerBuild), attempt $attempt."
         $testPassed = $false
         $monitorFailure = $null
         try {
-            Invoke-CrowdUnityRun $runFolder $mode $Count
+            if ($standalone) {
+                Invoke-StandaloneCrowd $runFolder
+            }
+            else {
+                Invoke-CrowdUnityRun $runFolder $mode $Count
+            }
             $testPassed = $true
         }
         catch {
@@ -624,6 +661,10 @@ function Measure-CrowdKind([string]$Kind, [int]$Count, [bool]$Standing, [bool]$C
         }
 
         $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+        if ($standalone -and ($result.developmentBuild -ne $false -or $result.runtime -ne "IL2CPP" -or
+                $result.fewestShownBots -lt $Count -or $result.expectedBots -ne $Count)) {
+            throw "Expected a non-development IL2CPP release with the full crowd."
+        }
         $windows = @()
         if ($result.arrival.measured) {
             $windows += [pscustomobject]@{ Key = "Arrival"; Name = "arrival"; Start = (ConvertFrom-UtcText $result.arrival.startUtc); End = (ConvertFrom-UtcText $result.arrival.endUtc); After = $LoadSampleGapSeconds }
@@ -694,8 +735,11 @@ try {
     $botSizes = @(ConvertTo-CrowdNumbers $Bots "-Bots" 1 1000)
     $mobSizes = @(ConvertTo-CrowdNumbers $Mobs "-Mobs, four areas of at most 256 Mobs each," 1 1024)
     $kinds = @(ConvertTo-CrowdKinds $Only)
-    if ($ChurnBots -lt 2 -or $ChurnBots -gt 900) {
-        throw "-ChurnBots is 2 to 900, below the worker's connections with room for players."
+    if ($standalone -and ($Platform -ne "Player" -or $kinds.Count -ne 1 -or $kinds[0] -ne "Standing")) {
+        throw "-PlayerBuild StandaloneRelease requires -Platform Player -Only Standing."
+    }
+    if ($ChurnBots -lt 2 -or $ChurnBots -gt 1000) {
+        throw "-ChurnBots is 2 to 1000."
     }
 
     $mobTemplate = [IO.File]::ReadAllText($mobTemplatePath)
@@ -705,6 +749,13 @@ try {
     $needsVariant = $Platform -eq "Player" -and $kinds -contains "Mobs"
     if ($Platform -eq "Player") {
         & $runUnityTests -Preflight -ProjectPath $projectPath | ForEach-Object { Write-Step $_ }
+    }
+    if ($standalone) {
+        $builder = Join-Path $projectPath "..\..\tools\Build-Client.ps1"
+        & $builder -Environment local -CrowdBenchmark | ForEach-Object { Write-Step $_ }
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $benchmarkPlayer)) {
+            throw "Building the standalone release benchmark failed."
+        }
     }
 
     if (Get-TcpListener $gameServicePort) {

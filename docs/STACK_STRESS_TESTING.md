@@ -2291,6 +2291,27 @@ about half of the due records are deferred, and pins every deterministic
 number, so the harness and the budget order cannot change unnoticed. After an intended change of replication, take its new
 numbers from the test's output.
 
+### Crowd Planning At 1,000 Players
+
+On 2026-12-18 two runs of each Release build on a Core Ultra 7 270K Plus
+reproduced their respective deterministic results with zero snapshot drops.
+Both used the same 60 m ground, seed per tier and byte limits. The earlier
+worker used the new layouts on `176505dc`, the optimized worker the planning
+and scheduling changes in `8be94de3`. The table shows the second pair.
+Times are illustrative because the host also ran the arena and a player build.
+The benchmark uses a counting transport and excludes UDP and client rendering.
+
+| Players | Remote planning ms before / after | Whole broadcast ms before / after | Near moving mean Hz before / after | Nearest Hz before / after | Far Hz before / after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 250 | 0.54 / 0.35 | 0.69 / 0.52 | 14.90 / 14.90 | 15.00 / 15.00 | 4.96 / 4.96 |
+| 500 | 4.36 / 2.13 | 4.84 / 2.72 | 9.58 / 9.43 | 14.26 / 14.23 | 1.09 / 1.38 |
+| 1,000 | 17.32 / 6.63 | 18.46 / 7.86 | 4.31 / 4.11 | 8.32 / 8.08 | 0.93 / 1.24 |
+
+At 500 and 1,000 both builds used 31,020 snapshot bytes per player per
+second. Earlier delivery of deferred changes trades some near updates for
+fewer long gaps far away. At 1,000 the near moving p5 fell from 3.33 to
+3.28 Hz. The separate `spread-500` control kept 14.91 Hz at p5.
+
 ### Baseline
 
 `tools/load/baselines/replication.json` holds the baseline, recorded on

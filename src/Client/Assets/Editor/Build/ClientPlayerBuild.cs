@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Editor
             {
                 var arguments = Environment.GetCommandLineArgs();
                 var request = ParseRequest(arguments, out var output, out var reportPath);
-                var summary = Build(request, output);
+                var summary = Build(request, output, arguments.Contains("-clientCrowdBenchmark"));
                 File.WriteAllText(reportPath, JsonUtility.ToJson(summary, true) + "\n");
                 exitCode = summary.result == BuildResult.Succeeded.ToString() ? 0 : 1;
             }
@@ -45,9 +45,8 @@ namespace Mmorpg.Client.Editor
             EditorApplication.Exit(exitCode);
         }
 
-        // Builds the player into the output folder and returns its summary. The kind's player
-        // settings and the baked build file last only for the build.
-        public static ClientBuildSummary Build(ClientBuildInfo request, string outputFolder)
+        // Only a separate local benchmark may carry the automated test driver.
+        public static BuildPlayerOptions PlayerOptions(ClientBuildInfo request, string outputFolder, bool crowdBenchmark)
         {
             var kind = ClientBuildKindSettings.For(request.Stamp.Kind);
             var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
@@ -60,6 +59,27 @@ namespace Mmorpg.Client.Editor
                 options = kind.Options | BuildOptions.StrictMode
             };
 
+            if (crowdBenchmark)
+            {
+                if (request.Stamp.Kind != ClientBuildKind.Release || request.Environment.Name != ClientEnvironment.LocalName
+                    || request.Environment.GameServiceBaseUrl != "http://localhost:5000"
+                    || Path.GetFileName(outputFolder) != "local-release-crowd")
+                {
+                    throw new ArgumentException("The crowd benchmark requires a separate local release build.");
+                }
+
+                options.options |= BuildOptions.IncludeTestAssemblies;
+                options.extraScriptingDefines = new[] { "MMORPG_CROWD_BENCHMARK" };
+            }
+
+            return options;
+        }
+
+        // The kind's player settings and the baked build file last only for the build.
+        public static ClientBuildSummary Build(ClientBuildInfo request, string outputFolder, bool crowdBenchmark = false)
+        {
+            var options = PlayerOptions(request, outputFolder, crowdBenchmark);
+            var kind = ClientBuildKindSettings.For(request.Stamp.Kind);
             BuildReport report;
             ClientBuildFile.Request = request;
             try

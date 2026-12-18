@@ -26,6 +26,8 @@ param(
     [string]$Environment,
     # A development build instead of a release build.
     [switch]$Development,
+    # Local, non-development player with the automated crowd measurement only.
+    [switch]$CrowdBenchmark,
     # Starts the built player once and checks its log.
     [switch]$StartCheck,
     # With -StartCheck: the address the started player gets with -gameServiceBaseUrl.
@@ -46,6 +48,12 @@ $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $projectPath = Join-Path $repositoryRoot "src\Client"
 $kind = if ($Development) { "development" } else { "release" }
 $buildName = "$Environment-$kind"
+if ($CrowdBenchmark) {
+    if ($Environment -cne "local" -or $Development -or $StartCheck) {
+        throw "-CrowdBenchmark requires -Environment local without -Development or -StartCheck."
+    }
+    $buildName += "-crowd"
+}
 $buildsFolder = Join-Path $projectPath "Builds"
 $outputFolder = Join-Path $buildsFolder $buildName
 $executable = Join-Path $outputFolder "MMORPG.exe"
@@ -294,6 +302,9 @@ $arguments = @(
     "-clientBuildTime", $builtAt,
     "-clientBuildReport", $reportPath
 )
+if ($CrowdBenchmark) {
+    $arguments += "-clientCrowdBenchmark"
+}
 
 $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = $editorPath

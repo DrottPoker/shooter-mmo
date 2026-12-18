@@ -5563,10 +5563,14 @@ programs first, and leave the machine alone while it runs.
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1
-   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild Release
+   powershell -NoProfile -ExecutionPolicy Bypass -File tools/Measure-ClientCrowd.ps1 -Only Standing -PlayerBuild StandaloneRelease
    ```
 
-   Standing and arrival run at 250, 500 and 1,000. For a visual check in
+   Standing and arrival run at 250, 500 and 1,000. For the second command
+   expect one local release build, three 60-second recordings and three rows
+   in `crowd-summary.md`. Check the JSON for `developmentBuild: false`, the
+   full population in `fewestShownBots`, frame p95 and remote starvation.
+   For a visual check in
    an already open Editor, run the first command below, wait for the joined
    count, then run the second in another terminal. Keep the Game view visible.
 
