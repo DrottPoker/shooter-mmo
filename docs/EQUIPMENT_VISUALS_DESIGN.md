@@ -823,12 +823,21 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
 - **Skirt**. A separate curve spreads heel clearance from waist to hem.
   The rear corners leave room around the boot. The side seams and rear
   corners widen with the stance. The front and sides follow each thigh
-  and shin in proportion to its outward push beyond profile slack, with
-  less influence across the body. When both shins recede, the front returns
-  under the knees.
+  and shin according to the outward push beyond profile slack. Contact
+  eases into full support between 0.5 and 1.5 times `followReach`. The
+  squared, side-weighted pressures still decide which leg leads when
+  both press hard. This keeps the front moving through the handover.
+- **Knee bend**. The centre and both front corners follow part of the
+  shin swing and return under the knee as both shins recede. The forward
+  bend between thigh and shin is spread over all four segments in the
+  plane of the hips' forward and vertical axes. The two middle segments
+  turn toward one another while the waist lifts and the hem turns back.
+  The lap blend and collision pass follow this adjustment.
 - **Deep folds**. When both thighs rise forward together, the front panel
-  turns over the lap. The outside edge lifts near the waistband as a knee
-  rolls outward. Above the knees the clearance direction turns upward.
+  turns over the lap. The side seam gathers at the hip and opens out
+  lower down, leaving more room for a passing hand. As the thigh rolls
+  outward the gather releases and the edge lifts near the waistband.
+  Above the knees the clearance direction turns upward.
   The visible swing of a body wearing a skirt fades toward the supported
   pose while the spring state keeps advancing. The blend depends on the
   legs, so it works for sitting and falling without clip names or a timer.
@@ -926,7 +935,12 @@ The target pose lives in `ClothPose` in the `Mmorpg.Client.Cloth` assembly.
   Such a push takes the speed into the body out of the cloth, slides it with a
   friction of 0.3, and gives it at most 0.3 m/s, so a sudden push moves the
   cloth without flinging it. The springs' own steps collide only to keep a
-  cloak out of the skirt. The full swing is laid with the target pose's
+  cloak out of the skirt. For the three front skirt chains, the forward
+  reach of the target knee controls how much of the swing is visible.
+  A raised knee holds the two links next to it closer to the target
+  than the waist and hem. This changes only the displayed directions
+  before the outward limit and collision. The simulated points and
+  velocities continue freely. The full swing is laid with the target pose's
   collision as the body stands this frame, without the contact band and
   the arms, which lift a cloak by a share of how far they come into it rather
   than out of it, and every sample may lie as deep in a collider as it lies in
@@ -1144,6 +1158,59 @@ robe from 608 to 605, and the cloak over the two shirts from 974 to
 In the latter views the remaining marks were at the shoulders and neck,
 including one head close-up. Full-body framing follows the silhouette.
 Raised arms can still bring the torso layers into contact.
+
+#### Knee and hip motion
+
+On 2026-12-18 the Wardrobe replayed the same clips at 60 Hz with the
+shaped garments from `6cfdbb17` before and after the knee change. The
+meshes, bone counts, profiles and spring budget are unchanged. The table
+covers both bodies with the robe and cloak. Angles use the last 299 of
+359 frames per clip and include both detail levels unless specified.
+
+| Wardrobe measurement | Previous | Rounded knee |
+| --- | ---: | ---: |
+| Jog, largest bend at the centre knee | 95.2° | 62.4° |
+| Jog, largest one-frame change of that bend | 20.2° | 13.9° |
+| Jog, largest bend one joint above the knee across the three front strips | 53.2° | 36.3° |
+| Walk, largest bend at the centre knee | 50.1° | 28.8° |
+| Jog, female, springs, jerk RMS | 3,907 m/s³ | 3,862 m/s³ |
+| Jog, male, springs, jerk RMS | 4,052 m/s³ | 3,816 m/s³ |
+
+Spreading the bend increases motion at adjacent joints. In Jog the
+largest bend above the knee on the centre strip alone went from 11.7°
+to 31.4°. The profile still shows individual segments at high lift.
+`ClothStressMotionTests` checks the lift, hip and knee angles and
+one-frame knee changes on all three front strips.
+
+The moving mesh probe checked every frame of Walk, Jog, Jog stop jog,
+Turn 180, Network 15 Hz and Death, in the robe alone and under the
+cloak, on both bodies at both detail levels. Across 14,872 frames no
+leg or layer penetration exceeded 2 mm and no skirt seam reversed.
+In the crouch in Death, the first left side joint stayed closer to the
+hip as the opposite thigh opened. The wrist clears more of the cloth,
+though fingers can still pass inside the skirt. The leg and layer
+measurements do not cover the hands.
+
+Across 560 Blender views, skin and inner garment pixels went from
+3,005 to 2,999. Six views improved. Four gained one to three pixels
+in the top 134 rows of the 768-pixel image.
+
+The crowd benchmark ran three times per version in the same Editor.
+The table reports the medians of the three p50 and p95 measurements
+for the cloth step alone. At 400 bodies the p50 ranged from 3.536 to
+3.689 ms before and 3.347 to 3.489 ms after.
+
+| Jogging bodies | Previous p50 / p95 (ms) | Rounded knee p50 / p95 (ms) |
+| ---: | ---: | ---: |
+| 100 | 1.104 / 1.285 | 1.116 / 1.304 |
+| 200 | 1.885 / 2.246 | 1.809 / 2.214 |
+| 400 | 3.588 / 4.287 | 3.449 / 4.149 |
+
+The separate combined-character CPU bake measured 77.2 / 88.9 µs
+before and 76.1 / 155.2 µs after on the female body, and 77.6 / 177.4
+µs before and 76.4 / 87.5 µs after on the male body. The p95 varied
+substantially across runs on both bodies. These samples do not
+establish a change in rendering performance.
 
 ## Hair And Headwear
 

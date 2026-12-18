@@ -1463,7 +1463,13 @@ namespace Mmorpg.Client.Cloth
                 for (var chainIndex = 0; chainIndex < slot.ChainCount; chainIndex++)
                 {
                     var chain = Chains[slot.ChainStart + chainIndex];
-                    ClothSprings.Floor(followed, targets, chain.ParticleStart - first, chain.BoneCount, OutwardOf(handle, slot, chainIndex));
+                    var start = chain.ParticleStart - first;
+                    if (ClothPose.OverKnee(chain))
+                    {
+                        ClothSprings.SupportKnee(followed, targets, start, Legs[handle].Forward);
+                    }
+
+                    ClothSprings.Floor(followed, targets, start, chain.BoneCount, OutwardOf(handle, slot, chainIndex));
                 }
 
                 targets.Dispose();

@@ -30,8 +30,8 @@ namespace Mmorpg.Client.Cloth
         public const int AdvanceSteps = 8;
         public const float AdvanceSafety = 1.5f;
 
-        // A bone follows its part of the leg once that pushes it farther outward than hanging by its
-        // profile's slack, and fully this much beyond it, in the outward share of a unit direction.
+        // Outward projection beyond profile slack for one unit of pressure.
+        // ContactShare rounds the transition to full support around that pressure.
         public const float FollowReach = 0.3f;
 
         // The rig's heel threshold controls the ramp from bind to full leverage.
@@ -104,8 +104,11 @@ namespace Mmorpg.Client.Cloth
             var covered = math.saturate(0.72f + cos);
             var across = thigh - down * (0.38f * math.saturate(0.35f + cos)) + legs.Right * (0.32f * sin);
             var upper = math.lerp(down, across, covered);
-            var opening = math.smoothstep(0.2f, 0.65f, side * math.dot(thigh, legs.Right));
-            var lift = math.saturate(1f - 2f * math.abs(cos)) * opening;
+            var outward = side * math.dot(thigh, legs.Right);
+            var seam = math.saturate(1f - 2f * math.abs(cos));
+            var lift = seam * math.smoothstep(0.2f, 0.65f, outward);
+            // Keep the side seam close at the hip unless the thigh opens out.
+            var gather = 0.42f * sin * seam * (1f - math.smoothstep(0f, 0.3f, outward));
             var lower = down - legs.Forward * (0.08f * math.max(0f, cos)) + legs.Right * (0.06f * sin);
             for (var index = 0; index < chain.BoneCount; index++)
             {
@@ -116,6 +119,11 @@ namespace Mmorpg.Client.Cloth
                 {
                     var front = math.max(0f, cos);
                     way += legs.Forward * (0.32f * front) - down * (0.95f * lift + 0.46f * front);
+                    way -= legs.Right * gather;
+                }
+                else
+                {
+                    way += legs.Right * (gather / 3f);
                 }
                 directions[bone] = ClothMath.Normalized(math.lerp(directions[bone], ClothMath.Normalized(way), weight));
             }
@@ -211,6 +219,37 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
+        // Meet full contact with zero slope so a passing knee does not snap into place.
+        private static float ContactShare(float pressure)
+        {
+            var tail = math.saturate(1.5f - pressure);
+            return math.min(pressure, 1f - 0.5f * tail * tail);
+        }
+
+        // The front three strips have two bones above the knee and two below it.
+        internal static bool OverKnee(in ClothChainData chain) =>
+            chain.Kind == ClothKind.Skirt && chain.BoneCount == 4 && math.abs(chain.Angle) < 90f;
+
+        // Ease the front over a raised knee. The outer segments compensate for
+        // the rounded turn so the waist lifts first and the hem can fall back.
+        private static void RoundKnee(in ClothChainData chain, in ClothLegs legs, NativeArray<float3> directions)
+        {
+            var first = chain.BoneStart;
+            var turn = directions[first + 1] - directions[first + 2];
+            turn -= legs.Right * math.dot(turn, legs.Right);
+            var weight = math.smoothstep(0f, 0.4f, math.dot(turn, legs.Forward));
+            if (weight <= 0f)
+            {
+                return;
+            }
+
+            turn *= weight;
+            directions[first] = ClothMath.Normalized(directions[first] + 0.20f * turn);
+            directions[first + 1] = ClothMath.Normalized(directions[first + 1] - 0.30f * turn);
+            directions[first + 2] = ClothMath.Normalized(directions[first + 2] + 0.30f * turn);
+            directions[first + 3] = ClothMath.Normalized(directions[first + 3] - 0.20f * turn);
+        }
+
         private static void FollowLegs(in ClothChainData chain, in ClothLegs legs, NativeArray<ClothBone> bones,
             NativeArray<float3> hanging, NativeArray<float3> directions)
         {
@@ -228,9 +267,12 @@ namespace Mmorpg.Client.Cloth
                 {
                     var left = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighL : legs.ShinL, hangingDirection);
                     var right = ClothMath.Rotate(part == ClothLegPart.Thigh ? legs.ThighR : legs.ShinR, hangingDirection);
-                    var leftReach = leftSide * math.saturate((math.dot(left - hangingDirection, outward) - chain.Slack) / FollowReach);
-                    var rightReach = rightSide * math.saturate((math.dot(right - hangingDirection, outward) - chain.Slack) / FollowReach);
-                    var reach = math.max(leftReach, rightReach);
+                    // Keep the relative pressure of both legs when they exceed full reach together.
+                    var leftReach = math.max(0f, (math.dot(left - hangingDirection, outward) - chain.Slack) / FollowReach);
+                    var rightReach = math.max(0f, (math.dot(right - hangingDirection, outward) - chain.Slack) / FollowReach);
+                    var reach = math.max(leftSide * ContactShare(leftReach), rightSide * ContactShare(rightReach));
+                    leftReach *= leftSide;
+                    rightReach *= rightSide;
                     if (reach > 0f)
                     {
                         var share = rightReach * rightReach / (leftReach * leftReach + rightReach * rightReach);
@@ -242,7 +284,8 @@ namespace Mmorpg.Client.Cloth
                         // Let the front return under a lifted knee as both shins recede.
                         var trailing = math.min(math.dot(hangingDirection - left, legs.Forward),
                             math.dot(hangingDirection - right, legs.Forward));
-                        direction = ClothMath.Normalized(direction - legs.Forward * (0.6f * math.max(0f, trailing)));
+                        direction = ClothMath.Normalized(math.lerp(hangingDirection, direction, 0.6f)
+                            - legs.Forward * (0.7f * math.max(0f, trailing)));
                     }
                 }
 
@@ -435,6 +478,11 @@ namespace Mmorpg.Client.Cloth
                 }
 
                 var angle = math.abs(chain.Angle);
+                if (legs.Valid && OverKnee(chain))
+                {
+                    RoundKnee(chain, legs, directions);
+                }
+
                 if (legs.Valid && chain.Kind == ClothKind.Skirt && angle >= 90f && angle < 180f)
                 {
                     Widen(chain, legs, span, motion, hanging, directions);

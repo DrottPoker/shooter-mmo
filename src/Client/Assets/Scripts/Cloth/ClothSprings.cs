@@ -348,6 +348,29 @@ namespace Mmorpg.Client.Cloth
             }
         }
 
+        // A raised thigh supports the panel near the knee. Keep more swing at the waist and hem.
+        internal static void SupportKnee(NativeArray<float3> places, NativeArray<float3> targets, int start, float3 forward)
+        {
+            var reach = ClothMath.Normalized(targets[start + 2] - targets[start]);
+            var support = math.smoothstep(0.25f, 0.7f, math.dot(reach, forward));
+            if (support <= 0f)
+            {
+                return;
+            }
+
+            var previous = places[start];
+            for (var index = 0; index < 4; index++)
+            {
+                var at = start + index;
+                var tip = places[at + 1];
+                var target = targets[at + 1] - targets[at];
+                var hold = index == 1 || index == 2 ? 0.8f : 0.25f;
+                var direction = ClothMath.Normalized(math.lerp(tip - previous, target, hold * support));
+                places[at + 1] = places[at] + (math.lengthsq(direction) > 0.5f ? direction * math.length(target) : target);
+                previous = tip;
+            }
+        }
+
         // Turns a chain's bones, from its root at an offset, no nearer the body than where the target
         // points them: no less the way the chain faces than the target's, each turned toward that way
         // as little as it takes. The legs and the body decide where the cloth is; the springs only

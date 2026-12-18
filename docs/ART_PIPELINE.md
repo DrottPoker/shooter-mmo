@@ -4713,6 +4713,9 @@ explains. The laying is `cloth_core.py`, which uses only the standard library an
 works on plain data, and the Unity client's `ClothPose` is its source: it follows
 `ClothPose` step by step with Unity's own vector and rotation arithmetic, such as
 `Quaternion.Slerp`, which above a dot of 0.95 blends straight and normalizes.
+The front skirt's knee bend and handover between the legs are part of
+this shared pose. The extra support for the swinging panel runs only in
+the client at spring detail.
 `cloth.py` measures in Blender what the laying needs, the capsules from the
 body's vertices as posed and in the bind pose, the legs' turns against the hips,
 the chains as they hang from their posed parents and in the bind pose with their

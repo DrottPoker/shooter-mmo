@@ -25,6 +25,31 @@ namespace Mmorpg.Client.Tests.EditMode
         };
 
         [Test]
+        public void ThighSupportKeepsLengthAndAllowsMoreSwingAtTheHemThanTheKnee()
+        {
+            var forward = new float3(0f, 0f, 1f);
+            var swing = new float3(0.6f, 0f, 0.8f);
+            var pin = new float3(1f, 2f, 3f);
+            var points = Enumerable.Range(0, 5);
+            using var targets = new NativeArray<float3>(points.Select(i => pin + i * forward).ToArray(), Allocator.Temp);
+            using var places = new NativeArray<float3>(points.Select(i => pin + i * swing).ToArray(), Allocator.Temp);
+
+            ClothSprings.SupportKnee(places, targets, 0, -forward);
+            Assert.That(places[4], Is.EqualTo(pin + 4f * swing));
+            ClothSprings.SupportKnee(places, targets, 0, forward);
+            Assert.That(places[0], Is.EqualTo(pin));
+            for (var index = 1; index < 5; index++)
+            {
+                Assert.That(math.distance(places[index], places[index - 1]), Is.EqualTo(1f).Within(1e-5f));
+            }
+
+            var knee = places[2].x - places[1].x;
+            var hem = places[4].x - places[3].x;
+            Assert.That(knee, Is.InRange(0.01f, 0.2f));
+            Assert.That(hem, Is.InRange(0.3f, 0.6f));
+        }
+
+        [Test]
         public void APanelResistsShearAndFoldingAndKeepsItsPins()
         {
             var points = new[]

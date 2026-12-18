@@ -5101,8 +5101,15 @@ Pick each body in turn in `Body`.
    back by legs that kick back, the cloak lies over the skirt, and its inside
    shows from the front. During `Jog`, set `Playback` to a tenth and
    watch a complete stride in profile. The back should lift over the boot
-   without a sharp fold at the waist. Check both `Springs` settings.
+   without a sharp fold at the waist. From the front quarter, follow
+   each knee from its highest point until the opposite leg takes over.
+   Expect a rounded bend over the knee, no sudden crease at the hip
+   and a hem that still swings below the knee. Repeat in `Walk` and
+   check both `Springs` settings.
    During `Death` the front should pass over both knees as the body folds.
+   Check the left hip as the right thigh opens. The left seam should
+   stay close while the right side widens. Fingers can still intersect
+   the skirt briefly, especially on the female body.
    Repeat with just the robe and then the cloak with `LinenShirt` and
    `WoolTrousers`. Inspect the hem from behind as the legs trade places.
    Look for a shallow fold between the knees, a narrower back below
