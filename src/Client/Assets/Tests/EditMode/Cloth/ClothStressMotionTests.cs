@@ -176,6 +176,80 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
+        [Test]
+        public void TheArmProbeFindsOnlyTheHandMovedIntoTheSkirt()
+        {
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == "Human_Female"));
+            preview.Wear(new[] { "WoolRobe", "LeatherGloves" });
+            preview.Play(ClothStressMotion.Named("Death"));
+            preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
+            using var meter = new ClothMotionMeter(preview);
+            Assert.That(meter.ArmIntersections(), Is.EqualTo((false, false)));
+
+            var joints = preview.Body.GetComponentsInChildren<Transform>();
+            foreach (var side in new[] { "L", "R" })
+            {
+                var arm = joints.Single(joint => joint.name == "UpperArm_" + side);
+                var start = arm.rotation;
+                arm.rotation = Quaternion.AngleAxis(side == "L" ? 7f : -7f, Vector3.forward) * start;
+                Assert.That(meter.ArmIntersections(), Is.EqualTo((side == "L", side == "R")));
+                arm.rotation = start;
+            }
+        }
+
+        [TestCase("Human_Male", false)]
+        [TestCase("Human_Male", true)]
+        [TestCase("Human_Female", false)]
+        [TestCase("Human_Female", true)]
+        public void HandsAndForearmsClearTheSkirtThroughTheFallAndStride(string bodyName, bool springs)
+        {
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName));
+            preview.Springs = springs;
+            using var meter = new ClothMotionMeter(preview);
+            foreach (var garments in new[]
+                     {
+                         new[] { "WoolRobe", "LeatherBoots" },
+                         new[] { "WoolRobe", "LeatherBoots", "LeatherGloves", "WoolCloak" },
+                     })
+            {
+                preview.Wear(garments);
+                // Include the idle lead-in, the fall until landing and two full running strides.
+                foreach (var motion in new[] { "Death", "Jog" })
+                {
+                    preview.Play(ClothStressMotion.Named(motion));
+                    for (var frame = 1; frame <= 100; frame++)
+                    {
+                        preview.Step(Step, new Vector3(0f, 0.3f, -3.2f));
+                        var contact = meter.ArmIntersections();
+                        if (contact.Left || contact.Right)
+                        {
+                            Assert.Fail($"{string.Join(", ", garments)} in {motion} frame {frame}, left {contact.Left}, right {contact.Right}");
+                        }
+                    }
+                }
+            }
+        }
+
+        [TestCase("Human_Male")]
+        [TestCase("Human_Female")]
+        public void TheCloakEdgeStaysOffTheSleevesInSharpTurns(string bodyName)
+        {
+            using var preview = new WardrobePreview(WardrobePreview.Bodies().Single(body => body.Name == bodyName));
+            preview.Wear(new[] { "WoolRobe", "WoolCloak" });
+            preview.Springs = true;
+            using var meter = new ClothMotionMeter(preview);
+            foreach (var name in new[] { "Network 15 Hz", "Turn 180" })
+            {
+                var motion = ClothStressMotion.Named(name);
+                preview.Play(motion);
+                foreach (var step in motion.Frames(Step))
+                {
+                    preview.Step(step, new Vector3(0f, 0.3f, -3.2f));
+                    Assert.That(meter.ArmIntersections(), Is.EqualTo((false, false)), $"{name} at {preview.StressTime:F3} s");
+                }
+            }
+        }
+
         [TestCase("Human_Male")]
         [TestCase("Human_Female")]
         public void TheSideSeamStaysCloseToTheHipOppositeAnOpeningThigh(string bodyName)

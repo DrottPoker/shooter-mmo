@@ -25,6 +25,28 @@ namespace Mmorpg.Client.Tests.EditMode
         };
 
         [Test]
+        public void APassingSleeveHoldsOnlyTheUpperCloakLinks()
+        {
+            var down = new float3(0f, -0.2f, 0f);
+            var swing = new float3(0.12f, -0.16f, 0f);
+            var points = Enumerable.Range(0, 6);
+            using var targets = new NativeArray<float3>(points.Select(i => i * down).ToArray(), Allocator.Temp);
+            using var places = new NativeArray<float3>(points.Select(i => i * swing).ToArray(), Allocator.Temp);
+            var near = new ClothCapsule { A = swing, B = 2f * swing, Widest = 0.05f, Role = ClothRoles.Arm };
+            var far = new ClothCapsule { A = swing + 1f, B = 2f * swing + 1f, Widest = 0.05f, Role = ClothRoles.Arm };
+            using var capsules = new NativeArray<ClothCapsule>(new[] { far, near }, Allocator.Temp);
+
+            ClothSprings.ClearSleeve(places, targets, 0, 5, capsules, 0, 1, 1f);
+            Assert.That(places[1], Is.EqualTo(swing));
+            ClothSprings.ClearSleeve(places, targets, 0, 5, capsules, 1, 1, 1f);
+            for (var index = 1; index < 6; index++)
+            {
+                var link = places[index] - places[index - 1];
+                Assert.That(math.distance(link, index <= 2 ? down : swing), Is.LessThan(1e-5f));
+            }
+        }
+
+        [Test]
         public void ThighSupportKeepsLengthAndAllowsMoreSwingAtTheHemThanTheKnee()
         {
             var forward = new float3(0f, 0f, 1f);

@@ -4327,8 +4327,10 @@ what it frames, `figure`, `feet`, `head`, or `waist`. It shows every template an
 texture, and every pair of templates that can meet worn together, in eight
 outfits on both bodies, in the rest pose from four sides and up close, and in
 frames of `Idle`, `Walk`, `Jog`, the five attacks, where the limbs lie farthest
-from rest, and once late in the `Death` fall, which is the only `rare` phase: 35
-views per outfit and body, 560 in all. Every view is named
+from rest, and during the `Death` fall, the only `rare` phase. Frames 14 and
+18 show the hands passing the folding lap from opposite sides. Frame 31
+shows the landing. There are 37 views per outfit and body, 592 in all.
+Every view is named
 `<Outfit>_<Body>_<Pose>_<Camera>`, such as `Linen_Male_Walk03_Y215`.
 
 **The cache.** A view's pictures and numbers are cached below `views` of the

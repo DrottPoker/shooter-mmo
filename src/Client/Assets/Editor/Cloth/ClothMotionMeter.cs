@@ -41,10 +41,10 @@ namespace Mmorpg.Client.Editor
         private readonly WardrobePreview preview;
         private readonly Dictionary<string, Transform> bones;
         private readonly List<Chain> chains = new List<Chain>();
-        private readonly List<Mesh> owned = new List<Mesh>();
         private readonly List<GameObject> measured = new List<GameObject>();
         private readonly List<Skin> limbs = new List<Skin>();
         private readonly List<Cloth> cloths = new List<Cloth>();
+        private Cloth combined;
         private readonly List<(Vector3 Vertex, string Bone, float Depth)> lastPokes = new List<(Vector3, string, float)>();
         private string wornKey;
 
@@ -77,6 +77,22 @@ namespace Mmorpg.Client.Editor
         // Where the last frame that measured them found vertices through the loose cloth: each vertex,
         // the bone it hangs on, and how far it came through.
         public IReadOnlyList<(Vector3 Vertex, string Bone, float Depth)> LastPokes => lastPokes;
+
+        // A hand can disappear entirely inside a skirt without a ray from its own bone crossing it.
+        // Check the rendered fingers, gloves and sleeves against the loose triangles instead.
+        public (bool Left, bool Right) ArmIntersections()
+        {
+            var part = preview.Body.GetComponent<PlayerBodyAppearance>().CombinedRenderer;
+            if (combined == null || combined.Source != part.sharedMesh)
+            {
+                var next = new Cloth(part, 0, bones["LowerArm_L"], bones["LowerArm_R"]);
+                combined?.Dispose();
+                combined = next;
+            }
+
+            combined.Bake();
+            return combined.ArmIntersections();
+        }
 
         public void Dispose()
         {
@@ -345,7 +361,7 @@ namespace Mmorpg.Client.Editor
                 {
                     var mapped = renderer.bones.Select(bone => bone != null && bones.TryGetValue(bone.name, out var own) ? own : null).ToArray();
                     var root = renderer.rootBone != null && bones.TryGetValue(renderer.rootBone.name, out var ownRoot) ? ownRoot : bones["Hips"];
-                    cloths.Add(new Cloth(Copy(renderer.sharedMesh, mapped, root), garment.Layer, owned));
+                    cloths.Add(new Cloth(Copy(renderer.sharedMesh, mapped, root), garment.Layer));
                 }
             }
 
@@ -377,9 +393,10 @@ namespace Mmorpg.Client.Editor
                 }
             }
 
-            foreach (var mesh in owned)
+            combined?.Dispose();
+            foreach (var cloth in cloths)
             {
-                Object.DestroyImmediate(mesh);
+                cloth.Dispose();
             }
 
             foreach (var limb in limbs)
@@ -388,9 +405,9 @@ namespace Mmorpg.Client.Editor
             }
 
             measured.Clear();
-            owned.Clear();
             limbs.Clear();
             cloths.Clear();
+            combined = null;
             chains.Clear();
             wornKey = null;
         }
@@ -638,7 +655,7 @@ namespace Mmorpg.Client.Editor
         }
 
         // A garment's loose cloth as posed: the triangles a chain bone moves, in a grid for the rays.
-        private sealed class Cloth
+        private sealed class Cloth : IDisposable
         {
             private readonly SkinnedMeshRenderer renderer;
             private readonly Mesh baked;
@@ -646,21 +663,51 @@ namespace Mmorpg.Client.Editor
             private readonly bool[] loose;
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly Dictionary<Vector3Int, List<int>> grid = new Dictionary<Vector3Int, List<int>>();
+            private readonly int[] leftArm;
+            private readonly int[] rightArm;
 
-            public Cloth(SkinnedMeshRenderer renderer, int layer, List<Mesh> owned)
+            public Cloth(SkinnedMeshRenderer renderer, int layer, Transform left = null, Transform right = null)
             {
                 this.renderer = renderer;
                 Layer = layer;
+                Source = renderer.sharedMesh;
+                var bones = renderer.bones;
+                var dominant = DominantBones(Source);
+                var all = Source.triangles;
+                var chainBones = bones.Select(bone => bone != null && IsChainBone(bone.name)).ToArray();
+                loose = dominant.Select(index => index >= 0 && chainBones[index]).ToArray();
+                triangles = TrianglesAt(all, loose);
+                if (left != null && right != null)
+                {
+                    leftArm = TrianglesAt(all, VerticesUnder(left));
+                    rightArm = TrianglesAt(all, VerticesUnder(right));
+                    if (leftArm.Length == 0 || rightArm.Length == 0 || triangles.Length == 0)
+                    {
+                        throw new InvalidOperationException("Arm contact needs both forearms and loose cloth.");
+                    }
+                }
+
                 baked = new Mesh { hideFlags = HideFlags.HideAndDontSave };
-                owned.Add(baked);
-                var mesh = renderer.sharedMesh;
-                var dominant = DominantBones(mesh);
-                loose = dominant.Select(bone => bone >= 0 && renderer.bones[bone] != null && IsChainBone(renderer.bones[bone].name)).ToArray();
+
+                bool[] VerticesUnder(Transform elbow)
+                {
+                    var arm = bones.Select(bone => bone != null && bone.IsChildOf(elbow)).ToArray();
+                    return dominant.Select(index => index >= 0 && arm[index]).ToArray();
+                }
+            }
+
+            public Mesh Source { get; }
+
+            public void Dispose() => Object.DestroyImmediate(baked);
+
+            public int Layer { get; }
+
+            private static int[] TrianglesAt(int[] all, bool[] selected)
+            {
                 var kept = new List<int>();
-                var all = mesh.triangles;
                 for (var index = 0; index < all.Length; index += 3)
                 {
-                    if (loose[all[index]] || loose[all[index + 1]] || loose[all[index + 2]])
+                    if (selected[all[index]] || selected[all[index + 1]] || selected[all[index + 2]])
                     {
                         kept.Add(all[index]);
                         kept.Add(all[index + 1]);
@@ -668,10 +715,43 @@ namespace Mmorpg.Client.Editor
                     }
                 }
 
-                triangles = kept.ToArray();
+                return kept.ToArray();
             }
 
-            public int Layer { get; }
+            public (bool Left, bool Right) ArmIntersections() => (Intersects(leftArm), Intersects(rightArm));
+
+            private bool Intersects(int[] arm)
+            {
+                for (var i = 0; i < arm.Length; i += 3)
+                {
+                    var a = vertices[arm[i]];
+                    var b = vertices[arm[i + 1]];
+                    var c = vertices[arm[i + 2]];
+                    foreach (var cell in Cells(a, b, c).allPositionsWithin)
+                    {
+                        if (!grid.TryGetValue(cell, out var list))
+                        {
+                            continue;
+                        }
+
+                        foreach (var index in list)
+                        {
+                            var p = vertices[triangles[index]];
+                            var q = vertices[triangles[index + 1]];
+                            var r = vertices[triangles[index + 2]];
+                            if (Cuts(a, b, c, p, q, r) || Cuts(p, q, r, a, b, c))
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+
+                return false;
+            }
+
+            private static bool Cuts(Vector3 a, Vector3 b, Vector3 c, Vector3 p, Vector3 q, Vector3 r) =>
+                Crosses(a, b - a, p, q, r, out _) || Crosses(b, c - b, p, q, r, out _) || Crosses(c, a - c, p, q, r, out _);
 
             private static bool IsChainBone(string bone)
             {
@@ -694,24 +774,15 @@ namespace Mmorpg.Client.Editor
                     var a = vertices[triangles[index]];
                     var b = vertices[triangles[index + 1]];
                     var c = vertices[triangles[index + 2]];
-                    var low = Cell(Vector3.Min(a, Vector3.Min(b, c)));
-                    var high = Cell(Vector3.Max(a, Vector3.Max(b, c)));
-                    for (var x = low.x; x <= high.x; x++)
+                    foreach (var key in Cells(a, b, c).allPositionsWithin)
                     {
-                        for (var y = low.y; y <= high.y; y++)
+                        if (!grid.TryGetValue(key, out var list))
                         {
-                            for (var z = low.z; z <= high.z; z++)
-                            {
-                                var key = new Vector3Int(x, y, z);
-                                if (!grid.TryGetValue(key, out var list))
-                                {
-                                    list = new List<int>();
-                                    grid[key] = list;
-                                }
-
-                                list.Add(index);
-                            }
+                            list = new List<int>();
+                            grid[key] = list;
                         }
+
+                        list.Add(index);
                     }
                 }
             }
@@ -765,6 +836,13 @@ namespace Mmorpg.Client.Editor
                 }
 
                 return last >= 0f ? (1f - last) * length : 0f;
+            }
+
+            private static BoundsInt Cells(Vector3 a, Vector3 b, Vector3 c)
+            {
+                var low = Cell(Vector3.Min(a, Vector3.Min(b, c)));
+                var high = Cell(Vector3.Max(a, Vector3.Max(b, c)));
+                return new BoundsInt(low, high - low + Vector3Int.one);
             }
 
             private static Vector3Int Cell(Vector3 point)
