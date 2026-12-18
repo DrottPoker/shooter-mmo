@@ -480,6 +480,28 @@ tables. Check the recorded commits, dirty trees and machine warnings before
 comparing runs. For one tier use `tools/Test-Load.ps1 -Scenario playing-1000`
 or the corresponding smaller scenario.
 
+On 2026-12-18 the new tiers ran locally in Release on a Core Ultra 7 270K
+Plus, with the services, generator, PostgreSQL, Redis and an open Unity Editor
+on the same host. All requested bots joined and completed. Each tier exercised
+both abilities, gathering, sales and movement. The table combines the first
+two tiers on `af0c8b98` with the last 1,000 run on `9908ff8a`. The builds
+had uncommitted changes. The worker code was the same in all three.
+
+| Players | Result | Tick p99 ms | Input ack p99 ms | Moving p5 Hz | Poll delay p99 ms | Worker busy | KiB/s per bot |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 250 | Passed | 8 | 97.76 | 14.87 | 1.95 | 8.04% | 10.57 |
+| 500 | Passed | 16 | 90.14 | 14.86 | 4.21 | 16.21% | 15.98 |
+| 1,000 | Failed | 50 | 105.99 | 14.87 | 11.93 | 45.85% | 28.65 |
+
+With four threads at 1,000 the generator missed the 16.67 ms poll limit
+at 22.14 ms, invalidating that run. Two runs with eight threads met the
+poll limit (7.09 and 11.93 ms) and failed only the 33.34 ms worker tick
+limit. Both had a worst-interval p99 in the bucket above 33.34 through
+50 ms. In the last run snapshots cost 171.59 ms/s and movement 101.39 ms/s
+in that interval. Both eight-thread runs carried machine warnings (3.30
+and 4.56 processors of background load before starting). Treat them as
+local stress results and repeat on a quiet host before comparing machines.
+
 On 2026-12-18 the previous 200, 400 and 600 tiers passed on a machine with an Intel
 Core Ultra 7 270K Plus. These are individual local runs of this change on
 top of `15ccc77f`, with an open, idle Unity Editor and the generator, services
