@@ -194,18 +194,15 @@ are not implemented.
   once and was closed.`; without an account session, or after a login on
   another client, it returns to LoginMenu with the reason on the card. A shard
   that shuts down says `The shard shut down. Try joining again in a moment.`
-- While the game service is away, the World goes on: the character walks and
-  fights, and Mobs live and die. A line in the upper middle of the screen says
-  `The server can't save your progress right now. You can still move and
-  fight, but you can't loot, trade or complete quests.` until
-  the game service is back. Everything that the game must save, moving or
-  using items, looting, trading, insurance, quests, gathering, and changing
-  the look, is refused at once with `The server can't save that change right now.
-  Please try again in a moment.`, and that text
-  leaves every window when the game service is back. Deaths, kills for quests,
-  Mob corpses, and spent arrows wait and are saved once the game service is
-  back. When it stays away for two minutes, the shard closes and the client
-  returns to LoginMenu. Sign in again when the service is back.
+- If the game service stops answering, the character can still walk and fight.
+  A short interruption passes without a warning if you take no action that
+  requires saving. Trying to move or use items, loot, trade, buy insurance,
+  update a quest, gather or change your look can then show `The server can't
+  save that change right now. Please try again in a moment.` The message
+  clears from the window when the game service is back. The game then
+  saves pending deaths, quest kills, Mob corpses and spent arrows.
+  If the outage lasts two minutes, the shard closes and the client returns
+  to LoginMenu. Sign in again when the service is back.
   The character enters again where it was last saved, at most
   30 seconds before. A death that could
   never be saved ends the connection with `Your death could not be saved. Your
@@ -1045,7 +1042,10 @@ corpse, and buying or selling at a vendor. The item lands where you drop it and
 the balance changes before the server answers, and you can keep going while up
 to eight moves wait. The server still decides every move. When it rejects one,
 every waiting move is undone, the items jump back and flash red for 1.5 seconds,
-and the game messages say `Item move undone:` with the reason. A new stack from a
+and the game messages say `Item move undone:` with the reason. For a saving
+outage, an open Inventory, Equipment or Bank window shows the refusal in
+place. Otherwise the game messages show the refusal by itself.
+A new stack from a
 split, a purchase, or a partial loot, and the contents of a Bag you just
 equipped, can be used once the server has confirmed them, a fraction of a second
 later. Committed changes update the inventory directly, and opening the Bank or

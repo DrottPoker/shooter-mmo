@@ -406,10 +406,10 @@ What players see: a player on a worker that stops returns to character select wi
 `server_shutdown`, and the character keeps its place and vitals. While GameService is stopped, the
 proxy answers requests for it with 503, no new login or join succeeds, and a worker that stays up
 plays on for its outage tolerance, 120 seconds by default, with everything durable paused, as
-[GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. A restart of GameService
-alone, inside that tolerance, therefore costs the players a saving-paused notice and nothing
-else. For an item, quest or ability change, restart both GameService and
-the workers with the same catalogs. Text-only changes need GameService alone.
+[GameService Outage](SERVICE_FEATURES.md#gameservice-outage) describes. A short GameService restart
+shows no general warning. Players see a message if they try an action that
+requires saving during the outage. For an item, quest or ability change, restart
+both GameService and the workers with the same catalogs. Text-only changes need GameService alone.
 A worker whose catalogs differ from the served ones cannot receive a player.
 Roll back the services and content together, respecting the migration rules
 above. The next Enter World can restore an older compatible set from the
@@ -420,6 +420,12 @@ sends `contentRevision` before enforcing it. Older builds receive
 `client_update_required`. Upgrade GameService and the workers together for the
 required heartbeat field. Later compatible data changes follow
 [Server-First Updates](PROJECT_ARCHITECTURE.md#server-first-updates).
+
+When retiring a UI label, ship the client that no longer reads it first.
+Keep serving the previous compatible text table until older clients that
+read the label are retired. For example, a build that still shows the
+automatic saving warning would display `[ui/world/saving-paused]` if it
+received the new table during an outage.
 
 ### Asset Releases
 
@@ -561,7 +567,7 @@ sees.
 | Crash of | What it leaves | What repairs itself | What to check | What is lost |
 | --- | --- | --- | --- | --- |
 | The worker | Its players' connections time out. At GameService the Shard stays assigned to the dead runtime, and its sessions stay held, so a character cannot join again and the account cannot start another character | The Shard shows offline once the registry lease ended, within 30 seconds. A restarted worker keeps retrying while the previous runtime's lease is live and takes the Shard over then, which releases the old runtime's sessions and tickets at once; without a restart the sessions end when their leases do, within 150 seconds. Players join again once the worker is back | The alerts `SimulationWorkerDown` and `ShardOffline`; `docker compose ps` and the worker's log; `GET /api/shards` after the restart | Place and vitals since the last checkpoint, at most 30 seconds, and the durable work that only the dead process held: arrow shots and quest credits that had not committed. An item action in flight at GameService either committed or did not, and the player sees which after joining |
-| GameService | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with everything durable paused and the players told that saving is paused, then goes on as before when GameService answers, since the session leases outlast the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
+| GameService | Every route answers 503 from the proxy. Players cannot log in or join; a joined player keeps playing | A worker plays on for the outage tolerance, 120 seconds, with durable actions paused and a message only on a refused action, then goes on as before when GameService answers, since the session leases outlast the tolerance. A worker that waited longer stops in order, telling its players `game_service_outage`, and its sessions end by lease or by the replacement that releases them. Work that waits for GameService is retried for up to 600 seconds of GameService answering | `docker compose ps`, GameService's log, `GET /health/ready` through the proxy; the alerts `GameServiceDown`, `WorkerLostGameService`, and, after a long outage, `AbandonedDurableOperations` | Nothing that was committed. An operation that never committed within its horizon is given up and counted in `abandoned_operations`, which is lost progress: a kill credit or a Mob corpse is dropped, and a death ends the session without a lingering body |
 | PostgreSQL | GameService answers `database_unavailable` or 503 for everything that needs the database, and its readiness is 503, so the proxy takes it out of rotation. The workers see server errors, which count as an outage | Connections come back by themselves when the database answers. A transaction that was open rolled back, and an item operation that is repeated with its operation id returns the committed result. Within the outage tolerance the workers go on as after a GameService restart | The database's own log and health; `docker compose run --rm migrate migrate --plan` shows nothing pending; the alerts `GameServiceErrorRate` and `DatabasePoolSaturated`; then `audit` | What the database did not acknowledge; its durability is its configuration, not the service's, and backups are in [Back Up PostgreSQL](#back-up-postgresql) |
 | Redis | The session cache and the distributed rate limits are gone and nothing durable, since Redis never decides item custody, simulation authority, or durable session truth. GameService validates sessions in PostgreSQL and limits per instance. A login or logout writes revocation tombstones to Redis before it commits, so while Redis refuses connections it is answered `session_cache_invalidation_unavailable`, and while Redis stalls only a bounded number at once may wait for it and the rest are answered `auth_busy`. Readiness lists Redis, so it is 503 | The cache refills within its lifetime, 60 seconds, once Redis answers again, and a restarted Redis holds no stale entry that a tombstone would have to guard. The worker does not use Redis | `docker compose ps`; the alerts `RedisFailures` and `LoginsRefusedAsBusy`. With `RedisAcceleration:Enabled=false` GameService never contacts Redis, readiness ignores it, and a deployment loses the session cache, so every authenticated request reads PostgreSQL, and the limits that span instances, which become per instance | Nothing durable |
 

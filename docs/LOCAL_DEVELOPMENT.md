@@ -1007,8 +1007,10 @@ The terminal shows the summary and failures. Both modes select the same checks.
   fixtures, and generated World data run every test project, both Unity suites,
   and the content verifiers. The realtime protocol schema runs the protocol
   verifier, the tool tests, and both Unity suites. Unity client and shared
-  package files run both Unity suites, and their linked .NET code the projects
-  that compile it; a Unity package change adds the dependency policy. Art
+  package files run both Unity suites and any projects that compile their
+  linked .NET code. Changes to C# files under `src/Client/Assets/Scripts` also
+  run `Mmorpg.Shared.Tests` because `UiTextTests` checks every script against
+  the UI text table. A Unity package change adds the dependency policy. Art
   sources and the Blender scripts in `tools/art/blender` run
   `tools/art/Verify-ArtAssets.ps1`, the art pipeline's Python tests in
   `tools/art/blender/tests`, and both Unity suites, because the Editor reads the

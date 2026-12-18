@@ -1,21 +1,19 @@
 using System;
+using System.IO;
 using Mmorpg.Client.Api;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Networking;
 using Mmorpg.Client.Quests;
-using Mmorpg.Client.Ui;
 using Mmorpg.Client.WorldActors;
 using Mmorpg.GameProtocol;
+using Mmorpg.WorldData.Text;
 using NUnit.Framework;
-using TMPro;
 using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The worker tells a joined client whether GameService answers. The session follows it and
-    // announces each change once, the World shows one line while saving is paused, and a refusal
-    // because GameService did not answer leaves every status line once it answers again.
+    // Only a refused action shows a message. The worker's recovery clears that refusal.
     public sealed class GameServiceAvailabilityClientTests
     {
         private const string Unavailable = RealtimeSession.GameServiceUnavailableCode;
@@ -23,7 +21,6 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private RealtimeHubHarness harness;
         private GameObject owner;
-        private UiTheme theme;
         private ApiClient api;
 
         [SetUp]
@@ -31,9 +28,6 @@ namespace Mmorpg.Client.Tests.EditMode
         {
             harness = new RealtimeHubHarness();
             owner = new GameObject(nameof(GameServiceAvailabilityClientTests));
-            theme = ScriptableObject.CreateInstance<UiTheme>();
-            theme.TitleFont = TMP_Settings.defaultFontAsset;
-            theme.BodyFont = TMP_Settings.defaultFontAsset;
             api = new ApiClient(5);
         }
 
@@ -41,7 +35,6 @@ namespace Mmorpg.Client.Tests.EditMode
         public void TearDown()
         {
             UnityEngine.Object.DestroyImmediate(owner);
-            UnityEngine.Object.DestroyImmediate(theme);
             api.Dispose();
             harness.Dispose();
         }
@@ -102,42 +95,26 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
-        public void TheNoticeShowsItsLineWhileSavingIsPausedAndGoesWhenItResumesOrTheSessionEnds()
+        public void AnOutageIsSilentUntilAnActionIsRefused()
         {
-            var notice = owner.AddComponent<SavingPausedNotice>();
-            notice.Initialize(theme, harness.Hub.Session, FixtureTexts.Ui());
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.False, "Outside a session nothing is paused.");
-
             harness.JoinSession();
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.False);
+            var controllers = Compose();
 
             harness.Deliver(Availability(false));
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.True);
+            Assert.That(Shown(controllers), Is.All.EqualTo("none"));
+            harness.Deliver(Availability(true));
+            Assert.That(Shown(controllers), Is.All.EqualTo("none"));
+
+            harness.Deliver(Availability(false));
+            ShowRefusals(controllers, Unavailable);
             Assert.That(
-                notice.LineText,
-                Is.EqualTo("The server can't save your progress right now. You can still move and fight, but you can't loot, trade or complete quests."));
-            Assert.That(
-                owner.GetComponentsInChildren<TextMeshProUGUI>(true),
-                Has.Length.EqualTo(1),
-                "The notice is one line of TextMesh Pro.");
-            Assert.That(
-                owner.GetComponentInChildren<Canvas>(true).sortingOrder,
-                Is.EqualTo(UiLayers.SortingOrder(UiLayer.Notices)));
+                controllers.Quests.LastIntentError,
+                Is.EqualTo("The server can't save that change right now. Please try again in a moment."));
 
             harness.Deliver(Availability(true));
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.False);
-
-            harness.Deliver(Availability(false));
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.True);
-            harness.Deliver(RealtimeProtocol.EncodeServerDisconnect("game_service_outage", "The shard shut down."));
-            notice.Refresh();
-            Assert.That(notice.IsVisible, Is.False);
-            Assert.That(harness.TakeFailures(), Is.EqualTo(new[] { "SIMULATION game_service_outage" }));
+            Assert.That(Shown(controllers), Is.All.EqualTo("none"));
+            Assert.That(harness.Hub.Session.IsJoined, Is.True);
+            Assert.That(harness.TakeFailures(), Is.Empty);
         }
 
         // The inventory, a corpse view, a world interaction such as a vendor, gathering, and the
@@ -196,12 +173,13 @@ namespace Mmorpg.Client.Tests.EditMode
 
         private Controllers Compose()
         {
-            var texts = FixtureTexts.Messages();
+            var texts = TextCatalog.Create(new[] { FixtureTexts.CommittedTable(TextTableIds.Messages) });
             var session = harness.Hub.Session;
             var clientSession = new ClientSession(RealtimeHubHarness.Settings);
             var recovery = new ClientSessionRecovery(clientSession, session, new ClientNotices(() => 0f));
             var inventory = owner.AddComponent<InventoryClientController>();
-            inventory.Initialize(api, harness.Hub.Items, session, clientSession, recovery, null, texts);
+            inventory.Initialize(api, harness.Hub.Items, session, clientSession, recovery,
+                File.ReadAllText(FixtureItemCatalog.RuntimePath), texts);
             var corpses = owner.AddComponent<CorpseClientController>();
             corpses.Initialize(harness.Hub.Corpses, session, inventory, texts);
             var actors = owner.AddComponent<WorldActorClientController>();

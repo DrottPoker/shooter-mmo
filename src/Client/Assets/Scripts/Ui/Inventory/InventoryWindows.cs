@@ -776,7 +776,15 @@ namespace Mmorpg.Client.Ui
             rollbackMarkUntil = Time.unscaledTime + RollbackMarkSeconds;
             var onlyUses = rollback.Operations.Count > 0
                 && rollback.Operations.All(operation => !operation.IsExternal && operation.Kind == RealtimeItemOperationKind.Use);
-            if (!onlyUses)
+            if (!onlyUses && rollback.Error.Code == RealtimeSession.GameServiceUnavailableCode)
+            {
+                // A visible inventory status already explains why the move failed.
+                if (!IsInventoryOpen && !IsEquipmentOpen && !(IsStorageOpen && storageContext == InventoryContextKind.Bank))
+                {
+                    Say(rollback.Error.ToDisplayMessage(Texts));
+                }
+            }
+            else if (!onlyUses)
             {
                 Say(Text("ui/inventory/item-move-undone", MessageArgument.Text("reason", rollback.Error.Message)));
             }

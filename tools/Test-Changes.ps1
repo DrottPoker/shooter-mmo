@@ -148,6 +148,8 @@ $rules = @(
         Checks = @("unity", "deps"); Reason = "the Unity packages" },
     @{ Pattern = '^src/Client/Assets/Art/'
         Checks = @("unity", "art"); Reason = "exported art" },
+    @{ Pattern = '^src/Client/Assets/Scripts/.*\.cs$'
+        Checks = @("owner", "unity", "test:Mmorpg.Shared.Tests"); Reason = "UiTextTests compares all client script keys with the UI text table" },
     @{ Pattern = '^src/Client/'
         Checks = @("owner", "unity"); Reason = "the Unity client" },
     # Only the Python run reads the test files themselves; Unity writes and reads the fixtures
