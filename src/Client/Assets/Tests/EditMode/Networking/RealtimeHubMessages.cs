@@ -104,7 +104,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 entityId,
                 RealtimeEntityKind.Player,
                 persistentId,
-                "Ã–dla",
+                "Ödla",
                 archetypeId,
                 1200,
                 PlayerState(),
@@ -263,7 +263,7 @@ namespace Mmorpg.Client.Tests.EditMode
                         CorpseExpiresAt,
                         false,
                         true,
-                        RealtimeCorpseSource.Character("Ã–dla"),
+                        RealtimeCorpseSource.Character("Ödla"),
                         "corpse.player",
                         null)
                 });
@@ -278,7 +278,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 -1,
                 4,
                 CorpseExpiresAt,
-                RealtimeCorpseSource.Character("Ã–dla"),
+                RealtimeCorpseSource.Character("Ödla"),
                 "corpse.player",
                 0,
                 1,

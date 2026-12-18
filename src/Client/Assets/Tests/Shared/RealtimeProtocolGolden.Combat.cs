@@ -50,7 +50,7 @@ namespace Mmorpg.SharedTests
                 () => RealtimeProtocol.EncodeCombatIntentResult(CombatIntentResultModel(
                     succeeded: false,
                     targetEntityId: 0,
-                    error: new RealtimeError(RealtimeCombatErrorCodes.TargetDead, "MÃ¥let Ã¤r redan dÃ¶tt âœ“"))));
+                    error: new RealtimeError(RealtimeCombatErrorCodes.TargetDead, "Målet är redan dött ✓"))));
             r.Vector("Combat/CombatantState/alive", state, () => RealtimeProtocol.EncodeCombatantState(CombatantStateModel()));
             r.Vector(
                 "Combat/CombatantState/dead",
