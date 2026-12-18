@@ -3,7 +3,7 @@
 This document is the product source of truth: what the game is, its setting and
 world, progression, movement, buildings and underground, combat, PvP and crime,
 professions and economy,
-UI principles, and the MVP with its slices. Item, inventory, currency, vendor,
+UI principles and the MVP. Item, inventory, currency, vendor,
 and death rules are in
 [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md), the
 world actor model of NPCs, Mobs, and resource nodes is in
@@ -15,66 +15,14 @@ from the server's side in [Service Features](SERVICE_FEATURES.md).
 
 ## Status
 
-Implemented:
+For the current game, see [Status By Area](PROJECT_OVERVIEW.md#status-by-area).
+For the intended first play loop and what can wait, see the [MVP](#mvp)
+and [Deferred Features](#deferred-features).
 
-- Accounts with several characters, a body model and look chosen at character
-  creation, and Shard selection with one active session per character.
-- Click-to-move movement that wades through water and stops at deep water, the
-  orbit camera, and the right-click world menu with Examine.
-- [Buildings that open](#buildings-and-underground) when the character comes
-  close, above the character's storey or the one it climbs to, with their walls
-  cut on the camera's side.
-- The item foundation: inventory, equipment, Bags, the Bank, Recovery Storage,
-  insurance, carry weight, the death partition, and corpses.
-- One currency, Gold, and one NPC vendor.
-- Gathering from shared resource nodes: Mining Iron Veins with a pickaxe and
-  Woodcutting Oak Trees with a Woodcutting Axe, without profession experience.
-- Target-based auto attack with four weapons: the Training Shortbow (Ranged,
-  spends arrows), the Iron Sword (Melee, one hand, and a second one in the off
-  hand makes a [dual wielder](#dual-wield)), the Iron Greataxe (Melee, both
-  hands), and the Oak Staff (Magic, spends mana). Attacks wind up per
-  weapon family, equipment changes hold attacks briefly, health and mana
-  regenerate out of combat, dead characters respawn, and player versus player
-  follows the Shard's rule set. All damage is Normal.
-- [Gear stats](#gear-stats): items carry stats, a character's stats are its
-  base values plus its gear, and they decide every hit through Power, critical
-  hits, dodging, blocking, Armor, Magic Defense, and Penetration. Items show
-  their stats and their [Gear Power](#gear-power), and the Equipment window
-  shows the character's.
-- Mobs that patrol, detect players, chase, attack, and walk home past their
-  leash, with loot, corpses, and respawn: the Frostwolf and the Frostwolf Alpha
-  boss. The first player who damages a Mob tags it and alone may loot it,
-  while the Frostwolf Alpha gives every player who damaged it a loot roll of their
-  own.
-- A durable character level that gates equipment. Characters gain experience
-  from Mob kills and quest rewards and level up, with an experience bar and a
-  level-up on screen.
-- Worn clothes, armor, weapons, and shields show on the body, and a gathering
-  tool shows in the hands while it is used, as
-  [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md) describes.
-- A character whose player leaves or loses the connection stays in the world
-  for 20 seconds, longer while it is attacked, and its player resumes it by
-  coming back in time, as
-  [Logout And Disconnect Rules](#logout-and-disconnect-rules) describes.
-
-Planned, as this document describes: abilities and the ability bar,
-elemental damage and resistances, threat, healing abilities with Healing
-Power, potions, food, and drinking, movement impairments, Movement Speed,
-talents, an editor for Mob combat profiles, profession levels and crafting, the
-other gathering professions, open-topped underground places and the transition
-that leads there, tunnels whose ground above fades, gameplay rule areas with
-their own body times, the hostile flag
-and criminal reputation, achievements and the cloaks they reward, and player
-trading. Quests have their own document,
-[Quest System Design](QUEST_SYSTEM_DESIGN.md), with its own status, and so do
-abilities, in [Ability System Design](ABILITY_SYSTEM_DESIGN.md), and parties,
-chat, and friends, in [Social System Design](SOCIAL_SYSTEM_DESIGN.md). The status
-of the whole project is in [Project Overview](PROJECT_OVERVIEW.md).
-
-Each section says what of it is implemented. Its rules are grouped as
-**Decided** product rules, **Proposed** baselines that fit the decisions and
-still need prototypes and playtests before they are locked, and **Open**
-questions. Numbers are starting values for tuning, not final balance.
+Each section distinguishes implemented behavior from planned work.
+**Decided** rules describe the intended game. **Proposed** rules need
+prototypes or playtests. **Open** questions still need a decision. Numbers
+are starting values for tuning.
 
 ## Core Decisions
 
@@ -200,8 +148,8 @@ and one active session per character.
 - The World is the shared map and content. Players choose a Shard, a copy of
   the World's simulation that may have its own rule set. There are no realms.
 - Accounts, characters, items, the Bank, currency, progression, professions,
-  quest state, and reputation are global across every region and Shard, and so
-  are the later marketplace, friends, guilds, and private messages.
+  quest state, reputation, friends and private messages are global across
+  regions and Shards. The same scope applies to the planned marketplace and guilds.
 - Live state belongs to one Shard: positions, combat, NPCs and Mobs, resource
   node charges, interactions, live corpses, encounters, local world events,
   loot containers in the world, and parties and the chat of the Shard.
@@ -796,8 +744,9 @@ Implemented: [Auto Attack](#auto-attack), [Dual Wield](#dual-wield) without
 on-hit effects, [Health, Death, And Respawn](#health-death-and-respawn),
 [Equipment Changes](#equipment-changes), [Defense](#defense), and the first
 five steps of the [Damage Calculation Order](#damage-calculation-order), with
-Normal damage only. Everything else in this section is planned. The implemented behavior and its current
-values are in [Combat](GAME_FEATURES.md#combat).
+Normal damage only. See [Healing](#healing) for healing rules,
+[Ability System Design](ABILITY_SYSTEM_DESIGN.md#status) for the current
+abilities and [Combat](GAME_FEATURES.md#combat) for how to play.
 
 ### Auto Attack
 
@@ -891,10 +840,9 @@ values are in [Combat](GAME_FEATURES.md#combat).
 - Every death, of a Mob or a player, produces one authoritative death event that
   records its killer, a Mob or a character, for audit and for future reputation
   rules.
-- Mana potions restore mana. How potions, food, and drinking let a character
-  recover is in [Magic And Mana](#magic-and-mana) and
-  [Combat Cost By Style](#combat-cost-by-style); none of them is implemented
-  yet.
+- [Magic And Mana](#magic-and-mana) covers potion use and planned recovery
+  between fights. [Combat Cost By Style](#combat-cost-by-style) compares
+  the resources each style needs.
 
 ### Equipment Changes
 
@@ -914,9 +862,8 @@ values are in [Combat](GAME_FEATURES.md#combat).
   Topping up or splitting the equipped arrow stack keeps the same item and does
   not lock. While an item operation that may change equipment runs, attacks wait
   for its result.
-- Movement stays available during the lockout, and so will consumables, so a
-  player can still reposition or drink a potion while switching.
-- Abilities and spells follow the same lockout once they exist.
+- The lockout also applies to abilities. Players can still move or use a
+  [consumable](ABILITY_SYSTEM_DESIGN.md#consumables) while switching.
 
 ### Combat Styles
 
@@ -997,7 +944,7 @@ the leather armor and the Heater Shield carry, as
 
 ### Threat
 
-Implemented: not yet. Until threat tables exist, a Mob whose target dies or
+Threat tables are planned. Until then, a Mob whose target dies or
 becomes invalid turns to the attacker that dealt it the most damage, as
 [Mobs And Encounters](#mobs-and-encounters) describes.
 
@@ -1251,34 +1198,30 @@ with drinking for mana, no style gets free recovery during a fight.
 
 ## Mobs And Encounters
 
-Implemented: the Frostwolf, the Frostwolf Alpha boss, and the defensive Wary Frostwolf
-with the Mob rules below, one attack each, and no abilities. How a Mob is
-defined, scheduled, and
-respawned is in [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md), and
-the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
+The [current Mobs](GAME_FEATURES.md#mobs-in-the-development-worlds) cover
+aggressive, defensive and passive behavior. See
+[NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md#mob-profiles)
+for profiles and [Mob Brains](SERVICE_FEATURES.md#mob-brains) for the
+worker's state transitions.
 
 ### Decided
 
-- A Mob spawns, idles or patrols, detects nearby players, moves toward its
-  target, attacks, takes damage, dies, drops loot, and respawns after a delay.
-- An aggressive Mob, such as a wolf, attacks a living player it can see within
-  its detection range. A defensive Mob fights only once it is attacked. An
-  attack always starts a fight, also one that the Mob dodges and that deals no
-  damage.
+- A Mob spawns, idles or patrols, takes damage and respawns after death.
+  Its behavior depends on its brain. An aggressive Mob attacks a living
+  player it detects in sight. A defensive Mob waits for an attack. Both
+  fight back even if they dodge the attack. A passive Mob flees instead,
+  stays vulnerable and never attacks.
 - Every Mob has a level, which decides the experience the Mob is worth, as
   [Progression And Roles](#progression-and-roles) describes. The level changes
   no combat value; the Mob's author sets both. How strong a Mob is, is a
   separate number, its [Mob Power](#mob-power), so two Mobs of one level may
   differ in strength.
-- A nameplate over every living Mob near the player shows its name, its level,
-  and its health as a bar with the numbers in it. The bar is red for an
-  aggressive Mob and yellow for a defensive one, so players see which Mobs
-  attack on sight. The bar slides to a new value quickly instead of jumping, so
-  a hit reads as a hit.
-- A Mob gives up and walks home when it is farther than its leash range from
-  where the fight started, or when it neither hit nor was hit for a while. It
-  cannot be damaged on the way and arrives with full health, so it cannot be
-  pulled away and shot down for free. A patrolling Mob then resumes its patrol.
+- A [nameplate](GAME_FEATURES.md#combat) shows a Mob's level, health,
+  aggression and whether another group has the tag.
+- A fighting Mob gives up when it exceeds its leash range or goes too
+  long without hitting or being hit. It returns home invulnerable, recovers
+  its health and resumes its routine. A passive Mob that flees keeps its
+  damage and tag.
 - Until threat tables exist, a Mob whose target dies or becomes invalid turns
   to the valid attacker that dealt it the most damage, then to the nearest
   player it detects, and otherwise walks home.
@@ -1287,15 +1230,9 @@ the wolves' behavior in [Combat](GAME_FEATURES.md#combat).
   wolf pelts that the vendor buys. Normal Mob corpses are short-lived, and a
   boss can keep a durable corpse like a player's; the corpse rules are in
   [Mob Corpse Lifecycle](INVENTORY_AND_DEATH_LOOT_DESIGN.md#mob-corpse-lifecycle).
-- The first damaging hit tags a Mob for the attacker and their party at
-  that instant. Other players see a grey nameplate and may still fight it.
-  The tag clears when the Mob gives up and walks home.
-- Kill credit requires a character in the World within 100 m of the Mob at
-  death. A Mob that credits nobody leaves its item drops open to everyone.
-  [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) defines the recipients,
-  the experience split and how players share the loot.
-- Selected world bosses have no tag. Damage dealers and qualifying healers
-  within the same range receive individual credit and personal loot.
+- [Shared Kills](SOCIAL_SYSTEM_DESIGN.md#shared-kills) defines the tag,
+  kill credit, experience split and party loot. Selected bosses use
+  individual contribution, including qualifying healing.
 - The Frostwolf Alpha is the first boss: stronger than a wolf, slower to return,
   with a durable corpse, and with contributor credit.
 - Player and Mob values are tuned together: the starting weapon values keep a
@@ -1824,19 +1761,12 @@ the unsafe area are not yet rule areas.
 
 ### MVP Slices
 
-The MVP is built in named slices:
-
-| Slice | Status | Scope |
+| Part of the loop | Rules | Manual check |
 | --- | --- | --- |
-| Project foundation | Complete | Repository structure, backend solution, local infrastructure, configuration, and canonical topology |
-| Account, character, and Shard join | Complete | Registration, login, characters, placement, exact-runtime tickets, and one active session per character |
-| Unity connection and movement | Complete | Unity API and UDP flow, entity lifecycle, spatial interest, click-to-move with client-planned paths, prediction, reconciliation, interpolation, and checksummed collision |
-| SimulationWorker performance baseline | Complete | Headless stress clients, active bots, visibility and packet reuse, bounded backpressure, and repeatable baselines |
-| Items, inventory, equipment, and carry weight | Complete | The slot inventory, equipment with the ammunition slot, Bags, the Bank, Recovery Storage, carry weight and encumbrance, item policies, and insurance, as [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md) decides them |
-| Vendor and gathering | Complete | One NPC vendor, persistent Gold, shared resource nodes gathered with a tool in the Tool slot, gathering through the item transaction service, and buying from and selling to the vendor |
-| Target-based combat and simple Mob | Complete | Ranged, Melee, and Magic weapons with consumed ammunition or mana, target selection and auto attack, health and Normal damage, authoritative death events, aggressive Mobs with live loot, and a boss with a durable corpse |
-| Death, Recovery, and corpse looting | Complete | The death partition, Recovery Storage, durable and live corpses, concurrent looting, Bag swaps, Loot all, insurance, and the combat death producer |
-| Gameplay rule areas and presence lifecycle | Partly complete | Done: a body that stays 20 seconds everywhere after a leave or a lost connection, also across a logout or a new login, kept longer by every hit, and reconnect to the same body. Deferred until a larger authored map exists: content-authored Safe City and Open Risk rule areas, instant logout in the Safe City, and a five-minute body in the Open Risk area |
+| Join and return | [Account rules](#account-and-character-rules) and [disconnects](#logout-and-disconnect-rules) | [Join](MANUAL_TESTING.md#register-create-and-join) and [reconnect](MANUAL_TESTING.md#a-lost-connection) |
+| Prepare and travel | [Movement](#movement-and-camera) and [rule areas](#gameplay-rule-areas) | [Inventory](MANUAL_TESTING.md#inventory-and-equipment) and [movement](MANUAL_TESTING.md#movement-and-camera) |
+| Gather and sell | [Professions](#professions) and [economy](#economy) | [Gathering](MANUAL_TESTING.md#gathering) and [vendor](MANUAL_TESTING.md#vendor) |
+| Fight, die and recover | [Combat](#combat-model) and [death partition](INVENTORY_AND_DEATH_LOOT_DESIGN.md#player-death-partition) | [Combat](MANUAL_TESTING.md#combat) and [loot](MANUAL_TESTING.md#corpses-and-loot) |
 
 ## Deferred Features
 
@@ -1844,8 +1774,7 @@ These do not block the first playable MVP:
 
 - The civilized and wilderness rule-area split.
 - The hostile flag, criminal reputation, and bounty hunting.
-- Parties, chat, friends, private messages, and guilds, as
-  [Social System Design](SOCIAL_SYSTEM_DESIGN.md) describes.
+- [Guilds and other deferred social features](SOCIAL_SYSTEM_DESIGN.md#deferred-work).
 - An auction house, direct player trading, and regional markets.
 - Crafting and professions beyond the first gathering loop.
 - Advanced Mobs and bosses beyond the first boss.

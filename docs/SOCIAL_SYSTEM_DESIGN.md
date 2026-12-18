@@ -12,10 +12,9 @@ and quest credit is in
 
 ## Status
 
-The [first six slices](#first-slices) are playable. Parties, shared rewards,
-Shard chat, account friendships, presence, blocking, private conversations
-and Shard invitations are **Implemented**. Reports remain planned. [Decisions](#decisions) are settled.
-The values in **Proposed** sections are starting points for playtests.
+See [First Slices](#first-slices) for implemented features and the
+remaining reporting work. [Decisions](#decisions) are settled. Values in
+**Proposed** sections are starting points for playtests.
 
 ## Goals
 
@@ -110,7 +109,7 @@ when its worker restarts.
   counts from the next tag. Leaving, removal and disbanding cannot take a
   character off the list.
 - At death the worker credits each listed character in the World on that Shard
-  within the [kill credit range](GAME_DESIGN.md#mobs-and-encounters), even if
+  within the [kill credit range](../content/README.md#combat-rules), even if
   the character dealt no damage. It checks each character independently, so
   the tagger can be out of range without costing anyone else the kill.
 - The worker uses that same set for quest objectives, experience and loot.
@@ -280,23 +279,20 @@ called world chat, because several Shards run the same
 
 **Implemented**
 
-- The chat window sits in the lower left corner, one list with a color per
-  channel and a filter per channel. Like every window it fits each screen size.
-- `Enter` opens the input field with the channel used last, and `Enter` again
-  sends and gives the keyboard back to the World. `Escape` leaves the field and
-  keeps its text.
+[Shard Chat](GAME_FEATURES.md#shard-chat) describes the controls, channel
+filters and speech bubbles.
+
+- A message has one color per channel. Say bubbles and chat lines share
+  the same delivery, filters and blocks.
 - A right-click on a message offers `Invite to party` for the usual visible
   target and `Silence for this session`. The latter hides future messages and
   invitations from that account for the simulation session, including a
   reconnect. `Unsilence all` clears the filter. The limit is 200 accounts.
   A message must still be in the worker's evidence window to silence its
   sender. The client never receives the sender's account id.
-- Say also appears in a speech bubble above a visible speaker. Players can
-  turn bubbles off and keep reading Say in the window. Both views use the
-  same delivered message and respect the Say filter and blocks.
-- A player can also open the [Social window](GAME_FEATURES.md#social-window)
-  from a sender's name to add a friend or confirm a permanent block.
-  Private messaging and reports are planned.
+- The [Social window](GAME_FEATURES.md#social-window) supports friend
+  requests, blocks and [private messages](GAME_FEATURES.md#private-messages).
+  [Reporting](#reporting-a-message) is planned.
 
 ## Friends And Private Messages
 
@@ -611,13 +607,14 @@ does not depend on a report succeeding.
 
 ## When A Part Is Down
 
-The table includes planned reporting.
+These are the current failure modes. [Reporting](#reporting-a-message)
+remains a proposal.
 
 | Down | Still works | Does not work |
 | --- | --- | --- |
-| SocialService | Parties, shared kills, all Shard channels, Shard reports, confirmed blocks and session silencing | Friends, presence, private messages, private reports, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
-| SimulationWorker | Friends, the social connection, private messages and private reports | The affected Shard, its parties, chat and recent message evidence. Friends lose the Shard location once GameService detects the outage. |
-| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, Shard invitations, name lookups, new moderation cases and Shard filter updates. Unverified social connections close at the deadline. |
+| SocialService | Parties, shared kills, all Shard channels, confirmed blocks and session silencing | Friends, presence, private messages, new invitations between Shards and permanent block changes. The client shows the outage and retries with a growing wait of up to 30 seconds. |
+| SimulationWorker | Friends, the social connection and private messages | The affected Shard, its parties and chat. Friends lose the Shard location once GameService detects the outage. |
+| GameService | Parties, Shard chat and cached filters within the worker's [outage tolerance](SERVICE_FEATURES.md#gameservice-outage). Connected friends can message during the [heartbeat grace period](#the-social-heartbeat). | New social connections, confirmed locations, Shard invitations, name lookups and Shard filter updates. Unverified social connections close at the deadline. |
 
 A failure of SocialService never blocks a login, a join, or the client's start,
 and no message about it covers the World.

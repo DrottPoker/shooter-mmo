@@ -4,6 +4,15 @@ How to set up a development machine, run the backend services and the Unity
 client, check a change, and carry it through a pull request. How to try each
 feature by hand is in [Manual Testing](MANUAL_TESTING.md).
 
+- [Start the stack](#backend-services), [check health](#health-checks),
+  [stop services](#stop-the-services) or [troubleshoot](#troubleshooting).
+- [Open Unity](#unity-client), [build a player](#build-the-client) or
+  [simulate a bad network](#run-on-a-bad-network).
+- [Check a change](#checks-for-a-change), [run Unity tests](#run-the-unity-tests)
+  or [complete a pull request](#pull-request-workflow).
+- [Run the production-like stack](#run-the-production-like-stack) or
+  [manage the database](#operations).
+
 ## Requirements
 
 - .NET SDK 10.0.301 or newer within .NET 10. `global.json` pins `10.0.301` with
@@ -52,8 +61,9 @@ on Windows every new connection to `localhost` first waits about two seconds for
 `.env` selects no topology. The worker, fleet, node, shard, and World of a
 worker live together in `src/Server/SimulationWorker/Config/appsettings.json`,
 and GameService owns the fleet, node, and shard topology in
-`src/Server/GameService/Config/appsettings.json`. The non-secret defaults of
-both services live in their `Config` folders;
+`src/Server/GameService/Config/appsettings.json`. GameService and the worker keep their
+non-secret defaults in their `Config` folders. For SocialService see
+[Social API](SERVICE_FEATURES.md#social-api).
 [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults) describes
 the options.
 
@@ -156,10 +166,8 @@ SocialService. The second command rebuilds it and checks the connection.
 ./tools/LocalStack.ps1 Start Social
 ```
 
-`./tools/LocalStack.ps1 Stop` stops the managed servers, with GameService last.
-It leaves the database containers running. Use `docker compose stop` when no
-other local work needs them. To pick up changes to the game or workers,
-stop the servers and start again.
+See [Stop The Services](#stop-the-services) before switching to manual
+processes or restarting after changes to GameService or the workers.
 
 For individual processes in separate terminals, use the commands below
 with [local infrastructure](#local-infrastructure) running. Their launch
@@ -274,14 +282,11 @@ describes.
 
 ### Content The Services Load
 
-- Both services read the content they need from their build output, where the
-  build copies it from `content` and `src/Shared/WorldData/Generated`: the World
-  manifests, the actor catalog, the World spawns and collision chunks, the
-  compiled item and ability catalogs,
-  the combat rules, the character appearance content, the progression rules,
-  and the development item packages.
-  [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults)
-  describes the options that point a deployment at other copies.
+- GameService and SimulationWorker read content from their build output.
+  The build copies the required files from `content` and
+  `src/Shared/WorldData/Generated`. See [Game Content](../content/README.md#layout)
+  for sources and [Configuration Defaults](SERVICE_FEATURES.md#configuration-defaults)
+  for overrides.
 - Startup validates all of it and stops before any player is admitted when
   something is wrong.
 - After a content change, compile it as
@@ -361,17 +366,23 @@ Expected result: an IPv4 and possibly an IPv6 listener on port 27015.
 
 ### Stop The Services
 
-Press Ctrl+C in each service terminal. GameService stops at once in
-Development, where `Http:ShutdownDrainSeconds` is 0; elsewhere it first serves
-on through the drain, as [Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown)
-describes. A worker stopped this way marks its shard offline at once; a worker that ends without it leaves the shard online
-until the worker heartbeat timeout passes. `docker compose stop` stops
-PostgreSQL and Redis and keeps the data.
+Run `./tools/LocalStack.ps1 Stop` from the checkout that started the stack.
+It stops the managed processes with GameService last. Run
+`./tools/LocalStack.ps1 Status` to check that each service is offline.
+For work on SocialService alone, follow [social maintenance](#backend-services).
+
+For a manual launch, press Ctrl+C in each service terminal, leaving
+GameService until last. A clean worker stop marks its Shard offline.
+After an unexpected exit, the Shard stays online until the heartbeat
+timeout. See [Orderly Shutdown](SERVICE_FEATURES.md#orderly-shutdown).
+
+Both methods leave the database containers running. When no other local
+work needs them, `docker compose stop` stops PostgreSQL and Redis and keeps
+the data.
 
 ## Run The Production-Like Stack
 
-The services run as two `dotnet run` processes in the Development environment. The
-production-like stack runs the server images in the Production environment, behind a TLS
+The production-like stack runs the server images in the Production environment, behind a TLS
 proxy, with PostgreSQL and Redis that have passwords and publish no port: the way a deployment
 runs them. It runs on this machine only and assumes no real host. [Deployment](DEPLOYMENT.md)
 describes the stack, every setting, and what a real deployment needs on top. It shares no
@@ -453,15 +464,11 @@ script compilation finish. With GameService and a worker running, open
   cannot change it. The timeouts and how long the client tries to restore a
   lost connection come from `Assets/Content/Config/ClientConfig.asset`;
   [Configuration](UNITY_CLIENT_ARCHITECTURE.md#configuration) describes both.
-- After a change to the realtime protocol, the shared simulation, or the
-  transport, exit Play Mode, restart SimulationWorker, and rebuild every
-  player, so that every process runs the same code. GameService refuses the
-  join of a client whose protocol version, simulation revision, or collision
-  data is not the worker's, with `incompatible_protocol`, `shard_not_updated`,
-  `incompatible_simulation`, or `incompatible_world_data`, as
-  [Versioning](REALTIME_PROTOCOL.md#versioning) describes. The Editor always
-  runs the code of its project, so only a restarted worker or a player build of
-  another commit meets one.
+- After changing the protocol, simulation or transport code, exit Play Mode,
+  rebuild affected players and restart the local servers. For mixed builds,
+  check [Versioning](REALTIME_PROTOCOL.md#versioning). A worker can support
+  an explicitly reviewed older wire version. Simulation and World collision
+  revisions still have to match.
 - Player builds go to the ignored `Builds` folder below `src/Client`, as
   [Build The Client](#build-the-client) describes, and are never committed.
 - Run the Unity tests as [Run The Unity Tests](#run-the-unity-tests) describes.
@@ -872,13 +879,10 @@ not a bound to raise.
 
 ## Repository Quality Checks
 
-CI runs the full quality gate for every pull request, split into parallel jobs
-that [Backend Tests](../tests/README.md#continuous-integration) describes: the
-backend checks and unit tests, the PostgreSQL and Redis integration tests, the
-monitoring configuration, the build of the server images, and both Unity
-suites. A pull request that changes only documentation skips the gate, as
-[Documentation Changes](../tests/README.md#documentation-changes) describes.
-Run the whole gate locally in one command:
+[Continuous Integration](../tests/README.md#continuous-integration) lists
+the jobs and [Documentation Changes](../tests/README.md#documentation-changes)
+explains when CI can skip them. Use [Checks For A Change](#checks-for-a-change)
+for normal development. To run the full local gate when requested, use
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1 -All
@@ -945,7 +949,7 @@ Expected result:
   service has a health check, a restart policy, and a read-only root file
   system, Git ignores the secrets file, the build context holds no client, art,
   or tests, and the secrets generator makes distinct random secrets and prints
-  none. It needs Docker Compose and starts nothing. CI also builds both server
+  none. It needs Docker Compose and starts nothing. CI also builds the server
   images in the job `Server images`, which no local check repeats; starting the
   stack builds them.
 - Restore accepts every committed `packages.lock.json`, format reports no file
@@ -969,8 +973,7 @@ repository build settings away from them.
 
 ### Checks For A Change
 
-CI runs the full gate for every pull request, so a task does not run it after
-every change. Check at three levels instead:
+Choose the checks that fit each stage.
 
 1. While changing code, run the tests that cover it: one test project, narrowed
    with `--filter "FullyQualifiedName~<Class>"` when that is faster, or one
@@ -982,8 +985,8 @@ every change. Check at three levels instead:
    powershell -NoProfile -ExecutionPolicy Bypass -File tools/Test-Changes.ps1 -Compact
    ```
 
-3. CI runs the full gate. `tools/Test-Changes.ps1 -All` runs the same checks
-   locally in one command.
+3. The pull request runs the [CI gate](../tests/README.md#continuous-integration)
+   unless it qualifies for the [documentation exception](../tests/README.md#documentation-changes).
 
 `Test-Changes.ps1` compares the checkout with its merge base with
 `origin/development`: committed and uncommitted changes and untracked files.
@@ -1026,9 +1029,8 @@ The terminal shows the summary and failures. Both modes select the same checks.
   files of the production-like stack, its Compose files, Dockerfile,
   `.dockerignore`, scripts, and weekly workflow, and `.gitignore` run
   `tools/Verify-Deployment.ps1`.
-  Documentation runs nothing, except a Markdown file that a test reads, such as
-  `docs/MONITORING.md` and the generated list of a World's rooms,
-  `content/worlds/<world-id>/rooms/room-list.md`, which have rules of their own.
+  [Documentation Changes](../tests/README.md#documentation-changes) lists
+  the Markdown files that tests consume and the rules that select them.
   Shared build, format, and test settings and the script itself run the full
   gate, and so does a file that no rule matches. A content compiler's verifier
   runs whenever its tool project is selected, and every changed PowerShell
@@ -1109,11 +1111,12 @@ lock file, so CI fails at the locked restore with `NU1004`. Refresh all lock
 files on the pull request branch before review, then run the backend gate:
 
 ```powershell
-gh pr checkout <number>
+gh pr checkout "<number>"
 dotnet restore Mmorpg.slnx --force-evaluate
 dotnet restore Mmorpg.slnx --locked-mode
 git add -- '*packages.lock.json'
 git commit -m "Refresh NuGet lock files"
+./tools/Test-Changes.ps1 -Compact
 git push
 ```
 
@@ -1132,11 +1135,12 @@ as `AGENTS.md` describes under Branches and Task Workflow. Two scripts carry a
 pull request from opened to merged and cleaned up without anyone watching it.
 Both need the GitHub CLI signed in and run in Windows PowerShell 5.1.
 
-Wait until the pull request is ready or needs work, from the checkout that has
-its branch checked out:
+Run the following commands in the task checkout. Replace `<number>` with
+the pull request number and supply a descriptive merge subject. Wait until
+the pull request is ready or needs work.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Wait-PullRequest.ps1 -Number <number>
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Wait-PullRequest.ps1 -Number "<number>"
 ```
 
 The script polls GitHub every 30 seconds and returns as soon as there is
@@ -1169,7 +1173,7 @@ the review threads decide. `-NoWait` evaluates once and never posts.
 Merge the ready pull request and clean up:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/Complete-PullRequest.ps1 -Number <number> -Subject "Merge the <what the change does>"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/Complete-PullRequest.ps1 -Number "<number>" -Subject "Merge the <what the change does>"
 ```
 
 The script reads the pull request head once, checks readiness for exactly that
@@ -1710,7 +1714,7 @@ project, the CI runner, and the documentation. Upgrade it in a focused branch:
    batch mode, so no dialog stops it. Replace the version and the paths:
 
    ```powershell
-   & "C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe" -batchmode -projectPath <worktree>\src\Client -quit -logFile <scratch>\upgrade.log
+   & "C:\Program Files\Unity\Hub\Editor\<version>\Editor\Unity.exe" -batchmode -projectPath "<worktree>\src\Client" -quit -logFile "<scratch>\upgrade.log"
    ```
 
    Unity rewrites `ProjectVersion.txt`, `manifest.json`, `packages-lock.json`,
@@ -2058,23 +2062,22 @@ object with `outcome` (`clean`, `violations`, or `failed`), `exitCode`,
 GameService refuses to start when a catalog change would invalidate live item
 state, and the error names the affected definition, equipment slot, tier, or
 character setting. On a local development database the alternative to an
-explicit data migration is a reset. It deletes every local account, character,
-item, corpse, and Recovery delivery.
+explicit data migration is a reset. **This deletes the whole local PostgreSQL volume, including both the
+game and social databases.** Back up any data you need first.
 
-1. Stop GameService and every SimulationWorker.
-2. From the main repository checkout, not a worktree, remove the PostgreSQL
-   volume and start the containers again. Compose names the volume after the
-   checkout folder, so a worktree would not reach it. Redis keeps no data.
+1. [Stop the services](#stop-the-services), including SocialService.
+2. From the main checkout, run the following commands. Compose names the
+   volume after the checkout folder. A worktree would target a different
+   volume.
 
    ```powershell
    docker compose down -v
-   docker compose up -d --wait
+   ./tools/LocalStack.ps1
    ```
 
-3. Start GameService.
-
-Expected result: GameService applies every migration, seeds the current item
-catalog, and reports ready. Create a new account and character in the client.
+The stack recreates the databases, provisions the social login, applies
+migrations and seeds the current game content. Expect all managed processes
+to report ready. Create a new account and character in the client.
 
 ### Rebind An Offline Shard To Another World
 

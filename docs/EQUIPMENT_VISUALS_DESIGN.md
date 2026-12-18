@@ -325,12 +325,9 @@ shoulder for a sleeveless top.
 
 ### How Garments Meet
 
-Where two garments meet, the outer one ends past the inner one's edge by a fixed
-overlap, about 50 mm, so no gap opens in motion, and the part of the inner
-garment under it is removed when the character is put together, so no double
-layer shows and nothing of it can come through: every face that the outer one
-hides, beyond the hide margin inside where it ends, and every face over a body
-face it covers. The overlap is the distance between their lines. The hide
+The outer garment extends about 50 mm past the inner garment's edge.
+Assembly removes the inner faces hidden beyond the outer garment's hide
+margin and those over a body face it covers. The overlap is the distance between their lines. The hide
 margin reaches as far as a look into the opening does, so it grows with how far
 the outer garment's edge stands off what lies under it: a boot's rim, which
 stands off the trousers, keeps a wider one than a top's hem, which lies close.
@@ -341,6 +338,21 @@ face by face as far as the margin around them allows and those nearer its edge
 stay, so a look under a hem, into a boot,
 or into a cuff sees the inner garment. The numbers are in
 [What A Template Covers](ART_PIPELINE.md#what-a-template-covers).
+
+The margin leaves some trousers visible through a top at the back of the
+hip during the jog. The measured maximum protrusion in millimeters is
+
+| Top | Female body | Male body |
+| --- | ---: | ---: |
+| Shirt | 1.9 | 0.9 |
+| Leather jerkin | 2.2 | 1.1 |
+| Net shirt | 2.7 | 1.1 |
+
+The net shirt hides no faces. For the other tops, hiding more faces can
+open a hole when the top lifts in the jog or death animation. The female
+body also shows skin between the jerkin and waistband during the jog.
+Each garment leaves skin near its edge visible. Covering that gap needs
+a rule for garments worn together.
 
 | Where | Inner | Outer |
 | --- | --- | --- |

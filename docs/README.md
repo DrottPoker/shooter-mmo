@@ -1,104 +1,73 @@
 # Documentation
 
-Every document has one responsibility, and every fact lives in exactly one document. Other
-documents link to it instead of repeating it, so nothing drifts apart. Start with
-[Project Overview](PROJECT_OVERVIEW.md).
+[Quick Start](../README.md#quick-start) gets you into the game.
+[Project Overview](PROJECT_OVERVIEW.md#status-by-area) shows what works today,
+what comes later and where to read more about each system.
 
 ## Start Here
 
-- [Project Overview](PROJECT_OVERVIEW.md): what the game is today, how the parts fit together,
-  and the status of every area.
-- [Local Development](LOCAL_DEVELOPMENT.md): set up, run the stack, run it on a bad network,
-  run the checks, and carry a change through a pull request.
-- [Manual Testing](MANUAL_TESTING.md): try every feature by hand in the running game.
-
-## Product Design
-
-What the game should be and why. Each design document marks what is implemented and what is
-planned.
-
-- [Game Design](GAME_DESIGN.md): vision, setting, progression, movement, buildings and
-  underground, combat, magic, PvP, professions, the MVP scope and its slices, and the open
-  questions.
-- [Ability System Design](ABILITY_SYSTEM_DESIGN.md): abilities and their pace, effects,
-  amounts, cooldowns, and casting, the target, the ability bar, and the action bar.
-- [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md): items, equipment,
-  storage, carry weight, currency, vendor trade, death loot, corpses, and Recovery Storage.
-- [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md): the world actor model, NPC
-  capabilities, Mobs, resource nodes, spawns, and interaction.
-- [Quest System Design](QUEST_SYSTEM_DESIGN.md): quests, their objectives and chains, the
-  quest log, turn-in and rewards, quest authoring, and the quest authority.
-- [Social System Design](SOCIAL_SYSTEM_DESIGN.md): parties and their shared kills, chat on a
-  Shard, friends, blocking, private messages, presence, and the SocialService process.
-- [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md): how bodies, garments, hair, cloth,
-  and carried equipment look.
-
-## Architecture
-
-How the system is built.
-
-- [Project Architecture](PROJECT_ARCHITECTURE.md): terminology, topology, process boundaries,
-  data ownership, trust boundaries, and the core runtime flows.
-- [GameService Modules](GAME_SERVICE_MODULES.md): the GameService module projects, their
-  contracts, tables, lock order, migrations, retention, the economy audit, and guard tests.
-- [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md): the client assemblies, folders,
-  runtime structure, networking, content loading, and client flows.
-- [Realtime Protocol](REALTIME_PROTOCOL.md): the binary wire format, the schema and its
-  generator, the messages, and versioning.
-
-## Implemented Features
-
-What exists today.
-
-- [Game Features](GAME_FEATURES.md): what a player can do and see, with the controls.
-- [Service Features](SERVICE_FEATURES.md): the server behavior seen from outside: the HTTP API,
-  error codes, limits, defaults, and configuration.
-
-## Guides
-
-How to work on a part of the project.
-
-- [Local Development](LOCAL_DEVELOPMENT.md) and [Manual Testing](MANUAL_TESTING.md).
-- [Art Pipeline](ART_PIPELINE.md): 3D models from Blender to Unity, UI art,
-  [item icons](ART_PIPELINE.md#item-icons) and [ability icons](ART_PIPELINE.md#ability-icons).
-- [Development Worlds](DEVELOPMENT_WORLDS.md) covers the two development maps,
-  how to rebuild them and how to use the World Builder to sculpt terrain,
-  paint caves, connect entrances and place water, props and spawns.
-- [Deployment](DEPLOYMENT.md): the runbook: the server images, the production-like stack, every
-  setting that must be set, ports, TLS, updates, backups, sizing, and what is not there yet.
-- [Monitoring](MONITORING.md): metrics, logs, traces, dashboards, alerts, and the local
-  monitoring stack.
-- [Stack Stress Testing](STACK_STRESS_TESTING.md): repeatable load tests of a worker or the full
-  stack.
-- [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md): a long-running bot population on a local
-  shard.
-- [Game Content](../content/README.md) and [Item Catalog Authoring](../content/items/README.md):
-  the authored content, its rules, and its compilers.
-- [Backend Tests](../tests/README.md): the test projects, where a new test goes, and the test
-  databases.
-- [Tools](../tools/README.md): every script and tool.
+| I want to... | Start with | Then check |
+| --- | --- | --- |
+| Run the game locally | [Requirements](LOCAL_DEVELOPMENT.md#requirements) and [server commands](LOCAL_DEVELOPMENT.md#backend-services) | [Join with Unity](MANUAL_TESTING.md#join-with-the-unity-client) and [controls](GAME_FEATURES.md#controls) |
+| Investigate a failed join or disconnect | [Troubleshooting](LOCAL_DEVELOPMENT.md#troubleshooting) and [error codes](SERVICE_FEATURES.md#error-codes) | [Join checks](SERVICE_FEATURES.md#versions-of-a-join) and [lost connection test](MANUAL_TESTING.md#a-lost-connection) |
+| Change a gameplay rule | [Product design](#product-design) and [content layout](../content/README.md#layout) | [Compile and verify](../content/README.md#compile-and-verify) and [manual tests](MANUAL_TESTING.md) |
+| Decide whether an update needs a new client | [Server-first updates](PROJECT_ARCHITECTURE.md#server-first-updates) and [compatibility](REALTIME_PROTOCOL.md#versioning) | [Asset releases](DEPLOYMENT.md#asset-releases) or [build a client](LOCAL_DEVELOPMENT.md#build-the-client) |
+| Work on a map or asset | [World Builder](DEVELOPMENT_WORLDS.md#world-builder) or [art checklists](ART_PIPELINE.md#checklists) | [World checks](DEVELOPMENT_WORLDS.md#post-authoring-verification) or [art in the game](MANUAL_TESTING.md#art-in-the-game) |
+| Verify and submit a change | [Checks for a change](LOCAL_DEVELOPMENT.md#checks-for-a-change) and [Unity tests](LOCAL_DEVELOPMENT.md#run-the-unity-tests) | [Pull request workflow](LOCAL_DEVELOPMENT.md#pull-request-workflow) |
 
 ## Where Things Belong
 
-| To document | Write it in |
+Each entry below names the document that owns the topic. Use the
+[documentation rules](#documentation-rules) when editing. The
+[project overview](PROJECT_OVERVIEW.md#engineering-standard) owns system
+maturity and the cross-project status summary.
+
+### Product Design
+
+These documents explain the rules, their intent and open decisions.
+
+| Document | Scope |
 | --- | --- |
-| A game rule, its intent, or a planned feature | The matching design document |
-| A boundary, ownership, threading, or flow between processes | [Project Architecture](PROJECT_ARCHITECTURE.md) |
-| GameService module structure, tables, locks, migrations, retention, or the economy audit | [GameService Modules](GAME_SERVICE_MODULES.md) |
-| A Unity class structure, client flow, or extension rule | [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md) |
-| A realtime message or the current protocol version | [Realtime Protocol](REALTIME_PROTOCOL.md) |
-| What the player sees and the controls | [Game Features](GAME_FEATURES.md) |
-| An endpoint, error code, limit, default, or configuration option | [Service Features](SERVICE_FEATURES.md) |
-| A metric, log, trace, dashboard, or alert | [Monitoring](MONITORING.md) |
-| How to check a feature by hand | [Manual Testing](MANUAL_TESTING.md) |
-| Setup, running the stack, checks, pull requests, Unity Editor automation, or operations | [Local Development](LOCAL_DEVELOPMENT.md) |
-| The server images, the production-like stack, a deployment's settings, ports, TLS, update order, backups, or sizing | [Deployment](DEPLOYMENT.md) |
-| Making or changing art | [Art Pipeline](ART_PIPELINE.md) |
-| A development World's layout, building, World collision, and water authoring, or the World Builder | [Development Worlds](DEVELOPMENT_WORLDS.md) |
-| Authoring content or adding a kind of content | [Game Content](../content/README.md) |
-| A text table, a text key, or a kind of player-facing text | [Text Tables](../content/README.md#text-tables) |
-| A test project, test rule, or test database | [Backend Tests](../tests/README.md) |
-| A new script or tool | [Tools](../tools/README.md) and the guide of its area |
+| [Game Design](GAME_DESIGN.md) | Vision, setting, progression, movement, buildings, combat, magic, PvP, professions, economy and [MVP](GAME_DESIGN.md#mvp) |
+| [Ability System Design](ABILITY_SYSTEM_DESIGN.md) | Effects, amounts, cooldowns, casts, targeting, consumables, ability and action bars |
+| [Inventory And Death Loot Design](INVENTORY_AND_DEATH_LOOT_DESIGN.md) | Items, equipment, storage, carry weight, currency, vendors, death and corpses |
+| [NPC And Mob System Design](NPC_AND_MOB_SYSTEM_DESIGN.md) | Actors, capabilities, behavior, resource nodes, spawns and interaction |
+| [Quest System Design](QUEST_SYSTEM_DESIGN.md) | Objectives, chains, quest log, turn-in, rewards and authority |
+| [Social System Design](SOCIAL_SYSTEM_DESIGN.md) | Parties, shared kills, chat, friends, blocks, private messages, presence and invitations |
+| [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md) | Bodies, garments, hair, cloth and carried equipment |
+
+### Architecture
+
+| Document | Scope |
+| --- | --- |
+| [Project Architecture](PROJECT_ARCHITECTURE.md) | Terminology, topology, service boundaries, data ownership, trust, threading and runtime flows |
+| [GameService Modules](GAME_SERVICE_MODULES.md) | Module contracts, tables, locks, migrations, retention, economy audit and guard tests |
+| [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md) | Assemblies, client flows, networking, UI, content loading and extension rules |
+| [Realtime Protocol](REALTIME_PROTOCOL.md) | Wire format, schema, generator, messages and versioning |
+
+### Implemented Features
+
+| Document | Scope |
+| --- | --- |
+| [Game Features](GAME_FEATURES.md) | What players see, how to play and which controls to use |
+| [Service Features](SERVICE_FEATURES.md) | HTTP and social APIs, server behavior, error codes, limits, defaults and configuration |
+
+### Guides
+
+| Document | Scope |
+| --- | --- |
+| [Local Development](LOCAL_DEVELOPMENT.md) | Setup, local operations, builds, network simulation, checks, Unity automation and pull requests |
+| [Manual Testing](MANUAL_TESTING.md) | Steps and expected results for manual checks |
+| [Game Content](../content/README.md) | Content formats, compilers, Unity authoring tools and [text tables](../content/README.md#text-tables) |
+| [Item Catalog Authoring](../content/items/README.md) | Item definitions, compatibility, revisions and fixtures |
+| [Development Worlds](DEVELOPMENT_WORLDS.md) | Test maps, rebuilds, collision, rooms, water, props and spawns |
+| [Art Pipeline](ART_PIPELINE.md) | Blender to Unity, UI art, [item icons](ART_PIPELINE.md#item-icons) and [ability icons](ART_PIPELINE.md#ability-icons) |
+| [Backend Tests](../tests/README.md) | Test projects, selection rules, test databases and CI |
+| [Tools](../tools/README.md) | Script and tool index. Keep usage instructions in the guide for the area. |
+| [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) | Long-running local bot populations |
+| [Stack Stress Testing](STACK_STRESS_TESTING.md) | Repeatable load scenarios, measurements and baselines |
+| [Monitoring](MONITORING.md) | Metrics, logs, traces, dashboards, alerts and the local monitoring stack |
+| [Deployment](DEPLOYMENT.md) | Server images, production-like stack, required settings, ports, TLS, updates, backups and sizing |
 
 ## Documentation Rules
 

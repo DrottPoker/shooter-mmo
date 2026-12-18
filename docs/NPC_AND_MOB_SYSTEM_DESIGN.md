@@ -198,7 +198,7 @@ Every Mob references a combat, brain, and locomotion profile in
 | Profile | Fields | Rule |
 | --- | --- | --- |
 | Combat | maximum health, attack style, attack damage type, damage roll, attack interval, attack range, stats, stat multiplier, or a Power with weights in place of the health, damage, and stats | The styles and damage types are the closed sets of the [combat model](GAME_DESIGN.md#combat-model); the stats, the multiplier, and the Power follow the rules below |
-| Brain | aggression (`aggressive` or `defensive`), detection range, leash range, give-up time | An aggressive brain needs a detection range, and the leash range exceeds it |
+| Brain | aggression (`aggressive`, `defensive` or `passive`), detection range, leash range, give-up time | An aggressive brain needs a detection range, and the leash range exceeds it |
 | Locomotion | walk speed, patrol speed, collision radius and height | The patrol speed is above 0 and at most the walk speed, and the capsule height is at least twice the sum of its radius and the 0.05 m pathfinding clearance margin |
 | Loot | ordered entries of item definition, quantity range, and chance in basis points | Every entry names a non-quest item definition whose stack holds the largest quantity |
 
@@ -444,7 +444,7 @@ player. A Mob that fights, walks home, or died stays active until it is home and
 idle again.
 
 The Mob brain is an explicit state machine with the states `Idle`, `Patrol`,
-`Chase`, `Attack`, `Evade`, and `Dead`, described in
+`Chase`, `Attack`, `Evade`, `Flee` and `Dead`, described in
 [Mob Brains](SERVICE_FEATURES.md#mob-brains), with its product rules in
 [Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters). A respawning Mob is
 a new actor, so `Respawning` is no brain state, and an `Investigate` state may
@@ -681,9 +681,9 @@ Actor kind remains unchanged when disposition changes.
 
 The foundation keeps only enough faction data to preserve identity and expose a
 server-owned friendly, neutral, or hostile disposition. It does not implement
-the complete reputation or criminal system. A Mob's aggression, whether it
-attacks the players it detects or fights only once damaged, comes from its brain
-profile, not from its disposition.
+the complete reputation or criminal system. A Mob's brain profile determines whether it attacks
+on sight, fights back when attacked or flees. See
+[Mobs And Encounters](GAME_DESIGN.md#mobs-and-encounters).
 
 NPC damage policy is `invulnerable` in the first version. Unity may show feedback
 for an invalid attack, but SimulationWorker owns the rejection. Guards use the

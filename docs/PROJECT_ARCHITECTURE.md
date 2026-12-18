@@ -1,11 +1,13 @@
 # Project Architecture
 
-This document owns the project-wide architecture: terminology and naming, the
-topology model, the process and repository boundaries and their contracts, the
-realtime threading and performance contracts, the durable item and world actor
-boundaries, the durable data model, runtime identity, trust boundaries, the core
-runtime flows, configuration ownership, health, the scale target, and the
-future scaling contract.
+- [Vocabulary](#canonical-terminology), [topology](#topology-model),
+  [connections](#system-context) and [ownership](#repository-boundaries).
+- [Worker threading](#realtime-server-structure-and-threading-contract),
+  [adding a feature](#registering-a-realtime-feature) and [performance](#realtime-performance-contract).
+- [Server-first updates](#server-first-updates), [client compatibility](#client-and-server-agreement),
+  [storage](#durable-data-model) and [trust boundaries](#trust-boundaries).
+- [Runtime flows](#core-runtime-flows), [joins](#join-and-reconnect),
+  [disconnects](#leave-disconnect-expiry-and-failover) and [operations](#health-and-operations).
 
 Implemented behavior with its routes, error codes, limits, and defaults is in
 [Service Features](SERVICE_FEATURES.md). GameService module internals are in
@@ -48,16 +50,15 @@ crowded areas, as [Scale Target](#scale-target) describes. The two words name
 nothing else either; areas with their own gameplay rules are rule areas, as
 [Game Design](GAME_DESIGN.md#gameplay-rule-areas) describes.
 
-There is no Realm layer. Accounts, characters, progression, and the future
-economy are global. Fleets are compute placement boundaries, not data silos.
-Players will be able to use the same character in different regions and shards,
-subject to the one-active-session rules.
+Accounts, characters, progression and the economy are global. A Fleet
+controls compute placement. The same character can play on different
+Shards subject to the one-active-session rules.
 
 ## Naming
 
 `Mmorpg` is the internal codename until the game has a product name. It is the
 root of every namespace (`Mmorpg.GameService`, `Mmorpg.SimulationWorker`,
-`Mmorpg.Server.Common`, `Mmorpg.GameProtocol`, `Mmorpg.GameSimulation`,
+`Mmorpg.SocialService`, `Mmorpg.Server.Common`, `Mmorpg.GameProtocol`, `Mmorpg.GameSimulation`,
 `Mmorpg.WorldData`, `Mmorpg.Client`, `Mmorpg.Tools`), of the project and Unity
 assembly names, and of the Unity packages (`com.mmorpg.*`). Type names, file
 names, and Addressables addresses never contain the codename, so a later rename
@@ -83,9 +84,9 @@ such as `auth_service_timeout`.
 ```text
 Global Services
   GameService
-  PostgreSQL
+  SocialService
+  PostgreSQL (separate game and social databases)
   Redis
-  future economy, social, inventory, and persistence services
 
 World: development-world-1
   stress arena: 64 m, everything inside one interest radius
@@ -142,34 +143,30 @@ both sides. How many players one shard should hold is in
 ## System Context
 
 ```text
-                      HTTPS or local HTTP
-Unity Client ------------------------------------> GameService --------> PostgreSQL
-     |                                                  ^
-     | LiteNetLib UDP                                   | service-authenticated HTTP
-     v                                                  |
-SimulationWorker --------------------------------------+
-
-GameService --------------------------------------> Redis session cache,
-                                                     auth rate limits,
-                                                     and readiness
+Unity client --HTTPS--> GameService --> PostgreSQL (game), Redis
+     |
+     +--WSS-----------> SocialService --> PostgreSQL (social)
+     |                       +--authenticated HTTP--> GameService
+     |
+     +--sealed UDP----> SimulationWorker --authenticated HTTP--> GameService
 ```
 
-Unity uses GameService for identity, characters, shard discovery, and placement.
-GameService returns a SimulationWorker endpoint only with a short-lived join
-ticket. Realtime gameplay packets travel directly between Unity and the assigned
-worker. GameService never proxies realtime traffic.
-
-GameService and SimulationWorker both consume the deterministic WorldData
-runtime item catalog as a bundled build input. That is a content dependency,
-not a network authority relationship.
+The [local stack](LOCAL_DEVELOPMENT.md#local-infrastructure) uses HTTP and
+WebSocket on loopback. In [deployment](DEPLOYMENT.md#tls), the proxy
+terminates TLS for HTTPS and WSS. After placement the client connects to the
+assigned worker directly over LiteNetLib UDP. GameService and the worker
+load their own copies of the shared catalogs and check their revisions at
+[World entry](#client-and-server-agreement).
 
 ## Repository Boundaries
 
 ### GameService
 
-`GameService` is the only ASP.NET Core application. It owns:
+GameService hosts the ASP.NET Core game API and owns the following data
+and operations.
 
-- Accounts, password hashes, and revocable account sessions.
+- Accounts, password hashes, revocable account sessions, social tickets
+  and the [private API for SocialService](SERVICE_FEATURES.md#social-api).
 - Characters, ownership, character looks, levels, currency with its ledger,
   and every character's saved place and vitals.
 - World, Fleet, Node, Shard, SimulationWorker, and SimulationAssignment records.
@@ -194,20 +191,9 @@ not a network authority relationship.
   authentication rate limits. PostgreSQL remains the durable session authority.
 - PostgreSQL schema migrations plus idempotent topology and item bootstrap.
 
-GameService is one process and one deployable, but its code is a modular
-monolith whose project references enforce one dependency order:
-
-```text
-Platform <- Accounts <- Characters <- Placement <- Items <- Quests <- Economy <- Content <- host
-```
-
-Each module exposes only its module class, its options, and its `Contracts`
-namespace. A module reads, writes, or locks another module's tables only
-through the owner's contract, inside the caller's transaction, or through SQL
-fragments the owner publishes. A lower module publishes an SPI when a higher
-module must react in the same transaction. [GameService Modules](GAME_SERVICE_MODULES.md)
-describes the projects, table ownership, the access rules, the lock order,
-every contract, and the guard tests.
+The host and its modules deploy together. [GameService Modules](GAME_SERVICE_MODULES.md#modules)
+defines the dependency order, public contracts, table ownership, lock order
+and guard tests.
 
 GameService owns one bounded Npgsql pool per process, sized by
 `Database:MaximumPoolSize` to leave headroom on a default 100-connection
@@ -215,6 +201,19 @@ PostgreSQL server for worker traffic, health probes, stress sampling,
 administration, and shutdown. Deployments with multiple GameService replicas
 must budget the combined per-process pool limits below PostgreSQL's
 non-reserved connection capacity.
+
+### SocialService
+
+SocialService is a separate ASP.NET Core process. It owns friendships,
+blocks, presence, preferences and private messages in a dedicated database.
+It keeps Shard invitations in memory. It consumes tickets, checks sessions
+and publishes filters through the [Social API](SERVICE_FEATURES.md#social-api).
+GameService decides admission to a Shard and passes filters to the worker.
+
+SocialService and SimulationWorker never call each other. Parties and Shard
+chat stay on the worker during social maintenance. See
+[Social System Design](SOCIAL_SYSTEM_DESIGN.md#who-owns-what) for the split
+and [failure modes](SOCIAL_SYSTEM_DESIGN.md#when-a-part-is-down).
 
 ### SimulationWorker
 
@@ -710,7 +709,8 @@ more than one backend consumer:
   character appearance content.
 
 It must not become a dumping ground for feature logic. `src/Server/Telemetry`
-(`Mmorpg.Server.Telemetry`) builds the OpenTelemetry pipeline of both processes,
+(`Mmorpg.Server.Telemetry`) builds the OpenTelemetry pipeline for
+GameService and SimulationWorker,
 as [Monitoring](MONITORING.md) describes.
 
 ### GameProtocol
@@ -990,14 +990,14 @@ describes.
 ### Unity Client
 
 `src/Client` owns presentation, input, prediction, reconciliation,
-interpolation, scene transitions, HTTP serialization, and the persistent UDP
-client. It never owns authoritative gameplay state: it predicts movement and
+interpolation, scene transitions, HTTP serialization, the social WebSocket
+and the persistent UDP client. It never owns authoritative gameplay state: it predicts movement and
 item operations for display and reconciles with the authoritative results. Its
 code is split into area assemblies whose dependency direction the compiler
 enforces, as [Assemblies](UNITY_CLIENT_ARCHITECTURE.md#assemblies) lists, and
-bundled runtime assets, including World scenes and generated collision, load
-through Addressables. The client can fetch compatible data from GameService. The client internals are in
-[Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md).
+[Addressables](UNITY_CLIENT_ARCHITECTURE.md#content-loading-with-addressables)
+loads runtime assets, including World scenes and collision, from the player
+or an [asset release](UNITY_CLIENT_ARCHITECTURE.md#downloadable-assets).
 
 The Debug menu (F2) is an observation surface for the local client. It derives
 frame, prediction, reconciliation, snapshot, and payload metrics and the
@@ -1437,6 +1437,9 @@ valid account session clears the mark, as
 
 ### Service Authentication
 
+SocialService authenticates on its own [private routes](SERVICE_FEATURES.md#social-api)
+with a shared service key. Its credentials grant no worker authority.
+
 SimulationWorker sends `X-Simulation-Worker-ID` and
 `X-Simulation-Worker-Secret`. GameService validates the configured secret with a
 fixed-time comparison and adds the worker identity claim. Outside Development
@@ -1458,15 +1461,11 @@ join is sealed with keys derived from it, as
 path between client and worker is untrusted; GameService, the worker, and the
 service channel between them are trusted.
 
-GameService decides the version question before it issues a ticket: the join
-request names the client's content revision, protocol version, simulation
-revision and the collision revision of its World. A mismatch prevents entry.
-The client checks the placement again before opening UDP, as the second line of
-defence. Join acceptance must match the placed character, shard, World,
-simulation revision, and collision revision. These are the in-build agreements
-of [Client And Server Agreement](#client-and-server-agreement), and
-[Versioning](REALTIME_PROTOCOL.md#versioning) describes who checks what and what
-a player sees.
+GameService checks [client and server compatibility](#client-and-server-agreement)
+before issuing a ticket. The client verifies the placement before opening
+UDP. Join acceptance must match the placed character, Shard, World,
+simulation and collision revisions. See [Versioning](REALTIME_PROTOCOL.md#versioning)
+for the checks at each boundary.
 
 ### Development Surfaces
 
@@ -1907,15 +1906,16 @@ The implemented combat rules, timings, and failure handling are in
   bootstrap. Each GameService module validates the keys it owns; the host loads
   them all before any service starts, as described in
   [GameService Modules](GAME_SERVICE_MODULES.md#configuration).
+- SocialService reads its database and GameService connection settings at
+  startup. See [Social API](SERVICE_FEATURES.md#social-api).
 - `src/Server/SimulationWorker/Config` owns worker identity, endpoint,
   networking, simulation, collision streaming, quotas, interest, and corpse
   settings.
-- `content/` owns the World manifests, the actor and item catalogs, the combat
-  rules, the character appearance content, and the Development item packages.
-  The builds copy their compiled or checked forms into each service's output,
-  and each service validates them strictly at startup.
-- `src/Client/Assets/Content/Config` owns runtime Unity endpoint and timeout
-  configuration.
+- [Game Content](../content/README.md#layout) owns authored definitions and
+  text. GameService and SimulationWorker validate the files they load.
+- [Client environments](UNITY_CLIENT_ARCHITECTURE.md#environment-and-build-stamp)
+  select the GameService address. The client configuration asset supplies
+  timeouts and the reconnect window.
 - The ignored root `.env` owns local secrets and machine overrides, and
   `.env.example` is the committed environment contract, as
   [Local Development](LOCAL_DEVELOPMENT.md#local-environment-file) describes.
@@ -1956,14 +1956,13 @@ container health check reads the file that the worker writes while it is ready,
 as
 [Container Health Checks](SERVICE_FEATURES.md#container-health-checks) describes.
 
-Local Compose ports bind to `127.0.0.1`. How the server is deployed, in two
-images behind a TLS proxy, with the update order, the backups, and what is not
-there yet, is in [Deployment](DEPLOYMENT.md).
+SocialService checks its own database for readiness. Only Development exposes
+a separate check of the GameService connection. See the
+[health routes](SERVICE_FEATURES.md#social-api).
 
-Both processes build their OpenTelemetry pipeline through
-`src/Server/Telemetry` and push metrics, traces, and logs over OTLP to one
-OpenTelemetry Collector, which routes them to the storage backends, so the
-services never depend on a storage backend. Export is off unless
+See [Deployment](DEPLOYMENT.md) for network exposure, TLS, updates and
+backups. GameService and SimulationWorker send metrics, traces and logs
+through the shared OpenTelemetry pipeline. Export is off unless
 `Telemetry:OtlpEndpoint` is set. The fixed tick never starts a span, and
 hot-path metric recording does not allocate. The catalog, the stack,
 dashboards, alerts, and operating guidance are in [Monitoring](MONITORING.md).
@@ -2010,29 +2009,14 @@ A Shard grows up to the [Scale Target](#scale-target) inside one process, and
 the game grows beyond it with more Shards and more Fleets. A shard is never
 presented as partially distributed.
 
-The services have the following boundaries.
+Keep the [service boundaries](#repository-boundaries) as the game grows.
 
-- SocialService owns the account graph, presence and private correspondence
-  in a separate database. It keeps [Shard invitations](SOCIAL_SYSTEM_DESIGN.md#invitation-to-a-shard)
-  in memory. GameService alone admits players to a Shard.
-  SocialService consumes short-lived tickets, verifies sessions and projects account
-  blocks through GameService's [Social API](SERVICE_FEATURES.md#social-api).
-  The worker learns the latest projection on entry and changes through its
-  normal heartbeat. Parties and the chat of a Shard belong to its
-  SimulationWorker, so a Shard plays on in full while SocialService is down.
-  The two processes never call each other, and
-  [Social System Design](SOCIAL_SYSTEM_DESIGN.md#who-owns-what) describes who
-  owns what and how SocialService works with GameService.
-- Clients use HTTPS for the GameService API, WebSocket over TLS (WSS)
-  for SocialService, and UDP for SimulationWorker gameplay.
 - SimulationWorker never permanently owns player inventory, the future auction
   house, or a durable social relation. A party is live state of its Shard and
   ends with the worker.
-- (planned) The item and economy boundary, with inventory, bank, item instances,
-  corpse custody, loot transfers, and later crafting, the auction house, and
-  trades, stays a set of GameService modules behind the durable transaction
-  boundary. A later extraction into a service of its own must preserve the same
-  authority and idempotency contracts.
+- The [durable item boundary](#durable-item-boundary) covers inventory and
+  economy modules. Extending it to crafting, an auction house or trades, or
+  extracting a separate service, must preserve authority and idempotency.
 - (planned) Early online tests run on a single Linux VPS with Docker Compose,
   Caddy as the HTTPS and WSS reverse proxy, GameService, SocialService, one or
   more SimulationWorker containers, PostgreSQL, and Redis. Only SSH on TCP 22,

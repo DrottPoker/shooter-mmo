@@ -11,6 +11,13 @@ A World is reusable content. A shard references one World at a time and may
 change that reference only while the shard is fully offline and drained; see
 [Rebind An Offline Shard](LOCAL_DEVELOPMENT.md#rebind-an-offline-shard-to-another-world).
 
+- Find a location in the [test World](#development-world-2-test-world) or
+  the [stress arena](#development-world-1-stress-arena).
+- Edit [terrain and props](#world-builder), [buildings](#building-authoring),
+  [underground rooms](#underground-room-authoring) or [water](#water-authoring).
+- [Rebuild and bake](#rebuild-and-bake-workflow), then
+  [verify the result](#post-authoring-verification).
+
 ## Checked-In World Registry
 
 | World ID | Unity scene | Purpose | Local shard | Playable bounds | Authoritative spawn |
@@ -377,9 +384,9 @@ its place and of the transitions of its openings: the World's rebuild writes
 them into `world.json` with Sync Rooms To Manifest and builds every room from
 its map with `UndergroundRoomBuilder`, and every entrance on the surface from
 the entrance library, as
-[Underground Room Authoring](#underground-room-authoring) describes. The list
-of the rooms with their ways is generated beside the maps, in
-`content/worlds/development-world-2/rooms/room-list.md`. The lower cellar is the
+[Underground Room Authoring](#underground-room-authoring) describes. The generated
+[room list](../content/worlds/development-world-2/rooms/room-list.md) shows
+bounds, entrances and directions for each room. The lower cellar is the
 first level reached from another level: the surface leads to the upper cellar,
 and the upper cellar to the lower. The mine is the first place with two ways to
 the surface. The root cellar is the first room added without builder code, its

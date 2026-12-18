@@ -16,9 +16,7 @@ nodes, and generic world interaction are in
 
 Every rule in this document is implemented unless it is marked as planned or
 listed in [Planned](#planned), [Proposed](#proposed), or
-[Open Questions](#open-questions). The main planned work is food, drink, and
-other consumables beyond the potions, and combat data for armor, resistances,
-and healing.
+[Open Questions](#open-questions).
 
 ## Canonical Item Terminology
 
@@ -138,17 +136,16 @@ Item data is split by responsibility:
 
 ### Client Presentation And Catalog Caching
 
-The client presentation catalog is keyed by stable definition id and bundled
-with the client. It never duplicates or overrides gameplay fields. Server
-snapshots and mutation results send definition ids and changed instance
-state. They never send icons, complete definitions, or Unity asset references,
-and GameService never serves image bytes as inventory state. The client must
-run the server's catalog revision, which it fetches at start: a mismatch while it
-runs requires a restart instead of showing stale rules. A later remote presentation
-catalog may download presentation separately, but it must keep the same
-definition ids and server contract. How the client loads and caches its
-catalogs is in
-[Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md#inventory-ui).
+The client looks up presentation by stable definition id. Server snapshots
+and mutation results carry ids and changed instance state. Icons, models and
+other presentation assets come from the player or a
+[downloadable release](UNITY_CLIENT_ARCHITECTURE.md#downloadable-assets).
+They cannot override gameplay rules.
+
+The [content check at World entry](UNITY_CLIENT_ARCHITECTURE.md#refresh-before-entering-a-world)
+keeps the active catalog in step with the server. See
+[Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement)
+for the revision checks.
 
 ## Item Instances And Stacks
 
@@ -986,17 +983,15 @@ these invariants, and names what it cannot answer.
 These rules are decided and wait for later work, mostly the combat work in
 [Game Design](GAME_DESIGN.md#combat-model):
 
-- Combat item data on definitions: the stats of
-  [Gear Stats](GAME_DESIGN.md#gear-stats), and later elemental resistances.
+- Elemental resistances in addition to the existing [gear stats](GAME_DESIGN.md#gear-stats).
 - Food, drink, and other consumables beyond the potions, through the same
   [use](#using-a-consumable).
-- Saved equipment loadouts, proposed in
-  [Attacks And Abilities](GAME_DESIGN.md#attacks-and-abilities), which swap as
-  one equipment change.
 - Loot containers in the world, shown in the context column like a corpse.
 
 ## Proposed
 
+- [Saved equipment loadouts](GAME_DESIGN.md#attacks-and-abilities) that
+  swap as one equipment change.
 - **Batched potion and food consumption.** Consumables could use the same
   worker-batched consumption as arrows, instead of one transaction per use.
 - **Insurance price as content.** The insurance price moves from GameService
