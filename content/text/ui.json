@@ -151,6 +151,10 @@
       "text": "Creating the character..."
     },
     {
+      "key": "ui/characters/downloading",
+      "text": "Downloading game content... {done} / {total} MB"
+    },
+    {
       "key": "ui/characters/enter-failed",
       "text": "Cannot enter {scene}: {reason}"
     },

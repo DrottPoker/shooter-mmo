@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "messages",
   "locale": "en",
-  "revision": "18ada7598babeb60dc158a93092e815c93bec08e1830025b5fcbe76c71254afb",
+  "revision": "6ceaf81b9c1d0fd696289d20633a8803564b0cfb4b9099787052a59b970c9bbf",
   "entries": [
     {
       "key": "message-unlisted/text",
@@ -326,7 +326,7 @@
     },
     {
       "key": "message/game_service_outage",
-      "text": "The shard lost its connection to the game service and shut down. Your character continues as it was last saved. Try joining again in a moment."
+      "text": "The shard lost its connection to the game service and shut down. Your character continues as it was last saved. Sign in again when the service is back."
     },
     {
       "key": "message/game_service_unavailable",

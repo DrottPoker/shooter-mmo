@@ -365,6 +365,36 @@ namespace Mmorpg.Client.Tests.EditMode
             Assert.That(notices.PendingCode, Is.EqualTo("session_revoked"));
         }
 
+        [TestCase("server_shutdown", true)]
+        [TestCase("game_service_outage", false)]
+        public void ShutdownRequiresAnExplicitChoice(string code, bool staysSignedIn)
+        {
+            harness.Deliver(RealtimeProtocol.EncodeServerDisconnect(code, "The worker stopped."));
+            reconnect.Tick();
+
+            Assert.That(harness.TakeFailures(), Is.EqualTo(new[] { "SIMULATION " + code }));
+            Assert.That(tickets.Requests, Is.Empty);
+            Assert.That(session.ActiveSimulationSession, Is.Null);
+            Assert.That(session.IsAuthenticated, Is.EqualTo(staysSignedIn));
+            Assert.That(notices.PendingCode, Is.EqualTo(code));
+        }
+
+        [Test]
+        public void AReplacementRuntimeCannotSilentlyReceiveAReconnectingPlayer()
+        {
+            LoseLine();
+            var ticket = RealtimeHubHarness.Placement("after-restart");
+            ticket.endpoint.runtimeId = "replacement";
+            tickets.Last.Grant(ticket);
+            Frame();
+
+            Assert.That(reconnect.IsReconnecting, Is.False);
+            Assert.That(harness.Transport.IsStarted, Is.False);
+            Assert.That(session.IsAuthenticated, Is.True);
+            Assert.That(session.ActiveSimulationSession, Is.Null);
+            Assert.That(notices.PendingCode, Is.EqualTo("server_shutdown"));
+        }
+
         // A new login of the account signs out, to LoginMenu with its text.
         [Test]
         public void AReplacedAccountSessionSignsOut()

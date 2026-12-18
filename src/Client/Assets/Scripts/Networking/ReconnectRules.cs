@@ -14,7 +14,7 @@ namespace Mmorpg.Client.Networking
         // without an account session.
         CharacterSelect,
 
-        // Another login took the account: LoginMenu with the text of the code.
+        // The account was replaced or the outage tolerance expired: LoginMenu with the text of the code.
         LoginMenu
     }
 
@@ -63,14 +63,6 @@ namespace Mmorpg.Client.Networking
             "auth_service_unavailable"
         };
 
-        // GameService has no healthy worker for the shard or for the character's session right
-        // now, which changes when the worker answers its heartbeat again.
-        public static readonly IReadOnlyList<string> UnavailableTicketCodes = new[]
-        {
-            "shard_unavailable",
-            "simulation_session_worker_unavailable"
-        };
-
         // A join that GameService or the client's own check refused because the versions of this
         // client and of the Shard's worker differ: the protocol version, the simulation revision,
         // or the World data. Each has a text of its own that says what to do, and none gets better
@@ -95,7 +87,8 @@ namespace Mmorpg.Client.Networking
                 return RealtimeEnding.Reconnect;
             }
 
-            return string.Equals(error.Code, ClientSessionRecovery.AccountSessionReplacedCode, StringComparison.Ordinal)
+            return error.Code == ClientSessionRecovery.AccountSessionReplacedCode
+                || error.Code == ClientSessionRecovery.GameServiceOutageCode
                 ? RealtimeEnding.LoginMenu
                 : RealtimeEnding.CharacterSelect;
         }
@@ -132,8 +125,7 @@ namespace Mmorpg.Client.Networking
             }
 
             if (error.Kind != ApiErrorKind.Http
-                || error.StatusCode >= 500
-                || Contains(UnavailableTicketCodes, error.Code))
+                || error.StatusCode >= 500)
             {
                 return ReconnectAttemptFailure.Retry;
             }

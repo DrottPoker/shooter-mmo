@@ -310,6 +310,9 @@ describes.
   [Content Files](SERVICE_FEATURES.md#content-files) describes. After a text
   change, compile the text tables and restart GameService to serve them; it
   refuses to start when a table is invalid.
+- For graphics, sounds, scenes and collision, see
+  [Asset Releases](DEPLOYMENT.md#asset-releases) and the
+  [local download check](MANUAL_TESTING.md#download-an-asset-release).
 - For compatible catalog or text changes, leave the client running. After the
   services restart, select Enter World to update the whole set. See
   [What A Change Needs](../content/README.md#what-a-change-needs).

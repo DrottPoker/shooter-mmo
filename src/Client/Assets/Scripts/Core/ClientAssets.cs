@@ -112,7 +112,26 @@ namespace Mmorpg.Client.Core
             }
         }
 
-        private static bool TryLocate(
+        public static ClientAssetRelease ActiveRelease { get; private set; }
+
+        public static string ReleaseRevision => ActiveRelease?.Revision ?? string.Empty;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRelease()
+        {
+            if (ActiveRelease != null)
+            {
+                SelectRelease(null);
+            }
+        }
+
+        public static void SelectRelease(ClientAssetRelease release)
+        {
+            ActiveRelease = release;
+            Addressables.InternalIdTransformFunc = release == null ? null : release.Transform;
+        }
+
+        public static bool TryLocate(
             string address,
             Type type,
             out IResourceLocation location,
@@ -127,12 +146,35 @@ namespace Mmorpg.Client.Core
             }
 
             Addressables.InitializeAsync().WaitForCompletion();
+            // The account screens, environment and build stamp always come from the player.
+            if (ActiveRelease != null && !address.StartsWith("Config/", StringComparison.Ordinal))
+            {
+                if (ActiveRelease.Locator.Locate(address, type, out var remote) && remote.Count > 0)
+                {
+                    location = remote[0];
+                    return true;
+                }
+
+                error = "The active release lacks '" + address + "' as " + type.Name + ".";
+                return false;
+            }
+
             foreach (var locator in Addressables.ResourceLocators)
             {
-                if (locator.Locate(address, type, out var locations) && locations.Count > 0)
+                try
                 {
-                    location = locations[0];
-                    return true;
+                    if (locator.Locate(address, type, out var locations) && locations.Count > 0)
+                    {
+                        location = locations[0];
+                        return true;
+                    }
+                }
+                catch (NullReferenceException) when (Application.isEditor
+                    && locator.GetType().Name == "AddressableAssetSettingsLocator")
+                {
+                    // The Editor can still return a deleted folder child's GUID until it restarts.
+                    error = "The Editor could not resolve the local asset '" + address + "'.";
+                    return false;
                 }
             }
 

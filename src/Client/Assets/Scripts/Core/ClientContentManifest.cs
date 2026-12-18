@@ -14,16 +14,19 @@ namespace Mmorpg.Client.Core
 
         private readonly ClientContentManifestEntry[] files;
 
-        private ClientContentManifest(int formatVersion, string revision, ClientContentManifestEntry[] files)
+        private ClientContentManifest(int formatVersion, string revision, string assetReleaseUrl, ClientContentManifestEntry[] files)
         {
             FormatVersion = formatVersion;
             Revision = revision;
+            AssetReleaseUrl = assetReleaseUrl;
             this.files = files;
         }
 
         public int FormatVersion { get; }
 
         public string Revision { get; }
+
+        public string AssetReleaseUrl { get; }
 
         public IReadOnlyList<ClientContentManifestEntry> Files
         {
@@ -85,7 +88,7 @@ namespace Mmorpg.Client.Core
                 }
             }
 
-            manifest = new ClientContentManifest(document.formatVersion, document.contentRevision, parsed);
+            manifest = new ClientContentManifest(document.formatVersion, document.contentRevision, document.assetReleaseUrl, parsed);
             return true;
         }
 
@@ -170,6 +173,7 @@ namespace Mmorpg.Client.Core
     {
         public int formatVersion;
         public string contentRevision;
+        public string assetReleaseUrl;
         public ClientContentManifestFileJson[] files;
     }
 

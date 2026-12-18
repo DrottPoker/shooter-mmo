@@ -29,7 +29,7 @@ namespace Mmorpg.Client.Worlds
 
         // Static state survives entering Play Mode when domain reload is disabled.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        public static void ResetStaticState()
         {
             loadAttempted = false;
             loadedCatalog = null;

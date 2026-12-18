@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Mmorpg.Client.Core;
 using Mmorpg.Client.Items;
+using Mmorpg.WorldData.Content;
 using Mmorpg.WorldData.Items;
 using Mmorpg.WorldData.Text;
 using NUnit.Framework;
@@ -34,6 +35,27 @@ namespace Mmorpg.Client.Tests.EditMode
             {
                 Directory.Delete(cacheRoot, true);
             }
+        }
+
+        [Test]
+        public void ThePinnedReleaseParticipatesInTheManifestButIsInstalledOnlyAtCharacterSelect()
+        {
+            var actors = ActorsTable("Mira");
+            var data = ContentRevision.Compute(new[] { (ClientContentKinds.TextTable, actors.Id, actors.Locale, actors.Revision) });
+            var hash = new string('b', 64);
+            var url = "https://cdn.example.com/" + hash + ".json";
+            var revision = ContentRevision.WithAssets(data, hash);
+            var transport = new FakeTransport();
+            var json = Encoding.UTF8.GetString(Manifest(Entry(actors)));
+            transport.Serve(ManifestUrl, Encoding.UTF8.GetBytes(json.Insert(
+                1, "\"assetReleaseUrl\":\"" + url + "\",\"contentRevision\":\"" + revision + "\",")));
+
+            var report = Resolve(transport, false, actors);
+
+            Assert.That(report.FellBackToBundled, Is.False);
+            Assert.That(report.AssetReleaseUrl, Is.EqualTo(url));
+            Assert.That(report.Revision, Is.EqualTo(data));
+            Assert.That(transport.Requests, Is.EqualTo(new[] { ManifestUrl }));
         }
 
         [Test]

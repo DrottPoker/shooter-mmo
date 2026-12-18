@@ -269,7 +269,8 @@ internal sealed class ShardService(
                     placement.ProtocolVersion,
                     placement.SimulationRevision,
                     placement.WorldId,
-                    placement.CollisionRevision)) is { } placementRefusal)
+                    placement.CollisionRevision,
+                    placement.CompatibleProtocolVersion)) is { } placementRefusal)
         {
             await transaction.RollbackAsync(cancellationToken);
             return placementRefusal;
@@ -319,6 +320,7 @@ internal sealed class ShardService(
             insert into simulation_join_tickets (
                 id,
                 transport_key,
+                protocol_version,
                 account_id,
                 account_session_id,
                 character_id,
@@ -330,6 +332,7 @@ internal sealed class ShardService(
             values (
                 @Id,
                 @TransportKey,
+                @ProtocolVersion,
                 @AccountId,
                 @AccountSessionId,
                 @CharacterId,
@@ -347,6 +350,7 @@ internal sealed class ShardService(
             {
                 Id = ticketId,
                 TransportKey = transportKey,
+                request.ProtocolVersion,
                 AccountId = account.AccountId,
                 AccountSessionId = account.SessionId,
                 request.CharacterId,
@@ -363,7 +367,7 @@ internal sealed class ShardService(
 
         return ServiceResult<JoinShardResponse>.Ok(new JoinShardResponse(
             placement.ToShardResponse(),
-            placement.ToEndpointResponse(),
+            placement.ToEndpointResponse(request.ProtocolVersion!.Value),
             request.CharacterId,
             ticketId,
             transportKey,
@@ -619,7 +623,8 @@ internal sealed class ShardService(
             select worker.protocol_version as "ProtocolVersion",
                    worker.simulation_revision as "SimulationRevision",
                    shard.world_id as "WorldId",
-                   worker.collision_revision as "CollisionRevision"
+                   worker.collision_revision as "CollisionRevision",
+                   worker.compatible_protocol_version as "CompatibleProtocolVersion"
             from shards shard
             join simulation_assignments assignment
               on assignment.shard_id = shard.id
@@ -640,7 +645,8 @@ internal sealed class ShardService(
                 row.ProtocolVersion,
                 row.SimulationRevision,
                 row.WorldId,
-                row.CollisionRevision);
+                row.CollisionRevision,
+                row.CompatibleProtocolVersion);
     }
 
     // Whether the request's proof is the one that the ticket's transport key makes, compared in
@@ -657,13 +663,14 @@ internal sealed class ShardService(
         var proofKey = RealtimeTransportKeys.DeriveProofKey(ticket.TransportKey);
         try
         {
-            return RealtimeJoinProof.Verify(
-                proofKey,
-                (ushort)request.ProtocolVersion,
-                request.TicketId,
-                ticket.ShardId,
-                request.ClientNonce,
-                request.Proof);
+            return ticket.ProtocolVersion == request.ProtocolVersion
+                && RealtimeJoinProof.Verify(
+                    proofKey,
+                    (ushort)request.ProtocolVersion,
+                    request.TicketId,
+                    ticket.ShardId,
+                    request.ClientNonce,
+                    request.Proof);
         }
         finally
         {
@@ -723,7 +730,8 @@ internal sealed class ShardService(
                    worker.collision_revision as "CollisionRevision",
                    worker.item_catalog_revision as "ItemCatalogRevision",
                    worker.quest_catalog_revision as "QuestCatalogRevision",
-                   worker.ability_catalog_revision as "AbilityCatalogRevision"
+                   worker.ability_catalog_revision as "AbilityCatalogRevision",
+                   worker.compatible_protocol_version as "CompatibleProtocolVersion"
             from shards shard
             join fleets fleet on fleet.id = shard.fleet_id and fleet.is_enabled
             join simulation_assignments assignment
@@ -842,7 +850,8 @@ internal sealed class ShardService(
                    worker.collision_revision as "CollisionRevision",
                    worker.item_catalog_revision as "ItemCatalogRevision",
                    worker.quest_catalog_revision as "QuestCatalogRevision",
-                   worker.ability_catalog_revision as "AbilityCatalogRevision"
+                   worker.ability_catalog_revision as "AbilityCatalogRevision",
+                   worker.compatible_protocol_version as "CompatibleProtocolVersion"
             from shards shard
             join fleets fleet on fleet.id = shard.fleet_id and fleet.is_enabled
             join simulation_workers worker
@@ -912,6 +921,7 @@ internal sealed class ShardService(
             select account_id as "AccountId",
                    character_id as "CharacterId",
                    shard_id as "ShardId",
+                   protocol_version as "ProtocolVersion",
                    transport_key as "TransportKey"
             from simulation_join_tickets
             where id = @TicketId;
@@ -1170,12 +1180,14 @@ internal sealed class ShardService(
         int ProtocolVersion,
         string SimulationRevision,
         string WorldId,
-        string CollisionRevision);
+        string CollisionRevision,
+        int? CompatibleProtocolVersion);
 
     private sealed record SimulationTicketOwnerRow(
         Guid AccountId,
         Guid CharacterId,
         string ShardId,
+        int? ProtocolVersion,
         byte[]? TransportKey);
 
     private sealed record ActiveSimulationSessionRow(
@@ -1206,7 +1218,8 @@ internal sealed class ShardService(
         string CollisionRevision,
         string ItemCatalogRevision,
         string QuestCatalogRevision,
-        string AbilityCatalogRevision)
+        string AbilityCatalogRevision,
+        int? CompatibleProtocolVersion)
     {
         public ShardResponse ToShardResponse()
         {
@@ -1223,14 +1236,14 @@ internal sealed class ShardService(
                 Capacity);
         }
 
-        public SimulationEndpointResponse ToEndpointResponse()
+        public SimulationEndpointResponse ToEndpointResponse(int wireVersion)
         {
             return new SimulationEndpointResponse(
                 WorkerId,
                 RuntimeId,
                 Host,
                 UdpPort,
-                ProtocolVersion,
+                wireVersion,
                 SimulationRevision,
                 CollisionRevision);
         }

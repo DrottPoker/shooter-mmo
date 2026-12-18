@@ -1028,8 +1028,8 @@ and compatibility.
    whole set before switching between sessions. A failed refresh must leave
    the previous set usable and must prevent an incompatible join.
 3. Keep presentation separate from rules. Use stable asset references so
-   compatible assets can eventually ship independently. Remote bundles and
-   downloadable Worlds are future work.
+   compatible assets can ship independently. Publish scenes, their matching
+   collision and binary assets as one [asset release](DEPLOYMENT.md#asset-releases).
 4. Require a client build for new client behavior, unreadable formats or
    incompatible changes to the protocol, prediction or World data. Describe
    the rollout and rollback path. Preserve exact checks where peers must agree.
@@ -1044,11 +1044,11 @@ download and a rollback as well as an unchanged join.
 
 | Agreement | What ships together | Check |
 | --- | --- | --- |
-| Code | Realtime protocol and simulation code in the build | Exact match at admission and connection, as [Realtime Admission](#realtime-admission) describes |
-| World | World scenes and collision in the build | Exact collision match for the World |
+| Code | Realtime protocol and simulation code in the build | A supported [wire version](REALTIME_PROTOCOL.md#versioning) and an exact simulation match |
+| World | World scenes and collision together in the player or an asset release | Exact collision match for the World |
 | Rules | Item, quest and ability catalogs | GameService compares the served catalogs with the worker and the mirrored item and quest revisions before issuing a ticket |
-| Client content | The three catalogs and the source locale's text tables | The client names the revision of the complete set on every join and reconnect. Only a matching set can enter a World. A worker consumes no text tables. |
-| Local presentation | Item presentation catalog, icons, models and other binary assets in the build | Presentation can fall back to a placeholder |
+| Client content | The three catalogs, the source locale's text tables and any pinned asset release | The client names the revision of the complete set on every join and reconnect. Only a matching set can enter a World. A worker consumes no text tables. |
+| Presentation | Item presentation, icons, models and audio from the active release | Keep startup configuration, account screens and the build stamp local |
 
 How the client fetches, checks, and caches the rules data and the text tables is
 in [Content Resolution At Start](UNITY_CLIENT_ARCHITECTURE.md#content-resolution-at-start),
@@ -1248,9 +1248,9 @@ transaction protocol stay authoritative for corpse contents.
 | `fleets` | Regional or operational compute groups |
 | `simulation_nodes` | Machines or hosts assigned to fleets |
 | `shards` | Player-selectable simulations with their Fleet, rule set, and current World binding |
-| `simulation_workers` | Logical workers and current runtime metadata, including the protocol, simulation, collision, item catalog, and quest catalog revisions |
+| `simulation_workers` | Logical workers and current runtime metadata, including supported protocols, simulation, collision and the three catalog revisions |
 | `simulation_assignments` | Historical and active worker-to-shard mappings |
-| `simulation_join_tickets` | Short-lived exact-runtime admission credentials, stored as hashes |
+| `simulation_join_tickets` | Short-lived admission credentials tied to one runtime and wire version |
 | `character_simulation_sessions` | Global active simulation leases |
 | `item_catalog_revisions` | Applied deterministic catalog revisions and the current one |
 | `item_system_settings` | Base carry capacity and the inventory and bank slot counts from the catalog's character settings, and the starting balance from its economy settings |
@@ -1509,7 +1509,7 @@ adds a production code path:
    runtime.
 2. It binds UDP and reports transport readiness.
 3. It sends worker, runtime, topology, desired World, endpoint, capacity,
-   protocol, simulation, collision, item catalog, and quest catalog metadata, and
+   protocol and compatibility, simulation, collision and catalog metadata, and
    the service contract version, to GameService. GameService refuses another
    version, or none, with `service_contract_mismatch`, and the worker, which plays
    nobody meanwhile, logs which side is older and tries again.
@@ -1535,10 +1535,8 @@ adds a production code path:
 4. Unity requests `POST /api/shards/{shardId}/join` for an owned character.
 5. GameService locks the account and character, applies global active-session
    rules, reserves authoritative session and pending-ticket capacity under a
-   worker row lock, refuses a client whose protocol version, simulation
-   revision, or collision revision is not the worker's, refuses a worker whose
-   item or quest catalog revision differs from the mirrored catalog, and creates
-   a ticket.
+   worker row lock, checks the [client and server agreements](#client-and-server-agreement)
+   and issues a ticket bound to the selected protocol.
 6. The response contains the selected shard plus an exact worker runtime
    endpoint and compatibility metadata.
 

@@ -621,7 +621,8 @@ public sealed record SimulationWorkerHeartbeatRequest(
     string QuestCatalogRevision,
     string AbilityCatalogRevision,
     // ServiceContract.Version of the worker; GameService refuses a heartbeat of another version.
-    int ServiceContractVersion);
+    int ServiceContractVersion,
+    int? CompatibleProtocolVersion = null);
 
 public sealed record SimulationWorkerOfflineRequest(string RuntimeId);
 

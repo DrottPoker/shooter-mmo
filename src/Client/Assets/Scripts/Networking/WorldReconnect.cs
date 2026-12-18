@@ -223,6 +223,13 @@ namespace Mmorpg.Client.Networking
                 return false;
             }
 
+            // A restart is a new choice of Shard, even if its display name and World are unchanged.
+            if (ticket.endpoint == null || ticket.endpoint.workerId != lost.workerId
+                || ticket.endpoint.runtimeId != lost.workerRuntimeId)
+            {
+                return false;
+            }
+
             if (!string.Equals(ticket.shard.worldId, lost.worldId, StringComparison.Ordinal))
             {
                 ClientLog.Warning(
@@ -263,12 +270,24 @@ namespace Mmorpg.Client.Networking
                     Fail(
                         ticketFailure,
                         "the join ticket was refused: " + result.TicketError.ToDiagnostic(),
-                        result.TicketError.Code == ClientContentReport.RefreshRequiredCode
+                        result.TicketError.Code == "shard_unavailable"
+                            || result.TicketError.Code == "simulation_session_worker_unavailable"
+                            || result.TicketError.Code == ClientContentReport.RefreshRequiredCode
                             || result.TicketError.Code == ClientContentReport.UpdateRequiredCode
                             ? result.TicketError.Code
                             : ReconnectRules.VersionRefusalCode(result.TicketError));
                     return;
+                case WorldJoinStatus.TicketDeclined:
+                    GiveUp("the Shard changed", "server_shutdown");
+                    return;
                 case WorldJoinStatus.JoinFailed:
+                    if (result.JoinError?.Code == ClientSessionRecovery.GameServiceOutageCode)
+                    {
+                        Stop();
+                        recovery.SignOutToLogin(result.JoinError.Code);
+                        return;
+                    }
+
                     Fail(
                         ReconnectRules.ClassifyAttempt(result.JoinError),
                         "the join failed: " + (result.JoinError != null ? result.JoinError.ToDiagnostic() : "no session"),

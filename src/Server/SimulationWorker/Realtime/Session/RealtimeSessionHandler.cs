@@ -82,6 +82,7 @@ internal sealed class RealtimeSessionHandler(
             return;
         }
 
+        joinRequest.WireVersion = peer.WireVersion;
         context.JoinStarted = true;
         operationTracker.Track(sessionOperations.RunJoinAsync(this, context, joinRequest));
     }

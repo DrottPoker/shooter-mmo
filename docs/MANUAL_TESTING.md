@@ -750,9 +750,9 @@ Expected result:
   the critical line `GameService has not answered a registry heartbeat for
   <time>, longer than the outage tolerance of 00:02:00. Stopping the worker in
   order.` and stops. The line at the top shows until then. The client leaves
-  the World, and the next entry screen shows `The shard lost its connection to
-  the game service and shut down. Your character continues as it was last
-  saved. Try joining again in a moment.`
+  the World and signs out to LoginMenu. The notice ends with
+  `Sign in again when the service is back.` Restarting the stack must
+  leave the game at LoginMenu until the player signs in.
   After the restart the character enters at the place of its last checkpoint,
   which was at most 30 seconds before the outage.
 
@@ -1147,11 +1147,11 @@ again to focus chat. Leave chat and close Inventory before continuing.
    snapshot that arrives during the leave causes no `invalid_snapshot_delivery`
    error.
 4. Join again and stop SimulationWorker with `Ctrl+C` while the World scene is
-   open. Expected result: the World stays behind the notice `CONNECTION LOST`
-   for 20 seconds while the client tries to join again, as
-   [A Lost Connection](#a-lost-connection) describes, and then returns to
-   CharacterSelect with `The connection to the world was lost and could not be
-   restored.`
+   open. Expect CharacterSelect with `The shard shut down. Try joining again
+   in a moment.` The account stays signed in. Restart the worker and wait.
+   The player stays at selection. Refresh the list, choose the shard and
+   select Enter World to play. A lost line to the same runtime still follows
+   [A Lost Connection](#a-lost-connection).
 5. While the client shows CharacterSelect, log into the same account
    elsewhere, for example with `POST /api/accounts/login` and the body
    `{ "login": "<username>", "password": "<password>" }`, which revokes the
@@ -6043,6 +6043,64 @@ describes. With the stack from [Start The Stack](#start-the-stack) running:
 5. Turn `Ignore Bundled Content` off again. Expected result: the next Play Mode
    lists every file as `bundled` with `Fell back to bundled` `No`, because the
    bundled files equal the served ones.
+
+### Download An Asset Release
+
+Use Windows x64, the matching Unity Editor and two PowerShell terminals
+at the repository root. Start with no content overrides. Keep the Editor
+outside Play Mode for the publication step.
+
+1. Run `MMORPG > Tools > Addressables > Build Asset Release`. Expect the
+   Console to print an index file named by its SHA-256. For new assets, first
+   follow [Asset Releases](DEPLOYMENT.md#asset-releases). To test an audio
+   change, put a test clip under `Assets/Content/Audio` in a publishing
+   checkout and publish from there. A second checkout can run the client
+   without the new source file.
+2. In the first terminal serve only the release directory.
+
+```powershell
+python -m http.server 48921 --bind 127.0.0.1 --directory artifacts/asset-release
+```
+
+3. In the second terminal point the local stack at the printed index.
+   Copy the release directory to the serving checkout when publishing elsewhere.
+
+```powershell
+$index = Get-ChildItem artifacts/asset-release -Filter *.json |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+./tools/LocalStack.ps1 Stop
+$env:Content__AssetReleaseUrl = "http://127.0.0.1:48921/$($index.Name)"
+./tools/LocalStack.ps1
+```
+
+4. Open LoginMenu, enter Play Mode, sign in, choose Local Shard 1 and
+   select Enter World. Expect download progress on a cold cache, followed
+   by the selected scene with working movement and collision. The first
+   terminal shows an index, a catalog and missing bundles. The value of
+   `Mmorpg.Client.Core.ClientAssets.ReleaseRevision` matches the index name
+   without `.json`. Leave the shard and enter again. Expect no new bundle
+   requests. Stop the file server before entering a new release to check a
+   failed download. The player stays at selection. Restore it and try again.
+5. Keep Play Mode running and roll back to the installed assets.
+
+```powershell
+./tools/LocalStack.ps1 Stop
+Remove-Item Env:Content__AssetReleaseUrl
+./tools/LocalStack.ps1
+```
+
+6. Expect CharacterSelect to stay open until the player refreshes the list
+   and enters. The release revision is then empty. Stop Play Mode, run
+   `./tools/LocalStack.ps1 Stop` and stop the first terminal with Ctrl+C.
+
+The protocol checks can also run without Unity.
+
+```powershell
+dotnet test tests/Shared/Mmorpg.Shared.Tests --filter FullyQualifiedName~RealtimeCompatibilityTests --verbosity quiet
+```
+
+Expect the reviewed pair to translate only its two changed messages and
+reject a switch of versions on the same connection.
 
 ### Update Abilities With The Client Open
 

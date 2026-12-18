@@ -324,7 +324,7 @@
     },
     {
       "key": "message/game_service_outage",
-      "text": "The shard lost its connection to the game service and shut down. Your character continues as it was last saved. Try joining again in a moment."
+      "text": "The shard lost its connection to the game service and shut down. Your character continues as it was last saved. Sign in again when the service is back."
     },
     {
       "key": "message/game_service_unavailable",

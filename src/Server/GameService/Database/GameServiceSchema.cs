@@ -69,7 +69,8 @@ public sealed class GameServiceSchema
         "202612151200_mob_kill_currency",
         "202612160900_account_chat_mute",
         "202612161500_social_access",
-        "202612181200_worker_ability_catalog_revision"
+        "202612181200_worker_ability_catalog_revision",
+        "202612181800_join_ticket_protocol"
     ];
 
     private GameServiceSchema(IReadOnlyList<DatabaseMigration> migrations)

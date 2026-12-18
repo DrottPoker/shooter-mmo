@@ -273,7 +273,7 @@ public sealed class GameServiceClient(
                 joinRequest.TicketId,
                 joinRequest.ClientNonce,
                 joinRequest.Proof,
-                RealtimeProtocol.Version,
+                joinRequest.WireVersion,
                 workerId,
                 runtimeId,
                 shardId),

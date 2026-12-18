@@ -41,7 +41,7 @@ internal static class ContentFileLoader
                 + string.Join(Environment.NewLine, errors.Select(error => $"- {error}")));
         }
 
-        return new ContentFileStore(files, options.BaseUrl);
+        return new ContentFileStore(files, options.BaseUrl, options.AssetReleaseUrl);
     }
 
     private static void AddIfLoaded(

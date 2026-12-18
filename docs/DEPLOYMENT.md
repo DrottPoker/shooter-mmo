@@ -411,16 +411,47 @@ sends `contentRevision` before enforcing it. Older builds receive
 required heartbeat field. Later compatible data changes follow
 [Server-First Updates](PROJECT_ARCHITECTURE.md#server-first-updates).
 
+### Asset Releases
+
+Use the Windows x64 Unity project that matches the target player's Unity
+version and supported script types. Bake collision, update the World catalog
+and run `MMORPG > Tools > Addressables > Apply Client Layout` for new entries.
+Place audio under `Assets/Content/Audio`. Use the existing presentation
+addresses for graphics. Outside Play Mode, run
+`MMORPG > Tools > Addressables > Build Asset Release` or call
+`Mmorpg.Client.Editor.ClientAssetReleaseBuild.Build` in the build Editor.
+
+1. Publish the contents of `artifacts/asset-release` to a trusted static HTTPS
+   origin. Serve the hash-named `.bundle` and `.bin` files without redirects.
+   Upload the immutable `<sha256>.json` index last. Keep previously published
+   files available for clients still downloading them. Never publish credentials.
+2. Set `Content__AssetReleaseUrl` on GameService to that full index URL
+   (`CONTENT_ASSET_RELEASE_URL` in the production-like Compose environment).
+   Deploy a client that understands releases before enabling this option.
+   GameService pins the hash in its [manifest](SERVICE_FEATURES.md#content-files).
+   A host-only move leaves the set revision unchanged.
+3. Restart GameService. For new or changed Worlds, deploy the matching World
+   definitions, spawns and collision to the workers and update Shard assignments.
+   A worker and player must still agree exactly on collision. A short GameService
+   restart leaves existing Worlds on their current assets. A worker restart
+   returns the player to character select.
+4. To roll back, restore the previous URL or clear it for installed assets,
+   restore matching server data and restart the affected services. The next
+   Enter World uses that complete set. Never mix scene and collision releases.
+
+This channel carries data for existing code. A new component type, missing
+player shader variant, changed Unity version or unsupported format needs a
+compatible player build. See [the manual check](MANUAL_TESTING.md#download-an-asset-release).
+
 ### Players Who Have Not Updated
 
-Versions are exact. A player's client plays only on a worker that runs the realtime protocol
-version, the simulation revision, and the collision data of the World that the client was built
-with, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes, and one worker owns one Shard.
-So an update that changes any of the three takes the Shard away from every client that was not
-updated, and there is no overlap, no window of versions, and no update channel that fetches a new
-client: a player gets a new client build from whoever distributes it. Whichever side goes first is
-refused until the other follows, so the gap is shortest when the new client builds are ready when
-the new workers start.
+The [wire compatibility policy](REALTIME_PROTOCOL.md#versioning) allows a
+reviewed older protocol when the worker explicitly supports it. The simulation,
+active World collision and content must agree. Keep the current client available
+before enabling a new requirement. Apply the additive ticket migration first.
+An older worker without a compatibility advertisement stays exact. Upgrade
+GameService and workers before enabling older wire clients. Historical builds
+without content revision support still need the prerequisite client update.
 
 What players see at each moment of an update that changes a version:
 
@@ -428,7 +459,7 @@ What players see at each moment of an update that changes a version:
   `server_shutdown`.
 - While an old worker still runs, an updated client that joins is refused with `shard_not_updated`,
   "This shard has not been updated to your version of the game yet. Try again in a few minutes."
-- Once the new worker runs, a client that was not updated is refused with `incompatible_protocol`,
+- Once the worker requires an unsupported protocol, the client gets `incompatible_protocol`,
   "Your game is out of date. Update it to play." A change of the simulation revision alone gives
   `incompatible_simulation`, and a change of a World's collision data alone `incompatible_world_data`;
   both texts tell the player to update the game, or to try again in a few minutes if it is up to

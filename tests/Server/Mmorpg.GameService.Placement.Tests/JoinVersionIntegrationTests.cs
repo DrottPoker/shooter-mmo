@@ -11,7 +11,7 @@ using Mmorpg.Testing;
 namespace Mmorpg.GameService.Placement.Tests;
 
 // GameService decides the version question of a join before it issues a ticket: a client plays only
-// on a worker with exactly its realtime protocol version and simulation revision, and exactly its
+// on a worker supporting its realtime protocol, with exactly its simulation revision and its
 // World's collision revision when it names one. A refusal is a 409 with the code that the client
 // shows a text for, issues and supersedes nothing, and is counted by Shard and reason.
 public sealed class JoinVersionIntegrationTests
@@ -42,6 +42,40 @@ public sealed class JoinVersionIntegrationTests
 
         Assert.True(join.Succeeded, join.Error?.Message);
         Assert.Empty(refusals.Taken);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task PreviousWireVersionIsBoundToTheTicketAndStillRequiresCurrentContent()
+    {
+        await using var context = await PostgresIntegrationTestContext.CreateAsync();
+        var player = await context.RegisterPlayerAsync();
+        var request = PostgresIntegrationTestContext.CreateJoinRequest(player.Character.Id) with
+        {
+            ProtocolVersion = RealtimeCompatibility.Previous
+        };
+        var unsupported = await context.ShardService.CreateJoinTicketAsync(
+            player.Account, ShardId, request, CancellationToken.None);
+        AssertRefused(unsupported, "incompatible_protocol");
+        await HeartbeatAsync(context, worker => worker with { CompatibleProtocolVersion = RealtimeCompatibility.Previous });
+        var stale = await context.ShardService.CreateJoinTicketAsync(
+            player.Account, ShardId, request with { ContentRevision = "old" }, CancellationToken.None);
+        AssertRefused(stale, "content_refresh_required");
+        var join = await context.ShardService.CreateJoinTicketAsync(
+            player.Account, ShardId, request, CancellationToken.None);
+        Assert.True(join.Succeeded, join.Error?.Message);
+        var ticket = join.Value!;
+        Assert.Equal(RealtimeCompatibility.Previous, ticket.Endpoint.ProtocolVersion);
+        var wrong = JoinTicketProofs.Consume(ticket, WorkerId, "integration-worker-runtime", ShardId);
+        Assert.False((await context.ShardService.ConsumeJoinTicketAsync(wrong, CancellationToken.None)).Succeeded);
+
+        var key = RealtimeTransportKeys.DeriveProofKey(ticket.TransportKey);
+        var matching = wrong with
+        {
+            ProtocolVersion = RealtimeCompatibility.Previous,
+            Proof = RealtimeJoinProof.Compute(key, RealtimeCompatibility.Previous, ticket.JoinTicketId, ShardId, wrong.ClientNonce!)
+        };
+        var consumed = await context.ShardService.ConsumeJoinTicketAsync(matching, CancellationToken.None);
+        Assert.True(consumed.Succeeded, consumed.Error?.Message);
     }
 
     [PostgresIntegrationFact]
@@ -186,7 +220,7 @@ public sealed class JoinVersionIntegrationTests
         var outdated = await context.ShardService.CreateJoinTicketAsync(
             other.Account,
             ShardId,
-            new JoinShardRequest(other.Character.Id, RealtimeProtocol.Version - 1, GameSimulationCompatibility.Revision),
+            new JoinShardRequest(other.Character.Id, RealtimeProtocol.Version - 2, GameSimulationCompatibility.Revision),
             CancellationToken.None);
 
         AssertRefused(matching, "shard_unavailable");

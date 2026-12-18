@@ -237,7 +237,8 @@ public sealed class SimulationWorkerHeartbeatService(
                 itemCatalog.Revision,
                 questCatalog.Revision,
                 abilityCatalog.Revision,
-                ServiceContract.Version),
+                ServiceContract.Version,
+                RealtimeCompatibility.Previous),
             cancellationToken);
 
         if (!result.Succeeded)

@@ -39,6 +39,7 @@ x-game-service-build: &game-service-build
 x-game-service-environment: &game-service-environment
   DOTNET_ENVIRONMENT: Production
   ASPNETCORE_ENVIRONMENT: Production
+  Content__AssetReleaseUrl: "${CONTENT_ASSET_RELEASE_URL:-}"
   ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=shooter_mmo;Username=shooter_mmo;Password=${POSTGRES_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env};GSS Encryption Mode=Disable
   ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?Run tools/New-DeploySecrets.ps1 to make deploy/stack.env}
   # The public name that the proxy passes on, and the name that the worker and the health check use.

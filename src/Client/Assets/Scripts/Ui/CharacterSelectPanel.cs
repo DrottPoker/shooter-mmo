@@ -30,7 +30,7 @@ namespace Mmorpg.Client.Ui
 
         private ApiClient apiClient;
         private WorldJoin worldJoin;
-        private Func<Action<ApiError>, IEnumerator> refreshContent;
+        private Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refreshContent;
         private ClientSession clientSession;
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
@@ -68,7 +68,7 @@ namespace Mmorpg.Client.Ui
             string notice,
             SocialWindow social = null,
             UiPanelStyle panelStyle = null,
-            Func<Action<ApiError>, IEnumerator> refresh = null)
+            Func<string, Action<long, long>, Action<ApiError>, IEnumerator> refresh = null)
         {
             panels = panelStyle ?? UiPanelStyle.Default;
             refreshContent = refresh;
@@ -370,13 +370,31 @@ namespace Mmorpg.Client.Ui
         private IEnumerator RefreshContent(Action<ApiError> complete)
         {
             SetStatus(texts.Get("ui/login/checking-content"), panels.TextSecondary);
-            yield return refreshContent(complete);
+            yield return refreshContent(state.SelectedShard.worldId, ShowDownload, complete);
+        }
+
+        private void ShowDownload(long done, long total)
+        {
+            SetStatus(texts.Format("ui/characters/downloading",
+                MessageArgument.Text("done", (done / 1048576d).ToString("0.0")),
+                MessageArgument.Text("total", (total / 1048576d).ToString("0.0"))), panels.TextSecondary);
         }
 
         private IEnumerator JoinSelectedShardRoutine()
         {
             var character = state.SelectedCharacter;
             var shard = state.SelectedShard;
+            // A new World can exist only in the release. Load it before testing local addresses.
+            if (refreshContent != null)
+            {
+                ApiError refreshError = null;
+                yield return RefreshContent(error => refreshError = error);
+                if (HandleError(refreshError))
+                {
+                    yield break;
+                }
+            }
+
             if (!WorldSceneCatalog.TryResolveScene(
                     shard.worldId,
                     out var worldSceneName,

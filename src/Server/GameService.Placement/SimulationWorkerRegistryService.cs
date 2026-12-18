@@ -341,6 +341,7 @@ internal sealed class SimulationWorkerRegistryService(
                 max_connections,
                 active_connections,
                 protocol_version,
+                compatible_protocol_version,
                 simulation_revision,
                 collision_revision,
                 item_catalog_revision,
@@ -359,6 +360,7 @@ internal sealed class SimulationWorkerRegistryService(
                 @MaxConnections,
                 @ActiveConnections,
                 @ProtocolVersion,
+                @CompatibleProtocolVersion,
                 @SimulationRevision,
                 @CollisionRevision,
                 @ItemCatalogRevision,
@@ -380,6 +382,7 @@ internal sealed class SimulationWorkerRegistryService(
                 max_connections = excluded.max_connections,
                 active_connections = excluded.active_connections,
                 protocol_version = excluded.protocol_version,
+                compatible_protocol_version = excluded.compatible_protocol_version,
                 simulation_revision = excluded.simulation_revision,
                 collision_revision = excluded.collision_revision,
                 item_catalog_revision = excluded.item_catalog_revision,
@@ -426,6 +429,7 @@ internal sealed class SimulationWorkerRegistryService(
             request.MaxConnections,
             request.ActiveConnections,
             request.ProtocolVersion,
+            request.CompatibleProtocolVersion,
             SimulationRevision = request.SimulationRevision!.Trim(),
             CollisionRevision = request.CollisionRevision!.Trim(),
             ItemCatalogRevision = request.ItemCatalogRevision!.Trim(),
@@ -484,6 +488,7 @@ internal sealed class SimulationWorkerRegistryService(
                 max_connections = @MaxConnections,
                 active_connections = @ActiveConnections,
                 protocol_version = @ProtocolVersion,
+                compatible_protocol_version = @CompatibleProtocolVersion,
                 simulation_revision = @SimulationRevision,
                 collision_revision = @CollisionRevision,
                 item_catalog_revision = @ItemCatalogRevision,
@@ -943,7 +948,8 @@ internal sealed class SimulationWorkerRegistryService(
                 "Simulation worker connection capacity is invalid.");
         }
 
-        if (request.ProtocolVersion is <= 0 or > ushort.MaxValue)
+        if (request.ProtocolVersion is <= 0 or > ushort.MaxValue
+            || request.CompatibleProtocolVersion is <= 0 or > ushort.MaxValue)
         {
             return ("invalid_protocol_version", "Realtime protocol version is invalid.");
         }

@@ -559,9 +559,8 @@ SimulationWorker can run its disconnect cleanup.
 The client resolves rules data and texts at start. The content set is the
 item catalog `core`, the quest catalog `core`, the ability catalog `core`, and
 the text tables of the source locale `en` that `ClientConfig` bundles, by their
-table id. The item
-presentation catalog, icons, models, World scenes, and collision stay in the
-build. Which agreements between a client build and the servers this leaves is
+table id. A separate [asset release](#downloadable-assets) can supply the
+item presentation catalog, icons, models, audio, World scenes and collision. Which agreements between a client build and the servers this leaves is
 in [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement).
 
 `ClientContentResolver` in `Mmorpg.Client.Core` does the work in plain C#. It
@@ -609,8 +608,11 @@ complete bundled set and logs the reason as a warning with the code
 ### Refresh Before Entering A World
 
 The report computes its revision from the files actually selected, even when
-they came from the build. Every `WorldJoin` sends that revision. An unchanged
-join needs no manifest request. GameService compares the revision and the
+they came from the build. Enter World rechecks the manifest before looking
+up the scene. When unchanged this costs one small request. Every `WorldJoin`
+includes the active asset revision in the combined hash when a release is
+installed. On a reconnect the loaded World keeps its current set.
+GameService compares the revision and the
 worker's catalogs as [Versions Of A Join](SERVICE_FEATURES.md#versions-of-a-join)
 describes.
 
@@ -945,7 +947,8 @@ by `ReconnectRules`, the one place that names which endings reconnect:
 | --- | --- | --- | --- |
 | The line dropped, which the server did not ask for | `connection_lost` (the transport timed out or closed), `udp_socket_error`, and `realtime_timeout`, of the network and timeout kinds that only the transport and the clock produce | Yes | The World stays; on giving up, CharacterSelect with `reconnect_failed` |
 | A login of the account on another client | `account_session_replaced` | No | LoginMenu with its text |
-| Anything else that the worker decided | Every other `ServerDisconnect` code, such as `session_reconnected`, `session_revoked`, `session_expired`, `udp_rate_limited`, `invalid_packet`, `internal_error`, `death_not_saved`, and the stop of the worker, `server_shutdown` or `game_service_outage`; a server that sends a code of a dropped line decided too | No | CharacterSelect, or LoginMenu without an account session, with the text of the code |
+| GameService exceeded its outage tolerance | `game_service_outage` | No | The client clears its account and returns to LoginMenu. Short outages keep the player in the World. |
+| Anything else that the worker decided | Every other `ServerDisconnect` code, such as `session_reconnected`, `session_revoked`, `session_expired`, `udp_rate_limited`, `invalid_packet`, `internal_error`, `death_not_saved`, and the stop of the worker, `server_shutdown`. A server that sends a code of a dropped line decided too | No | CharacterSelect, or LoginMenu without an account session, with the text of the code |
 | A protocol or state failure that the client found | Every protocol code, such as `invalid_join_response`, `unexpected_message`, `placement_mismatch`, and `collision_stream_failed` from `DisconnectForClientFailure` | No | The same, mostly with the text for a code without one of its own |
 
 A leave and an abort raise no `UnexpectedlyDisconnected`, so they never
@@ -971,8 +974,8 @@ Idle -> Pausing -> RequestingTicket -> Joining -> Idle
 - **RequestingTicket.** One attempt at a time asks GameService for a join
   ticket for the lost session's character and shard, through `WorldJoin` on the
   bootstrap's `ApiClient`.
-- **Joining.** A ticket for the lost World joins the worker with
-  `RealtimeSession.Join`. A ticket of another World is refused for good.
+- **Joining.** The ticket must name the same World, worker and runtime.
+  A restart returns the player to CharacterSelect for an explicit choice.
 - **Success.** The join enters the World of the new session with `EnterWorld`,
   so the World scene goes on, as
   [Local Player Lifecycle](#local-player-lifecycle) describes. The client does
@@ -980,10 +983,9 @@ Idle -> Pausing -> RequestingTicket -> Joining -> Idle
 - **Failure.** `ReconnectRules.ClassifyAttempt` decides. A dropped line, a
   connection that did not open or closed before its join completed, a worker
   that could not reach GameService (`auth_service_timeout`,
-  `auth_service_unavailable`), a request that got no usable answer, a 5xx, and
-  a shard or session worker that is not available right now
-  (`shard_unavailable`, `simulation_session_worker_unavailable`) pause and try
-  again. A 401 signs out through `ClientSessionRecovery`. Every other answer is
+  `auth_service_unavailable`), a request that got no usable answer or a 5xx
+  pauses and tries again. A definite `shard_unavailable` or
+  `simulation_session_worker_unavailable` ends the window at CharacterSelect. A 401 signs out through `ClientSessionRecovery`. Every other answer is
   a definite refusal and gives up at once.
 - **Giving up.** At the end of the window, also during a join, which is
   aborted, and after a definite refusal, the window ends and
@@ -1442,9 +1444,9 @@ session. The join response must also match the client's compiled
 movement-simulation revision and baked collision revision. Either mismatch
 aborts activation with a structured client error.
 
-Client and worker must run exactly the same protocol and simulation code and the
-same collision data, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes;
-what to restart and rebuild after such a change is in
+Client and worker need a supported protocol pair and identical simulation
+and collision revisions, as [Versioning](REALTIME_PROTOCOL.md#versioning) describes.
+What to restart and rebuild after such a change is in
 [Unity Client](LOCAL_DEVELOPMENT.md#unity-client). The client checks it twice
 before it opens UDP. `WorldJoin` names the client's protocol version and
 simulation revision in the join request, and the baked collision revision of the
@@ -1475,6 +1477,36 @@ so the player learns which side to update. `ReconnectRules.VersionRefusalCodes`
 lists the four codes, and `ReconnectRulesTests` keeps the list equal to the codes
 that GameService refuses a join with.
 
+## Downloadable Assets
+
+`ClientAssetRelease` stages a complete [asset release](DEPLOYMENT.md#asset-releases)
+only at CharacterSelect. A pinned index up to 4 MiB lists a binary catalog up
+to 64 MiB and as many as 16,384 bundles up to 2 GiB each and 32 GiB in total.
+The client checks the index hash, format, Unity version and platform. It checks
+cached file lengths and SHA-256 digests on a background thread. It downloads
+missing or corrupt files to unique temporary paths and verifies them before
+moving them into `Application.persistentDataPath/AssetReleases`. The cache
+stores immutable files by digest and retains older versions for rollback.
+
+At subsystem registration, `ClientAssets` clears the active release and its
+bundle path transform so the next play session starts with the installed files.
+`ClientAssets` uses explicit locations from the release for presentation,
+scenes and collision. The Addressables internal id transform maps
+`mmorpg-bundles/<name>` to verified local files, including Windows paths.
+The startup catalog owns `Config/`. A missing remote address cannot silently
+select an old bundled resource. Audio clips load by `ClientAddresses.AudioPrefix`
+and relative path through `ClientAssets.TryLoadAsync<AudioClip>`. The caller
+owns the handle until playback ends.
+
+The bootstrap probes the candidate scene catalog, selected scene and collision
+manifest before committing gameplay catalogs. A failure restores the earlier
+locator and discards the candidate. A release switch clears cached item
+presentation and World lookups. The normal chunk reader verifies each collision
+chunk as it streams. A release can introduce a World unknown at player build
+time as long as it uses supported code and formats. All bundles in the release
+are staged before entry, including other Worlds. Clearing the release setting
+selects the installed assets on the next explicit entry.
+
 ## Content Loading With Addressables
 
 The client uses Addressables for all runtime content; no client code calls
@@ -1490,6 +1522,7 @@ The player prefabs reference the body models in `Assets/Content/Player` directly
 | Group | Entries | Address | Packing |
 |---|---|---|---|
 | Client Content | `Assets/Content/Config`, `Worlds`, `Items/Presentation`, `WorldActors` | `Config/ClientConfig.asset`, `Worlds/world-scene-catalog.json`, `Items/Presentation/item-presentation-catalog.json`, `WorldActors/WorldActorPresentationRegistry.asset` | Together |
+| Audio | `Assets/Content/Audio` | `Audio/<file>` | Separately by folder |
 | Item Icons | `Assets/Content/Items/Icons` | `Items/Icons/<file>` | Together |
 | World Actor Prefabs | `Assets/Prefabs/WorldActors` | `WorldActorPrefabs/<file>`, loaded by GUID through the registry | Together |
 | World Collision | `Packages/com.mmorpg.world-data/Generated/WorldCollision` | `WorldCollision/<WorldId>/manifest.json` and `<chunk>.bytes` | Together |
@@ -1526,8 +1559,8 @@ addresses and need no new runtime loads.
 
 All groups build locally into the player. A normal player build builds the
 Addressables content first. The build content state is written to
-`Library/com.unity.addressables/ContentState`, because the client ships no remote
-content updates. In the Editor, the default play mode script is "Use Asset
+`Library/com.unity.addressables/ContentState`. The startup catalog always
+stays local. The remote build uses a different catalog file and bundle path. In the Editor, the default play mode script is "Use Asset
 Database", so Play Mode and the tests need no content build, and pulling a change
 to the committed settings in `Assets/AddressableAssetsData` needs no Editor step.
 
@@ -3272,7 +3305,7 @@ safely.
 
 `ClientItemCatalog` compiles and revision-checks the gameplay catalog JSON that
 the [content check](#content-resolution-at-start) resolved through the shared `ItemCatalogJsonDocument` shape that the Item Catalog editor
-also uses, loads the presentation catalog once through Addressables and caches
+also uses, loads the presentation catalog once per release through Addressables and caches
 it, and indexes definitions and equipment slots by stable id. `Stats` exposes
 the stat catalog in display order, and each definition carries its own `Stats`
 in that order and its `GearPowerTenths`, which the shared compiler computes

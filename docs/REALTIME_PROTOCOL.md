@@ -9,7 +9,7 @@ backend, the tools, and the tests.
 The current protocol version is `protocol.version` in
 `src/Shared/GameProtocol/Schema~/realtime-protocol.json`, compiled into
 `RealtimeProtocol.Version`. The generator prints it, and SimulationWorker logs it
-when its transport starts listening. Client and worker must run the same
+when its transport starts listening. Each peer uses one supported wire
 version, as [Versioning](#versioning) describes.
 
 ## Wire Format
@@ -20,7 +20,7 @@ its message type. All numbers are little-endian.
 | Bytes | Field | Rule |
 | ---: | --- | --- |
 | 4 | Magic | `0x4F4D4D53` |
-| 2 | Version | Must equal `RealtimeProtocol.Version` |
+| 2 | Version | The connection's selected [wire version](#versioning) |
 | 1 | Message type | A defined `RealtimeMessageType` |
 
 A packet is at most 1,200 bytes, and an unreliable packet at most 1,023 bytes,
@@ -1461,21 +1461,33 @@ describes.
 
 ## Versioning
 
-Client and worker run in lockstep: a client plays on a worker only when both run
-exactly the same code, and there is no window of versions in which an older
-client plays on a newer worker or the other way around. One worker owns one
-Shard, so replacing a worker with a newer version takes that Shard away from
-every client that is not updated, and no update channel exists yet, as
-[Players Who Have Not Updated](DEPLOYMENT.md#players-who-have-not-updated) describes.
-Decoders reject a frame of any other version.
+The current worker speaks 63 and can also serve a client speaking 62. This
+is the only exception to exact protocol matching. The worker advertises
+`compatibleProtocolVersion` on registration and renewal. Both its advertisement
+and the explicit pair in `RealtimeCompatibility` must agree. Absence of the
+field keeps older workers exact. A future schema change requires reviewing
+the wire differences and changing the tests before enabling another pair.
 
-Four things must match exactly:
+GameService returns the client's selected wire version in the endpoint and
+persists it with the ticket. The proof covers this same version. The first
+join fixes the version for that peer. The transport adapts the header before
+strict decoding and emits replies, including disconnect data, in the peer's
+version. Version 62 has identical requests and omits only the last
+`FallsForward` byte of `CombatantState` and `OwnerCombatState`. Its players
+see the original death pose. The worker copies shared packets before adapting
+them. The regular codecs still reject foreign versions.
+
+A client must also implement the HTTP content check. Historical binaries
+without `contentRevision` still need the one-time client update. There is no
+automatic downgrade to an older worker or a version range based on age.
+
+These checks apply to first joins and reconnects.
 
 | What | Where it is | Who checks it, and when |
 | --- | --- | --- |
 | The realtime protocol version | `RealtimeProtocol.Version` in the client build; the worker reports it in its heartbeat and GameService stores it with the worker | GameService, when the join request names the client's version, before it issues a ticket; the client again with the placement, before it opens UDP |
 | The simulation revision | `GameSimulationCompatibility.Revision` in the client build; the worker reports it in its heartbeat | The same two, and the client once more in the worker's `JoinAccepted` |
-| The collision revision of the Shard's World | Baked into the client's collision data of that World; the worker reports its own in its heartbeat | GameService, when the join request names the client's World and its collision revision; the client again with the placement, before it opens UDP, and once more in the worker's `JoinAccepted`, which is the last line of defence |
+| The collision revision of the Shard's World | Baked into the active release or player collision data for that World; the worker reports its own in its heartbeat | GameService, when the join request names the client's World and its collision revision; the client again with the placement, before it opens UDP, and once more in the worker's `JoinAccepted`, which is the last line of defence |
 | The gameplay catalogs and client content set | The worker reports item, quest and ability revisions in its heartbeat. The client sends the set revision over HTTP. | GameService checks both before issuing a ticket, as [Client And Server Agreement](PROJECT_ARCHITECTURE.md#client-and-server-agreement) describes. No content revision travels over UDP. |
 
 The join request carries the client's protocol version and simulation revision,
@@ -1491,7 +1503,7 @@ codes when its own check finds the difference:
 
 | Code | Meaning | What the player sees |
 | --- | --- | --- |
-| `incompatible_protocol` | The worker's protocol version is newer than the client's | `Your game is out of date. Update it to play.` |
+| `incompatible_protocol` | The worker is newer and does not support the client's protocol | `Your game is out of date. Update it to play.` |
 | `shard_not_updated` | The worker's protocol version is older than the client's: a deployment is still replacing it | `This shard has not been updated to your version of the game yet. Try again in a few minutes.` |
 | `incompatible_simulation` | The same protocol version with another simulation revision, which has no order | `Your game and this shard are on different versions. Update the game, or try again in a few minutes if it is up to date.` |
 | `incompatible_world_data` | The same code with other collision data for the Shard's World, which has no order either | `The world data of your game does not match this shard. Update the game, or try again in a few minutes if it is up to date.` |

@@ -231,7 +231,7 @@ internal sealed class LiteNetLibRealtimeTransport(
                 nameof(data));
         }
 
-        server!.DisconnectPeer(netPeer, data);
+        server!.DisconnectPeer(netPeer, ((LiteNetLibPeerConnection)peer).ForClient(data));
     }
 
     // Whether a disconnected peer still waits for its client to confirm the disconnect, while

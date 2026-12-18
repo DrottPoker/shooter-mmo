@@ -1,4 +1,5 @@
 using Mmorpg.GameService.Platform.Configuration;
+using Mmorpg.WorldData.Content;
 
 namespace Mmorpg.GameService.Content;
 
@@ -13,7 +14,8 @@ public sealed record ContentModuleOptions(
     string TextTablesPath,
     string? BaseUrl,
     int RateLimitPermitLimit,
-    TimeSpan RateLimitWindow)
+    TimeSpan RateLimitWindow,
+    string? AssetReleaseUrl = null)
 {
     public const string DefaultAbilityCatalogPath = "WorldData/Abilities/core.ability-catalog.json";
     public const string DefaultTextTablesPath = "WorldData/Text/en";
@@ -41,6 +43,12 @@ public sealed record ContentModuleOptions(
         var textTablesPath = ResolvePath(
             string.IsNullOrWhiteSpace(configuredPath) ? DefaultTextTablesPath : configuredPath);
         var baseUrl = ReadBaseUrl(configuration[BaseUrlKey], errors);
+        var assetReleaseUrl = configuration["Content:AssetReleaseUrl"]?.Trim();
+        if (!ContentRevision.TryAssetRevision(assetReleaseUrl, out _))
+        {
+            errors.Add("Content:AssetReleaseUrl must end in /<sha256>.json over HTTPS or loopback HTTP.");
+        }
+
         var permitLimit = ReadOptionalIntRange(
             configuration,
             PermitLimitKey,
@@ -69,7 +77,8 @@ public sealed record ContentModuleOptions(
             textTablesPath,
             baseUrl,
             permitLimit,
-            TimeSpan.FromSeconds(windowSeconds));
+            TimeSpan.FromSeconds(windowSeconds),
+            string.IsNullOrEmpty(assetReleaseUrl) ? null : assetReleaseUrl);
     }
 
     // A compiled catalog is one JSON file; the loader reports a file that is missing or invalid.
