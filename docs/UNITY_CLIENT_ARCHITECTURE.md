@@ -1033,9 +1033,6 @@ still marks the returned items. When Inventory, Equipment or Bank already
 shows the error, `InventoryWindows` skips the duplicate game message.
 Otherwise it shows the refusal without the usual rollback prefix.
 
-Keep `ui/world/saving-paused` in the shared text table for older clients that
-still request it. Removing it would show the missing key on those builds.
-
 A refusal with `game_service_unavailable` stops being true when GameService
 answers again, so every place that shows one forgets it on the change to
 available: the inventory status line of every inventory window, vendor

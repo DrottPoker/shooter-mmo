@@ -411,6 +411,12 @@ sends `contentRevision` before enforcing it. Older builds receive
 required heartbeat field. Later compatible data changes follow
 [Server-First Updates](PROJECT_ARCHITECTURE.md#server-first-updates).
 
+When retiring a UI label, ship the client that no longer reads it first.
+Keep serving the previous compatible text table until older clients that
+read the label are retired. For example, a build that still shows the
+automatic saving warning would display `[ui/world/saving-paused]` if it
+received the new table during an outage.
+
 ### Asset Releases
 
 Use the Windows x64 Unity project that matches the target player's Unity

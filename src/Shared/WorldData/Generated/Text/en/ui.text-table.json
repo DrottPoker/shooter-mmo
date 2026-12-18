@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "tableId": "ui",
   "locale": "en",
-  "revision": "20a43639befec1b5ebaa587bef62d948c99c8b425b829cedc656a282dc294c18",
+  "revision": "25ff241c78a81ba15e063e889a91d14a1319ad858cb6d31cd1673e8f9e100673",
   "entries": [
     {
       "key": "ui/abilities/cast-cancelled",
@@ -2719,10 +2719,6 @@
     {
       "key": "ui/world/reconnecting",
       "text": "Trying to reconnect to the world... {seconds} s left."
-    },
-    {
-      "key": "ui/world/saving-paused",
-      "text": "The server can\u0027t save your progress right now. You can still move and fight, but you can\u0027t loot, trade or complete quests."
     },
     {
       "key": "ui/world/select",
