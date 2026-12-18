@@ -9,11 +9,8 @@ using UnityEngine;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The content of looks loads on demand, so a broken address would be a body that shows without
-    // a piece: these checks make it a build defect. Every address of both catalogs resolves through
-    // Addressables to content of the right type, nothing that every World loads holds a garment's or
-    // an attachment's content, and no bundle holds a copy of another's asset. See
-    // docs/UNITY_CLIENT_ARCHITECTURE.md, Body Content.
+    // Body content loads on demand. Check that the addresses resolve and that the player
+    // prefabs and World scenes do not pull in equipment. See docs/UNITY_CLIENT_ARCHITECTURE.md.
     public sealed class BodyContentValidationTests
     {
         private static readonly string[] PlayerPrefabPaths =
@@ -104,13 +101,6 @@ namespace Mmorpg.Client.Tests.EditMode
                 var held = AssetDatabase.GetDependencies(root, true).Where(content.Contains).ToArray();
                 Assert.That(held, Is.Empty, root + " holds content that loads on demand: " + string.Join(", ", held));
             }
-        }
-
-        [Test]
-        public void NoAssetIsAnImplicitDependencyOfTwoBundles()
-        {
-            var duplicates = ArtBodyContentEntries.Duplicates();
-            Assert.That(duplicates, Is.Empty, string.Join("\n", duplicates.Select(pair => pair.Key + " in " + string.Join(", ", pair.Value))));
         }
 
         private static void WithPiece(string address, string where, System.Action<BodyPieceContent> check)

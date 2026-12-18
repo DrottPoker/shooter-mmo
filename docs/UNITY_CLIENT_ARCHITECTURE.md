@@ -1464,8 +1464,8 @@ there itself; see [Text And Fonts](#text-and-fonts). Every content folder that r
 by address is one Addressables folder entry whose address is its path below
 `Assets/Content`, so an asset's address is its path below that root including the
 file extension, and a new file in such a folder needs no settings change.
-`Assets/Content/Player` is no entry: the player prefabs reference its body models
-asset directly. `ClientAddresses` lists every fixed address:
+The player prefabs reference the body models in `Assets/Content/Player` directly.
+`ClientAddresses` lists every fixed runtime address.
 
 | Group | Entries | Address | Packing |
 |---|---|---|---|
@@ -1477,7 +1477,8 @@ asset directly. `ClientAddresses` lists every fixed address:
 | Underground Rooms | One generated prefab per underground place | `UndergroundRooms/<Scene>/<Group>` | Separately, one bundle per room |
 | Underground Kits | Kit models, materials and shared relief meshes | `UndergroundKits/Models`, `UndergroundKits/Materials`, `UndergroundKits/Relief` | Separately by folder |
 | Body Content | One entry per garment content asset per body, per attachment content asset, and per image of an option or a paint layer | `Bodies/Garments/<Model>/<Garment>.asset`, `Bodies/Attachments/<Attachment>.asset`, `Bodies/Options/<file>`, `Bodies/Paints/<file>` | Separately, one bundle per entry |
-| Body Content Shared | Every asset that two bundles would otherwise both hold, such as a garment texture's material, a template model that several garments share, and the garment shader | The asset path | Separately, one bundle per entry |
+| Shared World Content | Dependencies shared by every World scene and no other bundle, including the local and remote player prefabs | The asset path | Together |
+| Shared Dependencies | Other dependencies shared across bundles, including garment materials, water textures and shader fallbacks | The asset path | Separately, one bundle per entry |
 
 A player build also builds `Config/client-build.json` into Client Content, the
 environment and build stamp that only exist while the build runs, as
@@ -1489,10 +1490,19 @@ address becomes a structured error instead of an Addressables exception, and the
 caller releases every handle it owns. Scenes, rooms and actor prefabs load
 asynchronously where they are used, and so does the content of the bodies' looks,
 through `ClientAssets.TryStartLoad`, as [Body Content](#body-content) describes.
-The entries of the two body content groups are not folder entries: the art
-pipeline's appearance catalog command writes them, as
-[Unity Import Rules](ART_PIPELINE.md#unity-import-rules) describes, and
-`ClientAddressablesLayout` only defines the two groups.
+The [appearance catalog command](ART_PIPELINE.md#unity-import-rules) writes the
+individual entries of `Body Content`. It and `Apply Client Layout` both refresh
+the two shared groups after updating their other entries.
+
+`ClientBundleDependencies` starts with Unity's bundle packing definitions,
+excluding the two generated shared groups. It walks direct dependencies up to
+the next addressable entry and counts each owning bundle once. It uses player
+references for shaders to include fallback shaders. When two bundles would
+include the same material and its texture, it moves the material first and
+checks the texture again. A texture used only by that material stays with it.
+This keeps common World assets together while rooms and equipment can still
+load and unload independently. The generated entries use asset paths for
+addresses and need no new runtime loads.
 
 All groups build locally into the player. A normal player build builds the
 Addressables content first. The build content state is written to
@@ -1504,8 +1514,9 @@ to the committed settings in `Assets/AddressableAssetsData` needs no Editor step
 `ClientAddressablesLayout` in the Editor assembly defines the groups, folder
 entries, World scene entries, and the Build Profiles scene list in code.
 `MMORPG > Tools > Addressables > Apply Client Layout` reapplies it, and
-`ClientAddressablesTests` fails on any difference, on a runtime address without
-an entry, on any `Resources` folder other than TextMesh Pro's, and on any
+`ClientAddressablesTests` checks the committed layout, the shared groups,
+implicit dependencies in multiple bundles and runtime addresses without entries.
+It also rejects any `Resources` folder other than TextMesh Pro's and any
 `Resources` call in the client and shared packages.
 
 ### Working Rules For New Content
@@ -1521,10 +1532,14 @@ an entry, on any `Resources` folder other than TextMesh Pro's, and on any
   applied and valid.`, the scene is an entry in the `World Scenes` group with its
   scene name as address, and Build Profiles still list only LoginMenu and
   CharacterSelect.
+- After changing which assets scenes, rooms or prefabs share, run
+  `MMORPG > Tools > Addressables > Apply Client Layout` and commit the updated
+  groups. A second run should leave the groups unchanged.
 - To build the content alone, open `Window > Asset Management > Addressables >
   Groups` and select `Build > New Build > Default Build Script`. The first build
-  in a new Library asks whether to turn on `Debug Build Layout`; either answer is
-  fine. Expected result: the build finishes without errors, and its output and
+  in a new Library asks whether to turn on `Debug Build Layout`. Enable it for
+  the Addressables Report, or use `Edit > Preferences > Addressables` later.
+  Expected result: the build finishes without errors, and its output and
   content state stay in the ignored `Library` folder.
 - To exercise built bundles in the Editor, select `Play Mode Script > Use
   Existing Build` in the Groups window after a content build, and switch back to

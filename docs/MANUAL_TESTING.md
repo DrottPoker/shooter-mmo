@@ -5386,7 +5386,8 @@ Expected result:
    run the script again. Expected result: the scripts compile and the tests pass.
 3. Open `Window > Asset Management > Addressables > Groups`. Expected result:
    the groups `Client Content`, `Item Icons`, `World Actor Prefabs`, `World
-   Collision`, `World Scenes`, `Body Content`, and `Body Content Shared` exist,
+   Collision`, `World Scenes`, `Underground Rooms`, `Underground Kits`, `Body
+   Content`, `Shared World Content` and `Shared Dependencies` exist,
    `World Scenes` holds `DevelopmentWorld1` and `DevelopmentWorld2`, and `Body
    Content` holds an entry per garment of each body, per attachment, and per
    image of an option or a paint layer, with addresses that start with
@@ -5401,11 +5402,16 @@ Expected result:
    player and the authored NPC, Mob, and resource node prefabs, the Console has
    no warning or error, and `Leave Shard` in the Debug menu returns to
    CharacterSelect.
-6. To check built content, build the Addressables content and switch the Play
-   Mode Script to `Use Existing Build`, as
+6. Run `MMORPG > Tools > Addressables > Apply Client Layout` twice. Expect a
+   valid layout both times and no changes to the committed groups. Build the
+   Addressables content with `Debug Build Layout` enabled, as
    [Unity Client Architecture](UNITY_CLIENT_ARCHITECTURE.md#content-loading-with-addressables)
-   describes, and repeat step 5. Expected result: the same as in step 5. Switch
-   back to `Use Asset Database` afterwards.
+   describes. In the newest Addressables Report, expect no duplicate assets
+   under `Potential Issues`. Both World scenes should depend on the same
+   `Shared World Content` bundle.
+7. Switch the Play Mode Script to `Use Existing Build` and repeat step 5.
+   Expect the same result, including visible player models and readable text.
+   Switch back to `Use Asset Database` afterwards.
 
 ## Two Clients
 

@@ -157,8 +157,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EquivalentTo(pieces.Select(piece => piece.Path)));
         }
 
-        // Every content asset and every image of an option or a paint layer is an entry of its own,
-        // and every asset two bundles share is an entry of the shared group.
+        // Every content asset and every image of an option or a paint layer is an entry of its own.
         [Test]
         public void TheAddressablesEntriesOfTheContentAreWhatTheGeneratorWrites()
         {

@@ -398,7 +398,7 @@ only you run Claude Code, and save your work before a live session.
 | `src/Client/Assets/Editor/Art/ArtAssetManifests.cs` | Reads `asset.json` and the skeleton definitions for the import rules, the material command, and the tests. |
 | `src/Client/Assets/Editor/Art/ArtMaterialCreator.cs` | `MMORPG > Tools > Art Pipeline > Create Missing Materials`: creates the project material of every exported material that has none, from its export record, and gives every garment texture's material the dye mask and natural colors of its record. |
 | `src/Client/Assets/Editor/Art/ArtAppearanceCatalogs.cs`, `ArtTopologyMaps.cs` | `MMORPG > Tools > Art Pipeline > Update Appearance Catalogs`, with the content assets and their Addressables entries, and the maps from Unity's triangles to the faces of a body's editable mesh. |
-| `src/Client/Assets/Editor/Art/ArtBodyContentEntries.cs` | The entries of the `Body Content` and `Body Content Shared` Addressables groups, and the assets two bundles would share. |
+| `src/Client/Assets/Editor/Art/ArtBodyContentEntries.cs` | The entries of the `Body Content` Addressables group. |
 | `src/Client/Assets/Editor/Art/EditorBodyContent.cs` | Body content read from the asset database at once, for the Wardrobe and the tests. |
 | `src/Client/Assets/Editor/Art/BuildingCutawayFadeVariants.cs` | `MMORPG > Tools > Art Pipeline > Update Cutaway Fade Variants`: the fade shader's variant materials for the keyword sets of the buildings', the underground kits', and the palette's materials, referenced by `ClientConfig`; see [Building Cutaway](UNITY_CLIENT_ARCHITECTURE.md#building-cutaway). |
 | `src/Client/Assets/Editor/Art/ArtExportFollowUp.cs` | The Unity follow-up of an export, `Apply`: imports the exports, creates the missing project materials, updates the cutaway's fade variant materials, gives the garment materials their dyes, updates the appearance catalogs with their content and entries, and writes the cloth fixtures when they changed; `ApplyFromCommandLine` is its batch-mode entry. After an import of exported models, their data, or textures, an open Editor runs the materials, the fade variants, the dyes, and the catalogs by itself, without the refresh and the cloth fixtures. |
@@ -1579,13 +1579,10 @@ command writes the content they address and its entries:
 - the image of every paint layer and of every option other than a material's own
   image as an entry of its own, addressed `Bodies/Paints/<file>` and
   `Bodies/Options/<file>`;
-- these as the entries of the Addressables group `Body Content`, one bundle each,
-  and every asset two bundles would otherwise both hold, such as a garment
-  texture's material that both bodies draw with, a template model that several
-  textures share, the template materials, the garment shader, and URP Lit, as an
-  entry of `Body Content Shared`, one bundle each; the bundles of the World scenes
-  and the other groups count, and an asset that only one shared entry holds stays
-  in that entry's bundle.
+- these as the entries of the Addressables group `Body Content`, one bundle each.
+  The command then refreshes the client's
+  [shared dependencies](UNITY_CLIENT_ARCHITECTURE.md#content-loading-with-addressables)
+  so garments can share materials, template models and shaders across bodies.
 
 It removes the content assets and entries that no catalog names, writes only what
 differs, so a second run changes nothing, and uses the Addressables Editor API
@@ -1593,10 +1590,9 @@ for every entry. A new garment, texture, paint layer, or attachment gets its
 content and entries with the catalogs after its export, without a manual step.
 `ArtAppearanceCatalogTests` also fails when a content asset or an entry differs
 from what the command writes or when a second run would write anything, and
-`BodyContentValidationTests` when an address does not load content of its type,
-when the player prefabs or a World scene hold a garment's or an attachment's
-model, material, or image, or when two bundles share an asset that is no
-entry.
+`BodyContentValidationTests` when an address does not load content of its type
+or the player prefabs or a World scene hold a garment's or an attachment's
+model, material, or image.
 
 A project material is never changed by the import, and every project material
 is saved in the form its shader's Inspector keeps: URP Lit validates a material

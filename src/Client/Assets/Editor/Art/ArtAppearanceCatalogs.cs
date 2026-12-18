@@ -20,8 +20,8 @@ namespace Mmorpg.Client.Editor
     // the body and the texture's material, and one per attachment,
     // Assets/Content/Bodies/Attachments/<Attachment>.asset with its model and clips, and makes them
     // and the images of the options and paint layers entries of the Body Content group, each its own
-    // bundle, and every asset two of them share an entry of the Body Content Shared group; see
-    // ArtBodyContentEntries. It writes only what differs, so a second run changes nothing, and
+    // bundle. ArtBodyContentEntries then refreshes shared dependencies across all groups.
+    // It writes only what differs, so a second run changes nothing, and
     // ArtExportFollowUp runs it after every export. ArtAppearanceCatalogTests fails when a catalog,
     // a content asset, or an entry differs from what this writes. See docs/ART_PIPELINE.md.
     public static class ArtAppearanceCatalogs
