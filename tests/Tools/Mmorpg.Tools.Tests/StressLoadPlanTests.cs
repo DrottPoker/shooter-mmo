@@ -63,7 +63,7 @@ public sealed class StressLoadPlanTests
     [InlineData(500)]
     [InlineData(600)]
     [InlineData(1000)]
-    public void PlayingScaleChangesOnlyPopulationAndKeepsItsOwnReportName(int bots)
+    public void PlayingScaleKeepsTheWorkloadAndSizesTheGeneratorForItsPopulation(int bots)
     {
         var name = $"playing-{bots}";
         var scenario = LoadShipped(name);
@@ -73,9 +73,32 @@ public sealed class StressLoadPlanTests
         Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
         Assert.Equal(300, scenario.Generator["duration-seconds"]);
         Assert.Equal(bots, scenario.Generator["bots"]);
-        Assert.Equal(reference.Generator.Where(pair => pair.Key != "bots"), scenario.Generator.Where(pair => pair.Key != "bots"));
+        Assert.Equal(bots == 1000 ? 8 : 4, scenario.Generator["poll-threads"]);
+        Assert.Equal(
+            reference.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")),
+            scenario.Generator.Where(pair => pair.Key is not ("bots" or "poll-threads")));
         Assert.Equal(JsonSerializer.Serialize(reference.Playing), JsonSerializer.Serialize(scenario.Playing));
         Assert.Equal(JsonSerializer.Serialize(reference.WorldVariant), JsonSerializer.Serialize(scenario.WorldVariant));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    public void ScaledPollThreadsMustStayInsideTheGeneratorLimits(int threads)
+    {
+        var folder = Directory.CreateTempSubdirectory("scale-");
+        try
+        {
+            File.Copy(Path.Combine(LoadDirectory, "scenarios", "playing-500.json"), Path.Combine(folder.FullName, "base.json"));
+            var path = Path.Combine(folder.FullName, "large.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(new { scaleFrom = "base", bots = 1000, description = "test", pollThreads = threads }));
+            var exception = Assert.Throws<StressGeneratorOptionException>(() => StressLoadScenario.Load(path));
+            Assert.Contains("pollThreads", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Theory]

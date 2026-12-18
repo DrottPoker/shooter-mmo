@@ -457,7 +457,9 @@ with every baseline.
 Run `tools/Test-PlayingScale.ps1` for 250, 500 and 1,000 players in order.
 `-Plan` only prints the three plans. Each run gets a fresh isolated database,
 the same direct connection, the reference World variant and seed, 25 joins
-every five seconds, four poll threads and 300 steady seconds. At 1,000 this
+every five seconds and 300 steady seconds. The 250 and 500 tiers use four
+poll threads. The 1,000 tier uses eight so a thread drives at most 125
+players, as at 500. At 1,000 this
 gives 400 fighters (100 bows), 200 gatherers, 300 walkers and 100 traders.
 Registration and login keep their separate limits at all tiers. This stress goal is
 separate from the 500-player Scale Target and its longer soak, and from
@@ -506,9 +508,10 @@ change. The generator validates it strictly: an unknown property, an unknown
 generator option, an option that the plan owns, or a setting that the plan
 sets is an error.
 
-A scale scenario has exactly `description`, `scaleFrom` and `bots`. It
-changes only the name, description and population of a regular scenario in
-the same folder. The source name has no path or extension. Scale scenarios
+A scale scenario has `description`, `scaleFrom` and `bots`. It can also
+override `pollThreads` (1 to 16) to keep the generator on schedule. It
+inherits all other settings from a regular scenario in the same folder.
+The source name has no path or extension. Scale scenarios
 cannot inherit from each other. The three playing tiers share `playing-500`.
 
 | Property | Meaning |
