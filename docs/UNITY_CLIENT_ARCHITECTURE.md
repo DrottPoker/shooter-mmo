@@ -4837,7 +4837,9 @@ outside the client.
 
 The standalone release benchmark uses the same local account setup and
 `ClientMeasurements` frame recorder as the live tests. Only the local
-benchmark defines `MMORPG_CROWD_BENCHMARK`. It enters the stress arena,
+benchmark defines `MMORPG_CROWD_BENCHMARK`. In that build, `ClientBootstrap`
+passes the simulation client and the composed World context to the runner.
+The runner enters the stress arena,
 waits for the authoritative player and every dressed bot, and checks the
 population once per second and at the end. The recording ends in failure
 if the client disconnects, a check fails or the population shrinks.

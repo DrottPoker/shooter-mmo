@@ -16,17 +16,26 @@ namespace Mmorpg.Client.App
     // A standalone player has no test runner. Use the same account setup, real join and frame recorder.
     public sealed class CrowdBenchmarkRunner : MonoBehaviour
     {
+        private ClientBootstrap client;
+        private RealtimeSimulationClient hub;
+        private WorldSceneContext world;
         private bool failed;
 
-#if MMORPG_CROWD_BENCHMARK && !UNITY_EDITOR
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Launch()
+        public void Initialize(ClientBootstrap bootstrap, RealtimeSimulationClient simulation)
         {
-            var host = new GameObject(nameof(CrowdBenchmarkRunner));
-            DontDestroyOnLoad(host);
-            host.AddComponent<CrowdBenchmarkRunner>();
+            client = bootstrap;
+            hub = simulation;
         }
-#endif
+
+        public void SetWorld(WorldSceneContext context)
+        {
+            world = context;
+        }
+
+        private void OnDestroy()
+        {
+            Application.logMessageReceived -= OnMessage;
+        }
 
         private IEnumerator Start()
         {
@@ -46,7 +55,6 @@ namespace Mmorpg.Client.App
 
             Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
             yield return null;
-            var client = FindAnyObjectByType<ClientBootstrap>();
             var deadline = Time.realtimeSinceStartup + 60f;
             while (!client.IsContentReady)
             {
@@ -54,7 +62,6 @@ namespace Mmorpg.Client.App
                 yield return null;
             }
 
-            var hub = client.GetComponent<RealtimeSimulationClient>();
             var session = client.Session;
             var url = session.Settings.GameServiceBaseUrl;
             Require(url == "http://localhost:5000", "Only the local test stack is supported.");
@@ -85,9 +92,8 @@ namespace Mmorpg.Client.App
                 Require(load.Status == AsyncOperationStatus.Succeeded, "World scene failed to load.");
             }
 
-            var world = FindAnyObjectByType<WorldSceneContext>();
             var loaded = Time.realtimeSinceStartup;
-            while (world.LocalPlayer == null || !world.LocalPlayer.IsServerAuthoritative || Shown(world) != count)
+            while (world == null || world.LocalPlayer == null || !world.LocalPlayer.IsServerAuthoritative || Shown(world) != count)
             {
                 Require(hub.Session.IsJoined && Time.realtimeSinceStartup - loaded < 120f, "Incomplete crowd.");
                 yield return null;
