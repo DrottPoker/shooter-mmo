@@ -27,6 +27,42 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void BothControlStylesReadTheThemeAndKeepInputPlain()
+        {
+            var copy = Object.Instantiate(theme);
+            var root = new GameObject("Controls", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                copy.Panels.ButtonSize = 19f;
+                copy.Panels.ButtonActiveColor = Color.cyan;
+                copy.ButtonPressedTint = Color.green;
+                var panel = copy.Panels.PanelButton(root.transform, "Flat", null, true, UiButtonTone.Primary);
+                var framed = UiFactory.Button(copy, root.transform, "Framed", null);
+                Assert.That(panel.targetGraphic.color, Is.EqualTo(Color.cyan));
+                Assert.That(panel.GetComponentInChildren<TMP_Text>().fontSize, Is.EqualTo(19f));
+                Assert.That(framed.colors.pressedColor, Is.EqualTo(Color.green));
+
+                var entry = copy.Panels.TextField(root.transform, "abc", "Login", TMP_InputField.ContentType.Standard, 12, 36f);
+                var search = UiFactory.Field(copy, root.transform, "Search", "", "Find", null, TMP_InputField.ContentType.Standard);
+                foreach (var field in new[] { entry, search })
+                {
+                    Assert.That(field.richText || field.textComponent.richText, Is.False);
+                    Assert.That(field.textViewport.GetComponent<UnityEngine.UI.RectMask2D>(), Is.Not.Null);
+                    Assert.That(field.lineType, Is.EqualTo(TMP_InputField.LineType.SingleLine));
+                }
+
+                Assert.That(entry.characterLimit, Is.EqualTo(12));
+                Assert.That(entry.restoreOriginalTextOnEscape, Is.True);
+                Assert.That(search.restoreOriginalTextOnEscape, Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(copy);
+            }
+        }
+
+        [Test]
         public void EverySpriteAndFontOfTheThemeIsSet()
         {
             var missing = typeof(UiTheme)

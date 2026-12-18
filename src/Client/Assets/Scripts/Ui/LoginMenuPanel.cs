@@ -111,9 +111,9 @@ namespace Mmorpg.Client.Ui
 
             logInPage.gameObject.SetActive(!registering);
             registerPage.gameObject.SetActive(registering);
-            TemporaryUiKit.SetButtonTone(logInTab, registering ? TemporaryButtonTone.Quiet : TemporaryButtonTone.Active);
-            TemporaryUiKit.SetButtonTone(registerTab, registering ? TemporaryButtonTone.Active : TemporaryButtonTone.Quiet);
-            SetStatus(string.Empty, TemporaryUiKit.TextSecondary);
+            windowManager.Panels.SetButtonTone(logInTab, registering ? UiButtonTone.Quiet : UiButtonTone.Primary);
+            windowManager.Panels.SetButtonTone(registerTab, registering ? UiButtonTone.Primary : UiButtonTone.Quiet);
+            SetStatus(string.Empty, windowManager.Panels.TextSecondary);
             FocusFirstEmpty();
         }
 
@@ -147,7 +147,7 @@ namespace Mmorpg.Client.Ui
 
             busyRetry.Reset();
             shownSecondsLeft = -1;
-            SetStatus(texts.Get("ui/login/busy-stopped"), TemporaryUiKit.TextSecondary);
+            SetStatus(texts.Get("ui/login/busy-stopped"), windowManager.Panels.TextSecondary);
             ClientLog.Info(ClientLogCategory.Auth, "Stopped waiting to send the busy request again.");
         }
 
@@ -219,37 +219,37 @@ namespace Mmorpg.Client.Ui
             if (secondsLeft != shownSecondsLeft)
             {
                 shownSecondsLeft = secondsLeft;
-                SetStatus(AccountEntryPresentation.BusyRetryText(busyRetry, now, texts), TemporaryUiKit.WarningColor);
+                SetStatus(AccountEntryPresentation.BusyRetryText(busyRetry, now, texts), windowManager.Panels.WarningColor);
             }
         }
 
         private void BuildUi()
         {
-            screen = TemporaryEntryScreen.Create(transform, ScreenName);
-            var card = TemporaryEntryScreen.AddCard(screen.Root, "LoginCard", new Vector2(0f, 260f), new Vector2(440f, 0f), true);
+            screen = TemporaryEntryScreen.Create(transform, ScreenName, windowManager.Panels);
+            var card = screen.AddCard(screen.Root, "LoginCard", new Vector2(0f, 260f), new Vector2(440f, 0f), true);
             form = card.gameObject.AddComponent<CanvasGroup>();
-            TemporaryEntryScreen.AddHeading(card, TemporaryEntryScreen.GameTitle, 30);
-            TemporaryEntryScreen.AddText(card, texts.Get("ui/login/development-client"), 14, TemporaryUiKit.TextMuted);
+            screen.AddHeading(card, TemporaryEntryScreen.GameTitle, 30);
+            screen.AddText(card, texts.Get("ui/login/development-client"), 14, windowManager.Panels.TextMuted);
             if (notice.Length > 0)
             {
-                TemporaryEntryScreen.AddText(card, notice, 14, TemporaryUiKit.WarningColor).gameObject.name = "Notice";
+                screen.AddText(card, notice, 14, windowManager.Panels.WarningColor).gameObject.name = "Notice";
             }
 
             if (exitNotice.Length > 0)
             {
-                TemporaryEntryScreen.AddText(card, exitNotice, 14, TemporaryUiKit.WarningColor).gameObject.name = "ExitNotice";
+                screen.AddText(card, exitNotice, 14, windowManager.Panels.WarningColor).gameObject.name = "ExitNotice";
             }
 
-            TemporaryEntryScreen.AddSpace(card, 8f, false);
+            screen.AddSpace(card, 8f, false);
 
-            var tabs = TemporaryEntryScreen.AddButtonRow(card, 34f);
-            logInTab = TemporaryUiKit.CreateButton(tabs, texts.Get("ui/login/log-in"), () => ShowRegistration(false), true, TemporaryButtonTone.Active);
-            registerTab = TemporaryUiKit.CreateButton(tabs, texts.Get("ui/login/create-account"), () => ShowRegistration(true), true, TemporaryButtonTone.Quiet);
-            TemporaryEntryScreen.AddSpace(card, 4f, false);
+            var tabs = screen.AddButtonRow(card, 34f);
+            logInTab = windowManager.Panels.PanelButton(tabs, texts.Get("ui/login/log-in"), () => ShowRegistration(false), true, UiButtonTone.Primary);
+            registerTab = windowManager.Panels.PanelButton(tabs, texts.Get("ui/login/create-account"), () => ShowRegistration(true), true, UiButtonTone.Quiet);
+            screen.AddSpace(card, 4f, false);
 
             var debugBuild = Debug.isDebugBuild;
             var lastLogin = AccountEntryPreferences.LastLogin;
-            logInPage = TemporaryEntryScreen.AddPage(card, "LogInPage");
+            logInPage = screen.AddPage(card, "LogInPage");
             loginField = screen.AddField(
                 logInPage,
                 texts.Get("ui/login/email-or-username"),
@@ -266,10 +266,10 @@ namespace Mmorpg.Client.Ui
                 TMP_InputField.ContentType.Password,
                 AccountEntryPresentation.PasswordLimit,
                 null);
-            TemporaryEntryScreen.AddSpace(logInPage, 6f, false);
-            TemporaryEntryScreen.AddMainButton(logInPage, texts.Get("ui/login/log-in"), Submit);
+            screen.AddSpace(logInPage, 6f, false);
+            screen.AddMainButton(logInPage, texts.Get("ui/login/log-in"), Submit);
 
-            registerPage = TemporaryEntryScreen.AddPage(card, "RegisterPage");
+            registerPage = screen.AddPage(card, "RegisterPage");
             emailField = screen.AddField(
                 registerPage,
                 texts.Get("ui/login/email"),
@@ -294,10 +294,10 @@ namespace Mmorpg.Client.Ui
                 TMP_InputField.ContentType.Password,
                 AccountEntryPresentation.PasswordLimit,
                 texts.Get("ui/login/password-hint"));
-            TemporaryEntryScreen.AddSpace(registerPage, 6f, false);
-            TemporaryEntryScreen.AddMainButton(registerPage, texts.Get("ui/login/create-account"), Submit);
+            screen.AddSpace(registerPage, 6f, false);
+            screen.AddMainButton(registerPage, texts.Get("ui/login/create-account"), Submit);
 
-            status = TemporaryEntryScreen.AddStatus(card);
+            status = screen.AddStatus(card);
             foreach (var field in new[] { loginField, logInPasswordField, emailField, usernameField, registerPasswordField })
             {
                 field.onValueChanged.AddListener(_ => CancelRetry());
@@ -319,11 +319,11 @@ namespace Mmorpg.Client.Ui
                 texts);
             var buildText = AccountEntryPresentation.BuildLine(settings, texts);
             var overrideText = AccountEntryPresentation.OverrideLine(settings, texts);
-            AddFooterLine("Connection", connectionText, TemporaryUiKit.TextMuted, 16f, 32f);
-            AddFooterLine("Build", buildText, TemporaryUiKit.TextMuted, 48f, 24f);
+            AddFooterLine("Connection", connectionText, windowManager.Panels.TextMuted, 16f, 32f);
+            AddFooterLine("Build", buildText, windowManager.Panels.TextMuted, 48f, 24f);
             if (overrideText.Length > 0)
             {
-                AddFooterLine("AddressOverride", overrideText, TemporaryUiKit.WarningColor, 72f, 24f);
+                AddFooterLine("AddressOverride", overrideText, windowManager.Panels.WarningColor, 72f, 24f);
             }
 
             ClientLog.Info(
@@ -335,14 +335,14 @@ namespace Mmorpg.Client.Ui
         // A line across the bottom of the screen, from bottom up to bottom + height.
         private void AddFooterLine(string name, string text, Color color, float bottom, float height)
         {
-            var line = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject(name, screen.Root),
+            var line = windowManager.Panels.PanelText(
+                UiFactory.Create(name, screen.Root).gameObject,
                 text,
                 13,
                 FontStyles.Normal,
                 TextAlignmentOptions.Center,
                 color);
-            TemporaryUiKit.Stretch(
+            UiFactory.Stretch(
                 line.rectTransform,
                 Vector2.zero,
                 new Vector2(1f, 0f),
@@ -373,7 +373,7 @@ namespace Mmorpg.Client.Ui
 
             retryRoutine = routine;
             retryProgress = progress;
-            SetStatus(progress, TemporaryUiKit.TextSecondary);
+            SetStatus(progress, windowManager.Panels.TextSecondary);
             SetBusy(true);
             StartCoroutine(RunOperation(ClientOperation.Authenticate, routine()));
         }
@@ -432,7 +432,7 @@ namespace Mmorpg.Client.Ui
             AccountEntryPreferences.RememberLogin(login);
             SetStatus(
                 texts.Format("ui/login/logged-in", MessageArgument.Text("username", response.username)),
-                TemporaryUiKit.SuccessColor);
+                windowManager.Panels.SuccessColor);
             ClientLog.Info(
                 ClientLogCategory.Auth,
                 "Account '" + response.username + "' (" + response.accountId + ") " + action + ".");
@@ -445,7 +445,7 @@ namespace Mmorpg.Client.Ui
             if (busyRetry.TrySchedule(error, now))
             {
                 shownSecondsLeft = busyRetry.SecondsLeft(now);
-                SetStatus(AccountEntryPresentation.BusyRetryText(busyRetry, now, texts), TemporaryUiKit.WarningColor);
+                SetStatus(AccountEntryPresentation.BusyRetryText(busyRetry, now, texts), windowManager.Panels.WarningColor);
                 ClientLog.Warning(
                     ClientLogCategory.Auth,
                     operation + " waits for a busy GameService, retry " + busyRetry.Retries + " of "
@@ -455,7 +455,7 @@ namespace Mmorpg.Client.Ui
 
             SetStatus(
                 AccountEntryPresentation.ErrorText(error, clientSession.Settings.GameServiceBaseUrl, texts),
-                TemporaryUiKit.DangerColor);
+                windowManager.Panels.DangerColor);
             ClientLog.Error(ClientLogCategory.Auth, operation + " failed: " + error.ToDiagnostic());
             // The form is enabled again once the routine ends, so the field takes the caret then.
             StartCoroutine(FocusWhenIdle(retryField));

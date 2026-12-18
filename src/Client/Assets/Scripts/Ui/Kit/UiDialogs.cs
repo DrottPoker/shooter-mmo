@@ -3,6 +3,7 @@ using System.Globalization;
 using Mmorpg.WorldData.Text;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -30,6 +31,10 @@ namespace Mmorpg.Client.Ui
         private int minimum;
         private int maximum;
 
+        // Chat and world input may update after Confirm in the same frame.
+        private int confirmedFrame = -1;
+        internal bool CapturesInput => IsOpen || confirmedFrame == Time.frameCount;
+
         public bool IsOpen
         {
             get { return gameObject.activeSelf; }
@@ -54,7 +59,9 @@ namespace Mmorpg.Client.Ui
 
         public static UiDialog Create(UiTheme theme, RectTransform parent, TextCatalog texts)
         {
-            var root = UiFactory.Create("Dialog", parent);
+            var root = UiFactory.Create("DialogRoot", parent);
+            UiFactory.Fill(root);
+            root.gameObject.AddComponent<Image>().color = Color.clear;
             var dialog = root.gameObject.AddComponent<UiDialog>();
             dialog.Build(theme, parent, texts ?? throw new ArgumentNullException(nameof(texts)));
             return dialog;
@@ -109,6 +116,7 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
+            confirmedFrame = Time.frameCount;
             var callback = confirmed;
             var value = Quantity;
             Close();
@@ -141,6 +149,7 @@ namespace Mmorpg.Client.Ui
 
         private void Open(object owner, string heading, string text, string confirmLabel, UiButtonTone tone, Action<int> onConfirmed)
         {
+            EventSystem.current?.SetSelectedGameObject(null);
             Owner = owner;
             confirmed = onConfirmed;
             Title = heading ?? string.Empty;
@@ -148,9 +157,7 @@ namespace Mmorpg.Client.Ui
             message.text = text ?? string.Empty;
             message.gameObject.SetActive(!string.IsNullOrEmpty(message.text));
             UiFactory.SetButtonLabel(confirmButton, confirmLabel);
-            confirmButton.targetGraphic.color = tone == UiButtonTone.Danger
-                ? new Color(1f, 0.78f, 0.74f, 1f)
-                : new Color(1f, 0.95f, 0.82f, 1f);
+            confirmButton.targetGraphic.color = UiFactory.ButtonTint(theme, tone);
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
@@ -193,12 +200,12 @@ namespace Mmorpg.Client.Ui
             theme = dialogTheme;
             texts = dialogTexts;
             bounds = parent;
-            rect = (RectTransform)transform;
+            rect = UiFactory.Create("Dialog", transform);
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0f, 1f);
             rect.sizeDelta = new Vector2(Width, 0f);
-            var frame = gameObject.AddComponent<Image>();
+            var frame = rect.gameObject.AddComponent<Image>();
             if (theme.DialogFrame != null)
             {
                 UiFactory.SetSprite(frame, theme.DialogFrame, theme.WindowTint);
@@ -209,22 +216,22 @@ namespace Mmorpg.Client.Ui
             }
 
             frame.raycastTarget = true;
-            var layout = gameObject.AddComponent<VerticalLayoutGroup>();
+            var layout = rect.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(18, 18, 14, 16);
             layout.spacing = 10f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
-            var fitter = gameObject.AddComponent<ContentSizeFitter>();
+            var fitter = rect.gameObject.AddComponent<ContentSizeFitter>();
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            title = UiFactory.Heading(theme, transform, "Title", theme.SectionSize + 2f, TextAlignmentOptions.MidlineLeft);
+            title = UiFactory.Heading(theme, rect, "Title", theme.SectionSize + 2f, TextAlignmentOptions.MidlineLeft);
             UiFactory.Layout(title, preferredHeight: theme.SectionSize + 10f);
-            message = UiFactory.BodyText(theme, transform, "Message", theme.BodySize, theme.TextColor, TextAlignmentOptions.TopLeft);
+            message = UiFactory.BodyText(theme, rect, "Message", theme.BodySize, theme.TextColor, TextAlignmentOptions.TopLeft);
             message.textWrappingMode = TextWrappingModes.Normal;
 
-            var row = UiFactory.Row(transform, "QuantityRow", theme.FieldHeight, 8f);
+            var row = UiFactory.Row(rect, "QuantityRow", theme.FieldHeight, theme.ControlGap);
             quantityRow = row.GetComponent<RectTransform>();
             UiFactory.Button(theme, row.transform, "-", () => Step(-1), UiButtonTone.Normal, theme.FieldHeight);
             quantityField = UiFactory.Field(
@@ -239,7 +246,7 @@ namespace Mmorpg.Client.Ui
             quantityField.onSubmit.AddListener(_ => Confirm());
             UiFactory.Button(theme, row.transform, "+", () => Step(1), UiButtonTone.Normal, theme.FieldHeight);
 
-            var buttons = UiFactory.Row(transform, "Buttons", theme.ButtonHeight, 8f);
+            var buttons = UiFactory.Row(rect, "Buttons", theme.ButtonHeight, theme.ControlGap);
             confirmButton = UiFactory.Button(theme, buttons.transform, texts.Get("ui/common/ok"), Confirm, UiButtonTone.Primary);
             UiFactory.Button(theme, buttons.transform, texts.Get("ui/common/cancel"), Close);
             gameObject.SetActive(false);

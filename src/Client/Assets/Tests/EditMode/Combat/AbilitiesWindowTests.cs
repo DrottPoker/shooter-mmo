@@ -603,7 +603,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             hud.Bar.Fit();
             TemporaryWorldInteractionPanel.Place(interaction);
-            TemporaryGameMessagePanel.Place(messagePanel, theme);
+            HudLayout.PlaceMessages(messagePanel, theme);
             window.SetOpen(true);
             var screen = new Rect(Vector2.zero, canvasSize);
             var shown = CanvasRect(window.Window.Rect);

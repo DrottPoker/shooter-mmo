@@ -36,7 +36,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void EveryQuestShowsItsStateAndTheToolsThatFitIt()
         {
-            var page = TemporaryUiKit.CreateUiObject("QuestsPage", canvasObject.transform).GetComponent<RectTransform>();
+            var page = UiFactory.Create("QuestsPage", canvasObject.transform);
             var controller = controllerObject.AddComponent<QuestClientController>();
             using (var tab = new TemporaryAdminQuestTab(page, controller, (_, _) => { }))
             {
@@ -68,7 +68,7 @@ namespace Mmorpg.Client.Tests.EditMode
         [Test]
         public void AHiddenTabRebuildsOnlyOnceItShows()
         {
-            var page = TemporaryUiKit.CreateUiObject("QuestsPage", canvasObject.transform).GetComponent<RectTransform>();
+            var page = UiFactory.Create("QuestsPage", canvasObject.transform);
             var controller = controllerObject.AddComponent<QuestClientController>();
             using (var tab = new TemporaryAdminQuestTab(page, controller, (_, _) => { }))
             {

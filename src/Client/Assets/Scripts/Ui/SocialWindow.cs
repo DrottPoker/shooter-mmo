@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Mmorpg.Client.Networking;
@@ -27,6 +28,9 @@ namespace Mmorpg.Client.Ui
         private TMP_InputField nameField;
         private RectTransform root;
         private Transform list;
+        private readonly List<ContactView> contacts = new List<ContactView>(PageSize);
+        private int displayedPage;
+        private int displayedPages;
         private TMP_Text description;
         private TMP_Text feedback;
         private readonly Button[] tabs = new Button[Tabs.Length];
@@ -42,7 +46,7 @@ namespace Mmorpg.Client.Ui
         public bool IsOpen => window != null && window.IsOpen;
 
         public void Initialize(UiTheme uiTheme, UiWindowManager windows, TextCatalog catalog,
-            SocialClient social, IChatConnection connection, WorldExit exit = null)
+            SocialClient social, IChatConnection connection, WorldExit exit = null, bool inWorld = true)
         {
             manager = windows;
             theme = uiTheme;
@@ -54,9 +58,7 @@ namespace Mmorpg.Client.Ui
             lastActivity = Time.unscaledTime;
             root = (RectTransform)UiCanvas.Create(transform, "SocialCanvas", UiLayer.Social, true).transform;
             toggle = UiFactory.Button(theme, root, texts.Get("ui/social/toggle"), Toggle);
-            var anchor = new Vector2(0.5f, 1f);
-            UiFactory.Stretch((RectTransform)toggle.transform, anchor, anchor,
-                new Vector2(-86, -48), new Vector2(86, -12));
+            HudLayout.PlaceSocial((RectTransform)toggle.transform, theme, inWorld);
             manager.SetCommand(UiCommand.ToggleSocial, Toggle);
             client.Changed += Changed;
             Changed();
@@ -188,7 +190,7 @@ namespace Mmorpg.Client.Ui
         }
 
         private Transform Row(Transform parent, string name, float height = 36) =>
-            UiFactory.Row(parent, name, height, 8).transform;
+            UiFactory.Row(parent, name, height, theme.ControlGap).transform;
 
         private TMP_Text Label(Transform parent, string name, string text, Color color, float height)
         {
@@ -252,7 +254,7 @@ namespace Mmorpg.Client.Ui
 
         private static int Category(SocialRow row) => row.kind == "friend" ? 0 : row.kind == "block" ? 2 : 1;
 
-        private void Refresh()
+        internal void Refresh()
         {
             dirty = false;
             fitted = root.rect.size;
@@ -279,7 +281,11 @@ namespace Mmorpg.Client.Ui
             RefreshMail();
             feedback.gameObject.SetActive(feedback.text.Length != 0);
 
-            UiFactory.ClearChildren(list);
+            if (!client.Connected || confirmName != null || tab == MailTab)
+            {
+                ClearList();
+            }
+
             if (confirmName != null)
             {
                 var confirm = Row(list, "Confirm");
@@ -300,6 +306,48 @@ namespace Mmorpg.Client.Ui
             window.FitBody();
         }
 
+        private void ClearList()
+        {
+            contacts.Clear();
+            UiFactory.ClearChildren(list);
+        }
+
+        // Reuse a page only while every button still refers to the same action and recipient.
+        // Shard invitations have their own acceptance state and are always bound afresh.
+        private sealed class ContactView
+        {
+            public (string Id, string Kind, string Name, string Character, bool Invite) Actions;
+            public TMP_Text Label;
+        }
+
+        private (string, string, string, string, bool) ActionsFor(SocialRow item) =>
+            (item.id, item.kind, item.name, item.character, item.kind == "friend" && CanInvite(item));
+
+        private bool UpdateContacts(SocialRow[] items, int pages)
+        {
+            if (contacts.Count == 0 || contacts.Count != items.Length || page != displayedPage || pages != displayedPages)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < items.Length; index++)
+            {
+                var item = items[index];
+                var contact = contacts[index];
+                if (contact.Actions != ActionsFor(item))
+                {
+                    return false;
+                }
+
+                contact.Label.text = Describe(item);
+                contact.Label.color = ContactColor(item);
+            }
+
+            return true;
+        }
+
+        private Color ContactColor(SocialRow item) => item.status == "offline" ? theme.MutedTextColor : theme.TextColor;
+
         private void DrawList()
         {
             var items = client.Rows.Where(r => Category(r) == tab).OrderByDescending(r => r.kind == "shardInvite")
@@ -307,13 +355,23 @@ namespace Mmorpg.Client.Ui
                 .ThenBy(r => r.name, StringComparer.OrdinalIgnoreCase).ToArray();
             if (items.Length == 0)
             {
+                ClearList();
                 Label(list, "Empty", texts.Get(Empty[tab]), theme.MutedTextColor, 48);
                 return;
             }
 
             var pages = (items.Length + PageSize - 1) / PageSize;
             page = Mathf.Clamp(page, 0, pages - 1);
-            foreach (var item in items.Skip(page * PageSize).Take(PageSize))
+            var visible = items.Skip(page * PageSize).Take(PageSize).ToArray();
+            if (UpdateContacts(visible, pages))
+            {
+                return;
+            }
+
+            ClearList();
+            displayedPage = page;
+            displayedPages = pages;
+            foreach (var item in visible)
             {
                 var row = Row(list, "Contact", 52);
                 if (item.kind == "shardInvite")
@@ -322,34 +380,17 @@ namespace Mmorpg.Client.Ui
                     continue;
                 }
 
-                var color = item.status == "offline" ? theme.MutedTextColor : theme.TextColor;
-                Label(row, "Player", Describe(item), color, 52);
-                if (item.kind == "block")
+                contacts.Add(new ContactView
                 {
-                    UiFactory.Button(theme, row, texts.Get("ui/social/unblock"), () => Submit("unblock", null, item.id), UiButtonTone.Normal, 112);
-                    continue;
-                }
+                    Actions = ActionsFor(item),
+                    Label = Label(row, "Player", Describe(item), ContactColor(item), 52)
+                });
+                DrawActions(row, item);
+            }
 
-                if (item.kind == "friend")
-                {
-                    if (CanInvite(item))
-                    {
-                        UiFactory.Button(theme, row, texts.Get("ui/visit/invite"), () => Submit("inviteShard", null, item.id),
-                            UiButtonTone.Normal, 112);
-                    }
-
-                    UiFactory.Button(theme, row, texts.Get("ui/mail/message"), () => Compose(item.name, item.id),
-                        UiButtonTone.Primary, 100);
-                }
-
-                if (item.kind == "incoming")
-                {
-                    UiFactory.Button(theme, row, texts.Get("ui/social/accept"), () => Submit("accept", null, item.id), UiButtonTone.Primary, 92);
-                }
-
-                var remove = item.kind == "friend" ? "ui/social/remove" : item.kind == "sent" ? "ui/social/cancel" : "ui/social/decline";
-                UiFactory.Button(theme, row, texts.Get(remove), () => Submit("remove", null, item.id), UiButtonTone.Normal, 94);
-                UiFactory.Button(theme, row, texts.Get("ui/social/block"), () => Confirm(string.IsNullOrEmpty(item.character) ? item.name : item.character, item.id), UiButtonTone.Danger, 84);
+            if (contacts.Count != visible.Length)
+            {
+                contacts.Clear();
             }
 
             if (pages > 1)
@@ -359,6 +400,36 @@ namespace Mmorpg.Client.Ui
                 Label(pager, "Page", (page + 1) + " / " + pages, theme.TextColor, 36).alignment = TextAlignmentOptions.Center;
                 UiFactory.Button(theme, pager, texts.Get("ui/social/next"), () => { page++; dirty = true; }).interactable = page + 1 < pages;
             }
+        }
+
+        private void DrawActions(Transform row, SocialRow item)
+        {
+            if (item.kind == "block")
+            {
+                UiFactory.Button(theme, row, texts.Get("ui/social/unblock"), () => Submit("unblock", null, item.id), UiButtonTone.Normal, 112);
+                return;
+            }
+
+            if (item.kind == "friend")
+            {
+                if (CanInvite(item))
+                {
+                    UiFactory.Button(theme, row, texts.Get("ui/visit/invite"), () => Submit("inviteShard", null, item.id),
+                        UiButtonTone.Normal, 112);
+                }
+
+                UiFactory.Button(theme, row, texts.Get("ui/mail/message"), () => Compose(item.name, item.id),
+                    UiButtonTone.Primary, 100);
+            }
+
+            if (item.kind == "incoming")
+            {
+                UiFactory.Button(theme, row, texts.Get("ui/social/accept"), () => Submit("accept", null, item.id), UiButtonTone.Primary, 92);
+            }
+
+            var remove = item.kind == "friend" ? "ui/social/remove" : item.kind == "sent" ? "ui/social/cancel" : "ui/social/decline";
+            UiFactory.Button(theme, row, texts.Get(remove), () => Submit("remove", null, item.id), UiButtonTone.Normal, 94);
+            UiFactory.Button(theme, row, texts.Get("ui/social/block"), () => Confirm(string.IsNullOrEmpty(item.character) ? item.name : item.character, item.id), UiButtonTone.Danger, 84);
         }
 
         private string Describe(SocialRow item)

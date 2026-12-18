@@ -33,6 +33,7 @@ namespace Mmorpg.Client.Ui
         private ClientSessionRecovery recovery;
         private WorldExit worldExit;
         private SocialWindow socialWindow;
+        private UiPanelStyle panels;
         private SocialClient social;
         private ShardVisit waiting;
         private RealtimeSession realtimeSession;
@@ -63,8 +64,10 @@ namespace Mmorpg.Client.Ui
             TextCatalog messageTexts,
             ClientNotices clientNotices,
             string notice,
-            SocialWindow social = null)
+            SocialWindow social = null,
+            UiPanelStyle panelStyle = null)
         {
+            panels = panelStyle ?? UiPanelStyle.Default;
             socialWindow = social;
             this.social = socialWindow != null ? socialWindow.Social : null;
             clientSession = session;
@@ -104,7 +107,7 @@ namespace Mmorpg.Client.Ui
             var blocker = AccountEntryPresentation.EnterWorldBlocker(state, texts);
             if (!EnsureAuthenticated() || blocker != null)
             {
-                SetStatus(blocker, TemporaryUiKit.WarningColor);
+                SetStatus(blocker, panels.WarningColor);
                 return;
             }
 
@@ -239,7 +242,7 @@ namespace Mmorpg.Client.Ui
                 }
             }
 
-            SetStatus(AccountEntryPresentation.SelectionSummary(state, texts), TemporaryUiKit.TextSecondary);
+            SetStatus(AccountEntryPresentation.SelectionSummary(state, texts), panels.TextSecondary);
         }
 
         private IEnumerator CreateCharacterRoutine()
@@ -258,7 +261,7 @@ namespace Mmorpg.Client.Ui
                 {
                     if (!operationStepFailed)
                     {
-                        SetStatus(texts.Get("ui/characters/no-body-offered"), TemporaryUiKit.DangerColor);
+                        SetStatus(texts.Get("ui/characters/no-body-offered"), panels.DangerColor);
                     }
 
                     yield break;
@@ -298,7 +301,7 @@ namespace Mmorpg.Client.Ui
             state.SetCreating(false);
             SetStatus(
                 texts.Format("ui/characters/created", MessageArgument.Text("character", createdCharacter.name)),
-                TemporaryUiKit.SuccessColor);
+                panels.SuccessColor);
         }
 
         // What character creation offers; without it no character can be created.
@@ -418,7 +421,7 @@ namespace Mmorpg.Client.Ui
                     MessageArgument.Text("shard", activeSession.shardId),
                     MessageArgument.Text("character", activeSession.characterName),
                     MessageArgument.Text("scene", worldSceneName)),
-                TemporaryUiKit.SuccessColor);
+                panels.SuccessColor);
 
             // A successful load replaces this scene and ends the routine. A failed load keeps
             // CharacterSelect, so the World exit releases the joined session.
@@ -473,7 +476,7 @@ namespace Mmorpg.Client.Ui
 
             waiting = null;
             operationStepFailed = false;
-            SetStatus(progress, TemporaryUiKit.TextSecondary);
+            SetStatus(progress, panels.TextSecondary);
             RefreshBusy();
             StartCoroutine(RunOperation(operation, routine));
         }
@@ -510,7 +513,7 @@ namespace Mmorpg.Client.Ui
             {
                 SetStatus(
                     AccountEntryPresentation.ErrorText(error, clientSession.Settings.GameServiceBaseUrl, texts),
-                    TemporaryUiKit.DangerColor);
+                    panels.DangerColor);
                 ClientLog.Error(ClientLogCategory.Client, "API request failed: " + error.ToDiagnostic());
             }
 
@@ -525,7 +528,7 @@ namespace Mmorpg.Client.Ui
             }
 
             operationStepFailed = true;
-            SetStatus(AccountEntryPresentation.ErrorText(error, texts), TemporaryUiKit.DangerColor);
+            SetStatus(AccountEntryPresentation.ErrorText(error, texts), panels.DangerColor);
             return true;
         }
 
@@ -556,7 +559,7 @@ namespace Mmorpg.Client.Ui
         private void SetJoinError(string message)
         {
             operationStepFailed = true;
-            SetStatus(message, TemporaryUiKit.DangerColor);
+            SetStatus(message, panels.DangerColor);
             ClientLog.Error(ClientLogCategory.Client, message);
         }
     }

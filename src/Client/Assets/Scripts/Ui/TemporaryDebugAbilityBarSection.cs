@@ -41,18 +41,18 @@ namespace Mmorpg.Client.Ui
             this.texts = texts ?? TextCatalog.Empty(TextTableFormat.SourceLocale);
             this.setStatus = setStatus ?? throw new ArgumentNullException(nameof(setStatus));
 
-            TemporaryMenuWindow.AddSection(page, "Ability bar");
+            UiPanelStyle.Default.AddSection(page, "Ability bar");
             slots = TemporaryMenuWindow.AddValue(page, "Bar");
-            slot = TemporaryMenuWindow.AddStepper(page, "Slot", Step);
+            slot = UiPanelStyle.Default.AddStepper(page, "Slot", Step);
             foreach (var abilityId in abilityIds ?? Array.Empty<string>())
             {
                 var row = TemporaryMenuWindow.AddButtonRow(page);
                 var id = abilityId;
-                TemporaryUiKit.CreateButton(row, "Place " + id, () => Place(id), true, TemporaryButtonTone.Normal);
+                UiPanelStyle.Default.PanelButton(row, "Place " + id, () => Place(id), true, UiButtonTone.Normal);
             }
 
             var clearRow = TemporaryMenuWindow.AddButtonRow(page);
-            TemporaryUiKit.CreateButton(clearRow, "Clear slot", () => Place(null), true, TemporaryButtonTone.Normal);
+            UiPanelStyle.Default.PanelButton(clearRow, "Clear slot", () => Place(null), true, UiButtonTone.Normal);
             result = TemporaryMenuWindow.AddValue(page, "Last change");
             TemporaryMenuWindow.AddNote(
                 page,
@@ -94,7 +94,7 @@ namespace Mmorpg.Client.Ui
         {
             if (abilities == null)
             {
-                setStatus("The ability bar needs a realtime session.", TemporaryUiKit.WarningColor);
+                setStatus("The ability bar needs a realtime session.", UiPanelStyle.Default.WarningColor);
                 return;
             }
 
@@ -105,14 +105,14 @@ namespace Mmorpg.Client.Ui
                     abilities.IsBarChangePending
                         ? HudMessageLine.TextFor(texts, RealtimeAbilityBarErrorCodes.Busy, error, null)
                         : error,
-                    TemporaryUiKit.WarningColor);
+                    UiPanelStyle.Default.WarningColor);
                 return;
             }
 
             var slotNumber = (slotIndex + 1).ToString(CultureInfo.InvariantCulture);
             setStatus(
                 abilityId != null ? "Placing " + abilityId + " in slot " + slotNumber + "." : "Clearing slot " + slotNumber + ".",
-                TemporaryUiKit.TextSecondary);
+                UiPanelStyle.Default.TextSecondary);
         }
 
         public void Refresh()
@@ -120,35 +120,35 @@ namespace Mmorpg.Client.Ui
             slot.text = (slotIndex + 1).ToString(CultureInfo.InvariantCulture) + " (key " + AbilityBar.KeyLabel(slotIndex) + ")";
             if (abilities == null)
             {
-                Set(slots, "-", TemporaryUiKit.TextMuted);
-                Set(result, "-", TemporaryUiKit.TextMuted);
+                Set(slots, "-", UiPanelStyle.Default.TextMuted);
+                Set(result, "-", UiPanelStyle.Default.TextMuted);
                 return;
             }
 
             if (abilities.HasBar)
             {
-                Set(slots, BarText(abilities.Bar), TemporaryUiKit.TextPrimary);
+                Set(slots, BarText(abilities.Bar), UiPanelStyle.Default.TextPrimary);
             }
             else
             {
-                Set(slots, "not received", TemporaryUiKit.TextMuted);
+                Set(slots, "not received", UiPanelStyle.Default.TextMuted);
             }
 
             var answer = abilities.LastBarResult;
             if (answer == null)
             {
-                Set(result, "none yet", TemporaryUiKit.TextMuted);
+                Set(result, "none yet", UiPanelStyle.Default.TextMuted);
             }
             else if (answer.Succeeded)
             {
-                Set(result, "stored", TemporaryUiKit.SuccessColor);
+                Set(result, "stored", UiPanelStyle.Default.SuccessColor);
             }
             else
             {
                 Set(
                     result,
                     answer.Error.Code + ": " + HudMessageLine.TextFor(texts, answer.Error.Code, answer.Error.Message, null),
-                    TemporaryUiKit.WarningColor);
+                    UiPanelStyle.Default.WarningColor);
             }
         }
 

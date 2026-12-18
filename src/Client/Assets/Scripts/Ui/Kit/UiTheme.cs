@@ -39,6 +39,20 @@ namespace Mmorpg.Client.Ui
         public Color QuantityColor = new Color(0.98f, 0.96f, 0.90f, 1f);
         public Color GoldTextColor = new Color(0.96f, 0.80f, 0.40f, 1f);
 
+        [Header("Flat Panels")]
+        public UiPanelStyle Panels = new UiPanelStyle();
+
+        [Header("Control States")]
+        public Color PrimaryButtonTint = new Color(1f, 0.95f, 0.82f, 1f);
+        public Color DangerButtonTint = new Color(1f, 0.78f, 0.74f, 1f);
+        public Color ButtonHoverTint = new Color(1.15f, 1.12f, 1.05f, 1f);
+        public Color ButtonPressedTint = new Color(0.85f, 0.85f, 0.85f, 1f);
+        public Color ButtonDisabledTint = new Color(0.55f, 0.55f, 0.55f, 0.8f);
+        public Color IconHoverTint = new Color(1.25f, 1.2f, 1.1f, 1f);
+        public Color IconPressedTint = new Color(0.8f, 0.8f, 0.8f, 1f);
+        public Color SelectedTabTint = new Color(1f, 0.92f, 0.72f, 1f);
+        public Color InactiveTabTint = new Color(0.75f, 0.78f, 0.78f, 1f);
+
         [Header("Element Colors")]
         [Tooltip("Tint of the window, slot, and button sprites, white for their own colors.")]
         public Color WindowTint = Color.white;
@@ -104,6 +118,9 @@ namespace Mmorpg.Client.Ui
         [Tooltip("Distance of every window's top edge from the top of the screen, below the HUD.")]
         public float WindowTop = 210f;
         public float WindowGap = 12f;
+        public float ControlGap = 8f;
+        public float ButtonInset = 4f;
+        public Vector2 FieldPadding = new Vector2(10f, 2f);
         public float ButtonHeight = 34f;
         public float FieldHeight = 34f;
         public float MeterHeight = 12f;

@@ -92,10 +92,10 @@ namespace Mmorpg.Client.Ui
         {
             if (fraction <= 0.25f)
             {
-                return TemporaryUiKit.DangerColor;
+                return UiPanelStyle.Default.DangerColor;
             }
 
-            return fraction <= 0.5f ? TemporaryUiKit.WarningColor : TemporaryUiKit.SuccessColor;
+            return fraction <= 0.5f ? UiPanelStyle.Default.WarningColor : UiPanelStyle.Default.SuccessColor;
         }
 
         // A health bar shows over a living combatant that has lost health.

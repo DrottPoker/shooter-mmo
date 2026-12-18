@@ -1869,16 +1869,15 @@ caret.
 it how many items to carry and whether to destroy an item, and the quest log
 whether to abandon a quest. A question names its owner, and `CloseFor` closes
 only the owner's question, so an inventory window that closes leaves the quest
-log's question open. A new question replaces an open one.
+log's question open. A new question replaces an open one. The dialog clears the
+previous selection and catches pointer hits across the canvas. It holds the
+keyboard while open and through the frame of confirmation, so Enter cannot
+also start a chat draft regardless of update order.
 
-**Kits.** The permanent windows are built on the
-[UI Kit And Theme](#ui-kit-and-theme): the inventory and storage windows, the
-game menu, the quest dialog, the quest log, the tracker, the dialog, the
-reconnect and saving notices, the experience bar and the level-up banner, the combat HUD, and the
-nameplates and quest markers with their `WorldLabels`. The panels named
-`Temporary`, which are the entry screens, the game messages, the interaction panel, the world menu, and the Debug and Admin menus,
-keep their look from `TemporaryUiKit` and take their canvas, layer, Escape, keys,
-and typing guard from the kit and the window manager.
+**Shared controls.** All screens use the [UI Kit And Theme](#ui-kit-and-theme).
+The entry screens, game messages, interaction panel, world menu and diagnostic
+menus keep their flat controls. Those views remain replaceable independently
+of the shared controls, canvas layers and input rules.
 
 `UiWindowManagerTests` pin the layer table, the source rule that only the kit
 makes a canvas or sets its order, the stack, the Escape order, the typing guard,
@@ -3465,17 +3464,14 @@ gained-experience label; its body scrolls beyond that. The room follows the
 canvas size of the moment: `UiWindow.SetMaximumHeight` gets
 `HudWindowRoom.MaximumHeight` when the windows redraw and whenever the canvas
 size changes, and an open window fits its body to the new room. At 1920 by 1080
-the Equipment and Inventory windows stand beside the HUD's centre column and get
-794 canvas units, which shows the Equipment window's paper doll
-and stats block, a body of about 580, without scrolling, and the storage window
-stands over the right end of the bars and gets 520, so a full Bank scrolls. A
-canvas for 21:9 is 935 units high and leaves a window beside the column 649, so
-the last row of the Equipment window's stats scrolls there.
+Equipment gets 628 canvas units above chat, Inventory gets 794 above the
+experience row and storage gets 520 above the central bars. Scroll the body
+to reach the last stats or the rest of a full Bank.
 `InventoryWindowFitTests` in `Tests/EditMode/Items` opens a full Bank with the
 Inventory and Equipment at the canvas sizes of 1920x1080, 1920x1200,
 2560x1080, and 1024x768 and checks that every window stands inside the canvas
 below that top and above the experience bar's row, that a window over the
-column ends above it, that Equipment and Inventory stand beside the column,
+column ends above it, that Equipment clears chat,
 and that the Bank reaches the bottom it keeps, `HudWindowRoom.SideBottom` only
 at 2560x1080, and scrolls.
 Each window stands on the window manager's stack with a canvas of its own in
@@ -3623,7 +3619,7 @@ the left and its value at the right of its column in `TextColor` at
 `LabelSize` on a 20 px line, and an example on a 16 px line below its value in
 `MutedTextColor` at `SmallSize`. Today's twelve stats fill six rows a column,
 and the block is about 190 px high, so the window's body needs about 605 px,
-more than the room that `InventoryWindows` leaves it above the HUD's bars at
+more than the room that `InventoryWindows` leaves it above chat at
 1920x1080, where the block scrolls, as [Inventory UI](#inventory-ui) describes. Before the
 first sheet the block shows only its separator. A new sheet changes the block in
 place, so it never redraws the paper doll or cancels a drag.
@@ -3631,8 +3627,8 @@ place, so it never redraws the paper doll or cancels a drag.
 `CharacterStatsClientStateTests` in `Tests/EditMode/Networking` the state.
 ### UI Kit And Theme
 
-`Scripts/Ui/Kit` holds the widgets the permanent windows are built from, and
-every one of them draws its sprites, fonts, colors, and measures from one
+`Scripts/Ui/Kit` holds the widgets for windows and flat panels.
+The player interface takes its sprites, fonts, colors and measures from one
 `UiTheme`, so another design replaces the theme's sprites and values without a
 code change; what goes where stays in the windows' code.
 
@@ -3643,7 +3639,15 @@ code change; what goes where stays in the windows' code.
   colors, [slot surface settings](ART_PIPELINE.md#tune-the-inventory-surface), measures such as the slot size and the windows'
   distance from the screen edges, and the sprites: frames, slot states, controls,
   icons, and a silhouette per equipment slot id and per accepted Bag tag.
-- `UiFactory` builds themed texts, headings, buttons, icon buttons, fields, rows,
+- `UiTheme.Panels` holds the flat panel palette, type sizes, padding and spacing.
+  An unset panel font uses the project's TMP default. The content check runs
+  before the theme loads. It and the Debug and Admin tools use
+  `UiPanelStyle.Default`. Framed buttons, tabs and icon controls take their
+  interaction tints from the theme's Control States group.
+- `UiFactory` shares text creation, button binding, layout and masked single-line
+  field construction across both styles. Its panel helpers include sections
+  and steppers shared by character creation and the diagnostic menus.
+  It builds themed texts, headings, buttons, icon buttons, fields, rows,
   and section headings. A heading's text holds its capitals, so layout measures
   what it draws.
 - `UiWindow` is a framed window with a header, a body that grows with its content
@@ -5266,7 +5270,7 @@ The client keeps permanent state below replaceable presentation:
 - `TemporaryWorldInteractionPanel` is a replaceable uGUI action list over the
   permanent controller and capability contracts. It grows with its content,
   draws the approach and the gathering progress, and shares its colors and
-  buttons with the other temporary panels through `TemporaryUiKit`. While it
+  buttons with the other flat panels through `UiTheme.Panels` and `UiFactory`. While it
   shows, it stands on the window manager's stack in the `Panels` layer.
 
 The presentation registry
@@ -5717,7 +5721,11 @@ footer when the body scrolls. Private text never enters the Shard log.
 runs behind its typing and modal guards, including the keyboard fallback
 on Character Select. The selection screen suspends its Enter and Tab
 handling while the window is open. The window renders one page at a time
-and keeps the search field across updates. See the
+and keeps the search field across updates. The launcher stays centered on
+Character Select and sits one window gap to the right of the target frame in
+the World. A page keeps its rows through presence updates while the order,
+recipients, actions and pager are unchanged. Invitations, mail and confirmation
+use separate views that invalidate the contact bindings. See the
 [controls](GAME_FEATURES.md#social-window) and [wire contract](SERVICE_FEATURES.md#social-api).
 
 ## Chat Client
@@ -6272,7 +6280,8 @@ the action bar at `CombatHud.ActionBarBottom`, `HudSlotBarView.Height` plus
 the action bar, the cast bar at
 `CombatHud.CastBarBottom`, and `CombatHud.ReservedBottom` is the height they
 keep together, also while the cast bar hides. The centered interaction
-panel stands at `CombatHud.ReservedBottom`. Chat sits at the lower left
+panel stands at `CombatHud.ReservedBottom`. `HudLayout` owns the shared column
+widths, gaps and Social placement. Chat sits at the lower left
 with game notices immediately above. Both keep the central HUD column
 clear and share a width of 240 to 620 canvas units. The experience
 bar's gained-experience label starts at `CombatHud.ReservedBottom`, right of
@@ -6286,7 +6295,9 @@ column, or closer to it than `UiTheme.WindowGap`, keeps `HudWindowRoom.Bottom`
 above the bottom of the screen: `CombatHud.ReservedBottom` plus
 `ExperienceBar.GainReach` plus `HudWindowRoom.BottomGap`, so it never covers the
 bars, their message line, the cast bar, or a gained-experience label. A window
-beside the column covers nothing of it and keeps `HudWindowRoom.SideBottom`,
+over chat also keeps `HudWindowRoom.ChatBottom`, the top of the chat controls
+plus the gap. The higher limit wins. Other windows beside the column keep
+`HudWindowRoom.SideBottom`,
 `ExperienceBar.ReservedBottom` plus the gap, above the experience bar's row,
 whose plate grows sideways with its texts. The column is
 `CombatHud.ColumnHalfWidth` to each side of the screen's centre: the widest of
@@ -6294,8 +6305,8 @@ the bars at `HudSlotBarView.FullWidth`, the message line, the cast bar, and
 `ExperienceBar.GainRightReach`. `HudWindowRoom.BottomOf` gives the bottom of a
 window at its place on a canvas of a width, and `HudWindowRoom.MaximumHeight`
 the height from `UiTheme.WindowTop` below the top of a canvas of a size down to
-that bottom, which a window's owner hands to `UiWindow.SetMaximumHeight` for the
-canvas size of the moment, so the window's body scrolls beyond it.
+that bottom. `HudWindowRoom.Fit` shares the height limit and optional body
+refit across the inventory and quest windows.
 
 `AbilitiesWindow` in `Ui/Hud`, which `ClientBootstrap` adds after the HUD and
 the `ToggleAbilities` action on `K` toggles through the window manager, is a
@@ -6598,8 +6609,7 @@ the client has none.
   `Resources` folder keeps that variant in every build.
   `WorldLabels.FontSizeForCapHeight` gives the font size whose capitals and
   digits have a given height.
-- `TemporaryUiKit` builds every panel text as a `TextMeshProUGUI` in the default
-  font that wraps at its width and may overflow its height, as a uGUI text did,
+- `UiFactory` builds flat panel labels as wrapping `TextMeshProUGUI` elements
   and every field as a `TMP_InputField` whose text and placeholder sit in a
   masked `Text Area` inset from its edges, which also bounds the caret and the
   selection. A text over the world, such as the combat message, the death
@@ -6849,7 +6859,7 @@ bottom depends on where it stands, and again when the size of its canvas root
 changed since the last fit, which it checks when a quest window opens and every
 frame while one is open; an open window then fits its body to the new room. At
 1920 by 1080 the dialog at the screen's edge stands beside the HUD's centre
-column and grows down to `HudWindowRoom.SideBottom`, while the log beside it,
+column and grows down to `HudWindowRoom.ChatBottom`, while the log beside it,
 and the dialog beside an open Equipment window, stand over the column and end
 at `HudWindowRoom.Bottom`. `QuestWindowFitTests` in `Tests/EditMode/Quests`
 opens a quest log and a quest dialog whose text is longer than any screen at the
@@ -6881,6 +6891,12 @@ takes no raycasts and keeps its lines while the same character's log is read
 again. `Abandon` asks in the window manager's dialog, which an Escape closes
 alone; the next Escape closes the newest window, which may be the log. Escape
 closes the quest dialog and leaves its interaction open.
+
+The tracker records the carried counts read by all active objectives, including
+quests beyond the visible lines. Inventory notifications only rebuild the log
+and tracker when a recorded count changes. Quest state changes always renew
+the counts. An open NPC dialog still checks the entire inventory for offers
+and reward capacity.
 
 `WorldQuestMarkers` draws the markers over the NPCs within 40 m as TextMesh Pro
 world labels on a canvas of its own in the `WorldQuestMarkers` layer, just above
@@ -7040,8 +7056,8 @@ How to run the suites, in the Editor or headless, is in
   addresses through `ClientAddresses`, release every handle you own, and never
   add a `Resources` folder.
 - Draw every text with TextMesh Pro, never with the legacy uGUI `Text` or
-  `InputField`, and never with IMGUI: the texts of a permanent window through
-  the UI kit, those of a `Temporary` panel through `TemporaryUiKit`, and every
+  `InputField`, and never with IMGUI. Build windows and flat panels through
+  `UiFactory` and every
   text over the world through `WorldLabels`, as [Text And Fonts](#text-and-fonts)
   describes.
 - Make every canvas with `UiCanvas` in a layer of `UiLayers`, put a window, menu,

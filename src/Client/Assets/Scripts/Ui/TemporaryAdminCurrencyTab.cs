@@ -34,13 +34,13 @@ namespace Mmorpg.Client.Ui
 
             this.inventory = inventory;
 
-            TemporaryMenuWindow.AddSection(page, "Gold");
+            UiPanelStyle.Default.AddSection(page, "Gold");
             readout = TemporaryMenuWindow.AddValue(page, "Now");
 
-            TemporaryMenuWindow.AddSection(page, "Grant");
+            UiPanelStyle.Default.AddSection(page, "Grant");
             var grantRow = TemporaryMenuWindow.AddButtonRow(page);
-            amountField = TemporaryUiKit.CreateIntegerField(grantRow, string.Empty, 120f);
-            TemporaryUiKit.CreateButton(grantRow, "Grant gold", () => RequestGrant(amountField.text), true, TemporaryButtonTone.Normal);
+            amountField = UiPanelStyle.Default.IntegerField(grantRow, string.Empty, 120f);
+            UiPanelStyle.Default.PanelButton(grantRow, "Grant gold", () => RequestGrant(amountField.text), true, UiButtonTone.Normal);
             TemporaryMenuWindow.AddNote(
                 page,
                 "Adds to your balance, up to " + Number(VendorPricing.MaximumCurrencyBalance) + " in all.");

@@ -43,6 +43,7 @@ namespace Mmorpg.Client.Ui
         private UiWindow dialog;
         private QuestLogWindow log;
         private QuestTracker tracker;
+        private readonly Dictionary<string, int> trackedItems = new Dictionary<string, int>(StringComparer.Ordinal);
         private UiDialog confirmation;
         private RectTransform root;
         private Vector2 fittedSize = new Vector2(-1f, -1f);
@@ -285,7 +286,9 @@ namespace Mmorpg.Client.Ui
         {
             if (tracker != null && quests != null)
             {
-                tracker.Refresh(quests.State, QuestCarriedItems.Counter(inventory?.State));
+                // The tracker reads the log's entire active list, including quests beyond its visible limit.
+                trackedItems.Clear();
+                tracker.Refresh(quests.State, TrackCarriedCount);
             }
         }
 
@@ -324,12 +327,32 @@ namespace Mmorpg.Client.Ui
             Say(new[] { QuestNotices.ForDrop(drop, quests.State.Catalog, ItemName) });
         }
 
-        // Carried items move collect objectives, and they can make a quest ready.
+        private int TrackCarriedCount(string itemId)
+        {
+            var count = CarriedCount(itemId);
+            trackedItems[itemId] = count;
+            return count;
+        }
+
+        private int CarriedCount(string itemId)
+        {
+            var state = inventory?.State;
+            return QuestCarriedItems.Count(state?.ConfirmedSnapshot, state?.Catalog, itemId);
+        }
+
         private void OnInventoryChanged()
         {
+            // Offers and reward capacity in the NPC dialog depend on the whole inventory.
             Refresh();
-            RefreshLog();
-            RefreshTracker();
+            foreach (var item in trackedItems)
+            {
+                if (CarriedCount(item.Key) != item.Value)
+                {
+                    RefreshLog();
+                    RefreshTracker();
+                    return;
+                }
+            }
         }
 
         private bool IsEquipmentOpen
@@ -367,14 +390,8 @@ namespace Mmorpg.Client.Ui
         private void FitToCanvas()
         {
             fittedSize = root.rect.size;
-            foreach (var window in new[] { dialog, log.Window })
-            {
-                window.SetMaximumHeight(HudWindowRoom.MaximumHeight(window.Rect, fittedSize, theme));
-                if (window.IsOpen)
-                {
-                    window.FitBody();
-                }
-            }
+            HudWindowRoom.Fit(dialog, fittedSize, theme);
+            HudWindowRoom.Fit(log.Window, fittedSize, theme);
         }
 
         private void Say(IReadOnlyList<string> notices)

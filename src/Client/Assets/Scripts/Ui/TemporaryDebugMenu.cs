@@ -67,7 +67,7 @@ namespace Mmorpg.Client.Ui
         private CollisionDebugOverlay overlay;
         private float nextRefreshTime;
         private string status = "Realtime simulation connection active.";
-        private Color statusColor = TemporaryUiKit.TextSecondary;
+        private Color statusColor = UiPanelStyle.Default.TextSecondary;
         private bool hasPointerPoint;
         private Vector3 pointerPoint;
 
@@ -219,7 +219,7 @@ namespace Mmorpg.Client.Ui
             if (clientSession == null || clientSession.ActiveSimulationSession == null)
             {
 #if UNITY_EDITOR
-                SetStatus("No active simulation session. Local player is not spawned.", TemporaryUiKit.WarningColor);
+                SetStatus("No active simulation session. Local player is not spawned.", UiPanelStyle.Default.WarningColor);
                 return;
 #else
                 ClientSceneLoader.LoadCharacterSelect();
@@ -292,7 +292,7 @@ namespace Mmorpg.Client.Ui
             BuildNetworkTab(window.AddTab("Network"));
             BuildMovementTab(window.AddTab("Movement"));
             BuildAbilitiesTab(window.AddTab("Abilities"));
-            window.AddFooterButton("Leave Shard", BeginLeave, TemporaryButtonTone.Danger);
+            window.AddFooterButton("Leave Shard", BeginLeave, UiButtonTone.Danger);
             window.SetStatus(status, statusColor);
 
             overlay = new GameObject("CollisionDebugOverlay").AddComponent<CollisionDebugOverlay>();
@@ -302,7 +302,7 @@ namespace Mmorpg.Client.Ui
 
         private void BuildOverviewTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Position");
+            UiPanelStyle.Default.AddSection(page, "Position");
             playerPosition = TemporaryMenuWindow.AddValue(page, "Player");
             playerPlace = TemporaryMenuWindow.AddValue(page, "Place");
             playerFacing = TemporaryMenuWindow.AddValue(page, "Facing");
@@ -310,16 +310,16 @@ namespace Mmorpg.Client.Ui
             playerWater = TemporaryMenuWindow.AddValue(page, "Water depth");
             pointerPosition = TemporaryMenuWindow.AddValue(page, "Ground at pointer");
             var copyRow = TemporaryMenuWindow.AddButtonRow(page);
-            TemporaryUiKit.CreateButton(copyRow, "Copy player", CopyPlayerPosition, true, TemporaryButtonTone.Normal);
-            TemporaryUiKit.CreateButton(copyRow, "Copy pointer", CopyPointerPosition, true, TemporaryButtonTone.Normal);
+            UiPanelStyle.Default.PanelButton(copyRow, "Copy player", CopyPlayerPosition, true, UiButtonTone.Normal);
+            UiPanelStyle.Default.PanelButton(copyRow, "Copy pointer", CopyPointerPosition, true, UiButtonTone.Normal);
 
-            TemporaryMenuWindow.AddSection(page, "At a glance");
+            UiPanelStyle.Default.AddSection(page, "At a glance");
             glanceFrame = TemporaryMenuWindow.AddValue(page, "Frame");
             glancePing = TemporaryMenuWindow.AddValue(page, "Ping");
             glanceSnapshots = TemporaryMenuWindow.AddValue(page, "Latest snapshot");
             glanceConnection = TemporaryMenuWindow.AddValue(page, "Connection");
 
-            TemporaryMenuWindow.AddSection(page, "Show in the world");
+            UiPanelStyle.Default.AddSection(page, "Show in the world");
             collisionToggle = TemporaryMenuWindow.AddToggle(
                 page,
                 "Collision around you",
@@ -357,16 +357,16 @@ namespace Mmorpg.Client.Ui
 
         private void BuildAbilitiesTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Use on your target");
+            UiPanelStyle.Default.AddSection(page, "Use on your target");
             abilityTarget = TemporaryMenuWindow.AddValue(page, "Combat target");
             foreach (var abilityId in DebugAbilities)
             {
                 var row = TemporaryMenuWindow.AddButtonRow(page);
                 var id = abilityId;
-                TemporaryUiKit.CreateButton(row, id, () => UseAbility(id), true, TemporaryButtonTone.Normal);
+                UiPanelStyle.Default.PanelButton(row, id, () => UseAbility(id), true, UiButtonTone.Normal);
             }
 
-            TemporaryMenuWindow.AddSection(page, "Worker answer");
+            UiPanelStyle.Default.AddSection(page, "Worker answer");
             abilityResult = TemporaryMenuWindow.AddValue(page, "Last result");
             abilityCast = TemporaryMenuWindow.AddValue(page, "Cast");
             abilityCooldowns = TemporaryMenuWindow.AddValue(page, "Cooldowns");
@@ -389,23 +389,23 @@ namespace Mmorpg.Client.Ui
         {
             if (abilities == null)
             {
-                SetStatus("Abilities need a realtime session.", TemporaryUiKit.WarningColor);
+                SetStatus("Abilities need a realtime session.", UiPanelStyle.Default.WarningColor);
                 return;
             }
 
             if (!abilities.TryUseAbility(abilityId, out _, out var error))
             {
-                SetStatus(error, TemporaryUiKit.WarningColor);
+                SetStatus(error, UiPanelStyle.Default.WarningColor);
                 return;
             }
 
-            SetStatus("Sent " + abilityId + ".", TemporaryUiKit.TextSecondary);
+            SetStatus("Sent " + abilityId + ".", UiPanelStyle.Default.TextSecondary);
             nextRefreshTime = 0f;
         }
 
         private void BuildPerformanceTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Client rendering");
+            UiPanelStyle.Default.AddSection(page, "Client rendering");
             renderingFps = TemporaryMenuWindow.AddValue(page, "FPS / 60 FPS budget");
             renderingFrame = TemporaryMenuWindow.AddValue(page, "Frame avg / P95 / max");
             renderingResolution = TemporaryMenuWindow.AddValue(page, "Resolution / quality");
@@ -416,7 +416,7 @@ namespace Mmorpg.Client.Ui
 
         private void BuildNetworkTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Connection");
+            UiPanelStyle.Default.AddSection(page, "Connection");
             connectionState = TemporaryMenuWindow.AddValue(page, "State");
             connectionCharacter = TemporaryMenuWindow.AddValue(page, "Character");
             connectionWorld = TemporaryMenuWindow.AddValue(page, "Shard / World");
@@ -424,7 +424,7 @@ namespace Mmorpg.Client.Ui
             connectionEndpoint = TemporaryMenuWindow.AddValue(page, "UDP / protocol");
             connectionTick = TemporaryMenuWindow.AddValue(page, "Observed server tick");
 
-            TemporaryMenuWindow.AddSection(page, "Observed realtime network");
+            UiPanelStyle.Default.AddSection(page, "Observed realtime network");
             networkPing = TemporaryMenuWindow.AddValue(page, "Round trip time");
             networkSnapshotAge = TemporaryMenuWindow.AddValue(page, "Latest snapshot age");
             networkSnapshotRate = TemporaryMenuWindow.AddValue(page, "Snapshot frames");
@@ -444,7 +444,7 @@ namespace Mmorpg.Client.Ui
         // The environment and build of this client and where its requests go.
         private void BuildBuildSection(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Build");
+            UiPanelStyle.Default.AddSection(page, "Build");
             if (clientSession == null)
             {
                 TemporaryMenuWindow.AddNote(page, "The build of this client is unknown.");
@@ -464,7 +464,7 @@ namespace Mmorpg.Client.Ui
         // Editor only, with what the running recording measured so far.
         private void BuildMeasurementSection(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Measurements");
+            UiPanelStyle.Default.AddSection(page, "Measurements");
             if (!Debug.isDebugBuild || measurements == null)
             {
                 TemporaryMenuWindow.AddNote(page, "Recording is available in the Editor and development builds.");
@@ -493,19 +493,19 @@ namespace Mmorpg.Client.Ui
             if (record)
             {
                 var path = measurements.StartRecording("debug-menu");
-                SetStatus("Recording measurements to " + path, TemporaryUiKit.SuccessColor);
+                SetStatus("Recording measurements to " + path, UiPanelStyle.Default.SuccessColor);
             }
             else
             {
                 measurements.StopRecording();
-                SetStatus("Wrote measurements to " + measurements.RecordingPath, TemporaryUiKit.SuccessColor);
+                SetStatus("Wrote measurements to " + measurements.RecordingPath, UiPanelStyle.Default.SuccessColor);
             }
         }
 
         // The content files this client resolved at start: revision prefix and where each came from.
         private void BuildContentSection(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Content");
+            UiPanelStyle.Default.AddSection(page, "Content");
             if (content == null)
             {
                 TemporaryMenuWindow.AddNote(page, "The content of this client is unknown.");
@@ -539,7 +539,7 @@ namespace Mmorpg.Client.Ui
 
         private void BuildMovementTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Client prediction");
+            UiPanelStyle.Default.AddSection(page, "Client prediction");
             movementAuthority = TemporaryMenuWindow.AddValue(page, "Authority");
             movementRates = TemporaryMenuWindow.AddValue(page, "Tick / snapshot rate");
             movementSpeed = TemporaryMenuWindow.AddValue(page, "Walk speed");
@@ -981,7 +981,7 @@ namespace Mmorpg.Client.Ui
         {
             if (localPlayerController == null || !localPlayerController.IsServerAuthoritative)
             {
-                SetStatus("No local player to copy the position of.", TemporaryUiKit.WarningColor);
+                SetStatus("No local player to copy the position of.", UiPanelStyle.Default.WarningColor);
                 return;
             }
 
@@ -993,7 +993,7 @@ namespace Mmorpg.Client.Ui
         {
             if (!hasPointerPoint)
             {
-                SetStatus("Point at the ground first.", TemporaryUiKit.WarningColor);
+                SetStatus("Point at the ground first.", UiPanelStyle.Default.WarningColor);
                 return;
             }
 
@@ -1005,7 +1005,7 @@ namespace Mmorpg.Client.Ui
         {
             var text = Format(x) + ", " + Format(y) + ", " + Format(z) + (place != null ? " (" + place + ")" : string.Empty);
             GUIUtility.systemCopyBuffer = text;
-            SetStatus("Copied the " + what + ": " + text, TemporaryUiKit.SuccessColor);
+            SetStatus("Copied the " + what + ": " + text, UiPanelStyle.Default.SuccessColor);
         }
 
         private void SetStatus(string text, Color color)
@@ -1039,7 +1039,7 @@ namespace Mmorpg.Client.Ui
                 case WorldDebugHealth.Unavailable:
                     return new Color(0.55f, 0.58f, 0.62f);
                 default:
-                    return TemporaryUiKit.TextPrimary;
+                    return UiPanelStyle.Default.TextPrimary;
             }
         }
 
@@ -1055,7 +1055,7 @@ namespace Mmorpg.Client.Ui
 
         private static string Colored(string text, Color color)
         {
-            return "<color=" + TemporaryUiKit.ColorTag(color) + ">" + text + "</color>";
+            return "<color=" + UiFactory.RgbTag(color) + ">" + text + "</color>";
         }
 
         private void ReadLocalPlayer()
@@ -1101,8 +1101,8 @@ namespace Mmorpg.Client.Ui
             }
 
             yield return worldExit.Leave(
-                error => SetStatus("Error: " + AccountEntryPresentation.ErrorText(error, texts), TemporaryUiKit.DangerColor),
-                () => SetStatus("Left shard.", TemporaryUiKit.TextSecondary));
+                error => SetStatus("Error: " + AccountEntryPresentation.ErrorText(error, texts), UiPanelStyle.Default.DangerColor),
+                () => SetStatus("Left shard.", UiPanelStyle.Default.TextSecondary));
         }
     }
 }

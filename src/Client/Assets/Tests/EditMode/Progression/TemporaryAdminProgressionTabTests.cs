@@ -23,7 +23,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void SetUp()
         {
             canvasObject = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
-            page = TemporaryUiKit.CreateUiObject("ProgressionPage", canvasObject.transform).GetComponent<RectTransform>();
+            page = UiFactory.Create("ProgressionPage", canvasObject.transform);
             progression = new ProgressionClientState();
             sent = new List<(RealtimeAdminIntent, string)>();
             sendSucceeds = true;

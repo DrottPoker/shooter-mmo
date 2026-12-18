@@ -33,7 +33,7 @@ namespace Mmorpg.Client.Ui
             get { return countdown != null ? countdown.text : string.Empty; }
         }
 
-        public static DeathOverlay Create(Transform parent, string name, TextCatalog texts)
+        public static DeathOverlay Create(Transform parent, string name, TextCatalog texts, UiPanelStyle panels)
         {
             var overlay = new DeathOverlay(texts);
             var root = UiFactory.Create(name, parent);
@@ -44,23 +44,23 @@ namespace Mmorpg.Client.Ui
             dim.color = new Color(0.08f, 0f, 0f, 0.55f);
             dim.raycastTarget = false;
 
-            var title = TemporaryUiKit.AddText(
+            var title = panels.PanelText(
                 UiFactory.Create("Title", root).gameObject,
                 texts.Get("ui/combat/you-died"),
                 54,
                 FontStyles.Bold,
                 TextAlignmentOptions.Center,
-                TemporaryUiKit.DangerColor);
+                panels.DangerColor);
             UiFactory.Stretch(title.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 10f), new Vector2(0f, 80f));
             title.fontSharedMaterial = WorldLabels.OutlinedMaterial;
 
-            overlay.countdown = TemporaryUiKit.AddText(
+            overlay.countdown = panels.PanelText(
                 UiFactory.Create("Countdown", root).gameObject,
                 string.Empty,
                 26,
                 FontStyles.Bold,
                 TextAlignmentOptions.Center,
-                TemporaryUiKit.TextPrimary);
+                panels.TextPrimary);
             UiFactory.Stretch(overlay.countdown.rectTransform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -50f), Vector2.zero);
             overlay.countdown.fontSharedMaterial = WorldLabels.OutlinedMaterial;
             overlay.Root.SetActive(false);

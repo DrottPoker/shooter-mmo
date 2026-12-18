@@ -39,7 +39,7 @@ namespace Mmorpg.Client.Ui
         // The window's left edge right of the screen's centre: clear of the centre column, which
         // the interaction panel and the message line above the bar keep, by the column gap that
         // the game messages keep on the other side.
-        public const float Left = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + TemporaryGameMessagePanel.ColumnGap;
+        public const float Left = (HudLayout.InteractionWidth * 0.5f) + HudLayout.ColumnGap;
 
         // Between the window's edge and a row's tooltip beside it, and between the tooltip and
         // the cast bar's place above the bar.

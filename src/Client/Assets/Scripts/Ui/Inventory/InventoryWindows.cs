@@ -578,9 +578,9 @@ namespace Mmorpg.Client.Ui
             }
 
             // A window that is open while the screen changes its size fits the new room.
-            if (IsAnyOpen && FitToCanvas())
+            if (IsAnyOpen)
             {
-                FitOpenWindows();
+                FitToCanvas(fitBody: true);
             }
         }
 
@@ -902,36 +902,18 @@ namespace Mmorpg.Client.Ui
             storage.Window.Attach(windowManager, UiLayer.Windows);
         }
 
-        // Gives the windows the room between the top at which they start and the bottom each
-        // keeps, for the canvas size of now; true when the size changed since the last fit. The
-        // body of a window scrolls beyond it.
-        private bool FitToCanvas()
+        private void FitToCanvas(bool fitBody = false)
         {
             var size = root.rect.size;
             if (size == fittedSize)
             {
-                return false;
+                return;
             }
 
             fittedSize = size;
-            foreach (var window in new[] { equipment.Window, inventory.Window, storage.Window })
-            {
-                window.SetMaximumHeight(HudWindowRoom.MaximumHeight(window.Rect, size, theme));
-            }
-
-            return true;
-        }
-
-        // The open windows fit their bodies to the room again, after the canvas size changed.
-        private void FitOpenWindows()
-        {
-            foreach (var window in new[] { equipment.Window, inventory.Window, storage.Window })
-            {
-                if (window.IsOpen)
-                {
-                    window.FitBody();
-                }
-            }
+            HudWindowRoom.Fit(equipment.Window, size, theme, fitBody);
+            HudWindowRoom.Fit(inventory.Window, size, theme, fitBody);
+            HudWindowRoom.Fit(storage.Window, size, theme, fitBody);
         }
 
         private static InventoryContextKind ContextOf(RealtimeWorldActorCapabilityKind kind)

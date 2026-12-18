@@ -28,10 +28,10 @@ namespace Mmorpg.Client.Ui
             this.toolsAvailable = toolsAvailable;
             page.GetComponent<VerticalLayoutGroup>().spacing = 8f;
 
-            mode = TemporaryMenuWindow.AddSection(page, "World time");
-            var time = TemporaryUiKit.CreateRow(page, 36f, 6f);
+            mode = UiPanelStyle.Default.AddSection(page, "World time");
+            var time = UiFactory.PanelRow(page, 36f, 6f);
             Button(time, "-1 min", () => Step(-1));
-            clock = TemporaryUiKit.CreateLabel(time, "00:00", 26, FontStyles.Bold, TemporaryUiKit.TextPrimary, 36f);
+            clock = UiPanelStyle.Default.Label(time, "00:00", 26, FontStyles.Bold, UiPanelStyle.Default.TextPrimary, 36f);
             clock.alignment = TextAlignmentOptions.Center;
             clock.GetComponent<LayoutElement>().preferredWidth = 160f;
             Button(time, "+1 min", () => Step(1));
@@ -44,7 +44,7 @@ namespace Mmorpg.Client.Ui
             Button(presets, "Sunset", () => Preview(WorldTime.Sunset, 0f));
             Button(presets, "Midnight", () => Preview(0f, 0f));
 
-            TemporaryMenuWindow.AddSection(page, "Playback");
+            UiPanelStyle.Default.AddSection(page, "Playback");
             var speeds = TemporaryMenuWindow.AddButtonRow(page);
             pause = Button(speeds, "Pause", () => Play(0f));
             normal = Button(speeds, "1x", () => Play(1f));
@@ -58,7 +58,7 @@ namespace Mmorpg.Client.Ui
                     Refresh();
                 }
             });
-            note = TemporaryUiKit.CreateLabel(page, string.Empty, 14, FontStyles.Normal, TemporaryUiKit.TextSecondary, 18f);
+            note = UiPanelStyle.Default.Label(page, string.Empty, 14, FontStyles.Normal, UiPanelStyle.Default.TextSecondary, 18f);
         }
 
         public void StopAdminPreview()
@@ -124,28 +124,28 @@ namespace Mmorpg.Client.Ui
 
         private static Button Button(RectTransform row, string label, Action click)
         {
-            return TemporaryUiKit.CreateButton(row, label, click, true, TemporaryButtonTone.Normal);
+            return UiPanelStyle.Default.PanelButton(row, label, click, true, UiButtonTone.Normal);
         }
 
         private static void Highlight(Button button, bool active)
         {
-            TemporaryUiKit.SetButtonTone(button, active ? TemporaryButtonTone.Active : TemporaryButtonTone.Normal);
+            UiPanelStyle.Default.SetButtonTone(button, active ? UiButtonTone.Primary : UiButtonTone.Normal);
         }
 
         private static Slider CreateSlider(RectTransform page)
         {
-            var root = TemporaryUiKit.CreateUiObject("TimeSlider", page);
+            var root = UiFactory.Create("TimeSlider", page).gameObject;
             root.AddComponent<LayoutElement>().preferredHeight = 32f;
             // Keep the full row clickable even though only the narrow track is drawn.
             root.AddComponent<UnityEngine.UI.Image>().color = Color.clear;
-            var rail = TemporaryUiKit.CreateUiObject("Rail", root.transform).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(rail, Vector2.zero, Vector2.one, new Vector2(8f, 13f), new Vector2(-8f, -13f));
-            rail.gameObject.AddComponent<UnityEngine.UI.Image>().color = TemporaryUiKit.PanelBorderColor;
-            var fill = TemporaryUiKit.CreateUiObject("Fill", rail).AddComponent<UnityEngine.UI.Image>();
-            fill.color = TemporaryUiKit.ButtonActiveColor;
-            TemporaryUiKit.Stretch(fill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var handle = TemporaryUiKit.CreateUiObject("Handle", rail).AddComponent<UnityEngine.UI.Image>();
-            handle.color = TemporaryUiKit.AccentColor;
+            var rail = UiFactory.Create("Rail", root.transform);
+            UiFactory.Stretch(rail, Vector2.zero, Vector2.one, new Vector2(8f, 13f), new Vector2(-8f, -13f));
+            rail.gameObject.AddComponent<UnityEngine.UI.Image>().color = UiPanelStyle.Default.PanelBorderColor;
+            var fill = UiFactory.Create("Fill", rail).gameObject.AddComponent<UnityEngine.UI.Image>();
+            fill.color = UiPanelStyle.Default.ButtonActiveColor;
+            UiFactory.Stretch(fill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var handle = UiFactory.Create("Handle", rail).gameObject.AddComponent<UnityEngine.UI.Image>();
+            handle.color = UiPanelStyle.Default.AccentColor;
             handle.rectTransform.sizeDelta = new Vector2(14f, 16f);
 
             var result = root.AddComponent<Slider>();

@@ -20,8 +20,6 @@ namespace Mmorpg.Client.Ui
     {
         public const string PanelName = "InteractionPanel";
 
-        // The width of the centred column the panel takes, which the game messages keep clear of.
-        internal const float PanelWidth = 460f;
         private WorldInteractionClientController interactionController;
         private WorldInteractionTargetingController targetingController;
         private UiWindowManager windowManager;
@@ -165,12 +163,12 @@ namespace Mmorpg.Client.Ui
             entry = windowManager.Register(PanelName, UiLayer.Panels, canvas, CloseByEscape);
             var canvasObject = canvas.gameObject;
 
-            var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
+            var panelObject = UiFactory.Create(PanelName, canvasObject.transform).gameObject;
             panel = panelObject.GetComponent<RectTransform>();
             Place(panel);
             var background = panelObject.AddComponent<Image>();
-            background.color = TemporaryUiKit.PanelColor;
-            TemporaryUiKit.AddOutline(background, TemporaryUiKit.PanelBorderColor);
+            background.color = windowManager.Panels.PanelColor;
+            UiFactory.AddOutline(background, windowManager.Panels.PanelBorderColor);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(16, 16, 14, 14);
             layout.spacing = 6f;
@@ -191,7 +189,7 @@ namespace Mmorpg.Client.Ui
             panel.anchorMax = new Vector2(0.5f, 0f);
             panel.pivot = new Vector2(0.5f, 0f);
             panel.anchoredPosition = new Vector2(0f, CombatHud.ReservedBottom);
-            panel.sizeDelta = new Vector2(PanelWidth, panel.sizeDelta.y);
+            panel.sizeDelta = new Vector2(HudLayout.InteractionWidth, panel.sizeDelta.y);
         }
 
         private void Rebuild()
@@ -231,17 +229,17 @@ namespace Mmorpg.Client.Ui
                     "Walking to " + approaching.TargetDisplayName + "...",
                     16,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextSecondary);
+                    windowManager.Panels.TextSecondary);
             }
 
             if (active != null)
             {
-                AddText(interactionController.State.ActiveDisplayName, 22, FontStyles.Bold, TemporaryUiKit.TextPrimary);
+                AddText(interactionController.State.ActiveDisplayName, 22, FontStyles.Bold, windowManager.Panels.TextPrimary);
                 AddText(
                     "Capabilities revision " + active.CapabilitySummaryRevision,
                     13,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextMuted);
+                    windowManager.Panels.TextMuted);
                 for (var index = 0; index < active.Capabilities.Length; index++)
                 {
                     var capability = active.Capabilities[index];
@@ -280,11 +278,11 @@ namespace Mmorpg.Client.Ui
                     "Close",
                     state.PendingOperationId == Guid.Empty,
                     SubmitClose,
-                    TemporaryButtonTone.Quiet);
+                    UiButtonTone.Quiet);
             }
             else if (state.PendingOperationId != Guid.Empty)
             {
-                AddText("Opening interaction...", 18, FontStyles.Normal, TemporaryUiKit.TextSecondary);
+                AddText("Opening interaction...", 18, FontStyles.Normal, windowManager.Panels.TextSecondary);
             }
 
             if (!string.IsNullOrWhiteSpace(state.LastMessage))
@@ -294,11 +292,11 @@ namespace Mmorpg.Client.Ui
                     14,
                     FontStyles.Normal,
                     string.IsNullOrEmpty(state.LastErrorCode)
-                        ? TemporaryUiKit.TextSecondary
-                        : TemporaryUiKit.DangerColor);
+                        ? windowManager.Panels.TextSecondary
+                        : windowManager.Panels.DangerColor);
                 if (active == null && state.PendingOperationId == Guid.Empty)
                 {
-                    AddButton("Dismiss", true, state.ClearMessage, TemporaryButtonTone.Quiet);
+                    AddButton("Dismiss", true, state.ClearMessage, UiButtonTone.Quiet);
                 }
             }
         }
@@ -315,7 +313,7 @@ namespace Mmorpg.Client.Ui
                         : "Insurance is currently unavailable.",
                     14,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextSecondary);
+                    windowManager.Panels.TextSecondary);
                 return;
             }
 
@@ -331,7 +329,7 @@ namespace Mmorpg.Client.Ui
                     "No insurance-eligible owned items.",
                     14,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextSecondary);
+                    windowManager.Panels.TextSecondary);
                 return;
             }
 
@@ -373,13 +371,13 @@ namespace Mmorpg.Client.Ui
                     ? "  Gathered " + gathering.YieldedQuantity + " "
                         + DisplayName(gathering.YieldDefinitionId) + "."
                     : string.Empty;
-                AddText(interactionController.State.CapabilityName(capability) + "..." + yielded, 16, FontStyles.Bold, TemporaryUiKit.TextPrimary);
+                AddText(interactionController.State.CapabilityName(capability) + "..." + yielded, 16, FontStyles.Bold, windowManager.Panels.TextPrimary);
                 AddProgressBar();
                 AddText(
                     "Moving or closing the interaction stops gathering.",
                     13,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextMuted);
+                    windowManager.Panels.TextMuted);
                 return;
             }
 
@@ -389,7 +387,7 @@ namespace Mmorpg.Client.Ui
                     StoppedText(gathering),
                     14,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextSecondary);
+                    windowManager.Panels.TextSecondary);
             }
 
             AddButton(
@@ -415,17 +413,17 @@ namespace Mmorpg.Client.Ui
 
         private void AddProgressBar()
         {
-            var track = TemporaryUiKit.CreateUiObject("GatheringProgress", content);
+            var track = UiFactory.Create("GatheringProgress", content).gameObject;
             var trackImage = track.AddComponent<Image>();
-            trackImage.color = TemporaryUiKit.InputColor;
+            trackImage.color = windowManager.Panels.InputColor;
             trackImage.raycastTarget = false;
-            TemporaryUiKit.AddOutline(trackImage, TemporaryUiKit.PanelBorderColor);
+            UiFactory.AddOutline(trackImage, windowManager.Panels.PanelBorderColor);
             track.AddComponent<LayoutElement>().preferredHeight = 12f;
-            var fill = TemporaryUiKit.CreateUiObject("Fill", track.transform).AddComponent<Image>();
-            fill.color = TemporaryUiKit.AccentColor;
+            var fill = UiFactory.Create("Fill", track.transform).gameObject.AddComponent<Image>();
+            fill.color = windowManager.Panels.AccentColor;
             fill.raycastTarget = false;
             gatheringProgressFill = fill.rectTransform;
-            TemporaryUiKit.Stretch(
+            UiFactory.Stretch(
                 gatheringProgressFill,
                 Vector2.zero,
                 new Vector2(0f, 1f),
@@ -549,17 +547,17 @@ namespace Mmorpg.Client.Ui
 
         private void AddText(string value, int size, FontStyles style, Color color)
         {
-            TemporaryUiKit.CreateLabel(content, value, size, style, color, size + 10f);
+            windowManager.Panels.Label(content, value, size, style, color, size + 10f);
         }
 
         private void AddSectionTitle(string value)
         {
-            var title = TemporaryUiKit.CreateLabel(
+            var title = windowManager.Panels.Label(
                 content,
                 value,
                 16,
                 FontStyles.Bold,
-                TemporaryUiKit.TextPrimary,
+                windowManager.Panels.TextPrimary,
                 28f);
             title.alignment = TextAlignmentOptions.BottomLeft;
         }
@@ -568,9 +566,9 @@ namespace Mmorpg.Client.Ui
             string label,
             bool interactable,
             Action action,
-            TemporaryButtonTone tone = TemporaryButtonTone.Normal)
+            UiButtonTone tone = UiButtonTone.Normal)
         {
-            var button = TemporaryUiKit.CreateButton(content, label, action, interactable, tone);
+            var button = windowManager.Panels.PanelButton(content, label, action, interactable, tone);
             button.GetComponent<LayoutElement>().preferredHeight = 36f;
         }
     }

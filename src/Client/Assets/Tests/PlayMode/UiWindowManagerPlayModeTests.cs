@@ -96,6 +96,30 @@ namespace Mmorpg.Client.Tests.PlayMode
             gameService = null;
         }
 
+        [UnityTest]
+        public IEnumerator ADialogOwnsTheKeyboardThroughTheFrameThatConfirmsIt()
+        {
+            var focus = Object.FindAnyObjectByType<ClientBootstrap>().InputFocus;
+            var count = 0;
+            manager.Dialog.AskConfirmation(this, "Confirm", "Continue?", "OK", () => count++);
+            Assert.That(focus.IsKeyboardHeldByInterface, Is.True, "Chat must not take Enter before the dialog.");
+            // Wait for the new canvas to receive its raycast depths.
+            yield return null;
+            var hits = new List<RaycastResult>();
+            var pointer = new PointerEventData(EventSystem.current) { position = new Vector2(10f, 10f) };
+            EventSystem.current.RaycastAll(pointer, hits);
+            Assert.That(hits.First().gameObject, Is.SameAs(manager.Dialog.gameObject), "Outside clicks must stop at the dialog.");
+            manager.Press(UiCommand.ToggleInventory);
+            Assert.That(inventory.IsInventoryOpen, Is.False);
+            manager.Dialog.Confirm();
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(focus.IsKeyboardHeldByInterface, Is.True, "Chat must not take Enter after the dialog either.");
+            yield return null;
+            Assert.That(focus.IsKeyboardHeldByInterface, Is.False);
+            manager.Press(UiCommand.ToggleInventory);
+            Assert.That(inventory.IsInventoryOpen, Is.True);
+        }
+
         // The inventory, the quest log, and a vendor open in that order, a dialog over them, and
         // each Escape closes one: the dialog, then the newest window first. The newest window
         // draws on top of its layer, and the dialog over every window.

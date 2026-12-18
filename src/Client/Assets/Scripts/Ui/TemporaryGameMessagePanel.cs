@@ -16,12 +16,6 @@ namespace Mmorpg.Client.Ui
 
         // The name of the panel that holds the lines.
         public const string PanelName = "GameMessages";
-        public const float Left = 18f;
-        public const float MaximumWidth = 620f;
-        public const float ColumnGap = 12f;
-
-        // The narrowest the panel gets, on a canvas narrower than any supported screen gives.
-        public const float MinimumWidth = 240f;
 
         private const int VisibleMessages = 5;
 
@@ -108,7 +102,7 @@ namespace Mmorpg.Client.Ui
             if (!Mathf.Approximately(canvasWidth, placedForWidth))
             {
                 placedForWidth = canvasWidth;
-                Place(panel, theme);
+                HudLayout.PlaceMessages(panel, theme);
             }
 
             var all = messages.Messages;
@@ -151,47 +145,28 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        // The notices grow upwards from the top of the chat window.
-        internal static void Place(RectTransform panel, UiTheme theme)
-        {
-            var canvasWidth = panel.parent is RectTransform parent ? parent.rect.width : 0f;
-            panel.anchorMin = Vector2.zero;
-            panel.anchorMax = Vector2.zero;
-            panel.pivot = Vector2.zero;
-            panel.anchoredPosition = new Vector2(Left, ChatHud.Bottom + ChatHud.Height + ColumnGap);
-            panel.sizeDelta = new Vector2(Width(canvasWidth, theme), panel.sizeDelta.y);
-        }
-
-        // Chat and notices share the column left of the widest central HUD element.
-        internal static float Width(float canvasWidth, UiTheme theme)
-        {
-            var room = (canvasWidth * 0.5f) - CombatHud.ColumnHalfWidth(theme) - ColumnGap - Left;
-            return Mathf.Clamp(room, MinimumWidth, MaximumWidth);
-        }
-
         private void BuildUi()
         {
             var canvasObject = UiCanvas.Create(transform, "TemporaryGameMessageCanvas", UiLayer.GameMessages, false).gameObject;
 
-            var panelObject = TemporaryUiKit.CreateUiObject(PanelName, canvasObject.transform);
-            panel = panelObject.GetComponent<RectTransform>();
-            Place(panel, theme);
-            var layout = panelObject.AddComponent<VerticalLayoutGroup>();
+            panel = UiFactory.Create(PanelName, canvasObject.transform);
+            HudLayout.PlaceMessages(panel, theme);
+            var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 2f;
             layout.childControlHeight = true;
             layout.childControlWidth = true;
             layout.childForceExpandHeight = false;
             layout.childAlignment = TextAnchor.LowerLeft;
-            panelObject.AddComponent<ContentSizeFitter>().verticalFit =
+            panel.gameObject.AddComponent<ContentSizeFitter>().verticalFit =
                 ContentSizeFitter.FitMode.PreferredSize;
             for (var index = 0; index < lines.Length; index++)
             {
-                var line = TemporaryUiKit.CreateLabel(
+                var line = theme.Panels.Label(
                     panel,
                     string.Empty,
                     16,
                     FontStyles.Normal,
-                    TemporaryUiKit.TextPrimary,
+                    theme.Panels.TextPrimary,
                     22f);
                 line.richText = false;
                 var shadow = line.gameObject.AddComponent<Shadow>();
