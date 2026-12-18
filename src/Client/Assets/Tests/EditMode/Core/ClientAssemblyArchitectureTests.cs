@@ -182,6 +182,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     "Mmorpg.WorldData.Client",
                     "Mmorpg.WorldData.Editor",
                     "Mmorpg.WorldData.Actors.Editor",
+                    "Unity.Addressables",
                     "Unity.Addressables.Editor",
                     "UnityEngine.UI",
                     "Unity.TextMeshPro",

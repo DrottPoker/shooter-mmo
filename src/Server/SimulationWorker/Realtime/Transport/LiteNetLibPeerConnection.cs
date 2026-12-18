@@ -20,10 +20,9 @@ internal sealed class LiteNetLibPeerConnection : IRealtimePeerConnection
 
     public ushort WireVersion => wireVersion == 0 ? RealtimeProtocol.Version : wireVersion;
 
-    public byte[] Normalize(byte[] packet)
+    public bool TryReadMessageType(byte[] packet, out RealtimeMessageType type)
     {
-        // A version switch is an unreadable frame, handled by the normal admission limits.
-        return RealtimeCompatibility.NormalizeClientPacket(packet, ref wireVersion) ? packet : [];
+        return RealtimeCompatibility.NormalizeClientPacket(packet, ref wireVersion, out type);
     }
 
     public byte[] ForClient(byte[] packet)

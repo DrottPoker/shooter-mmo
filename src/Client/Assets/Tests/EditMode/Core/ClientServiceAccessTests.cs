@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Mmorpg.Client.Core;
 using Mmorpg.Client.Gameplay;
 using Mmorpg.Client.Items;
 using Mmorpg.Client.Ui;
@@ -47,6 +48,7 @@ namespace Mmorpg.Client.Tests.EditMode
         // because Enter Play Mode Options may keep statics from the last play.
         private static readonly Type[] TypesWithStaticState =
         {
+            typeof(ClientAssets),
             typeof(WorldSceneCatalog),
             typeof(ItemPresentationCatalogLoader),
             typeof(WorldLabels),

@@ -10,6 +10,10 @@ internal interface IRealtimePeerConnection
 
     ushort WireVersion => RealtimeProtocol.Version;
 
+    // Normalize the owned buffer to the current schema without changing its size.
+    bool TryReadMessageType(byte[] packet, out RealtimeMessageType type)
+        => RealtimeProtocol.TryReadMessageType(packet, out type);
+
     // Whether the peer's datagrams are sealed, which they are from the moment its join's keys
     // were installed until it disconnects.
     bool IsSealed { get; }

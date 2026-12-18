@@ -106,10 +106,9 @@ internal sealed class LiteNetLibRealtimeTransport(
         {
             try
             {
-                var connection = LiteNetLibPeerConnection.For(peer, security);
                 dispatcher.Dispatch(
-                    connection,
-                    connection.Normalize(reader.GetRemainingBytes()),
+                    LiteNetLibPeerConnection.For(peer, security),
+                    reader.GetRemainingBytes(),
                     channel,
                     deliveryMethod);
             }

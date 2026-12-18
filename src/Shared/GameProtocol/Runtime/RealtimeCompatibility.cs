@@ -25,8 +25,9 @@ namespace Mmorpg.GameProtocol
         }
 
         // The connection owns the incoming buffer. The regular decoder checks the entire body.
-        public static bool NormalizeClientPacket(byte[] packet, ref ushort wireVersion)
+        public static bool NormalizeClientPacket(byte[] packet, ref ushort wireVersion, out RealtimeMessageType type)
         {
+            type = default;
             var version = RealtimeProtocol.FrameVersion(packet);
             if (version == 0 || !CanServe(RealtimeProtocol.Version, version)
                 || (wireVersion != 0 && wireVersion != version))
@@ -39,7 +40,7 @@ namespace Mmorpg.GameProtocol
                 BinaryPrimitives.WriteUInt16LittleEndian(packet.AsSpan(sizeof(uint)), RealtimeProtocol.Version);
             }
 
-            if (!RealtimeProtocol.TryReadMessageType(packet, out var type)
+            if (!RealtimeProtocol.TryReadMessageType(packet, out type)
                 || (wireVersion == 0 && type != RealtimeMessageType.JoinRequest && version == Previous))
             {
                 return false;

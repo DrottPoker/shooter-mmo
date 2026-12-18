@@ -116,6 +116,15 @@ namespace Mmorpg.Client.Core
 
         public static string ReleaseRevision => ActiveRelease?.Revision ?? string.Empty;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetRelease()
+        {
+            if (ActiveRelease != null)
+            {
+                SelectRelease(null);
+            }
+        }
+
         public static void SelectRelease(ClientAssetRelease release)
         {
             ActiveRelease = release;

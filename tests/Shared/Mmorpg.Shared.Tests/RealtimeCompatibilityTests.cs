@@ -24,11 +24,12 @@ public sealed class RealtimeCompatibilityTests
         BinaryPrimitives.WriteUInt16LittleEndian(previous.AsSpan(4), 62);
         ushort wire = 0;
         Assert.False(RealtimeProtocol.TryDecodeJoinRequest(previous, out _, out _));
-        Assert.True(RealtimeCompatibility.NormalizeClientPacket(previous, ref wire));
+        Assert.True(RealtimeCompatibility.NormalizeClientPacket(previous, ref wire, out var type));
+        Assert.Equal(RealtimeMessageType.JoinRequest, type);
         Assert.Equal(62, wire);
         Assert.Equal(current, previous);
-        Assert.False(RealtimeCompatibility.NormalizeClientPacket(current, ref wire));
-        Assert.False(RealtimeCompatibility.NormalizeClientPacket([], ref wire));
+        Assert.False(RealtimeCompatibility.NormalizeClientPacket(current, ref wire, out _));
+        Assert.False(RealtimeCompatibility.NormalizeClientPacket([], ref wire, out _));
         Assert.True(RealtimeProtocol.TryDecodeJoinRequest(previous, out var decoded, out _));
         Assert.Equal(request.TicketId, decoded.TicketId);
     }

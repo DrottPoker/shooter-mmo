@@ -1488,6 +1488,8 @@ missing or corrupt files to unique temporary paths and verifies them before
 moving them into `Application.persistentDataPath/AssetReleases`. The cache
 stores immutable files by digest and retains older versions for rollback.
 
+At subsystem registration, `ClientAssets` clears the active release and its
+bundle path transform so the next play session starts with the installed files.
 `ClientAssets` uses explicit locations from the release for presentation,
 scenes and collision. The Addressables internal id transform maps
 `mmorpg-bundles/<name>` to verified local files, including Windows paths.

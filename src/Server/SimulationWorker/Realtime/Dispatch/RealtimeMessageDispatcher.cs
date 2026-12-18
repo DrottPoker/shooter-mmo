@@ -43,6 +43,7 @@ internal sealed class RealtimeMessageDispatcher
                 return;
             }
 
+            var validHeader = peer.TryReadMessageType(packet, out var messageType);
             networkMetrics.RecordReceived(packet);
             if (context.PendingDisconnect is not null)
             {
@@ -59,7 +60,7 @@ internal sealed class RealtimeMessageDispatcher
                     "The realtime connection exceeded its inbound UDP quota.");
                 return;
             }
-            if (!RealtimeProtocol.TryReadMessageType(packet, out var messageType))
+            if (!validHeader)
             {
                 sender.RejectProtocol(peer, context, "invalid_packet", "Realtime packet header is invalid.");
                 return;
