@@ -105,12 +105,13 @@ namespace Mmorpg.Client.Ui
             Transform parent,
             InventoryDragCoordinator coordinator,
             InventoryTooltipView tooltip,
-            TextCatalog texts)
+            TextCatalog texts,
+            bool gridCell = false)
         {
             var root = UiFactory.Create("Slot", parent);
             root.sizeDelta = new Vector2(theme.SlotSize, theme.SlotSize);
             var view = root.gameObject.AddComponent<ItemSlotView>();
-            view.Build(theme, coordinator, tooltip, texts);
+            view.Build(theme, coordinator, tooltip, texts, gridCell);
             return view;
         }
 
@@ -154,7 +155,7 @@ namespace Mmorpg.Client.Ui
             lockIcon.gameObject.SetActive(item == null && Spec.Blocked);
             background.color = item == null && Spec.Blocked
                 ? theme.BlockedColor
-                : theme.SlotBackground != null ? theme.SlotTint : FallbackSlotColor;
+                : background.sprite != null ? theme.SlotTint : FallbackSlotColor;
             content.alpha = Spec.Dimmed ? theme.SearchDimAlpha : 1f;
 
             dragSource.Configure(
@@ -248,23 +249,15 @@ namespace Mmorpg.Client.Ui
             UiTheme slotTheme,
             InventoryDragCoordinator dragCoordinator,
             InventoryTooltipView tooltipView,
-            TextCatalog slotTexts)
+            TextCatalog slotTexts,
+            bool gridCell)
         {
             theme = slotTheme;
             coordinator = dragCoordinator;
             tooltip = tooltipView;
             texts = slotTexts;
-            background = gameObject.AddComponent<Image>();
-            if (theme.SlotBackground != null)
-            {
-                UiFactory.SetSprite(background, theme.SlotBackground, theme.SlotTint);
-            }
-            else
-            {
-                background.color = FallbackSlotColor;
-            }
-
-            background.raycastTarget = true;
+            var sprite = gridCell || theme.TileFrame == null ? theme.SlotBackground : theme.TileFrame;
+            background = UiFactory.Surface(gameObject, sprite, theme.SlotTint, FallbackSlotColor);
 
             var contentRect = UiFactory.Create("Content", transform);
             UiFactory.Fill(contentRect);
@@ -403,7 +396,7 @@ namespace Mmorpg.Client.Ui
             Rect = UiFactory.Create(name, parent);
             var grid = Rect.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(theme.SlotSize, theme.SlotSize);
-            grid.spacing = new Vector2(theme.SlotSpacing, theme.SlotSpacing);
+            grid.spacing = new Vector2(theme.GridSpacing, theme.GridSpacing);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = this.columns;
             grid.childAlignment = TextAnchor.UpperLeft;
@@ -419,7 +412,7 @@ namespace Mmorpg.Client.Ui
 
         public static float Width(UiTheme theme, int columns)
         {
-            return columns * theme.SlotSize + (columns - 1) * theme.SlotSpacing;
+            return columns * theme.SlotSize + (columns - 1) * theme.GridSpacing;
         }
 
         public void Bind(IReadOnlyList<ItemSlotSpec> specs)
@@ -427,7 +420,7 @@ namespace Mmorpg.Client.Ui
             var count = specs != null ? specs.Count : 0;
             while (slots.Count < count)
             {
-                slots.Add(ItemSlotView.Create(theme, Rect, coordinator, tooltip, texts));
+                slots.Add(ItemSlotView.Create(theme, Rect, coordinator, tooltip, texts, gridCell: true));
             }
 
             for (var index = 0; index < slots.Count; index++)
@@ -441,7 +434,7 @@ namespace Mmorpg.Client.Ui
             }
 
             var rows = Mathf.Max(1, Mathf.CeilToInt(count / (float)columns));
-            layout.preferredHeight = count == 0 ? 0f : rows * theme.SlotSize + (rows - 1) * theme.SlotSpacing;
+            layout.preferredHeight = count == 0 ? 0f : rows * theme.SlotSize + (rows - 1) * theme.GridSpacing;
             layout.minHeight = layout.preferredHeight;
             layout.preferredWidth = Width(theme, columns);
         }

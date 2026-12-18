@@ -241,7 +241,7 @@ namespace Mmorpg.Client.Ui
         {
             var root = UiFactory.Create(name, parent);
             UiFactory.Place(root, position, new Vector2(width, height));
-            root.gameObject.AddComponent<Image>().color = theme.HudPlateColor;
+            UiFactory.Surface(root.gameObject, theme.TooltipFrame, theme.WindowTint, theme.HudPlateColor);
             return root;
         }
 
@@ -399,7 +399,7 @@ namespace Mmorpg.Client.Ui
             {
                 var track = UiFactory.Create(label, root);
                 UiFactory.Place(track, new Vector2(12, top), new Vector2(230, height));
-                return HudMeter.Create(track);
+                return HudMeter.Create(track, hud.theme);
             }
 
             public void Hide()

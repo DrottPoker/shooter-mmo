@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Mmorpg.Client.Ui::Mmorpg.Client.Ui.UiTheme
   TitleFont: {fileID: 11400000, guid: e12ca1900a313974aa6dd0a63fa179c9, type: 2}
   BodyFont: {fileID: 11400000, guid: 8e7e585fa26c6714282d8d676c11db87, type: 2}
-  TitleSize: 24
+  TitleSize: 22
   SectionSize: 15
   BodySize: 16
   LabelSize: 15
   SmallSize: 13
   QuantitySize: 15
-  TitleCharacterSpacing: 8
-  TitleColor: {r: 0.93, g: 0.85, b: 0.66, a: 1}
-  TextColor: {r: 0.9, g: 0.91, b: 0.9, a: 1}
-  MutedTextColor: {r: 0.58, g: 0.63, b: 0.64, a: 1}
-  AccentColor: {r: 0.27, g: 0.85, b: 0.86, a: 1}
+  TitleCharacterSpacing: 1
+  TitleColor: {r: 0.96862745, g: 0.94509804, b: 0.8901961, a: 1}
+  TextColor: {r: 0.92156863, g: 0.9254902, b: 0.91764706, a: 1}
+  MutedTextColor: {r: 0.6745098, g: 0.70980394, b: 0.74509805, a: 1}
+  AccentColor: {r: 0.9607843, g: 0.72156864, b: 0.45490196, a: 1}
   WarningColor: {r: 0.98, g: 0.76, b: 0.3, a: 1}
   DangerColor: {r: 0.95, g: 0.38, b: 0.32, a: 1}
   QuantityColor: {r: 0.98, g: 0.96, b: 0.9, a: 1}
@@ -43,20 +43,20 @@ MonoBehaviour:
     FieldPadding: {x: 10, y: 2}
     ButtonPadding: {x: 6, y: 2}
     BackdropColor: {r: 0.03, g: 0.035, b: 0.045, a: 1}
-    PanelColor: {r: 0.055, g: 0.065, b: 0.08, a: 0.95}
+    PanelColor: {r: 0.09803922, g: 0.11764706, b: 0.14509805, a: 0.98039216}
     PanelBorderColor: {r: 0.24, g: 0.28, b: 0.34, a: 0.9}
     HeaderColor: {r: 0.085, g: 0.1, b: 0.125, a: 1}
-    TextPrimary: {r: 0.93, g: 0.94, b: 0.96, a: 1}
+    TextPrimary: {r: 0.9372549, g: 0.9372549, b: 0.9098039, a: 1}
     TextSecondary: {r: 0.68, g: 0.73, b: 0.8, a: 1}
-    TextMuted: {r: 0.47, g: 0.52, b: 0.59, a: 1}
-    AccentColor: {r: 0.4, g: 0.66, b: 0.95, a: 1}
+    TextMuted: {r: 0.61960787, g: 0.65882355, b: 0.7019608, a: 1}
+    AccentColor: {r: 0.9607843, g: 0.72156864, b: 0.45490196, a: 1}
     DangerColor: {r: 0.98, g: 0.48, b: 0.4, a: 1}
     WarningColor: {r: 0.98, g: 0.77, b: 0.34, a: 1}
     SuccessColor: {r: 0.46, g: 0.8, b: 0.52, a: 1}
-    ButtonColor: {r: 0.15, g: 0.17, b: 0.21, a: 1}
-    ButtonActiveColor: {r: 0.2, g: 0.37, b: 0.58, a: 1}
+    ButtonColor: {r: 0.24313726, g: 0.28627452, b: 0.3372549, a: 1}
+    ButtonActiveColor: {r: 0.4, g: 0.3254902, b: 0.24313726, a: 1}
     ButtonDangerColor: {r: 0.47, g: 0.17, b: 0.16, a: 1}
-    ButtonQuietColor: {r: 0.1, g: 0.115, b: 0.14, a: 1}
+    ButtonQuietColor: {r: 0.1764706, g: 0.21176471, b: 0.25490198, a: 1}
     InputColor: {r: 0.025, g: 0.03, b: 0.04, a: 1}
     SelectionColor: {r: 0.3, g: 0.5, b: 0.8, a: 0.6}
   PrimaryButtonTint: {r: 1, g: 0.95, b: 0.82, a: 1}
@@ -70,8 +70,8 @@ MonoBehaviour:
   InactiveTabTint: {r: 0.75, g: 0.78, b: 0.78, a: 1}
   WindowTint: {r: 1, g: 1, b: 1, a: 1}
   SlotTint: {r: 1, g: 1, b: 1, a: 1}
-  SeparatorColor: {r: 0.62, g: 0.52, b: 0.33, a: 0.55}
-  SilhouetteColor: {r: 0.62, g: 0.66, b: 0.66, a: 0.3}
+  SeparatorColor: {r: 0.6666667, g: 0.68235296, b: 0.69803923, a: 0.59607846}
+  SilhouetteColor: {r: 0.80784315, g: 0.8235294, b: 0.827451, a: 0.5294118}
   DropValidColor: {r: 0.4, g: 0.85, b: 0.45, a: 1}
   DropInvalidColor: {r: 0.95, g: 0.35, b: 0.3, a: 1}
   RollbackColor: {r: 0.95, g: 0.3, b: 0.25, a: 1}
@@ -79,26 +79,34 @@ MonoBehaviour:
   DropTargetPulseSeconds: 1.2
   DropTargetGlowFloor: 0.45
   BlockedColor: {r: 0.8, g: 0.32, b: 0.28, a: 0.85}
-  MeterNormalColor: {r: 0.27, g: 0.85, b: 0.86, a: 1}
+  MeterNormalColor: {r: 0.54509807, g: 0.6784314, b: 0.7176471, a: 1}
   MeterSlowedColor: {r: 0.98, g: 0.76, b: 0.3, a: 1}
   MeterHardCapColor: {r: 0.95, g: 0.38, b: 0.32, a: 1}
-  ExperienceColor: {r: 0.66, g: 0.52, b: 0.95, a: 1}
+  ExperienceColor: {r: 0.70980394, g: 0.5019608, b: 1, a: 1}
   HudPlateColor: {r: 0.04, g: 0.05, b: 0.07, a: 0.78}
   SearchDimAlpha: 0.25
+  HudNameSize: 20
+  HudLevelSize: 24
+  LevelBadgeSize: 54
+  QuestTitleSize: 20
+  QuestTrackerWidth: 300
+  HudSlotTint: {r: 1, g: 1, b: 1, a: 0.72}
+  ChatActiveColor: {r: 0.04, g: 0.05, b: 0.07, a: 0.68}
   TargetHostileColor: {r: 0.86, g: 0.16, b: 0.12, a: 0.85}
   TargetFriendlyColor: {r: 0.3, g: 0.85, b: 0.38, a: 0.85}
-  BackgroundTint: 36
-  StoneTexture: 22
+  BackgroundTint: 15
+  StoneTexture: 10
   HoverLight: 20
   RarityCommon: {r: 0.5882353, g: 0.6509804, b: 0.6901961, a: 1}
   SlotSize: 54
   SlotSpacing: 6
+  GridSpacing: 1
   IconInset: 6
   WindowPadding: 16
-  HeaderHeight: 52
-  SectionSpacing: 10
+  HeaderHeight: 44
+  SectionSpacing: 8
   ScreenMargin: 24
-  WindowTop: 210
+  WindowTop: 176
   WindowGap: 12
   ControlGap: 8
   ButtonInset: 4
@@ -107,11 +115,15 @@ MonoBehaviour:
   FieldHeight: 34
   MeterHeight: 12
   EquipmentCenterWidth: 180
-  ExperienceBarWidth: 520
-  ExperienceBarHeight: 14
+  ExperienceBarWidth: 420
+  ExperienceBarHeight: 9
   ExperienceLevelSize: 18
   WindowFrame: {fileID: 3286163911610860551, guid: ce06505771ec350449c7eb4faaa064cd, type: 3}
+  WindowShadow: {fileID: 3286163911610860551, guid: 52c37251110a1574ba17658d3cd5f9a6, type: 3}
   Separator: {fileID: 3286163911610860551, guid: bf6dafd0541f0e64abf5416fb49d7182, type: 3}
+  DividerMark: {fileID: 3286163911610860551, guid: e0899b68c62e9d847b77ce0d4a3f7053, type: 3}
+  LevelBadge: {fileID: 3286163911610860551, guid: e002f46e7a6f3a44ead361570d4636f6, type: 3}
+  ShowWindowIcons: 0
   CloseIcon: {fileID: 3286163911610860551, guid: df9c85e7141c94d44a4b302a0aa04588, type: 3}
   EquipmentIcon: {fileID: 3286163911610860551, guid: 61939d08a0ebc4c4483debe20697d5c4, type: 3}
   InventoryIcon: {fileID: 3286163911610860551, guid: b7bbbd8ae35a7d944b125b6847bdef57, type: 3}
@@ -128,6 +140,7 @@ MonoBehaviour:
   BagIcon: {fileID: 3286163911610860551, guid: 518145df1e39d0348afd78a54a5e2895, type: 3}
   Pedestal: {fileID: 3286163911610860551, guid: e21db8e48046169478da006cce4814b8, type: 3}
   SlotBackground: {fileID: 3286163911610860551, guid: 978995a9f2a482744ae57747461d3e94, type: 3}
+  TileFrame: {fileID: 3286163911610860551, guid: 6454ba96287b3d349bd4ba35903e1647, type: 3}
   SlotWash: {fileID: 3286163911610860551, guid: c4ce1c214eadbc841a3eb194aa5e59e8, type: 3}
   SlotSlate: {fileID: 21300000, guid: 28fc9e4d720029043b0d71cb664ce563, type: 3}
   ItemFrame: {fileID: 3286163911610860551, guid: cc38aa22152021040b4a15db0410d2bd, type: 3}

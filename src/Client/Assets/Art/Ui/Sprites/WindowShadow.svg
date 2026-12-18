@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <path d="M24 1 H95 V72 L72 95 H1 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.012"/>
+  <path d="M24 2 H94 V72 L72 94 H2 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.02"/>
+  <path d="M24 3 H93 V72 L72 93 H3 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.025"/>
+  <path d="M24 4 H92 V72 L72 92 H4 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.035"/>
+  <path d="M24 5 H91 V72 L72 91 H5 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.05"/>
+  <path d="M24 6 H90 V72 L72 90 H6 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.074"/>
+  <path d="M24 7 H89 V72 L72 89 H7 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.1"/>
+  <path d="M24 8 H88 V72 L72 88 H8 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.132"/>
+  <path d="M24 9 H87 V72 L72 87 H9 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.16"/>
+  <path d="M24 10 H86 V72 L72 86 H10 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.21"/>
+  <path d="M24 11 H85 V72 L72 85 H11 V24 Z" fill="none" stroke="#020406" stroke-width="1.5" stroke-opacity="0.25"/>
+</svg>

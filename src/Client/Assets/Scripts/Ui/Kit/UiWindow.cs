@@ -17,7 +17,7 @@ namespace Mmorpg.Client.Ui
         // The smallest share of its size that a long title shrinks to before it is cut short.
         public const float TitleFitFloor = 0.7f;
 
-        private static readonly Color FallbackPanelColor = new Color(0.06f, 0.09f, 0.10f, 0.96f);
+        private HorizontalLayoutGroup header;
 
         private UiTheme theme;
         private RectTransform scroll;
@@ -48,6 +48,11 @@ namespace Mmorpg.Client.Ui
         public bool IsOpen
         {
             get { return gameObject.activeSelf; }
+        }
+
+        public static UiWindow Create(UiTheme theme, Transform parent, string name, string title, float width)
+        {
+            return Create(theme, parent, name, null, title, width);
         }
 
         public static UiWindow Create(
@@ -111,12 +116,25 @@ namespace Mmorpg.Client.Ui
 
         public void SetTitle(string value)
         {
-            UiFactory.SetHeading(Title, value);
+            Title.text = value ?? string.Empty;
         }
 
         public void SetDetail(string value)
         {
             Detail.text = value ?? string.Empty;
+            var hasDetail = Detail.text.Length > 0;
+            Detail.gameObject.SetActive(hasDetail);
+            // Balance the close button for a plain title. Give the space back for metadata.
+            var balance = !hasDetail && !Icon.gameObject.activeSelf ? theme.HeaderHeight * 0.62f + header.spacing : 0f;
+            header.padding.left = Mathf.RoundToInt(balance);
+            if (hasDetail)
+            {
+                var layout = UiFactory.Layout(Detail);
+                layout.minWidth = Mathf.Min(Mathf.Ceil(Detail.GetPreferredValues(Detail.text).x), Rect.sizeDelta.x * 0.36f);
+                layout.preferredWidth = layout.minWidth;
+            }
+
+            LayoutRebuilder.MarkLayoutForRebuild((RectTransform)header.transform);
         }
 
         // The tallest the body grows before it scrolls.
@@ -177,22 +195,20 @@ namespace Mmorpg.Client.Ui
             return theme.Separator != null ? theme.Separator.rect.height : 1f;
         }
 
+        // These rules split the spare space and collapse first for a long title.
+        private void AddTitleRule()
+        {
+            var rule = UiFactory.Image(header.transform, "Rule", theme.Separator, theme.SeparatorColor);
+            rule.preserveAspect = false;
+            UiFactory.Layout(rule, 0f, SeparatorHeight(theme), 1f).minWidth = 0f;
+        }
+
         private void Build(UiTheme windowTheme, Sprite icon, string title, float width)
         {
             theme = windowTheme;
             Rect = (RectTransform)transform;
             Rect.sizeDelta = new Vector2(width, 0f);
-            var frame = gameObject.AddComponent<Image>();
-            if (theme.WindowFrame != null)
-            {
-                UiFactory.SetSprite(frame, theme.WindowFrame, theme.WindowTint);
-            }
-            else
-            {
-                frame.color = FallbackPanelColor;
-            }
-
-            frame.raycastTarget = true;
+            UiFactory.WindowSurface(gameObject, theme, theme.WindowFrame);
             var layout = gameObject.AddComponent<VerticalLayoutGroup>();
             var padding = Mathf.RoundToInt(theme.WindowPadding);
             layout.padding = new RectOffset(padding, padding, 4, padding);
@@ -205,22 +221,28 @@ namespace Mmorpg.Client.Ui
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var header = UiFactory.Row(transform, "Header", theme.HeaderHeight, 10f);
+            header = UiFactory.Row(transform, "Header", theme.HeaderHeight, theme.ControlGap);
             header.childForceExpandHeight = false;
             Icon = UiFactory.Image(header.transform, "Icon", icon, theme.TitleColor);
             UiFactory.Layout(Icon, theme.HeaderHeight * 0.55f, theme.HeaderHeight * 0.55f, 0f);
-            Icon.gameObject.SetActive(icon != null);
+            Icon.gameObject.SetActive(theme.ShowWindowIcons && icon != null);
+            AddTitleRule();
             // The title takes only the room that the icon, the detail, and the close button leave.
             // A long one shrinks to TitleFitFloor of its size and ends with an ellipsis beyond
             // that, so it never draws over the detail or the close button.
-            Title = UiFactory.Heading(theme, header.transform, "Title", theme.TitleSize, TextAlignmentOptions.MidlineLeft, title);
-            var titleLayout = UiFactory.Layout(Title, preferredWidth: 0f, flexibleWidth: 1f);
+            Title = UiFactory.Text(header.transform, "Title", theme.TitleFont, theme.TitleSize,
+                theme.TitleColor, TextAlignmentOptions.Center, title);
+            Title.characterSpacing = theme.TitleCharacterSpacing;
+            var titleLayout = UiFactory.Layout(Title, preferredHeight: theme.HeaderHeight, flexibleWidth: 0f);
             titleLayout.minWidth = 0f;
             Title.enableAutoSizing = true;
             Title.fontSizeMax = theme.TitleSize;
             Title.fontSizeMin = Mathf.Round(theme.TitleSize * TitleFitFloor);
             Title.overflowMode = TextOverflowModes.Ellipsis;
+            AddTitleRule();
             Detail = UiFactory.BodyText(theme, header.transform, "Detail", theme.BodySize, theme.TextColor, TextAlignmentOptions.MidlineRight);
+            Detail.overflowMode = TextOverflowModes.Ellipsis;
+            SetDetail(string.Empty);
             var close = UiFactory.IconButton(theme, header.transform, "Close", theme.CloseIcon, theme.HeaderHeight * 0.62f, () => CloseRequested?.Invoke());
             if (theme.CloseIcon == null)
             {
@@ -232,6 +254,11 @@ namespace Mmorpg.Client.Ui
             line.type = Image.Type.Simple;
             line.preserveAspect = false;
             UiFactory.Layout(line, preferredHeight: SeparatorHeight(theme));
+            if (theme.DividerMark != null)
+            {
+                var mark = UiFactory.Image(line.transform, "Mark", theme.DividerMark, Color.white);
+                mark.rectTransform.sizeDelta = Vector2.one * (SeparatorHeight(theme) + 2f);
+            }
 
             var gap = UiFactory.Create("Gap", transform);
             UiFactory.Layout(gap, preferredHeight: theme.SectionSpacing);

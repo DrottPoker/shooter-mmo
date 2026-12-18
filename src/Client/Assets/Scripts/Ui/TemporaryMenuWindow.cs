@@ -91,9 +91,7 @@ namespace Mmorpg.Client.Ui
             menu.window.pivot = anchor;
             menu.window.anchoredPosition = offset;
             menu.window.sizeDelta = size;
-            var background = menu.window.gameObject.AddComponent<Image>();
-            background.color = UiPanelStyle.Default.PanelColor;
-            UiFactory.AddOutline(background, UiPanelStyle.Default.PanelBorderColor);
+            windowManager.Panels.PanelBackground(menu.window.gameObject);
 
             menu.BuildHeader(title, keyHint, close);
             menu.BuildTabs();

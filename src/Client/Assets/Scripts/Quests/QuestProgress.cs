@@ -24,10 +24,9 @@ namespace Mmorpg.Client.Quests
         public bool IsComplete { get; }
 
         // Such as "Feral Wolves slain 3/5", never past the count.
-        public string Text
-        {
-            get { return Objective.Text + " " + Math.Min(Progress, Objective.Count) + "/" + Objective.Count; }
-        }
+        public string Text => Objective.Text + " " + Counter;
+
+        public string Counter => Math.Min(Progress, Objective.Count) + "/" + Objective.Count;
     }
 
     // The progress of active quests as the servers count it: a counted objective by the stored

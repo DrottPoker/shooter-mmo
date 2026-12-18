@@ -27,13 +27,24 @@ namespace Mmorpg.Client.Ui
 
         public static void Strong(TextMeshProUGUI text)
         {
-            Outline(text, StrongOutlineWidth);
+            Shadow(text, StrongOutlineWidth, ShadowDilate);
+        }
+
+        // Lighter than the small numbers drawn directly over an illustration.
+        public static void Floating(TextMeshProUGUI text)
+        {
+            Shadow(text, 0.14f, 0.22f);
+        }
+
+        private static void Shadow(TextMeshProUGUI text, float width, float dilate)
+        {
+            Outline(text, width);
             var material = text.fontMaterial;
             material.EnableKeyword(ShaderUtilities.Keyword_Underlay);
             material.SetColor(ShaderUtilities.ID_UnderlayColor, ShadowColor);
             material.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, ShadowOffset);
             material.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -ShadowOffset);
-            material.SetFloat(ShaderUtilities.ID_UnderlayDilate, ShadowDilate);
+            material.SetFloat(ShaderUtilities.ID_UnderlayDilate, dilate);
             material.SetFloat(ShaderUtilities.ID_UnderlaySoftness, ShadowSoftness);
             text.UpdateMeshPadding();
         }

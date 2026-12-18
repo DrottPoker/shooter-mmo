@@ -1,33 +1,26 @@
 using Mmorpg.WorldData.Text;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // A frame of the HUD for one unit on the dark HUD plate: the name and the level in its top
-    // row, the health bar with its numbers, and below it either the mana bar, a status line, and
-    // the arrow count of the character, or the detail line of a target. A target's frame has a
-    // thin border in its relation's color over the same dark plate. A status or detail line that
-    // is empty takes no room: the rows below it move up and the frame shrinks. The numbers on the
-    // bars have a heavy outline and a shadow, so they read on the fill and on the track alike.
-    // Every setter writes only when its values change, so a frame that shows the same values
-    // allocates nothing. Nothing on it takes a raycast.
+    // No backing panel. The player's level sits beside the bars and the target's
+    // relation colors the rim of its health meter. Empty status lines take no room.
     internal sealed class UnitFrameView
     {
         public const float PlayerWidth = 300f;
         public const float TargetWidth = 340f;
 
-        private const float Padding = 12f;
+        private const float Padding = 6f;
         private const float RowHeight = 24f;
         private const float HealthHeight = 20f;
         private const float ManaHeight = 16f;
         private const float RowGap = 4f;
         private const float LineHeight = 20f;
-        private const float EdgeWidth = 3f;
+        private const float EdgeWidth = 2f;
         private const float LevelWidth = 90f;
-        private const float HealthTextSize = 15f;
-        private const float ManaTextSize = 13f;
+        private const float HealthTextSize = 18f;
+        private const float ManaTextSize = 16f;
 
         private TextMeshProUGUI nameText;
         private TextMeshProUGUI levelText;
@@ -41,6 +34,8 @@ namespace Mmorpg.Client.Ui
         private HudEdge edge;
         private float statusTop;
         private float width;
+        private float left = Padding;
+        private UiTheme theme;
         private bool statusShown = true;
         private bool arrowsShown = true;
         private int shownHealth = int.MinValue;
@@ -95,11 +90,6 @@ namespace Mmorpg.Client.Ui
             get { return edge != null ? edge.Color : Color.clear; }
         }
 
-        public Color PlateColor
-        {
-            get { return Root.GetComponent<Image>().color; }
-        }
-
         // Whether the status or detail line takes its row now.
         public bool IsStatusShown
         {
@@ -121,8 +111,8 @@ namespace Mmorpg.Client.Ui
         public static UnitFrameView CreatePlayer(UiTheme theme, Transform parent, string name)
         {
             var view = new UnitFrameView { width = PlayerWidth };
-            view.Root = CreatePlate(theme, parent, name, new Vector2(0f, 1f), new Vector2(theme.ScreenMargin, -theme.ScreenMargin));
-            view.BuildHeader(theme);
+            view.Root = CreateRoot(parent, name, new Vector2(0f, 1f), new Vector2(theme.ScreenMargin, -theme.ScreenMargin));
+            view.BuildHeader(theme, true);
             var healthTop = Padding + RowHeight + RowGap;
             view.health = view.CreateMeter("Health", healthTop, HealthHeight);
             view.healthText = CreateMeterText(theme, view.health, HealthTextSize);
@@ -130,9 +120,9 @@ namespace Mmorpg.Client.Ui
             view.mana = view.CreateMeter("Mana", manaTop, ManaHeight);
             view.manaText = CreateMeterText(theme, view.mana, ManaTextSize);
             view.statusTop = manaTop + ManaHeight + RowGap;
-            view.statusText = view.CreateLine(theme, "Status", theme.LabelSize, theme.TextColor, TextAlignmentOptions.MidlineLeft);
-            view.statusRightText = view.CreateLine(theme, "StatusRight", theme.LabelSize, theme.WarningColor, TextAlignmentOptions.MidlineRight);
-            view.arrowText = view.CreateLine(theme, "Arrows", theme.SmallSize, theme.MutedTextColor, TextAlignmentOptions.MidlineLeft);
+            view.statusText = view.CreateLine("Status", theme.LabelSize, theme.TextColor, TextAlignmentOptions.MidlineLeft);
+            view.statusRightText = view.CreateLine("StatusRight", theme.LabelSize, theme.WarningColor, TextAlignmentOptions.MidlineRight);
+            view.arrowText = view.CreateLine("Arrows", theme.SmallSize, theme.MutedTextColor, TextAlignmentOptions.MidlineLeft);
             view.Layout(false, false);
             return view;
         }
@@ -141,14 +131,14 @@ namespace Mmorpg.Client.Ui
         public static UnitFrameView CreateTarget(UiTheme theme, Transform parent, string name)
         {
             var view = new UnitFrameView { width = TargetWidth };
-            view.Root = CreatePlate(theme, parent, name, new Vector2(0.5f, 1f), new Vector2(0f, -theme.ScreenMargin));
-            view.BuildHeader(theme);
+            view.Root = CreateRoot(parent, name, new Vector2(0.5f, 1f), new Vector2(0f, -theme.ScreenMargin));
+            view.BuildHeader(theme, false);
             var healthTop = Padding + RowHeight + RowGap;
             view.health = view.CreateMeter("Health", healthTop, HealthHeight);
             view.healthText = CreateMeterText(theme, view.health, HealthTextSize);
             view.statusTop = healthTop + HealthHeight + RowGap;
-            view.statusText = view.CreateLine(theme, "Detail", theme.LabelSize, theme.MutedTextColor, TextAlignmentOptions.MidlineLeft);
-            view.edge = HudEdge.Create(view.Root, "Edge", EdgeWidth, 0f);
+            view.statusText = view.CreateLine("Detail", theme.LabelSize, theme.MutedTextColor, TextAlignmentOptions.MidlineLeft);
+            view.edge = HudEdge.Create(view.health.Track, "Edge", EdgeWidth, 0f);
             view.Layout(false, false);
             view.Root.gameObject.SetActive(false);
             return view;
@@ -281,37 +271,55 @@ namespace Mmorpg.Client.Ui
             Root.sizeDelta = new Vector2(width, bottom + Padding);
         }
 
-        private void BuildHeader(UiTheme theme)
+        private void BuildHeader(UiTheme look, bool player)
         {
-            nameText = CreateLine(theme, "Name", theme.BodySize, theme.TitleColor, TextAlignmentOptions.MidlineLeft, RowHeight);
+            theme = look;
+            if (player)
+            {
+                left += theme.LevelBadgeSize + theme.ControlGap;
+                var badge = UiFactory.Image(Root, "Badge", theme.LevelBadge, theme.WindowTint);
+                var center = Padding + (RowHeight + HealthHeight + ManaHeight + 2f * RowGap) * 0.5f;
+                UiFactory.Place(badge.rectTransform, new Vector2(Padding, center - theme.LevelBadgeSize * 0.5f),
+                    Vector2.one * theme.LevelBadgeSize);
+                levelText = UiFactory.Text(badge.transform, "Level", theme.TitleFont, theme.HudLevelSize,
+                    theme.TitleColor, TextAlignmentOptions.Center);
+                UiFactory.Fill(levelText.rectTransform, theme.LevelBadgeSize * 0.12f);
+                levelText.enableAutoSizing = true;
+                levelText.fontSizeMax = theme.HudLevelSize;
+                levelText.fontSizeMin = theme.SmallSize;
+                HudText.Floating(levelText);
+            }
+            else
+            {
+                levelText = CreateLine("Level", theme.BodySize, theme.TextColor, TextAlignmentOptions.MidlineRight);
+                UiFactory.Place(levelText.rectTransform, new Vector2(width - Padding - LevelWidth, Padding),
+                    new Vector2(LevelWidth, RowHeight));
+                levelText.overflowMode = TextOverflowModes.Ellipsis;
+            }
+
+            nameText = CreateLine("Name", theme.HudNameSize, theme.TitleColor, TextAlignmentOptions.MidlineLeft);
             nameText.fontStyle = FontStyles.Bold;
             nameText.overflowMode = TextOverflowModes.Ellipsis;
-            levelText = CreateLine(theme, "Level", theme.LabelSize, theme.TextColor, TextAlignmentOptions.MidlineRight, RowHeight);
-            PlaceLine(nameText, Padding, RowHeight);
-            PlaceLine(levelText, Padding, RowHeight);
-
-            // The name gives the level room at its right end.
-            nameText.rectTransform.sizeDelta = new Vector2(width - (2f * Padding) - LevelWidth, RowHeight);
+            nameText.richText = false;
+            UiFactory.Place(nameText.rectTransform, new Vector2(left, Padding),
+                new Vector2(width - left - Padding - (player ? 0f : LevelWidth), RowHeight));
         }
 
-        private static RectTransform CreatePlate(UiTheme theme, Transform parent, string name, Vector2 anchor, Vector2 position)
+        private static RectTransform CreateRoot(Transform parent, string name, Vector2 anchor, Vector2 position)
         {
             var root = UiFactory.Create(name, parent);
             root.anchorMin = anchor;
             root.anchorMax = anchor;
             root.pivot = anchor;
             root.anchoredPosition = position;
-            var plate = root.gameObject.AddComponent<Image>();
-            plate.color = theme.HudPlateColor;
-            plate.raycastTarget = false;
             return root;
         }
 
         private HudMeter CreateMeter(string name, float top, float height)
         {
             var track = UiFactory.Create(name, Root);
-            UiFactory.Place(track, new Vector2(Padding, top), new Vector2(width - (2f * Padding), height));
-            return HudMeter.Create(track);
+            UiFactory.Place(track, new Vector2(left, top), new Vector2(width - left - Padding, height));
+            return HudMeter.Create(track, theme);
         }
 
         private static TextMeshProUGUI CreateMeterText(UiTheme theme, HudMeter meter, float size)
@@ -324,15 +332,13 @@ namespace Mmorpg.Client.Ui
         }
 
         private TextMeshProUGUI CreateLine(
-            UiTheme theme,
             string name,
             float size,
             Color color,
-            TextAlignmentOptions alignment,
-            float height = LineHeight)
+            TextAlignmentOptions alignment)
         {
             var text = UiFactory.BodyText(theme, Root, name, size, color, alignment);
-            UiFactory.Place(text.rectTransform, new Vector2(Padding, statusTop), new Vector2(width - (2f * Padding), height));
+            HudText.Floating(text);
             return text;
         }
 

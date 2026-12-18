@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // A row of ten square slots with a small gap on one dark plate at the bottom centre, which the
+    // A row of ten square slots with a small gap at the bottom centre, which the
     // ability bar and the action bar above it share. Its root spans the canvas between the screen
     // margins, and the slots keep the theme's slot size while the row fits that width; on a
     // narrower canvas every slot and gap shrinks by the same share, so the row never leaves the
@@ -78,10 +78,7 @@ namespace Mmorpg.Client.Ui
             view.theme = theme;
             view.root = root;
 
-            var plateImage = UiFactory.Create("Plate", root).gameObject.AddComponent<Image>();
-            plateImage.color = theme.HudPlateColor;
-            plateImage.raycastTarget = false;
-            view.plate = plateImage.rectTransform;
+            view.plate = UiFactory.Create("Plate", root);
             view.plate.anchorMin = new Vector2(0.5f, 0f);
             view.plate.anchorMax = new Vector2(0.5f, 0f);
             view.plate.pivot = new Vector2(0.5f, 0f);

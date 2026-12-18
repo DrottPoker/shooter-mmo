@@ -65,6 +65,10 @@ namespace Mmorpg.Client.Tests.EditMode
             tracker.Refresh(state, id => id == "fixture.trophy" ? 1 : 0);
 
             Assert.That(tracker.Panel.gameObject.activeSelf, Is.True);
+            Assert.That(tracker.Panel.GetComponent<UnityEngine.UI.Image>(), Is.Null);
+            Assert.That(tracker.Panel.pivot, Is.EqualTo(Vector2.one));
+            Assert.That(tracker.Panel.GetComponentsInChildren<UnityEngine.UI.Graphic>().All(graphic => !graphic.raycastTarget), Is.True);
+            Assert.That(tracker.Panel.GetComponentsInChildren<TMP_Text>().Single(label => label.name == "Count").text, Is.EqualTo("1/2"));
             var lines = tracker.Text.Split('\n').Select(Plain).ToArray();
             Assert.That(lines, Is.EqualTo(new[]
             {

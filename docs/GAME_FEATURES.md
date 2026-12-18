@@ -1219,7 +1219,7 @@ personal, and its progress survives death, leaving, and Shard switches.
   and abandons the quest from anywhere once confirmed: its progress and every
   item it gave or dropped leave, also from the Bank and Recovery Storage, and it
   can be accepted again. A refusal shows its reason in red in the log.
-- The tracker at the right edge of the screen shows up to six active quests by
+- The unframed tracker below Social shows up to six active quests by
   title with their current objectives, or `Ready to turn in`, and how many more
   the quest log holds. It hides without active quests, stays while the quest
   log is read again, and takes no clicks.
@@ -1485,7 +1485,7 @@ Combat is target based and server authoritative:
   bolt leaves the staff's crystal.
 - A character that attacks while standing turns to face its target.
 - The player frame in the top left corner shows the character's name and
-  level, health as a bar with its numbers, such as `50 / 60`, mana as a blue
+  level badge, health as a bar with its numbers, such as `50 / 60`, mana as a blue
   bar with `Mana 95 / 100`, the attack status, `In combat` while the character
   is in combat, and the live arrow count. While the character is dead it shows
   `Dead` and the respawn countdown. The attack status is one of
@@ -1497,7 +1497,7 @@ Combat is target based and server authoritative:
 - The target frame at the top center shows the selected target's name, its
   level for a Mob, its health as a bar with numbers, and `In combat`,
   `Returning home`, or `Dead`, also for a target that the character does not
-  attack. Its plate is the dark HUD plate, with a thin red border for a hostile
+  attack. The health bar has a thin red border for a hostile
   target and a green one otherwise, and a line with nothing to say takes no
   room. It
   hides without a target; the attack status stays in the player frame. Every living Mob within 40 m of the character
@@ -1827,7 +1827,7 @@ and the client shows what the worker sends; how the server grants it is in
 - The experience bar at the bottom centre of the screen shows the level left of
   the bar, such as `Level 12`, the experience gathered inside the level in
   violet, and its numbers right of it, such as `340 / 910 XP`, with thousands
-  separators, all on one dark plate that fits them, so they read on any ground.
+  separators. Outlined labels keep the ground visible behind them.
   At the highest level the bar is full and says `Highest level`. The
   bar shows once the character is in a World and takes no click.
 - Every gain, such as a kill or a quest reward, slides the bar to its new value

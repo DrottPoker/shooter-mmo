@@ -353,9 +353,7 @@ namespace Mmorpg.Client.Ui
             panel.anchorMin = new Vector2(0.5f, 0.5f);
             panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0.5f, 1f);
-            var background = panelObject.AddComponent<Image>();
-            background.color = windowManager.Panels.PanelColor;
-            UiFactory.AddOutline(background, windowManager.Panels.PanelBorderColor);
+            windowManager.Panels.PanelBackground(panelObject, compact: true);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(4, 4, 2, 4);
             layout.spacing = 0f;

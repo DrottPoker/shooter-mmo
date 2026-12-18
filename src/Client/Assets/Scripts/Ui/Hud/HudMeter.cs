@@ -24,13 +24,11 @@ namespace Mmorpg.Client.Ui
         public Image Fill { get; }
 
         // A track that fills its rect, with its fill inset by one unit.
-        public static HudMeter Create(RectTransform track)
+        public static HudMeter Create(RectTransform track, UiTheme theme = null)
         {
-            var trackImage = track.gameObject.AddComponent<Image>();
-            trackImage.color = TrackColor;
-            trackImage.raycastTarget = false;
-            var fill = UiFactory.Create("Fill", track).gameObject.AddComponent<Image>();
-            fill.raycastTarget = false;
+            UiFactory.Surface(track.gameObject, theme != null ? theme.MeterTrack : null, Color.white, TrackColor, false);
+            var fill = UiFactory.Surface(UiFactory.Create("Fill", track).gameObject,
+                theme != null ? theme.MeterFill : null, Color.white, Color.white, false);
             UiFactory.Stretch(fill.rectTransform, Vector2.zero, Vector2.one, new Vector2(1f, 1f), new Vector2(-1f, -1f));
             return new HudMeter(track, fill);
         }
@@ -45,6 +43,7 @@ namespace Mmorpg.Client.Ui
             shownFraction = fraction;
             shownColor = color;
             Fill.rectTransform.anchorMax = new Vector2(fraction, 1f);
+            Fill.enabled = fraction > 0f;
             Fill.color = color;
         }
     }

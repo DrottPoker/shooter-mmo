@@ -112,7 +112,9 @@ namespace Mmorpg.Client.Ui
             tabs.gameObject.SetActive(contexts.Count > 1);
             foreach (var pair in tabButtons)
             {
-                pair.Value.targetGraphic.color = pair.Key == current ? theme.SelectedTabTint : theme.InactiveTabTint;
+                pair.Value.targetGraphic.color = pair.Key == current
+                    ? theme.Panels.ButtonActiveColor * theme.SelectedTabTint
+                    : theme.Panels.ButtonColor * theme.InactiveTabTint;
             }
         }
 
