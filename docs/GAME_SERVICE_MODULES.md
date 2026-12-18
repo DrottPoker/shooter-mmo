@@ -1190,6 +1190,7 @@ topology names.
 | 57 | `202612160900_account_chat_mute` | Accounts |
 | 58 | `202612161500_social_access` | Placement |
 | 59 | `202612181200_worker_ability_catalog_revision` | Placement |
+| 60 | `202612181800_join_ticket_protocol` | Placement |
 
 The nine baseline migrations stay together in the host's
 `LegacyBaselineMigrations` because #1 and #6 touch several modules' tables.
