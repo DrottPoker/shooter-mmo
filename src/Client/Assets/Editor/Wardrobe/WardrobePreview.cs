@@ -34,6 +34,7 @@ namespace Mmorpg.Client.Editor
             Walk,
             Jog,
             Death,
+            DeathForward,
             // The tools' clips, played standing; the other hand holds a tool held with both hands.
             Mine,
             Chop,
@@ -258,7 +259,7 @@ namespace Mmorpg.Client.Editor
                 Body.transform.rotation = Quaternion.identity;
             }
 
-            Animate(Speed, motion == Motion.Death);
+            Animate(Speed, IsDeath(motion), motion == Motion.DeathForward);
             var use = UseClipOf(motion);
             animator.Play(use ?? HumanLocomotion.IdleState, 0, 0f);
             HoldWeapon(motion);
@@ -266,13 +267,15 @@ namespace Mmorpg.Client.Editor
             PinOffHand();
         }
 
+        private static bool IsDeath(Motion motion) => motion == Motion.Death || motion == Motion.DeathForward;
+
         // A weapon with a hold clip, such as the Oak Staff, keeps its hand's arm in that pose while
         // the body lives and uses no tool, such as the bow's left arm, and Cast plays its attack
         // clip over the pose, as the game layers them.
         private void HoldWeapon(Motion motion)
         {
             var weapon = appearance.Weapon;
-            var stands = weapon != null && motion != Motion.Death && UseClipOf(motion) == null;
+            var stands = weapon != null && !IsDeath(motion) && UseClipOf(motion) == null;
             var holds = stands && weapon.HoldClip.Length > 0;
             var offHand = weapon != null && weapon.Bone == HumanLocomotion.OffHandSocketBone;
             foreach (var (layerName, hand) in new[] { (HumanLocomotion.MainHandHoldLayer, false), (HumanLocomotion.OffHandHoldLayer, true) })
@@ -453,15 +456,16 @@ namespace Mmorpg.Client.Editor
             Body.transform.SetPositionAndRotation(pose.Position, Quaternion.Euler(0f, pose.Yaw, 0f));
             ground.position = new Vector3(Mathf.Floor(pose.Position.x / TileSize) * TileSize, 0f,
                 Mathf.Floor(pose.Position.z / TileSize) * TileSize);
-            Animate(pose.Speed, pose.Dead);
+            Animate(pose.Speed, pose.Dead, pose.Dead && Stress.FallsForward);
         }
 
-        private void Animate(float speed, bool dead)
+        private void Animate(float speed, bool dead, bool forward = false)
         {
             HumanLocomotion.Evaluate(speed, walkCycleSeconds, jogCycleSeconds, out var blend, out var rate);
             animator.SetBool(MovingId, speed >= HumanLocomotion.MovingSpeed);
             animator.SetFloat(SpeedId, blend);
             animator.SetFloat(RateId, rate);
+            animator.SetBool(HumanLocomotion.FallsForwardParameter, forward);
             animator.SetBool(DeadId, dead);
         }
 

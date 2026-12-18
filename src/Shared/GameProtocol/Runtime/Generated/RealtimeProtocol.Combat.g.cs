@@ -374,7 +374,8 @@ namespace Mmorpg.GameProtocol
             ulong taggedByEntityId,
             int healthRegenerationAmount,
             uint healthRegenerationTick,
-            bool tagIncludesViewer)
+            bool tagIncludesViewer,
+            bool fallsForward)
         {
             EntityId = entityId;
             StateRevision = stateRevision;
@@ -387,6 +388,7 @@ namespace Mmorpg.GameProtocol
             HealthRegenerationAmount = healthRegenerationAmount;
             HealthRegenerationTick = healthRegenerationTick;
             TagIncludesViewer = tagIncludesViewer;
+            FallsForward = fallsForward;
         }
 
         /// <summary>
@@ -443,6 +445,11 @@ namespace Mmorpg.GameProtocol
         /// Whether the viewer held a seat at the first damaging hit.
         /// </summary>
         public bool TagIncludesViewer { get; }
+
+        /// <summary>
+        /// True only for a dead player whose death uses the forward fall.
+        /// </summary>
+        public bool FallsForward { get; }
     }
 
     /// <summary>
@@ -490,7 +497,8 @@ namespace Mmorpg.GameProtocol
             uint nextAttackTick,
             uint lockoutEndTick,
             Guid ammunitionItemInstanceId,
-            int ammunitionQuantity)
+            int ammunitionQuantity,
+            bool fallsForward)
         {
             StateRevision = stateRevision;
             ServerTick = serverTick;
@@ -508,6 +516,7 @@ namespace Mmorpg.GameProtocol
             LockoutEndTick = lockoutEndTick;
             AmmunitionItemInstanceId = ammunitionItemInstanceId;
             AmmunitionQuantity = ammunitionQuantity;
+            FallsForward = fallsForward;
         }
 
         /// <summary>
@@ -589,6 +598,11 @@ namespace Mmorpg.GameProtocol
         /// The live arrow count, including shots not yet committed.
         /// </summary>
         public int AmmunitionQuantity { get; }
+
+        /// <summary>
+        /// True only for a dead player whose death uses the forward fall.
+        /// </summary>
+        public bool FallsForward { get; }
     }
 
     /// <summary>
@@ -1151,7 +1165,7 @@ namespace Mmorpg.GameProtocol
                 throw new ArgumentException("Combatant state is invalid.", nameof(state));
             }
 
-            var writer = StartPacket(RealtimeMessageType.CombatantState, 51);
+            var writer = StartPacket(RealtimeMessageType.CombatantState, 52);
             WriteCombatantState(ref writer, state);
             return writer.Finish();
         }
@@ -1189,6 +1203,7 @@ namespace Mmorpg.GameProtocol
             writer.WriteInt32(value.HealthRegenerationAmount);
             writer.WriteUInt32(value.HealthRegenerationTick);
             writer.WriteBoolean(value.TagIncludesViewer);
+            writer.WriteBoolean(value.FallsForward);
         }
 
         private static bool TryReadCombatantState(ref PacketReader reader, out RealtimeCombatantState value, out string error)
@@ -1251,7 +1266,12 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeCombatantState(entityId, stateRevision, health, maximumHealth, lifeState, inCombat, targetEntityId, taggedByEntityId, healthRegenerationAmount, healthRegenerationTick, tagIncludesViewer);
+            if (!reader.TryReadBoolean(out var fallsForward, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeCombatantState(entityId, stateRevision, health, maximumHealth, lifeState, inCombat, targetEntityId, taggedByEntityId, healthRegenerationAmount, healthRegenerationTick, tagIncludesViewer, fallsForward);
             return true;
         }
 
@@ -1393,7 +1413,7 @@ namespace Mmorpg.GameProtocol
                 throw new ArgumentException("Owner combat state is invalid.", nameof(state));
             }
 
-            var writer = StartPacket(RealtimeMessageType.OwnerCombatState, 75);
+            var writer = StartPacket(RealtimeMessageType.OwnerCombatState, 76);
             WriteOwnerCombatState(ref writer, state);
             return writer.Finish();
         }
@@ -1436,6 +1456,7 @@ namespace Mmorpg.GameProtocol
             writer.WriteUInt32(value.LockoutEndTick);
             writer.WriteGuid(value.AmmunitionItemInstanceId);
             writer.WriteInt32(value.AmmunitionQuantity);
+            writer.WriteBoolean(value.FallsForward);
         }
 
         private static bool TryReadOwnerCombatState(ref PacketReader reader, out RealtimeOwnerCombatState value, out string error)
@@ -1525,7 +1546,12 @@ namespace Mmorpg.GameProtocol
                 return false;
             }
 
-            value = new RealtimeOwnerCombatState(stateRevision, serverTick, health, maximumHealth, mana, maximumMana, lifeState, lifeSequence, respawnTick, inCombat, targetEntityId, attackStatus, nextAttackTick, lockoutEndTick, ammunitionItemInstanceId, ammunitionQuantity);
+            if (!reader.TryReadBoolean(out var fallsForward, out error))
+            {
+                return false;
+            }
+
+            value = new RealtimeOwnerCombatState(stateRevision, serverTick, health, maximumHealth, mana, maximumMana, lifeState, lifeSequence, respawnTick, inCombat, targetEntityId, attackStatus, nextAttackTick, lockoutEndTick, ammunitionItemInstanceId, ammunitionQuantity, fallsForward);
             return true;
         }
 

@@ -166,6 +166,9 @@ namespace Mmorpg.Client.Cloth
                 ? math.min(1.22f, 1.15f * math.atan(slope)) * math.smoothstep(0f, math.max(1e-5f, 2f * chain.Slack), slope)
                 : math.atan(math.max(0f, slope + layer / length - chain.Slack)) * 1.45f;
             bend *= motion;
+            // A prone character's back supports the shoulders, but the hem drops
+            // towards the legs. A skirt underneath leaves less room for the drop.
+            var dropAngle = skirt ? 0f : math.smoothstep(0.88f, 0.995f, -legs.Forward.y) * (layer > 0f ? 0.24f : 0.32f);
             if (skirt)
             {
                 // Leave room across the boot, even when the hips roll away from it.
@@ -179,7 +182,7 @@ namespace Mmorpg.Client.Cloth
                 var rest = ClothMath.Normalized(hanging[particle + 1] - hanging[particle]);
                 var t = (index + 0.5f) / chain.BoneCount;
                 var arc = skirt ? 0.62f + 3.2f * t * (1f - t) - 0.58f * t : 8f * t * t * (1f - t);
-                math.sincos(bend * arc, out var sin, out var cos);
+                math.sincos(bend * arc - dropAngle * math.smoothstep(0.25f, 0.8f, t), out var sin, out var cos);
                 directions[chain.BoneStart + index] = ClothMath.Normalized(rest * cos + back * sin);
             }
         }

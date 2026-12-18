@@ -139,19 +139,20 @@ namespace Mmorpg.Client.Tests.EditMode
             }
         }
 
-        [Test]
-        public void DeathLaysTheBodyDownInTheWardrobe()
+        [TestCase(WardrobePreview.Motion.Death, HumanLocomotion.DeathState)]
+        [TestCase(WardrobePreview.Motion.DeathForward, HumanLocomotion.DeathForwardState)]
+        public void DeathLaysTheBodyDownInTheWardrobe(WardrobePreview.Motion motion, string state)
         {
             using (var preview = new WardrobePreview(WardrobePreview.Bodies()[0]))
             {
-                preview.Play(WardrobePreview.Motion.Death);
+                preview.Play(motion);
                 for (var step = 0; step < 30; step++)
                 {
                     preview.Step(0.1f, Vector3.forward * 3f);
                 }
 
                 var animator = preview.Body.GetComponent<Animator>();
-                Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName(HumanLocomotion.DeathState), Is.True);
+                Assert.That(animator.GetCurrentAnimatorStateInfo(0).IsName(state), Is.True);
                 Assert.That(preview.Speed, Is.Zero);
             }
         }

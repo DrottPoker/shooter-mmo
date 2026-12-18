@@ -3008,8 +3008,11 @@ Seen from outside:
 
 ### Player Death And Durable Corpses
 
-- A player-death request carries the expected character revision, the
-  transform, and the presentation key `corpse.remains`. It may carry
+- At each player death the worker draws once with equal probability for
+  forward and backward falls. The death attempt keeps the choice across
+  retries and reconnects. A player-death request carries the expected
+  character revision, the transform and the matching
+  [presentation key](REALTIME_PROTOCOL.md#corpse-presence-facing). It may carry
   `ammunitionConsumption`, the shots that were not committed yet, which the
   death transaction consumes before it partitions the remaining stack into the
   corpse, and `killer`, either `mob` with an actor definition id or `character`
@@ -3111,7 +3114,7 @@ Seen from outside:
   emptied corpse first. The emptied corpse stays inactive in worker memory until
   its deadline, so a replayed creation cannot restore its loot. The closure
   codes are listed in [Realtime Codes](#realtime-codes).
-- GameService accepts `corpse.remains` as the presentation key of a player
+- GameService accepts only the two player presentation keys for a player
   death, and only `corpse.mob` and the keys below it for a durable Mob corpse,
   as [Corpse Presence Facing](REALTIME_PROTOCOL.md#corpse-presence-facing)
   describes. Every Mob corpse gives whole items only.

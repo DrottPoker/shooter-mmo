@@ -234,7 +234,9 @@ namespace Mmorpg.Client.Editor
             animator.SetBool(MovingId, moving);
             animator.SetFloat(SpeedId, speed);
             animator.SetFloat(RateId, 1f);
-            animator.SetBool(DeadId, clip == HumanLocomotion.DeathClip);
+            var forward = clip == HumanLocomotion.DeathForwardClip;
+            animator.SetBool(HumanLocomotion.FallsForwardParameter, forward);
+            animator.SetBool(DeadId, forward || clip == HumanLocomotion.DeathClip);
             for (var layer = 1; layer < animator.layerCount; layer++)
             {
                 animator.SetLayerWeight(layer, 0f);

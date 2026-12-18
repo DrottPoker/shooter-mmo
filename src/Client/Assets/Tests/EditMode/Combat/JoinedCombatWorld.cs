@@ -258,7 +258,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 Guid.Empty,
-                0);
+                0,
+                fallsForward: false);
             Assert.That(Combat.State.TryApplyOwner(owner, out var error), Is.True, error);
         }
 
@@ -268,7 +269,7 @@ namespace Mmorpg.Client.Tests.EditMode
             combatantRevisions.TryGetValue(entityId, out var revision);
             combatantRevisions[entityId] = ++revision;
             var dead = lifeState == RealtimeCombatLifeState.Dead;
-            var state = new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false);
+            var state = new RealtimeCombatantState(entityId, revision, dead ? 0 : 40, 50, lifeState, false, 0, 0, 0, 0, false, fallsForward: false);
             Assert.That(Combat.State.TryApplyCombatant(state, out var error), Is.True, error);
         }
 

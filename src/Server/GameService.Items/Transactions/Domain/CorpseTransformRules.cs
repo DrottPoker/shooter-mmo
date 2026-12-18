@@ -4,7 +4,7 @@ namespace Mmorpg.GameService.Items.Transactions.Domain;
 internal static class CorpseTransformRules
 {
     // The client lays a player corpse down as the body of the character.
-    public const string PlayerCorpsePresentationKey = "corpse.remains";
+    public const string PlayerCorpsePresentationKey = Mmorpg.WorldData.Actors.WorldActorCorpseRules.PlayerCorpsePresentationKey;
 
     // A Mob corpse shows its Mob's own model, or the generic remains of a Mob without one; see
     // WorldActorCorpseRules.MobCorpsePresentationKeyFor.

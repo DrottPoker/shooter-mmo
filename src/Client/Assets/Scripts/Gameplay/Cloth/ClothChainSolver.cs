@@ -272,6 +272,19 @@ namespace Mmorpg.Client.Gameplay
             return distance <= FarDistance ? ClothDetail.Spring : ClothDetail.Rest;
         }
 
+        // A corpse is baked before the scheduler steps. Lay its garments once without
+        // moving any of the other bodies that share the live world.
+        internal void PoseForBake()
+        {
+            if (IsActive && handle >= 0)
+            {
+                using var snapshot = new ClothWorld(Layout, 1);
+                var slot = snapshot.Add(Description(BonesByName()));
+                snapshot.SetDetail(slot, ClothDetail.Pose);
+                snapshot.Step(0f);
+            }
+        }
+
         // One step out of play, for the frame time and the camera the body is seen from: alone, a
         // body near enough has its springs.
         public void Simulate(float deltaTime, Vector3 cameraPosition)

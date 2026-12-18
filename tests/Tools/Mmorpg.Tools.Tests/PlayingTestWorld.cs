@@ -76,7 +76,8 @@ internal static class PlayingTestWorld
             0,
             0,
             Guid.Empty,
-            0);
+            0,
+            fallsForward: false);
     }
 
     public static RealtimeWorldActorSpawn Mob(
@@ -124,7 +125,7 @@ internal static class PlayingTestWorld
         ulong target = 0,
         ulong taggedBy = 0)
     {
-        return new RealtimeCombatantState(entityId, revision, health, 50, lifeState, target != 0, target, taggedBy, 0, 0, false);
+        return new RealtimeCombatantState(entityId, revision, health, 50, lifeState, target != 0, target, taggedBy, 0, 0, false, fallsForward: false);
     }
 
     public static RealtimeCorpsePresenceSnapshotChunk Corpses(

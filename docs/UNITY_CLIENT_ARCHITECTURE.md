@@ -3875,15 +3875,15 @@ view; a stale delta noticed before the closure no longer asks for a refresh.
 `CorpsePresentationController` creates one presentation for every nearby
 presence entry and updates it from server position, facing, and presentation key:
 
-- A player corpse, presentation key `corpse.remains`, shows the dead character's
-  body lying in the last pose of the handmade `Death` clip with closed eyes, as
+- A [player corpse](REALTIME_PROTOCOL.md#corpse-presence-facing) shows the
+  dead character in the last pose of the selected fall with closed eyes, as
   [Eyelids](#eyelids) describes, turned by the
   presence's `YawDegrees`, so it lies where and as the body fell, in the body
   model, look, and headwear of the presence's `Appearance`, wearing the garments
   of the items still in the corpse. `PlayerCorpseBodies` in `WorldSceneContext`
-  bakes one body per body model and dressed look, keyed by the model's name and
-  the look's key, from the remote player prefab's body playing the end of
-  `Death`, into a static mesh that every corpse of that look shares, so a field of
+  bakes a static mesh per body model, fall direction and dressed look from
+  the remote player prefab playing the last frame. It lays loose garments
+  once in an isolated cloth world before baking. Matching corpses share it, so a field of
   corpses costs no animation or skinning; the corpse has a box collider around it
   for the pointer. The hidden copy of the body takes the look from the shared
   `PlayerBodyMaterials` before it is baked, since the underwear is paint over the
@@ -4047,12 +4047,12 @@ when a character is encumbered, the walk plays slower, down to 0.3 of its rate;
 between walk and jog the rate makes the blended stride match the speed, from the
 lengths of both cycles; and above the jog speed the jog plays faster.
 
-The controller's third base state, `Death`, plays the handmade `Death` clip of
-the library. An Any State transition crossfades into it in 0.15 s while the bool
-`Dead` is true, from any state, and it holds its last frame, the body lying on its
-back. `CombatDeathPresentation` in `Mmorpg.Client.Combat`, which the bootstrap
-creates in every World scene, tells every player body in view each frame whether
-its character is dead: the local player from `OwnerCombatState` and every other
+While `Dead` is true, mutually exclusive Any State transitions crossfade in
+0.15 s to `DeathForward` if `FallsForward` is set or `Death` otherwise.
+Each holds its last frame. `CombatDeathPresentation` in `Mmorpg.Client.Combat`,
+which the bootstrap creates in every World scene, tells every player body in
+view its life state and fall direction each frame. It reads the local player
+from `OwnerCombatState` and every other
 player from its `CombatantState`. A player without combat state, such as a
 development bot, is never shown dead. `CharacterLocomotionAnimator.ShowLifeState`
 turns the life state into the Animator: a body whose character dies in view
@@ -4498,7 +4498,7 @@ client turns them by code:
   character dead, or that is combined or enabled while it lies dead, has them
   closed at once; and a body that stands up opens them at once and blinks as
   before. `PlayerCorpseBodies` closes the lids of the hidden body after it takes
-  the end pose of `Death` and before it is baked, so every player corpse lies
+  the end pose of its fall and before it is baked, so every player corpse lies
   with closed eyes.
 - **Cost.** The scheduler allocates nothing per frame, since its lists keep
   room for every body it holds. `EyelidScheduleTests` steps 400 bodies with lid
@@ -6605,9 +6605,9 @@ map, no culling, and `UiTheme.TargetHostileColor` or `TargetFriendlyColor` by
 `CombatTargetingController.IsHostile`. It hides without a target and while the
 target's view is hidden, and rebuilds the mesh only when the radius changes.
 
-`CombatDeathPresentation` is not temporary: it plays the handmade `Death` clip on
-the body of every player who dies in view, as described in
-[Locomotion](#locomotion), and on every creature with clips of its own.
+`CombatDeathPresentation` plays the selected fall on every player who dies in
+view, as described in [Locomotion](#locomotion). Creatures with their own
+clips play their own `Death`.
 
 `CombatProjectilePresentation` in `Mmorpg.Client.Combat` presents every attack
 event. For `AttackStarted` the attacker's body plays its weapon's attack clip,

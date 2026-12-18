@@ -71,7 +71,8 @@ public sealed class RealtimeCombatHealthTests
             0,
             int.MaxValue,
             0,
-                false);
+                false,
+                fallsForward: false);
 
         Assert.Equal(int.MaxValue, RealtimeCombatHealth.At(state, int.MaxValue, 1));
         Assert.Equal(int.MaxValue, RealtimeCombatHealth.At(state, 0, TickRate));
@@ -83,6 +84,6 @@ public sealed class RealtimeCombatHealthTests
         uint tick,
         RealtimeCombatLifeState lifeState = RealtimeCombatLifeState.Alive)
     {
-        return new RealtimeCombatantState(7, 3, health, 100, lifeState, false, 0, 0, amount, tick, false);
+        return new RealtimeCombatantState(7, 3, health, 100, lifeState, false, 0, 0, amount, tick, false, fallsForward: false);
     }
 }

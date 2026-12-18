@@ -934,7 +934,9 @@ character's yaw, so the client lays the body of a player corpse down as it fell.
 A live and a durable Mob corpse both carry the facing its Mob had when it died.
 
 The presentation key tells the client what to show. A player corpse sends
-`corpse.remains`, which the client shows as the body. A Mob corpse sends
+`corpse.remains` for the backward fall or `corpse.remains.forward` for the
+forward fall. The corpse keeps the pose even after the player respawns.
+A Mob corpse sends
 `corpse.` followed by its Mob's presentation archetype, such as
 `corpse.mob.feral_wolf` for `mob.feral_wolf`, which the client shows as the
 model of that archetype's prefab lying dead; `WorldActorCorpseRules` builds the
@@ -1159,8 +1161,10 @@ item-state revision that holds the yield.
   failure, one of the stable codes in `RealtimeCombatErrorCodes`.
 - `CombatantState` (31) carries the health, maximum health, life state
   (`Alive`, `Dead`, or `Evading`), combat flag, attack target,
-  `TaggedByEntityId`, health regeneration and `TagIncludesViewer` with a
-  revision that only grows. The id names the first attacker or is zero.
+  `TaggedByEntityId`, health regeneration, `TagIncludesViewer` and
+  `FallsForward` with a revision that only grows. `FallsForward` is true
+  only for a dead player assigned a forward fall. It stays fixed until
+  respawn. The id names the first attacker or is zero.
   The flag reports membership in the original tag, independent of current
   party and distance. It follows every `EntitySpawn` and `WorldActorSpawn` of a
   combatant, so a client never shows a combatant without health. A dead
@@ -1256,7 +1260,8 @@ item-state revision that holds the yield.
     and a decoder rejects any other value.
 - `OwnerCombatState` (33) goes to the owner only: its health and maximum health,
   its `Mana` and `MaximumMana`, the mana never above its maximum, its life
-  state, a `LifeSequence` that grows with every death and respawn, the respawn
+  state, the same `FallsForward` as observers receive in `CombatantState`,
+  a `LifeSequence` that grows with every death and respawn, the respawn
   tick while dead, the target, the attack status, the next attack tick, the end
   of the equipment lockout or 0 without one, and the equipped arrow stack with
   the live arrow count, which already subtracts shots that are not committed

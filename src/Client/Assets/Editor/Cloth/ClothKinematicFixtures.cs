@@ -41,13 +41,13 @@ namespace Mmorpg.Client.Editor
             ("Male", "robe_cloak_hood", new[] { "Robe", "Cloak" }, true, new[]
             {
                 "rest", "idle_0.5", "walk_0", "walk_0.25", "walk_0.5", "walk_0.75", "jog_0", "jog_0.25", "jog_0.5", "jog_0.75",
-                "death_0.5", "death_1", "sit", "kick_back", "high_knee", "stride", "random_0", "random_1", "random_2", "random_3",
+                "death_0.5", "death_1", "deathForward_1", "sit", "kick_back", "high_knee", "stride", "random_0", "random_1", "random_2", "random_3",
             }),
             ("Male", "robe", new[] { "Robe" }, false, new[] { "rest", "jog_0.25", "sit", "random_4" }),
             ("Male", "cloak", new[] { "Cloak" }, false, new[] { "rest", "jog_0.5", "kick_back", "random_5" }),
             ("Female", "robe_cloak", new[] { "Robe", "Cloak" }, false, new[]
             {
-                "rest", "walk_0.5", "jog_0.25", "jog_0.75", "death_1", "sit", "kick_back", "random_6", "random_7",
+                "rest", "walk_0.5", "jog_0.25", "jog_0.75", "death_1", "deathForward_1", "sit", "kick_back", "random_6", "random_7",
             }),
             ("Female", "robe", new[] { "Robe" }, false, new[] { "jog_0.5" }),
             ("Female", "cloak", new[] { "Cloak" }, false, new[] { "jog_0.5" }),
@@ -258,7 +258,7 @@ namespace Mmorpg.Client.Editor
 
             var separator = pose.LastIndexOf('_');
             var clip = separator > 0 ? pose.Substring(0, separator) : pose;
-            if (clip == "idle" || clip == "walk" || clip == "jog" || clip == "death")
+            if (clip == "idle" || clip == "walk" || clip == "jog" || clip == "death" || clip == "deathForward")
             {
                 var share = float.Parse(pose.Substring(separator + 1), System.Globalization.CultureInfo.InvariantCulture);
                 Sample(animator, clip, share);
@@ -315,8 +315,15 @@ namespace Mmorpg.Client.Editor
             animator.SetBool(MovingId, speed > HumanLocomotion.MovingSpeed);
             animator.SetFloat(SpeedId, speed);
             animator.SetFloat(RateId, 1f);
-            animator.SetBool(DeadId, clip == "death");
-            var state = clip == "death" ? HumanLocomotion.DeathState : clip == "idle" ? HumanLocomotion.IdleState : HumanLocomotion.LocomotionState;
+            animator.SetBool(HumanLocomotion.FallsForwardParameter, clip == "deathForward");
+            animator.SetBool(DeadId, clip == "death" || clip == "deathForward");
+            var state = clip switch
+            {
+                "death" => HumanLocomotion.DeathState,
+                "deathForward" => HumanLocomotion.DeathForwardState,
+                "idle" => HumanLocomotion.IdleState,
+                _ => HumanLocomotion.LocomotionState
+            };
             animator.Play(state, 0, Mathf.Min(share, 0.999f));
             animator.Update(0f);
             animator.enabled = false;

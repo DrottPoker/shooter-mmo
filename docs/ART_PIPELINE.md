@@ -853,8 +853,8 @@ reviewer approved. `Verify-ArtAssets.ps1` checks the records without Blender.
    ```
 
    Expected result: two rows of frames per clip on both bodies, among them
-   `Death`, in which the body tips over to its right and backward and lies on
-   its back with the arms out. Open the library in Blender to play `Idle`,
+   `Death`, which falls backward over one hip, and `DeathForward`, which
+   lands on the knees and then the belly. Open the library in Blender to play `Idle`,
    `Walk`, and `Jog`: the male and the female stand, walk, and jog in place,
    the pelvis turning and the arms and hands following the swing. Close Blender
    without saving.
@@ -2159,7 +2159,7 @@ when the preview bodies are refreshed.
    src/Client/Assets/Art/Models/Characters/Human_Male.fbx (triangles=<n>).` and
    the same for the female, and `Exported Human_Actions to
    src/Client/Assets/Art/Models/Animations/Human_Actions.fbx
-   (clips=Death,Idle,Walk,...).` The library is exported with the characters
+   (clips=Death,DeathForward,Idle,Walk,...).` The library is exported with the characters
    because it records the content of its rig; `Verify-ArtAssets.ps1` otherwise
    stops with `was exported against other content of its rig`. After `-Rig`,
    the build syncs the library onto the new rig and its `animation` waits for a
@@ -2879,9 +2879,9 @@ the clip's content, against their baseline, and shown on the review page of
    motion with [Render-ArtClips.ps1](#render-the-clips-as-videos).
 5. When the reviewer approves, run the approve command the page gives and the
    build again. Expected result: `Approved the 'animation' stage of
-   Human_Actions (clips=Death,Idle,Walk,...).`; the build prints `Exported
+   Human_Actions (clips=Death,DeathForward,Idle,Walk,...).`; the build prints `Exported
    Human_Actions to src/Client/Assets/Art/Models/Animations/Human_Actions.fbx
-   (clips=Death,Idle,Walk,...).`, runs the Unity follow-up, which imports the
+   (clips=Death,DeathForward,Idle,Walk,...).`, runs the Unity follow-up, which imports the
    clips as Humanoid motion, measures the game views of the clip's frames, and
    ends with `Result: every asset is exported and verified.` No garment
    template or texture is exported again. A library whose armature is not the
@@ -4323,9 +4323,9 @@ what it frames, `figure`, `feet`, `head`, or `waist`. It shows every template an
 texture, and every pair of templates that can meet worn together, in eight
 outfits on both bodies, in the rest pose from four sides and up close, and in
 frames of `Idle`, `Walk`, `Jog`, the five attacks, where the limbs lie farthest
-from rest, and during the `Death` fall, the only `rare` phase. Frames 14 and
-18 show the hands passing the folding lap from opposite sides. Frame 31
-shows the landing. There are 37 views per outfit and body, 592 in all.
+from rest, and during both falls, the only `rare` phase. Frames 18 and 46
+of `Death` and 20 and 56 of `DeathForward` show each fall in progress and
+its final pose. There are 37 views per outfit and body, 592 in all.
 Every view is named
 `<Outfit>_<Body>_<Pose>_<Camera>`, such as `Linen_Male_Walk03_Y215`.
 
@@ -4560,7 +4560,8 @@ runs only when it is started, does this:
   and `capture.json` names, per outfit and body, the bone farthest from them and
   how far a drawn vertex moved. A clip
   frame is the controller's state that plays the clip at normalized time frame
-  over last frame, at speed 0: `Idle` and `Death`, with `Dead` set, in the base
+  over last frame, at speed 0: `Idle` and both falls, with `Dead` set only
+  during a fall and `FallsForward` only during `DeathForward`, in the base
   layer, `Walk` and `Jog` in the `Locomotion` blend at 1.4 and 5.0 m/s, where
   it plays only that clip, and an attack on the `Action` layer at full weight
   over the base layer's `Idle` at its start, as the game plays an attack,
@@ -4574,7 +4575,7 @@ runs only when it is started, does this:
   sleeps on the target pose, or until no particle moved more than 0.5 mm for
   half a second, or for `-SettleSeconds`, 3 by default. In the rest pose it
   sleeps on the target pose the Blender view lays; in a pose whose hips lean,
-  such as `Death31`, it comes to rest beside it, where gravity holds it, and
+  such as `Death46`, it comes to rest beside it, where gravity holds it, and
   `capture.json` says how far.
 - The camera is the capture's own and renders as the player's camera does
   (`CameraRendering.CopyFrom`), with the pipeline's MSAA, into 512 by 768
@@ -4711,8 +4712,9 @@ explains. The laying is `cloth_core.py`, which uses only the standard library an
 works on plain data, and the Unity client's `ClothPose` is its source: it follows
 `ClothPose` step by step with Unity's own vector and rotation arithmetic, such as
 `Quaternion.Slerp`, which above a dot of 0.95 blends straight and normalizes.
-The front skirt's knee bend and handover between the legs are part of
-this shared pose. The extra support for the swinging panel runs only in
+The front skirt's knee bend, handover between the legs and the cloak's
+drop over the calves during a forward fall are part of this shared pose.
+The extra support for the swinging panel runs only in
 the client at spring detail.
 `cloth.py` measures in Blender what the laying needs, the capsules from the
 body's vertices as posed and in the bind pose, the legs' turns against the hips,
@@ -4835,7 +4837,7 @@ template appears in it once it and a texture of it are exported, and
   ticking one takes off the other garment of its slot, choose its paint per
   category and slot, and tick the attachments it holds, one per socket. `Drawn`,
   `Painted`, and `Held` list what the body shows.
-- Play `Idle`, `Walk`, `Jog`, `Death`, a tool's `Mine` or `Chop`, with the other
+- Play `Idle`, `Walk`, `Jog`, `Death`, `DeathForward`, a tool's `Mine` or `Chop`, with the other
   hand pinned on a ticked tool's haft as in the game, or `Cast`, which plays the
   held weapon's attack clip over its hold pose again and again. Or play a stress
   motion of [Measuring The Cloth](EQUIPMENT_VISUALS_DESIGN.md#measuring-the-cloth),
@@ -6270,7 +6272,7 @@ length of each clip in `frames` in the `clips` of its export record in
 
 | Asset | Kind | Roots | Notes |
 | --- | --- | --- | --- |
-| `art/Animations/Human_Actions` | `animations` | `Humanoid` | Every clip of the human bodies, keyed on the rig of `Human_Male` and shown on both bodies. Looping locomotion: `Idle`, `Walk` at 1.4 m/s, and the custom `Jog` at 5.0 m/s. See [Animation Libraries](#animation-libraries). `Death`, made by hand, not looping: a hit snaps the head back, the right knee buckles first, the body tips over to its right side and backward, lands on its back with the legs swinging up, the head hits a moment later, the legs fall with the left knee outward, and the body lies still on its back with the arms out and the head turned aside. `Grip`, one frame, looping, keys only the fingers and thumbs: both hands closed around a handle of 29 mm on their sockets. The tools' strokes `Mine` and `Chop`, looping, both hands closed on a tool's haft, the right hand 33 cm above the left; see [Tools In Use](EQUIPMENT_VISUALS_DESIGN.md#tools-in-use). The weapons' hold poses, one frame each and looping, and attack clips, not looping: `HoldStaff` and `Cast`; `HoldGreataxe` and `GreataxeSwing`; `HoldBow` and `BowShot`; `SwordSlash`; and `OneHandStrike`; see [Weapon Poses And Attack Clips](EQUIPMENT_VISUALS_DESIGN.md#weapon-poses-and-attack-clips). |
+| `art/Animations/Human_Actions` | `animations` | `Humanoid` | Every clip of the human bodies, keyed on the rig of `Human_Male` and shown on both bodies. Looping locomotion: `Idle`, `Walk` at 1.4 m/s, and the custom `Jog` at 5.0 m/s. See [Animation Libraries](#animation-libraries). `Death` rolls back over one hip and ends on the back with one knee bent. `DeathForward` drops to the knees and lands face down with the head turned. Both are non-looping. `Grip`, one frame, looping, keys only the fingers and thumbs: both hands closed around a handle of 29 mm on their sockets. The tools' strokes `Mine` and `Chop`, looping, both hands closed on a tool's haft, the right hand 33 cm above the left; see [Tools In Use](EQUIPMENT_VISUALS_DESIGN.md#tools-in-use). The weapons' hold poses, one frame each and looping, and attack clips, not looping: `HoldStaff` and `Cast`; `HoldGreataxe` and `GreataxeSwing`; `HoldBow` and `BowShot`; `SwordSlash`; and `OneHandStrike`; see [Weapon Poses And Attack Clips](EQUIPMENT_VISUALS_DESIGN.md#weapon-poses-and-attack-clips). |
 | `art/Attachments/HeaterShield` | `static` | `Grip` | A small heater shield held on `off_hand`: a board 56 cm wide and 70 cm from the straight top to the point, 12 mm thick and bowed 4 cm toward the arm at its sides, its face painted blue, its back plain wood, an iron edging bent over the edge, a leather-wrapped handle in the fist on two straps, a loose leather strap around the forearm 20 cm toward the elbow, and iron rivets through both faces where the straps hold. It lies 76 mm behind the handle along the forearm, turned 12 degrees toward the little finger, as the wrist of `Idle` turns the hand, so it hangs outward at the side with its point down. Flat material colors. |
 | `art/Attachments/IronGreataxe` | `static` | `Grip` | A two-handed iron greataxe held on `main_hand`, 1.33 m with its top spike: a crescent blade with a polished edge of 41 cm, an arc window slot, and a brass Tiwaz rune, a curved back spike, an eye with collars and riveted langets, a red cloth band with tails, an iron knob, and leather wraps where the right hand holds it, 38 cm from the butt, and the left, 28 cm further down, its `offHandGrip`, which its swing brings that hand to. Hand-painted on one texture. `holdClip` `HoldGreataxe`, `attackClip` `GreataxeSwing`, released at 0.6 s. |
 | `art/Attachments/IronSword` | `static` | `Grip` | A plain iron arming sword held on `main_hand`, 94 cm: a disc pommel with a peened tang end, a leather grip of 10 cm swelling slightly in the middle, a straight cross guard of 19 cm, and a blade of 74 cm, 5 cm wide at the guard, with a fuller over 70 % of it, tapering to the point. Flat material colors. `attackClip` `SwordSlash`, released at 0.35 s, without a hold clip. `offHand`: a dual wielder holds a second one in the left hand, `IronSwordOffHand` on `Socket_OffHand`, which slashes with `SwordSlash` mirrored. |

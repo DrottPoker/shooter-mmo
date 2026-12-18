@@ -172,6 +172,8 @@ internal sealed class Combatant
 
     public uint LifeSequence { get; set; }
 
+    public bool FallsForward { get; set; }
+
     // The tick a dead player may respawn from; only read while it is dead, and set by its death.
     public uint RespawnTick { get; set; }
 
@@ -361,7 +363,8 @@ internal sealed class Combatant
             TagEntityId,
             regenerates ? healthRegenerationPerSecond : 0,
             regenerationTick,
-            tagIncludesViewer);
+            tagIncludesViewer,
+            FallsForward);
     }
 }
 

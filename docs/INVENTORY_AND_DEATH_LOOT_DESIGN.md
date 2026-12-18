@@ -793,8 +793,8 @@ section even though the real Bag has moved to Recovery Storage.
 - When the assigned SimulationWorker restarts, it restores every unexpired
   player corpse at the recorded location and facing, with the same durable
   corpse id and custody.
-- A player corpse shows the dead character's body lying in the last pose of its
-  Death clip, with its look and headwear, wearing the items still in its
+- A player corpse shows the dead character's body lying in the last pose of
+  the selected fall, with its look and headwear, wearing the items still in its
   equipment section that others see, so looting a garment takes it off the
   lying body; see
   [Equipment Visuals Design](EQUIPMENT_VISUALS_DESIGN.md#the-look-on-the-server).

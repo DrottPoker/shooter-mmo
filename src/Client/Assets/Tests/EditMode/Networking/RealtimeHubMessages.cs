@@ -379,7 +379,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 0,
-                false);
+                false,
+                fallsForward: false);
         }
 
         public static RealtimeCombatEventBatch CombatEvents()
@@ -423,7 +424,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 1340,
                 1320,
                 G(5),
-                997);
+                997,
+                fallsForward: false);
         }
 
         public static RealtimeAbilityIntentResult AbilityIntentResult()

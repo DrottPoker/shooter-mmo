@@ -763,7 +763,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 0,
                 0,
                 ammunition,
-                quantity);
+                quantity,
+                fallsForward: false);
         }
 
         private CharacterInventorySnapshot Snapshot(InventoryItem mainHand, InventoryItem offHand = null)

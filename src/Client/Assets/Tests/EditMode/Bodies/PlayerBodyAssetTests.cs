@@ -184,6 +184,7 @@ namespace Mmorpg.Client.Tests.EditMode
                     (HumanLocomotion.SpeedParameter, AnimatorControllerParameterType.Float),
                     (HumanLocomotion.RateParameter, AnimatorControllerParameterType.Float),
                     (HumanLocomotion.DeadParameter, AnimatorControllerParameterType.Bool),
+                    (HumanLocomotion.FallsForwardParameter, AnimatorControllerParameterType.Bool),
                     (HumanLocomotion.MirrorActionParameter, AnimatorControllerParameterType.Bool),
                 }));
             Assert.That(
@@ -207,7 +208,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 Is.EquivalentTo(new[]
                 {
                     HumanLocomotion.IdleState, HumanLocomotion.LocomotionState, HumanLocomotion.DeathState,
-                    HumanLocomotion.MineClip, HumanLocomotion.ChopClip,
+                    HumanLocomotion.DeathForwardState, HumanLocomotion.MineClip, HumanLocomotion.ChopClip,
                 }));
             var idle = states[HumanLocomotion.IdleState];
             var locomotion = states[HumanLocomotion.LocomotionState];
@@ -231,16 +232,18 @@ namespace Mmorpg.Client.Tests.EditMode
             AssertTransition(locomotion, idle, AnimatorConditionMode.IfNot);
         }
 
-        [Test]
-        public void EveryStateFallsIntoTheHandmadeDeathWhileDead()
+        [TestCase(HumanLocomotion.DeathState, HumanLocomotion.DeathClip, AnimatorConditionMode.IfNot, 46)]
+        [TestCase(HumanLocomotion.DeathForwardState, HumanLocomotion.DeathForwardClip, AnimatorConditionMode.If, 56)]
+        public void EveryStateFallsIntoTheSelectedDeathWhileDead(string state, string name, AnimatorConditionMode mode, int lastFrame)
         {
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
             var machine = controller.layers[0].stateMachine;
             var states = machine.states.Select(child => child.state).ToDictionary(state => state.name);
-            var death = states[HumanLocomotion.DeathState];
+            var death = states[state];
             var clip = death.motion as AnimationClip;
             Assert.That(clip, Is.Not.Null);
-            Assert.That(clip.name, Is.EqualTo(HumanLocomotion.DeathClip));
+            Assert.That(clip.name, Is.EqualTo(name));
+            Assert.That(clip.length, Is.EqualTo(lastFrame / 30f).Within(0.001f));
             Assert.That(AssetDatabase.GetAssetPath(clip), Is.EqualTo(ActionsModelPath));
             Assert.That(clip.isHumanMotion, Is.True);
             // Death holds its last pose, lying on the ground.
@@ -248,12 +251,16 @@ namespace Mmorpg.Client.Tests.EditMode
 
             var into = machine.anyStateTransitions.Where(transition => transition.destinationState == death).ToArray();
             Assert.That(into, Has.Length.EqualTo(1));
-            Assert.That(machine.anyStateTransitions, Has.Length.EqualTo(1));
+            Assert.That(machine.anyStateTransitions, Has.Length.EqualTo(2));
             Assert.That(into[0].canTransitionToSelf, Is.False);
             Assert.That(into[0].hasExitTime, Is.False);
             Assert.That(into[0].hasFixedDuration, Is.True);
             Assert.That(into[0].duration, Is.EqualTo(HumanLocomotion.DeathCrossfadeSeconds));
-            AssertCondition(into[0], AnimatorConditionMode.If, HumanLocomotion.DeadParameter);
+            Assert.That(into[0].conditions.Select(condition => (condition.parameter, condition.mode)), Is.EquivalentTo(new[]
+            {
+                (HumanLocomotion.DeadParameter, AnimatorConditionMode.If),
+                (HumanLocomotion.FallsForwardParameter, mode)
+            }));
 
             var back = death.transitions.Single();
             Assert.That(back.destinationState, Is.SameAs(states[HumanLocomotion.IdleState]));

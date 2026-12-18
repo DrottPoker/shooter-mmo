@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using Mmorpg.WorldData.Actors;
 using UnityEngine;
 
 namespace Mmorpg.Client.Gameplay
 {
-    // The remains a player leaves: the dead character's body in the last pose of the Death clip with
+    // The remains a player leaves: the dead character's body in the last pose of its fall with
     // closed eyes, in its look and the garments still in the corpse's equipment, baked once per body
-    // model and look into a static mesh that every corpse that looks the same shares, so a field of
+    // model, pose and look into a static mesh that every corpse that looks the same shares, so a field of
     // corpses costs no animation or skinning. A bake reads the combined mesh of a hidden body back,
     // so it takes it from a set of readable meshes, which the hidden body releases when it goes. The
     // owner destroys the lying meshes; their materials come from the shared set, which counts every
@@ -14,14 +15,12 @@ namespace Mmorpg.Client.Gameplay
     // loaded, and a lying body holds that content while it exists, so it shows the body as it died.
     public sealed class PlayerCorpseBodies : IDisposable
     {
-        // The presentation key of every player corpse, as the worker sends it.
-        public const string PresentationKey = "corpse.remains";
+        public const string PresentationKey = WorldActorCorpseRules.PlayerCorpsePresentationKey;
+        public const string ForwardPresentationKey = WorldActorCorpseRules.ForwardPlayerCorpsePresentationKey;
 
         // A body that shows its character dead this close to a corpse is the one that left it; the
         // corpse stays hidden under it until the character respawns.
         public const float OwnBodyRadius = 1.5f;
-
-        private static readonly int DeathStateId = Animator.StringToHash(HumanLocomotion.DeathState);
 
         private readonly Dictionary<string, Baked> baked = new Dictionary<string, Baked>(StringComparer.Ordinal);
         // The content of the looks that wait to be baked, by key.
@@ -36,13 +35,13 @@ namespace Mmorpg.Client.Gameplay
 
         public static bool IsPlayerCorpse(string presentationKey)
         {
-            return string.Equals(presentationKey, PresentationKey, StringComparison.Ordinal);
+            return WorldActorCorpseRules.IsPlayerCorpsePresentationKey(presentationKey);
         }
 
-        // The key of a lying body: its model's name and its look.
-        public static string KeyOf(string bodyModel, BodyLook look)
+        // The key of a lying body: its model, pose and look.
+        public static string KeyOf(string bodyModel, BodyLook look, bool fallsForward = false)
         {
-            return (bodyModel ?? string.Empty) + "|" + (look ?? BodyLook.Default).Key;
+            return (bodyModel ?? string.Empty) + (fallsForward ? "|forward|" : "|") + (look ?? BodyLook.Default).Key;
         }
 
         // The lying body of the body prefab in the look and its materials from the shared set, baked
@@ -57,7 +56,8 @@ namespace Mmorpg.Client.Gameplay
         // As TryGet, and false with loading while the content of the look loads, which the meshes'
         // content then loads; ask again in a later frame.
         public bool TryGet(string key, PlayerBodyAppearance bodyPrefab, BodyLook look, PlayerBodyMeshes meshes,
-            PlayerBodyMaterials bodyMaterials, out Mesh lyingMesh, out Material[] lyingMaterials, out bool loading)
+            PlayerBodyMaterials bodyMaterials, out Mesh lyingMesh, out Material[] lyingMaterials, out bool loading,
+            bool fallsForward = false)
         {
             key = key ?? string.Empty;
             loading = false;
@@ -86,7 +86,7 @@ namespace Mmorpg.Client.Gameplay
                     waiting.Remove(key);
                 }
 
-                body = Bake(bodyPrefab, look, meshes, bodyMaterials);
+                body = Bake(bodyPrefab, look, meshes, bodyMaterials, fallsForward);
                 if (body.Mesh != null)
                 {
                     content?.AddUser(needs);
@@ -146,10 +146,10 @@ namespace Mmorpg.Client.Gameplay
             body.Content?.Release(body.Needs);
         }
 
-        // A hidden copy of the body plays the end of Death and closes its lids, and its combined
+        // A hidden copy of the body plays the end of its fall and closes its lids, and its combined
         // renderer is baked in the body's own space, so the mesh lies where the dying body lay.
         private static Baked Bake(PlayerBodyAppearance bodyPrefab, BodyLook look, PlayerBodyMeshes meshes,
-            PlayerBodyMaterials bodyMaterials)
+            PlayerBodyMaterials bodyMaterials, bool fallsForward)
         {
             var body = UnityEngine.Object.Instantiate(bodyPrefab.gameObject);
             body.hideFlags = HideFlags.HideAndDontSave;
@@ -166,8 +166,11 @@ namespace Mmorpg.Client.Gameplay
                 }
 
                 animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                animator.Play(DeathStateId, 0, 1f);
+                animator.SetBool(HumanLocomotion.FallsForwardParameter, fallsForward);
+                animator.SetBool(HumanLocomotion.DeadParameter, true);
+                animator.Play(HumanLocomotion.DeathStateId(fallsForward), 0, 1f);
                 animator.Update(0f);
+                body.GetComponent<ClothChainSolver>()?.PoseForBake();
                 // A corpse lies with closed eyes.
                 appearance.Eyelids?.Show(1f);
                 var mesh = new Mesh { name = "PlayerCorpseBody" };
