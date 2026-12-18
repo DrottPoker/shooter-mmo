@@ -33,7 +33,6 @@ namespace Mmorpg.Client.Ui
         private const float GainLift = 2f;
         private const float GainWidth = 160f;
         private const float GainHeight = 28f;
-        private const float GainColumnGap = 12f;
 
         // The height above CombatHud.ReservedBottom that a gained experience label reaches at the
         // top of its rise, right of the interaction column; a window beside that column stands
@@ -255,7 +254,7 @@ namespace Mmorpg.Client.Ui
         // over a bar of the width: over the bar's right end, and clear of the interaction column.
         private static float GainCenter(float barWidth)
         {
-            var clearOfColumn = (TemporaryWorldInteractionPanel.PanelWidth * 0.5f) + GainColumnGap + (GainWidth * 0.5f);
+            var clearOfColumn = (HudLayout.InteractionWidth * 0.5f) + HudLayout.ColumnGap + (GainWidth * 0.5f);
             return Mathf.Max(barWidth * 0.5f, clearOfColumn);
         }
 

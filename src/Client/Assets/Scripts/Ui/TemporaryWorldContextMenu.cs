@@ -93,7 +93,7 @@ namespace Mmorpg.Client.Ui
 
             return option.Verb
                 + " <color="
-                + TemporaryUiKit.ColorTag(NameColor(option.Style))
+                + UiFactory.RgbTag(NameColor(option.Style))
                 + ">"
                 + option.TargetName
                 + "</color>";
@@ -164,7 +164,7 @@ namespace Mmorpg.Client.Ui
 
         // The left-click option and how many others there are, such as "Attack Feral Wolf /
         // 3 more options", or an empty string over bare ground, which offers only Walk here.
-        public static string HoverLabel(IReadOnlyList<WorldMenuOption> options)
+        public static string HoverLabel(IReadOnlyList<WorldMenuOption> options, UiPanelStyle style = null)
         {
             if (options == null
                 || options.Count == 0
@@ -181,7 +181,7 @@ namespace Mmorpg.Client.Ui
 
             return label
                 + " <color="
-                + TemporaryUiKit.ColorTag(TemporaryUiKit.TextSecondary)
+                + UiFactory.RgbTag((style ?? UiPanelStyle.Default).TextSecondary)
                 + ">/ "
                 + (options.Count - 1)
                 + (options.Count == 2 ? " more option" : " more options")
@@ -203,7 +203,7 @@ namespace Mmorpg.Client.Ui
             {
                 shownCount = count;
                 shownTop = top;
-                var text = HoverLabel(options);
+                var text = HoverLabel(options, windowManager.Panels);
                 hoverText.text = text;
                 hoverRect.gameObject.SetActive(text.Length > 0);
             }
@@ -232,13 +232,13 @@ namespace Mmorpg.Client.Ui
             // TextMesh Pro measures a text only once it is active, so the rows are built on the
             // active panel and sized from their own texts.
             panel.gameObject.SetActive(true);
-            var header = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Header", panel),
+            var header = windowManager.Panels.PanelText(
+                UiFactory.Create("Header", panel).gameObject,
                 "Choose Option",
                 14,
                 FontStyles.Bold,
                 TextAlignmentOptions.Left,
-                TemporaryUiKit.TextSecondary);
+                windowManager.Panels.TextSecondary);
             header.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
             var options = menu.MenuOptions;
             for (var index = 0; index < options.Count; index++)
@@ -254,29 +254,27 @@ namespace Mmorpg.Client.Ui
 
         private void AddRow(string label, Action onClick)
         {
-            var row = TemporaryUiKit.CreateUiObject("Option", panel);
+            var row = UiFactory.Create("Option", panel).gameObject;
             var background = row.AddComponent<Image>();
             background.color = new Color(1f, 1f, 1f, 0f);
-            var button = row.AddComponent<Button>();
-            button.targetGraphic = background;
+            var button = UiFactory.BindButton(row, background, onClick);
             var colors = button.colors;
             colors.normalColor = new Color(1f, 1f, 1f, 0f);
-            colors.highlightedColor = TemporaryUiKit.ButtonActiveColor;
-            colors.pressedColor = TemporaryUiKit.AccentColor;
+            colors.highlightedColor = windowManager.Panels.ButtonActiveColor;
+            colors.pressedColor = windowManager.Panels.AccentColor;
             colors.selectedColor = new Color(1f, 1f, 1f, 0f);
             colors.colorMultiplier = 1f;
             button.colors = colors;
             button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener(() => onClick());
-            var text = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Label", row.transform),
+            var text = windowManager.Panels.PanelText(
+                UiFactory.Create("Label", row.transform).gameObject,
                 label,
                 16,
                 FontStyles.Normal,
                 TextAlignmentOptions.Left,
-                TemporaryUiKit.TextPrimary);
+                windowManager.Panels.TextPrimary);
             text.textWrappingMode = TextWrappingModes.NoWrap;
-            TemporaryUiKit.Stretch(
+            UiFactory.Stretch(
                 text.rectTransform,
                 Vector2.zero,
                 Vector2.one,
@@ -332,32 +330,32 @@ namespace Mmorpg.Client.Ui
             var canvasObject = UiCanvas.Create(transform, "TemporaryWorldMenuCanvas", UiLayer.ContextMenu, true).gameObject;
             canvasRect = canvasObject.GetComponent<RectTransform>();
 
-            var hoverObject = TemporaryUiKit.CreateUiObject("HoverOption", canvasObject.transform);
+            var hoverObject = UiFactory.Create("HoverOption", canvasObject.transform).gameObject;
             hoverRect = hoverObject.GetComponent<RectTransform>();
             hoverRect.anchorMin = new Vector2(0.5f, 0.5f);
             hoverRect.anchorMax = new Vector2(0.5f, 0.5f);
             hoverRect.pivot = new Vector2(0f, 0f);
             hoverRect.sizeDelta = new Vector2(700f, 32f);
-            hoverText = TemporaryUiKit.AddText(
+            hoverText = windowManager.Panels.PanelText(
                 hoverObject,
                 string.Empty,
                 19,
                 FontStyles.Bold,
                 TextAlignmentOptions.Left,
-                TemporaryUiKit.TextPrimary);
+                windowManager.Panels.TextPrimary);
             hoverText.textWrappingMode = TextWrappingModes.NoWrap;
             // The hover text floats over the world, so it has the world labels' black outline.
             hoverText.fontSharedMaterial = WorldLabels.OutlinedMaterial;
             hoverObject.SetActive(false);
 
-            var panelObject = TemporaryUiKit.CreateUiObject("WorldMenu", canvasObject.transform);
+            var panelObject = UiFactory.Create("WorldMenu", canvasObject.transform).gameObject;
             panel = panelObject.GetComponent<RectTransform>();
             panel.anchorMin = new Vector2(0.5f, 0.5f);
             panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0.5f, 1f);
             var background = panelObject.AddComponent<Image>();
-            background.color = TemporaryUiKit.PanelColor;
-            TemporaryUiKit.AddOutline(background, TemporaryUiKit.PanelBorderColor);
+            background.color = windowManager.Panels.PanelColor;
+            UiFactory.AddOutline(background, windowManager.Panels.PanelBorderColor);
             var layout = panelObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(4, 4, 2, 4);
             layout.spacing = 0f;

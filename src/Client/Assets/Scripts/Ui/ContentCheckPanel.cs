@@ -26,10 +26,10 @@ namespace Mmorpg.Client.Ui
 
         private void Start()
         {
-            screen = TemporaryEntryScreen.Create(transform, ScreenName);
-            var card = TemporaryEntryScreen.AddCard(screen.Root, "ContentCheckCard", new Vector2(0f, 260f), new Vector2(440f, 0f), true);
-            TemporaryEntryScreen.AddHeading(card, TemporaryEntryScreen.GameTitle, 30);
-            status = TemporaryEntryScreen.AddStatus(card);
+            screen = TemporaryEntryScreen.Create(transform, ScreenName, UiPanelStyle.Default);
+            var card = screen.AddCard(screen.Root, "ContentCheckCard", new Vector2(0f, 260f), new Vector2(440f, 0f), true);
+            screen.AddHeading(card, TemporaryEntryScreen.GameTitle, 30);
+            status = screen.AddStatus(card);
             status.text = statusText;
         }
 

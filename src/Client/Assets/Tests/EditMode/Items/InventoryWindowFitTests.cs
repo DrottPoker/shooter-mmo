@@ -19,11 +19,7 @@ using Object = UnityEngine.Object;
 
 namespace Mmorpg.Client.Tests.EditMode
 {
-    // The inventory windows cover nothing of the HUD's centre column on any screen: a window that
-    // stands above the column grows down at most to HudWindowRoom.Bottom, one beside it to
-    // HudWindowRoom.SideBottom, in the room that the canvas size of the moment leaves below the
-    // top at which the windows start, and its body scrolls beyond that. A window that is open
-    // while the screen changes its size fits the new room.
+    // Open windows resize and scroll above the chat, bars and experience row.
     public sealed class InventoryWindowFitTests
     {
         private const int BankSlots = 96;
@@ -116,7 +112,9 @@ namespace Mmorpg.Client.Tests.EditMode
                 }
             }
 
-            Assert.That(HudWindowRoom.BottomOf(windows.Equipment.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.SideBottom), "Equipment stands beside the column.");
+            Assert.That(HudWindowRoom.BottomOf(windows.Equipment.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.ChatBottom));
+            var chatTop = HudLayout.ChatMargin + HudLayout.ChatHeight;
+            Assert.That(CanvasRect(windows.Equipment.Rect).yMin, Is.GreaterThanOrEqualTo(chatTop + HudWindowRoom.BottomGap - 0.5f));
             Assert.That(HudWindowRoom.BottomOf(inventoryWindow.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.SideBottom), "Inventory stands beside the column.");
             var kept = storageOverColumn ? HudWindowRoom.Bottom : HudWindowRoom.SideBottom;
             var fitted = CanvasRect(storage.Rect);

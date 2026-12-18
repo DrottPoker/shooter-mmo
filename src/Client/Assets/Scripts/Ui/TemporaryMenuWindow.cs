@@ -13,8 +13,6 @@ namespace Mmorpg.Client.Ui
     // Its canvas stands on the window manager's stack in the Menus layer.
     public sealed class TemporaryMenuWindow
     {
-        public const float LabelWidth = 150f;
-
         // The size of a tab label that fits its tab.
         public const float TabFontSize = 14f;
 
@@ -23,7 +21,6 @@ namespace Mmorpg.Client.Ui
         private const float StatusHeight = 38f;
         private const float FooterButtonHeight = 30f;
         private const float Padding = 10f;
-        private const float RowHeight = 22f;
 
         private readonly List<Button> tabButtons = new List<Button>();
         private readonly List<RectTransform> pages = new List<RectTransform>();
@@ -88,15 +85,15 @@ namespace Mmorpg.Client.Ui
             menu.canvasObject = canvas.gameObject;
             menu.entry = windowManager.Register(name, UiLayer.Menus, canvas, close);
 
-            menu.window = TemporaryUiKit.CreateUiObject(name, menu.canvasObject.transform).GetComponent<RectTransform>();
+            menu.window = UiFactory.Create(name, menu.canvasObject.transform);
             menu.window.anchorMin = anchor;
             menu.window.anchorMax = anchor;
             menu.window.pivot = anchor;
             menu.window.anchoredPosition = offset;
             menu.window.sizeDelta = size;
             var background = menu.window.gameObject.AddComponent<Image>();
-            background.color = TemporaryUiKit.PanelColor;
-            TemporaryUiKit.AddOutline(background, TemporaryUiKit.PanelBorderColor);
+            background.color = UiPanelStyle.Default.PanelColor;
+            UiFactory.AddOutline(background, UiPanelStyle.Default.PanelBorderColor);
 
             menu.BuildHeader(title, keyHint, close);
             menu.BuildTabs();
@@ -128,12 +125,12 @@ namespace Mmorpg.Client.Ui
         public RectTransform AddTab(string label)
         {
             var index = pages.Count;
-            var button = TemporaryUiKit.CreateButton(
+            var button = UiPanelStyle.Default.PanelButton(
                 tabs,
                 label,
                 () => SelectTab(index),
                 true,
-                TemporaryButtonTone.Quiet);
+                UiButtonTone.Quiet);
             // A tab is as wide as its label at full size, and the tabs share what is left, so a
             // long label shrinks only when the row is full, instead of breaking inside the word.
             var labelText = button.GetComponentInChildren<TextMeshProUGUI>();
@@ -147,7 +144,7 @@ namespace Mmorpg.Client.Ui
             labelText.fontSizeMax = TabFontSize;
             tabButtons.Add(button);
 
-            var page = TemporaryUiKit.CreateUiObject(label + "Page", scroll.viewport).GetComponent<RectTransform>();
+            var page = UiFactory.Create(label + "Page", scroll.viewport);
             page.anchorMin = new Vector2(0f, 1f);
             page.anchorMax = new Vector2(1f, 1f);
             page.pivot = new Vector2(0.5f, 1f);
@@ -183,9 +180,9 @@ namespace Mmorpg.Client.Ui
             for (var tab = 0; tab < pages.Count; tab++)
             {
                 pages[tab].gameObject.SetActive(tab == index);
-                TemporaryUiKit.SetButtonTone(
+                UiPanelStyle.Default.SetButtonTone(
                     tabButtons[tab],
-                    tab == index ? TemporaryButtonTone.Active : TemporaryButtonTone.Quiet);
+                    tab == index ? UiButtonTone.Primary : UiButtonTone.Quiet);
             }
 
             scroll.content = pages[index];
@@ -208,56 +205,41 @@ namespace Mmorpg.Client.Ui
         }
 
         // A button in the footer, beside the status line.
-        public Button AddFooterButton(string label, Action onClick, TemporaryButtonTone tone, float width = -1f)
+        public Button AddFooterButton(string label, Action onClick, UiButtonTone tone, float width = -1f)
         {
             return footerButtons != null
-                ? TemporaryUiKit.CreateButton(footerButtons, label, onClick, true, tone, width)
+                ? UiPanelStyle.Default.PanelButton(footerButtons, label, onClick, true, tone, width)
                 : null;
-        }
-
-        // A small heading that groups the rows below it.
-        public static TextMeshProUGUI AddSection(RectTransform page, string title)
-        {
-            var label = TemporaryUiKit.CreateLabel(
-                page,
-                title.ToUpperInvariant(),
-                12,
-                FontStyles.Bold,
-                TemporaryUiKit.AccentColor,
-                RowHeight);
-            label.alignment = TextAlignmentOptions.BottomLeft;
-            label.GetComponent<LayoutElement>().minHeight = RowHeight + 6f;
-            return label;
         }
 
         // A row with a label and a value beside it; returns the value text to update.
         public static TextMeshProUGUI AddValue(RectTransform page, string label)
         {
-            var row = TemporaryUiKit.CreateRow(page, RowHeight, 6f);
+            var row = UiFactory.PanelRow(page, UiPanelStyle.Default.RowHeight, 6f);
             // A wrapped label or value makes the row taller. The row's own layout element would
             // win over the height its layout group computes from the texts, so it only keeps the
             // minimum.
             var rowElement = row.GetComponent<LayoutElement>();
-            rowElement.minHeight = RowHeight;
+            rowElement.minHeight = UiPanelStyle.Default.RowHeight;
             rowElement.preferredHeight = -1f;
-            var name = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Label", row),
+            var name = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Label", row).gameObject,
                 label,
                 14,
                 FontStyles.Normal,
                 TextAlignmentOptions.TopLeft,
-                TemporaryUiKit.TextSecondary);
+                UiPanelStyle.Default.TextSecondary);
             name.textWrappingMode = TextWrappingModes.Normal;
             var nameLayout = name.gameObject.AddComponent<LayoutElement>();
-            nameLayout.preferredWidth = LabelWidth;
+            nameLayout.preferredWidth = UiPanelStyle.Default.LabelWidth;
             nameLayout.flexibleWidth = 0f;
-            var value = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Value", row),
+            var value = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Value", row).gameObject,
                 "-",
                 14,
                 FontStyles.Normal,
                 TextAlignmentOptions.TopLeft,
-                TemporaryUiKit.TextPrimary);
+                UiPanelStyle.Default.TextPrimary);
             value.textWrappingMode = TextWrappingModes.Normal;
             value.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             var layout = row.GetComponent<HorizontalLayoutGroup>();
@@ -269,26 +251,26 @@ namespace Mmorpg.Client.Ui
         // A checkbox row; changed hears every click.
         public static Toggle AddToggle(RectTransform page, string label, bool value, Action<bool> changed)
         {
-            var row = TemporaryUiKit.CreateRow(page, 26f, 8f);
+            var row = UiFactory.PanelRow(page, 26f, 8f);
             var toggle = row.gameObject.AddComponent<Toggle>();
-            var box = TemporaryUiKit.CreateUiObject("Box", row);
+            var box = UiFactory.Create("Box", row).gameObject;
             var boxImage = box.AddComponent<Image>();
-            boxImage.color = TemporaryUiKit.InputColor;
-            TemporaryUiKit.AddOutline(boxImage, TemporaryUiKit.PanelBorderColor);
+            boxImage.color = UiPanelStyle.Default.InputColor;
+            UiFactory.AddOutline(boxImage, UiPanelStyle.Default.PanelBorderColor);
             var boxLayout = box.AddComponent<LayoutElement>();
             boxLayout.preferredWidth = 18f;
             boxLayout.flexibleWidth = 0f;
-            var check = TemporaryUiKit.CreateUiObject("Check", box.transform).AddComponent<Image>();
-            check.color = TemporaryUiKit.AccentColor;
+            var check = UiFactory.Create("Check", box.transform).gameObject.AddComponent<Image>();
+            check.color = UiPanelStyle.Default.AccentColor;
             check.raycastTarget = false;
-            TemporaryUiKit.Stretch(check.rectTransform, Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f));
-            var text = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Label", row),
+            UiFactory.Stretch(check.rectTransform, Vector2.zero, Vector2.one, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            var text = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Label", row).gameObject,
                 label,
                 14,
                 FontStyles.Normal,
                 TextAlignmentOptions.Left,
-                TemporaryUiKit.TextPrimary);
+                UiPanelStyle.Default.TextPrimary);
             text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             // The label takes clicks too, so the whole row toggles.
             text.raycastTarget = true;
@@ -305,72 +287,41 @@ namespace Mmorpg.Client.Ui
             return toggle;
         }
 
-        // A row that steps a value back and forth; returns the value text to update.
-        public static TextMeshProUGUI AddStepper(RectTransform page, string label, Action<int> step)
-        {
-            var row = TemporaryUiKit.CreateRow(page, 28f, 6f);
-            var name = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Label", row),
-                label,
-                14,
-                FontStyles.Normal,
-                TextAlignmentOptions.Left,
-                TemporaryUiKit.TextSecondary);
-            var nameLayout = name.gameObject.AddComponent<LayoutElement>();
-            nameLayout.preferredWidth = LabelWidth;
-            nameLayout.flexibleWidth = 0f;
-            TemporaryUiKit.CreateButton(row, "<", () => step(-1), true, TemporaryButtonTone.Normal, 30f);
-            var value = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Value", row),
-                "-",
-                14,
-                FontStyles.Bold,
-                TextAlignmentOptions.Center,
-                TemporaryUiKit.TextPrimary);
-            value.textWrappingMode = TextWrappingModes.Normal;
-            value.enableAutoSizing = true;
-            value.fontSizeMin = 10;
-            value.fontSizeMax = 14;
-            value.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-            TemporaryUiKit.CreateButton(row, ">", () => step(1), true, TemporaryButtonTone.Normal, 30f);
-            return value;
-        }
-
-        // A row for buttons that share its width; add them with TemporaryUiKit.CreateButton.
+        // A row for buttons that share its width; add them with UiPanelStyle.Default.PanelButton.
         public static RectTransform AddButtonRow(RectTransform page)
         {
-            return TemporaryUiKit.CreateRow(page, 30f, 6f);
+            return UiFactory.PanelRow(page, 30f, 6f);
         }
 
         // A wrapping line of quiet text, such as how to use a tool.
         public static TextMeshProUGUI AddNote(RectTransform page, string text)
         {
-            return TemporaryUiKit.CreateLabel(page, text, 13, FontStyles.Italic, TemporaryUiKit.TextMuted, 18f);
+            return UiPanelStyle.Default.Label(page, text, 13, FontStyles.Italic, UiPanelStyle.Default.TextMuted, 18f);
         }
 
         private void BuildHeader(string title, string keyHint, Action close)
         {
-            var header = TemporaryUiKit.CreateUiObject("Header", window).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(header, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -HeaderHeight), Vector2.zero);
+            var header = UiFactory.Create("Header", window);
+            UiFactory.Stretch(header, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -HeaderHeight), Vector2.zero);
             var image = header.gameObject.AddComponent<Image>();
-            image.color = TemporaryUiKit.HeaderColor;
-            var titleText = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Title", header),
+            image.color = UiPanelStyle.Default.HeaderColor;
+            var titleText = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Title", header).gameObject,
                 title,
                 18,
                 FontStyles.Bold,
                 TextAlignmentOptions.Left,
-                TemporaryUiKit.TextPrimary);
-            TemporaryUiKit.Stretch(titleText.rectTransform, Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-80f, 0f));
-            var hint = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Key", header),
+                UiPanelStyle.Default.TextPrimary);
+            UiFactory.Stretch(titleText.rectTransform, Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-80f, 0f));
+            var hint = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Key", header).gameObject,
                 keyHint,
                 13,
                 FontStyles.Normal,
                 TextAlignmentOptions.Right,
-                TemporaryUiKit.TextMuted);
-            TemporaryUiKit.Stretch(hint.rectTransform, Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-44f, 0f));
-            var closeButton = TemporaryUiKit.CreateButton(header, "X", close, true, TemporaryButtonTone.Quiet);
+                UiPanelStyle.Default.TextMuted);
+            UiFactory.Stretch(hint.rectTransform, Vector2.zero, Vector2.one, new Vector2(12f, 0f), new Vector2(-44f, 0f));
+            var closeButton = UiPanelStyle.Default.PanelButton(header, "X", close, true, UiButtonTone.Quiet);
             var closeRect = closeButton.GetComponent<RectTransform>();
             closeRect.anchorMin = new Vector2(1f, 0.5f);
             closeRect.anchorMax = new Vector2(1f, 0.5f);
@@ -381,8 +332,8 @@ namespace Mmorpg.Client.Ui
 
         private void BuildTabs()
         {
-            tabs = TemporaryUiKit.CreateUiObject("Tabs", window).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(
+            tabs = UiFactory.Create("Tabs", window);
+            UiFactory.Stretch(
                 tabs,
                 new Vector2(0f, 1f),
                 Vector2.one,
@@ -399,21 +350,21 @@ namespace Mmorpg.Client.Ui
         private float BuildFooter(bool withButtons)
         {
             var height = StatusHeight + (withButtons ? FooterButtonHeight + 6f : 0f) + 2f * 8f;
-            var footer = TemporaryUiKit.CreateUiObject("Footer", window).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(footer, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, height));
+            var footer = UiFactory.Create("Footer", window);
+            UiFactory.Stretch(footer, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, height));
             var image = footer.gameObject.AddComponent<Image>();
-            image.color = TemporaryUiKit.HeaderColor;
+            image.color = UiPanelStyle.Default.HeaderColor;
             image.raycastTarget = false;
-            status = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Status", footer),
+            status = UiPanelStyle.Default.PanelText(
+                UiFactory.Create("Status", footer).gameObject,
                 string.Empty,
                 13,
                 FontStyles.Normal,
                 TextAlignmentOptions.TopLeft,
-                TemporaryUiKit.TextSecondary);
+                UiPanelStyle.Default.TextSecondary);
             status.textWrappingMode = TextWrappingModes.Normal;
             status.overflowMode = TextOverflowModes.Truncate;
-            TemporaryUiKit.Stretch(
+            UiFactory.Stretch(
                 status.rectTransform,
                 new Vector2(0f, 1f),
                 Vector2.one,
@@ -421,8 +372,8 @@ namespace Mmorpg.Client.Ui
                 new Vector2(-Padding, -8f));
             if (withButtons)
             {
-                footerButtons = TemporaryUiKit.CreateRow(footer, FooterButtonHeight, 6f);
-                TemporaryUiKit.Stretch(
+                footerButtons = UiFactory.PanelRow(footer, FooterButtonHeight, 6f);
+                UiFactory.Stretch(
                     footerButtons,
                     Vector2.zero,
                     new Vector2(1f, 0f),
@@ -435,8 +386,8 @@ namespace Mmorpg.Client.Ui
 
         private void BuildScroll(float footerHeight)
         {
-            var scrollObject = TemporaryUiKit.CreateUiObject("Scroll", window);
-            TemporaryUiKit.Stretch(
+            var scrollObject = UiFactory.Create("Scroll", window).gameObject;
+            UiFactory.Stretch(
                 scrollObject.GetComponent<RectTransform>(),
                 Vector2.zero,
                 Vector2.one,
@@ -446,8 +397,8 @@ namespace Mmorpg.Client.Ui
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 30f;
-            var viewport = TemporaryUiKit.CreateUiObject("Viewport", scrollObject.transform).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var viewport = UiFactory.Create("Viewport", scrollObject.transform);
+            UiFactory.Stretch(viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // The viewport takes the scroll wheel and keeps clicks from reaching the world.
             viewport.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f);
             viewport.gameObject.AddComponent<RectMask2D>();

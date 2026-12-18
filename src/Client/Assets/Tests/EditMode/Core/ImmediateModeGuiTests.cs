@@ -99,7 +99,7 @@ namespace Mmorpg.Client.Tests.EditMode
                          "GUIUtility.systemCopyBuffer = value;",
                          "var label = UiGUI.Create();",
                          "using UnityEngine.UI;",
-                         "TemporaryUiKit.TextPrimary"
+                         "UiPanelStyle.Default.TextPrimary"
                      })
             {
                 Assert.That(ImmediateModeCode.IsMatch(code), Is.False, code);

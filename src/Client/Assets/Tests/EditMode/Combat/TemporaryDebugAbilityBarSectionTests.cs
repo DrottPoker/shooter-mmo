@@ -30,7 +30,7 @@ namespace Mmorpg.Client.Tests.EditMode
             abilities = owner.AddComponent<AbilityClientController>();
             abilities.Initialize(harness.Hub.Combat, harness.Hub.Session, harness.Hub.Movement);
             canvasObject = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
-            page = TemporaryUiKit.CreateUiObject("AbilitiesPage", canvasObject.transform).GetComponent<RectTransform>();
+            page = UiFactory.Create("AbilitiesPage", canvasObject.transform);
             statuses = new List<string>();
         }
 

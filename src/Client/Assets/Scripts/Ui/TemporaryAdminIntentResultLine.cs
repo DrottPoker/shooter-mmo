@@ -42,19 +42,19 @@ namespace Mmorpg.Client.Ui
         {
             if (!send(intent, description))
             {
-                Show(description + " could not be sent.", TemporaryUiKit.DangerColor);
+                Show(description + " could not be sent.", UiPanelStyle.Default.DangerColor);
                 return false;
             }
 
             pendingIntents.Add(intent.OperationId);
-            Show(description + "...", TemporaryUiKit.TextSecondary);
+            Show(description + "...", UiPanelStyle.Default.TextSecondary);
             return true;
         }
 
         // Input the tab refused before sending anything.
         public void ShowInvalid(string error)
         {
-            Show(error, TemporaryUiKit.WarningColor);
+            Show(error, UiPanelStyle.Default.WarningColor);
         }
 
         // The menu hands on every answer; the line shows those to its own intents.
@@ -67,11 +67,11 @@ namespace Mmorpg.Client.Ui
 
             if (answer.Succeeded)
             {
-                Show("Done.", TemporaryUiKit.SuccessColor);
+                Show("Done.", UiPanelStyle.Default.SuccessColor);
             }
             else
             {
-                Show(answer.Error != null ? answer.Error.Message : "Refused.", TemporaryUiKit.DangerColor);
+                Show(answer.Error != null ? answer.Error.Message : "Refused.", UiPanelStyle.Default.DangerColor);
             }
         }
 
@@ -85,7 +85,7 @@ namespace Mmorpg.Client.Ui
             }
 
             pendingIntents.Clear();
-            Show(NoAnswerText, TemporaryUiKit.WarningColor);
+            Show(NoAnswerText, UiPanelStyle.Default.WarningColor);
         }
 
         private void Show(string text, Color color)

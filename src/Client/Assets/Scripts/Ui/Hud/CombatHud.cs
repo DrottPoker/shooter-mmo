@@ -974,7 +974,7 @@ namespace Mmorpg.Client.Ui
             targetFrame = UnitFrameView.CreateTarget(theme, hudCanvas.transform, TargetFrameName);
             messageLine = HudMessageLine.Create(theme, hudCanvas.transform, MessageBottom, MessageWidth);
             castBar = CastBarView.Create(theme, hudCanvas.transform, CastBarBottom);
-            deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts);
+            deathOverlay = DeathOverlay.Create(hudCanvas.transform, DeathOverlayName, texts, theme.Panels);
 
             barView = HudSlotBarView.Create(theme, hudCanvas.transform, BarBottom, HudSlotBarView.AbilityBarName, "AbilitySlot", AbilityBar.KeyLabel);
             actionBarView = HudSlotBarView.Create(theme, hudCanvas.transform, ActionBarBottom, HudSlotBarView.ActionBarName, "ActionSlot", Mmorpg.Client.Combat.ActionBar.KeyLabel);

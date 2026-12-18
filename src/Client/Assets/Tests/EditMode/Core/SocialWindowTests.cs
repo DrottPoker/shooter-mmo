@@ -52,6 +52,35 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         [Test]
+        public void PresenceUpdatesReuseThePageAndAChangedRecipientGetsNewActions()
+        {
+            var friend = new SocialRow { id = "ref", name = "Vale", kind = "friend", status = "offline" };
+            Assert.That(client.Apply(new SocialUpdate
+            {
+                type = "snapshot", visibility = "visible", filter = "pending", rows = new[] { friend }, removed = new string[0]
+            }), Is.True);
+            manager.Press(UiCommand.ToggleSocial, null);
+            var label = host.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Player");
+            var before = label.text;
+            Assert.That(client.Apply(new SocialUpdate
+            {
+                type = "delta", rows = new[] { new SocialRow { id = "ref", name = "Vale", kind = "friend", status = "online" } },
+                removed = new string[0]
+            }), Is.True);
+            social.Refresh();
+            Assert.That(host.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Player"), Is.SameAs(label));
+            Assert.That(label.text, Is.Not.EqualTo(before));
+
+            Assert.That(client.Apply(new SocialUpdate
+            {
+                type = "delta", rows = new[] { new SocialRow { id = "other", name = "Vale", kind = "friend", status = "online" } },
+                removed = new[] { "ref" }
+            }), Is.True);
+            social.Refresh();
+            Assert.That(host.GetComponentsInChildren<TMP_Text>().Single(t => t.name == "Player"), Is.Not.SameAs(label));
+        }
+
+        [Test]
         public void ReconnectReplacesTheRosterAndDeltasForgetHiddenLocations()
         {
             var friend = new SocialRow { id = "ref", name = "Vale", kind = "friend", status = "world", character = "Ash", shard = "Arena" };

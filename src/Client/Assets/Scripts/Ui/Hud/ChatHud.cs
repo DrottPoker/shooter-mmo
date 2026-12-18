@@ -18,8 +18,6 @@ namespace Mmorpg.Client.Ui
     [DisallowMultipleComponent]
     public sealed class ChatHud : MonoBehaviour
     {
-        public const float Height = 212f;
-        public const float Bottom = TemporaryGameMessagePanel.Left;
         private static readonly Color[] Colors =
         {
             Color.white, new Color(0.94f, 0.94f, 0.88f), new Color(0.47f, 0.85f, 1f), new Color(1f, 0.81f, 0.48f)
@@ -135,7 +133,7 @@ namespace Mmorpg.Client.Ui
             if (!Mathf.Approximately(canvasWidth, canvas.rect.width))
             {
                 canvasWidth = canvas.rect.width;
-                Place(panel, theme);
+                HudLayout.PlaceChat(panel, theme);
                 width = panel.sizeDelta.x;
                 dirty = true;
             }
@@ -171,13 +169,6 @@ namespace Mmorpg.Client.Ui
             }
 
             content.sizeDelta = new Vector2(0, height);
-        }
-
-        internal static void Place(RectTransform rect, UiTheme theme)
-        {
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
-            rect.anchoredPosition = new Vector2(TemporaryGameMessagePanel.Left, Bottom);
-            rect.sizeDelta = new Vector2(TemporaryGameMessagePanel.Width(((RectTransform)rect.parent).rect.width, theme), Height);
         }
 
         private ChatLine MakeLine()
@@ -340,7 +331,7 @@ namespace Mmorpg.Client.Ui
             selected = message;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, position, null, out var point);
             menu.anchoredPosition = new Vector2(Mathf.Clamp(point.x, 0, width - menu.rect.width),
-                Mathf.Clamp(point.y, menu.rect.height, Height) - Height);
+                Mathf.Clamp(point.y, menu.rect.height, HudLayout.ChatHeight) - HudLayout.ChatHeight);
             menu.gameObject.SetActive(true);
         }
 

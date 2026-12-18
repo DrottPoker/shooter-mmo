@@ -1045,6 +1045,13 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(experienceBar.IsVisible, Is.True);
                 Assert.That(experienceBar.GainTexts(), Has.Count.EqualTo(1));
 
+                host.AddComponent<UnityEngine.EventSystems.EventSystem>();
+                var manager = host.AddComponent<UiWindowManager>();
+                manager.Initialize(theme, texts, null);
+                var social = host.AddComponent<SocialWindow>();
+                social.Initialize(theme, manager, texts, host.AddComponent<SocialClient>(), null);
+                var socialButton = (RectTransform)host.transform.Find("SocialCanvas").GetComponentInChildren<Button>().transform;
+
                 var panels = UiCanvas.Create(host.transform, "Panels", UiLayer.Panels, false);
                 var interaction = UiFactory.Create(TemporaryWorldInteractionPanel.PanelName, panels.transform);
                 interaction.sizeDelta = new Vector2(0f, 220f);
@@ -1061,7 +1068,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 var rootCanvases = host.GetComponentsInChildren<Canvas>(true)
                     .Where(canvas => canvas.transform.parent.GetComponentInParent<Canvas>(true) == null)
                     .ToArray();
-                Assert.That(rootCanvases, Has.Length.EqualTo(6));
+                Assert.That(rootCanvases, Has.Length.EqualTo(7));
                 var canvasSize = CanvasSize(rootCanvases[0].GetComponent<CanvasScaler>(), screenWidth, screenHeight);
                 foreach (var canvas in rootCanvases)
                 {
@@ -1077,13 +1084,14 @@ namespace Mmorpg.Client.Tests.EditMode
                 hud.Bar.Fit();
                 hud.ActionBarRow.Fit();
                 TemporaryWorldInteractionPanel.Place(interaction);
-                ChatHud.Place(chatPanel, theme);
-                TemporaryGameMessagePanel.Place(messagePanel, theme);
+                HudLayout.PlaceChat(chatPanel, theme);
+                HudLayout.PlaceMessages(messagePanel, theme);
                 var gain = experience.GetComponentsInChildren<RectTransform>(true).Single(rect => rect.name == "ExperienceGained");
                 var pieces = new Dictionary<string, Rect>
                 {
                     ["player frame"] = CanvasRect(hud.PlayerFrame.Root),
                     ["target frame"] = CanvasRect(hud.TargetFrame.Root),
+                    ["social button"] = CanvasRect(socialButton),
                     ["ability bar"] = CanvasRect(hud.Bar.Plate),
                     ["action bar"] = CanvasRect(hud.ActionBarRow.Plate),
                     ["message line"] = CanvasRect(hud.MessageLine.Rect),
@@ -1128,8 +1136,8 @@ namespace Mmorpg.Client.Tests.EditMode
                 Assert.That(pieces["cast bar"].yMax, Is.LessThanOrEqualTo(CombatHud.ReservedBottom));
                 Assert.That(pieces["cast bar"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));
                 Assert.That(pieces["interaction panel"].yMin, Is.EqualTo(CombatHud.ReservedBottom).Within(0.01f));
-                Assert.That(pieces["chat"].yMin, Is.EqualTo(ChatHud.Bottom).Within(0.01f));
-                Assert.That(pieces["game messages"].yMin, Is.EqualTo(pieces["chat"].yMax + TemporaryGameMessagePanel.ColumnGap).Within(0.01f));
+                Assert.That(pieces["chat"].yMin, Is.EqualTo(HudLayout.ChatMargin).Within(0.01f));
+                Assert.That(pieces["game messages"].yMin, Is.EqualTo(pieces["chat"].yMax + HudLayout.ColumnGap).Within(0.01f));
                 Assert.That(pieces["experience gain"].yMin, Is.GreaterThanOrEqualTo(pieces["cast bar"].yMax));
                 Assert.That(pieces["player frame"].yMax, Is.EqualTo(canvasSize.y - theme.ScreenMargin).Within(0.01f));
                 Assert.That(pieces["target frame"].center.x, Is.EqualTo(canvasSize.x * 0.5f).Within(0.01f));

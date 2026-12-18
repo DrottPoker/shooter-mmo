@@ -9,12 +9,13 @@ namespace Mmorpg.Client.Ui
     {
         Normal,
         Primary,
-        Danger
+        Danger,
+        Quiet
     }
 
     // Builders for the themed widgets of the UI kit. Every element draws its sprites, fonts,
     // and colors from a UiTheme, and every text is TextMesh Pro.
-    public static class UiFactory
+    public static partial class UiFactory
     {
         public static RectTransform Create(string name, Transform parent)
         {
@@ -86,7 +87,13 @@ namespace Mmorpg.Client.Ui
             TextAlignmentOptions alignment,
             string value = "")
         {
-            var text = Create(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
+            return AddText(Create(name, parent).gameObject, font, size, color, alignment, value);
+        }
+
+        private static TextMeshProUGUI AddText(GameObject target, TMP_FontAsset font, float size, Color color,
+            TextAlignmentOptions alignment, string value)
+        {
+            var text = target.AddComponent<TextMeshProUGUI>();
             if (font != null)
             {
                 text.font = font;
@@ -201,7 +208,7 @@ namespace Mmorpg.Client.Ui
             Sprite icon,
             out TextMeshProUGUI detail)
         {
-            var row = Row(parent, "Section " + title, theme.SectionSize + 12f, 8f);
+            var row = Row(parent, "Section " + title, theme.SectionSize + 12f, theme.ControlGap);
             if (icon != null)
             {
                 var image = Image(row.transform, "Icon", icon, theme.TitleColor);
@@ -225,6 +232,18 @@ namespace Mmorpg.Client.Ui
             return heading;
         }
 
+        internal static Button BindButton(GameObject root, Graphic graphic, Action onClick)
+        {
+            var button = root.AddComponent<Button>();
+            button.targetGraphic = graphic;
+            if (onClick != null)
+            {
+                button.onClick.AddListener(() => onClick());
+            }
+
+            return button;
+        }
+
         public static Button Button(
             UiTheme theme,
             Transform parent,
@@ -237,19 +256,14 @@ namespace Mmorpg.Client.Ui
             var image = root.gameObject.AddComponent<Image>();
             SetSprite(image, theme.ButtonFrame, ButtonTint(theme, tone));
             image.raycastTarget = true;
-            var button = root.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
+            var button = BindButton(root.gameObject, image, onClick);
             var colors = button.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.15f, 1.12f, 1.05f, 1f);
-            colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
-            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.8f);
+            colors.highlightedColor = theme.ButtonHoverTint;
+            colors.pressedColor = theme.ButtonPressedTint;
+            colors.disabledColor = theme.ButtonDisabledTint;
             colors.colorMultiplier = 1f;
             button.colors = colors;
-            if (onClick != null)
-            {
-                button.onClick.AddListener(() => onClick());
-            }
 
             var text = BodyText(
                 theme,
@@ -260,7 +274,7 @@ namespace Mmorpg.Client.Ui
                 TextAlignmentOptions.Center,
                 label);
             text.fontStyle = FontStyles.Bold;
-            Fill(text.rectTransform, 4f);
+            Fill(text.rectTransform, theme.ButtonInset);
             var layout = Layout(root, preferredWidth, theme.ButtonHeight, preferredWidth > 0f ? 0f : 1f);
             layout.minWidth = preferredWidth > 0f ? preferredWidth : 60f;
             return button;
@@ -284,17 +298,12 @@ namespace Mmorpg.Client.Ui
             hit.raycastTarget = true;
             var image = Image(root, "Icon", icon, theme.TitleColor);
             Fill(image.rectTransform, size * 0.18f);
-            var button = root.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
+            var button = BindButton(root.gameObject, image, onClick);
             var colors = button.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.25f, 1.2f, 1.1f, 1f);
-            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            colors.highlightedColor = theme.IconHoverTint;
+            colors.pressedColor = theme.IconPressedTint;
             button.colors = colors;
-            if (onClick != null)
-            {
-                button.onClick.AddListener(() => onClick());
-            }
 
             Layout(root, size, size, 0f);
             root.sizeDelta = new Vector2(size, size);
@@ -317,46 +326,76 @@ namespace Mmorpg.Client.Ui
             var frame = root.gameObject.AddComponent<Image>();
             SetSprite(frame, theme.FieldFrame, theme.WindowTint);
             frame.raycastTarget = true;
-            var left = 10f;
+            var inset = theme.FieldPadding;
+            var left = inset.x;
             if (icon != null)
             {
                 var image = Image(root, "Icon", icon, theme.MutedTextColor);
                 var side = theme.FieldHeight - 14f;
-                Stretch(image.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, -side / 2f), new Vector2(10f + side, side / 2f));
-                left = 18f + side;
+                Stretch(image.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(left, -side / 2f), new Vector2(left + side, side / 2f));
+                left += theme.ControlGap + side;
             }
 
+            var accent = theme.AccentColor;
+            var input = SingleLineField(root, value, placeholder, contentType, alignment, new FieldStyle
+            {
+                Font = theme.BodyFont,
+                Size = theme.BodySize,
+                Text = theme.TextColor,
+                Hint = theme.MutedTextColor,
+                Selection = new Color(accent.r, accent.g, accent.b, 0.35f),
+                Padding = inset,
+                Left = left
+            });
+            input.restoreOriginalTextOnEscape = false;
+            Layout(root, preferredHeight: theme.FieldHeight, flexibleWidth: 1f);
+            return input;
+        }
+
+        private struct FieldStyle
+        {
+            public TMP_FontAsset Font;
+            public float Size;
+            public Color Text;
+            public Color Hint;
+            public FontStyles HintStyle;
+            public Color Selection;
+            public Vector2 Padding;
+            public float Left;
+        }
+
+        private static TMP_InputField SingleLineField(RectTransform root, string value, string placeholder,
+            TMP_InputField.ContentType contentType, TextAlignmentOptions alignment, FieldStyle style, int limit = 0)
+        {
             var area = Create("Text Area", root);
-            Stretch(area, Vector2.zero, Vector2.one, new Vector2(left, 2f), new Vector2(-10f, -2f));
+            Stretch(area, Vector2.zero, Vector2.one, new Vector2(style.Left, style.Padding.y), -style.Padding);
             area.gameObject.AddComponent<RectMask2D>();
             var input = root.gameObject.AddComponent<TMP_InputField>();
             input.textViewport = area;
             if (placeholder != null)
             {
-                var hint = BodyText(theme, area, "Placeholder", theme.BodySize, theme.MutedTextColor, alignment, placeholder);
+                var hint = Text(area, "Placeholder", style.Font, style.Size, style.Hint, alignment, placeholder);
+                hint.fontStyle = style.HintStyle;
                 Fill(hint.rectTransform);
                 hint.richText = false;
                 input.placeholder = hint;
             }
 
-            var text = BodyText(theme, area, "Text", theme.BodySize, theme.TextColor, alignment);
+            var text = Text(area, "Text", style.Font, style.Size, style.Text, alignment);
             Fill(text.rectTransform);
             text.richText = false;
             input.textComponent = text;
-            input.fontAsset = theme.BodyFont;
-            input.pointSize = theme.BodySize;
+            input.fontAsset = style.Font;
+            input.pointSize = style.Size;
+            input.characterLimit = limit;
             input.contentType = contentType;
             input.lineType = TMP_InputField.LineType.SingleLine;
             input.customCaretColor = true;
-            input.caretColor = theme.TextColor;
+            input.caretColor = style.Text;
             input.caretWidth = 2;
-            input.selectionColor = new Color(theme.AccentColor.r, theme.AccentColor.g, theme.AccentColor.b, 0.35f);
+            input.selectionColor = style.Selection;
             input.richText = false;
-            // Escape leaves the field and keeps its text, whether the field or the window manager
-            // sees the key first.
-            input.restoreOriginalTextOnEscape = false;
             input.text = value ?? string.Empty;
-            Layout(root, preferredHeight: theme.FieldHeight, flexibleWidth: 1f);
             return input;
         }
 
@@ -398,12 +437,12 @@ namespace Mmorpg.Client.Ui
             return "#" + ColorUtility.ToHtmlStringRGBA(color);
         }
 
-        private static Color ButtonTint(UiTheme theme, UiButtonTone tone)
+        internal static Color ButtonTint(UiTheme theme, UiButtonTone tone)
         {
             return tone switch
             {
-                UiButtonTone.Primary => new Color(1f, 0.95f, 0.82f, 1f),
-                UiButtonTone.Danger => new Color(1f, 0.78f, 0.74f, 1f),
+                UiButtonTone.Primary => theme.PrimaryButtonTint,
+                UiButtonTone.Danger => theme.DangerButtonTint,
                 _ => theme.WindowTint
             };
         }

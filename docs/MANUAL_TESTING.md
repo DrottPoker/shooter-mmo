@@ -1036,6 +1036,19 @@ The window manager closes one thing per Escape and keeps every key of the
 interface away from a text field; see
 [UI Window Manager](UNITY_CLIENT_ARCHITECTURE.md#ui-window-manager).
 
+Before the window checks, start the local stack with `./tools/LocalStack.ps1`,
+open `Assets/Scenes/LoginMenu.unity` and enter Play Mode. Check the login and
+character screens, including the selected tab, masked password, character
+selection and centered Social button. Enter a World and select a target.
+Social should sit to the right of its frame. Open Social with O and check
+that a presence change updates the friend label and keeps the search text.
+
+Open Inventory with I and Ctrl+click a stack of at least two items. Click
+outside the quantity dialog and press L. The dialog should stay on top and
+the quest log should stay closed. Press Enter to confirm. Only the quantity
+dialog should accept Enter. Cancel the carry with Escape, then press Enter
+again to focus chat. Leave chat and close Inventory before continuing.
+
 1. Join Development World 2, walk to Mira the Quartermaster, and choose `Trade`.
    Expected result: the interaction panel, Inventory, and the storage window on
    its `Trade` tab open. Press L and C. Expected result: the quest log and
@@ -2845,10 +2858,9 @@ Admin menu (F3) opens them on its `Storage` tab.
    stands over the right end of the bars, ends above the action bar, its
    refusal line, and the cast bar's place, with room above that for a rising
    `+N XP` label, so it covers no slot and no key, and its slots scroll with
-   the wheel. The Equipment and Inventory windows stand beside the bars at the
-   edges of the screen and show all their content without scrolling at
-   1920x1080; a window that grew that far would end just above the experience
-   bar's row. Each change of the size fits the open windows at once.
+   the wheel. Equipment ends above chat, with all chat tabs visible and
+   clickable. Scroll down to the last stat if needed. Inventory on the right
+   ends above the experience row. Each resize fits the open windows at once.
 
 ### Equip, Unequip, And Swap
 

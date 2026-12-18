@@ -90,10 +90,10 @@ namespace Mmorpg.Client.Tests.PlayMode
             Assert.That(Object.FindAnyObjectByType<LevelUpEffects>(), Is.Not.Null);
             Assert.That(
                 BottomOf(Object.FindAnyObjectByType<ChatHud>(), "Chat"),
-                Is.EqualTo(ChatHud.Bottom));
+                Is.EqualTo(HudLayout.ChatMargin));
             Assert.That(
                 BottomOf(messagePanel, TemporaryGameMessagePanel.PanelName),
-                Is.EqualTo(ChatHud.Bottom + ChatHud.Height + TemporaryGameMessagePanel.ColumnGap));
+                Is.EqualTo(HudLayout.ChatMargin + HudLayout.ChatHeight + HudLayout.ColumnGap));
             Assert.That(
                 BottomOf(Object.FindAnyObjectByType<TemporaryWorldInteractionPanel>(), TemporaryWorldInteractionPanel.PanelName),
                 Is.EqualTo(CombatHud.ReservedBottom));

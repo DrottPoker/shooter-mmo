@@ -180,7 +180,7 @@ namespace Mmorpg.Client.Ui
             ReadLocalPlayer();
             if (localPlayer == null || !localPlayer.TryFindGroundPoint(option.Ray, out var point))
             {
-                ShowResult("There is no ground there to teleport to.", TemporaryUiKit.WarningColor);
+                ShowResult("There is no ground there to teleport to.", UiPanelStyle.Default.WarningColor);
                 return false;
             }
 
@@ -274,7 +274,7 @@ namespace Mmorpg.Client.Ui
             }
 
             SetPicking(false);
-            ShowResult("Teleport cancelled.", TemporaryUiKit.TextSecondary);
+            ShowResult("Teleport cancelled.", UiPanelStyle.Default.TextSecondary);
             return true;
         }
 
@@ -337,20 +337,20 @@ namespace Mmorpg.Client.Ui
         // opens here without an NPC.
         private void BuildStorageTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Storage");
+            UiPanelStyle.Default.AddSection(page, "Storage");
             var row = TemporaryMenuWindow.AddButtonRow(page);
-            TemporaryUiKit.CreateButton(
+            UiPanelStyle.Default.PanelButton(
                 row,
                 "Open Bank",
                 () => inventoryWindowRequests?.RequestStorage(InventoryContextKind.Bank),
                 true,
-                TemporaryButtonTone.Normal);
-            TemporaryUiKit.CreateButton(
+                UiButtonTone.Normal);
+            UiPanelStyle.Default.PanelButton(
                 row,
                 "Open Recovery Storage",
                 () => inventoryWindowRequests?.RequestStorage(InventoryContextKind.RecoveryStorage),
                 true,
-                TemporaryButtonTone.Normal);
+                UiButtonTone.Normal);
             TemporaryMenuWindow.AddNote(
                 page,
                 "Opens the storage window beside your inventory. In a release only an NPC that keeps storage opens it.");
@@ -358,30 +358,30 @@ namespace Mmorpg.Client.Ui
 
         private void BuildMovementTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Walk speed");
+            UiPanelStyle.Default.AddSection(page, "Walk speed");
             speedValue = TemporaryMenuWindow.AddValue(page, "Now");
             var speeds = TemporaryMenuWindow.AddButtonRow(page);
             foreach (var percent in SpeedChoices)
             {
                 var chosen = percent;
-                speedButtons.Add(TemporaryUiKit.CreateButton(
+                speedButtons.Add(UiPanelStyle.Default.PanelButton(
                     speeds,
                     (percent / 100f).ToString("0.#", CultureInfo.InvariantCulture) + "x",
                     () => RequestSpeed(chosen),
                     true,
-                    TemporaryButtonTone.Normal));
+                    UiButtonTone.Normal));
             }
 
             TemporaryMenuWindow.AddNote(page, "The worker walks you at this speed until you leave the World.");
 
-            TemporaryMenuWindow.AddSection(page, "Teleport");
+            UiPanelStyle.Default.AddSection(page, "Teleport");
             var pickRow = TemporaryMenuWindow.AddButtonRow(page);
-            pickButton = TemporaryUiKit.CreateButton(
+            pickButton = UiPanelStyle.Default.PanelButton(
                 pickRow,
                 "Pick a spot",
                 () => SetPicking(!IsPickingTeleport),
                 true,
-                TemporaryButtonTone.Normal);
+                UiButtonTone.Normal);
             pickLabel = pickButton.GetComponentInChildren<TextMeshProUGUI>();
             TemporaryMenuWindow.AddNote(
                 page,
@@ -391,15 +391,15 @@ namespace Mmorpg.Client.Ui
 
         private void BuildCombatTab(RectTransform page)
         {
-            TemporaryMenuWindow.AddSection(page, "Health and mana");
+            UiPanelStyle.Default.AddSection(page, "Health and mana");
             healthValue = TemporaryMenuWindow.AddValue(page, "Now");
             var row = TemporaryMenuWindow.AddButtonRow(page);
-            TemporaryUiKit.CreateButton(
+            UiPanelStyle.Default.PanelButton(
                 row,
                 "Restore health and mana",
                 () => Send(RealtimeAdminIntent.CreateRestoreHealth(Guid.NewGuid()), "Restore health and mana"),
                 true,
-                TemporaryButtonTone.Normal);
+                UiButtonTone.Normal);
             invulnerableToggle = TemporaryMenuWindow.AddToggle(
                 page,
                 "Invulnerable: hits leave your health as it is",
@@ -418,13 +418,13 @@ namespace Mmorpg.Client.Ui
                 return;
             }
 
-            TemporaryUiKit.SetButtonTone(
+            UiPanelStyle.Default.SetButtonTone(
                 pickButton,
-                IsPickingTeleport ? TemporaryButtonTone.Active : TemporaryButtonTone.Normal);
+                IsPickingTeleport ? UiButtonTone.Primary : UiButtonTone.Normal);
             pickLabel.text = IsPickingTeleport ? "Click the ground..." : "Pick a spot";
             if (IsPickingTeleport)
             {
-                ShowResult("Left-click the ground to teleport there; Escape cancels.", TemporaryUiKit.AccentColor);
+                ShowResult("Left-click the ground to teleport there; Escape cancels.", UiPanelStyle.Default.AccentColor);
             }
         }
 
@@ -438,12 +438,12 @@ namespace Mmorpg.Client.Ui
 
             if (!adminChannel.TrySendAdminIntent(intent))
             {
-                ShowResult(description + " could not be sent.", TemporaryUiKit.DangerColor);
+                ShowResult(description + " could not be sent.", UiPanelStyle.Default.DangerColor);
                 return false;
             }
 
             pendingDescriptions[intent.OperationId] = description;
-            ShowResult(description + "...", TemporaryUiKit.TextSecondary);
+            ShowResult(description + "...", UiPanelStyle.Default.TextSecondary);
             return true;
         }
 
@@ -459,11 +459,11 @@ namespace Mmorpg.Client.Ui
             pendingDescriptions.Remove(result.OperationId);
             if (result.Succeeded)
             {
-                ShowResult(description + ": done.", TemporaryUiKit.SuccessColor);
+                ShowResult(description + ": done.", UiPanelStyle.Default.SuccessColor);
                 return;
             }
 
-            ShowResult(description + " refused: " + result.Error.Message, TemporaryUiKit.DangerColor);
+            ShowResult(description + " refused: " + result.Error.Message, UiPanelStyle.Default.DangerColor);
             RefreshAll();
         }
 
@@ -500,7 +500,7 @@ namespace Mmorpg.Client.Ui
                     realtimeSession != null && realtimeSession.IsJoined
                         ? "The admin tools are off: only a SimulationWorker in the Development environment allows them."
                         : "Join a World to use the admin tools.",
-                    TemporaryUiKit.WarningColor);
+                    UiPanelStyle.Default.WarningColor);
             }
             else if (resultText != null)
             {
@@ -508,7 +508,7 @@ namespace Mmorpg.Client.Ui
             }
             else
             {
-                window.SetStatus("The admin tools are on.", TemporaryUiKit.TextSecondary);
+                window.SetStatus("The admin tools are on.", UiPanelStyle.Default.TextSecondary);
             }
 
             RefreshSpeed();
@@ -527,9 +527,9 @@ namespace Mmorpg.Client.Ui
                     : string.Empty);
             for (var index = 0; index < speedButtons.Count; index++)
             {
-                TemporaryUiKit.SetButtonTone(
+                UiPanelStyle.Default.SetButtonTone(
                     speedButtons[index],
-                    SpeedChoices[index] == percent ? TemporaryButtonTone.Active : TemporaryButtonTone.Normal);
+                    SpeedChoices[index] == percent ? UiButtonTone.Primary : UiButtonTone.Normal);
             }
 
             invulnerableToggle.SetIsOnWithoutNotify(state != null && state.Invulnerable);
@@ -579,7 +579,7 @@ namespace Mmorpg.Client.Ui
                 Destroy(lookPage.GetChild(index).gameObject);
             }
 
-            TemporaryMenuWindow.AddSection(lookPage, "Your look");
+            UiPanelStyle.Default.AddSection(lookPage, "Your look");
             TemporaryMenuWindow.AddNote(
                 lookPage,
                 received
@@ -727,11 +727,11 @@ namespace Mmorpg.Client.Ui
             var label = kind;
             if (rule.HasValue)
             {
-                label += "  <size=11><color=" + TemporaryUiKit.ColorTag(TemporaryUiKit.TextMuted) + ">"
+                label += "  <size=11><color=" + UiFactory.RgbTag(UiPanelStyle.Default.TextMuted) + ">"
                     + (rule.Value.ChangesInGame ? "in game" : "creation") + "</color></size>";
             }
 
-            TemporaryMenuWindow.AddStepper(lookPage, label, step).text = value;
+            UiPanelStyle.Default.AddStepper(lookPage, label, step).text = value;
         }
 
         private void ReadLocalPlayer()

@@ -97,7 +97,7 @@ namespace Mmorpg.Client.Ui
         {
             stale = false;
             UiFactory.ClearChildren(page);
-            TemporaryMenuWindow.AddSection(page, "Quests");
+            UiPanelStyle.Default.AddSection(page, "Quests");
             var state = quests != null ? quests.State : null;
             if (state == null || !state.IsReady)
             {
@@ -113,14 +113,14 @@ namespace Mmorpg.Client.Ui
                 AddQuest(state, quest);
             }
 
-            TemporaryMenuWindow.AddSection(page, "Every quest");
+            UiPanelStyle.Default.AddSection(page, "Every quest");
             var row = TemporaryMenuWindow.AddButtonRow(page);
-            TemporaryUiKit.CreateButton(
+            UiPanelStyle.Default.PanelButton(
                 row,
                 "Reset all quests",
                 () => Run(RealtimeQuestIntent.CreateAdminResetAll(Guid.NewGuid()), "Reset all quests"),
                 true,
-                TemporaryButtonTone.Danger);
+                UiButtonTone.Danger);
         }
 
         private void AddQuest(QuestClientState state, QuestDefinition quest)
@@ -130,60 +130,60 @@ namespace Mmorpg.Client.Ui
             if (state.ActiveQuests.TryGetValue(quest.Id, out var active))
             {
                 var progress = TemporaryMenuWindow.AddButtonRow(page);
-                TemporaryUiKit.CreateButton(
+                UiPanelStyle.Default.PanelButton(
                     progress,
                     "Complete step",
                     () => Run(RealtimeQuestIntent.CreateAdminCompleteStep(Guid.NewGuid(), quest.Id), "Complete the step of " + quest.Title),
                     true,
-                    TemporaryButtonTone.Normal);
-                TemporaryUiKit.CreateButton(
+                    UiButtonTone.Normal);
+                UiPanelStyle.Default.PanelButton(
                     progress,
                     "Make ready",
                     () => Run(RealtimeQuestIntent.CreateAdminMakeReady(Guid.NewGuid(), quest.Id), "Make " + quest.Title + " ready"),
                     true,
-                    TemporaryButtonTone.Normal);
+                    UiButtonTone.Normal);
                 foreach (var line in QuestProgress.CurrentObjectives(quest, active, null))
                 {
                     var objective = line.Objective;
                     var objectiveRow = TemporaryMenuWindow.AddButtonRow(page);
-                    TemporaryUiKit.CreateButton(
+                    UiPanelStyle.Default.PanelButton(
                         objectiveRow,
                         "Complete: " + objective.Text,
                         () => Run(
                             RealtimeQuestIntent.CreateAdminCompleteObjective(Guid.NewGuid(), quest.Id, objective.Id),
                             "Complete " + objective.Text),
                         !QuestRules.StoresProgress(objective) || !line.IsComplete,
-                        TemporaryButtonTone.Quiet);
+                        UiButtonTone.Quiet);
                 }
             }
             else if (state.AvailabilityOf(quest) != QuestAvailability.AlreadyCompleted)
             {
                 var accept = TemporaryMenuWindow.AddButtonRow(page);
-                TemporaryUiKit.CreateButton(
+                UiPanelStyle.Default.PanelButton(
                     accept,
                     "Accept",
                     () => Run(RealtimeQuestIntent.CreateAdminAccept(Guid.NewGuid(), quest.Id), "Accept " + quest.Title),
                     true,
-                    TemporaryButtonTone.Normal);
+                    UiButtonTone.Normal);
             }
 
             if (held)
             {
                 var reset = TemporaryMenuWindow.AddButtonRow(page);
-                TemporaryUiKit.CreateButton(
+                UiPanelStyle.Default.PanelButton(
                     reset,
                     "Reset",
                     () => Run(RealtimeQuestIntent.CreateAdminReset(Guid.NewGuid(), quest.Id), "Reset " + quest.Title),
                     true,
-                    TemporaryButtonTone.Danger);
-                TemporaryUiKit.CreateButton(
+                    UiButtonTone.Danger);
+                UiPanelStyle.Default.PanelButton(
                     reset,
                     "Reset with follow-ups",
                     () => Run(
                         RealtimeQuestIntent.CreateAdminResetChain(Guid.NewGuid(), quest.Id),
                         "Reset " + quest.Title + " and its follow-ups"),
                     true,
-                    TemporaryButtonTone.Danger);
+                    UiButtonTone.Danger);
             }
         }
 
@@ -192,12 +192,12 @@ namespace Mmorpg.Client.Ui
             var error = "quests are unavailable.";
             if (quests == null || !quests.TryRunAdminTool(intent, out error))
             {
-                showResult(description + ": " + error, TemporaryUiKit.DangerColor);
+                showResult(description + ": " + error, UiPanelStyle.Default.DangerColor);
                 return;
             }
 
             pendingDescription = description;
-            showResult(description + "...", TemporaryUiKit.TextSecondary);
+            showResult(description + "...", UiPanelStyle.Default.TextSecondary);
         }
 
         // The controller tells when a quest intent is sent and when it is answered.
@@ -212,11 +212,11 @@ namespace Mmorpg.Client.Ui
             pendingDescription = null;
             if (string.IsNullOrEmpty(quests.LastIntentError))
             {
-                showResult(description + ": done.", TemporaryUiKit.SuccessColor);
+                showResult(description + ": done.", UiPanelStyle.Default.SuccessColor);
             }
             else
             {
-                showResult(description + " refused: " + quests.LastIntentError, TemporaryUiKit.DangerColor);
+                showResult(description + " refused: " + quests.LastIntentError, UiPanelStyle.Default.DangerColor);
             }
         }
     }

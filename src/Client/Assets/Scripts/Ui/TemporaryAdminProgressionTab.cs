@@ -36,24 +36,24 @@ namespace Mmorpg.Client.Ui
 
             this.progression = progression;
 
-            TemporaryMenuWindow.AddSection(page, "Progression");
+            UiPanelStyle.Default.AddSection(page, "Progression");
             readout = TemporaryMenuWindow.AddValue(page, "Now");
 
-            TemporaryMenuWindow.AddSection(page, "Level");
+            UiPanelStyle.Default.AddSection(page, "Level");
             var levelRow = TemporaryMenuWindow.AddButtonRow(page);
-            levelField = TemporaryUiKit.CreateIntegerField(levelRow, string.Empty, 120f);
-            TemporaryUiKit.CreateButton(levelRow, "Set level", () => RequestSetLevel(levelField.text), true, TemporaryButtonTone.Normal);
+            levelField = UiPanelStyle.Default.IntegerField(levelRow, string.Empty, 120f);
+            UiPanelStyle.Default.PanelButton(levelRow, "Set level", () => RequestSetLevel(levelField.text), true, UiButtonTone.Normal);
             TemporaryMenuWindow.AddNote(page, "The level starts with no experience inside it. A lower level shows no level-up.");
 
-            TemporaryMenuWindow.AddSection(page, "Experience");
+            UiPanelStyle.Default.AddSection(page, "Experience");
             var experienceRow = TemporaryMenuWindow.AddButtonRow(page);
-            experienceField = TemporaryUiKit.CreateIntegerField(experienceRow, string.Empty, 120f);
-            TemporaryUiKit.CreateButton(
+            experienceField = UiPanelStyle.Default.IntegerField(experienceRow, string.Empty, 120f);
+            UiPanelStyle.Default.PanelButton(
                 experienceRow,
                 "Grant experience",
                 () => RequestGrantExperience(experienceField.text),
                 true,
-                TemporaryButtonTone.Normal);
+                UiButtonTone.Normal);
             TemporaryMenuWindow.AddNote(page, "Levels up as far as the experience reaches.");
 
             result = new TemporaryAdminIntentResultLine(page, send);

@@ -420,7 +420,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 TemporaryWorldContextMenu.HoverLabel(new[] { npc, walk }),
                 Is.EqualTo(
                     "Talk-to <color=#FFFF00>Mira</color> <color="
-                    + TemporaryUiKit.ColorTag(TemporaryUiKit.TextSecondary)
+                    + UiFactory.RgbTag(UiPanelStyle.Default.TextSecondary)
                     + ">/ 1 more option</color>"));
             Assert.That(
                 TemporaryWorldContextMenu.HoverLabel(new[] { walk, examine, examine }),

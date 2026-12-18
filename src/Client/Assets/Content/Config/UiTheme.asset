@@ -29,6 +29,45 @@ MonoBehaviour:
   DangerColor: {r: 0.95, g: 0.38, b: 0.32, a: 1}
   QuantityColor: {r: 0.98, g: 0.96, b: 0.9, a: 1}
   GoldTextColor: {r: 0.96, g: 0.8, b: 0.4, a: 1}
+  Panels:
+    Font: {fileID: 0}
+    ButtonSize: 14
+    FieldSize: 15
+    SectionSize: 12
+    EntryFieldHeight: 36
+    MainButtonHeight: 44
+    MainButtonSize: 17
+    RowHeight: 22
+    LabelWidth: 150
+    RowGap: 6
+    FieldPadding: {x: 10, y: 2}
+    ButtonPadding: {x: 6, y: 2}
+    BackdropColor: {r: 0.03, g: 0.035, b: 0.045, a: 1}
+    PanelColor: {r: 0.055, g: 0.065, b: 0.08, a: 0.95}
+    PanelBorderColor: {r: 0.24, g: 0.28, b: 0.34, a: 0.9}
+    HeaderColor: {r: 0.085, g: 0.1, b: 0.125, a: 1}
+    TextPrimary: {r: 0.93, g: 0.94, b: 0.96, a: 1}
+    TextSecondary: {r: 0.68, g: 0.73, b: 0.8, a: 1}
+    TextMuted: {r: 0.47, g: 0.52, b: 0.59, a: 1}
+    AccentColor: {r: 0.4, g: 0.66, b: 0.95, a: 1}
+    DangerColor: {r: 0.98, g: 0.48, b: 0.4, a: 1}
+    WarningColor: {r: 0.98, g: 0.77, b: 0.34, a: 1}
+    SuccessColor: {r: 0.46, g: 0.8, b: 0.52, a: 1}
+    ButtonColor: {r: 0.15, g: 0.17, b: 0.21, a: 1}
+    ButtonActiveColor: {r: 0.2, g: 0.37, b: 0.58, a: 1}
+    ButtonDangerColor: {r: 0.47, g: 0.17, b: 0.16, a: 1}
+    ButtonQuietColor: {r: 0.1, g: 0.115, b: 0.14, a: 1}
+    InputColor: {r: 0.025, g: 0.03, b: 0.04, a: 1}
+    SelectionColor: {r: 0.3, g: 0.5, b: 0.8, a: 0.6}
+  PrimaryButtonTint: {r: 1, g: 0.95, b: 0.82, a: 1}
+  DangerButtonTint: {r: 1, g: 0.78, b: 0.74, a: 1}
+  ButtonHoverTint: {r: 1.15, g: 1.12, b: 1.05, a: 1}
+  ButtonPressedTint: {r: 0.85, g: 0.85, b: 0.85, a: 1}
+  ButtonDisabledTint: {r: 0.55, g: 0.55, b: 0.55, a: 0.8}
+  IconHoverTint: {r: 1.25, g: 1.2, b: 1.1, a: 1}
+  IconPressedTint: {r: 0.8, g: 0.8, b: 0.8, a: 1}
+  SelectedTabTint: {r: 1, g: 0.92, b: 0.72, a: 1}
+  InactiveTabTint: {r: 0.75, g: 0.78, b: 0.78, a: 1}
   WindowTint: {r: 1, g: 1, b: 1, a: 1}
   SlotTint: {r: 1, g: 1, b: 1, a: 1}
   SeparatorColor: {r: 0.62, g: 0.52, b: 0.33, a: 0.55}
@@ -61,6 +100,9 @@ MonoBehaviour:
   ScreenMargin: 24
   WindowTop: 210
   WindowGap: 12
+  ControlGap: 8
+  ButtonInset: 4
+  FieldPadding: {x: 10, y: 2}
   ButtonHeight: 34
   FieldHeight: 34
   MeterHeight: 12

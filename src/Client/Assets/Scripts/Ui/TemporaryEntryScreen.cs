@@ -16,26 +16,26 @@ namespace Mmorpg.Client.Ui
     {
         public const string GameTitle = "MMORPG";
 
-        private const float FieldHeight = 36f;
-        private const float MainButtonHeight = 44f;
+        private readonly UiPanelStyle panels;
 
         private readonly List<TMP_InputField> fields = new List<TMP_InputField>();
         private GameObject canvasObject;
 
-        private TemporaryEntryScreen()
+        private TemporaryEntryScreen(UiPanelStyle style)
         {
+            panels = style ?? UiPanelStyle.Default;
         }
 
         public RectTransform Root { get; private set; }
 
-        public static TemporaryEntryScreen Create(Transform parent, string name)
+        public static TemporaryEntryScreen Create(Transform parent, string name, UiPanelStyle style = null)
         {
-            var screen = new TemporaryEntryScreen();
+            var screen = new TemporaryEntryScreen(style);
             screen.canvasObject = UiCanvas.Create(parent, name + "Canvas", UiLayer.EntryScreen, true).gameObject;
 
-            screen.Root = TemporaryUiKit.CreateUiObject(name, screen.canvasObject.transform).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(screen.Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            screen.Root.gameObject.AddComponent<Image>().color = TemporaryUiKit.BackdropColor;
+            screen.Root = UiFactory.Create(name, screen.canvasObject.transform);
+            UiFactory.Stretch(screen.Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            screen.Root.gameObject.AddComponent<Image>().color = screen.panels.BackdropColor;
             return screen;
         }
 
@@ -88,22 +88,22 @@ namespace Mmorpg.Client.Ui
         // card that fits its content grows downward from its top edge at the position, so a page
         // change does not move the rows above it; otherwise the position is its middle, and a row
         // with a flexible height takes the space left.
-        public static RectTransform AddCard(
+        public RectTransform AddCard(
             RectTransform parent,
             string name,
             Vector2 position,
             Vector2 size,
             bool fitContent)
         {
-            var card = TemporaryUiKit.CreateUiObject(name, parent).GetComponent<RectTransform>();
+            var card = UiFactory.Create(name, parent);
             card.anchorMin = new Vector2(0.5f, 0.5f);
             card.anchorMax = new Vector2(0.5f, 0.5f);
             card.pivot = new Vector2(0.5f, fitContent ? 1f : 0.5f);
             card.anchoredPosition = position;
             card.sizeDelta = size;
             var image = card.gameObject.AddComponent<Image>();
-            image.color = TemporaryUiKit.PanelColor;
-            TemporaryUiKit.AddOutline(image, TemporaryUiKit.PanelBorderColor);
+            image.color = panels.PanelColor;
+            UiFactory.AddOutline(image, panels.PanelBorderColor);
             var layout = AddStackLayout(card.gameObject, 8f);
             layout.padding = new RectOffset(24, 24, 22, 22);
             if (fitContent)
@@ -116,38 +116,38 @@ namespace Mmorpg.Client.Ui
 
         // A part of a card that is shown or hidden as one, such as a tab's page; it takes the
         // height its parent has left.
-        public static RectTransform AddPage(RectTransform parent, string name)
+        public RectTransform AddPage(RectTransform parent, string name)
         {
-            var page = TemporaryUiKit.CreateUiObject(name, parent).GetComponent<RectTransform>();
+            var page = UiFactory.Create(name, parent);
             AddStackLayout(page.gameObject, 8f);
             page.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
             return page;
         }
 
         // Empty space; a flexible one pushes the rows below it to the bottom.
-        public static void AddSpace(RectTransform parent, float height, bool flexible)
+        public void AddSpace(RectTransform parent, float height, bool flexible)
         {
-            var layout = TemporaryUiKit.CreateUiObject("Space", parent).AddComponent<LayoutElement>();
+            var layout = UiFactory.Create("Space", parent).gameObject.AddComponent<LayoutElement>();
             layout.minHeight = height;
             layout.preferredHeight = height;
             layout.flexibleHeight = flexible ? 1f : 0f;
         }
 
-        public static TextMeshProUGUI AddHeading(RectTransform parent, string text, int fontSize)
+        public TextMeshProUGUI AddHeading(RectTransform parent, string text, int fontSize)
         {
-            return TemporaryUiKit.CreateLabel(
+            return panels.Label(
                 parent,
                 text,
                 fontSize,
                 FontStyles.Bold,
-                TemporaryUiKit.TextPrimary,
+                panels.TextPrimary,
                 fontSize + 10f);
         }
 
         // A wrapping line of secondary or quiet text.
-        public static TextMeshProUGUI AddText(RectTransform parent, string text, int fontSize, Color color)
+        public TextMeshProUGUI AddText(RectTransform parent, string text, int fontSize, Color color)
         {
-            return TemporaryUiKit.CreateLabel(parent, text, fontSize, FontStyles.Normal, color, fontSize + 6f);
+            return panels.Label(parent, text, fontSize, FontStyles.Normal, color, fontSize + 6f);
         }
 
         // A labeled text field with an optional quiet hint below it; Tab reaches it in the order
@@ -161,19 +161,19 @@ namespace Mmorpg.Client.Ui
             int characterLimit,
             string hint)
         {
-            var group = TemporaryUiKit.CreateUiObject(label + "Field", parent);
+            var group = UiFactory.Create(label + "Field", parent).gameObject;
             AddStackLayout(group, 4f);
-            TemporaryUiKit.CreateLabel(group.transform, label, 13, FontStyles.Bold, TemporaryUiKit.TextSecondary, 18f);
-            var field = TemporaryUiKit.CreateTextField(
+            panels.Label(group.transform, label, 13, FontStyles.Bold, panels.TextSecondary, 18f);
+            var field = panels.TextField(
                 group.transform,
                 value,
                 placeholder,
                 contentType,
                 characterLimit,
-                FieldHeight);
+                panels.EntryFieldHeight);
             if (!string.IsNullOrEmpty(hint))
             {
-                TemporaryUiKit.CreateLabel(group.transform, hint, 13, FontStyles.Normal, TemporaryUiKit.TextMuted, 17f);
+                panels.Label(group.transform, hint, 13, FontStyles.Normal, panels.TextMuted, 17f);
             }
 
             fields.Add(field);
@@ -181,20 +181,20 @@ namespace Mmorpg.Client.Ui
         }
 
         // The large button of a card's main action.
-        public static Button AddMainButton(RectTransform parent, string label, Action onClick)
+        public Button AddMainButton(RectTransform parent, string label, Action onClick)
         {
-            var button = TemporaryUiKit.CreateButton(parent, label, onClick, true, TemporaryButtonTone.Active);
+            var button = panels.PanelButton(parent, label, onClick, true, UiButtonTone.Primary);
             var layout = button.GetComponent<LayoutElement>();
-            layout.minHeight = MainButtonHeight;
-            layout.preferredHeight = MainButtonHeight;
-            button.GetComponentInChildren<TextMeshProUGUI>().fontSize = 17;
+            layout.minHeight = panels.MainButtonHeight;
+            layout.preferredHeight = panels.MainButtonHeight;
+            button.GetComponentInChildren<TextMeshProUGUI>().fontSize = panels.MainButtonSize;
             return button;
         }
 
         // A row of buttons that share its width, such as tabs.
-        public static RectTransform AddButtonRow(RectTransform parent, float height)
+        public RectTransform AddButtonRow(RectTransform parent, float height)
         {
-            var row = TemporaryUiKit.CreateRow(parent, height, 6f);
+            var row = UiFactory.PanelRow(parent, height, panels.RowGap);
             var layout = row.GetComponent<LayoutElement>();
             layout.minHeight = height;
             // The row's layout group would report a flexible height and take a card's spare space.
@@ -204,9 +204,9 @@ namespace Mmorpg.Client.Ui
 
         // A scrolling list that takes the height its parent has left; returns the content to add
         // rows to.
-        public static RectTransform AddScrollList(RectTransform parent, string name)
+        public RectTransform AddScrollList(RectTransform parent, string name)
         {
-            var scrollObject = TemporaryUiKit.CreateUiObject(name, parent);
+            var scrollObject = UiFactory.Create(name, parent).gameObject;
             var scrollLayout = scrollObject.AddComponent<LayoutElement>();
             scrollLayout.minHeight = 64f;
             scrollLayout.flexibleHeight = 1f;
@@ -214,12 +214,12 @@ namespace Mmorpg.Client.Ui
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 30f;
-            var viewport = TemporaryUiKit.CreateUiObject("Viewport", scrollObject.transform).GetComponent<RectTransform>();
-            TemporaryUiKit.Stretch(viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var viewport = UiFactory.Create("Viewport", scrollObject.transform);
+            UiFactory.Stretch(viewport, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // The viewport takes the scroll wheel between the rows.
             viewport.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f);
             viewport.gameObject.AddComponent<RectMask2D>();
-            var content = TemporaryUiKit.CreateUiObject("Content", viewport).GetComponent<RectTransform>();
+            var content = UiFactory.Create("Content", viewport);
             content.anchorMin = new Vector2(0f, 1f);
             content.anchorMax = new Vector2(1f, 1f);
             content.pivot = new Vector2(0.5f, 1f);
@@ -234,7 +234,7 @@ namespace Mmorpg.Client.Ui
 
         // A row of a list that a click chooses: a title, a detail line below it, and a note on
         // the right, such as whether a shard is online.
-        public static Button AddListRow(
+        public Button AddListRow(
             RectTransform list,
             string title,
             string detail,
@@ -243,43 +243,37 @@ namespace Mmorpg.Client.Ui
             Action onClick,
             out TextMeshProUGUI detailText)
         {
-            var rowObject = TemporaryUiKit.CreateUiObject("ListRow", list);
+            var rowObject = UiFactory.Create("ListRow", list).gameObject;
             var image = rowObject.AddComponent<Image>();
-            image.color = TemporaryUiKit.ButtonColor;
-            TemporaryUiKit.AddOutline(image, TemporaryUiKit.PanelBorderColor);
-            var button = rowObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            if (onClick != null)
-            {
-                button.onClick.AddListener(() => onClick());
-            }
-
+            image.color = panels.ButtonColor;
+            UiFactory.AddOutline(image, panels.PanelBorderColor);
+            var button = UiFactory.BindButton(rowObject, image, onClick);
             var layout = rowObject.AddComponent<LayoutElement>();
             layout.minHeight = 58f;
             layout.preferredHeight = 58f;
             layout.flexibleWidth = 1f;
             var noteWidth = string.IsNullOrEmpty(note) ? 0f : 130f;
-            var titleText = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Title", button.transform),
+            var titleText = panels.PanelText(
+                UiFactory.Create("Title", button.transform).gameObject,
                 title,
                 16,
                 FontStyles.Bold,
                 TextAlignmentOptions.BottomLeft,
-                TemporaryUiKit.TextPrimary);
-            TemporaryUiKit.Stretch(
+                panels.TextPrimary);
+            UiFactory.Stretch(
                 titleText.rectTransform,
                 new Vector2(0f, 0.5f),
                 Vector2.one,
                 new Vector2(14f, 2f),
                 new Vector2(-(14f + noteWidth), -6f));
-            detailText = TemporaryUiKit.AddText(
-                TemporaryUiKit.CreateUiObject("Detail", button.transform),
+            detailText = panels.PanelText(
+                UiFactory.Create("Detail", button.transform).gameObject,
                 detail,
                 13,
                 FontStyles.Normal,
                 TextAlignmentOptions.TopLeft,
-                TemporaryUiKit.TextSecondary);
-            TemporaryUiKit.Stretch(
+                panels.TextSecondary);
+            UiFactory.Stretch(
                 detailText.rectTransform,
                 Vector2.zero,
                 new Vector2(1f, 0.5f),
@@ -287,14 +281,14 @@ namespace Mmorpg.Client.Ui
                 new Vector2(-(14f + noteWidth), -2f));
             if (noteWidth > 0f)
             {
-                var noteText = TemporaryUiKit.AddText(
-                    TemporaryUiKit.CreateUiObject("Note", button.transform),
+                var noteText = panels.PanelText(
+                    UiFactory.Create("Note", button.transform).gameObject,
                     note,
                     13,
                     FontStyles.Bold,
                     TextAlignmentOptions.Right,
                     noteColor);
-                TemporaryUiKit.Stretch(
+                UiFactory.Stretch(
                     noteText.rectTransform,
                     new Vector2(1f, 0f),
                     Vector2.one,
@@ -307,9 +301,9 @@ namespace Mmorpg.Client.Ui
 
         // A status line for the result of the last action, as tall as two lines so the card does
         // not move when a message wraps.
-        public static TextMeshProUGUI AddStatus(RectTransform parent)
+        public TextMeshProUGUI AddStatus(RectTransform parent)
         {
-            var status = TemporaryUiKit.CreateLabel(parent, string.Empty, 14, FontStyles.Normal, TemporaryUiKit.TextSecondary, 40f);
+            var status = panels.Label(parent, string.Empty, 14, FontStyles.Normal, panels.TextSecondary, 40f);
             status.alignment = TextAlignmentOptions.TopLeft;
             status.gameObject.name = "Status";
             return status;

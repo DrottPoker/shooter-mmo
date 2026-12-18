@@ -101,6 +101,21 @@ namespace Mmorpg.Client.Tests.EditMode
             questWindows.Begin();
         }
 
+        [Test]
+        public void OnlyChangesToCarriedObjectivesRebuildTheOpenLog()
+        {
+            questWindows.SetLogOpen(true);
+            var first = questWindows.Log.Body.GetChild(0);
+            var state = host.GetComponent<InventoryClientController>().State;
+            Assert.That(state.ApplyFull(Snapshot(state.Catalog.Revision, 6)), Is.EqualTo(InventorySnapshotApplyResult.Applied));
+            Assert.That(questWindows.Log.Body.GetChild(0), Is.SameAs(first));
+            Assert.That(questWindows.TrackerText, Does.Contain("0/2"));
+
+            Assert.That(state.ApplyFull(Snapshot(state.Catalog.Revision, 7, true)), Is.EqualTo(InventorySnapshotApplyResult.Applied));
+            Assert.That(questWindows.Log.Body.GetChild(0), Is.Not.SameAs(first));
+            Assert.That(questWindows.TrackerText, Does.Contain("1/2"));
+        }
+
         [TearDown]
         public void TearDown()
         {
@@ -150,7 +165,7 @@ namespace Mmorpg.Client.Tests.EditMode
         }
 
         // At the left screen edge the dialog stands beside the HUD's column and grows down to
-        // just above the experience bar's row. The Equipment window moves it and the log over
+        // just above chat. The Equipment window moves it and the log over
         // the column, where they end above the bars at once, and back again when it closes.
         [Test]
         public void TheDialogKeepsTheBottomOfItsPlaceBesideTheEquipmentWindow()
@@ -160,8 +175,8 @@ namespace Mmorpg.Client.Tests.EditMode
             questWindows.SetLogOpen(true);
             Choose(questWindows.Log, "Fixture Wolves");
             var dialog = questWindows.Dialog;
-            Assert.That(HudWindowRoom.BottomOf(dialog.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.SideBottom), "At the edge the dialog stands beside the column.");
-            Assert.That(CanvasRect(dialog.Rect).yMin, Is.EqualTo(HudWindowRoom.SideBottom).Within(0.5f));
+            Assert.That(HudWindowRoom.BottomOf(dialog.Rect, canvasSize.x, theme), Is.EqualTo(HudWindowRoom.ChatBottom), "At the edge the dialog stands over chat.");
+            Assert.That(CanvasRect(dialog.Rect).yMin, Is.EqualTo(HudWindowRoom.ChatBottom).Within(0.5f));
 
             inventoryWindows.SetEquipmentOpen(true);
             Invoke(questWindows, "Update");
@@ -175,7 +190,7 @@ namespace Mmorpg.Client.Tests.EditMode
 
             inventoryWindows.SetEquipmentOpen(false);
             Invoke(questWindows, "Update");
-            Assert.That(CanvasRect(dialog.Rect).yMin, Is.EqualTo(HudWindowRoom.SideBottom).Within(0.5f), "Back at the edge.");
+            Assert.That(CanvasRect(dialog.Rect).yMin, Is.EqualTo(HudWindowRoom.ChatBottom).Within(0.5f), "Back at the edge.");
         }
 
         // The window stands inside the canvas from the windows' top down to the bottom that its
@@ -316,13 +331,13 @@ namespace Mmorpg.Client.Tests.EditMode
             };
         }
 
-        private CharacterInventorySnapshot Snapshot(string catalogRevision)
+        private CharacterInventorySnapshot Snapshot(string catalogRevision, long revision = 5, bool trophy = false)
         {
             return new CharacterInventorySnapshot(
                 characterId,
                 catalogRevision,
-                5,
-                Container("permanent_inventory", 8),
+                revision,
+                Container("permanent_inventory", 8, trophy),
                 new[] { new InventoryEquipmentSlot(ItemEquipmentSlotIds.MainHand, 2, null) },
                 null,
                 Container("bank", 8),
@@ -334,7 +349,7 @@ namespace Mmorpg.Client.Tests.EditMode
                 75);
         }
 
-        private static InventoryContainer Container(string type, int slots)
+        private static InventoryContainer Container(string type, int slots, bool trophy = false)
         {
             return new InventoryContainer(
                 Guid.NewGuid(),
@@ -342,7 +357,12 @@ namespace Mmorpg.Client.Tests.EditMode
                 1,
                 slots,
                 Enumerable.Range(0, slots)
-                    .Select(index => new InventorySlot(index, "general", Array.Empty<string>(), null))
+                    .Select(index => new InventorySlot(index, "general", Array.Empty<string>(), trophy && index == 0
+                        ? new InventoryItem(Guid.NewGuid(), "fixture.trophy", 1, 1, new[]
+                        {
+                            new InventoryPolicy(ItemPolicyIds.ProtectedOnDeath, ItemPolicyRules.ActiveStatus, QuestCarriedItems.QuestGrantProtection)
+                        })
+                        : null))
                     .ToArray());
         }
     }

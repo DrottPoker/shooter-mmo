@@ -77,13 +77,13 @@ namespace Mmorpg.Client.Ui
             {
                 var target = state.Shards.FirstOrDefault(shard => shard.id == visit.ShardId);
                 SetStatus(texts.Get(target != null && !target.isOnline && target.capacity > 0
-                    ? "ui/visit/full-select" : "ui/visit/not-available"), TemporaryUiKit.WarningColor);
+                    ? "ui/visit/full-select" : "ui/visit/not-available"), panels.WarningColor);
                 yield break;
             }
 
             waiting = visit;
             SetStatus(texts.Format("ui/visit/wait",
-                MessageArgument.Text("shard", state.SelectedShard.displayName)), TemporaryUiKit.TextSecondary);
+                MessageArgument.Text("shard", state.SelectedShard.displayName)), panels.TextSecondary);
         }
 
         private void CancelVisit()
@@ -94,7 +94,7 @@ namespace Mmorpg.Client.Ui
             }
 
             waiting = null;
-            SetStatus(AccountEntryPresentation.SelectionSummary(state, texts), TemporaryUiKit.TextSecondary);
+            SetStatus(AccountEntryPresentation.SelectionSummary(state, texts), panels.TextSecondary);
             RefreshBusy();
         }
     }

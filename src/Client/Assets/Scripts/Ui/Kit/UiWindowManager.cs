@@ -56,6 +56,7 @@ namespace Mmorpg.Client.Ui
         private readonly List<RaycastResult> pointerHits = new List<RaycastResult>();
         private PointerEventData pointerEvent;
         private UiTheme theme;
+        internal UiPanelStyle Panels => theme != null ? theme.Panels : UiPanelStyle.Default;
         private TextCatalog texts = TextCatalog.Empty(TextTableFormat.SourceLocale);
         private LocalPlayerSource localPlayers;
         private WorldInputFocus inputFocus;
@@ -222,7 +223,7 @@ namespace Mmorpg.Client.Ui
             }
         }
 
-        private bool HasModalWindow => open.Exists(entry => entry.IsModal);
+        private bool HasModalWindow => (dialog != null && dialog.CapturesInput) || open.Exists(entry => entry.IsModal);
 
         internal void SetOpen(UiStackEntry entry, bool value)
         {
@@ -487,9 +488,7 @@ namespace Mmorpg.Client.Ui
             }
 
             var canvas = UiCanvas.Create(transform, "DialogCanvas", UiLayer.Dialogs, true);
-            var root = UiFactory.Create("DialogRoot", canvas.transform);
-            UiFactory.Fill(root);
-            dialog = UiDialog.Create(theme, root, texts);
+            dialog = UiDialog.Create(theme, (RectTransform)canvas.transform, texts);
         }
 
         private readonly struct EscapeHandler

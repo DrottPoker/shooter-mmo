@@ -23,7 +23,7 @@ namespace Mmorpg.Client.Tests.EditMode
         public void SetUp()
         {
             canvasObject = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
-            page = TemporaryUiKit.CreateUiObject("GoldPage", canvasObject.transform).GetComponent<RectTransform>();
+            page = UiFactory.Create("GoldPage", canvasObject.transform);
             characterId = Guid.NewGuid();
             inventory = new InventoryClientState();
             inventory.PrepareCharacter(characterId);
