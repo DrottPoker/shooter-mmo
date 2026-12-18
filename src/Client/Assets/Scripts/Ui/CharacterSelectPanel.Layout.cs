@@ -7,10 +7,8 @@ using UnityEngine.UI;
 
 namespace Mmorpg.Client.Ui
 {
-    // The widgets of CharacterSelect: a top bar with the account, Refresh, and Log Out; a card
-    // with the character list and New Character; a card that shows the chosen character with the
-    // shards and Enter World, or the creation of a character; and a status line below. A list is
-    // built again only when its rows change, so a double click lands on the row it started on.
+    // The roster and destination share one frame. A list is rebuilt only when its rows
+    // change, so a double click lands on the row it started on.
     public sealed partial class CharacterSelectPanel
     {
         private readonly List<Button> characterRows = new List<Button>();
@@ -24,11 +22,15 @@ namespace Mmorpg.Client.Ui
         private TemporaryEntryScreen screen;
         private CanvasGroup controls;
         private TextMeshProUGUI accountText;
+        private const float SelectionWidth = 944f;
+        private const float CreationWidth = 576f;
+        private RectTransform selectionPanel;
+        private RectTransform roster;
+        private RectTransform newCharacterRow;
         private RectTransform characterList;
         private RectTransform enterPage;
         private RectTransform createPage;
         private TextMeshProUGUI characterTitle;
-        private TextMeshProUGUI characterDetail;
         private RectTransform shardList;
         private TextMeshProUGUI enterWorldBlocker;
         private Button enterWorldButton;
@@ -86,17 +88,24 @@ namespace Mmorpg.Client.Ui
             UiFactory.Stretch(controlsRect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             controls = controlsRect.gameObject.AddComponent<CanvasGroup>();
             BuildTopBar(controlsRect);
-            BuildCharacterCard(controlsRect);
-            BuildWorldCard(controlsRect);
+            selectionPanel = screen.AddEntryPanel(controlsRect, "Selection", texts.Get("ui/characters/title"), SelectionWidth);
+            var columns = UiFactory.Row(selectionPanel, "Columns", -1f, 26f);
+            UiFactory.Layout(columns).flexibleHeight = 1f;
+            roster = screen.AddPage((RectTransform)columns.transform, "CharactersCard");
+            UiFactory.Layout(roster, 342f, flexibleWidth: 0f);
+            var world = screen.AddPage((RectTransform)columns.transform, "WorldCard");
+            UiFactory.Layout(world, 0f, flexibleWidth: 1f).minWidth = 0f;
+            BuildCharacterCard(roster);
+            BuildWorldCard(world);
 
             statusText = panels.PanelText(
                 UiFactory.Create("Status", screen.Root).gameObject,
                 string.Empty,
-                15,
+                17,
                 FontStyles.Normal,
                 TextAlignmentOptions.Center,
-                panels.TextSecondary);
-            statusText.textWrappingMode = TextWrappingModes.Normal;
+                panels.TextPrimary);
+            HudText.Floating(statusText);
             UiFactory.Stretch(
                 statusText.rectTransform,
                 new Vector2(0.5f, 0f),
@@ -104,7 +113,7 @@ namespace Mmorpg.Client.Ui
                 new Vector2(-500f, 28f),
                 new Vector2(500f, 84f));
 
-            // Why the client left its last World, between the top bar and the cards.
+            // Why the client left its last World.
             noticeText = panels.PanelText(
                 UiFactory.Create("Notice", screen.Root).gameObject,
                 exitNotice,
@@ -112,7 +121,7 @@ namespace Mmorpg.Client.Ui
                 FontStyles.Bold,
                 TextAlignmentOptions.Center,
                 panels.WarningColor);
-            noticeText.textWrappingMode = TextWrappingModes.Normal;
+            HudText.Floating(noticeText);
             UiFactory.Stretch(
                 noticeText.rectTransform,
                 new Vector2(0.5f, 1f),
@@ -134,17 +143,14 @@ namespace Mmorpg.Client.Ui
         private void BuildTopBar(RectTransform parent)
         {
             var bar = UiFactory.Create("TopBar", parent);
-            UiFactory.Stretch(bar, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -60f), Vector2.zero);
-            bar.gameObject.AddComponent<Image>().color = panels.HeaderColor;
-            var title = panels.PanelText(
-                UiFactory.Create("Title", bar).gameObject,
-                TemporaryEntryScreen.GameTitle + "   <size=15><color=" + UiFactory.RgbTag(panels.TextMuted)
-                    + ">" + texts.Get("ui/characters/title") + "</color></size>",
-                22,
-                FontStyles.Bold,
-                TextAlignmentOptions.Left,
-                panels.TextPrimary);
-            UiFactory.Stretch(title.rectTransform, Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-24f, 0f));
+            UiFactory.Stretch(bar, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -64f), Vector2.zero);
+            var theme = panels.Theme;
+            bar.gameObject.AddComponent<Image>().color = theme != null ? theme.HudPlateColor : panels.HeaderColor;
+            var title = UiFactory.Text(bar, "Title", theme != null ? theme.TitleFont : panels.TextFont,
+                25f, panels.TextPrimary, TextAlignmentOptions.Left, TemporaryEntryScreen.GameTitle);
+            title.characterSpacing = 5f;
+            UiFactory.Stretch(title.rectTransform, Vector2.zero, new Vector2(0.3f, 1f),
+                new Vector2(28f, 0f), Vector2.zero);
 
             var actions = UiFactory.PanelRow(bar, 34f, 10f);
             actions.anchorMin = new Vector2(1f, 0.5f);
@@ -156,48 +162,54 @@ namespace Mmorpg.Client.Ui
             accountText = panels.PanelText(
                 UiFactory.Create("Account", actions).gameObject,
                 string.Empty,
-                14,
+                16,
                 FontStyles.Normal,
                 TextAlignmentOptions.Right,
                 panels.TextSecondary);
-            accountText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            accountText.richText = false;
+            accountText.textWrappingMode = TextWrappingModes.NoWrap;
+            accountText.overflowMode = TextOverflowModes.Ellipsis;
+            UiFactory.Layout(accountText, 0f, flexibleWidth: 1f).minWidth = 0f;
             panels.PanelButton(actions, texts.Get("ui/characters/refresh"), Refresh, true, UiButtonTone.Normal, 110f);
             panels.PanelButton(actions, texts.Get("ui/characters/log-out"), LogOut, true, UiButtonTone.Quiet, 110f);
         }
 
-        private void BuildCharacterCard(RectTransform parent)
+        private void BuildCharacterCard(RectTransform card)
         {
-            var card = screen.AddCard(parent, "CharactersCard", new Vector2(-320f, -4f), new Vector2(340f, 660f), false);
-            panels.AddSection(card, texts.Get("ui/characters/heading-characters"));
+            screen.AddHeading(card, texts.Get("ui/characters/heading-characters"), 21);
             characterList = screen.AddScrollList(card, "CharacterList");
-            var row = screen.AddButtonRow(card, 40f);
-            panels.PanelButton(row, texts.Get("ui/characters/new-character"), () => OpenCreation(), true, UiButtonTone.Normal);
+            newCharacterRow = screen.AddButtonRow(card, panels.MainButtonHeight);
+            var create = panels.PanelButton(newCharacterRow, texts.Get("ui/characters/new-character"), OpenCreation, true, UiButtonTone.Normal);
+            create.GetComponentInChildren<TextMeshProUGUI>().fontSize = panels.MainButtonSize;
         }
 
-        private void BuildWorldCard(RectTransform parent)
+        private void BuildWorldCard(RectTransform card)
         {
-            var card = screen.AddCard(parent, "WorldCard", new Vector2(180f, -4f), new Vector2(620f, 660f), false);
-
             enterPage = screen.AddPage(card, "EnterPage");
-            characterTitle = screen.AddHeading(enterPage, string.Empty, 28);
-            characterDetail = screen.AddText(enterPage, string.Empty, 14, panels.TextSecondary);
-            bodyNote = screen.AddText(enterPage, string.Empty, 13, panels.WarningColor);
+            screen.AddHeading(enterPage, texts.Get("ui/characters/heading-shard"), 21);
+            shardList = screen.AddScrollList(enterPage, "ShardList");
+            screen.AddSpace(enterPage, 4f, false);
+            characterTitle = screen.AddText(enterPage, string.Empty, 20, panels.TextPrimary);
+            characterTitle.alignment = TextAlignmentOptions.Center;
+            characterTitle.fontStyle = FontStyles.Bold;
+            characterTitle.richText = false;
+            characterTitle.textWrappingMode = TextWrappingModes.NoWrap;
+            characterTitle.overflowMode = TextOverflowModes.Ellipsis;
+            bodyNote = screen.AddText(enterPage, string.Empty, 15, panels.WarningColor);
             bodyNote.gameObject.name = "BodyNote";
             bodyNote.gameObject.SetActive(false);
-            screen.AddSpace(enterPage, 8f, false);
-            panels.AddSection(enterPage, texts.Get("ui/characters/heading-shard"));
-            shardList = screen.AddScrollList(enterPage, "ShardList");
-            enterWorldBlocker = screen.AddText(enterPage, string.Empty, 13, panels.WarningColor);
-            enterWorldButton = screen.AddMainButton(enterPage, texts.Get("ui/characters/enter-world"), BeginJoin);
-            enterWorldLabel = enterWorldButton.GetComponentInChildren<TextMeshProUGUI>();
+            enterWorldBlocker = screen.AddText(enterPage, string.Empty, 15, panels.WarningColor);
             enterHint = screen.AddText(
                 enterPage,
                 texts.Get("ui/characters/enter-hint"),
-                12,
+                15,
                 panels.TextMuted);
+            enterHint.alignment = TextAlignmentOptions.Center;
+            enterWorldButton = screen.AddMainButton(enterPage, texts.Get("ui/characters/enter-world"), BeginJoin);
+            enterWorldLabel = enterWorldButton.GetComponentInChildren<TextMeshProUGUI>();
 
             createPage = screen.AddPage(card, "CreatePage");
-            screen.AddHeading(createPage, texts.Get("ui/characters/new-character"), 24);
+            screen.AddHeading(createPage, texts.Get("ui/characters/new-character"), 21);
             nameField = screen.AddField(
                 createPage,
                 texts.Get("ui/characters/name"),
@@ -211,7 +223,7 @@ namespace Mmorpg.Client.Ui
             panels.AddSection(createPage, texts.Get("ui/characters/heading-look"));
             lookNote = screen.AddText(createPage, string.Empty, 13, panels.TextMuted);
             lookList = screen.AddScrollList(createPage, "LookList");
-            var buttons = screen.AddButtonRow(createPage, 44f);
+            var buttons = screen.AddButtonRow(createPage, panels.MainButtonHeight);
             cancelCreationButton = panels.PanelButton(
                 buttons,
                 texts.Get("ui/common/cancel"),
@@ -220,7 +232,7 @@ namespace Mmorpg.Client.Ui
                 UiButtonTone.Quiet,
                 140f);
             var create = panels.PanelButton(buttons, texts.Get("ui/characters/create-character"), CreateCharacter, true, UiButtonTone.Primary);
-            create.GetComponentInChildren<TextMeshProUGUI>().fontSize = 17;
+            create.GetComponentInChildren<TextMeshProUGUI>().fontSize = panels.MainButtonSize;
         }
 
         private void OpenCreation()
@@ -243,6 +255,10 @@ namespace Mmorpg.Client.Ui
             RefreshShardRows();
 
             var creating = state.IsCreating;
+            var firstCharacter = creating && !state.CanCancelCreation;
+            roster.gameObject.SetActive(!firstCharacter);
+            newCharacterRow.gameObject.SetActive(!creating);
+            selectionPanel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, firstCharacter ? CreationWidth : SelectionWidth);
             enterPage.gameObject.SetActive(!creating);
             createPage.gameObject.SetActive(creating);
             if (creating)
@@ -289,6 +305,7 @@ namespace Mmorpg.Client.Ui
             if (state.CharactersVersion != shownCharactersVersion)
             {
                 shownCharactersVersion = state.CharactersVersion;
+                TemporaryEntryScreen.FitList(characterList, characters.Count);
                 ClearRows(characterList, characterRows, characterRowIds);
                 foreach (var character in characters)
                 {
@@ -331,6 +348,7 @@ namespace Mmorpg.Client.Ui
             if (state.ShardsVersion != shownShardsVersion)
             {
                 shownShardsVersion = state.ShardsVersion;
+                TemporaryEntryScreen.FitList(shardList, shards.Count);
                 ClearRows(shardList, shardRows, shardRowIds);
                 shardDetails.Clear();
                 foreach (var shard in shards)
@@ -351,10 +369,6 @@ namespace Mmorpg.Client.Ui
                             BeginJoin();
                         }
                     };
-                    detail.richText = false;
-                    detail.parseCtrlCharacters = false;
-                    detail.overflowMode = TextOverflowModes.Ellipsis;
-                    detail.textWrappingMode = TextWrappingModes.NoWrap;
                     shardDetails.Add(detail);
                     shardRows.Add(row);
                     shardRowIds.Add(id);
@@ -372,7 +386,10 @@ namespace Mmorpg.Client.Ui
             characterTitle.text = character != null
                 ? character.name
                 : texts.Get(state.CharactersLoaded ? "ui/characters/no-character-chosen" : "ui/characters/loading");
-            characterDetail.text = AccountEntryPresentation.CharacterDetail(character, texts);
+            if (character != null && state.SelectedShard != null)
+            {
+                characterTitle.text += AccountEntryPresentation.Separator + state.SelectedShard.displayName;
+            }
             var blocker = state.CharactersLoaded ? AccountEntryPresentation.EnterWorldBlocker(state, texts) : null;
             enterWorldBlocker.text = blocker ?? string.Empty;
             enterWorldBlocker.gameObject.SetActive(blocker != null);
@@ -517,9 +534,7 @@ namespace Mmorpg.Client.Ui
         {
             for (var index = 0; index < rows.Count; index++)
             {
-                panels.SetButtonTone(
-                    rows[index],
-                    ids[index] == chosenId ? UiButtonTone.Primary : UiButtonTone.Normal);
+                screen.SelectRow(rows[index], ids[index] == chosenId);
             }
         }
     }

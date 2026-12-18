@@ -15,9 +15,9 @@ namespace Mmorpg.Client.Ui
         public float ButtonSize = 14f;
         public float FieldSize = 15f;
         public float SectionSize = 12f;
-        public float EntryFieldHeight = 36f;
-        public float MainButtonHeight = 44f;
-        public float MainButtonSize = 17f;
+        public float EntryFieldHeight = 44f;
+        public float MainButtonHeight = 50f;
+        public float MainButtonSize = 19f;
         public float RowHeight = 22f;
         public float LabelWidth = 150f;
         public float RowGap = 6f;

@@ -29,14 +29,17 @@ MonoBehaviour:
   DangerColor: {r: 0.95, g: 0.38, b: 0.32, a: 1}
   QuantityColor: {r: 0.98, g: 0.96, b: 0.9, a: 1}
   GoldTextColor: {r: 0.96, g: 0.8, b: 0.4, a: 1}
+  EntryBackdrop: {fileID: 21300000, guid: 717a890fec9836142890699f25b2f3a5, type: 3}
+  EntryCrest: {fileID: 3286163911610860551, guid: 67e4135870c44b742b08150469cb2207, type: 3}
+  EntryBackdropTint: {r: 0.85490197, g: 0.8745098, b: 0.9098039, a: 1}
   Panels:
     Font: {fileID: 0}
     ButtonSize: 14
     FieldSize: 15
     SectionSize: 12
-    EntryFieldHeight: 36
-    MainButtonHeight: 44
-    MainButtonSize: 17
+    EntryFieldHeight: 44
+    MainButtonHeight: 50
+    MainButtonSize: 19
     RowHeight: 22
     LabelWidth: 150
     RowGap: 6

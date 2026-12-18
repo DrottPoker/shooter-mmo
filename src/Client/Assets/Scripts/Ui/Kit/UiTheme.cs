@@ -39,6 +39,11 @@ namespace Mmorpg.Client.Ui
         public Color QuantityColor = new Color(0.98f, 0.96f, 0.90f, 1f);
         public Color GoldTextColor = new Color(0.96f, 0.80f, 0.40f, 1f);
 
+        [Header("Account Entry")]
+        public Sprite EntryBackdrop;
+        public Sprite EntryCrest;
+        public Color EntryBackdropTint = new Color32(218, 223, 232, 255);
+
         [Header("Panels")]
         public UiPanelStyle Panels = new UiPanelStyle();
 

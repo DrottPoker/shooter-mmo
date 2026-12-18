@@ -69,7 +69,8 @@ and discards unapplied changes.
 
 ## Account Entry Flow
 
-- LoginMenu shows one card with a `Log In` and a `Create Account` tab. `Log In`
+- LoginMenu and CharacterSelect share a landscape and a dark Skiffer frame.
+  LoginMenu underlines the active tab and the focused field. `Log In`
   takes an email or a username and a password; `Create Account` takes an email,
   a username, and a password, with the rules of each below its field, and logs
   the new account in. The GameService address and the request and realtime
@@ -107,10 +108,12 @@ and discards unapplied changes.
 ## Character Selection
 
 CharacterSelect has a top bar with the signed-in account, `Refresh`, and
-`Log Out`; the account's characters on the left, each with its level, body
-model, and gold, such as `Level 12  ·  Human Male  ·  100 gold`; and on the
-right the chosen character with the shards and `Enter World`,
-or the creation of a new character. A status line at the bottom shows the
+`Log Out`. Its two columns mark the selected rows with an amber edge. The
+left column lists the account's characters, each with its level, body
+model, and gold, such as `Level 12  ·  Human Male  ·  100 gold`. The right
+column shows the shards and confirms the chosen character and destination
+above `Enter World`. During creation it shows the name and appearance options
+instead. An account with no characters starts with only the creation form. A status line at the bottom shows the
 result of the last action.
 
 - A click chooses a character or an online shard; an offline shard cannot be
@@ -176,7 +179,7 @@ are not implemented.
   refused because the game and the shard are on different versions, as after an
   update of the shard, shows the text of that refusal instead.
 - Every other end of a World returns to CharacterSelect with its reason above
-  the cards, such as `This character connected from another client.`, `The
+  the selection frame, such as `This character connected from another client.`, `The
   character is no longer in the world.`, or `The connection sent too much at
   once and was closed.`; without an account session, or after a login on
   another client, it returns to LoginMenu with the reason on the card. A shard
