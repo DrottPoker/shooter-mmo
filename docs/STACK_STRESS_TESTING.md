@@ -452,12 +452,63 @@ Do not run a scenario under the debugger. The generator, the services, and
 anything else on the machine share its processors, so record what else ran
 with every baseline.
 
+### Playing Scale
+
+Run `tools/Test-PlayingScale.ps1` for 200, 400 and 600 players in order.
+`-Plan` only prints the three plans. Each run gets a fresh isolated database,
+the same direct connection, the reference World variant and seed, 25 joins
+every five seconds and 300 steady seconds. At 600 this gives 240 fighters
+(60 bows), 120 gatherers, 180 walkers and 60 traders. This stress goal is
+separate from the 500-player Scale Target and its longer soak, and from
+[client crowd measurements](LOCAL_DEVELOPMENT.md#measure-the-client-with-a-crowd)
+where all bodies share one interest area.
+
+The script writes `artifacts/load/playing-scale-*.md`. Its first table shows
+the existing quality verdict, joined population, worker tick and input ack
+p99, moving remote p5 rate and generator poll delay p99. Its second shows
+accepted uses of both abilities over the run and steady activity by role.
+The third shows worker load, outgoing bandwidth and the two most expensive
+phases in the worst tick interval, in milliseconds of work per second.
+For a pass, every tier must pass the quality rules and exercise both abilities,
+gathering, vendor sales and short steps. A failed tier leaves the series red
+even if higher tiers pass. An invalid measurement or setup failure stops it.
+Use `-ReportFrom` with three comma-separated run folders to rebuild the
+tables. Check the recorded commits, dirty trees and machine warnings before
+comparing runs. For one tier use `tools/Test-Load.ps1 -Scenario playing-600`
+or the corresponding smaller scenario.
+
+On 2026-12-18 all three tiers passed on one Windows machine with an Intel
+Core Ultra 7 270K Plus. These are individual local runs of this change on
+top of `15ccc77f`, with an open, idle Unity Editor and the generator, services
+and containers on the same host. The machine checks before the runs reported
+0.54 to 1.73 processors of background load. The runs used the order 600,
+200, 400. Each recorded zero failed bots, unexpected gameplay failures,
+snapshot drops, estimated missing snapshots and dropped unacknowledged inputs.
+
+| Players | Tick p99 ms | Input ack p99 ms | Moving p5 Hz | Poll delay p99 ms | Worker busy | Outbound KiB/s per bot | Heavy Strike / Mend accepted |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 200 | 8 | 96.97 | 14.86 | 1.56 | 6.71% | 8.61 | 969 / 1,104 |
+| 400 | 8 | 98.52 | 14.86 | 3.02 | 12.29% | 13.89 | 1,863 / 1,925 |
+| 600 | 16 | 84.69 | 14.86 | 4.58 | 19.70% | 18.25 | 2,135 / 1,987 |
+
+Movement and snapshots cost 41.16 and 40.92 ms/s in the worst tick
+interval at 600. Equipping gear was the slowest operation by p95 at every
+tier, 88.17 ms at 600. Steady play at 600 included 2,282 kills, 2,950
+gathering yields, 760 vendor sales and 1,220 short steps. A single run per
+tier establishes a local pass. It cannot establish a latency trend or
+predict capacity on a production host.
+
 ### Scenarios
 
 A scenario is a JSON file in `tools/load/scenarios`; adding one needs no script
 change. The generator validates it strictly: an unknown property, an unknown
 generator option, an option that the plan owns, or a setting that the plan
 sets is an error.
+
+A scale scenario has exactly `description`, `scaleFrom` and `bots`. It
+changes only the name, description and population of a regular scenario in
+the same folder. The source name has no path or extension. Scale scenarios
+cannot inherit from each other. The three playing tiers share `playing-500`.
 
 | Property | Meaning |
 | --- | --- |
@@ -486,6 +537,7 @@ sets is an error.
 | `playing-100` | full-stack `playing` | 100 bots of the reference mix on the reference variant, steps of 10 six seconds apart, 300 s steady |
 | `playing-250` | full-stack `playing` | 250 bots of the reference mix on the reference variant, steps of 25 six seconds apart, 300 s steady, 2 poll threads |
 | `playing-500` | full-stack `playing` | 500 bots of the reference mix on the reference variant, steps of 25 five seconds apart, 300 s steady, 4 poll threads; the Scale Target |
+| `playing-200`, `playing-400`, `playing-600` | full-stack `playing` | The three stress tiers, with the same mix, variant, ramp and steady interval as `playing-500`. The acceptance goal is 600 |
 | `hotspot-100` | full-stack `playing` | 100 traders in the town of Development World 2 at its one vendor, steps of 20 five seconds apart, 120 s steady |
 | `soak-10min` | full-stack `playing` | The rehearsal of the soak: 100 bots of the reference mix on the reference variant with [churn](#churn) of 10 percent a minute, steps of 10 six seconds apart, 600 s steady; long enough for the [memory rule](#quality-boundary), whose limit it set, and for the [retention rules](#storage-growth) |
 | `soak-30min` | full-stack `playing` | The [Soak](#soak): 250 bots of the reference mix on the reference variant with churn of 10 percent a minute, steps of 25 six seconds apart, 1,800 s steady, 2 poll threads |
@@ -816,7 +868,7 @@ no decision draws on the wall clock.
 | --- | --- | --- | --- |
 | Fighter | `hunting` | `sword`, or `bow` | Hunts the Mobs of its ground, as [Fighter](#fighter) describes |
 | Gatherer | `nodes` | The ground's `kit`, such as `pickaxe` or `woodcutting-axe` | Gathers the resource nodes of its field, as [Gatherer](#gatherer) describes |
-| Walker | `walking` | None | Starts on its ground, then walks to random reachable destinations with pauses inside the place of the World it stands in, from the World's `world.json`, as the [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md) do |
+| Walker | `walking` | None | Uses the same short steps, turns, approaches and retreats as [Active Simulation Bots](ACTIVE_SIMULATION_BOTS.md), with pauses and early decisions on arrival |
 | Trader | `town` | `trader` | Trades at the town's vendor, as [Trader](#trader) describes |
 
 A role is a small state machine that thinks at human speed: between two
@@ -847,6 +899,16 @@ leave it standing where it is. When the Mob died and its corpse is lootable for
 the fighter, it walks to the corpse, opens it, loots all, and closes it; a
 corpse that another player's attack owns is left and counted. Before the next
 pull it rests below 85 percent health until 95 percent, at most 60 seconds.
+
+Sword fighters use Heavy Strike during a confirmed attack within reach.
+Resting fighters below 85 percent health cast Mend on themselves and wait
+for the cast before moving. Both use the server's ability bar, equipment
+lockout, movement, mana and cooldown state and the compiled ability catalog.
+`ability.heavy_strike` and `ability.mend` measure the reply to the intent.
+An accepted cast can still be interrupted before its effect. Target death,
+evade, despawn, lost reach or lost sight while a strike travels and the
+caster's death in transit are expected races. Cooldown, weapon and mana
+errors fail the run.
 
 When its slots or carry capacity run low, or a loot all was refused with
 `inventory_full`, the fighter makes [the trip to the vendor](#the-trip-to-the-vendor)
@@ -949,6 +1011,7 @@ messages it decodes anyway, and the session decides nothing:
 - The corpses of the newest complete presence snapshot, with `IsLootable`, and
   the revision of the open corpse view.
 - World interaction and gathering state, and the admin state.
+- The owner's ability bar and global and individual cooldown end ticks.
 - Its own items, from the kit or a full read, patched by
   `OwnerItemStateChanged` and `OwnerItemQuantityChanged`, with its currency
   and, from every carry state, its carried weight and carry capacity. When a
@@ -961,7 +1024,7 @@ or after a newer one; the view keeps every remote player and Mob at the
 position of the newest snapshot that carried it.
 
 It sends only what a Unity client can send: movement inputs with planned paths,
-`ItemOperationIntent` equip and relocate, `CombatIntent`,
+`ItemOperationIntent` equip and relocate, `CombatIntent`, `AbilityIntent`,
 `CorpseInteractionIntent`, `WorldInteractionIntent` open, capability action,
 and close, and the one `AdminIntent` teleport. It reads what a client reads:
 the compiled item catalog for equipment slots, weapon ranges, tool kinds, and

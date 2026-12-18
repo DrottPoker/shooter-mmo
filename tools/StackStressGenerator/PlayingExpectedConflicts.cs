@@ -6,6 +6,8 @@ public static class PlayingOperations
     public const string Equip = "equip";
     public const string Teleport = "teleport";
     public const string Attack = "attack";
+    public const string HeavyStrike = "ability.heavy_strike";
+    public const string Mend = "ability.mend";
     public const string ClearTarget = "attack_clear";
     public const string LootOpen = "loot_open";
     public const string LootAll = "loot_all";
@@ -32,6 +34,8 @@ public static class PlayingOperations
         Equip,
         Teleport,
         Attack,
+        HeavyStrike,
+        Mend,
         ClearTarget,
         LootOpen,
         LootAll,
@@ -76,6 +80,19 @@ public static class PlayingExpectedConflicts
                     "The Mob began to evade, walking home after it lost its target, before the intent arrived.",
                 ["combat_character_dead"] =
                     "A Mob killed the bot after it decided to attack and before the intent arrived."
+            },
+            [PlayingOperations.HeavyStrike] = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["combat_target_dead"] = "The target died between the last swing and the strike.",
+                ["combat_target_not_found"] = "The target despawned before the strike arrived.",
+                ["combat_target_not_attackable"] = "The target began evading before the strike arrived.",
+                ["combat_character_dead"] = "The fighter died before the strike arrived.",
+                ["ability_out_of_range"] = "The moving target left weapon reach after the last snapshot.",
+                ["ability_line_of_sight_blocked"] = "The target moved behind cover after the last snapshot."
+            },
+            [PlayingOperations.Mend] = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["combat_character_dead"] = "A Mob killed the resting fighter before it could start healing."
             },
             [PlayingOperations.ClearTarget] = new Dictionary<string, string>(StringComparer.Ordinal)
             {

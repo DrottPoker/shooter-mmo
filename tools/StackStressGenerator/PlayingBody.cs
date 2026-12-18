@@ -57,7 +57,7 @@ public interface IPlayingBotBody
 
     PlayingKit Kit { get; }
 
-    // The item and actor catalogs a Unity client reads too.
+    // The item, ability and actor catalogs a Unity client reads too.
     PlayingGameData GameData { get; }
 
     // Joined, and the bot's own items are known and current.
@@ -90,6 +90,8 @@ public interface IPlayingBotBody
     bool Teleport(SimulationVector3 destination);
 
     bool Attack(ulong targetEntityId);
+
+    bool UseAbility(string abilityId, ulong targetEntityId);
 
     bool ClearTarget();
 

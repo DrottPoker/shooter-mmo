@@ -1,0 +1,5 @@
+{
+  "description": "400 players on the reference playing workload for 300 seconds.",
+  "scaleFrom": "playing-500",
+  "bots": 400
+}

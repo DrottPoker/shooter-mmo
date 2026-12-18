@@ -24,10 +24,13 @@ public sealed class SimulationBotWorldView
     private bool hasCorpseSnapshot;
     private uint corpseSnapshotSequence;
 
-    public SimulationBotWorldView(string ownCharacterName)
+    private readonly bool collectCombatEvents;
+
+    public SimulationBotWorldView(string ownCharacterName, bool collectCombatEvents = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ownCharacterName);
         OwnCharacterName = ownCharacterName;
+        this.collectCombatEvents = collectCombatEvents;
     }
 
     public string OwnCharacterName { get; }
@@ -54,6 +57,10 @@ public sealed class SimulationBotWorldView
     public IReadOnlyDictionary<ulong, SimulationBotPlayer> Players => players;
 
     public RealtimeOwnerCombatState? OwnCombat { get; private set; }
+
+    public RealtimeOwnerAbilityState? AbilityState { get; private set; }
+
+    public RealtimeOwnerAbilityBar? AbilityBar { get; private set; }
 
     // The corpses of the newest complete presence snapshot, by corpse.
     public IReadOnlyDictionary<Guid, RealtimeCorpsePresence> Corpses => corpses;
@@ -85,6 +92,10 @@ public sealed class SimulationBotWorldView
     public long DroppedCombatEvents { get; private set; }
 
     public int QueuedCombatEvents => combatEvents.Count;
+
+    public void ApplyAbilityState(RealtimeOwnerAbilityState state) => AbilityState = state;
+
+    public void ApplyAbilityBar(RealtimeOwnerAbilityBar bar) => AbilityBar = bar;
 
     public void ApplyJoin(RealtimeJoinAccepted session)
     {
@@ -203,6 +214,11 @@ public sealed class SimulationBotWorldView
     public void ApplyCombatEvents(RealtimeCombatEventBatch batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        if (!collectCombatEvents)
+        {
+            return;
+        }
+
         foreach (var combatEvent in batch.Events)
         {
             if (combatEvents.Count >= MaximumQueuedCombatEvents)

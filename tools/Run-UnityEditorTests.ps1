@@ -19,6 +19,8 @@ param(
     # assembly name.
     [ValidateSet("TestName", "Category", "Assembly")]
     [string]$FilterType = "TestName",
+    # Opt in to a named test that needs an external fixture such as the running crowd.
+    [switch]$IncludeExplicit,
     [string]$ProjectPath = (Join-Path $PSScriptRoot "..\src\Client"),
     [string]$UnityCliPath = $env:UNITY_CLI_PATH,
     # The time each step may take: becoming idle, compiling, or one test run.
@@ -30,6 +32,9 @@ $ErrorActionPreference = "Stop"
 
 $projectPath = [IO.Path]::GetFullPath($ProjectPath).TrimEnd('\', '/')
 $filters = @($Filter | ForEach-Object { "$_".Split(",") } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($IncludeExplicit -and ($filters.Count -eq 0 -or $FilterType -ne "TestName")) {
+    throw "-IncludeExplicit needs -Filter with a test or fixture name."
+}
 $modes = @(if ($Mode -eq "All") { "EditMode", "PlayMode" } else { $Mode })
 
 if ([string]::IsNullOrWhiteSpace($UnityCliPath)) {
@@ -216,6 +221,9 @@ function Invoke-TestRun([string]$RunMode, [string]$RunFilter, [string]$Label) {
     $arguments = @("--mode", $(if ($RunMode -eq "EditMode") { "editor" } else { "playmode" }), "--async_tests")
     if ($RunFilter) {
         $arguments += @("--filter", $RunFilter, "--filter_type", $FilterType.ToLowerInvariant())
+    }
+    if ($IncludeExplicit) {
+        $arguments += "--include_explicit"
     }
     $start = Invoke-EditorCommand "run_tests" $arguments
     if (-not $start.Json -or -not $start.Json.success -or $start.Json.result -ne "running") {

@@ -40,8 +40,11 @@ public sealed class StressLoadPlanTests
                 "session-cache-off",
                 "playing-smoke",
                 "playing-100",
+                "playing-200",
                 "playing-250",
+                "playing-400",
                 "playing-500",
+                "playing-600",
                 "hotspot-100",
                 "soak-10min",
                 "soak-30min",
@@ -50,6 +53,44 @@ public sealed class StressLoadPlanTests
                 "logout-burst",
                 "outage-60s"
             });
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(400)]
+    [InlineData(600)]
+    public void PlayingScaleChangesOnlyPopulationAndKeepsItsOwnReportName(int bots)
+    {
+        var name = $"playing-{bots}";
+        var scenario = LoadShipped(name);
+        var reference = LoadShipped("playing-500");
+        Assert.Equal(name, Plan(scenario).Scenario);
+        Assert.Equal(name + ".json", Path.GetFileName(scenario.SourcePath));
+        Assert.Equal(300, scenario.Generator["duration-seconds"]);
+        Assert.Equal(bots, scenario.Generator["bots"]);
+        Assert.Equal(reference.Generator.Where(pair => pair.Key != "bots"), scenario.Generator.Where(pair => pair.Key != "bots"));
+        Assert.Equal(JsonSerializer.Serialize(reference.Playing), JsonSerializer.Serialize(scenario.Playing));
+        Assert.Equal(JsonSerializer.Serialize(reference.WorldVariant), JsonSerializer.Serialize(scenario.WorldVariant));
+    }
+
+    [Theory]
+    [InlineData("../playing-500", 600, "sibling scenario")]
+    [InlineData("playing-500", 0, "positive bot count")]
+    [InlineData(null, 600, "unknown property 'scaleFrom'")]
+    public void ScalingRejectsPathsInvalidCountsAndChaining(string? template, int bots, string reason)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"scale-{Guid.NewGuid():N}.json");
+        try
+        {
+            var source = template ?? Path.GetFileNameWithoutExtension(path);
+            File.WriteAllText(path, JsonSerializer.Serialize(new { scaleFrom = source, bots, description = "test" }));
+            var exception = Assert.Throws<StressGeneratorOptionException>(() => StressLoadScenario.Load(path));
+            Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     // The outage scenario hands its outage to the generator and makes both services write the

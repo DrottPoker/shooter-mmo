@@ -233,6 +233,12 @@ public sealed class SimulationBotSession
             RealtimeProtocol.EncodeCombatIntent(intent));
     }
 
+    public bool SendAbilityIntent(RealtimeAbilityIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(intent);
+        return SendJoined(RealtimeMessageType.AbilityIntent, RealtimeProtocol.EncodeAbilityIntent(intent));
+    }
+
     public bool SendWorldInteraction(RealtimeWorldInteractionIntent intent)
     {
         ArgumentNullException.ThrowIfNull(intent);
@@ -687,16 +693,28 @@ public sealed class SimulationBotSession
 
                 break;
             case RealtimeMessageType.AbilityIntentResult:
-                Decode<RealtimeAbilityIntentResult>(packet, "invalid_ability_intent_result", RealtimeProtocol.TryDecodeAbilityIntentResult, out _);
+                if (Decode<RealtimeAbilityIntentResult>(packet, "invalid_ability_intent_result", RealtimeProtocol.TryDecodeAbilityIntentResult, out var abilityResult))
+                {
+                    realtimeObserver?.OnAbilityIntentResult(abilityResult);
+                }
+
                 break;
             case RealtimeMessageType.OwnerAbilityState:
-                Decode<RealtimeOwnerAbilityState>(packet, "invalid_owner_ability_state", RealtimeProtocol.TryDecodeOwnerAbilityState, out _);
+                if (Decode<RealtimeOwnerAbilityState>(packet, "invalid_owner_ability_state", RealtimeProtocol.TryDecodeOwnerAbilityState, out var abilityState))
+                {
+                    world?.ApplyAbilityState(abilityState);
+                }
+
                 break;
             case RealtimeMessageType.AbilityBarIntentResult:
                 Decode<RealtimeAbilityBarIntentResult>(packet, "invalid_ability_bar_intent_result", RealtimeProtocol.TryDecodeAbilityBarIntentResult, out _);
                 break;
             case RealtimeMessageType.OwnerAbilityBar:
-                Decode<RealtimeOwnerAbilityBar>(packet, "invalid_owner_ability_bar", RealtimeProtocol.TryDecodeOwnerAbilityBar, out _);
+                if (Decode<RealtimeOwnerAbilityBar>(packet, "invalid_owner_ability_bar", RealtimeProtocol.TryDecodeOwnerAbilityBar, out var abilityBar))
+                {
+                    world?.ApplyAbilityBar(abilityBar);
+                }
+
                 break;
             case RealtimeMessageType.ActionBarIntentResult:
                 Decode<RealtimeActionBarIntentResult>(packet, "invalid_action_bar_intent_result", RealtimeProtocol.TryDecodeActionBarIntentResult, out _);

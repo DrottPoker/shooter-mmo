@@ -1,10 +1,12 @@
+using Mmorpg.Tools.ContentPipeline;
 using Mmorpg.Tools.WorldActorCompiler;
+using Mmorpg.WorldData.Abilities;
 using Mmorpg.WorldData.Actors;
 using Mmorpg.WorldData.Items;
 
 namespace Mmorpg.Tools.StackStressGenerator;
 
-// The compiled item and actor catalogs, which a Unity client also reads: equipment slots,
+// The compiled item, ability and actor catalogs the Unity client reads: equipment slots,
 // weapon ranges, tool kinds, vendor offers and prices, the tool a resource node
 // needs, the interaction bounds of an actor, and how far an aggressive Mob detects a player.
 public sealed class PlayingGameData
@@ -15,11 +17,15 @@ public sealed class PlayingGameData
     private readonly Dictionary<string, WorldActorResourceProfileDefinition> resourceProfiles;
     private readonly Dictionary<string, WorldActorBrainProfileDefinition> brainProfiles;
 
-    public PlayingGameData(ItemCatalogRuntimeDocument itemCatalog, WorldActorCatalogRuntimeDocument actorCatalog)
+    public PlayingGameData(
+        ItemCatalogRuntimeDocument itemCatalog,
+        WorldActorCatalogRuntimeDocument actorCatalog,
+        AbilityCatalogRuntimeDocument? abilityCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(itemCatalog);
         ArgumentNullException.ThrowIfNull(actorCatalog);
         ItemCatalog = itemCatalog;
+        Abilities = (abilityCatalog?.Abilities ?? []).ToDictionary(ability => ability.Id, StringComparer.Ordinal);
         items = (itemCatalog.Definitions ?? []).ToDictionary(item => item.Id, StringComparer.Ordinal);
         vendors = (itemCatalog.Vendors ?? []).ToDictionary(vendor => vendor.Id, StringComparer.Ordinal);
         actors = (actorCatalog.Actors ?? []).ToDictionary(actor => actor.Id, StringComparer.Ordinal);
@@ -29,11 +35,16 @@ public sealed class PlayingGameData
 
     public ItemCatalogRuntimeDocument ItemCatalog { get; }
 
+    public IReadOnlyDictionary<string, AbilityDefinition> Abilities { get; }
+
     public static PlayingGameData Load(string itemCatalogPath, string actorCatalogPath)
     {
         return new PlayingGameData(
             PlayingRoster.LoadItemCatalog(itemCatalogPath),
-            WorldActorJson.DeserializeCatalogRuntime(File.ReadAllText(actorCatalogPath)));
+            WorldActorJson.DeserializeCatalogRuntime(File.ReadAllText(actorCatalogPath)),
+            StrictContentJson.DeserializeFile<AbilityCatalogRuntimeDocument>(
+                Path.Combine(AppContext.BaseDirectory, "WorldData", "Abilities", "core.ability-catalog.json"),
+                "Ability catalog runtime"));
     }
 
     public ItemDefinition? Item(string definitionId)

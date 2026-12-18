@@ -32,6 +32,10 @@
              Link="WorldData\Actors\core.actor-catalog.json"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\src\Shared\WorldData\Generated\Abilities\core.ability-catalog.json"
+             Link="WorldData\Abilities\core.ability-catalog.json"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <!-- The World manifests the worker loads, for the World spawn of the churn's rejoin check. -->
     <Content Include="..\..\content\worlds\**\world.json"
              Link="WorldData\Worlds\%(RecursiveDir)%(Filename)%(Extension)"

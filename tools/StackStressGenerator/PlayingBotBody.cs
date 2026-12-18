@@ -266,6 +266,12 @@ public sealed class PlayingBotBody : IPlayingBotBody
         return true;
     }
 
+    public bool UseAbility(string abilityId, ulong targetEntityId)
+    {
+        var intent = new RealtimeAbilityIntent(Guid.NewGuid(), abilityId, targetEntityId);
+        return Send(abilityId, intent.OperationId, () => client.SendAbilityIntent(intent));
+    }
+
     public bool ClearTarget()
     {
         var intent = RealtimeCombatIntent.CreateClearTarget(Guid.NewGuid());

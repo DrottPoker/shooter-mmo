@@ -144,6 +144,10 @@ public sealed class FighterRole : PlayingRoleBase
             case PlayingOperations.Attack when !outcome.Succeeded:
                 Drop(now);
                 break;
+            case PlayingOperations.Mend when outcome.Succeeded:
+                // Acceptance starts the cast. Moving before release would interrupt it.
+                PauseUntil = now + TimeSpan.FromSeconds(body.GameData.Abilities[outcome.Operation].CastTimeSeconds);
+                break;
             case PlayingOperations.LootOpen:
                 corpseOpened = outcome.Succeeded;
                 if (!outcome.Succeeded)
@@ -398,6 +402,13 @@ public sealed class FighterRole : PlayingRoleBase
         {
             Drop(now);
         }
+        else if (own?.AttackStatus == RealtimeCombatAttackStatus.Attacking
+            && own.TargetEntityId == target
+            && body.Kit.Name == PlayingRoster.SwordKit
+            && PlanarDistance(body.Position, targetPosition) <= body.Kit.WeaponRange - RangeMargin)
+        {
+            TryUseAbility(body, PlayingOperations.HeavyStrike, target);
+        }
     }
 
     private void Flee(IPlayingBotBody body, TimeSpan now)
@@ -423,6 +434,37 @@ public sealed class FighterRole : PlayingRoleBase
         {
             Enter(FighterState.Seek, now);
         }
+        else if (HealthShare(body) < RestHealthShare)
+        {
+            TryUseAbility(body, PlayingOperations.Mend, 0);
+        }
+    }
+
+    private static void TryUseAbility(IPlayingBotBody body, string id, ulong targetId)
+    {
+        var view = body.View;
+        if (view.AbilityState is not { } state
+            || view.AbilityBar is not { } bar
+            || view.OwnCombat is not { } own
+            || !body.GameData.Abilities.TryGetValue(id, out var ability)
+            || own.Mana < ability.ManaCost
+            || !ability.UsableWhileMoving && view.OwnState is not { VelocityX: 0, VelocityZ: 0, IsGrounded: true }
+            || own.LockoutEndTick > view.LatestServerTick
+            || ability.GlobalCooldown && state.GlobalCooldownEndTick > view.LatestServerTick
+            || !bar.Slots.Contains(id, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        foreach (var cooldown in state.Cooldowns)
+        {
+            if (cooldown.AbilityId == id && cooldown.EndTick > view.LatestServerTick)
+            {
+                return;
+            }
+        }
+
+        body.UseAbility(id, targetId);
     }
 
     private void Loot(IPlayingBotBody body, TimeSpan now)

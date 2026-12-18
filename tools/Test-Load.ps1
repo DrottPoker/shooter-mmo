@@ -55,7 +55,9 @@ param(
     # Prints what the script would start and run, and runs nothing.
     [switch]$Plan,
     # How long GameService and the worker may take to become ready.
-    [int]$ReadyTimeoutSeconds = 180
+    [int]$ReadyTimeoutSeconds = 180,
+    # Lets a calling script collect this exact run without scanning earlier results.
+    [ref]$RunDirectory
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +69,9 @@ $composeFile = Join-Path $repositoryRoot "docker-compose.stack-stress.yml"
 $scenarioPath = Join-Path $repositoryRoot "tools\load\scenarios\$Scenario.json"
 $baselinePath = $null
 $runFolder = Join-Path $repositoryRoot ("artifacts\load\" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-$Scenario")
+if ($null -ne $RunDirectory) {
+    $RunDirectory.Value = $runFolder
+}
 $gameServiceExe = Join-Path $repositoryRoot "src\Server\GameService\bin\Release\net10.0\Mmorpg.GameService.exe"
 $workerExe = Join-Path $repositoryRoot "src\Server\SimulationWorker\bin\Release\net10.0\Mmorpg.SimulationWorker.exe"
 $generatorExe = Join-Path $repositoryRoot "tools\StackStressGenerator\bin\Release\net10.0\Mmorpg.Tools.StackStressGenerator.exe"

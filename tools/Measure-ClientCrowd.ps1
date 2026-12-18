@@ -41,7 +41,7 @@ param(
     [ValidateSet("Player", "Editor")]
     [string]$Platform = "Player",
     # The crowd sizes of Standing and Arrival, measured in this order.
-    [string[]]$Bots = @("100", "200", "400"),
+    [string[]]$Bots = @("200", "400", "600"),
     # How long the standing, churn, and Mob recordings last.
     [int]$Seconds = 60,
     # The kinds of measurement to make, every kind by default: Standing, Arrival, Churn, Mobs.

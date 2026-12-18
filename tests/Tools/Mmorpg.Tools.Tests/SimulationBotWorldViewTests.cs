@@ -9,6 +9,23 @@ namespace Mmorpg.Tools.Tests;
 // The world view a playing bot keeps from the messages the worker sends.
 public sealed class SimulationBotWorldViewTests
 {
+    [Fact]
+    public void TheSessionTracksTheOwnersAbilityBarAndCooldowns()
+    {
+        const string ability = "ability.mend";
+        var bot = new RecordedBot();
+        var slots = Enumerable.Repeat(string.Empty, RealtimeProtocolLimits.AbilityBarSlotCount).ToArray();
+        slots[2] = ability;
+        bot.Receive(RealtimeProtocol.EncodeOwnerAbilityBar(new RealtimeOwnerAbilityBar(slots)));
+        bot.Receive(RealtimeProtocol.EncodeOwnerAbilityState(new RealtimeOwnerAbilityState(
+            25, 45, [new RealtimeAbilityCooldown(ability, 325)], [])));
+
+        Assert.Equal(slots, bot.View.AbilityBar!.Slots);
+        Assert.Equal(45u, bot.View.AbilityState!.GlobalCooldownEndTick);
+        Assert.Equal(325u, Assert.Single(bot.View.AbilityState.Cooldowns).EndTick);
+        Assert.True(bot.Session.SendAbilityIntent(new RealtimeAbilityIntent(Guid.NewGuid(), ability, 0)));
+    }
+
     // Recorded messages reach the view through the session, encoded as the worker encodes them.
     [Fact]
     public void TheSessionKeepsActorsMobPositionsCombatAndAdminStateInItsView()

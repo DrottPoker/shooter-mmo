@@ -501,9 +501,7 @@ public abstract class PlayingRoleBase : IPlayingRole
     }
 }
 
-// Walks to random reachable destinations over the whole World with pauses, as the active
-// simulation bots do: about one behavior interval of walking away, at most 60 m, inside the
-// place of the World it stands in, and sometimes it just stands.
+// Shares the active bots' click choices and reacts early to arrival or a blocked route.
 public sealed class WalkerRole : PlayingRoleBase
 {
     public const double IdleChance = 0.25;
@@ -514,10 +512,12 @@ public sealed class WalkerRole : PlayingRoleBase
 
     private TimeSpan behaviorEnd;
     private bool walking;
+    private readonly SimulationBotWalk walk;
 
     public WalkerRole(PlayingGround? home, bool teleport, Random random)
         : base(home, teleport, random)
     {
+        walk = new SimulationBotWalk(random);
     }
 
     public override PlayingRole Role => PlayingRole.Walker;
@@ -569,12 +569,21 @@ public sealed class WalkerRole : PlayingRoleBase
         }
 
         var settings = session.MovementSettings;
-        var angle = Random.NextDouble() * Math.PI * 2d;
-        var distance = Math.Min(settings.WalkSpeed * duration.TotalSeconds, MaximumWalkDistance);
-        var (x, z) = body.WalkArea(settings).Clamp(
-            body.Position.X + (Math.Sin(angle) * distance),
-            body.Position.Z + (Math.Cos(angle) * distance),
-            BoundsMargin);
+        var (kind, x, z) = walk.Choose(
+            new SimulationBotPosition(body.Position.X, body.Position.Y, body.Position.Z),
+            body.WalkArea(settings),
+            BoundsMargin,
+            settings.WalkSpeed * duration.TotalSeconds,
+            MaximumWalkDistance,
+            body.View);
+        body.Count(kind switch
+        {
+            SimulationBotWalkKind.Continue => PlayingCounter.WalkerContinuations,
+            SimulationBotWalkKind.Reposition => PlayingCounter.WalkerRepositions,
+            SimulationBotWalkKind.Approach => PlayingCounter.WalkerApproaches,
+            SimulationBotWalkKind.Retreat => PlayingCounter.WalkerRetreats,
+            _ => PlayingCounter.WalkerExplorations
+        });
         walking = true;
         body.WalkTo(new SimulationVector3(x, body.Position.Y, z));
     }
